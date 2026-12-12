@@ -221,7 +221,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = gh release list --repo $env:GITHUB_REPOSITORY --limit 1 --json tagName --jq '.[0].tagName // ""'
+          $tag = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""'
           if ($LASTEXITCODE -ne 0) { throw 'Could not check for a previous release.' }
           $exists = if ($tag) { 'true' } else { 'false' }
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -245,15 +245,50 @@ jobs:
       - name: Let it update itself to this build
         if: steps.previous.outputs.exists == 'true'
         shell: pwsh
+        env:
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
         run: |
           $exe = "$env:LOCALAPPDATA\FoolMoon\FoolMoon.exe"
-          $num = { param($v) [version](($v -replace '^[^\d]*', '') -replace '[^\d.].*$', '') }
-          $from = & $num (Get-Item $exe).VersionInfo.ProductVersion
+          $cmpVer = {
+            param([string]$a, [string]$b)
+            $split = {
+              param([string]$v)
+              $v = ($v.Trim() -replace '^[vV]', '') -replace '\+.*$', ''
+              $parts = $v -split '-', 2
+              $nums = @($parts[0].Split('.') | ForEach-Object { [uint64]$_ })
+              $pre = if ($parts.Length -gt 1 -and $parts[1]) { @($parts[1].Split('.')) } else { @() }
+              @{ nums = $nums; pre = $pre }
+            }
+            $pa = & $split $a; $pb = & $split $b
+            $n = [math]::Max($pa.nums.Count, $pb.nums.Count)
+            for ($i = 0; $i -lt $n; $i++) {
+              $x = if ($i -lt $pa.nums.Count) { $pa.nums[$i] } else { [uint64]0 }
+              $y = if ($i -lt $pb.nums.Count) { $pb.nums[$i] } else { [uint64]0 }
+              if ($x -ne $y) { return $x.CompareTo($y) }
+            }
+            if ($pa.pre.Count -eq 0 -and $pb.pre.Count -eq 0) { return 0 }
+            if ($pa.pre.Count -eq 0) { return 1 }
+            if ($pb.pre.Count -eq 0) { return -1 }
+            $m = [math]::Min($pa.pre.Count, $pb.pre.Count)
+            for ($i = 0; $i -lt $m; $i++) {
+              $x = $pa.pre[$i]; $y = $pb.pre[$i]
+              $xi = [uint64]0; $yi = [uint64]0
+              $xNum = [uint64]::TryParse($x, [ref]$xi); $yNum = [uint64]::TryParse($y, [ref]$yi)
+              if ($xNum -and $yNum) { if ($xi -ne $yi) { return $xi.CompareTo($yi) } }
+              elseif ($xNum) { return -1 }
+              elseif ($yNum) { return 1 }
+              else { $c = [string]::CompareOrdinal($x, $y); if ($c -ne 0) { return $c } }
+            }
+            return $pa.pre.Count.CompareTo($pb.pre.Count)
+          }
+          $from = $env:PREVIOUS_TAG.TrimStart('v', 'V')
           $setup = Get-ChildItem new/*_x64-setup.exe | Select-Object -First 1
-          $to = & $num $setup.Name.Split('_')[1]
-          if ($to -lt $from) { "this build ($to) is older than the release ($from); nothing to test"; exit 0 }
+          $to = $setup.Name.Split('_')[1]
+          $cmp = & $cmpVer $to $from
+          if ($cmp -lt 0) { "this build ($to) is older than the release ($from); nothing to test"; exit 0 }
+          $hasSig = Test-Path "$($setup.FullName).sig"
           $t0 = Get-Date
-          if ($from -ge [version]'1.6.0' -and $to -gt $from) {
+          if ($cmp -gt 0 -and $hasSig) {
             "$from updates itself to $to from a folder (--update-from)"
             $old = Start-Process $exe -ArgumentList '--update-from', (Resolve-Path new).Path -PassThru
           } else {
@@ -272,12 +307,13 @@ jobs:
           }
           Get-Process | Where-Object { $_.ProcessName -match 'foolmoon|setup' } | Format-Table ProcessName, Id, StartTime, Path -AutoSize
           if (-not $old.HasExited) { throw 'the old version is still running' }
-          $now = & $num (Get-Item $exe).VersionInfo.ProductVersion
-          if ($now -ne $to) { throw "installed version is $now, expected $to" }
+          $nowCore = (Get-Item $exe).VersionInfo.ProductVersion -replace '-.*$', ''
+          $toCore = $to -replace '-.*$', ''
+          if ($nowCore -ne $toCore) { throw "installed version is $((Get-Item $exe).VersionInfo.ProductVersion), expected $to" }
           if (-not $back) { throw "the new version did not start again after the update" }
           Start-Sleep 10
           if ($back.HasExited) { throw "the new version closed by itself (exit code $($back.ExitCode))" }
-          "updated $from -> $now and running again (pid $($back.Id))"
+          "updated $from -> $to and running again (pid $($back.Id))"
           Get-ChildItem "$env:APPDATA\app.foolmoon\logs" -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 20 }
 
       - name: Uninstall
