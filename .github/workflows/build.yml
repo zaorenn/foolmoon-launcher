@@ -95,10 +95,10 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
         run: npx tauri build --config src-tauri/vcrt.conf.json
 
-      # The updater installs nothing without this signature. The key is a secret only this
-      # repository's own builds can read, so pull requests from forks are built unsigned.
+      # Release tags must be signed for the in-app updater. Branch builds stay unsigned so normal
+      # CI can still verify the installer and clean-machine install before signing is configured.
       - name: Sign the installer for the updater
-        if: github.event_name != 'pull_request'
+        if: github.ref_type == 'tag'
         shell: pwsh
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -324,3 +324,4 @@ jobs:
           # v1.7.0-beta.1 and the like go out as pre-releases: only the beta channel offers them
           $pre = if ($ver.Contains('-')) { @('--prerelease') } else { @() }
           gh release create $tag $setup.FullName "$($setup.FullName).sha256" "$($setup.FullName).sig" --draft --title "FoolMoon $ver" --notes-file notes.md @pre
+
