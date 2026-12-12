@@ -1,0 +1,262 @@
+//! The tool list sent to the model, and the short titles the notch shows for a call.
+
+use super::*;
+
+pub(super) fn f(name: &str, desc: &str, props: Value, required: &[&str]) -> Value {
+    json!({"type":"function","function":{"name":name,"description":desc,"parameters":{"type":"object","properties":props,"required":required}}})
+}
+
+/// Arguments in the types the tool declares. The XML call form is all text and small models
+/// often quote numbers, so "5" for an integer or "true" for a yes/no used to be skipped by tools
+/// that read `as_u64` / `as_bool` (start_game's minutes, click_text's nth, type_here's enter).
+pub fn typed_args(name: &str, mut args: Value) -> Value {
+    let all = schema();
+    let props = all.as_array().and_then(|a| a.iter().find(|t| t["function"]["name"] == name)).map(|t| t["function"]["parameters"]["properties"].clone());
+    if let (Some(Value::Object(props)), Some(obj)) = (props, args.as_object_mut()) {
+        for (k, v) in obj.iter_mut() {
+            if let Some(kind) = props.get(k).and_then(|p| p["type"].as_str()) {
+                *v = typed(kind, std::mem::take(v));
+            }
+        }
+    }
+    args
+}
+
+pub(super) fn typed(kind: &str, v: Value) -> Value {
+    let text = v.as_str().map(|s| s.trim().to_string());
+    match (kind, &text) {
+        ("integer", Some(s)) => s.parse::<i64>().ok().or_else(|| s.parse::<f64>().ok().filter(|f| f.is_finite()).map(|f| f.round() as i64)).map(Value::from).unwrap_or(v),
+        ("number", Some(s)) => s.parse::<f64>().ok().filter(|f| f.is_finite()).map(Value::from).unwrap_or(v),
+        ("boolean", Some(s)) => match s.fold().as_str() {
+            "true" | "yes" | "evet" | "1" => Value::Bool(true),
+            "false" | "no" | "hayir" | "0" => Value::Bool(false),
+            _ => v,
+        },
+        ("string", None) if v.is_number() || v.is_boolean() => Value::String(v.to_string()),
+        _ => v,
+    }
+}
+
+pub fn schema() -> Value {
+    let mut v = base_schema();
+    if let Some(a) = v.as_array_mut() {
+        a.extend(crate::computer::schema());
+        if crate::code::enabled() {
+            a.extend(crate::code::schema());
+        }
+        a.extend(reach_schema());
+        a.extend(crate::mcp::schema());
+    }
+    v
+}
+
+/// Tools that reach past this PC's own tools: connections, skills and other agents. Skills and
+/// agents are offered only when some are installed.
+pub(super) fn reach_schema() -> Vec<Value> {
+    let str_ = |d: &str| json!({"type":"string","description":d});
+    let pages = super::SETTINGS_PAGES;
+    let mut out = vec![
+        f("open_settings", "Open FoolMoon's Settings at a page when the user wants to change or see something in FoolMoon: speech = your spoken voice, its engine and speed; voice = dictation and voice command keys, microphone, Hey Moon, conversation mode, end-of-speech pause; cmds = everything done by voice without a model, and the user's own voice commands; moon = your model, context length and personality; look = colours, launcher, notch and Moon Pet; general = language, theme, start with Windows, the Windows key; keys = shortcuts; links = connected services; comps = downloads; windows = window gap; search = searched folders; about = version. Then tell them in one sentence what to do there.", json!({"page": {"type":"string","enum": pages}}), &["page"]),
+        f("enable_tools", "Turn on more tools for this task. coding: search a project's code, read line ranges, patch files, build or test the project, look at git and commit. Call it before working on source code.", json!({"domain": {"type":"string","enum":["coding"]}}), &["domain"]),
+        f("open_conversations", "Open the user's conversations with you in a big window, to read old ones, go back to one, start a new one or delete one.", json!({}), &[]),
+    ];
+    out.push(f("open_connections", "Open FoolMoon's Settings at Connections, where the user links services (GitHub, Gmail, Outlook, calendars, Notion and thousands more through MCP) and adds skills. Use it when they want something you cannot reach yet, and tell them in a sentence what to do there.", json!({}), &[]));
+    if !crate::skills::list().is_empty() {
+        out.push(f("use_skill", "Read a skill's full instructions before a task it covers (your skills are listed in your instructions).", json!({"name": str_("The skill's name")}), &["name"]));
+    }
+    let agents = crate::acp::installed();
+    if !agents.is_empty() {
+        let names = agents.iter().map(|a| format!("{} ({})", a.id, a.name)).collect::<Vec<_>>().join(", ");
+        let ids: Vec<&str> = agents.iter().map(|a| a.id.as_str()).collect();
+        out.push(f("ask_agent", &format!("Hand a task to another AI agent installed on this PC and get its answer: {names}. Use it for long coding or research work it does better, or when the user asks for it by name. It does not see this conversation, so give it everything it needs."), json!({"agent": {"type":"string","enum": ids}, "task": str_("The whole task")}), &["agent", "task"]));
+    }
+    out
+}
+
+pub(super) fn base_schema() -> Value {
+    let str_ = |d: &str| json!({"type":"string","description":d});
+    let browser = json!({"type":"string","description":"Optional browser name (chrome, edge, firefox, zen, brave, opera...). Empty = default browser."});
+    let private = json!({"type":"boolean","description":"Open in a private/incognito window."});
+    json!([
+        f("play_music", "Play music for the user, for real, and only when they ask for something to play: a song, an artist, an album, a genre or a mood. Never to stop, pause or resume (that is media). It starts where the user chose in Settings (a tab in their own browser, or FoolMoon's own background player when they turned it on) with similar songs after it, and tells you whether it really plays. Leave query empty for the user's favourite music, or pass what you know they like. Leave app on auto unless the user names a place: app=browser for their browser or a browser tab, app=player for FoolMoon's own player, app=spotify for Spotify.", json!({"query": str_("What to play, e.g. \"Tarkan Şımarık\", \"lofi\", \"90s rock\""), "app": json!({"type":"string","enum":["auto","browser","player","spotify"],"description":"auto = where the user chose; browser = a new tab in the user's own browser, opened behind what they are doing; player = FoolMoon's own background player; spotify = the Spotify app"}), "browser": browser.clone()}), &[]),
+        f("youtube_play", "Search YouTube and open the first matching video in the browser to watch it (for music use play_music).", json!({"query": str_("What to play"), "browser": browser, "private": private}), &["query"]),
+        f("open_url", "Open a web address.", json!({"url": str_("http(s) URL or domain"), "browser": browser, "private": private}), &["url"]),
+        f("search_web", "Search the web and get the results as text (title, link, snippet) to answer from, without opening a browser. Then read the best one or two with read_page.", json!({"query": str_("Search text")}), &["query"]),
+        f("find_products", "Find products to buy or compare: each one's photo, price (and old price), rating, store and link from online stores. The user sees them as picture cards in the notch. Use it for any shopping or product question before anything else.", json!({"query": str_("What to look for, e.g. gaming laptop under 40000 TL, wireless earbuds"), "count": {"type":"integer","description":"How many (default 8, at most 12)"}}), &["query"]),
+        f("find_images", "Find pictures of something (a place, an idea, how something looks, an animal, a person) and show them to the user as a gallery in the notch.", json!({"query": str_("What the pictures should show"), "count": {"type":"integer","description":"How many (default 10)"}}), &["query"]),
+        f("look_up", "Who or what something is (a person, film, game, book, place, thing, idea): a short encyclopedia summary with a picture, shown to the user as a card.", json!({"topic": str_("The name or topic")}), &["topic"]),
+        f("open_search_page", "Open a search results page in the user's browser. Only when the user asks to see the results there themselves (\"open it in Chrome\", \"show me the Google results\"); to find something out, use search_web and read_page instead.", json!({"query": str_("Search text"), "engine": str_("google (default), bing, duckduckgo, youtube, wikipedia, maps, or a quicklink keyword"), "browser": browser, "private": private}), &["query"]),
+        f("list_browsers", "List the web browsers installed on this PC.", json!({}), &[]),
+        f("open_app", "Start an installed application by name.", json!({"name": str_("App name, e.g. Spotify, Notepad, VS Code")}), &["name"]),
+        f("start_game", "Start an installed game (Epic, Steam, GOG or any other) through its own launcher and wait until it reaches its main menu or lobby, getting past splash screens, 'press any key' and news pop-ups. Use it whenever the user wants a game opened or made ready, for example while they step away. Afterwards go through the game's menus (shop, modes) with click_text and look_at_screen.", json!({"name": str_("The game's name, e.g. Fortnite, Counter-Strike 2"), "wait": {"type":"boolean","description":"Wait until its menu is ready (default true)"}, "minutes": {"type":"integer","description":"Longest wait in minutes (default 6)"}}), &["name"]),
+        f("list_games", "List the games installed through Epic, Steam and GOG.", json!({}), &[]),
+        f("list_dir", "List the files and folders in a folder.", json!({"path": str_("Folder path; Desktop, Downloads, Documents... work as shortcuts")}), &["path"]),
+        f("make_dir", "Create a folder (and missing parent folders).", json!({"path": str_("Folder path")}), &["path"]),
+        f("move_path", "Move or rename a file or folder. If `to` is an existing folder, the item goes inside it.", json!({"from": str_("Source path"), "to": str_("Destination path or folder")}), &["from", "to"]),
+        f("copy_path", "Copy a file or folder.", json!({"from": str_("Source path"), "to": str_("Destination path or folder")}), &["from", "to"]),
+        f("delete_path", "Move a file or folder to the Recycle Bin (asks the user).", json!({"path": str_("Path to delete")}), &["path"]),
+        f("find_files", "Find files by name in the user's folders. Returns full paths.", json!({"query": str_("Part of the file name"), "limit": {"type":"integer","description":"Max results (default 20)"}}), &["query"]),
+        f("read_text", "Read a text file.", json!({"path": str_("File path")}), &["path"]),
+        f("write_text", "Write a text file (asks before overwriting an existing file).", json!({"path": str_("File path"), "content": str_("Full text"), "append": {"type":"boolean","description":"Append instead of replacing"}}), &["path", "content"]),
+        f("open_path", "Open a file or folder with its default app.", json!({"path": str_("Path")}), &["path"]),
+        f("reveal_path", "Show a file selected in File Explorer.", json!({"path": str_("Path")}), &["path"]),
+        f("convert_file", "Convert an image (png, jpg, webp, bmp, gif, ico, tiff) or an audio/video file (mp3, wav, m4a, ogg, flac, mp4, mkv, webm, gif...) to another format.", json!({"path": str_("Source file"), "format": str_("Target extension, e.g. png, mp3"), "output": str_("Optional output path")}), &["path", "format"]),
+        f("download_media", "Download a video or its audio from YouTube or another site with yt-dlp.", json!({"url": str_("Video URL, or search words to take the first YouTube result"), "kind": json!({"type":"string","enum":["video","audio"],"description":"video = mp4, audio = mp3"}), "folder": str_("Optional target folder (default Downloads)")}), &["url"]),
+        f("media", "Control music/video playback and volume. pause (or stop) pauses whatever is playing, in any app or browser tab, and says what it paused; play resumes it. Use these rather than play-pause, which toggles.", json!({"action": json!({"type":"string","enum":["pause","play","stop","play-pause","next","previous","mute","unmute","volume-up","volume-down","set-volume","get-volume"]}), "percent": {"type":"integer","description":"For set-volume: 0-100"}}), &["action"]),
+        f("system_power", "Lock, sleep, restart, shut down or sign out (asks the user except for lock).", json!({"action": json!({"type":"string","enum":["lock","sleep","restart","shutdown","sign-out"]})}), &["action"]),
+        f("empty_recycle_bin", "Empty the Recycle Bin (asks the user).", json!({}), &[]),
+        f("dark_mode", "Switch Windows between dark and light mode.", json!({"mode": json!({"type":"string","enum":["dark","light","toggle"]})}), &["mode"]),
+        f("clipboard_get", "Read the text on the clipboard.", json!({}), &[]),
+        f("clipboard_set", "Put text on the clipboard.", json!({"text": str_("Text")}), &["text"]),
+        f("type_text", "Type text into the app the user was using.", json!({"text": str_("Text to type")}), &["text"]),
+        f("window_layout", "Arrange the window the user was using.", json!({"layout": json!({"type":"string","enum":["left-half","right-half","top-half","bottom-half","first-third","center-third","last-third","first-two-thirds","last-two-thirds","top-left","top-right","bottom-left","bottom-right","center","reasonable-size","almost-maximize","maximize","maximize-height","make-larger","make-smaller","next-display","previous-display","restore","minimize"]})}), &["layout"]),
+        f("timer", "Start a countdown timer; it is announced aloud when it ends.", json!({"duration": str_("e.g. 90s, 5m, 1h30m"), "label": str_("What the timer is for")}), &["duration"]),
+        f("weather", "Current weather and a 3-day forecast for a place.", json!({"place": str_("City or place name")}), &["place"]),
+        f("list_running_apps", "List the open apps (windows): app name, window title, memory use and which one is in front; optionally also the heaviest background processes. Name the apps in your answer; mention memory only when the user asks about it.", json!({"background": {"type":"boolean","description":"Also list background processes"}}), &[]),
+        f("close_app", "Close an app like clicking its X (it may ask to save). force=true ends it even if it will not close or has no window (asks the user).", json!({"name": str_("App or process name, e.g. Spotify, chrome, notepad"), "force": {"type":"boolean","description":"End the process if it does not close"}}), &["name"]),
+        f("focus_app", "Bring an open app's window to the front (restores it if minimised).", json!({"name": str_("App name or part of its window title")}), &["name"]),
+        f("system_info", "This PC's status: Windows version, CPU and its current load, RAM use, free disk space, battery, uptime and local IP.", json!({}), &[]),
+        f("note_add", "Save a note for the user (kept on this PC, shown in the launcher's Notes).", json!({"text": str_("The note")}), &["text"]),
+        f("notes_read", "Read the user's saved notes (newest first).", json!({}), &[]),
+        f("todo_add", "Add an item to the user's to-do list.", json!({"text": str_("The task"), "due": str_("Optional due time as local YYYY-MM-DD HH:MM")}), &["text"]),
+        f("todos_list", "Read the user's to-do list (open items first).", json!({"all": {"type":"boolean","description":"Also list finished items"}}), &[]),
+        f("todo_done", "Tick off a to-do item.", json!({"item": str_("The item's text or a few words of it")}), &["item"]),
+        f("remember", "Keep a lasting fact about the user so you still know it in later conversations: people in their life, their work, preferences, how they like things done. Use it when the user tells you something about themselves worth keeping or asks you to remember something; not for one-off details. Write the fact as one short standalone sentence in the language the user speaks.", json!({"fact": str_("The fact, e.g. \"Kız kardeşinin adı Elif.\" or \"Their sister is called Elif.\"")}), &["fact"]),
+        f("forget", "Forget remembered facts that contain these words, or all of them with \"all\".", json!({"about": str_("Words the facts contain, or \"all\"")}), &["about"]),
+        f("learn", "Save a lesson for next time when something you tried on this PC failed or went wrong and the user then explained or showed how to do it, or corrected you: where a file or folder really is, which app, site or way to use, what a name they use means. Save it once it worked or the user confirmed it. Write one short instruction you can follow next time, in the language the user speaks.", json!({"lesson": str_("E.g. \"Rapor, D:\\İş\\rapor.docx dosyası; 'raporu aç' denince onu aç.\" or \"Start Elden Ring through Steam, not by searching for an exe.\"")}), &["lesson"]),
+        f("set_persona", "Change how you talk to the user or what you call them, when they tell you how they want it (also while getting to know them). Pass only what they asked for.", json!({
+            "user_name": str_("What to call the user"),
+            "tone": json!({"type":"string","enum":["friendly","professional","playful","calm","direct"],"description":"friendly = warm, professional = polite and no jokes, playful = witty, calm = gentle, direct = no small talk"}),
+            "length": json!({"type":"string","enum":["short","balanced","detailed"],"description":"How long replies should be"}),
+            "formal": {"type":"boolean","description":"true to address them formally (siz), false for sen"},
+            "reply_language": json!({"type":"string","enum":["auto","tr","en","de","fr","es","it","pt","ru","ar","ja","zh","hi"],"description":"The language to always answer in, when the user asks for one (\"answer me in English from now on\"); auto = the language they speak"}),
+            "instruction": str_("A standing instruction in the user's words, e.g. \"Bana patron de.\""),
+            "done": {"type":"boolean","description":"true once you have finished getting to know the user"}
+        }), &[]),
+        f("alarm", "Set an alarm for a time of day (rings and speaks even if it is tomorrow).", json!({"time": str_("Local time HH:MM, 24-hour"), "date": str_("Optional YYYY-MM-DD; default the next time that clock time comes"), "label": str_("What it is for")}), &["time"]),
+        f("timers_list", "List running timers and alarms with the time left.", json!({}), &[]),
+        f("timer_cancel", "Cancel a timer or alarm.", json!({"which": str_("Its label or time, or 'all'")}), &["which"]),
+        f("messages_recent", "Read the messages and notifications that arrived, newest first: chat apps' (WhatsApp, Discord, Telegram, Signal, Slack, Teams...), and every app's when the user allowed all notifications.", json!({"app": str_("Optional app name to filter by")}), &[]),
+        f("send_message", "Send a message in WhatsApp or Discord, e.g. to answer a message that just arrived (asks the user, showing the exact text). Write the text exactly as the user wants it sent, in their language.", json!({"app": json!({"type":"string","enum":["WhatsApp","Discord"]}), "chat": str_("Contact, group or channel name as it appears in the app"), "text": str_("The message to send")}), &["app", "chat", "text"]),
+        f("run_powershell", "Run a PowerShell script: your main way to check and do things on this PC (processes, files, settings, services, installed apps). Read-only scripts (Get-*, Test-Path, Select-String…) run at once; scripts that change something ask the user first. Returns its output.", json!({"script": str_("PowerShell code")}), &["script"]),
+        f("read_page", "Read the text of a web page (an article, docs, a search result) to answer or summarise from it, without opening a browser.", json!({"url": str_("http(s) URL")}), &["url"]),
+        f("undo_last", "Undo the changes of your last task: files moved, copied, created, overwritten or deleted, notes, to-dos, remembered facts, how you talk, dark mode, the clipboard. Use it when the user says undo, geri al or that it was wrong. Mouse and keyboard work, sent messages and connected services cannot be undone.", json!({}), &[]),
+        f("wait_for_user", "Pause until the user has done something only they can do: sign in, type a password or a code, approve on their phone, solve a captcha. Shows a card in the notch and goes on by itself once done_when appears on screen or in the window title, or when the user presses Continue. Never ask for passwords in chat.", json!({"what": str_("What the user should do, one short sentence in their language, e.g. \"Spotify'da hesabına giriş yap\""), "done_when": str_("Optional text that appears once it is done, e.g. a word on the page after signing in")}), &["what"]),
+    ])
+}
+
+/// The last part of a path, for titles: "C:\Users\a\b.txt" → "b.txt".
+pub(super) fn short(p: &str) -> String {
+    let p = p.trim_end_matches(['\\', '/']);
+    let last = p.rsplit(['\\', '/']).next().unwrap_or(p);
+    if last.is_empty() { p.to_string() } else { last.to_string() }
+}
+
+/// Short notch title and ACP kind for a call.
+pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
+    if let Some((tr_t, en_t, kind)) = crate::computer::describe(name, a) {
+        return (if tr() { tr_t } else { en_t }, kind);
+    }
+    if let Some(d) = name.starts_with("mcp__").then(|| crate::mcp::describe(name)).flatten() {
+        return d;
+    }
+    let (tr_t, en_t, kind) = match name {
+        "play_music" => {
+            let q = if s(a, "query").trim().is_empty() { if tr() { "favori müziğin".to_string() } else { "your favourite music".to_string() } } else { s(a, "query").to_string() };
+            let (tr_where, en_where) = match s(a, "app").fold().as_str() {
+                "spotify" => ("Spotify'da ", " on Spotify:"),
+                "browser" => ("Tarayıcıda ", " in the browser:"),
+                _ => ("", ":"),
+            };
+            (format!("{tr_where}çalınıyor: {q}"), format!("Playing{en_where} {q}"), "fetch")
+        }
+        // without the user asking for the browser these run behind the scenes (tools::without_browser)
+        "youtube_play" if !crate::guard::wants_browser() => (format!("YouTube'da aranıyor: {}", s(a, "query")), format!("Searching YouTube: {}", s(a, "query")), "search"),
+        "open_url" if !crate::guard::wants_browser() => (format!("Okunuyor: {}", s(a, "url")), format!("Reading {}", s(a, "url")), "fetch"),
+        "open_search_page" if !crate::guard::wants_browser() => (format!("Aranıyor: {}", s(a, "query")), format!("Searching: {}", s(a, "query")), "search"),
+        "youtube_play" => (format!("YouTube'da oynatılıyor: {}", s(a, "query")), format!("Playing on YouTube: {}", s(a, "query")), "fetch"),
+        "open_url" => (format!("Açılıyor: {}", s(a, "url")), format!("Opening {}", s(a, "url")), "fetch"),
+        "open_search_page" => (format!("Tarayıcıda aranıyor: {}", s(a, "query")), format!("Searching in the browser: {}", s(a, "query")), "search"),
+        "search_web" | "web_search" => (format!("Web'de aranıyor: {}", s(a, "query")), format!("Searching the web: {}", s(a, "query")), "search"),
+        "find_products" => (format!("Ürünlere bakılıyor: {}", s(a, "query")), format!("Looking up products: {}", s(a, "query")), "search"),
+        "find_images" => (format!("Görsellere bakılıyor: {}", s(a, "query")), format!("Finding pictures: {}", s(a, "query")), "search"),
+        "look_up" => (format!("Bilgiye bakılıyor: {}", s(a, "topic")), format!("Looking up {}", s(a, "topic")), "search"),
+        "list_browsers" => ("Tarayıcılar listeleniyor".into(), "Listing browsers".into(), "read"),
+        "open_app" => (format!("{} açılıyor", s(a, "name")), format!("Opening {}", s(a, "name")), "execute"),
+        "start_game" => (format!("{} hazırlanıyor", s(a, "name")), format!("Getting {} ready", s(a, "name")), "execute"),
+        "list_games" => ("Kurulu oyunlara bakılıyor".into(), "Looking at installed games".into(), "read"),
+        "list_dir" => (format!("Klasör okunuyor: {}", short(s(a, "path"))), format!("Listing {}", short(s(a, "path"))), "read"),
+        "make_dir" => (format!("Klasör oluşturuluyor: {}", short(s(a, "path"))), format!("Creating folder {}", short(s(a, "path"))), "edit"),
+        "move_path" => (format!("Taşınıyor: {} → {}", short(s(a, "from")), short(s(a, "to"))), format!("Moving {} → {}", short(s(a, "from")), short(s(a, "to"))), "move"),
+        "copy_path" => (format!("Kopyalanıyor: {} → {}", short(s(a, "from")), short(s(a, "to"))), format!("Copying {} → {}", short(s(a, "from")), short(s(a, "to"))), "move"),
+        "delete_path" => (format!("Geri dönüşüm kutusuna: {}", short(s(a, "path"))), format!("Move to Recycle Bin: {}", short(s(a, "path"))), "delete"),
+        "find_files" => (format!("Dosya aranıyor: {}", s(a, "query")), format!("Finding files: {}", s(a, "query")), "search"),
+        "read_text" => (format!("Okunuyor: {}", short(s(a, "path"))), format!("Reading {}", short(s(a, "path"))), "read"),
+        "enable_tools" => ("Kodlama araçları açılıyor".into(), "Turning on the coding tools".into(), "think"),
+        "code_search" => (format!("Kodda aranıyor: {}", s(a, "query")), format!("Searching the code: {}", s(a, "query")), "search"),
+        "read_lines" => (format!("Okunuyor: {}", short(s(a, "path"))), format!("Reading {}", short(s(a, "path"))), "read"),
+        "patch_file" => (format!("Değiştiriliyor: {}", short(s(a, "path"))), format!("Patching {}", short(s(a, "path"))), "edit"),
+        "project_run" => (format!("Proje: {}", s(a, "action")), format!("Project: {}", s(a, "action")), "execute"),
+        "git_inspect" => (format!("git {}", s(a, "what")), format!("git {}", s(a, "what")), "read"),
+        "git_commit" => ("Commit atılıyor".into(), "Committing".into(), "edit"),
+        "write_text" => (format!("Yazılıyor: {}", short(s(a, "path"))), format!("Writing {}", short(s(a, "path"))), "edit"),
+        "open_path" => (format!("Açılıyor: {}", short(s(a, "path"))), format!("Opening {}", short(s(a, "path"))), "execute"),
+        "reveal_path" => (format!("Klasörde gösteriliyor: {}", short(s(a, "path"))), format!("Showing {} in Explorer", short(s(a, "path"))), "read"),
+        "convert_file" => (format!("{} → {}", short(s(a, "path")), s(a, "format").to_uppercase()), format!("Converting {} → {}", short(s(a, "path")), s(a, "format").to_uppercase()), "edit"),
+        "download_media" => {
+            let audio = s(a, "kind") == "audio";
+            (if audio { "Ses indiriliyor (MP3)".into() } else { "Video indiriliyor (MP4)".into() }, if audio { "Downloading audio (MP3)".into() } else { "Downloading video (MP4)".into() }, "fetch")
+        }
+        "media" => {
+            let act = s(a, "action");
+            let pct = n(a, "percent");
+            (format!("Medya: {act}{}", pct.map(|p| format!(" %{p:.0}")).unwrap_or_default()), format!("Media: {act}{}", pct.map(|p| format!(" {p:.0}%")).unwrap_or_default()), "execute")
+        }
+        "system_power" => {
+            let act = s(a, "action");
+            let trn = match act { "lock" => "Bilgisayar kilitleniyor", "sleep" => "Uyku moduna geçiliyor", "restart" => "Yeniden başlatılıyor", "shutdown" => "Bilgisayar kapatılıyor", _ => "Oturum kapatılıyor" };
+            let en = match act { "lock" => "Locking the PC", "sleep" => "Going to sleep", "restart" => "Restarting", "shutdown" => "Shutting down", _ => "Signing out" };
+            (trn.into(), en.into(), "execute")
+        }
+        "empty_recycle_bin" => ("Geri dönüşüm kutusu boşaltılıyor".into(), "Emptying the Recycle Bin".into(), "delete"),
+        "dark_mode" => ("Tema değiştiriliyor".into(), "Switching light/dark mode".into(), "execute"),
+        "clipboard_get" => ("Pano okunuyor".into(), "Reading the clipboard".into(), "read"),
+        "clipboard_set" => ("Panoya kopyalanıyor".into(), "Copying to clipboard".into(), "edit"),
+        "type_text" => ("Metin yazılıyor".into(), "Typing text".into(), "edit"),
+        "window_layout" => (format!("Pencere: {}", crate::wm::label(s(a, "layout"), true)), format!("Window: {}", crate::wm::label(s(a, "layout"), false)), "execute"),
+        "timer" => (format!("Zamanlayıcı: {}", s(a, "duration")), format!("Timer: {}", s(a, "duration")), "other"),
+        "weather" => (format!("Hava durumu: {}", s(a, "place")), format!("Weather: {}", s(a, "place")), "fetch"),
+        "list_running_apps" => ("Açık uygulamalara bakılıyor".into(), "Checking running apps".into(), "read"),
+        "close_app" => (format!("{} kapatılıyor{}", s(a, "name"), if b(a, "force") { " (zorla)" } else { "" }), format!("Closing {}{}", s(a, "name"), if b(a, "force") { " (force)" } else { "" }), if b(a, "force") { "delete" } else { "execute" }),
+        "focus_app" => (format!("{} öne getiriliyor", s(a, "name")), format!("Switching to {}", s(a, "name")), "execute"),
+        "system_info" => ("Sistem bilgisi okunuyor".into(), "Reading system info".into(), "read"),
+        "note_add" => ("Not kaydediliyor".into(), "Saving a note".into(), "edit"),
+        "notes_read" => ("Notlar okunuyor".into(), "Reading notes".into(), "read"),
+        "todo_add" => (format!("Yapılacaklara eklendi: {}", s(a, "text")), format!("Added to to-do: {}", s(a, "text")), "edit"),
+        "todos_list" => ("Yapılacaklar okunuyor".into(), "Reading the to-do list".into(), "read"),
+        "todo_done" => (format!("Tamamlandı: {}", s(a, "item")), format!("Done: {}", s(a, "item")), "edit"),
+        "remember" => ("Hatırlanıyor".into(), "Remembering".into(), "edit"),
+        "forget" => (format!("Unutuluyor: {}", s(a, "about")), format!("Forgetting: {}", s(a, "about")), "edit"),
+        "learn" => ("Öğreniliyor".into(), "Learning".into(), "edit"),
+        "set_persona" => ("Konuşma tarzı ayarlanıyor".into(), "Adjusting how I talk".into(), "edit"),
+        "alarm" => (format!("Alarm: {}", s(a, "time")), format!("Alarm: {}", s(a, "time")), "other"),
+        "timers_list" => ("Zamanlayıcılara bakılıyor".into(), "Checking timers".into(), "read"),
+        "timer_cancel" => (format!("İptal: {}", s(a, "which")), format!("Cancelling {}", s(a, "which")), "other"),
+        "messages_recent" => ("Bildirimlere bakılıyor".into(), "Checking notifications".into(), "read"),
+        "send_message" => (format!("{} → {}: “{}”", s(a, "app"), s(a, "chat"), s(a, "text")), format!("{} → {}: “{}”", s(a, "app"), s(a, "chat"), s(a, "text")), "execute"),
+        "read_page" => (format!("Sayfa okunuyor: {}", host_of(s(a, "url"))), format!("Reading {}", host_of(s(a, "url"))), "fetch"),
+        "undo_last" => ("Son yapılanlar geri alınıyor".into(), "Undoing the last task".into(), "edit"),
+        "open_connections" => ("Bağlantılar açılıyor".into(), "Opening Connections".into(), "execute"),
+        "open_settings" => (format!("Ayarlar açılıyor: {}", page_name(s(a, "page"), true)), format!("Opening Settings: {}", page_name(s(a, "page"), false)), "execute"),
+        "open_conversations" => ("Sohbetler açılıyor".into(), "Opening the conversations".into(), "execute"),
+        "use_skill" => (format!("Skill okunuyor: {}", s(a, "name")), format!("Reading the {} skill", s(a, "name")), "read"),
+        "ask_agent" => (format!("{} çalışıyor", agent_name(s(a, "agent"))), format!("{} is working on it", agent_name(s(a, "agent"))), "think"),
+        "wait_for_user" => (format!("Senin sıran: {}", s(a, "what")), format!("Your turn: {}", s(a, "what")), "other"),
+        "run_powershell" => {
+            let first: String = s(a, "script").lines().next().unwrap_or("").chars().take(60).collect();
+            (format!("PowerShell: {first}"), format!("PowerShell: {first}"), "execute")
+        }
+        _ => (name.to_string(), name.to_string(), "other"),
+    };
+    (if tr() { tr_t } else { en_t }, kind)
+}

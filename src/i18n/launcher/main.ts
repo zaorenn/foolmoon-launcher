@@ -1,0 +1,48 @@
+// The words of src/launcher/main.tsx, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+import type { TextTask } from '../../launcher/textacts';
+import { dative } from '../tr';
+
+export const T = {
+  tr: {
+    focus: (m: number) => `${m} dakika odaklan`, focusLabel: 'Odak', focusQuiet: 'Sessiz başlat', focusNoise: 'Kahverengi gürültüyle başlat', focusSub: 'Pomodoro', focusStop: 'Odak gürültüsünü durdur',
+    txSel: { fix: 'Seçili metni düzelt', short: 'Seçili metni kısalt', formal: 'Seçili metni resmileştir', tr: 'Seçili metni Türkçeye çevir', en: 'Seçili metni İngilizceye çevir', sum: 'Seçili metni özetle', explain: 'Seçili metni açıkla', reply: 'Seçili mesaja yanıt yaz' } as Record<TextTask, string>,
+    txOn: { fix: 'Düzelt', short: 'Kısalt', formal: 'Resmileştir', tr: 'Türkçeye çevir', en: 'İngilizceye çevir', sum: 'Özetle', explain: 'Açıkla', reply: 'Yanıt yaz' } as Record<TextTask, string>,
+    txCustom: (n: string) => `${n} · seçili metin`, txTag: 'Metin', txRun: 'Çalıştır', txGrab: 'Seçili metin alınıyor…', txThink: 'Model yazıyor…', txPut: 'Seçimin yerine yaz', txCopy: 'Panoya kopyala', txType: 'Yazdır', txAgain: 'Yeniden yaz',
+    port: 'Port', portFree: 'boş', portNone: 'bu portu dinleyen bir program yok', portKill: (n: string) => `${n} programını kapat`, portKilled: 'Kapatıldı',
+    ph: 'Uygulama ve komut ara… (konuşmak için Alt+Space’te Space’i basılı tut)', aiPh: (a: string) => `${dative(a)} sor…`, listening: 'Dinliyorum…', writing: 'Yazıya döküyorum…', sugg: 'Öneriler', favs: 'Favoriler', apps: 'Uygulamalar', results: 'Sonuçlar',
+    useWith: (q: string) => `“${q}” ile kullan`, app: 'Uygulama', cmd: 'Komut', link: 'Hızlı bağlantı', snip: 'Snippet', web: 'Web aramaları',
+    open: 'Aç', run: 'Çalıştır', openApp: 'Uygulamayı aç', admin: 'Yönetici olarak çalıştır', copyName: 'Adı kopyala', uninstall: 'Kaldırma ayarlarını aç',
+    fav: 'Favorilere ekle', unfav: 'Favorilerden çıkar', paste: 'Yapıştır', copy: 'Panoya kopyala', edit: 'Düzenle', del: 'Sil', delAgain: 'Silmek için tekrar bas',
+    copyUrl: 'Bağlantıyı kopyala', openLink: 'Bağlantıyı aç', searchIn: (n: string) => `${n} ile ara`, copyAnswer: 'Sonucu kopyala', pasteAnswer: 'Sonucu yapıştır', copyExpr: 'İfadeyi kopyala',
+    newSnippet: 'Snippet oluştur', newLink: 'Hızlı bağlantı oluştur', searchSnips: 'Snippetleri ara', snips: 'Snippetler', openUrl: (u: string) => `${u} adresini aç`,
+    actions: 'Eylemler', searchActs: 'Eylem ara…', none: 'Sonuç yok', found: (n: number) => `${n} sonuç`, indexing: 'Uygulamalar okunuyor…', expr: 'İfade', result: 'Sonuç', copied: 'Kopyalandı',
+    send: 'Gönder', aiHint: (a: string) => `Sorunu yaz ve ↵ ile ${dative(a)} gönder. Adımlar ve cevap notch'ta görünür.`, noAgent: 'MoonAgent için önce bir model indir: Ayarlar ▸ MoonAgent, tek tık.',
+    version: 'FoolMoon ' + __APP_VERSION__, refresh: 'Uygulama listesini yenile', theme: (t: string) => `Tema: ${t}`, winkey: 'Windows tuşu launcher’ı açsın', agent: (a: string) => `Tab ajanı: ${a}`, quit: 'FoolMoon’dan çık', settings: 'Ayarlar',
+    sys: 'Sistem', lock: 'Bilgisayarı kilitle', sleep: 'Uyku', restart: 'Yeniden başlat', shutdown: 'Bilgisayarı kapat', signout: 'Oturumu kapat', trash: 'Geri dönüşüm kutusunu boşalt', dark: 'Koyu/açık modu değiştir', volUp: 'Sesi artır', volDown: 'Sesi azalt', mute: 'Sesi kapat/aç', setVol: (n: number) => `Ses seviyesini %${n} yap`, confirm: 'Onaylamak için tekrar bas',
+    addTodo: (t: string) => `Yapılacaklara ekle: “${t}”`, addNote: (t: string) => `Not al: “${t}”`, add: 'Ekle',
+    timer: (d: string, l: string) => `Zamanlayıcı başlat: ${d}${l ? ' · ' + l : ''}`, span: { h: 'sa', m: 'dk', s: 'sn' }, timers: 'Zamanlayıcılar', start: 'Başlat', cancelTimer: 'Zamanlayıcıyı iptal et', left: (t: string) => `${t} kaldı`, rings: (t: string) => `${t} çalacak`, timerHint: 'Zamanlayıcı: “timer 5m çay”', rates: 'kurlar yükleniyor…', noRates: 'kurlar alınamadı (internet?)', rateOf: (d: string) => `${d} tarihli kur`, ecb: 'ECB kuru', live: 'güncel kur', unit: 'Birim', tz: 'Saat dilimi', conv: 'Dönüşüm',
+    emojiAll: (q: string) => `“${q}” için tüm emojiler`, ask: (a: string) => `${dative(a)} sor`, keysMode: 'Klavye modu',
+    helpCmd: 'Kısayollar ve ipuçları', clip: 'Pano geçmişi', emoji: 'Emoji ara', files: 'Dosya ara', textCmd: 'Seçili metinle yapay zekâ', liveCmd: 'Moon Live: ekranımı görerek konuş', lensCmd: 'Ekranda ara (Lens)', filesSec: 'Dosyalar', file: 'Dosya', folder: 'Klasör', win: 'Pencere', reveal: 'Klasörde göster', copyPath: 'Yolu kopyala', moreFiles: (q: string) => `“${q}” için tüm dosyalar`, notesCmd: 'Notlar', todoCmd: 'Yapılacaklar',
+  },
+  en: {
+    focus: (m: number) => `Focus for ${m} minutes`, focusLabel: 'Focus', focusQuiet: 'Start in Silence', focusNoise: 'Start with Brown Noise', focusSub: 'Pomodoro', focusStop: 'Stop the Focus Noise',
+    txSel: { fix: 'Fix Selected Text', short: 'Shorten Selected Text', formal: 'Make Selected Text Formal', tr: 'Translate Selection to Turkish', en: 'Translate Selection to English', sum: 'Summarize Selected Text', explain: 'Explain Selected Text', reply: 'Write a Reply to the Selected Message' } as Record<TextTask, string>,
+    txOn: { fix: 'Fix', short: 'Shorten', formal: 'Make Formal', tr: 'To Turkish', en: 'To English', sum: 'Summarize', explain: 'Explain', reply: 'Reply' } as Record<TextTask, string>,
+    txCustom: (n: string) => `${n} · selected text`, txTag: 'Text', txRun: 'Run', txGrab: 'Reading the selection…', txThink: 'The model is writing…', txPut: 'Replace the Selection', txCopy: 'Copy to Clipboard', txType: 'Type It', txAgain: 'Write Again',
+    port: 'Port', portFree: 'free', portNone: 'no program is listening on it', portKill: (n: string) => `End ${n}`, portKilled: 'Ended',
+    ph: 'Search for apps and commands… (hold Space after Alt+Space to talk)', aiPh: (a: string) => `Ask ${a}…`, listening: 'Listening…', writing: 'Writing it down…', sugg: 'Suggestions', favs: 'Favorites', apps: 'Applications', results: 'Results',
+    useWith: (q: string) => `Use “${q}” with…`, app: 'Application', cmd: 'Command', link: 'Quicklink', snip: 'Snippet', web: 'Web Searches',
+    open: 'Open', run: 'Run', openApp: 'Open Application', admin: 'Run as Administrator', copyName: 'Copy Name', uninstall: 'Open Uninstall Settings',
+    fav: 'Add to Favorites', unfav: 'Remove from Favorites', paste: 'Paste', copy: 'Copy to Clipboard', edit: 'Edit', del: 'Delete', delAgain: 'Press again to delete',
+    copyUrl: 'Copy Link', openLink: 'Open Link', searchIn: (n: string) => `${n} Search`, copyAnswer: 'Copy Answer', pasteAnswer: 'Paste Answer', copyExpr: 'Copy Expression',
+    newSnippet: 'Create Snippet', newLink: 'Create Quicklink', searchSnips: 'Search Snippets', snips: 'Snippets', openUrl: (u: string) => `Open ${u}`,
+    actions: 'Actions', searchActs: 'Search for actions…', none: 'No results', found: (n: number) => (n === 1 ? '1 result' : `${n} results`), indexing: 'Reading your apps…', expr: 'Expression', result: 'Result', copied: 'Copied',
+    send: 'Send', aiHint: (a: string) => `Type your question and press ↵ to send it to ${a}. Steps and the answer show in the notch.`, noAgent: 'Download a model for MoonAgent first: Settings ▸ MoonAgent, one click.',
+    version: 'FoolMoon ' + __APP_VERSION__, refresh: 'Refresh App List', theme: (t: string) => `Theme: ${t}`, winkey: 'Windows key opens the launcher', agent: (a: string) => `Tab agent: ${a}`, quit: 'Quit FoolMoon', settings: 'Settings',
+    sys: 'System', lock: 'Lock Screen', sleep: 'Sleep', restart: 'Restart', shutdown: 'Shut Down', signout: 'Sign Out', trash: 'Empty Recycle Bin', dark: 'Toggle Dark Mode', volUp: 'Volume Up', volDown: 'Volume Down', mute: 'Toggle Mute', setVol: (n: number) => `Set Volume to ${n}%`, confirm: 'Press again to confirm',
+    addTodo: (t: string) => `Add to To-do List: “${t}”`, addNote: (t: string) => `New Note: “${t}”`, add: 'Add',
+    timer: (d: string, l: string) => `Start ${d} Timer${l ? ': ' + l : ''}`, span: { h: 'h', m: 'min', s: 's' }, timers: 'Timers', start: 'Start', cancelTimer: 'Cancel Timer', left: (t: string) => `${t} left`, rings: (t: string) => (/^\d/.test(t) ? `Rings at ${t}` : `Rings ${t}`), timerHint: 'Timer: “timer 5m tea”', rates: 'loading rates…', noRates: 'could not get rates (offline?)', rateOf: (d: string) => `rate of ${d}`, ecb: 'ECB rate', live: 'live rate', unit: 'Unit', tz: 'Time zone', conv: 'Conversion',
+    emojiAll: (q: string) => `All emoji for “${q}”`, ask: (a: string) => `Ask ${a}`, keysMode: 'Keyboard Mode',
+    helpCmd: 'Shortcuts and Tips', clip: 'Clipboard History', emoji: 'Search Emoji', files: 'Search Files', textCmd: 'AI on Selected Text', liveCmd: 'Moon Live: Talk While It Sees My Screen', lensCmd: 'Search the Screen (Lens)', filesSec: 'Files', file: 'File', folder: 'Folder', win: 'Window', reveal: 'Show in Folder', copyPath: 'Copy Path', moreFiles: (q: string) => `All files for “${q}”`, notesCmd: 'Notes', todoCmd: 'To-do List',
+  },
+};

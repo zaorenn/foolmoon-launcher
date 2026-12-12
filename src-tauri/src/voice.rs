@@ -1,0 +1,1265 @@
+//! Neural voices for spoken replies, next to the built-in Windows voices in tts.rs.
+//!
+//! - **Piper**: a small offline engine with real Turkish voices; one exe, a voice is ~60 MB.
+//! - **Kokoro**: very natural English (and a few other languages) on any CPU, ~200 MB.
+//! - **Pocket TTS**: Kyutai's small model, natural English and six more European languages,
+//!   fast on any CPU with no GPU at all.
+//! - **MOSS-TTS-Nano**: a 100M model on ONNX Runtime that speaks Turkish among many languages and
+//!   clones a voice from a short clip, all on the CPU.
+//! - **Chatterbox**: Resemble AI's open models, Turbo for English and Multilingual V3 for
+//!   Turkish and 21 more languages, with voice cloning from a short clip. Needs a strong PC,
+//!   ideally an NVIDIA GPU.
+//!
+//! Kokoro, Pocket, MOSS and Chatterbox run in Python environments that `uv` builds under
+//! %APPDATA%\app.foolmoon\bin\tts the first time the user installs them. A small worker script
+//! (py/tts_worker.py) stays running so the model loads once; every sentence is one request.
+//! Nothing is downloaded until the user presses Install.
+
+use crate::Lock;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+
+const NO_WINDOW: u32 = 0x0800_0000;
+const WORKER: &str = include_str!("../py/tts_worker.py");
+
+const UV_ZIP: &str = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
+const KOKORO_FILES: &str = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0";
+const PIPER_ZIP: &str = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
+const PIPER_VOICES: &str = "https://huggingface.co/rhasspy/piper-voices/resolve/main";
+/// Pinned so an install today gets the code that was tested, not whatever lands later.
+const CHATTERBOX_SRC: &str = "https://github.com/resemble-ai/chatterbox/archive/ab55923c27757c90cfcc407baa57dc25a7d25217.zip";
+/// MOSS-TTS-Nano's ONNX runtime: these few files of the repository, at a tested commit.
+const MOSS_SRC: &str = "https://raw.githubusercontent.com/OpenMOSS/MOSS-TTS-Nano/dc75ef90620157bc73cd2950614c79b4eba3ee01";
+const MOSS_CODE: [&str; 6] = [
+    "onnx_tts_runtime.py",
+    "ort_cpu_runtime.py",
+    "text_normalization_pipeline.py",
+    "tts_robust_normalizer_single_script.py",
+    "moss_tts_nano/__init__.py",
+    "moss_tts_nano/defaults.py",
+];
+/// Its ONNX weights: the speech model and the audio codec, each at a tested revision.
+const MOSS_MODELS: [(&str, &str, &[&str]); 2] = [
+    (
+        "MOSS-TTS-Nano-100M-ONNX",
+        "1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+        &[
+            "browser_poc_manifest.json",
+            "tts_browser_onnx_meta.json",
+            "tokenizer.model",
+            "moss_tts_prefill.onnx",
+            "moss_tts_decode_step.onnx",
+            "moss_tts_local_decoder.onnx",
+            "moss_tts_local_cached_step.onnx",
+            "moss_tts_local_fixed_sampled_frame.onnx",
+            "moss_tts_global_shared.data",
+            "moss_tts_local_shared.data",
+        ],
+    ),
+    (
+        "MOSS-Audio-Tokenizer-Nano-ONNX",
+        "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae",
+        &[
+            "codec_browser_onnx_meta.json",
+            "moss_audio_tokenizer_encode.onnx",
+            "moss_audio_tokenizer_encode.data",
+            "moss_audio_tokenizer_decode_full.onnx",
+            "moss_audio_tokenizer_decode_step.onnx",
+            "moss_audio_tokenizer_decode_shared.data",
+        ],
+    ),
+];
+
+pub const ENGINES: [&str; 6] = ["windows", "piper", "kokoro", "pocket", "moss", "chatterbox"];
+/// The engines that run in the Python worker.
+const WORKER_ENGINES: [&str; 4] = ["kokoro", "pocket", "moss", "chatterbox"];
+
+fn dir() -> PathBuf {
+    crate::tools::bin_dir().join("tts")
+}
+
+fn venv(engine: &str) -> PathBuf {
+    dir().join(engine).join("venv")
+}
+
+fn python(engine: &str) -> PathBuf {
+    venv(engine).join("Scripts").join("python.exe")
+}
+
+fn models(engine: &str) -> PathBuf {
+    dir().join(engine).join("models")
+}
+
+/// Where an engine's Hugging Face downloads go. Pocket keeps its own, so removing Chatterbox
+/// (which shares the older folder) does not take Pocket's weights with it.
+fn hf_home(engine: &str) -> PathBuf {
+    if engine == "pocket" {
+        dir().join("pocket").join("hf")
+    } else {
+        dir().join("hf")
+    }
+}
+
+fn piper_dir() -> PathBuf {
+    dir().join("piper")
+}
+
+fn piper_exe() -> Option<PathBuf> {
+    crate::components::find_exe(&piper_dir().join("bin"), "piper.exe", 2)
+}
+
+fn clips_dir() -> PathBuf {
+    crate::tools::bin_dir().parent().map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir).join("voices")
+}
+
+pub fn installed(engine: &str) -> bool {
+    match engine {
+        "windows" => true,
+        "piper" => piper_exe().is_some(),
+        "kokoro" => python("kokoro").is_file() && models("kokoro").join("kokoro-v1.0.int8.onnx").is_file() && models("kokoro").join("voices-v1.0.bin").is_file(),
+        "chatterbox" | "moss" | "pocket" => python(engine).is_file() && models(engine).join("ready").is_file(),
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Matching a voice to the language
+
+/// Languages Kokoro has voices for (the first letter of a voice id, see kokoro_lang).
+const KOKORO_LANGS: [&str; 8] = ["en", "es", "fr", "hi", "it", "ja", "pt", "zh"];
+
+/// Languages Pocket TTS has a model for.
+const POCKET_LANGS: [&str; 7] = ["en", "fr", "de", "pt", "it", "es", "nl"];
+
+/// Pocket's voices: (id, language it was recorded in, gender). Every language's model can use
+/// every voice.
+const POCKET_VOICES: [(&str, &str, &str); 27] = [
+    ("alba", "en-GB", "female"),
+    ("anna", "en-GB", "female"),
+    ("azelma", "en-GB", "female"),
+    ("bill_boerst", "en-US", "male"),
+    ("caro_davy", "en-US", "female"),
+    ("charles", "en-GB", "male"),
+    ("cosette", "en-US", "female"),
+    ("eponine", "en-GB", "female"),
+    ("eve", "en-GB", "female"),
+    ("fantine", "en-GB", "female"),
+    ("george", "en-GB", "male"),
+    ("jane", "en-GB", "female"),
+    ("javert", "en-US", "male"),
+    ("jean", "en-US", "male"),
+    ("marius", "en-US", "male"),
+    ("mary", "en-GB", "female"),
+    ("michael", "en-GB", "male"),
+    ("paul", "en-GB", "male"),
+    ("peter_yearsley", "en-US", "male"),
+    ("stuart_bell", "en-US", "male"),
+    ("vera", "en-GB", "female"),
+    ("estelle", "fr-FR", "female"),
+    ("juergen", "de-DE", "male"),
+    ("rafael", "pt-PT", "male"),
+    ("giovanni", "it-IT", "male"),
+    ("lola", "es-ES", "female"),
+    ("daan", "nl-NL", "male"),
+];
+
+/// The built-in MOSS voices offered: its reading voices, not the ones made from a celebrity or
+/// from anime characters. Any of them speaks any language; a clip can be cloned as well.
+const MOSS_VOICES: [(&str, &str, &str); 9] = [
+    ("Ava", "en-US", "female"),
+    ("Bella", "en-US", "female"),
+    ("Adam", "en-US", "male"),
+    ("Nathan", "en-US", "male"),
+    ("Junhao", "zh-CN", "male"),
+    ("Zhiming", "zh-CN", "male"),
+    ("Weiguo", "zh-CN", "male"),
+    ("Yuewen", "zh-CN", "female"),
+    ("Lingyu", "zh-CN", "female"),
+];
+
+/// A voice an engine can use as it is, or "" for its default. For the engines with fixed
+/// voices: the chosen id when it is one of them; MOSS also takes a clip on disk.
+fn known_voice(engine: &str, voice: &str) -> String {
+    let ok = match engine {
+        "pocket" => POCKET_VOICES.iter().any(|v| v.0 == voice),
+        "moss" => MOSS_VOICES.iter().any(|v| v.0 == voice) || (in_clips(Path::new(voice)) && Path::new(voice).is_file()),
+        _ => true,
+    };
+    if ok { voice.into() } else { String::new() }
+}
+
+/// Piper voices on disk, with their config next to them.
+fn piper_on_disk() -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(piper_dir().join("voices"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.strip_suffix(".onnx").map(str::to_string))
+        .filter(|n| piper_dir().join("voices").join(format!("{n}.onnx.json")).is_file())
+        .collect();
+    v.sort();
+    v
+}
+
+/// Better-sounding Piper voices first: high, then medium, then low.
+fn piper_rank(id: &str) -> u8 {
+    match id.rsplit('-').next() {
+        Some("high") => 3,
+        Some("medium") => 2,
+        Some("low") => 1,
+        _ => 0,
+    }
+}
+
+fn piper_speaks(id: &str, lang: &str) -> bool {
+    lang.is_empty() || id.to_lowercase().starts_with(&format!("{lang}_"))
+}
+
+/// The voice to fetch for a language nobody has a Piper voice for yet: a medium-quality one from
+/// the catalog (good sound at a modest size).
+fn piper_default(lang: &str) -> Option<String> {
+    let cat = piper_catalog().ok()?;
+    let mut ids: Vec<&String> = cat.as_object()?.keys().filter(|id| piper_speaks(id, lang)).collect();
+    // the language's home region first (tr_TR, de_DE; en_US for English)
+    let home = format!("{lang}_{}", if lang == "en" { "US".into() } else { lang.to_uppercase() });
+    ids.sort_by_key(|id| (!id.starts_with(&home), piper_rank(id) != 2, std::cmp::Reverse(piper_rank(id)), id.to_string()));
+    ids.first().map(|s| s.to_string())
+}
+
+/// The Piper voice for `lang`: the chosen one when it speaks it, else the best one on disk that does.
+fn piper_fit(voice: &str, lang: &str) -> Option<String> {
+    let have = piper_on_disk();
+    if have.iter().any(|h| h == voice) && piper_speaks(voice, lang) {
+        return Some(voice.into());
+    }
+    have.into_iter().filter(|h| piper_speaks(h, lang)).max_by_key(|h| piper_rank(h))
+}
+
+/// The Kokoro voice for `lang`: the chosen one when it speaks it, else Heart for English or the
+/// first female voice of that language.
+fn kokoro_fit(voice: &str, lang: &str) -> String {
+    let names = npz_names(&models("kokoro").join("voices-v1.0.bin"));
+    let speaks = |id: &str| lang.is_empty() || kokoro_lang(id).starts_with(lang);
+    if names.iter().any(|n| n == voice) && speaks(voice) {
+        return voice.into();
+    }
+    if lang == "en" && names.iter().any(|n| n == "af_heart") {
+        return "af_heart".into();
+    }
+    names.iter().filter(|n| speaks(n)).min_by_key(|n| n.chars().nth(1) != Some('f')).cloned().unwrap_or_else(|| voice.into())
+}
+
+static FETCHING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The engine and voice that should read a sentence in `lang`, given the user's choice. A
+/// language the chosen voice cannot speak gets one that can: another Piper voice (downloaded in
+/// the background the first time), or for Kokoro and Pocket, which have no Turkish, a Piper voice
+/// when there is one. With nothing better the Windows voice for that language reads it.
+pub fn fit(app: &AppHandle, engine: &str, voice: &str, lang: &str) -> (String, String) {
+    let piper_for = |lang: &str| -> Option<String> {
+        if !installed("piper") {
+            return None;
+        }
+        let v = piper_fit(voice, lang);
+        if !have_lang(&v, lang) {
+            fetch_piper_voice(app, lang);
+        }
+        v.filter(|v| piper_speaks(v, lang))
+    };
+    match engine {
+        "piper" => match piper_for(lang) {
+            Some(v) => ("piper".into(), v),
+            None => ("windows".into(), String::new()),
+        },
+        "kokoro" if !installed("kokoro") => ("windows".into(), String::new()),
+        "kokoro" if !lang.is_empty() && !KOKORO_LANGS.contains(&lang) => match piper_for(lang) {
+            Some(v) => ("piper".into(), v),
+            // espeak's phonemes for the language still beat an English voice guessing at it
+            None => ("kokoro".into(), kokoro_fit(voice, "")),
+        },
+        "kokoro" => ("kokoro".into(), kokoro_fit(voice, lang)),
+        "pocket" | "moss" | "chatterbox" if !installed(engine) => ("windows".into(), String::new()),
+        // Pocket has no model for Turkish and most other languages: those go to Piper when it
+        // is there, else to the Windows voice.
+        "pocket" if !lang.is_empty() && !POCKET_LANGS.contains(&lang) => match piper_for(lang) {
+            Some(v) => ("piper".into(), v),
+            None => ("windows".into(), String::new()),
+        },
+        "pocket" | "moss" => (engine.into(), known_voice(engine, voice)),
+        _ => (engine.into(), voice.into()),
+    }
+}
+
+fn have_lang(v: &Option<String>, lang: &str) -> bool {
+    v.as_deref().is_some_and(|v| piper_speaks(v, lang))
+}
+
+/// Downloads a Piper voice for `lang` in the background, once per run.
+fn fetch_piper_voice(app: &AppHandle, lang: &str) {
+    if lang.is_empty() || FETCHING.guard().iter().any(|l| l == lang) {
+        return;
+    }
+    FETCHING.guard().push(lang.into());
+    let (app, lang) = (app.clone(), lang.to_string());
+    std::thread::spawn(move || {
+        if let Some(v) = piper_default(&lang) {
+            let _ = piper_voice(&app, &v);
+        }
+    });
+}
+
+/// A Piper voice on disk that speaks `lang`, to read on when a heavier engine fails or is too
+/// slow: closer to a neural voice than the Windows one, and fast on any CPU.
+pub fn backup(lang: &str) -> Option<String> {
+    piper_exe()?;
+    piper_fit("", lang)
+}
+
+/// Like `fit` for one engine's voice, without switching engines or downloading.
+pub fn fit_quiet(engine: &str, voice: &str, lang: &str) -> String {
+    match engine {
+        "piper" => piper_fit(voice, lang).or_else(|| piper_fit(voice, "")).unwrap_or_else(|| voice.into()),
+        "kokoro" => kokoro_fit(voice, if KOKORO_LANGS.contains(&lang) { lang } else { "" }),
+        "pocket" | "moss" => known_voice(engine, voice),
+        _ => voice.into(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Installing
+
+fn progress(app: &AppHandle, id: &str, msg: &str) {
+    crate::components::note(msg);
+    let _ = app.emit("component-progress", json!({"id": id, "done": 0, "total": 0, "msg": msg}));
+}
+
+/// Runs an install step, passing its output lines on as progress. Cancel kills it.
+fn run_step(app: &AppHandle, id: &str, mut cmd: Command) -> Result<(), String> {
+    cmd.env("UV_CACHE_DIR", dir().join("cache"))
+        .env("UV_PYTHON_INSTALL_DIR", dir().join("python"))
+        .env("HF_HOME", hf_home(id))
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONUTF8", "1")
+        // uv unpacks on every core at once otherwise; half of them leaves the PC usable
+        .env("UV_CONCURRENT_INSTALLS", std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1)).to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(crate::components::QUIET_WORK);
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    crate::engine::tie_to_app(&child);
+    let tail = std::sync::Arc::new(Mutex::new(String::new()));
+    let mut readers = Vec::new();
+    for stream in [child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>)].into_iter().flatten() {
+        let (app, id, tail) = (app.clone(), id.to_string(), tail.clone());
+        readers.push(std::thread::spawn(move || {
+            // uv and tqdm redraw lines with \r, so split on both.
+            let mut r = BufReader::new(stream);
+            let mut buf = Vec::new();
+            let mut byte = [0u8; 1];
+            while r.read(&mut byte).map(|n| n > 0).unwrap_or(false) {
+                if byte[0] == b'\n' || byte[0] == b'\r' {
+                    let line = String::from_utf8_lossy(&buf).trim().to_string();
+                    buf.clear();
+                    if !line.is_empty() {
+                        progress(&app, &id, &line.chars().take(120).collect::<String>());
+                        let mut t = tail.guard();
+                        t.push_str(&line);
+                        t.push('\n');
+                        if t.len() > 4000 {
+                            let cut = t.len() - 2000;
+                            let cut = (cut..t.len()).find(|&i| t.is_char_boundary(i)).unwrap_or(0);
+                            t.drain(..cut);
+                        }
+                    }
+                } else {
+                    buf.push(byte[0]);
+                }
+            }
+        }));
+    }
+    let status = loop {
+        if crate::components::cancelled() {
+            crate::engine::kill_tree(child.id());
+            let _ = child.kill();
+            return Err("cancelled".into());
+        }
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            break s;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    };
+    for r in readers {
+        let _ = r.join();
+    }
+    if status.success() {
+        Ok(())
+    } else {
+        let t = tail.guard();
+        let last: Vec<&str> = t.lines().rev().take(3).collect();
+        Err(last.into_iter().rev().collect::<Vec<_>>().join(" · "))
+    }
+}
+
+fn unzip(zip: &Path, to: &Path) -> Result<(), String> {
+    let r = crate::components::unzip(zip, to);
+    let _ = std::fs::remove_file(zip);
+    r
+}
+
+fn uv(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    let home = dir().join("uv");
+    if let Some(p) = crate::components::find_exe(&home, "uv.exe", 2) {
+        return Ok(p);
+    }
+    progress(app, id, "uv");
+    std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+    let zip = home.join("uv.zip");
+    crate::components::download(app, id, UV_ZIP, &zip)?;
+    unzip(&zip, &home)?;
+    crate::components::find_exe(&home, "uv.exe", 2).ok_or_else(|| "uv.exe missing from the download".into())
+}
+
+/// The python.exe of the installed CPython 3.11, from its own folder ("cpython-3.11.18-…").
+/// uv also makes a "cpython-3.11-…" junction next to it, which some Windows builds will not
+/// let uv read through ("Missing expected target directory for Python minor version link"),
+/// so the versioned folder is handed to uv by path instead.
+fn base_python() -> Option<PathBuf> {
+    let mut found: Vec<(u32, PathBuf)> = std::fs::read_dir(dir().join("python"))
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let patch = name.strip_prefix("cpython-3.11.")?.split('-').next()?.parse::<u32>().ok()?;
+            let exe = e.path().join("python.exe");
+            exe.is_file().then_some((patch, exe))
+        })
+        .collect();
+    found.sort_by_key(|(p, _)| *p);
+    found.pop().map(|(_, p)| p)
+}
+
+fn make_venv(app: &AppHandle, id: &str, engine: &str) -> Result<PathBuf, String> {
+    let uv = uv(app, id)?;
+    if !python(engine).is_file() {
+        if base_python().is_none() {
+            // Kept to FoolMoon's folder: no python.exe on PATH, nothing in the registry.
+            let mut c = Command::new(&uv);
+            c.args(["python", "install", "3.11", "--no-bin", "--no-registry"]);
+            run_step(app, id, c)?;
+        }
+        let py = base_python().ok_or("Python 3.11 did not install")?;
+        let _ = std::fs::remove_dir_all(venv(engine));
+        let mut c = Command::new(&uv);
+        c.args(["venv", "--seed", "--python"]).arg(py).arg(venv(engine));
+        run_step(app, id, c)?;
+    }
+    Ok(uv)
+}
+
+fn install_kokoro(app: &AppHandle) -> Result<(), String> {
+    let uv = make_venv(app, "kokoro", "kokoro")?;
+    let mut c = Command::new(&uv);
+    c.args(["pip", "install", "--python"]).arg(python("kokoro")).args(["kokoro-onnx==0.6.1", "numpy>=2"]);
+    run_step(app, "kokoro", c)?;
+    let m = models("kokoro");
+    std::fs::create_dir_all(&m).map_err(|e| e.to_string())?;
+    for f in ["voices-v1.0.bin", "kokoro-v1.0.int8.onnx"] {
+        if !m.join(f).is_file() {
+            crate::components::download(app, "kokoro", &format!("{KOKORO_FILES}/{f}"), &m.join(f))?;
+        }
+    }
+    Ok(())
+}
+
+fn install_chatterbox(app: &AppHandle) -> Result<(), String> {
+    let uv = make_venv(app, "chatterbox", "chatterbox")?;
+    // The package lists a git-only watermark dependency and the Gradio demo UI. Take the
+    // watermarker from PyPI (no git needed) and leave Gradio out. The watermarker still imports
+    // pkg_resources, which setuptools dropped in version 81: without it the model will not load.
+    let ov = dir().join("chatterbox").join("overrides.txt");
+    std::fs::write(&ov, "resemble-perth>=1.0.0\ngradio; sys_platform == 'never'\n").map_err(|e| e.to_string())?;
+    let mut c = Command::new(&uv);
+    c.args(["pip", "install", "--python"])
+        .arg(python("chatterbox"))
+        .args(["--torch-backend", "auto", "--overrides"])
+        .arg(&ov)
+        .arg(format!("chatterbox-tts @ {CHATTERBOX_SRC}"))
+        .arg("setuptools<81");
+    run_step(app, "chatterbox", c)?;
+    prefetch(app, "chatterbox")
+}
+
+/// Has the worker load the engine once, fetching whatever weights it still needs, so the first
+/// reply does not wait for them; an engine that loads is marked ready.
+fn prefetch(app: &AppHandle, engine: &str) -> Result<(), String> {
+    let script = dir().join("worker.py");
+    std::fs::write(&script, WORKER).map_err(|e| e.to_string())?;
+    let m = models(engine);
+    std::fs::create_dir_all(&m).map_err(|e| e.to_string())?;
+    let mut c = Command::new(python(engine));
+    c.arg(&script).arg(engine).arg(&m).arg("--prefetch");
+    run_step(app, engine, c)?;
+    std::fs::write(m.join("ready"), b"1").map_err(|e| e.to_string())
+}
+
+fn install_pocket(app: &AppHandle) -> Result<(), String> {
+    let uv = make_venv(app, "pocket", "pocket")?;
+    // Pocket is made for the CPU: the CPU build of torch is a fraction of the CUDA one.
+    let mut c = Command::new(&uv);
+    c.args(["pip", "install", "--python"]).arg(python("pocket")).args(["--torch-backend", "cpu", "pocket-tts==4.0.1", "soundfile>=0.12"]);
+    run_step(app, "pocket", c)?;
+    prefetch(app, "pocket")
+}
+
+fn install_moss(app: &AppHandle) -> Result<(), String> {
+    let uv = make_venv(app, "moss", "moss")?;
+    // No torch: the worker reads voice clips with soundfile instead.
+    let mut c = Command::new(&uv);
+    c.args(["pip", "install", "--python"]).arg(python("moss")).args(["onnxruntime>=1.20", "numpy>=1.24", "sentencepiece>=0.1.99", "soundfile>=0.12"]);
+    run_step(app, "moss", c)?;
+    let src = dir().join("moss").join("src");
+    for f in MOSS_CODE {
+        let dest = src.join(f);
+        if !dest.is_file() {
+            std::fs::create_dir_all(dest.parent().unwrap_or(&src)).map_err(|e| e.to_string())?;
+            crate::components::download(app, "moss", &format!("{MOSS_SRC}/{f}"), &dest)?;
+        }
+    }
+    for (repo, rev, files) in MOSS_MODELS {
+        let to = models("moss").join(repo);
+        std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+        for f in files {
+            if !to.join(f).is_file() {
+                crate::components::download(app, "moss", &format!("https://huggingface.co/OpenMOSS-Team/{repo}/resolve/{rev}/{f}"), &to.join(f))?;
+            }
+        }
+    }
+    prefetch(app, "moss")
+}
+
+fn install_piper(app: &AppHandle) -> Result<(), String> {
+    let d = piper_dir();
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    if piper_exe().is_none() {
+        let zip = d.join("piper.zip");
+        crate::components::download(app, "piper", PIPER_ZIP, &zip)?;
+        let _ = std::fs::remove_dir_all(d.join("bin"));
+        unzip(&zip, &d.join("bin"))?;
+    }
+    // A voice in the user's language and one in English (replies can be set to English); the
+    // rest download from the voice list, or on their own when a reply needs another language.
+    let mut langs = vec![if crate::tools::tr() { "tr" } else { "en" }];
+    if langs[0] != "en" {
+        langs.push("en");
+    }
+    for l in langs {
+        if piper_fit("", l).is_none() {
+            let v = piper_default(l).ok_or("no Piper voice for this language")?;
+            piper_voice(app, &v)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn install(app: &AppHandle, id: &str) -> Result<(), String> {
+    stop_worker();
+    match id {
+        "kokoro" => install_kokoro(app),
+        "pocket" => install_pocket(app),
+        "moss" => install_moss(app),
+        "chatterbox" => install_chatterbox(app),
+        "piper" => install_piper(app),
+        _ => Err(format!("unknown component {id}")),
+    }
+}
+
+pub fn remove(id: &str) -> Result<(), String> {
+    stop_worker();
+    let d = if id == "piper" { piper_dir() } else { dir().join(id) };
+    std::fs::remove_dir_all(d).map_err(|e| e.to_string())?;
+    // The shared Python and cache go when no engine needs them any more.
+    if !WORKER_ENGINES.iter().any(|e| python(e).is_file()) {
+        for x in ["python", "cache", "uv", "hf"] {
+            let _ = std::fs::remove_dir_all(dir().join(x));
+        }
+    } else if id == "chatterbox" {
+        let _ = std::fs::remove_dir_all(dir().join("hf"));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Piper voices
+
+fn piper_catalog() -> Result<Value, String> {
+    let file = piper_dir().join("voices.json");
+    if let Some(v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+        let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_secs() < 7 * 86400);
+        if fresh {
+            return Ok(v);
+        }
+    }
+    let mut r = ureq::get(&format!("{PIPER_VOICES}/voices.json")).header("User-Agent", "FoolMoon").call().map_err(|e| e.to_string())?;
+    let v: Value = r.body_mut().with_config().limit(16 << 20).read_json().map_err(|e| e.to_string())?;
+    let _ = std::fs::create_dir_all(piper_dir());
+    let _ = std::fs::write(&file, serde_json::to_vec(&v).unwrap_or_default());
+    Ok(v)
+}
+
+fn piper_model(name: &str) -> PathBuf {
+    // a voice's name, never a path: "..\x" stays inside the voices folder
+    let name: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')).collect();
+    let name = name.trim_matches('.');
+    piper_dir().join("voices").join(format!("{}.onnx", if name.is_empty() { "none" } else { name }))
+}
+
+/// Is this file directly in FoolMoon's own voice-clip folder? Compared without regard to case,
+/// as Windows does.
+fn in_clips(p: &Path) -> bool {
+    let dir = clips_dir().to_string_lossy().to_lowercase();
+    p.parent().is_some_and(|d| d.to_string_lossy().to_lowercase().trim_end_matches('\\') == dir.trim_end_matches('\\')) && !p.to_string_lossy().contains("..")
+}
+
+/// Downloads one Piper voice (model and its config) if it is not there yet.
+pub fn piper_voice(app: &AppHandle, name: &str) -> Result<(), String> {
+    if piper_model(name).is_file() {
+        return Ok(());
+    }
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c)) {
+        return Err("bad voice name".into());
+    }
+    let cat = piper_catalog()?;
+    let files = cat[name]["files"].as_object().ok_or("unknown voice")?;
+    std::fs::create_dir_all(piper_dir().join("voices")).map_err(|e| e.to_string())?;
+    for path in files.keys() {
+        let dest = if path.ends_with(".onnx.json") {
+            piper_dir().join("voices").join(format!("{name}.onnx.json"))
+        } else if path.ends_with(".onnx") {
+            piper_model(name)
+        } else {
+            continue;
+        };
+        crate::components::download(app, &format!("piper:{name}"), &format!("{PIPER_VOICES}/{path}"), &dest)?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Voice lists
+
+#[derive(Serialize, Clone)]
+pub struct VoiceInfo {
+    pub id: String,
+    pub name: String,
+    /// BCP-47-ish language ("tr-TR", "en-US").
+    pub lang: String,
+    /// "female" / "male" / "" when unknown.
+    pub gender: String,
+    /// Extra detail: quality for Piper, "clone" for cloned voices.
+    pub note: String,
+    /// Already on disk (Piper voices download on first use).
+    pub ready: bool,
+}
+
+/// The names stored in a .npz (zip) file, without the .npy suffix. Reads the zip's central
+/// directory only.
+fn npz_names(path: &Path) -> Vec<String> {
+    let Ok(b) = std::fs::read(path) else { return vec![] };
+    let u16_at = |i: usize| b.get(i..i + 2).map(|s| u16::from_le_bytes([s[0], s[1]]) as usize);
+    let u32_at = |i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize);
+    let Some(eocd) = (0..b.len().saturating_sub(21)).rev().take(70_000).find(|&i| u32_at(i) == Some(0x0605_4b50)) else { return vec![] };
+    let (Some(count), Some(mut at)) = (u16_at(eocd + 10), u32_at(eocd + 16)) else { return vec![] };
+    let mut out = Vec::new();
+    for _ in 0..count {
+        if u32_at(at) != Some(0x0201_4b50) {
+            break;
+        }
+        let (Some(n), Some(x), Some(c)) = (u16_at(at + 28), u16_at(at + 30), u16_at(at + 32)) else { break };
+        if let Some(name) = b.get(at + 46..at + 46 + n) {
+            out.push(String::from_utf8_lossy(name).trim_end_matches(".npy").to_string());
+        }
+        at += 46 + n + x + c;
+    }
+    out.sort();
+    out
+}
+
+fn kokoro_lang(id: &str) -> &'static str {
+    match id.chars().next() {
+        Some('a') => "en-US",
+        Some('b') => "en-GB",
+        Some('e') => "es-ES",
+        Some('f') => "fr-FR",
+        Some('h') => "hi-IN",
+        Some('i') => "it-IT",
+        Some('j') => "ja-JP",
+        Some('p') => "pt-BR",
+        Some('z') => "zh-CN",
+        _ => "",
+    }
+}
+
+fn title(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+fn fixed_voice(&(id, lang, gender): &(&str, &str, &str)) -> VoiceInfo {
+    let name = id.split('_').map(title).collect::<Vec<_>>().join(" ");
+    VoiceInfo { id: id.into(), name, lang: lang.into(), gender: gender.into(), note: String::new(), ready: true }
+}
+
+fn clip_voice(c: Clip) -> VoiceInfo {
+    VoiceInfo { id: c.id, name: c.name, lang: String::new(), gender: String::new(), note: "clone".into(), ready: true }
+}
+
+pub fn voices(engine: &str) -> Result<Vec<VoiceInfo>, String> {
+    Ok(match engine {
+        "windows" => crate::tts::voices()
+            .into_iter()
+            .map(|v| VoiceInfo { id: v.name.clone(), name: v.name, lang: v.lang, gender: String::new(), note: String::new(), ready: true })
+            .collect(),
+        "kokoro" => npz_names(&models("kokoro").join("voices-v1.0.bin"))
+            .into_iter()
+            .map(|id| {
+                let gender = match id.chars().nth(1) {
+                    Some('f') => "female",
+                    Some('m') => "male",
+                    _ => "",
+                };
+                let name = id.split_once('_').map(|(_, n)| title(n)).unwrap_or_else(|| id.clone());
+                VoiceInfo { lang: kokoro_lang(&id).into(), gender: gender.into(), name, id, note: String::new(), ready: true }
+            })
+            .collect(),
+        "piper" => {
+            let cat = piper_catalog()?;
+            let mut v: Vec<VoiceInfo> = cat
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .map(|(id, x)| VoiceInfo {
+                            id: id.clone(),
+                            name: title(x["name"].as_str().unwrap_or(id)),
+                            lang: x["language"]["code"].as_str().unwrap_or("").replace('_', "-"),
+                            gender: String::new(),
+                            note: x["quality"].as_str().unwrap_or("").into(),
+                            ready: piper_model(id).is_file(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            v.sort_by(|a, b| a.lang.cmp(&b.lang).then(a.name.cmp(&b.name)));
+            v
+        }
+        "chatterbox" => {
+            let tr = crate::tools::tr();
+            let mut v = vec![VoiceInfo { id: String::new(), name: if tr { "Varsayılan".into() } else { "Default".into() }, lang: String::new(), gender: String::new(), note: String::new(), ready: true }];
+            v.extend(clips().into_iter().map(clip_voice));
+            v
+        }
+        "pocket" => POCKET_VOICES.iter().map(fixed_voice).collect(),
+        "moss" => MOSS_VOICES.iter().map(fixed_voice).chain(clips().into_iter().map(clip_voice)).collect(),
+        _ => vec![],
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cloned voices
+
+#[derive(Serialize, Clone)]
+pub struct Clip {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    /// Length in seconds when it could be read (WAV), else 0.
+    pub secs: f64,
+}
+
+const CLIP_EXT: [&str; 5] = ["wav", "mp3", "flac", "ogg", "m4a"];
+
+fn wav_secs(path: &Path) -> f64 {
+    wav_ms(path).map(|ms| ms as f64 / 1000.0).unwrap_or(0.0)
+}
+
+pub fn clips() -> Vec<Clip> {
+    let mut v: Vec<Clip> = std::fs::read_dir(clips_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| CLIP_EXT.iter().any(|x| e.eq_ignore_ascii_case(x))))
+        .map(|p| {
+            let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            Clip { id: p.display().to_string(), name, path: p.display().to_string(), secs: wav_secs(&p) }
+        })
+        .collect();
+    v.sort_by_key(|c| c.name.to_lowercase());
+    v
+}
+
+/// Copies a dropped audio file into the voices folder and returns it.
+pub fn add_clip(src: &str, name: &str) -> Result<Clip, String> {
+    let src = Path::new(src);
+    let ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if !CLIP_EXT.contains(&ext.as_str()) {
+        return Err("unsupported".into());
+    }
+    let meta = std::fs::metadata(src).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > 50 << 20 {
+        return Err("too-big".into());
+    }
+    if ext == "wav" {
+        let s = wav_secs(src);
+        if s > 0.0 && s < 5.0 {
+            return Err("too-short".into());
+        }
+    }
+    let clean: String = name.chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect::<String>().trim().chars().take(40).collect();
+    let stem = if clean.is_empty() { src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "voice".into()) } else { clean };
+    std::fs::create_dir_all(clips_dir()).map_err(|e| e.to_string())?;
+    let mut dest = clips_dir().join(format!("{stem}.{ext}"));
+    let mut n = 2;
+    while dest.exists() {
+        dest = clips_dir().join(format!("{stem} {n}.{ext}"));
+        n += 1;
+    }
+    std::fs::copy(src, &dest).map_err(|e| e.to_string())?;
+    Ok(Clip { id: dest.display().to_string(), name: dest.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), path: dest.display().to_string(), secs: wav_secs(&dest) })
+}
+
+pub fn remove_clip(id: &str) -> Result<(), String> {
+    let p = Path::new(id);
+    // Only files inside our own voices folder.
+    if !in_clips(p) {
+        return Err("not a voice clip".into());
+    }
+    std::fs::remove_file(p).map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hardware hint
+
+#[derive(Serialize)]
+pub struct Hardware {
+    pub gpu: String,
+    pub vram_mb: u64,
+    pub ram_mb: u64,
+    pub cores: usize,
+    /// "chatterbox", "kokoro" or "piper".
+    pub suggest: &'static str,
+}
+
+/// The graphics card, its memory, the computer's memory and cores, read once per run (asking
+/// nvidia-smi takes a moment).
+pub fn hardware_quick() -> Hardware {
+    static HW: std::sync::OnceLock<(String, u64, u64, usize)> = std::sync::OnceLock::new();
+    let (gpu, vram_mb, ram_mb, cores) = HW
+        .get_or_init(|| {
+            let mut gpu = String::new();
+            let mut vram_mb = 0;
+            if let Ok(o) = Command::new("nvidia-smi").args(["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]).creation_flags(NO_WINDOW).output() {
+                let s = String::from_utf8_lossy(&o.stdout);
+                if let Some((n, m)) = s.lines().next().and_then(|l| l.rsplit_once(',')) {
+                    gpu = n.trim().to_string();
+                    vram_mb = m.trim().parse().unwrap_or(0);
+                }
+            }
+            let ram_mb = unsafe {
+                use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+                let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+                if GlobalMemoryStatusEx(&mut m).is_ok() {
+                    m.ullTotalPhys / (1 << 20)
+                } else {
+                    0
+                }
+            };
+            let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
+            (gpu, vram_mb, ram_mb, cores)
+        })
+        .clone();
+    Hardware { gpu, vram_mb, ram_mb, cores, suggest: "" }
+}
+
+pub fn hardware() -> Hardware {
+    let Hardware { gpu, vram_mb, ram_mb, cores, .. } = hardware_quick();
+    // Chatterbox brings about 10 GB of Python packages and weights; suggest it only where they fit.
+    let room = crate::components::free() > 12_000_000_000;
+    let suggest = if vram_mb >= 6000 && room {
+        "chatterbox"
+    } else if ram_mb >= 8000 && cores >= 4 && !crate::tools::tr() {
+        "kokoro"
+    } else {
+        "piper"
+    };
+    Hardware { gpu, vram_mb, ram_mb, cores, suggest }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Synthesis
+
+struct Worker {
+    engine: String,
+    child: Child,
+    stdin: ChildStdin,
+    /// What the worker prints, line by line, read on a thread of its own: a model that hangs must
+    /// not hang the reply with it.
+    lines: Receiver<String>,
+    /// It has made a sentence or loaded its model already; until then a request also waits for
+    /// the model to load.
+    warm: bool,
+    /// Requests in a row that ran out of time. A worker that keeps doing so is started afresh.
+    late: u32,
+    /// Its last request: a worker unused for a while is stopped to give its memory back (res.rs).
+    used: Instant,
+    /// It runs on the graphics card.
+    gpu: bool,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        // waited for, so its files are free to be removed right after
+        let _ = self.child.wait();
+    }
+}
+
+static WORKER_PROC: Mutex<Option<Worker>> = Mutex::new(None);
+static CACHE: Mutex<Option<HashMap<String, (PathBuf, u64)>>> = Mutex::new(None);
+static PENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static FILE_SEQ: AtomicU64 = AtomicU64::new(1);
+static REQ_SEQ: AtomicU64 = AtomicU64::new(1);
+
+pub fn stop_worker() {
+    WORKER_PROC.guard().take();
+}
+
+/// Stops the worker when it has not spoken for `idle`. One busy with a sentence holds the lock and
+/// is left alone. The next reply starts it again, waiting for the model to load.
+pub fn reap_worker(idle: Duration) {
+    let Ok(mut slot) = WORKER_PROC.try_lock() else { return };
+    if let Some(w) = slot.as_ref().filter(|w| w.used.elapsed() > idle) {
+        crate::logs::write("foolmoon", &format!("{} voice unused for {} min, stopped to give its memory back", w.engine, idle.as_secs() / 60));
+        *slot = None;
+    }
+}
+
+/// Stops a voice on the graphics card that is not speaking now, so a model about to load there
+/// gets its memory (see res.rs). True when one was stopped; the next reply starts it again.
+pub fn stop_idle_gpu_worker() -> bool {
+    let Ok(mut slot) = WORKER_PROC.try_lock() else { return false };
+    if slot.as_ref().is_some_and(|w| w.gpu && w.used.elapsed() > Duration::from_secs(2)) {
+        *slot = None;
+        return true;
+    }
+    false
+}
+
+/// Whether a neural voice is loaded right now.
+pub fn worker_running() -> bool {
+    WORKER_PROC.guard().is_some()
+}
+
+/// The worker's answer to request `id` (any answer for None), waiting at most `limit`. Answers
+/// to earlier requests that ran out of time arrive late and are skipped.
+fn read_reply(w: &mut Worker, id: Option<u64>, limit: Duration) -> Result<Value, String> {
+    let end = Instant::now() + limit;
+    loop {
+        match w.lines.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            Ok(line) => {
+                let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { continue };
+                if id.is_none() || v["id"].as_u64() == id {
+                    return Ok(v);
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => return Err(TOO_SLOW.into()),
+            Err(RecvTimeoutError::Disconnected) => return Err("the speech worker stopped".into()),
+        }
+    }
+}
+
+const TOO_SLOW: &str = "the voice took too long";
+
+/// How long a request may take: a sentence gets time by its length, and the first request of a
+/// worker also the time to load the model, which takes minutes on a busy GPU.
+fn budget(req: &Value, warm: bool) -> Duration {
+    let load = if warm { 0 } else { 240 };
+    let work = match req["op"].as_str() {
+        Some("say") => (20 + req["text"].as_str().map_or(0, |t| t.chars().count()) as u64 * 35 / 100).min(180),
+        Some("load") => 60,
+        _ => 30,
+    };
+    Duration::from_secs(load + work)
+}
+
+fn spawn_worker(engine: &str) -> Result<Worker, String> {
+    let script = dir().join("worker.py");
+    if std::fs::read_to_string(&script).ok().as_deref() != Some(WORKER) {
+        std::fs::write(&script, WORKER).map_err(|e| e.to_string())?;
+    }
+    let mut cmd = Command::new(python(engine));
+    // Chatterbox is the one that goes on the graphics card; with no room left there next to the
+    // model it speaks from the processor rather than slow both down.
+    if engine == "chatterbox" && !crate::res::voice_fits_gpu() {
+        crate::logs::write("foolmoon", "chatterbox voice started on the processor: the graphics card has no room for it next to the model");
+        cmd.env("FOOLMOON_TTS_DEVICE", "cpu");
+    }
+    let mut child = cmd
+        .arg(&script)
+        .arg(engine)
+        .arg(models(engine))
+        .env("HF_HOME", hf_home(engine))
+        // Pocket fetches a language's model the first time a reply needs it.
+        .env("HF_HUB_OFFLINE", if engine == "pocket" { "0" } else { "1" })
+        .env("PYTHONIOENCODING", "utf-8")
+        // Turkish Windows reads files as cp1254 otherwise, and libraries that open UTF-8 files fail
+        .env("PYTHONUTF8", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(NO_WINDOW)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    crate::engine::tie_to_app(&child);
+    let stdin = child.stdin.take().ok_or("no stdin")?;
+    let stdout = BufReader::new(child.stdout.take().ok_or("no stdout")?);
+    let (tx, lines) = channel();
+    std::thread::spawn(move || {
+        for line in stdout.lines() {
+            let Ok(line) = line else { break };
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut w = Worker { engine: engine.into(), child, stdin, lines, warm: false, late: 0, used: Instant::now(), gpu: false };
+    // starting Python with torch can take a while on a busy PC
+    let hello = read_reply(&mut w, None, Duration::from_secs(180))?;
+    if let Some(e) = hello["error"].as_str() {
+        return Err(e.to_string());
+    }
+    w.gpu = hello["device"] == "cuda";
+    Ok(w)
+}
+
+fn request(engine: &str, req: &Value) -> Result<Value, String> {
+    let mut slot = WORKER_PROC.guard();
+    if slot.as_ref().is_none_or(|w| w.engine != engine) {
+        *slot = None;
+        *slot = Some(spawn_worker(engine)?);
+    }
+    let w = slot.as_mut().ok_or("no worker")?;
+    let id = REQ_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut req = req.clone();
+    req["id"] = json!(id);
+    let limit = budget(&req, w.warm);
+    w.used = Instant::now();
+    let sent = writeln!(w.stdin, "{req}").and_then(|_| w.stdin.flush());
+    let r = sent.map_err(|e| e.to_string()).and_then(|_| read_reply(w, Some(id), limit));
+    match &r {
+        Ok(_) => {
+            w.warm = true;
+            w.late = 0;
+            w.used = Instant::now();
+        }
+        // Too slow once: the sentence is given up (another voice reads it) but the model stays
+        // loaded. Twice in a row, or a worker that died: start a fresh one next time.
+        Err(e) if e == TOO_SLOW && w.late == 0 => w.late = 1,
+        Err(_) => *slot = None,
+    }
+    let v = r?;
+    match v["error"].as_str() {
+        Some(e) => Err(e.to_string()),
+        None => Ok(v),
+    }
+}
+
+fn out_file() -> PathBuf {
+    let d = std::env::temp_dir().join("foolmoon-tts");
+    let _ = std::fs::create_dir_all(&d);
+    d.join(format!("{}-{}.wav", std::process::id(), FILE_SEQ.fetch_add(1, Ordering::Relaxed)))
+}
+
+/// Length of a PCM WAV file in milliseconds, from its header.
+pub fn wav_ms(path: &Path) -> Option<u64> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut head = vec![0u8; 4096];
+    let n = f.read(&mut head).ok()?;
+    head.truncate(n);
+    if head.get(0..4)? != b"RIFF" || head.get(8..12)? != b"WAVE" {
+        return None;
+    }
+    let total = std::fs::metadata(path).ok()?.len();
+    let (mut i, mut byte_rate) = (12usize, 0u64);
+    while i + 8 <= head.len() {
+        let id = &head[i..i + 4];
+        let size = u32::from_le_bytes([head[i + 4], head[i + 5], head[i + 6], head[i + 7]]) as u64;
+        if id == b"fmt " {
+            byte_rate = u32::from_le_bytes(head.get(i + 16..i + 20)?.try_into().ok()?) as u64;
+        } else if id == b"data" {
+            let size = if size == 0 || size == u32::MAX as u64 { total.saturating_sub(i as u64 + 8) } else { size };
+            return (byte_rate > 0).then(|| size * 1000 / byte_rate);
+        }
+        i += 8 + size as usize + (size as usize & 1);
+    }
+    None
+}
+
+fn key(engine: &str, voice: &str, lang: &str, speed: f64, text: &str) -> String {
+    format!("{engine}\u{1}{voice}\u{1}{lang}\u{1}{speed:.2}\u{1}{text}")
+}
+
+fn synth_now(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) -> Result<(PathBuf, u64), String> {
+    let out = out_file();
+    match engine {
+        "piper" => {
+            let exe = piper_exe().ok_or("Piper is not installed")?;
+            let model = piper_model(voice);
+            if !model.is_file() {
+                return Err("voice not downloaded".into());
+            }
+            let mut child = Command::new(exe)
+                .arg("-m")
+                .arg(&model)
+                .arg("-f")
+                .arg(&out)
+                .arg("--length_scale")
+                .arg(format!("{:.2}", 1.0 / speed.clamp(0.5, 2.0)))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(NO_WINDOW)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+            if let Some(mut i) = child.stdin.take() {
+                let _ = i.write_all(text.replace('\n', " ").as_bytes());
+            }
+            let st = child.wait().map_err(|e| e.to_string())?;
+            if !st.success() {
+                return Err("Piper failed".into());
+            }
+        }
+        e if WORKER_ENGINES.contains(&e) => {
+            request(engine, &json!({"op": "say", "text": text, "voice": voice, "lang": lang, "speed": speed, "out": out}))?;
+        }
+        _ => return Err(format!("unknown engine {engine}")),
+    }
+    let ms = wav_ms(&out).ok_or("no audio")?;
+    Ok((out, ms))
+}
+
+/// The WAV for a sentence, from the cache when `prepare` already made (or is making) it.
+pub fn synth(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) -> Result<(PathBuf, u64), String> {
+    let k = key(engine, voice, lang, speed, text);
+    let t0 = std::time::Instant::now();
+    while PENDING.guard().contains(&k) && t0.elapsed().as_secs() < 120 {
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    if let Some(hit) = CACHE.guard().as_mut().and_then(|c| c.remove(&k)).filter(|(p, _)| p.is_file()) {
+        return Ok(hit);
+    }
+    synth_now(engine, text, voice, lang, speed)
+}
+
+/// Makes the next sentence while the current one plays, so there is no gap between them.
+pub fn prepare(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) {
+    if engine == "windows" {
+        return;
+    }
+    let k = key(engine, voice, lang, speed, text);
+    {
+        let mut p = PENDING.guard();
+        if p.contains(&k) || CACHE.guard().as_ref().is_some_and(|c| c.contains_key(&k)) {
+            return;
+        }
+        p.push(k.clone());
+    }
+    let (engine, text, voice, lang) = (engine.to_string(), text.to_string(), voice.to_string(), lang.to_string());
+    std::thread::spawn(move || {
+        if let Ok(hit) = synth_now(&engine, &text, &voice, &lang, speed) {
+            let mut c = CACHE.guard();
+            let m = c.get_or_insert_with(HashMap::new);
+            if m.len() > 16 {
+                for (_, (p, _)) in m.drain() {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
+            m.insert(k.clone(), hit);
+        }
+        PENDING.guard().retain(|x| x != &k);
+    });
+}
+
+/// Loads the model in the background, for the language replies are usually in, so the first
+/// reply does not wait minutes for it.
+pub fn warm(engine: &str) {
+    if WORKER_ENGINES.contains(&engine) && installed(engine) {
+        let engine = engine.to_string();
+        std::thread::spawn(move || {
+            let s = crate::settings::stored();
+            let lang = if !s.reply_lang.is_empty() { s.reply_lang } else if crate::tools::tr() { "tr".into() } else { "en".into() };
+            let _ = request(&engine, &json!({"op": "load", "lang": lang}));
+        });
+    }
+}
+
+/// Removes WAV files left by earlier runs.
+pub fn clean_temp() {
+    let d = std::env::temp_dir().join("foolmoon-tts");
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        let _ = std::fs::remove_file(e.path());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_wav_length() {
+        let p = std::env::temp_dir().join("fm-test-len.wav");
+        let rate = 24_000u32;
+        let data = vec![0u8; (rate * 2 * 3 / 2) as usize]; // 1.5 s of 16-bit mono
+        let mut b = Vec::new();
+        b.extend_from_slice(b"RIFF");
+        b.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        b.extend_from_slice(b"WAVEfmt ");
+        b.extend_from_slice(&16u32.to_le_bytes());
+        b.extend_from_slice(&[1, 0, 1, 0]);
+        b.extend_from_slice(&rate.to_le_bytes());
+        b.extend_from_slice(&(rate * 2).to_le_bytes());
+        b.extend_from_slice(&[2, 0, 16, 0]);
+        b.extend_from_slice(b"data");
+        b.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        b.extend_from_slice(&data);
+        std::fs::write(&p, b).unwrap();
+        assert_eq!(wav_ms(&p), Some(1500));
+        let _ = std::fs::remove_file(p);
+    }
+
+    #[test]
+    fn fixed_voices_are_checked() {
+        assert_eq!(known_voice("pocket", "alba"), "alba");
+        assert_eq!(known_voice("pocket", "af_heart"), "");
+        assert_eq!(known_voice("moss", "Ava"), "Ava");
+        assert_eq!(known_voice("moss", "Trump"), "");
+        assert_eq!(fixed_voice(&POCKET_VOICES[3]).name, "Bill Boerst");
+    }
+
+    #[test]
+    fn kokoro_voice_languages() {
+        assert_eq!(kokoro_lang("af_heart"), "en-US");
+        assert_eq!(kokoro_lang("bm_george"), "en-GB");
+        assert_eq!(kokoro_lang("zf_xiaoxiao"), "zh-CN");
+    }
+}

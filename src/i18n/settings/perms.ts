@@ -1,0 +1,48 @@
+// The words of src/settings/perms.tsx, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+
+export const T = {
+  tr: {
+    title: 'İzinler', preset: 'MoonAgent’ın izinleri', presetSub: 'Dengeli: MoonAgent, dışarıdan okunan bir şey onu yönlendirebilecekse ve silme, komut, mesaj gibi işlerde sorar. Temkinli: bir şey değiştiren her adımda sorar. Kısıtlı: dosya, komut, kod ve sistem işleri kapalı, gerisi sorar.',
+    balanced: 'Dengeli', careful: 'Temkinli', limited: 'Kısıtlı', custom: 'Özel',
+    auto: 'Otomatik', ask: 'Her seferinde sor', off: 'Kapalı',
+    steps: 'Bir görevde en çok adım', stepsSub: 'Bu kadar araç kullanınca MoonAgent durur ve söyler; sürdürmesini istersen devam eder. Fare ve klavyeyle çalışırken üç katı.',
+    minutes: 'Bir görev en çok', minutesSub: 'Bu süre dolunca MoonAgent bir sonraki adımdan önce durur.',
+    stepsN: (n: number) => `${n} adım`, minutesN: (n: number) => `${n} dakika`, dflt: (s: string) => `${s} (varsayılan)`,
+    groups: {
+      files: ['Dosya değiştirme', 'Oluşturma, taşıma, kopyalama, silme, dönüştürme, Geri Dönüşüm Kutusu'],
+      read_files: ['Dosya okuma', 'Klasörlere bakma, dosya bulma ve okuma'],
+      apps: ['Uygulamalar', 'Açma, kapatma, öne getirme, oyun başlatma, pencere düzeni'],
+      web: ['İnternet ve müzik', 'Arama, sayfa okuma, YouTube, müzik, indirme, hava durumu'],
+      media: ['Medya kontrolü', 'Duraklatma, sonraki şarkı, ses seviyesi'],
+      clipboard: ['Pano ve yazma', 'Panoyu okuma ve doldurma, seçili metin, metin yazma'],
+      system: ['Sistem', 'Kilitleme, uyku, yeniden başlatma, kapatma, karanlık mod'],
+      messages: ['Mesajlar', 'Gelen mesajları okuma ve yanıtlama'],
+      commands: ['Komutlar', 'PowerShell komutu çalıştırma'],
+      memory: ['Hafıza', 'Seni ve tercihlerini hatırlama, unutma, kişiliğini değiştirme'],
+      code: ['Kodlama', 'Proje kodunda arama, dosya düzeltme, derleme, git'],
+      services: ['Bağlı hizmetler', 'MCP hizmetleri, skill’ler ve başka yapay zekâ ajanları'],
+    } as Record<string, [string, string]>,
+  },
+  en: {
+    title: 'Permissions', preset: 'MoonAgent’s permissions', presetSub: 'Balanced: MoonAgent asks when something read from outside could be steering it, and for deleting, commands and messages. Careful: it asks before every step that changes something. Limited: files, commands, code and system are off, the rest asks.',
+    balanced: 'Balanced', careful: 'Careful', limited: 'Limited', custom: 'Custom',
+    auto: 'Automatic', ask: 'Ask every time', off: 'Off',
+    steps: 'Most steps in one task', stepsSub: 'After this many tool calls MoonAgent stops and says so; it carries on if you ask. Three times as many while it works with the mouse and keyboard.',
+    minutes: 'Longest one task may take', minutesSub: 'When this time is up MoonAgent stops before its next step.',
+    stepsN: (n: number) => `${n} steps`, minutesN: (n: number) => `${n} minutes`, dflt: (s: string) => `${s} (default)`,
+    groups: {
+      files: ['Changing files', 'Create, move, copy, delete, convert, the Recycle Bin'],
+      read_files: ['Reading files', 'Look in folders, find and read files'],
+      apps: ['Apps', 'Open, close, bring to front, start games, arrange windows'],
+      web: ['Web and music', 'Search, read pages, YouTube, music, downloads, weather'],
+      media: ['Media control', 'Pause, next song, volume'],
+      clipboard: ['Clipboard and typing', 'Read and fill the clipboard, selected text, type text'],
+      system: ['System', 'Lock, sleep, restart, shut down, dark mode'],
+      messages: ['Messages', 'Read and answer incoming messages'],
+      commands: ['Commands', 'Run PowerShell commands'],
+      memory: ['Memory', 'Remember you and your preferences, forget, change its personality'],
+      code: ['Coding', 'Search project code, patch files, build, git'],
+      services: ['Connected services', 'MCP services, skills and other AI agents'],
+    } as Record<string, [string, string]>,
+  },
+};

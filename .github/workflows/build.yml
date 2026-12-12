@@ -1,0 +1,326 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Frontend tests
+        run: npm test
+
+      - name: Audit packages
+        run: npm audit --audit-level=high
+
+      - name: Build frontend
+        run: npx vite build
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture
+
+      # Known advisories in the Rust crates. A vulnerability in a crate that Windows builds use stops
+      # the build (.cargo/audit.toml keeps it to Windows); unmaintained or yanked crates are only
+      # reported. cargo-audit is fetched at a fixed version and checked against its checksum;
+      # Windows unpacks it, so the runner needs no unzip. If it cannot be fetched, the audit is
+      # skipped rather than the build failed.
+      - name: Install cargo-audit
+        id: cargo-audit
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $v = '0.23.0'
+          $sha = 'aafeb61206730029601a72e669a12231f8674427e6248d02f6cb382cb36d56b4'
+          $zip = Join-Path $env:RUNNER_TEMP 'cargo-audit.zip'
+          Invoke-WebRequest "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$v/cargo-audit-x86_64-pc-windows-msvc-v$v.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw 'cargo-audit download does not match its checksum' }
+          $out = Join-Path $env:RUNNER_TEMP 'cargo-audit'
+          Expand-Archive $zip -DestinationPath $out -Force
+          $exe = Get-ChildItem $out -Recurse -Filter cargo-audit.exe | Select-Object -First 1
+          $bin = if ($env:CARGO_HOME) { Join-Path $env:CARGO_HOME 'bin' } else { Join-Path $HOME '.cargo\bin' }
+          Copy-Item $exe.FullName $bin
+          & (Join-Path $bin 'cargo-audit.exe') --version
+
+      - name: Audit crates
+        if: steps.cargo-audit.outcome == 'success'
+        run: cargo audit --file src-tauri/Cargo.lock
+
+      # The engines FoolMoon downloads (llama.cpp, whisper.cpp) need the Visual C++ runtime, which
+      # a fresh Windows does not have. Microsoft allows apps to bring these three DLLs along.
+      - name: Bring the Visual C++ runtime along
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          New-Item -ItemType Directory -Force src-tauri/vcrt | Out-Null
+          foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') { Copy-Item (Join-Path $crt.FullName $d) src-tauri/vcrt/ }
+          Get-ChildItem src-tauri/vcrt | Format-Table Name, Length
+          '{"bundle":{"resources":["vcrt/*"]}}' | Set-Content src-tauri/vcrt.conf.json
+
+      - name: Build installer
+        env:
+          # FoolMoon itself then needs no runtime at all
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: npx tauri build --config src-tauri/vcrt.conf.json
+
+      # The updater installs nothing without this signature. The key is a secret only this
+      # repository's own builds can read, so pull requests from forks are built unsigned.
+      - name: Sign the installer for the updater
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/sign-update.mjs (Get-ChildItem src-tauri/target/release/bundle/nsis/*_x64-setup.exe | Select-Object -First 1).FullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FoolMoon-setup
+          path: src-tauri/target/release/bundle/nsis/*_x64-setup.exe*
+          if-no-files-found: error
+
+  # Every window's page in Edge, with a stand-in for the Rust side: they open, and the main things
+  # in them work (e2e/).
+  ui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Windows in the browser
+        run: npm run test:ui
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-traces
+          path: test-results
+          retention-days: 7
+
+  # A fresh machine every run: install with the terminal script, start it, look at it, remove it.
+  install:
+    needs: windows
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: FoolMoon-setup
+          path: setup
+
+      - name: Install with install.ps1
+        shell: pwsh
+        run: ./install.ps1 -Installer (Get-ChildItem setup/*-setup.exe | Select-Object -First 1).FullName -NoLaunch
+
+      - name: Check what was installed
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\FoolMoon"
+          Get-ChildItem $dir -Recurse -File | Format-Table @{ n = 'File'; e = { $_.FullName.Substring($dir.Length + 1) } }, Length -AutoSize
+          foreach ($f in 'vcrt\vcruntime140.dll', 'vcrt\vcruntime140_1.dll', 'vcrt\msvcp140.dll') {
+            if (-not (Test-Path "$dir\$f")) { throw "missing $f" }
+          }
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike 'uninstall*' } | Select-Object -First 1
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+          $deps = & $dumpbin.FullName /nologo /dependents $exe.FullName | Select-String '\.dll' | ForEach-Object { $_.Line.Trim() }
+          $deps
+          if ($deps -match '(?i)vcruntime|msvcp') { throw "$($exe.Name) still needs the Visual C++ runtime" }
+
+      - name: Start it on a machine that has never seen it
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\FoolMoon"
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike 'uninstall*' } | Select-Object -First 1
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 25
+          if ($p.HasExited) { throw "FoolMoon closed by itself (exit code $($p.ExitCode))" }
+          Get-Process | Where-Object { $_.ProcessName -match 'foolmoon|msedgewebview2' } | Format-Table ProcessName, Id, WorkingSet64 -AutoSize
+          if (-not (Test-Path "$env:APPDATA\app.foolmoon")) { throw 'no settings folder was made' }
+          Get-ChildItem "$env:APPDATA\app.foolmoon" | Format-Table Name, Length
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\first-start.png")
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-start
+          path: first-start.png
+          if-no-files-found: ignore
+
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\FoolMoon"
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          $left = Get-ChildItem $dir -Filter *.exe -ErrorAction SilentlyContinue
+          if ($left) { throw "left behind: $($left.Name -join ', ')" }
+
+  # The update people get, end to end. The version out now is installed and started, then moves to
+  # this build the way it would by itself: it has to close, be replaced, and come back as the new
+  # one. Versions up to 1.5 can only be handed the installer as their updater would hand it over;
+  # from 1.6 on the old version is started with --update-from and does all of it itself,
+  # download, checksum and signature included.
+  update:
+    needs: windows
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FoolMoon-setup
+          path: new
+
+      - name: Find the previous published release
+        id: previous
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh release list --repo $env:GITHUB_REPOSITORY --limit 1 --json tagName --jq '.[0].tagName // ""'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check for a previous release.' }
+          $exists = if ($tag) { 'true' } else { 'false' }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "exists=$exists" >> $env:GITHUB_OUTPUT
+          if ($tag) { "Checking upgrade from $tag." } else { 'No previous published release; this is the first beta.' }
+
+      - name: Install the version out now
+        if: steps.previous.outputs.exists == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          gh release download $env:PREVIOUS_TAG --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir old
+          $old = Get-ChildItem old/*_x64-setup.exe | Select-Object -First 1
+          Start-Process $old.FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\FoolMoon\FoolMoon.exe"
+          if (-not (Test-Path $exe)) { throw "$($old.Name) did not install" }
+          "installed $($old.Name): $((Get-Item $exe).VersionInfo.ProductVersion)"
+
+      - name: Let it update itself to this build
+        if: steps.previous.outputs.exists == 'true'
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA\FoolMoon\FoolMoon.exe"
+          $num = { param($v) [version](($v -replace '^[^\d]*', '') -replace '[^\d.].*$', '') }
+          $from = & $num (Get-Item $exe).VersionInfo.ProductVersion
+          $setup = Get-ChildItem new/*_x64-setup.exe | Select-Object -First 1
+          $to = & $num $setup.Name.Split('_')[1]
+          if ($to -lt $from) { "this build ($to) is older than the release ($from); nothing to test"; exit 0 }
+          $t0 = Get-Date
+          if ($from -ge [version]'1.6.0' -and $to -gt $from) {
+            "$from updates itself to $to from a folder (--update-from)"
+            $old = Start-Process $exe -ArgumentList '--update-from', (Resolve-Path new).Path -PassThru
+          } else {
+            "$from is handed the $to installer the way its updater hands it over"
+            $old = Start-Process $exe -PassThru
+            Start-Sleep 20
+            if ($old.HasExited) { throw "the old version closed by itself (exit code $($old.ExitCode))" }
+            Start-Process $setup.FullName -ArgumentList '/P', '/UPDATE', '/R'
+          }
+          # the old one closes, the installer runs, and the new one starts
+          $deadline = (Get-Date).AddMinutes(4)
+          $back = $null
+          while ((Get-Date) -lt $deadline -and -not $back) {
+            Start-Sleep 3
+            $back = Get-Process FoolMoon -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old.Id -and $_.StartTime -gt $t0 -and $_.Path -eq $exe } | Select-Object -First 1
+          }
+          Get-Process | Where-Object { $_.ProcessName -match 'foolmoon|setup' } | Format-Table ProcessName, Id, StartTime, Path -AutoSize
+          if (-not $old.HasExited) { throw 'the old version is still running' }
+          $now = & $num (Get-Item $exe).VersionInfo.ProductVersion
+          if ($now -ne $to) { throw "installed version is $now, expected $to" }
+          if (-not $back) { throw "the new version did not start again after the update" }
+          Start-Sleep 10
+          if ($back.HasExited) { throw "the new version closed by itself (exit code $($back.ExitCode))" }
+          "updated $from -> $now and running again (pid $($back.Id))"
+          Get-ChildItem "$env:APPDATA\app.foolmoon\logs" -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 20 }
+
+      - name: Uninstall
+        if: always() && steps.previous.outputs.exists == 'true'
+        shell: pwsh
+        run: |
+          Get-Process FoolMoon -ErrorAction SilentlyContinue | Stop-Process -Force
+          $u = "$env:LOCALAPPDATA\FoolMoon\uninstall.exe"
+          if (Test-Path $u) { Start-Process $u -ArgumentList '/S' -Wait }
+
+  # A version tag makes a draft release with the signed installer and its checksum. It stays a
+  # draft until someone publishes it by hand.
+  release:
+    needs: [windows, ui, install, update]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: FoolMoon-setup
+          path: setup
+
+      - name: Draft the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $ver = $tag.TrimStart('v')
+          $setup = Get-ChildItem setup/*_x64-setup.exe | Select-Object -First 1
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
+          foreach ($ext in 'sha256', 'sig') { if (-not (Test-Path "$($setup.FullName).$ext")) { throw "the installer's .$ext is missing" } }
+          if (-not (Get-Content "$($setup.FullName).sha256" -Raw).StartsWith($hash)) { throw 'the .sha256 does not match the installer' }
+          # the notes are this version's part of the changelog
+          $log = Get-Content CHANGELOG.md -Raw
+          $m = [regex]::Match($log, "(?ms)^## $([regex]::Escape($ver))\b[^\n]*\n(.*?)(?=^## |\z)")
+          $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "FoolMoon $ver" }
+          $notes += "`n`n---`n`nInstall or update from PowerShell:`n`n``````powershell`nirm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex`n```````n`nor download ``$($setup.Name)`` below. SHA-256: ``$hash``"
+          $notes | Set-Content notes.md
+          # v1.7.0-beta.1 and the like go out as pre-releases: only the beta channel offers them
+          $pre = if ($ver.Contains('-')) { @('--prerelease') } else { @() }
+          gh release create $tag $setup.FullName "$($setup.FullName).sha256" "$($setup.FullName).sig" --draft --title "FoolMoon $ver" --notes-file notes.md @pre

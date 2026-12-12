@@ -1,0 +1,318 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, emit, type UnlistenFn } from '@tauri-apps/api/event';
+
+// What fails in a window with nothing there to catch it leaves a line in ui.log instead of no
+// trace at all; a few dozen at most, so one thing failing over and over cannot fill the log.
+let logLeft = 40;
+/** A line in ui.log, for a failure a window carries on past. */
+export const uiLog = (line: string) => { if (logLeft-- > 0) invoke('ui_log', { line: line.slice(0, 500) }).catch(() => {}); };
+const failure = (r: unknown) => (r instanceof Error ? `${r.name}: ${r.message}` : String(r));
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', e => uiLog(failure(e.reason)));
+  window.addEventListener('error', e => uiLog(`${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`));
+}
+
+export type App = { name: string; id: string; uses: number };
+export type AgentInfo = { id: string; name: string; installed: boolean };
+export type Word = { start_ms: number; from: number; to: number };
+export type TtsStart = { id: number; text: string; words: Word[] };
+export type Voice = { name: string; lang: string };
+
+/* ACP session/update payloads, as the agent sends them */
+export type ContentBlock = { type: string; text?: string; [k: string]: unknown };
+export type ToolContent = { type: 'content'; content: ContentBlock } | { type: 'diff'; path: string; oldText?: string | null; newText: string } | { type: 'terminal'; terminalId: string } | { type: string; [k: string]: unknown };
+export type AcpUpdate =
+  | { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' | 'user_message_chunk'; content: ContentBlock; messageId?: string }
+  | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; kind?: string; status?: string; content?: ToolContent[]; locations?: { path: string; line?: number }[]; rawInput?: unknown }
+  | { sessionUpdate: 'tool_call_update'; toolCallId: string; title?: string; kind?: string; status?: string; content?: ToolContent[]; locations?: { path: string; line?: number }[] }
+  | { sessionUpdate: 'plan'; entries: { content: string; priority?: string; status: string }[] }
+  | { sessionUpdate: string; [k: string]: unknown };
+export type PermOption = { optionId: string; name: string; kind: string };
+/** A question in the notch; `wait` marks a step only the user can do (signing in), not a permission. */
+export type Permission = { agent: string; id: unknown; wait?: boolean; toolCall: { toolCallId: string; title?: string; kind?: string; rawInput?: unknown; detail?: string | null }; options: PermOption[] };
+
+export const api = {
+  apps: () => invoke<App[]>('apps_list'),
+  icons: (ids: string[]) => invoke<Record<string, string>>('app_icons', { ids }),
+  launch: (id: string, admin = false) => invoke<void>('app_launch', { id, admin }),
+  refreshApps: () => invoke<void>('apps_refresh'),
+  typeText: (text: string) => invoke<void>('type_text', { text }),
+  quit: () => invoke<void>('app_quit'),
+  winkey: (on: boolean) => invoke<void>('winkey_enable', { on }),
+  reveal: (path: string) => invoke<void>('file_reveal', { path }),
+  findApp: (name: string) => invoke<App | null>('app_find', { name }),
+  open: (target: string) => invoke<void>('open_target', { target }),
+  hideLauncher: () => invoke<void>('launcher_hide'),
+  launcherLook: (blur: boolean, width: number) => invoke<void>('launcher_look', { blur, width }),
+  speak: (text: string, lang: string, voice?: string) => invoke<number>('tts_speak', { text, lang, voice: voice ?? null }),
+  prepareSpeak: (text: string, lang: string) => invoke<void>('tts_prepare', { text, lang }),
+  stopSpeak: () => invoke<void>('tts_stop'),
+  voices: () => invoke<Voice[]>('tts_voices'),
+  agents: () => invoke<AgentInfo[]>('agents_list'),
+  prompt: (agent: string, text: string) => invoke<string>('agent_prompt', { agent, text }),
+  cancel: (agent: string) => invoke<void>('agent_cancel', { agent }),
+  permission: (agent: string, id: unknown, option: string | null) => invoke<void>('agent_permission', { agent, id, option }),
+  notchHit: (x: number, y: number, w: number, h: number) => invoke<void>('notch_hit', { x, y, w, h }),
+  notchFocus: () => invoke<void>('notch_focus'),
+  /** Gives the keyboard back to the window that had it before the notch took it. */
+  notchLeave: () => invoke<void>('notch_leave'),
+};
+
+/** An MCP server as written in mcp.json (Claude Desktop format). */
+export type McpConfig = { command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string>; disabled?: boolean };
+export type McpInfo = { name: string; config: McpConfig; state: 'off' | 'connecting' | 'ready' | 'error'; error: string; tools: string[] };
+export type Skill = { name: string; description: string; path: string };
+export const links = {
+  list: () => invoke<McpInfo[]>('mcp_list'),
+  save: (name: string, config: McpConfig) => invoke<void>('mcp_save', { name, config }),
+  remove: (name: string) => invoke<void>('mcp_remove', { name }),
+  toggle: (name: string, on: boolean) => invoke<void>('mcp_toggle', { name, on }),
+  skills: () => invoke<Skill[]>('skills_list'),
+  importSkill: (path: string) => invoke<Skill>('skills_import', { path }),
+  skillsFolder: () => invoke<void>('skills_folder'),
+};
+
+export type Provider = { kind: 'foolmoon' | 'lmstudio' | 'ollama' | `custom:${string}`; name: string; base: string; models: string[]; running: boolean; installed: boolean };
+export const moon = {
+  /** The model servers on this PC; with start, the one named by kind (or every installed one) is started first. */
+  detect: (start = false, kind = '') => invoke<Provider[]>('moon_detect', { start, kind }),
+  reset: () => invoke<void>('moon_reset'),
+  preview: (text: string) => invoke<string>('moon_preview', { text }),
+};
+
+/** A model server added by address: another computer's LM Studio or Ollama, or a hosted service with the user's key. */
+export type Server = { id: string; name: string; base: string; model: string };
+export type ServerView = Server & { has_key: boolean; problem: string };
+export type Probe = { ok: boolean; models: string[]; error: string };
+/** A part of the frozen screen, in its pixels. */
+export type LensRect = { x: number; y: number; w: number; h: number };
+export type LensAction = 'text' | 'translate' | 'search' | 'copy' | 'shelf' | 'ask';
+/** Lens: the screen frozen in a window over it, to search a part of it. */
+/** Moon Live: MoonAgent sees the screen with every message. */
+export const live = {
+  /** Seeing on and a conversation started, listening. */
+  start: () => invoke<void>('live_start'),
+  set: (on: boolean) => invoke<void>('live_set', { on }),
+  get: () => invoke<boolean>('live_get'),
+};
+
+export const lens = {
+  open: () => invoke<void>('lens_open'),
+  shot: () => invoke<{ url: string; w: number; h: number }>('lens_shot'),
+  ready: () => invoke<void>('lens_ready'),
+  close: () => invoke<void>('lens_close'),
+  /** What to show back: the text read, the translation, or a short word on what was done. */
+  act: (action: LensAction, rect: LensRect, ask?: string) => invoke<string>('lens_act', { action, rect, ask: ask ?? null }),
+};
+
+export const servers = {
+  list: () => invoke<ServerView[]>('servers_list'),
+  /** key: undefined keeps the saved one, '' removes it. */
+  save: (server: Server, key?: string) => invoke<Server>('server_save', { server, key: key ?? null }),
+  remove: (id: string) => invoke<void>('server_remove', { id }),
+  probe: (base: string, key?: string, id?: string) => invoke<Probe>('server_probe', { base, key: key || null, id: id || null }),
+};
+
+export type Component = { id: string; name: string; source: string; size: string; installed: boolean; path: string; recommended: boolean };
+export const components = {
+  list: () => invoke<Component[]>('components_list'),
+  install: (id: string) => invoke<void>('component_install', { id }),
+  cancel: (id?: string) => invoke<void>('component_cancel', { id: id ?? null }),
+  remove: (id: string) => invoke<void>('component_remove', { id }),
+  /** Bytes held by downloads stopped part way; Install continues them. */
+  leftovers: () => invoke<number>('components_leftovers'),
+  clear: () => invoke<number>('components_clear'),
+};
+
+export type VoiceInfo = { id: string; name: string; lang: string; gender: string; note: string; ready: boolean };
+export type VoiceClip = { id: string; name: string; path: string; secs: number };
+export type Hardware = { gpu: string; vram_mb: number; ram_mb: number; cores: number; suggest: string };
+export type SpeechCheck = { engine: string; ok: boolean; ms: number; took_ms: number; error: string };
+export const speech = {
+  voices: (engine: string) => invoke<VoiceInfo[]>('voices_list', { engine }),
+  test: (text: string, lang: string, engine: string, voice: string) => invoke<number>('tts_test', { text, lang, engine, voice }),
+  stop: () => invoke<void>('tts_stop'),
+  onEnd: (fn: () => void) => listen('tts-end', () => fn()),
+  clips: () => invoke<VoiceClip[]>('voice_clips'),
+  addClip: (path: string, name: string) => invoke<VoiceClip>('voice_clip_add', { path, name }),
+  removeClip: (id: string) => invoke<void>('voice_clip_remove', { id }),
+  hardware: () => invoke<Hardware>('voice_hardware'),
+  /** Makes a short sentence with an engine without playing it: does it really work here? */
+  check: (engine: string, lang: string) => invoke<SpeechCheck>('tts_check', { engine, lang }),
+};
+
+export const system = {
+  run: (action: string) => invoke<void>('system_run', { action }),
+  state: () => invoke<{ volume: number; muted: boolean; dark: boolean }>('system_state'),
+};
+
+export type Timer = { id: number; label: string; ends: number; secs: number; alarm?: boolean };
+/** A focus session: a timer, with brown noise under it when asked for. */
+export const focus = {
+  noise: (on: boolean, timer?: number) => invoke<boolean>('focus_noise', { on, timer: timer ?? null }),
+  playing: () => invoke<boolean>('focus_playing'),
+};
+
+export const timers = {
+  list: () => invoke<Timer[]>('timers_list'),
+  start: (duration: string, label = '') => invoke<Timer>('timer_start', { duration, label }),
+  cancel: (id: number) => invoke<void>('timer_cancel', { id }),
+};
+
+export const on = <T,>(ev: string, fn: (p: T) => void): Promise<UnlistenFn> => listen<T>(ev, e => fn(e.payload));
+export { emit };
+
+/** UI language: the user's choice if any, otherwise the system's (Turkish or English). */
+export const lang = (): 'tr' | 'en' => {
+  const o = localStorage.getItem('fm.lang');
+  if (o === 'tr' || o === 'en') return o;
+  return navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+};
+/** A number with `d` decimals, with the decimal comma in Turkish. */
+export const dec = (n: number, d: number) => (lang() === 'tr' ? n.toFixed(d).replace('.', ',') : n.toFixed(d));
+/** A percentage the way the language writes it: %72 in Turkish, 72% in English. */
+export const pct = (n: number | string) => (lang() === 'tr' ? `%${n}` : `${n}%`);
+
+export type Snippet = { id: string; name: string; keyword: string; text: string; uses: number };
+export type Quicklink = { id: string; name: string; keyword: string; url: string; uses: number };
+export type Note = { id: string; text: string; pinned: boolean; created: number; updated: number };
+export type Todo = { id: string; text: string; done: boolean; due?: number | null; created: number; done_at?: number | null };
+export type Message = { id: number; app: string; from: string; text: string; time: number };
+export const notes = {
+  list: () => invoke<Note[]>('notes_list'),
+  save: (note: Partial<Note> & { text: string }) => invoke<Note | null>('note_save', { note: { id: '', pinned: false, created: 0, updated: 0, ...note } }),
+  remove: (id: string) => invoke<void>('note_delete', { id }),
+  todos: () => invoke<Todo[]>('todos_list'),
+  saveTodo: (todo: Partial<Todo> & { text: string }) => invoke<Todo | null>('todo_save', { todo: { id: '', done: false, due: null, created: 0, done_at: null, ...todo } }),
+  removeTodo: (id: string) => invoke<void>('todo_delete', { id }),
+};
+
+export const store = {
+  snippets: () => invoke<Snippet[]>('snippets_list'),
+  saveSnippet: (snippet: Snippet) => invoke<Snippet>('snippet_save', { snippet }),
+  deleteSnippet: (id: string) => invoke<void>('snippet_delete', { id }),
+  pasteSnippet: (id: string) => invoke<void>('snippet_paste', { id }),
+  preview: (text: string) => invoke<string>('snippet_preview', { text }),
+  links: () => invoke<Quicklink[]>('links_list'),
+  saveLink: (link: Quicklink) => invoke<Quicklink>('link_save', { link }),
+  deleteLink: (id: string) => invoke<void>('link_delete', { id }),
+  openLink: (id: string, query: string) => invoke<void>('link_open', { id, query }),
+  linkUrl: (id: string, query: string) => invoke<string>('link_url', { id, query }),
+  copy: (text: string) => invoke<boolean>('clip_set', { text }),
+};
+
+export type Clip = { id: string; kind: 'text' | 'link' | 'color' | 'image' | 'files'; text: string; files: string[]; w: number; h: number; app: string; time: number; pinned: boolean; copies: number };
+export const clip = {
+  list: () => invoke<Clip[]>('clip_list'),
+  image: (id: string) => invoke<string | null>('clip_image', { id }),
+  copy: (id: string) => invoke<void>('clip_copy', { id }),
+  paste: (id: string) => invoke<void>('clip_paste', { id }),
+  remove: (id: string) => invoke<void>('clip_delete', { id }),
+  pin: (id: string) => invoke<void>('clip_pin', { id }),
+  clear: () => invoke<void>('clip_clear'),
+  /** Stop keeping copies for some minutes (0 resumes); resolves to until when (ms), 0 if not paused. */
+  pause: (minutes: number) => invoke<number>('clip_pause', { minutes }),
+  paused: () => invoke<number>('clip_paused'),
+  ocr: (id: string) => invoke<string>('clip_ocr', { id }),
+};
+
+export type FileHit = { path: string; name: string; dir: boolean; mtime: number; size: number };
+/** Where file searches come from: Everything for the whole PC, or FoolMoon's own index. */
+export type FileStatus = { ready: boolean; count: number; everything: boolean; installed?: boolean };
+export const files = {
+  search: (query: string) => invoke<FileHit[]>('files_search', { query }),
+  status: () => invoke<FileStatus>('files_status'),
+  /** Installs Everything with winget; Windows asks for permission first. */
+  everything: () => invoke<void>('everything_install'),
+  reindex: () => invoke<void>('files_reindex'),
+  preview: (path: string) => invoke<[string | null, string | null]>('file_preview', { path }),
+  icons: (paths: string[]) => invoke<Record<string, string>>('file_icons', { paths }),
+  reveal: (path: string) => invoke<void>('file_reveal', { path }),
+  trash: (path: string) => invoke<void>('file_trash', { path }),
+  copy: (paths: string[]) => invoke<boolean>('file_copy', { paths }),
+  exists: (path: string) => invoke<boolean>('path_is_dir', { path }),
+  /** The Windows folder picker; null when cancelled. */
+  pickFolder: (start?: string) => invoke<string | null>('folder_pick', { start }),
+};
+export const wm = (cmd: string) => invoke<void>('wm_run', { cmd });
+
+/** One of the user's own voice commands (settings.rs VoiceCmd): `say` holds its phrases, separated by commas. */
+export type VoiceCmd = { say: string; kind: 'app' | 'open' | 'type' | 'cmd' | 'do' | ''; arg: string; off: boolean };
+/** What saying something does with no model: one of the user's commands by its place, one of FoolMoon's in words, or null. */
+export type VoiceMeaning = { own: number | null } | { what: string } | null;
+export type VoiceGroup = { title: string; items: { title: string; say: string[] }[] };
+export type Settings = { hotkeys: Record<string, string>; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; plain_files?: boolean; engines_idle?: number; update_beta?: boolean };
+/** A shortcut's state: registered (and, after a test, delivered), owned by another app, not a valid combination, or pressed but not delivered. */
+export type KeyCheck = { cmd: string; combo: string; state: 'ok' | 'taken' | 'invalid' | 'silent' };
+/** Voice commands done with no model (intent.rs). */
+export const voice = {
+  catalog: () => invoke<VoiceGroup[] | null>('voice_catalog'),
+  explain: (text: string) => invoke<VoiceMeaning>('voice_explain', { text }),
+};
+
+export const settings = {
+  get: () => invoke<Settings>('settings_get'),
+  checkKeys: (press: boolean) => invoke<KeyCheck[]>('hotkeys_check', { press }),
+  tryKey: (cmd: string) => invoke<void>('hotkey_try', { cmd }),
+  set: (value: Settings) => invoke<string[]>('settings_set', { value }),
+  open: (page?: string) => invoke<void>('settings_open', { page: page ?? null }),
+  finishOnboarding: () => invoke<void>('onboarding_done'),
+  dataDir: () => invoke<string>('data_dir'),
+};
+
+/**
+ * Theme and pet packs: one .moonpack file with a colour theme, a pet, or both (see packs.rs).
+ * A pet has drawings for its moods, each one picture or a few frames played in a loop.
+ */
+export type PackInfo = { id: string; name: string; author: string; theme: boolean; swatch: string[]; pet: string; preview: string };
+export type PackAnim = { frames: string[]; fps: number };
+export type PetPack = { name: string; faces: 'left' | 'right'; moods: Partial<Record<string, PackAnim>> };
+export type ThemePack = { base: string; colors: Record<string, string>; look: { notch?: 'pill' | 'glass' | 'frost' | 'paper' | 'minimal'; grain?: boolean; blur?: boolean; opacity?: number; material?: 'glass' | 'frost' | 'paper'; paper?: string; notchColor?: string } };
+export type Pack = { moonpack: number; name: string; author?: string; theme?: ThemePack; pet?: PetPack };
+export const packs = {
+  list: () => invoke<PackInfo[]>('packs_list'),
+  get: (id: string) => invoke<Pack | null>('pack_get', { id }),
+  /** Imports the file at the path given (dropped on Settings), or one the user picks; null when the picker was cancelled. */
+  import: (path?: string) => invoke<PackInfo | null>('pack_import', { path: path ?? null }),
+  remove: (id: string) => invoke<void>('pack_remove', { id }),
+  /** Saves the pack where the user picks; the path, or null when cancelled. */
+  save: (pack: Pack) => invoke<string | null>('pack_export', { pack }),
+};
+
+/** What dictation can use on this PC: Windows dictation languages, Whisper, the microphone. */
+export type Mic = { id: string; name: string; default: boolean };
+export type DictStatus = { windows: string[]; whisper: boolean; mic: string | null; mics: Mic[]; engine: '' | 'windows' | 'whisper'; lang: 'tr' | 'en'; problem: string | null };
+export const dictation = {
+  status: () => invoke<DictStatus | null>('dictation_status'),
+  /** Listens to a microphone for a few seconds; its level comes as "mic-level" events, -1 at the end. */
+  testMic: (id: string) => invoke<void>('mic_test', { id }),
+};
+
+/** Follows a fix-it link from an error: "settings:voice" opens that Settings page, anything else opens as is. */
+export const openFix = (action: string) => (action.startsWith('settings:') ? settings.open(action.slice(9)) : invoke<void>('open_target', { target: action }));
+
+export type ModelInfo = { id: string; name: string; role: 'agent' | 'vision'; size_gb: number; need_gb: number; sees: boolean; en: string; tr: string };
+export type ModelFit = 'gpu' | 'mixed' | 'cpu' | 'no';
+export type Advice = { pc: { gpu: string; vram_mb: number; ram_mb: number; cores: number }; agent: string; vision: string; dir: string; free: number; pulling: string[]; loaded: string | null; models: { model: ModelInfo; fit: ModelFit; installed: boolean; source: '' | 'foolmoon' | 'ollama'; partial?: number }[] };
+/** A download in progress: status is starting, engine, model, vision, success, cancelled or error. */
+export type ModelPull = { id: string; status: string; pct: number; done: number; total: number };
+export const models = {
+  advice: () => invoke<Advice | null>('models_advice'),
+  pull: (id: string) => invoke<void>('model_pull', { id }),
+  cancel: (id?: string) => invoke<void>('model_cancel', { id: id ?? null }),
+  remove: (id: string) => invoke<void>('model_remove', { id }),
+  /** Picks another folder for the models and moves them there; null when cancelled. */
+  move: () => invoke<string | null>('models_move'),
+  use: (id: string, role: 'agent' | 'vision') => invoke<void>('model_use', { id, role }),
+};
+
+/** Facts MoonAgent keeps about the user between conversations. */
+/** `kind` is "lesson" for something learned on this PC from the user's corrections. */
+export type Fact = { text: string; at: number; kind?: string };
+export const memory = {
+  list: () => invoke<Fact[]>('memory_list'),
+  remove: (text: string) => invoke<void>('memory_delete', { text }),
+  clear: () => invoke<void>('memory_clear'),
+  /** MoonAgent asks its getting-to-know-you questions again, in the notch. */
+  intro: () => invoke<void>('moon_intro'),
+};

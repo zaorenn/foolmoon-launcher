@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1A1012"/><stop offset="1" stop-color="#0A0708"/></linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="50%"><stop offset="0" stop-color="#B8262D" stop-opacity=".22"/><stop offset="1" stop-color="#E5383B" stop-opacity="0"/></radialGradient>
+    <radialGradient id="moon" cx="16" cy="16" r="13.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#B8262D"/><stop offset=".55" stop-color="#82161B"/><stop offset="1" stop-color="#1A0406"/></radialGradient>
+    <clipPath id="c0"><rect x="-4" y="0" width="40" height="17.3"/></clipPath><clipPath id="c1"><rect x="-4" y="18.5" width="40" height="2.2"/></clipPath><clipPath id="c2"><rect x="-4" y="21.8" width="40" height="1.8"/></clipPath><clipPath id="c3"><rect x="-4" y="24.6" width="40" height="1.4"/></clipPath><clipPath id="c4"><rect x="-4" y="26.9" width="40" height="1.0"/></clipPath><clipPath id="c5"><rect x="-4" y="28.7" width="40" height="3.3"/></clipPath>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#glow)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="2"/>
+  <g transform="translate(512 512) scale(27) translate(-16 -16)"><g clip-path="url(#c0)"><circle cx="16" cy="16" r="13.5" fill="url(#moon)"/></g><g clip-path="url(#c1)"><circle cx="15.0" cy="16" r="13.5" fill="url(#moon)"/></g><g clip-path="url(#c2)"><circle cx="16.9" cy="16" r="13.5" fill="url(#moon)"/></g><g clip-path="url(#c3)"><circle cx="15.2" cy="16" r="13.5" fill="url(#moon)"/></g><g clip-path="url(#c4)"><circle cx="17.0" cy="16" r="13.5" fill="url(#moon)"/></g><g clip-path="url(#c5)"><circle cx="15.4" cy="16" r="13.5" fill="url(#moon)"/></g></g>
+</svg>

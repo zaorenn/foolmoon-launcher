@@ -1,0 +1,648 @@
+import { mount } from '../ui/safe';
+import { useEffect, useRef, useState } from 'react';
+import { HalftoneMark, Logo } from '../ui/logo';
+import { startScene, type Scene } from './sky';
+import { C, R, moonDots, paintMoon } from '../ui/halftone';
+import { ModelAdvice } from '../settings/models';
+import { OfflineDictation } from '../settings/dictation';
+import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'motion/react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import '../ui/native';
+import '../ui/tokens.css';
+import './onboarding.css';
+import { api, lang, moon, on, settings as S, uiLog, type Provider, type Settings } from '../ui/bridge';
+import { applyLook, applyTheme, getLook, pref } from '../ui/look';
+import { Ic } from '../ui/icons';
+import { useAnim } from '../ui/anim';
+import * as i18n from '../i18n/onboarding/main';
+
+const TEXT = i18n.TEXT;
+
+const STEPS = ['intro', 'look', 'winkey', 'agent', 'voice', 'done'] as const;
+type Step = (typeof STEPS)[number];
+const SPRING = { type: 'spring', stiffness: 260, damping: 30, mass: 0.9 } as const;
+const EASE = [0.2, 0.9, 0.25, 1] as const;
+const DICT_KEYS = ['RightAlt', 'RightCtrl', 'CapsLock', 'F13', 'Off'];
+const PREF_MODELS = ['qwen3.5-9b', 'qwen3.5', 'qwen3-8b', 'qwen3', 'qwen2.5', 'llama3.1', 'llama3.2', 'gemma', 'mistral'];
+
+/** The Windows key, pressed now and then, opening a small launcher that finds Spotify. */
+function WinDemo({ on, q, app, settings }: { on: boolean; q: string; app: string; settings: string }) {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    if (!on) { setT(0); return; }
+    let n = 0;
+    const id = setInterval(() => setT((n = (n + 1) % 14)), 280);
+    return () => clearInterval(id);
+  }, [on]);
+  const pressed = on && t === 1;
+  const open = on && t >= 2 && t <= 12;
+  const typed = q.slice(0, Math.max(0, Math.min(q.length, t - 3)));
+  return (
+    <div className="windemo">
+      <div className="kbd" aria-hidden="true">
+        <Keycap k="Ctrl" /><Keycap k="Fn" /><span className={'cap win' + (on ? ' lit' : '') + (pressed ? ' down' : '')}><WinGlyph /></span><Keycap k="Alt" /><span className="space" /><Keycap k="Alt" /><Keycap k="Ctrl" />
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div className="minil" initial={{ opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6, scale: 0.98 }} transition={{ duration: 0.22, ease: EASE }}>
+            <div className="mlbar"><Logo size={14} /><span>{typed}<i className="caret" /></span></div>
+            <div className={'mlrow' + (typed.length >= 2 ? ' s' : '')}><span className="mlic spot" /><b>Spotify</b><em>{app}</em></div>
+            {typed.length < 3 && <div className="mlrow"><span className="mlic" /><b>{settings}</b><em>{app}</em></div>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+const WinGlyph = () => (
+  <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg>
+);
+
+const ITEM = { a: { opacity: 0, y: 8 }, b: { opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE } } };
+
+function Keycap({ k, on }: { k: string; on?: boolean }) {
+  return <span className={'cap' + (on ? ' on' : '')}>{k}</span>;
+}
+
+export type MoonAt = { x: number; y: number; s: number };
+const MARK = 300;
+/** The pitch of the moon's screen, in the mark's 32-unit box. */
+const STEP = 0.72;
+const inOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
+/** Where the sea begins, as a share of the window's height: under the button on the intro, lower behind the steps. */
+const SEA_INTRO = 0.87, SEA_STEPS = 0.91;
+/** Anything the pointer can use: a click there is for it, not for the sky or the water. */
+const UI = 'button, a, input, textarea, select, label, .drag';
+const onUi = (t: EventTarget | null) => !!(t as Element | null)?.closest?.(UI);
+
+/**
+ * The scene: stars behind, the moon, and the sea in front of it. The moon is the only halftone
+ * here and one object through the whole setup: it rises with its dots coming up from the centre,
+ * the cuts of its reflection open, it opens its eyes and sheds a few drops into the sea. Later it
+ * rests large and faint behind the steps, lit as far as the steps have come, and drops a little
+ * into the water at each step. It watches the pointer, blinks now and then, its dots swell under
+ * the pointer, a click on it makes it blink and drip, and while models are looked for it looks
+ * around. A click in the sky sends a falling star, a click on the water splashes it.
+ * `at` places it (pixels from the centre of the window, and a scale); its canvas is drawn as large
+ * as `big`, the largest scale it takes, so it stays sharp. It only draws while something on it moves.
+ */
+function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMade }: { still: boolean; step: Step; at: MoonAt; big: number; phase: number; ripple: number; theme: string; scanning: boolean; level: number; onMade: () => void }) {
+  const stars = useRef<HTMLCanvasElement>(null);
+  const sea = useRef<HTMLCanvasElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const cv = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<Scene | null>(null);
+  const kick = useRef(() => {});
+  const st = useRef({ t0: 0, from: phase, to: phase, at: -1e9, rip: -1e9, blink: -1e9, look: [0, 0], want: [0, 0], made: false, lens: { x: C, y: C, k: 0, to: 0 }, scan: false });
+  const made = useRef(onMade);
+  made.current = onMade;
+  const first = useRef(!still);
+  const intro = step === 'intro';
+
+  /** A drop leaves the moon's lower rim, `dx` units from its middle, and falls into the sea. */
+  const drip = (r: number, dx = 0) => {
+    const b = box.current, sc = scene.current;
+    if (!b || !sc) return;
+    const q = b.getBoundingClientRect(), u = q.width / 32;
+    const x = Math.max(-R * 0.8, Math.min(R * 0.8, dx));
+    sc.drop(q.x + (C + x) * u, q.y + (C + Math.sqrt(R * R - x * x) - 0.8) * u, r);
+  };
+
+  useEffect(() => {
+    const sc = startScene(stars.current!, sea.current!, still);
+    scene.current = sc;
+    sc.follow(box.current);
+    sc.horizon(intro ? SEA_INTRO : SEA_STEPS);
+    // it comes up out of the sea still wet: a few drops fall back as it rises
+    const ts = still ? [] : ([[760, 2.4, -2], [1180, 3.2, 1], [1700, 2, 3.4]] as const).map(([ms, r, dx]) => setTimeout(() => drip(r, dx), ms));
+    const done = setTimeout(() => { first.current = false; }, 2100);
+    return () => { ts.forEach(clearTimeout); clearTimeout(done); sc.stop(); scene.current = null; };
+  }, [still]);
+  // a frame later: on the first one the theme (and so the accent colour) is not applied yet
+  useEffect(() => { const r = requestAnimationFrame(() => scene.current?.accent()); return () => cancelAnimationFrame(r); }, [theme]);
+  useEffect(() => { scene.current?.horizon(intro ? SEA_INTRO : SEA_STEPS); }, [intro]);
+  useEffect(() => { scene.current?.path(intro ? 1 : 0.35 + 0.65 * phase); }, [intro, phase]);
+  // a voice makes the water under the moon tremble
+  useEffect(() => { if (step === 'voice') scene.current?.voice(level); }, [level, step]);
+
+  useEffect(() => {
+    const c = cv.current, g = c?.getContext('2d');
+    if (!c || !g) return;
+    const dots = moonDots(STEP);
+    const s = st.current;
+    const size = Math.round(MARK * Math.max(1, big) * Math.min(2, devicePixelRatio || 1));
+    c.width = c.height = size;
+    let raf = 0;
+    const draw = (now: number) => {
+      raf = 0;
+      const t = still ? Infinity : now - s.t0;
+      const pk = Math.min(1, (now - s.at) / 900);
+      const lit = s.from + (s.to - s.from) * inOut(pk);
+      const bk = (now - s.blink) / 170;
+      const shut = bk >= 0 && bk < 1 ? 1 - Math.abs(1 - 2 * bk) : 0;
+      const open = still ? 1 : inOut(Math.min(1, Math.max(0, (t - 1850) / 320)));
+      const ease = still ? 1 : 0.08;
+      // looking for something: the eyes go slowly from side to side, a little up
+      if (s.scan) s.want = [Math.sin(now / 520) * 0.85, -0.55];
+      s.look = s.look.map((v, n) => v + (s.want[n] - v) * ease);
+      const L = s.lens;
+      L.k += (L.to - L.k) * (still ? 1 : 0.14);
+      const rk = (now - s.rip) / 950;
+      g.clearRect(0, 0, size, size);
+      paintMoon(g, dots, size / 32, 0, 0, {
+        form: t > 1700 ? Infinity : t,
+        split: still ? 1 : inOut(Math.min(1, Math.max(0, (t - 1100) / 720))),
+        eyes: t < 1850 ? null : { open: open * (1 - shut), lx: s.look[0], ly: s.look[1] },
+        phase: lit,
+        ripple: rk >= 0 && rk <= 1 ? rk : -1,
+        lens: L.k > 0.01 ? L : undefined,
+      });
+      if (!s.made && t >= 1500) { s.made = true; made.current(); }
+      const moving = t < 2300 || pk < 1 || shut > 0 || s.scan || (rk >= 0 && rk <= 1) || Math.abs(L.to - L.k) > 0.01
+        || Math.abs(s.want[0] - s.look[0]) + Math.abs(s.want[1] - s.look[1]) > 0.004;
+      if (moving && !still) raf = requestAnimationFrame(draw);
+    };
+    kick.current = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    if (!s.t0) s.t0 = performance.now();
+    draw(performance.now());
+    if (still) return () => cancelAnimationFrame(raf);
+    /** where a pointer is in the mark's units, and whether it is on the disc */
+    const local = (e: PointerEvent) => {
+      const r = c.getBoundingClientRect(), u = r.width / 32;
+      const x = (e.clientX - r.x) / u, y = (e.clientY - r.y) / u;
+      return { r, x, y, on: Math.hypot(x - C, y - C) < R + 0.5 };
+    };
+    const move = (e: PointerEvent) => {
+      const p = local(e);
+      // it looks towards the pointer, a little
+      const x = (e.clientX - (p.r.x + p.r.width / 2)) / 420, y = (e.clientY - (p.r.y + p.r.height * 0.36)) / 320;
+      if (!s.scan) s.want = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+      s.lens.x = p.x; s.lens.y = p.y; s.lens.to = p.on && !onUi(e.target) ? 1 : 0;
+      scene.current?.pointer(e.clientX, e.clientY);
+      kick.current();
+    };
+    const down = (e: PointerEvent) => {
+      const sc = scene.current;
+      if (e.button !== 0 || !sc || onUi(e.target)) return;
+      const p = local(e);
+      if (p.on) { s.rip = s.blink = performance.now(); kick.current(); drip(3.4, p.x - C); }
+      else if (e.clientY > sc.sea()) sc.splash(e.clientX, e.clientY);
+      else sc.shoot(e.clientX, e.clientY);
+    };
+    const leave = () => { s.lens.to = 0; kick.current(); };
+    let timer = 0;
+    const blink = () => { timer = window.setTimeout(() => { s.blink = performance.now(); kick.current(); blink(); }, 2600 + Math.random() * 3800); };
+    blink();
+    addEventListener('pointermove', move);
+    addEventListener('pointerdown', down);
+    document.addEventListener('pointerleave', leave);
+    return () => { cancelAnimationFrame(raf); clearTimeout(timer); removeEventListener('pointermove', move); removeEventListener('pointerdown', down); document.removeEventListener('pointerleave', leave); };
+  }, [still, big]);
+
+  // the lit part follows the step, sweeping from one phase to the next
+  useEffect(() => {
+    const s = st.current, now = performance.now();
+    const pk = Math.min(1, (now - s.at) / 900);
+    s.from = s.from + (s.to - s.from) * inOut(pk);
+    s.to = phase;
+    s.at = still ? -1e9 : now;
+    if (still) s.from = phase;
+    kick.current();
+  }, [phase]);
+
+  useEffect(() => {
+    const s = st.current;
+    s.scan = scanning && !still;
+    if (!s.scan) s.want = [0, 0];
+    kick.current();
+  }, [scanning]);
+
+  // leaving the intro: a blink, a wave through the dots and one large drop into the sea
+  useEffect(() => {
+    if (!ripple) return;
+    const s = st.current;
+    s.rip = s.blink = performance.now();
+    kick.current();
+    drip(5.5, -0.5);
+  }, [ripple]);
+
+  // each step lets a drop fall from the moon; the last one lights the water up along its path
+  const was = useRef(step);
+  useEffect(() => {
+    if (was.current === step || still) { was.current = step; return; }
+    const back = STEPS.indexOf(step) < STEPS.indexOf(was.current);
+    was.current = step;
+    if (step === 'intro') return;
+    if (step === 'done') { scene.current?.cheer(); st.current.rip = performance.now(); kick.current(); return; }
+    const t = setTimeout(() => drip(2.6, (back ? 1 : -1) * (2 + Math.random() * 4)), 420);
+    return () => clearTimeout(t);
+  }, [step]);
+
+  return (
+    <div className="sky" aria-hidden="true">
+      <motion.canvas ref={stars} className="stars" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 2.4, ease: 'easeOut' }} />
+      <motion.div ref={box} className="marklayer" initial={still ? false : { x: at.x, y: at.y + 46, scale: at.s * 0.94 }} animate={{ x: at.x, y: at.y, scale: at.s, opacity: intro ? 1 : 0.5 }}
+        transition={first.current ? { duration: 2, ease: [0.16, 0.84, 0.24, 1] } : { duration: 1.1, ease: [0.65, 0, 0.2, 1] }}>
+        <i className="halo" />
+        <canvas ref={cv} className="moon" />
+      </motion.div>
+      <motion.canvas ref={sea} className="sea" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.6, ease: 'easeOut' }} />
+    </div>
+  );
+}
+
+type WordState = 'hidden' | 'in' | 'shown' | 'out';
+const WORD = 'FoolMoon';
+
+// The intro layout, in pixels from the centre of the window: the moon above, the title under it.
+const MOON_Y = -94;
+const MOON_S = 0.8;
+/** The title's box: its height, the baseline, and the levels the liquid rises between. */
+const TB = { h: 96, base: 70, top: 14, bottom: 76 };
+
+/**
+ * The title fills with liquid. Its outline comes up first, then the letters fill from the bottom
+ * with a wave that settles as it reaches the top; a bright line marks the surface. When the steps
+ * begin it drains away, sloshing on the way down.
+ */
+function Title({ state, onDone }: { state: WordState; onDone: () => void }) {
+  const body = useRef<SVGPathElement>(null);
+  const surf = useRef<SVGPathElement>(null);
+  const ghost = useRef<SVGTextElement>(null);
+  const lv = useRef(0);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const paint = (level: number, amp: number, t: number, outline: number) => {
+      const y0 = TB.bottom - level * (TB.bottom - TB.top), w = Math.max(innerWidth, 1200);
+      let d = '';
+      for (let x = 0; x <= w; x += 12) {
+        const y = y0 + amp * (Math.sin(x / 34 + t / 170) + 0.5 * Math.sin(x / 15 - t / 110));
+        d += (x ? 'L' : 'M') + x + ' ' + y.toFixed(2);
+      }
+      surf.current?.setAttribute('d', d);
+      body.current?.setAttribute('d', `${d}L${w} ${TB.h}L0 ${TB.h}Z`);
+      ghost.current?.setAttribute('opacity', outline.toFixed(3));
+    };
+    if (state === 'hidden' || state === 'shown') {
+      lv.current = state === 'shown' ? 1 : 0;
+      paint(lv.current, 0, 0, 0);
+      return;
+    }
+    const filling = state === 'in';
+    const from = lv.current, t0 = performance.now();
+    const delay = filling ? 380 : 0, dur = filling ? 1250 : 520;
+    let raf = 0, told = false;
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - t0 - delay) / dur));
+      // it pours in fast and settles; it drains with a pull
+      const level = from + ((filling ? 1 : 0) - from) * (filling ? 1 - (1 - k) ** 3 : k * k);
+      lv.current = level;
+      const amp = filling ? 4.6 * (1 - k) ** 1.5 : 3.4 * Math.sin(Math.PI * Math.min(1, k * 1.2));
+      const appear = filling ? Math.min(1, (now - t0) / 420) : 1 - k;
+      paint(level, amp, now, 0.32 * appear * (1 - level ** 3));
+      if (filling && !told && k >= 0.62) { told = true; done.current(); }
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [state]);
+  return (
+    <h1 className={'title' + (state === 'hidden' ? ' off' : '')} aria-label={WORD}>
+      <svg aria-hidden="true" width="100%" height={TB.h}>
+        <defs>
+          <clipPath id="tword"><text className="tw" x="50%" y={TB.base} textAnchor="middle">{WORD}</text></clipPath>
+          <linearGradient id="tfill" gradientUnits="userSpaceOnUse" x1="0" y1="22" x2="0" y2="72">
+            <stop offset="0" stopColor="#FFFFFF" />
+            <stop offset="1" stopColor="#E6D2D3" />
+          </linearGradient>
+        </defs>
+        <text ref={ghost} className="tw ghost" x="50%" y={TB.base} textAnchor="middle" opacity="0">{WORD}</text>
+        <g clipPath="url(#tword)">
+          <path ref={body} fill="url(#tfill)" />
+          <path ref={surf} className="surf" fill="none" />
+        </g>
+      </svg>
+    </h1>
+  );
+}
+
+function Onboarding() {
+  const [L, setL] = useState<'tr' | 'en'>(lang());
+  const [langPick, setLangPick] = useState(pref.get('lang', ''));
+  const T = TEXT[L];
+  const [i, setI] = useState(0);
+  const [dir, setDir] = useState(1);
+  const [s, setS] = useState<Settings | null>(null);
+  /** Saves one choice over the settings as they are now, so a change made in the Settings window meanwhile stays. */
+  const change = (part: Partial<Settings>) => S.get().then(cur => { const n = { ...cur, ...part }; setS(n); return S.set(n); }).catch(e => uiLog('first run settings: ' + String(e)));
+  const [theme, setTheme] = useState(pref.get('theme', 'blood'));
+  const [winkey, setWinkey] = useState(pref.get('winkey', '1') === '1');
+  const [prov, setProv] = useState<Provider[] | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [model, setModel] = useState<{ kind: string; name: string } | null>(null);
+  const [dictKey, setDictKey] = useState('RightAlt');
+  const [levels, setLevels] = useState<number[]>(() => Array(20).fill(0));
+  const [heard, setHeard] = useState('');
+  const [autostart, setAutostart] = useState(true);
+  // follows the Look setting and Windows' own "less motion" while the tour is open
+  const still = useAnim() !== 'full';
+  const step: Step = STEPS[i];
+
+  useEffect(() => {
+    applyTheme(theme);
+    applyLook(getLook());
+    S.get().then(v => { setS(v); setDictKey(v.dict_key || 'RightAlt'); setAutostart(v.autostart || !v.onboarded); });
+    const un = [
+      on<number>('dict-level', l => setLevels(v => [...v.slice(1), l])),
+      on<{ text: string }>('dict-text', p => setHeard(p.text)),
+      on<{ state: string; text: string }>('dict-state', p => { if (p.state === 'done') setHeard(p.text); if (p.state === 'listening') setHeard(''); }),
+    ];
+    return () => un.forEach(u => u.then(f => f()));
+  }, []);
+
+  const scan = (start = false, kind = '') => {
+    setScanning(true);
+    moon.detect(start, kind).then(p => {
+      setProv(p);
+      setScanning(false);
+      if (!model) {
+        const running = p.filter(x => x.running && x.models.length);
+        for (const want of PREF_MODELS) {
+          for (const x of running) {
+            const m = x.models.find(n => n.toLowerCase().includes(want) && !/27b|r1/i.test(n));
+            if (m) { setModel({ kind: x.kind, name: m }); return; }
+          }
+        }
+        if (running[0]) setModel({ kind: running[0].kind, name: running[0].models[0] });
+      }
+    }, e => { uiLog('model scan: ' + String(e)); setProv([]); setScanning(false); });
+  };
+  useEffect(() => { if (step === 'agent' && !prov) scan(); }, [step]);
+  // Back from Settings ▸ MoonAgent, where a service with the user's own key was added: it is
+  // listed, and chosen when Settings made it MoonAgent's.
+  const away = useRef(false);
+  useEffect(() => {
+    const back = () => {
+      if (!away.current) return;
+      away.current = false;
+      moon.detect(false).then(p => { setProv(p); return S.get(); }).then(cur => {
+        setS(cur);
+        if (cur.moon_provider.startsWith('custom:') && cur.moon_model) setModel({ kind: cur.moon_provider, name: cur.moon_model });
+      }, e => uiLog('model scan: ' + String(e)));
+    };
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, []);
+
+  // The moon: above the title on the intro, then large and faint in the middle, behind the steps.
+  const busy = useRef(false);
+  const [moonAt, setMoonAt] = useState<MoonAt>({ x: 0, y: MOON_Y, s: MOON_S });
+  const [reveal, setReveal] = useState(false);
+  const [word, setWord] = useState<WordState>('hidden');
+  const [leaving, setLeaving] = useState(false);
+  const [ripple, setRipple] = useState(0);
+  const center: MoonAt = { x: 0, y: MOON_Y, s: MOON_S };
+  const behind = (): MoonAt => ({ x: 0, y: 0, s: Math.min(innerWidth, innerHeight) * 0.78 / MARK });
+  const [big, setBig] = useState(() => behind().s);
+  // once the mark has formed, the title comes up under it
+  const onMade = () => setWord(still ? 'shown' : 'in');
+  const onWord = () => { if (word === 'in') setReveal(true); };
+  useEffect(() => { if (still && word === 'shown') setReveal(true); }, [word]);
+  useEffect(() => {
+    const fit = () => { setMoonAt(i === 0 ? center : behind()); setBig(behind().s); };
+    addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
+  }, [i]);
+
+  const go = (d: number) => {
+    if (busy.current) return;
+    const n = Math.min(STEPS.length - 1, Math.max(0, i + d));
+    if (n === i) return;
+    setDir(d);
+    // leaving the intro: the title blurs away, the moon blinks, a wave runs through its dots and
+    // it glides back behind the steps as they come up
+    if (d > 0 && i === 0 && !still) {
+      busy.current = true;
+      setLeaving(true);
+      setWord('out');
+      setRipple(k => k + 1);
+      setTimeout(() => setMoonAt(behind()), 240);
+      setTimeout(() => { setI(n); setLeaving(false); busy.current = false; }, 560);
+      return;
+    }
+    setI(n);
+    if (n === 0) { setWord(still ? 'shown' : 'in'); setMoonAt(center); } else setMoonAt(behind());
+  };
+  const chooseLang = (v: string) => {
+    setLangPick(v);
+    pref.set('lang', v);
+    setL(v === 'tr' || v === 'en' ? v : navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en');
+  };
+  const chooseTheme = (t: string) => { setTheme(t); applyTheme(t); pref.set('theme', t); };
+  const chooseWin = (v: boolean) => { setWinkey(v); api.winkey(v); pref.set('winkey', v ? '1' : '0'); };
+  const chooseKey = (k: string) => {
+    setDictKey(k);
+    change({ dict_key: k });
+  };
+  // Finish pressed twice (a double click, or Enter and then a click) finishes once
+  const finishing = useRef(false);
+  const finish = async () => {
+    if (finishing.current) return;
+    finishing.current = true;
+    // read again, so what was changed in the Settings window meanwhile is kept
+    const cur = await S.get().catch(() => s);
+    // a choice that could not be saved must not keep anyone on this page; it can be made again in Settings
+    if (cur) await S.set({ ...cur, dict_key: dictKey, moon_provider: model?.kind ?? cur.moon_provider, moon_model: model?.name ?? cur.moon_model, lang: langPick, autostart }).catch(e => uiLog('first run settings: ' + String(e)));
+    pref.set('agent', 'moon');
+    await S.finishOnboarding();
+  };
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      // a held key, a word being composed, a text area, or a focused control (Enter on "Back"
+      // presses Back) keep the key for themselves
+      if (e.repeat || e.isComposing || busy.current || t.tagName === 'TEXTAREA') return;
+      if (e.key === 'Enter' && t.closest('button,select,a,[role=switch],[role=radio],[role=option],[role=listbox]')) return;
+      if (e.key === 'Enter') { e.preventDefault(); if (step === 'done') finish(); else go(1); }
+      if (e.key === 'Escape' && i > 0 && t.tagName !== 'INPUT') go(-1);
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  });
+
+  const keyName = (k: string) => ({ RightAlt: T.rightAlt, RightCtrl: T.rightCtrl, CapsLock: 'Caps Lock', Off: T.off } as Record<string, string>)[k] ?? k;
+
+  const pane = (() => {
+    switch (step) {
+      case 'look': return (
+        <>
+          <h2>{T.lookT}</h2><p className="sub">{T.lookS}</p>
+          <div className="seg big">
+            {[['', T.langSys], ['tr', 'Türkçe'], ['en', 'English']].map(([v, l]) => <button key={v} aria-pressed={langPick === v} className={langPick === v ? 'on' : ''} onClick={() => chooseLang(v)}>{l}</button>)}
+          </div>
+          <div className="themes">
+            {[['blood', 'Blood Moon', T.blood], ['new', 'New Moon', T.newm]].map(([v, name, d]) => (
+              <button key={v} className={'theme ' + v + (theme === v ? ' on' : '')} onClick={() => chooseTheme(v)}>
+                <span className="tm" aria-hidden="true">
+                  <span className="tmbar"><Logo size={14} /><i /></span>
+                  <span className="tmrow on"><em /><i /></span>
+                  <span className="tmrow"><em /><i /></span>
+                  <span className="tmrow"><em /><i /></span>
+                </span>
+                <b>{name}</b><small>{d}</small>
+                {theme === v && <motion.span layoutId="tick" className="tick" transition={SPRING}><Ic n="check" sw={2.6} size={11} /></motion.span>}
+              </button>
+            ))}
+          </div>
+        </>
+      );
+      case 'winkey': return (
+        <>
+          <h2>{T.winT}</h2><p className="sub">{T.winS}</p>
+          <WinDemo on={winkey} q={T.demoQ} app={T.demoApp} settings={T.demoSettings} />
+          <label className="row-t"><span><b>{T.winOn}</b><small>{winkey ? T.hookNote : T.winOff}</small></span><button className={'sw' + (winkey ? ' on' : '')} role="switch" aria-checked={winkey} onClick={e => { e.currentTarget.dataset.moved = '1'; chooseWin(!winkey); }} /></label>
+        </>
+      );
+      case 'agent': return (
+        <>
+          <h2>{T.agentT}</h2><p className="sub">{T.agentS}</p>
+          <ModelAdvice L={L} compact current={model?.name ?? ''} vision={s?.vision_model ?? ''} onUse={(id, role, source) => {
+            if (role === 'agent') setModel({ kind: source, name: id });
+            else change({ vision_model: id });
+            scan();
+          }} />
+          {(scanning || !prov) && <p className="muted"><span className="spin" />{T.scanning}</p>}
+          {prov && !scanning && !prov.length && (
+            <div className="getters">
+              <p className="muted">{T.none}</p>
+              <button className="btn ghost" onClick={() => api.open('https://lmstudio.ai')}>LM Studio <Ic n="ext" sw={2} size={12} /></button>
+              <button className="btn ghost" onClick={() => api.open('https://ollama.com/download')}>Ollama <Ic n="ext" sw={2} size={12} /></button>
+            </div>
+          )}
+          {prov && !scanning && prov.map(x => (
+            <div className="prov" key={x.kind}>
+              <header><span className={'dot ' + (x.running ? 'on' : '')} /><b>{x.name}</b><small>{x.kind === 'foolmoon' ? T.ready : x.running ? T.running : T.stopped}</small><span className="sp" />{!x.running && <button className="btn ghost sm" onClick={() => scan(true, x.kind)}>{T.startSrv}</button>}</header>
+              {x.models.length ? (
+                <div className="models">
+                  {x.models.slice(0, 8).map(m => (
+                    <button key={m} aria-pressed={model?.name === m && model.kind === x.kind} className={'model' + (model?.name === m && model.kind === x.kind ? ' on' : '')} onClick={() => setModel({ kind: x.kind, name: m })}>
+                      <span className="radio" />{m}
+                    </button>
+                  ))}
+                </div>
+              ) : <small className="muted">{T.noModels}</small>}
+            </div>
+          ))}
+          {prov && !scanning && (
+            <div className="oblinks">
+              <button className="link" onClick={() => scan()}><Ic n="refresh" sw={2} size={12} /> {T.rescan}</button>
+              <button className="link" title={T.ownKeyTip} onClick={() => { away.current = true; S.open('moon'); }}><Ic n="lock" sw={2} size={12} /> {T.ownKey}</button>
+            </div>
+          )}
+        </>
+      );
+      case 'voice': return (
+        <>
+          <h2>{T.voiceT}</h2><p className="sub">{T.voiceS}</p>
+          <div className="keychoice">
+            {DICT_KEYS.map(k => <button key={k} aria-pressed={dictKey === k} className={dictKey === k ? 'on' : ''} onClick={() => chooseKey(k)}>{keyName(k)}</button>)}
+          </div>
+          {dictKey !== 'Off' && (
+            <div className="try">
+              <span className="wave">{levels.map((l, n) => <i key={n} style={{ transform: `scaleY(${0.12 + l * 0.88})` }} />)}</span>
+              <textarea placeholder={T.tryIt} value={heard} onChange={e => setHeard(e.target.value)} rows={2} spellCheck={false} />
+            </div>
+          )}
+          <OfflineDictation L={L} />
+          <p className="note">{T.voiceNote}</p>
+        </>
+      );
+      case 'done': return (
+        <div className="finale">
+          <h2>{T.doneT}</h2><p className="sub">{T.doneS}</p>
+          <motion.ul className="cheat" initial="a" animate="b" variants={{ b: { transition: { staggerChildren: 0.07, delayChildren: 0.15 } } }}>
+            <motion.li variants={ITEM}><Keycap k={winkey ? '⊞' : 'Alt + Space'} /><span>{T.k1}</span></motion.li>
+            <motion.li variants={ITEM}><Keycap k="Tab" /><span>{T.k2}</span></motion.li>
+            {dictKey !== 'Off' && <motion.li variants={ITEM}><Keycap k={keyName(dictKey)} /><span>{T.k3}</span></motion.li>}
+            {dictKey !== 'Off' && <motion.li variants={ITEM}><Keycap k={'Shift + ' + keyName(dictKey)} /><span>{T.k4}</span></motion.li>}
+            <motion.li variants={ITEM}><Keycap k="Ctrl + K" /><span>{T.k5}</span></motion.li>
+            {s?.hotkeys.clip && <motion.li variants={ITEM}><Keycap k={s.hotkeys.clip.split('+').join(' + ')} /><span>{T.k6}</span></motion.li>}
+          </motion.ul>
+          <label className="row-t"><span><b>{T.autostart}</b></span><button className={'sw' + (autostart ? ' on' : '')} role="switch" aria-checked={autostart} onClick={e => { e.currentTarget.dataset.moved = '1'; setAutostart(!autostart); }} /></label>
+        </div>
+      );
+      default: return null;
+    }
+  })();
+
+  const intro = step === 'intro';
+  return (
+    <MotionConfig reducedMotion={still ? 'always' : 'user'}>
+      <div className={'ob ' + step + (still ? ' still' : '')}>
+        <Sky still={still} step={step} at={moonAt} big={big} phase={i === 0 ? 1 : i / (STEPS.length - 1)} ripple={ripple} theme={theme}
+          scanning={step === 'agent' && (scanning || !prov)} level={levels[levels.length - 1]} onMade={onMade} />
+        <div className="drag" data-tauri-drag-region />
+        <button className="close" aria-label={T.close} title={T.close} onClick={() => getCurrentWindow().close()}><Ic n="x" sw={2} size={13} /></button>
+
+        <LayoutGroup>
+          <AnimatePresence initial={false}>
+            {intro ? (
+              <motion.div key="hero" className="hero" exit={{ opacity: 0, transition: { duration: 0.3 } }}>
+                <Title state={word} onDone={onWord} />
+                <motion.p className="tag" initial={{ opacity: 0, y: 8 }} animate={{ opacity: reveal && !leaving ? 1 : 0, y: reveal ? 0 : 8 }} transition={{ delay: leaving ? 0 : 0.1, duration: 0.7, ease: EASE }}>{T.tagline}</motion.p>
+                <motion.div className="ctawrap" initial={{ opacity: 0, y: 10 }} animate={{ opacity: reveal && !leaving ? 1 : 0, y: reveal && !leaving ? 0 : 10 }} transition={{ delay: leaving ? 0 : 0.35, duration: 0.7, ease: EASE }}>
+                  <button className="btn cta" onClick={() => go(1)}>{T.begin}<span className="kb">↵</span></button>
+                </motion.div>
+              </motion.div>
+            ) : (
+              <motion.div key="stage" className="stage" initial={{ opacity: 1 }} animate={{ opacity: 1 }}>
+                <header className="obh" data-tauri-drag-region>
+                  <motion.span className="mark sm" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.4, duration: 0.6, ease: EASE }}><HalftoneMark size={26} step={1.8} /></motion.span>
+                  <motion.b className="brandword" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5, duration: 0.6, ease: EASE }}>FoolMoon</motion.b>
+                  <span className="sp" />
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span key={step} className="stepname" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25 }}>{T.stepNames[i]}</motion.span>
+                  </AnimatePresence>
+                  
+                </header>
+                <AnimatePresence mode="wait" custom={dir} initial={true}>
+                  <motion.section
+                    key={step}
+                    className="pane"
+                    custom={dir}
+                    variants={{
+                      // forward slides in from the right and leaves to the left, back the other way
+                      in: (d: number) => ({ opacity: 0, x: 44 * d, filter: 'blur(6px)' }),
+                      at: { opacity: 1, x: 0, filter: 'blur(0px)', transition: { duration: 0.6, ease: EASE, staggerChildren: 0.05, delayChildren: 0.08 } },
+                      out: (d: number) => ({ opacity: 0, x: -32 * d, filter: 'blur(4px)', transition: { duration: 0.24, ease: [0.5, 0, 0.75, 0] } }),
+                    }}
+                    initial="in" animate="at" exit="out"
+                  >
+                    {pane}
+                  </motion.section>
+                </AnimatePresence>
+                <footer className="obf">
+                  <motion.button className="btn ghost" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.45, duration: 0.5, ease: EASE }} onClick={() => go(-1)}>{T.back}<span className="kb">Esc</span></motion.button>
+                  <span className="sp" />
+                  {step === 'agent' && !model && <button className="btn ghost" onClick={() => go(1)}>{T.skip}</button>}
+                  <motion.button className="btn" initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.45, duration: 0.5, ease: EASE }} onClick={step === 'done' ? finish : () => go(1)}>
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span key={step === 'done' ? 'f' : 'n'} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>{step === 'done' ? T.finish : T.next}</motion.span>
+                    </AnimatePresence>
+                    <span className="kb">↵</span>
+                  </motion.button>
+                </footer>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </LayoutGroup>
+        <i className="vignette" />
+      </div>
+    </MotionConfig>
+  );
+}
+
+mount(<Onboarding />);

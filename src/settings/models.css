@@ -1,0 +1,77 @@
+/* Model suggestions (Settings ▸ MoonAgent and setup) */
+.adv{display:flex;flex-direction:column;gap:10px;margin:0 0 6px}
+.adv.skel{height:150px;align-items:center;justify-content:center;border-radius:12px;background:rgb(var(--fill) / .025)}
+.advhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.advhead b{font-size:13.5px;font-weight:600}
+.pcinfo{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.pcinfo span{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;background:rgb(var(--fill) / .05);box-shadow:inset 0 0 0 1px rgb(var(--fill) / .05);font-size:11.5px;color:var(--t2)}
+.pcinfo svg{color:var(--t3)}
+.mcards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mcard{position:relative;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:12px;overflow:hidden;
+  background:linear-gradient(180deg,rgb(var(--fill) / .045),rgb(var(--fill) / .02));box-shadow:inset 0 0 0 1px rgb(var(--fill) / .07),inset 0 1px 0 rgb(var(--fill) / .05)}
+.mcard::before{content:"";position:absolute;inset:-40% -20% auto auto;width:180px;height:180px;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,color-mix(in srgb,var(--acc) 16%,transparent),transparent)}
+.mcard.vision::before{background:radial-gradient(closest-side,rgba(130,140,255,.12),transparent)}
+.mcard.used{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc2) 45%,transparent),inset 0 1px 0 rgb(var(--fill) / .06)}
+.mch{display:flex;align-items:center;gap:10px}
+.mci{width:32px;height:32px;flex:none;border-radius:9px;display:grid;place-items:center;color:var(--acc2);background:rgb(var(--fill) / .06);box-shadow:inset 0 0 0 1px rgb(var(--fill) / .07)}
+.mcard.vision .mci{color:#A9B1FF}
+.mct{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.mct small{font-size:11.5px;color:var(--t3)}
+.mct b{font-size:14.5px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcard p{margin:0;font-size:12.5px;line-height:1.5;color:var(--t2)}
+.mcf{display:flex;align-items:center;gap:10px;margin-top:auto;min-height:28px;min-width:0}
+.mcf .sp{flex:1}
+.mcf .btn{margin:0}
+.mmeta.size{margin-left:auto;align-self:flex-start;height:20px;padding:0 7px;border-radius:5px;background:rgb(var(--fill) / .05)}
+.mmeta{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--t3);white-space:nowrap}
+.dotsep{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.6}
+.fit{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--t2);white-space:nowrap}
+.fit i{width:7px;height:7px;border-radius:50%}
+.fit.gpu i{background:var(--ok)}
+.fit.mixed i{background:#E8B34B}
+.fit.cpu i{background:#E8B34B;opacity:.6}
+.fit.no{color:var(--t3)}
+.fit.no i{background:none;box-shadow:inset 0 0 0 1.5px var(--t3)}
+.inuse{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ok)}
+.pwrap{position:relative;display:inline-flex;align-items:center;gap:8px;min-width:150px}
+.pwrap .pbar{flex:1;height:4px;border-radius:2px;background:rgb(var(--fill) / .08);overflow:hidden;display:block}
+.pwrap .pbar i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .3s}
+.pwrap small{font-size:11.5px;color:var(--t2);font-variant-numeric:tabular-nums;min-width:34px;text-align:right;white-space:nowrap}
+.pwrap.sm{min-width:90px}
+.perr{font-size:12px;color:var(--bad)}
+.link.mall{display:inline-flex;align-items:center;gap:6px;align-self:flex-start}
+.mlist{margin-top:2px}
+.mrow2{display:flex;align-items:center;gap:10px;height:44px;padding:0 10px 0 12px;border-bottom:1px solid rgb(var(--fill) / .05)}
+.mrow2:last-child{border-bottom:0}
+.mrow2>svg{color:var(--t3);flex:none}
+.mrow2 b{font-size:13px;font-weight:500}
+.mrow2 .fit{margin-left:6px}
+.adv.compact .mcard{padding:12px}
+.adv .btn svg{margin-left:-2px}
+.mcard.pulling .mcf{gap:0}
+.mcard.pulling .pwrap{flex:1}
+.pwrap .plabel2{font-size:11.5px;color:var(--t2);white-space:nowrap}
+.pwrap .x,.mrow2 .x,.mcf .x{width:22px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--t3);cursor:pointer}
+.pwrap .x:hover,.mrow2 .x:hover,.mcf .x:hover{background:rgb(var(--fill) / .07);color:var(--t)}
+.mrow2 .x.del,.mcf .x.del{width:auto;min-width:26px;padding:0 6px}
+.mrow2 .x.del.sure,.mcf .x.del.sure{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent);font-size:11.5px}
+.mrow2 .x.del:hover,.mcf .x.del:hover{color:var(--bad)}
+.note.bad{display:flex;align-items:flex-start;gap:7px;color:var(--bad)}
+.note.bad svg{flex:none;margin-top:2px}
+.mwhere{display:flex;align-items:center;gap:7px;min-width:0;height:34px;padding:0 10px 0 12px;border-radius:10px;font-size:12px;
+  background:rgb(var(--fill) / .025);box-shadow:inset 0 0 0 1px rgb(var(--fill) / .05)}
+.mwhere>svg{color:var(--t3);flex:none}
+.mwhere .mono{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t)}
+.mwhere .muted{white-space:nowrap}
+.mwhere .sp{flex:1}
+.mwhere .link:disabled{opacity:.45;cursor:default}
+
+/* Windows contrast themes: see settings.css */
+@media (forced-colors: active){
+  .mcard{border:1px solid CanvasText}
+  .mcard.used{border:2px solid Highlight}
+  .fit i{border:1px solid CanvasText}
+  .fit.gpu i{background:Highlight !important;border-color:Highlight}
+  .pwrap .pbar{background:Canvas !important;outline:1px solid CanvasText}
+  .pwrap .pbar i{background:Highlight !important}
+}

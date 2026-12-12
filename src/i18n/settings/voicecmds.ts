@@ -1,0 +1,36 @@
+// The words of src/settings/voicecmds.tsx, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+
+export const TEXT = {
+  tr: {
+    lead: 'Bunlar model olmadan da çalışır. MoonAgent tuşunu basılı tutup ya da “Hey Moon” deyip söyle; notch’a yazınca da olur.',
+    tryTitle: 'Dene', tryPh: 'Bir şey yaz, model olmadan ne yapılacağını göreyim', tryNone: 'Model olmadan anlaşılmıyor; bir model bağlıysa ona gider.', tryOwn: 'Senin komutun',
+    mine: 'Kendi komutların', mineSub: 'Bir söz söyle, istediğin şey olsun: bir uygulama, bir site, bir metin ya da birkaç komut birden.', none: 'Henüz kendi komutun yok.',
+    add: 'Komut ekle', edit: 'Düzenle', remove: 'Sil', sure: 'Silinsin mi?', save: 'Kaydet', cancel: 'Vazgeç', on: 'Dinleniyor', off: 'Kapalı',
+    say: 'Söyleyince', sayPh: 'çalışma modu', sayHint: 'Aynı komut için başka sözler de ekleyebilirsin; virgülle ayır.',
+    does: 'Ne olsun',
+    app: 'Uygulama aç', appSub: 'Kurulu bir uygulama ya da oyun', open: 'Site ya da klasör aç', openSub: 'Adres, klasör, dosya', type: 'Yazı yaz', typeSub: 'Öndeki pencereye',
+    cmd: 'FoolMoon komutu', cmdSub: 'Kilit, pencere düzeni, Lens…', do: 'Birkaç komut', doSub: 'Sırayla, her satır bir komut',
+    appPh: 'Spotify', openPh: 'github.com · C:\\Projeler · ms-settings:bluetooth', typePh: 'Yazılacak metin', cmdPick: 'Bir komut seç', doPh: 'Spotify’ı aç\nsesi yüzde 30 yap\ngithub.com’u aç',
+    stepOk: 'Model olmadan yapılır', stepNo: 'Model olmadan anlaşılmıyor', stepNested: 'Bir liste başka bir listeyi çalıştırmaz',
+    needSay: 'Ne söyleyince olacağını yaz.', needArg: 'Ne olacağını yaz.', badOpen: 'Bu adres açılmaz.', taken: (p: string) => `“${p}” zaten senin komutlarından birinde var.`,
+    shadows: (p: string, what: string) => `“${p}” hazır bir komuttu (${what.charAt(0).toLocaleLowerCase('tr') + what.slice(1)}); seninki onun yerine geçer.`,
+    sumApp: (a: string) => `${a} açılır`, sumOpen: (a: string) => `${a} açılır`, sumType: (a: string) => `“${a}” yazılır`, sumCmd: (a: string) => a, sumDo: (n: number) => `${n} komut sırayla yapılır`,
+    builtIn: 'Hazır komutlar', builtInSub: 'Bu örneklerin benzerlerini de anlar. Birine tıkla, Dene’de neyi yaptığını gör.', groupLauncher: 'Launcher', groupSys: 'Sistem', groupWm: 'Pencereler',
+  },
+  en: {
+    lead: 'These work without a model. Hold the MoonAgent key or say “Hey Moon” and say one; typing it into the notch works too.',
+    tryTitle: 'Try', tryPh: 'Type something to see what is done without a model', tryNone: 'Not understood without a model; it goes to the model when one is linked.', tryOwn: 'Your command',
+    mine: 'Your commands', mineSub: 'Say a phrase and get what you want: an app, a website, a piece of text, or several commands at once.', none: 'You have no commands of your own yet.',
+    add: 'Add a command', edit: 'Edit', remove: 'Remove', sure: 'Remove it?', save: 'Save', cancel: 'Cancel', on: 'Listening', off: 'Off',
+    say: 'When I say', sayPh: 'focus mode', sayHint: 'Add other ways to say the same command, separated by commas.',
+    does: 'Do this',
+    app: 'Open an app', appSub: 'An installed app or game', open: 'Open a site or folder', openSub: 'Address, folder, file', type: 'Type text', typeSub: 'Into the window in front',
+    cmd: 'A FoolMoon command', cmdSub: 'Lock, window layout, Lens…', do: 'Several commands', doSub: 'In turn, one per line',
+    appPh: 'Spotify', openPh: 'github.com · C:\\Projects · ms-settings:bluetooth', typePh: 'The text to type', cmdPick: 'Pick a command', doPh: 'open Spotify\nset volume to 30\ngo to github.com',
+    stepOk: 'Done without a model', stepNo: 'Not understood without a model', stepNested: 'A list does not run another list',
+    needSay: 'Write what you will say.', needArg: 'Write what should happen.', badOpen: 'This address cannot be opened.', taken: (p: string) => `“${p}” is already one of your commands.`,
+    shadows: (p: string, what: string) => `“${p}” was a ready command (${what.charAt(0).toLowerCase() + what.slice(1)}); yours takes its place.`,
+    sumApp: (a: string) => `Opens ${a}`, sumOpen: (a: string) => `Opens ${a}`, sumType: (a: string) => `Types “${a}”`, sumCmd: (a: string) => a, sumDo: (n: number) => `Does ${n} commands in turn`,
+    builtIn: 'Ready commands', builtInSub: 'It understands others like these too. Click one to see in Try what it does.', groupLauncher: 'Launcher', groupSys: 'System', groupWm: 'Windows',
+  },
+};

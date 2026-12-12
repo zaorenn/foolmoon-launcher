@@ -1,0 +1,366 @@
+// The notch's extra panels, next to the clock or the player when it opens: MoonAgent, the shelf
+// (files dropped on the notch, ready to be dragged somewhere else) and the weather.
+
+import { motion, AnimatePresence } from 'motion/react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { api, lang, on as onEvent } from '../ui/bridge';
+import { Ic } from '../ui/icons';
+import { pref } from '../ui/look';
+import { cue } from '../ui/sound';
+import * as i18n from '../i18n/notch/panels';
+
+const L = lang();
+const T = i18n.T[L];
+const LOCALE = L === 'tr' ? 'tr-TR' : 'en-US';
+
+export type Panel = 'now' | 'agent' | 'shelf' | 'weather' | 'sys';
+
+/** The open notch's panels in the order the wheel goes through them. MoonAgent is always one. */
+export function panelsOf(shelf: boolean, weather: boolean, sys = false): Panel[] {
+  return ['now', 'agent', ...(shelf ? ['shelf' as const] : []), ...(weather ? ['weather' as const] : []), ...(sys ? ['sys' as const] : [])];
+}
+
+/**
+ * Where the open notch is among its panels: the one showing has its name, the others a small
+ * icon. Not buttons: the wheel turns from one to the next, and files dragged in open the shelf.
+ * A dot on Moon says MoonAgent is still at work while another panel is in front.
+ */
+export function Pager({ panel, list, music, count, busy, keys, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; pick?: (p: Panel) => void }) {
+  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', shelf: 'box', weather: 'sun', sys: 'chip' };
+  const label = { now: T.now, agent: T.agent, shelf: T.shelf, weather: T.weather, sys: T.sys };
+  return (
+    <div className="pager" title={T.wheel}>
+      {keys && <span className="kb pk">←</span>}
+      {list.map(id => (
+        <button key={id} type="button" tabIndex={-1} className={'pg' + (panel === id ? ' on' : '')} title={label[id]} aria-label={label[id]} aria-pressed={panel === id} onClick={e => { e.stopPropagation(); pick?.(id); }}>
+          {panel === id && <motion.i className="hi" layoutId="pg-hi" transition={{ type: 'spring', stiffness: 600, damping: 40 }} />}
+          <Ic n={icon[id]} sw={2} />
+          {panel === id && <motion.span initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }} transition={{ duration: 0.18 }}>{label[id]}</motion.span>}
+          {id === 'shelf' && count > 0 && <em>{count}</em>}
+          {id === 'agent' && busy && panel !== 'agent' && <i className="busy" />}
+        </button>
+      ))}
+      {keys && <span className="kb pk">→</span>}
+    </div>
+  );
+}
+
+// ---- System ----
+
+export type Stats = { cpu: number; ram_used_mb: number; ram_total_mb: number; gpu: number | null; vram_used_mb: number | null; vram_total_mb: number; gpu_name: string; model: string | null };
+
+/** The PC's readings, every second and a half while the panel shows (and not otherwise). */
+export function useStats(on: boolean) {
+  const [s, setS] = useState<Stats | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true, id = 0;
+    const tick = () => invoke<Stats>('sys_stats').then(v => { if (live) { setS(v); id = window.setTimeout(tick, 1500); } }, () => { if (live) id = window.setTimeout(tick, 4000); });
+    tick();
+    return () => { live = false; clearTimeout(id); };
+  }, [on]);
+  return s;
+}
+
+const gb = (mb: number) => (mb / 1024).toLocaleString(LOCALE, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+function Meter({ label, value, sub }: { label: string; value: number | null; sub: string }) {
+  const v = value === null ? 0 : Math.max(0, Math.min(100, value));
+  return (
+    <div className={'meter' + (v > 85 ? ' hot' : '')}>
+      <div className="gtop"><span>{label}</span><b>{value === null ? '—' : Math.round(v) + '%'}</b></div>
+      <div className="gbar"><i style={{ transform: `scaleX(${v / 100})` }} /></div>
+      <small>{sub}</small>
+    </div>
+  );
+}
+
+export function SysPanel({ s }: { s: Stats | null }) {
+  const [busy, setBusy] = useState(false);
+  const unload = () => { setBusy(true); invoke('model_unload').finally(() => setBusy(false)); };
+  const vramPct = s && s.vram_used_mb !== null && s.vram_total_mb ? (s.vram_used_mb / s.vram_total_mb) * 100 : null;
+  return (
+    <motion.div className="sys" key="sys" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+      <div className="meters">
+        <Meter label={T.cpu} value={s ? s.cpu : null} sub="" />
+        <Meter label={T.ram} value={s && s.ram_total_mb ? (s.ram_used_mb / s.ram_total_mb) * 100 : null} sub={s ? `${gb(s.ram_used_mb)} / ${gb(s.ram_total_mb)} GB` : ''} />
+        <Meter label={T.gpu} value={s ? s.gpu : null} sub={s?.gpu_name.replace(/^(NVIDIA|AMD|Intel\(R\))\s+/i, '').replace(/GeForce\s+/i, '') ?? ''} />
+        <Meter label={T.vram} value={vramPct} sub={s && s.vram_used_mb !== null ? `${gb(s.vram_used_mb)} / ${gb(s.vram_total_mb)} GB` : ''} />
+      </div>
+      <div className="smodel">
+        <Ic n="chip" sw={2} size={13} />
+        <span>{s?.model ?? T.noModel}</span>
+        <span className="sp" />
+        {s?.model && <button className="sbtn" onClick={unload} disabled={busy}>{busy ? T.unloading : T.unload}</button>}
+      </div>
+    </motion.div>
+  );
+}
+
+// ---- Shelf ----
+
+export type ShelfItem = { path: string; name: string; dir: boolean; size: number; exists: boolean; added: number; thumb: string | null };
+
+/**
+ * The shelf's items, and files being dragged over the notch right now (how many, or null). The
+ * window only takes a drop while the pointer is over the pill, so a drag elsewhere on the screen
+ * never reaches it.
+ */
+export function useShelf(on: boolean, dropped: () => void) {
+  const [items, setItems] = useState<ShelfItem[]>([]);
+  const [over, setOver] = useState<number | null>(null);
+  const onRef = useRef(on);
+  onRef.current = on;
+  const droppedRef = useRef(dropped);
+  droppedRef.current = dropped;
+  useEffect(() => {
+    invoke<ShelfItem[]>('shelf_list').then(setItems, () => {});
+    // something put on the shelf elsewhere (a part of the screen from Lens)
+    const off = onEvent('shelf-changed', () => invoke<ShelfItem[]>('shelf_list').then(setItems, () => {}));
+    const un = getCurrentWebview().onDragDropEvent(e => {
+      if (!onRef.current) return;
+      const p = e.payload;
+      if (p.type === 'enter') setOver(p.paths.length || 1);
+      else if (p.type === 'leave') setOver(null);
+      else if (p.type === 'drop') {
+        setOver(null);
+        if (p.paths.length) invoke<ShelfItem[]>('shelf_add', { paths: p.paths }).then(v => { cue('drop'); setItems(v); }, () => {});
+        droppedRef.current();
+      }
+    });
+    return () => { un.then(f => f()); off.then(f => f()); };
+  }, []);
+  return {
+    items,
+    over,
+    remove: (paths: string[]) => invoke<ShelfItem[]>('shelf_remove', { paths }).then(setItems, () => {}),
+    clear: () => invoke<ShelfItem[]>('shelf_clear').then(setItems, () => {}),
+    refresh: () => invoke<ShelfItem[]>('shelf_list').then(setItems, () => {}),
+  };
+}
+
+const ext = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toUpperCase().slice(0, 4) : ''; };
+
+function Tile({ it, remove }: { it: ShelfItem; remove: () => void }) {
+  // A press that moves a few pixels becomes a drag into another app; a press that doesn't, opens it.
+  const start = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  return (
+    <motion.div
+      layout
+      className={'tile' + (it.exists ? '' : ' gone')}
+      title={it.exists ? it.path : `${it.path}\n${T.missing}`}
+      tabIndex={0}
+      onKeyDown={e => { if (e.key === 'Enter' && it.exists) api.open(it.path); else if (e.key === 'Delete') remove(); }}
+      // dropped files fall into the shelf; a removed one lifts away
+      initial={{ opacity: 0, scale: 0.8, y: -18 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.7, y: -8 }}
+      transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+      onPointerDown={e => { if (e.button === 0) start.current = { x: e.clientX, y: e.clientY, dragged: false }; }}
+      onPointerMove={e => {
+        const s = start.current;
+        if (!s || s.dragged || !(e.buttons & 1) || !it.exists) return;
+        if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 5) { s.dragged = true; invoke('shelf_drag', { paths: [it.path] }).catch(() => {}); }
+      }}
+      onPointerUp={() => { const s = start.current; start.current = null; if (s && !s.dragged && it.exists) api.open(it.path); }}
+      onPointerLeave={() => { if (start.current && !start.current.dragged) start.current = null; }}
+    >
+      <span className="thumb">
+        {it.thumb ? <img src={it.thumb} alt="" draggable={false} /> : <Ic n={it.dir ? 'folder' : 'doc'} sw={1.8} />}
+        {!it.dir && it.thumb && ext(it.name) && <i className="ext">{ext(it.name)}</i>}
+      </span>
+      <span className="tname">{it.name}</span>
+      <span className="tact">
+        {it.exists && <button className="tb" title={T.reveal} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); api.reveal(it.path); }}><Ic n="folder" sw={2} /></button>}
+        <button className="tb" title={T.remove} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); remove(); }}><Ic n="x" sw={2.2} /></button>
+      </span>
+    </motion.div>
+  );
+}
+
+export function Shelf({ items, over, remove, clear, pet }: ReturnType<typeof useShelf> & { pet?: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const copyAll = () => {
+    invoke('shelf_copy', { paths: items.filter(i => i.exists).map(i => i.path) }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
+  };
+  return (
+    <motion.div className={'shelf' + (over !== null ? ' over' : '')} key="shelf" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+      <div className="shead">
+        {pet ?? <Ic n="box" sw={2} size={14} />}
+        <b>{T.shelf}</b>
+        {items.length > 0 && <small>{items.length}</small>}
+        <span className="sp" />
+        {items.length > 0 && (
+          <>
+            <button className="ib" onClick={copyAll} title={T.copyAll}><Ic n={copied ? 'check' : 'copy'} sw={2} /></button>
+            <button className="ib" onClick={clear} title={T.clear}><Ic n="trash" sw={2} /></button>
+          </>
+        )}
+      </div>
+      {items.length === 0 || over !== null ? (
+        <div className="szone">
+          <Ic n={over !== null ? 'down' : 'box'} sw={1.8} size={20} />
+          <b>{over !== null ? T.release(over) : T.drop}</b>
+          {over === null && <small>{T.dropHint}</small>}
+        </div>
+      ) : (
+        <div className="srow" ref={row} onWheel={e => { if (row.current && e.deltaY) { row.current.scrollLeft += e.deltaY; e.stopPropagation(); } }}>
+          <AnimatePresence initial={false}>
+            {items.map(it => <Tile key={it.path} it={it} remove={() => remove([it.path])} />)}
+          </AnimatePresence>
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+// ---- Weather ----
+
+export type Day = { date: string; code: number; text: string; max: number | null; min: number | null; rain: number | null };
+export type Forecast = { place: string; temp: number | null; feels: number | null; humidity: number | null; wind: number | null; code: number; text: string; day: boolean; days: Day[] };
+
+/** The city to show: the one the user typed, or a guess from the PC's time zone ("Europe/Istanbul"). */
+export function weatherPlace() {
+  const saved = pref.get('weather.place', '');
+  if (saved) return saved;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  const city = tz.includes('/') && !tz.startsWith('Etc/') ? tz.split('/').pop()!.replace(/_/g, ' ') : '';
+  return city;
+}
+
+export function useWeather(active: boolean) {
+  const [place, setPlace] = useState(weatherPlace);
+  const [data, setData] = useState<Forecast | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  // only the latest ask counts: the answer for a place just changed from came after the new one's
+  // and put the old city back
+  const seq = useRef(0);
+  const load = (p: string) => {
+    if (!p) return;
+    const n = ++seq.current;
+    setBusy(true);
+    setErr('');
+    invoke<Forecast>('weather_now', { place: p }).then(d => { if (n === seq.current) { setData(d); setBusy(false); } }, e => { if (n === seq.current) { setErr(String(e)); setBusy(false); } });
+  };
+  // Fetched when the panel is shown (the server keeps it ten minutes), and again every ten
+  // minutes while it stays open.
+  useEffect(() => {
+    if (!active || !place) return;
+    load(place);
+    const t = setInterval(() => load(place), 10 * 60_000);
+    return () => clearInterval(t);
+  }, [active, place]);
+  // A new place drops the old one's weather: a city that cannot be found said nothing and went on
+  // showing the one before it. A refresh that fails keeps what it has.
+  return { place, data, err, busy, retry: () => load(place), setPlace: (p: string) => { pref.set('weather.place', p); if (p !== place) setData(null); setPlace(p); } };
+}
+
+type SkyKind = 'clear' | 'partly' | 'cloud' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'storm';
+const skyOf = (code: number): SkyKind =>
+  code === 0 ? 'clear' : code <= 2 ? 'partly' : code === 3 ? 'cloud' : code === 45 || code === 48 ? 'fog' : code >= 51 && code <= 57 ? 'drizzle' : (code >= 61 && code <= 67) || (code >= 80 && code <= 82) ? 'rain' : (code >= 71 && code <= 77) || code === 85 || code === 86 ? 'snow' : code >= 95 ? 'storm' : 'cloud';
+
+const CLOUD = 'M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 8.97V18z';
+
+/** A small drawn sky for a weather code, gently animated (rays turn, rain falls, snow drifts). */
+export function Sky({ code, day = true, size = 44 }: { code: number; day?: boolean; size?: number }) {
+  const k = skyOf(code);
+  const sun = (cx: number, cy: number, r: number) => day ? (
+    <g className="sun">
+      <g className="rays" style={{ transformOrigin: `${cx}px ${cy}px` }}>
+        {Array.from({ length: 8 }, (_, i) => {
+          const a = (i * Math.PI) / 4;
+          return <line key={i} x1={cx + Math.cos(a) * (r + 2.2)} y1={cy + Math.sin(a) * (r + 2.2)} x2={cx + Math.cos(a) * (r + 4.4)} y2={cy + Math.sin(a) * (r + 4.4)} />;
+        })}
+      </g>
+      <circle cx={cx} cy={cy} r={r} />
+    </g>
+  ) : (
+    <path className="moonc" d={`M${cx + r * 0.2} ${cy - r}a${r} ${r} 0 1 0 ${r * 0.8} ${r * 1.55}A${r * 0.8} ${r * 0.8} 0 0 1 ${cx + r * 0.2} ${cy - r}z`} />
+  );
+  return (
+    <svg className={'sky ' + k} viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      {k === 'clear' && sun(12, 12, 4.6)}
+      {k === 'partly' && <>{sun(9, 9, 3.6)}<path className="cloud" d={CLOUD} transform="translate(2.5 3) scale(.82)" /></>}
+      {(k === 'cloud' || k === 'fog') && <><path className="cloud back" d={CLOUD} transform="translate(4 -2) scale(.7)" /><path className="cloud" d={CLOUD} transform="translate(0 1)" /></>}
+      {k === 'fog' && [19, 21.5].map((y, i) => <line key={y} className="fogl" x1={4 + i * 2} y1={y} x2={18 + i * 2} y2={y} style={{ animationDelay: `${i * 0.8}s` }} />)}
+      {(k === 'drizzle' || k === 'rain' || k === 'snow' || k === 'storm') && <path className="cloud" d={CLOUD} transform="translate(0 -3)" />}
+      {(k === 'drizzle' || k === 'rain') && [7, 11, 15, ...(k === 'rain' ? [9, 13] : [])].map((x, i) => (
+        <line key={i} className="rain" x1={x} y1={17} x2={x - 1} y2={k === 'rain' ? 20 : 18.6} style={{ animationDelay: `${(i * 0.23) % 0.9}s` }} />
+      ))}
+      {k === 'snow' && [7, 12, 17].map((x, i) => <circle key={i} className="flake" cx={x} cy={18} r={1} style={{ animationDelay: `${i * 0.5}s` }} />)}
+      {k === 'storm' && <path className="bolt" d="M12.5 15l-2.5 4h2.5l-1.5 4 4-5.5h-2.6l1.6-2.5z" />}
+    </svg>
+  );
+}
+
+const deg = (n: number | null) => (n === null || n === undefined ? '–' : `${Math.round(n)}°`);
+/** A percentage the way each language writes it: %72 in Turkish, 72% in English. */
+const pct = (n: number) => (L === 'tr' ? `%${Math.round(n)}` : `${Math.round(n)}%`);
+
+/** The weather in a word for the bar: a small sky and the temperature. */
+export function WeatherChip({ w }: { w: ReturnType<typeof useWeather> }) {
+  if (!w.data || w.data.temp === null) return null;
+  return <span className="wchip" title={w.data.text}><Sky code={w.data.code} day={w.data.day} size={15} />{deg(w.data.temp)}</span>;
+}
+
+export function Weather({ w, pet }: { w: ReturnType<typeof useWeather>; pet?: ReactNode }) {
+  const [edit, setEdit] = useState(!w.place);
+  const [draft, setDraft] = useState(w.place);
+  const input = useRef<HTMLInputElement>(null);
+  // The place box takes the keyboard when asked for (the pen, or a click into it), not because the
+  // panel was turned to with no place set yet, and gives it back when done or when the panel goes,
+  // unless another app has it by then. With the keyboard already on the notch (its keyboard mode)
+  // there is nothing to take, and it stays there.
+  const took = useRef(false);
+  const take = () => { if (!took.current && !document.hasFocus()) { took.current = true; api.notchFocus(); } };
+  const give = () => { if (took.current) { took.current = false; if (document.hasFocus()) api.notchLeave(); } };
+  useEffect(() => {
+    if (edit && w.place) { take(); requestAnimationFrame(() => input.current?.focus()); }
+    if (!edit) give();
+  }, [edit]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => give, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const d = w.data;
+  const save = () => { const p = draft.trim(); if (p) { w.setPlace(p); setEdit(false); } };
+  return (
+    <motion.div className="weather" key="weather" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+      {edit ? (
+        <form className="wedit" onSubmit={e => { e.preventDefault(); save(); }}>
+          <Ic n="globe" sw={2} size={14} />
+          <input ref={input} value={draft} onChange={e => setDraft(e.target.value)} placeholder={T.whereHint} onPointerDown={take} onKeyDown={e => { if (e.key === 'Escape' && w.place) { e.stopPropagation(); setEdit(false); } }} />
+          <span className="kb">↵</span>
+        </form>
+      ) : !d ? (
+        <div className="wnone">
+          {w.err ? <><span>{w.err}</span><button className="ib" onClick={w.retry} title={T.retry}><Ic n="refresh" sw={2} /></button><button className="ib" onClick={() => setEdit(true)} title={T.change}><Ic n="pen" sw={2} /></button></> : <span>{T.loading}<i className="dots"><i /><i /><i /></i></span>}
+        </div>
+      ) : (
+        <>
+          <div className="wnow">
+            <Sky code={d.code} day={d.day} size={46} />
+            <b className="wt">{deg(d.temp)}</b>
+            <div className="wdesc">
+              <span className="wtext">{d.text}</span>
+              <small>{T.feels} {deg(d.feels)}{d.humidity !== null ? ` · ${pct(d.humidity)}` : ''}{d.wind !== null ? ` · ${Math.round(d.wind)} ${T.kmh}` : ''}</small>
+            </div>
+            <span className="sp" />
+            {pet && <span className="wpet">{pet}</span>}
+            <button className="wplace" onClick={() => { setDraft(w.place); setEdit(true); }} title={T.change}>{d.place.split(',')[0]}<Ic n="pen" sw={2} size={10} /></button>
+          </div>
+          <div className="wdays">
+            {d.days.map((x, i) => (
+              <div key={x.date} className="wday">
+                <small>{i === 0 ? T.today : new Date(x.date + 'T12:00').toLocaleDateString(LOCALE, { weekday: 'short' })}</small>
+                <Sky code={x.code} size={22} />
+                <span><b>{deg(x.max)}</b> {deg(x.min)}</span>
+                {!!x.rain && x.rain >= 20 && <em>{pct(x.rain)}</em>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </motion.div>
+  );
+}
