@@ -35,7 +35,7 @@ pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 /// The public half of the key every release is signed with (Ed25519, see scripts/sign-update.mjs).
 /// The private half lives only in the build's secrets, so an installer swapped on GitHub or on
 /// the way here is refused even when the checksum next to it was swapped too.
-const UPDATE_KEY: &str = "c6ab5aada012a085d44fda22bc32b0525ee7dda1802bd2272baaacf7584c1f9b";
+const UPDATE_KEY: &str = "dddaa1007d26ed9b8606584f2d61b883423fa2689a315d41f5609485fc9895fb";
 
 /// What a release's signature covers: the installer's name (so an older, genuinely signed
 /// installer cannot be passed off as a newer one) and its SHA-256.
@@ -345,14 +345,23 @@ pub fn check(app: &AppHandle, asked: bool) -> Status {
 }
 
 /// The latest release; on the beta channel the newest one, pre-releases included.
+/// When the beta channel is off and the repository only has pre-releases so far, GitHub's
+/// `/releases/latest` answers 404 — treat that as "no stable release yet", not an error.
 fn github(beta: bool) -> Result<Value, String> {
-    let v = crate::components::agent()
+    let mut r = crate::components::agent()
         .get(if beta { RELEASES } else { LATEST })
         .header("User-Agent", "FoolMoon")
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| e.to_string())
-        .and_then(|mut r| if r.status().as_u16() == 200 { r.body_mut().read_json::<Value>().map_err(|e| e.to_string()) } else { Err(format!("HTTP {}", r.status().as_u16())) })?;
+        .map_err(|e| e.to_string())?;
+    let status = r.status().as_u16();
+    if status == 404 && !beta {
+        return Ok(Value::Null);
+    }
+    if status != 200 {
+        return Err(format!("HTTP {status}"));
+    }
+    let v = r.body_mut().read_json::<Value>().map_err(|e| e.to_string())?;
     Ok(if beta { newest(&v) } else { v })
 }
 
@@ -725,7 +734,7 @@ mod tests {
         assert!(!verify_with(key, name, sha, ""), "no signature");
         assert!(!signature_ok(name, sha, sig), "signed with another key");
         // made by scripts/sign-update.mjs with the release key, for a file holding "MZ test"
-        let real = "1a3ed66169ddd1b07636add31be07025221d7979e74d7187357b41f10c90e2f4342fb26ed9a436c275bab771fad66161c21f0a291e4698fbf083015879124a07";
+        let real = "98792ff880a273beb439a6e90e17bd09cc05e3a6bd6ba1478b99c61f65a9a1715e72957abb082a5603d06450f00a3ba72b87789080f1dc73733d5eeb7e16310e";
         assert!(signature_ok(name, "493e1038e51ce734b5d2b03451bdce046e8802da3e8b85ee23ad0faed6548050", real));
         assert!(unhex::<32>(UPDATE_KEY).is_some_and(|k| ed25519_dalek::VerifyingKey::from_bytes(&k).is_ok()), "the built-in key is a key");
     }
