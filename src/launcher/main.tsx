@@ -1,0 +1,711 @@
+import { mount, readJSON } from '../ui/safe';
+import { composing, fold, loose } from '../ui/text';
+import { ringsAt } from '../ui/time';
+import { appAlias } from './apps';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import '../ui/native';
+import '../ui/tokens.css';
+import './launcher.css';
+import { api, emit, on, lang, store, files, lens, live, wm, settings, system, focus, timers as Tm, notes as Nt, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit } from '../ui/bridge';
+import { SnippetForm, LinkForm } from './forms';
+import { ClipboardView } from './views/clipboard';
+import { EmojiView, findEmoji, toned, nameOf, rememberEmoji } from './views/emoji';
+import { FilesView } from './views/files';
+import { textTask, customTask, replaces, type TextTask } from './textacts';
+import type { AiCmd } from '../ui/look';
+import { NotesView } from './views/notes';
+import { HelpView } from './views/help';
+import { WM } from './wmcmds';
+import { Logo } from '../ui/logo';
+import { LiquidSelect } from '../ui/liquid';
+import { Ic } from '../ui/icons';
+import { calc } from './calc';
+import { devTool, freshDev } from './devtools';
+import { convert, loadRates, ratesDown, ratesStale } from './convert';
+import { Menu, Keys, comboOf, matches, altDigit, firstInView, type Act } from './menu';
+import { pref, applyTheme, watchLook, getLook, setKeyboardMode } from '../ui/look';
+import * as i18n from '../i18n/launcher/main';
+import { UNIT_NAMES } from '../i18n/launcher/units';
+
+const L = lang();
+const T = i18n.T[L];
+
+type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'help' };
+type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; acts: Act[] };
+
+const norm = loose;
+type Word = { w: string; at: number };
+const wordsOf = (n: string): Word[] => [...n.matchAll(/[^\s\-_.]+/g)].map(m => ({ w: m[0], at: m.index! }));
+/**
+ * "vs code", "studio code": each word typed starts a word of the name, or is the initials of
+ * words next to each other, in order. The letters matched, as ranges in the folded name.
+ */
+function inOrder(ws: Word[], q: string): [number, number][] | null {
+  const out: [number, number][] = [];
+  let i = 0;
+  for (const p of q.split(/\s+/).filter(Boolean)) {
+    let j = i;
+    for (; j < ws.length; j++) {
+      if (ws[j].w.startsWith(p)) { out.push([ws[j].at, ws[j].at + p.length]); i = j + 1; break; }
+      if (p.length >= 2 && j + p.length <= ws.length && ws.slice(j, j + p.length).every((x, k) => x.w[0] === p[k])) {
+        ws.slice(j, j + p.length).forEach(x => out.push([x.at, x.at + 1]));
+        i = j + p.length;
+        break;
+      }
+    }
+    if (j >= ws.length) return null;
+  }
+  return out;
+}
+/**
+ * A letter or two left out: "chrme", "spotfy". The letters typed in order inside one word that
+ * starts with the same letter and is not much longer, so short typing does not match everything.
+ */
+function missing(ws: Word[], q: string): [number, number][] | null {
+  if (q.length < 4) return null;
+  for (const { w, at } of ws) {
+    if (w[0] !== q[0] || q.length < w.length * 0.7) continue;
+    const out: [number, number][] = [];
+    let k = 0;
+    for (let i = 0; i < w.length && k < q.length; i++) if (w[i] === q[k]) { out.push([at + i, at + i + 1]); k++; }
+    if (k === q.length) return out;
+  }
+  return null;
+}
+/** Each word typed starts a word of , from three letters on. */
+const otherName = (alias: string, q: string) => {
+  const ws = norm(alias).split(' ');
+  return q.replace(/\s/g, '').length >= 3 && q.split(/\s+/).filter(Boolean).every(w => ws.some(x => x.startsWith(w)));
+};
+
+function score(name: string, q: string) {
+  const n = norm(name);
+  if (n.startsWith(q)) return 4;
+  const ws = wordsOf(n);
+  if (ws.some(x => x.w.startsWith(q))) return 3;
+  if (n.includes(q)) return 2;
+  if (q.length < 2) return 0;
+  if (/\s/.test(q)) return inOrder(ws, q) ? 2 : 0;
+  if (ws.map(x => x.w[0]).join('').startsWith(q)) return 1;
+  return missing(ws, q) ? 0.8 : 0;
+}
+/**
+ * Which letters of `name` the search matched, as [start, end) ranges in `name` itself: the
+ * same rules as `score`, worked out on the folded text and mapped back letter by letter (İ,
+ * ü and the like fold to a different length).
+ */
+export function hits(name: string, q: string): [number, number][] {
+  if (!q) return [];
+  let n = '';
+  const at: number[] = [];
+  for (let i = 0; i < name.length;) {
+    const ch = String.fromCodePoint(name.codePointAt(i)!);
+    for (const c of norm(ch)) { n += c; at.push(i); }
+    i += ch.length;
+  }
+  at.push(name.length);
+  const span = (s: number, e: number): [number, number] => [at[s], e < at.length - 1 ? at[e] : name.length];
+  const word = n.split(/([\s\-_.]+)/).reduce<{ i: number; hit: number }>((acc, w) => (acc.hit >= 0 ? acc : { i: acc.i + w.length, hit: !/^[\s\-_.]+$/.test(w) && w.startsWith(q) ? acc.i : -1 }), { i: 0, hit: -1 }).hit;
+  const i = n.startsWith(q) ? 0 : word >= 0 ? word : n.indexOf(q);
+  if (i >= 0) return [span(i, i + q.length)];
+  if (q.length < 2) return [];
+  if (/\s/.test(q)) return (inOrder(wordsOf(n), q) ?? []).map(([s, e]) => span(s, e));
+  // initials: the first letter of each word
+  const out: [number, number][] = [];
+  let k = 0;
+  for (const m of n.matchAll(/[^\s\-_.]+/g)) {
+    if (k < q.length && m[0][0] === q[k]) { out.push(span(m.index!, m.index! + 1)); k++; }
+  }
+  if (k === q.length) return out;
+  // a letter or two left out: each letter typed, adjacent ones joined into one mark
+  const ms = missing(wordsOf(n), q) ?? [];
+  return ms.reduce<[number, number][]>((acc, [s, e]) => { const l = acc[acc.length - 1]; if (l && l[1] === s) l[1] = e; else acc.push([s, e]); return acc; }, []).map(([s, e]) => span(s, e));
+}
+
+/** A row's name with the letters the search matched marked. */
+function Hl({ text, q }: { text: string; q: string }) {
+  const r = q ? hits(text, q) : [];
+  if (!r.length) return <>{text}</>;
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  r.forEach(([s, e], i) => { if (s > last) out.push(text.slice(last, s)); out.push(<mark key={i}>{text.slice(s, e)}</mark>); last = e; });
+  if (last < text.length) out.push(text.slice(last));
+  return <>{out}</>;
+}
+
+const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const nf = (v: number) => new Intl.NumberFormat(L === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 8 }).format(v);
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A length of time in words: "10 min", "1 h 30 min", "45 s". */
+const span = (secs: number) => {
+  const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = Math.round(secs % 60);
+  return [h && `${h} ${T.span.h}`, m && `${m} ${T.span.m}`, s && `${s} ${T.span.s}`].filter(Boolean).join(' ') || `0 ${T.span.s}`;
+};
+const unitName = (u?: string) => (u ? (UNIT_NAMES[L] as Record<string, string>)[u] : undefined);
+// a currency by its name in the language: US Dollar, Türk lirası
+const CUR_NAMES = new Intl.DisplayNames([L], { type: 'currency' });
+const curName = (c?: string) => { try { return c ? CUR_NAMES.of(c) : undefined; } catch { return undefined; } };
+/** A size for the calculator card's text, so a long answer (a UUID, a big number) shows whole. */
+const fit = (s: string) => (s.length > 28 ? 'xs' : s.length > 17 ? 'sm' : undefined);
+const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+/** "5m", "90 sn", "1h30m", "2 dk", "5 dakikalık" → seconds (mirrors system::parse_duration in Rust). */
+export function secs(d: string) {
+  const s = fold(d.trim());
+  if (/^\d+(?:[.,]\d+)?$/.test(s)) return Math.round(parseFloat(s.replace(',', '.')) * 60);
+  // "1:30" is a minute and a half, "1:30:00" an hour and a half
+  if (/^\d+(?::\d{2}){1,2}$/.test(s)) { const t = s.split(':').map(Number).reduce((a, x) => a * 60 + x, 0); return t >= 1 && t <= 366 * 86400 ? t : 0; }
+  let t = 0, ok = false;
+  // a unit ends where letters end, so "1h30m" reads as both parts; "-lık" changes nothing
+  for (const m of s.matchAll(/(\d+(?:[.,]\d+)?)\s*(h|hr|hours?|sa|saat|m|min|mins|minutes?|dk|dak|dakika|s|sec|secs|seconds?|sn|saniye)(?:l[ıiuü]k)?(?!\p{L})/gu)) {
+    const v = parseFloat(m[1].replace(',', '.')); const u = m[2];
+    t += v * (/^(h|hr|hour|hours|sa|saat)$/.test(u) ? 3600 : /^(s|sec|secs|second|seconds|sn|saniye)$/.test(u) ? 1 : 60); ok = true;
+  }
+  return ok && t >= 1 && t <= 366 * 86400 ? Math.round(t) : 0;
+}
+// "5 dakika çay", "10 dk sonra hatırlat", "in 20 minutes": a timer without the word "timer".
+// Only spelled-out units count, so "5 m" (metres) and "100 usd" stay conversions.
+const SPOKEN = /^(?:in\s+)?((?:\d+(?:[.,]\d+)?\s*(?:saniye|saat|sn|sa|dakika|dak|dk|seconds?|secs?|minutes?|mins?|hours?|hrs?)(?:l[ıiuü]k)?(?=\s|$)\s*)+)(.*)$/i;
+const FILLER = new Set(['sonra', 'bana', 'hatırlat', 'hatirlat', 'hatırla', 'remind', 'me', 'to', 'about', 'later', 'zamanlayıcı', 'zamanlayici', 'zamanlayıcısı', 'timer', 'sayaç', 'sayac', 'kur', 'başlat', 'baslat', 'start', 'set', 'a', 'için', 'icin']);
+// "1h", "2h30m", "4m30s tea": the short way of writing it. A lone "25m" or "90s" stays out (metres, the nineties).
+const COMPACT = /^((?:\d+h)(?:\d+m)?(?:\d+s)?|\d+m\d+s)(?:\s+(.*))?$/i;
+function spokenTimer(raw: string) {
+  const c = COMPACT.exec(raw.trim());
+  if (c) { const d = secs(c[1]); return d ? { d, label: c[2] ?? '' } : null; }
+  const m = SPOKEN.exec(raw.trim());
+  if (!m) return null;
+  const d = secs(m[1]);
+  const label = m[2].split(/\s+/).filter(w => w && !FILLER.has(w.toLocaleLowerCase('tr')) && !FILLER.has(fold(w))).join(' ');
+  return d ? { d, label } : null;
+}
+const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s) && !/\s/.test(s);
+
+const look0 = getLook();
+api.launcherLook(look0.blur, look0.width);
+
+function Launcher() {
+  const [q, setQ] = useState('');
+  const shownAt = useRef(0);
+  const [apps, setApps] = useState<App[]>([]);
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [sel, setSel] = useState(0);
+  const [flash, setFlash] = useState('');
+  const [rev, setRev] = useState(0);
+  const [snips, setSnips] = useState<Snippet[]>([]);
+  const [links, setLinks] = useState<Quicklink[]>([]);
+  const [view, setView] = useState<View>({ k: 'root' });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // going into a view (clipboard, files, emoji…) slides in from the right, coming back from the
+  // left, so the way back is felt; the launcher opening still rises in place
+  const prevK = useRef(view.k);
+  useLayoutEffect(() => {
+    const was = prevK.current;
+    prevK.current = view.k;
+    document.documentElement.dataset.nav = was === view.k ? '' : view.k === 'root' ? 'pop' : 'push';
+  }, [view.k]);
+  /** Dictation key held while the launcher is open: what it has heard so far. */
+  const [dict, setDict] = useState<{ state: string; heard: string } | null>(null);
+  const [onlySnips, setOnlySnips] = useState(false);
+  const [ai, setAi] = useState(false);
+  const [menu, setMenu] = useState<'' | 'acts' | 'main'>('');
+  const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
+  const [icons, setIcons] = useState<Record<string, string>>({});
+  const [favs, setFavs] = useState<string[]>(() => readJSON<unknown[]>(pref.get('favs', '[]'), []).filter((x): x is string => typeof x === 'string'));
+  const [theme, setTheme] = useState(pref.get('theme', 'blood'));
+  const [winkey, setWinkey] = useState(pref.get('winkey', '1') === '1');
+  const [agentId, setAgentId] = useState(pref.get('agent', 'moon'));
+  const [toast, setToast] = useState('');
+  const [fileHits, setFileHits] = useState<FileHit[]>([]);
+  const [fileIcons, setFileIcons] = useState<Record<string, string>>({});
+  const [aliases, setAliases] = useState<Record<string, string>>({});
+  const [tmr, setTmr] = useState<Timer[]>([]);
+  const [tick, setTick] = useState(0);
+  const [keysOn, setKeysOn] = useState(getLook().keys);
+  /** The first row in view: Alt+1 picks it, Alt+2 the one below, and so on. */
+  const [top, setTop] = useState(0);
+  const pendingDel = useRef('');
+  const asked = useRef(new Set<string>());
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  const reset = () => { freshDev(); setQ(''); setSel(0); setView({ k: 'root' }); setOnlySnips(false); setAi(false); setMenu(''); list.current?.scrollTo(0, 0); };
+  const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => setAliases(s.aliases ?? {})); Tm.list().then(setTmr); };
+  // Back to root keeps the search text but selects it, so typing starts a fresh search.
+  const back = () => { setView({ k: 'root' }); load(); requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); }); };
+  useEffect(() => {
+    load();
+    api.winkey(winkey);
+    api.agents().then(a => setAgents(a.filter(x => x.installed)));
+    const retry = setInterval(() => { api.apps().then(a => { if (a.length) { setApps(a); clearInterval(retry); } }); }, 800);
+    const unHide = on('launcher-hide', reset);
+    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
+    const unPref = on<{ k: string; v: string }>('fm-pref', ({ k, v }) => { if (k === 'theme') { setTheme(v); applyTheme(v); } if (k === 'winkey') setWinkey(v === '1'); if (k === 'agent') setAgentId(v); });
+    const unTm = on<Timer[]>('timers', setTmr);
+    const unLook = watchLook(l => { api.launcherLook(l.blur, l.width); setKeysOn(l.keys); });
+    // Letters typed while the window was still opening were held back by the keyboard hook; they
+    // go in front of whatever has been typed into the box since.
+    const unType = on<string>('launcher-type', t => setQ(q => (t === '\b' ? q.slice(0, -1) : q + t)));
+    // Dictation while the launcher is open: the words are handed over rather than typed as keys.
+    // In the search box they go after what is there; elsewhere (a note, a form) at the caret.
+    const unDict = on<string>('launcher-dictated', t => {
+      setDict(null);
+      const el = document.activeElement;
+      if (viewRef.current.k !== 'root' && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+        const before = el.value.slice(0, el.selectionStart ?? el.value.length);
+        document.execCommand('insertText', false, before && !/\s$/.test(before) ? ' ' + t : t);
+        return;
+      }
+      setQ(q => (q && !/\s$/.test(q) ? `${q} ${t}` : q + t));
+      requestAnimationFrame(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } });
+    });
+    const unDictState = on<{ state: string; agent: boolean }>('dict-state', p => setDict(d => (!p.agent && (p.state === 'listening' || p.state === 'transcribing') ? { state: p.state, heard: d?.heard ?? '' } : null)));
+    const unDictText = on<{ text: string }>('dict-text', p => setDict(d => (d ? { ...d, heard: p.text } : d)));
+    const un = on('launcher-show', () => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { input.current?.focus(); invoke<string>('launcher_typed').then(t => { if (t) setQ(q => t + q); }, () => {}); }); });
+    return () => { clearInterval(retry); [un, unType, unDict, unDictState, unDictText, unHide, unOpen, unPref, unLook, unTm].forEach(p => p.then(f => f())); };
+  }, []);
+
+  const agent = agents.find(a => a.id === agentId) ?? agents[0];
+  const hide = () => api.hideLauncher();
+  const say = (t: string) => { setToast(t); setTimeout(() => setToast(x => (x === t ? '' : x)), 1600); };
+  const copyAndClose = (text: string) => { store.copy(text); say(T.copied); setTimeout(hide, 350); };
+  // asking MoonAgent from here: its model loads and reads ahead while the question is typed
+  useEffect(() => { if (ai && agent?.id === 'moon') invoke('moon_warm').catch(() => {}); }, [ai, agent?.id]);
+  const askAgent = (text: string) => { if (agent && text.trim()) { emit('agent-ask', { agent: agent.id, text: text.trim() }); hide(); } };
+  const toggleFav = (key: string) => setFavs(f => { const n = f.includes(key) ? f.filter(x => x !== key) : [...f, key]; pref.set('favs', JSON.stringify(n)); return n; });
+  // restart, shut down and the Recycle Bin ask to "confirm", not to "delete"
+  const confirmDel = (key: string, fn: () => void, ask = T.delAgain) => {
+    if (pendingDel.current === key) { pendingDel.current = ''; fn(); return; }
+    pendingDel.current = key; say(ask); setTimeout(() => { if (pendingDel.current === key) pendingDel.current = ''; }, 2500);
+  };
+  const favAct = (key: string, sep = true): Act => ({ id: 'fav', title: favs.includes(key) ? T.unfav : T.fav, icon: 'star', keys: ['Ctrl', 'Shift', 'F'], sep, run: () => toggleFav(key) });
+
+  // Top file matches for the root search (the index lives in Rust; a query takes a few ms).
+  useEffect(() => {
+    const raw = q.trim();
+    if (ai || onlySnips || raw.length < 3) { setFileHits([]); return; }
+    let live = true;
+    const t = setTimeout(() => files.search(raw).then(h => {
+      if (!live) return;
+      const top = h.slice(0, 3);
+      setFileHits(top);
+      const want = top.map(x => x.path).filter(p => !fileIcons[p]);
+      if (want.length) files.icons(want).then(m => live && setFileIcons(o => ({ ...o, ...m })));
+    }), 90);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, ai, onlySnips]);
+
+  // Running timers count down in the list.
+  useEffect(() => { if (!tmr.length) return; const id = setInterval(() => setTick(t => t + 1), 1000); return () => clearInterval(id); }, [tmr.length]);
+
+  const num = ai ? null : calc(q.trim(), L);
+  const conv = ai || num !== null ? null : convert(q, L);
+  const dev = ai || num !== null || conv ? null : devTool(q, L);
+  // "port 3000": who holds it, asked of Windows as it is typed (undefined while asking)
+  const portQ = ai ? 0 : Number(/^port\s+(\d{1,5})$/i.exec(q.trim())?.[1] ?? 0);
+  const [portOwner, setPortOwner] = useState<{ pid: number; name: string; path: string } | null | undefined>(undefined);
+  useEffect(() => {
+    setPortOwner(undefined);
+    if (!portQ || portQ > 65535) return;
+    let live = true;
+    const id = window.setTimeout(() => invoke<{ pid: number; name: string; path: string } | null>('port_owner', { port: portQ }).then(o => { if (live) setPortOwner(o); }, () => {}), 120);
+    return () => { live = false; clearTimeout(id); };
+  }, [portQ]);
+  const port = portQ && portOwner !== undefined
+    ? { left: `port ${portQ}`, right: portOwner ? `${portOwner.name} · PID ${portOwner.pid}` : T.portFree, copy: portOwner ? String(portOwner.pid) : '', l1: T.port, l2: portOwner ? portOwner.path : T.portNone }
+    : null;
+  // a text job ("düzelt", "tr …"): its result shows in a card while the query stays as typed
+  const [tx, setTx] = useState<{ q: string; task: TextTask | 'custom'; cmd?: AiCmd; sel: boolean; state: 'grab' | 'think' | 'done' | 'err'; out: string; src: string } | null>(null);
+  const txRun = useRef(0);
+  const runTx = (task: TextTask | 'custom', text: string, sel = !text, cmd?: AiCmd) => {
+    const id = ++txRun.current, live = () => txRun.current === id;
+    setSel(0);
+    setTx({ q, task, cmd, sel, state: text ? 'think' : 'grab', out: '', src: text });
+    (text ? Promise.resolve(text) : invoke<string>('sel_grab'))
+      .then(src => { if (!live()) return ''; setTx(x => x && { ...x, state: 'think', src }); return invoke<string>('text_task', { task, text: src, prompt: cmd?.prompt }); })
+      .then(out => { if (live()) setTx(x => x && { ...x, state: 'done', out }); }, e => { if (live()) setTx(x => x && { ...x, state: 'err', out: String(e) }); });
+  };
+  useEffect(() => { if (tx && tx.q !== q) { txRun.current++; setTx(null); } }, [q]);
+  const txOn = !ai && tx && tx.q === q ? tx : null;
+  const txPuts = !!txOn && txOn.sel && (txOn.task === 'custom' || replaces(txOn.task));
+  const txActs: Act[] = !txOn ? [] : txOn.state === 'done' ? [
+    ...(txPuts ? [{ id: 't1', title: T.txPut, icon: 'enter', keys: ['↵'], run: () => { invoke('sel_put', { text: txOn.out }).catch(() => {}); } }] : []),
+    { id: 't2', title: T.txCopy, icon: 'copy', keys: txPuts ? ['Ctrl', 'Shift', 'C'] : ['↵'], run: () => copyAndClose(txOn.out) },
+    { id: 't3', title: T.txType, icon: 'enter', keys: ['Ctrl', '↵'], run: () => api.typeText(txOn.out) },
+    { id: 't4', title: T.txAgain, icon: 'refresh', keys: ['Ctrl', 'R'], sep: true, run: () => runTx(txOn.task, txOn.src, txOn.sel, txOn.cmd) },
+  ] : txOn.state === 'err' ? [{ id: 't4', title: T.txAgain, icon: 'refresh', keys: ['↵'], run: () => runTx(txOn.task, txOn.src, txOn.sel, txOn.cmd) }] : [];
+  useEffect(() => { if (conv?.kind === 'currency' && conv.pending) loadRates().then(() => setTick(t => t + 1)); }, [conv?.kind, conv?.pending, conv?.from, conv?.to]);
+  const answer = txOn ? { left: '', right: '', copy: txOn.out, l1: '', l2: '' }
+    : num !== null ? { left: q.trim(), right: nf(num), copy: String(num), l1: T.expr, l2: T.result }
+    : conv ? { left: conv.from, right: conv.value !== null ? `${nf(conv.kind === 'currency' ? Math.round(conv.value * 100) / 100 : Number(conv.value.toPrecision(6)))} ${conv.unit}` : conv.kind === 'time' ? conv.unit : '…', copy: conv.value !== null ? String(Math.round(conv.value * 1e6) / 1e6) : conv.unit, l1: conv.kind === 'time' ? T.tz : conv.kind === 'unit' ? unitName(conv.fromUnit) ?? T.conv : curName(conv.fromUnit) ?? T.conv, l2: conv.kind === 'currency' ? (conv.value === null && ratesDown() ? T.noRates : conv.pending && !ratesStale() ? T.rates : [curName(conv.unit), conv.pending && conv.at ? T.rateOf(new Date(conv.at).toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short' })) : conv.src === 'ECB' ? T.ecb : T.live].filter(Boolean).join(' · ')) : conv.kind === 'time' ? conv.to.split('/').pop()!.replace(/_/g, ' ') : unitName(conv.unit) ?? T.unit }
+    : dev ?? port;
+  const value = answer;
+  const calcActs: Act[] = value === null ? [] : txOn ? txActs : [
+    { id: 'c1', title: T.copyAnswer, icon: 'copy', keys: ['↵'], run: () => { store.copy(value.copy); setFlash(T.copied); setTimeout(() => { setFlash(''); hide(); }, 400); } },
+    { id: 'c2', title: T.pasteAnswer, icon: 'enter', keys: ['Ctrl', '↵'], run: () => api.typeText(value.copy) },
+    { id: 'c3', title: T.copyExpr, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(q.trim()) },
+    ...(port && portOwner ? [{ id: 'c4', title: T.portKill(portOwner.name), icon: 'x', keys: ['Ctrl', 'Shift', 'K'], sep: true, run: () => confirmDel('port' + portOwner.pid, () => { invoke('port_kill', { pid: portOwner.pid }).then(() => { setFlash(T.portKilled); setPortOwner(null); setTimeout(() => setFlash(''), 900); }, e => { setFlash(String(e)); setTimeout(() => setFlash(''), 2200); }); }, T.confirm) }] : []),
+  ];
+
+  const hasAnswer = value !== null;
+  const rows: Row[] = useMemo(() => {
+    if (ai) return [];
+    const raw = q.trim();
+    const qq = norm(raw);
+    const out: Row[] = [];
+    const appRow = (a: App, sec: string): Row => {
+      const key = 'a' + a.id;
+      return { key, sec, appId: a.id, title: a.name, tag: T.app, icon: 'app', color: `hsl(${hue(a.name)} 45% 38%)`, letter: a.name.trim()[0]?.toUpperCase(), acts: [
+        { id: 'open', title: T.openApp, icon: 'ext', keys: ['↵'], run: () => { api.launch(a.id); hide(); } },
+        { id: 'admin', title: T.admin, icon: 'shield', keys: ['Ctrl', 'Shift', '↵'], run: () => { api.launch(a.id, true); hide(); } },
+        favAct(key),
+        { id: 'name', title: T.copyName, icon: 'copy', keys: ['Alt', 'Shift', 'C'], run: () => copyAndClose(a.name) },
+        { id: 'un', title: T.uninstall, icon: 'trash', sep: true, run: () => { api.open('ms-settings:appsfeatures'); hide(); } },
+      ] };
+    };
+    const snipRow = (x: Snippet, sec = T.snips): Row => {
+      const key = 's' + x.id;
+      return { key, sec, title: x.name, sub: x.keyword || x.text.replace(/\s+/g, ' ').slice(0, 60), tag: T.snip, icon: 'doc', color: '#8a3a2c', acts: [
+        { id: 'paste', title: T.paste, icon: 'enter', keys: ['↵'], run: () => store.pasteSnippet(x.id) },
+        // copied as it would be pasted: {date}, {clipboard} and the rest filled in
+        { id: 'copy', title: T.copy, icon: 'copy', keys: ['Ctrl', '↵'], run: () => store.preview(x.text).then(t => copyAndClose(t ?? x.text), () => copyAndClose(x.text)) },
+        { id: 'edit', title: T.edit, icon: 'pen', keys: ['Ctrl', 'E'], sep: true, run: () => setView({ k: 'snippet', item: x }) },
+        favAct(key, false),
+        { id: 'del', title: T.del, icon: 'trash', keys: ['Ctrl', 'X'], sep: true, run: () => confirmDel(key, () => store.deleteSnippet(x.id).then(load)) },
+      ] };
+    };
+    const linkRow = (x: Quicklink, query: string, sec = T.results): Row => {
+      const key = 'l' + x.id;
+      const needs = x.url.includes('{query}');
+      const go = () => { if (needs && !query) { setQ((x.keyword || x.name) + ' '); return; } store.openLink(x.id, query); };
+      return { key, sec, title: query ? `${x.name}: “${query}”` : x.name, sub: query ? undefined : x.keyword, tag: T.link, icon: 'link', color: '#3b5bd8', acts: [
+        { id: 'open', title: T.openLink, icon: 'ext', keys: ['↵'], run: go },
+        { id: 'copy', title: T.copyUrl, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => store.linkUrl(x.id, query).then(copyAndClose).catch(() => {}) },
+        { id: 'edit', title: T.edit, icon: 'pen', keys: ['Ctrl', 'E'], sep: true, run: () => setView({ k: 'link', item: x }) },
+        favAct(key, false),
+        { id: 'del', title: T.del, icon: 'trash', keys: ['Ctrl', 'X'], sep: true, run: () => confirmDel(key, () => store.deleteLink(x.id).then(load)) },
+      ] };
+    };
+    const cmd = (key: string, title: string, icon: string, color: string, run: () => void, cid?: string, act = T.open): Row => ({ key, cid, sec: T.cmd, title, sub: cid && aliases[cid] ? aliases[cid] : undefined, tag: T.cmd, icon, color, acts: [{ id: 'open', title: act, icon: act === T.open ? 'ext' : 'enter', keys: ['↵'], run }, favAct(key)] });
+    const sysCmd = (id: string, title: string, icon: string, danger = false): Row => ({ ...cmd('sys-' + id, title, icon, danger ? '#7a2630' : '#4b5563', () => (danger ? confirmDel('sys-' + id, () => system.run(id), T.confirm) : system.run(id)), 'sys:' + id, T.run), tag: T.sys });
+    const cmds = [
+      cmd('c-ns', T.newSnippet, 'pen', '#5b2b8a', () => setView({ k: 'snippet' }), 'snippet-new'),
+      cmd('c-ss', T.searchSnips, 'doc', '#8a3a2c', () => { setOnlySnips(true); setQ(''); }),
+      cmd('c-nl', T.newLink, 'link', '#3b5bd8', () => setView({ k: 'link' })),
+      cmd('c-clip', T.clip, 'clip', '#b8452f', () => setView({ k: 'clip' }), 'clip'),
+      cmd('c-emoji', T.emoji, 'smile', '#c98a1b', () => setView({ k: 'emoji' }), 'emoji'),
+      cmd('c-files', T.files, 'folder', '#2f7d5b', () => setView({ k: 'files' }), 'files'),
+      cmd('c-text', T.textCmd, 'sparkle', '#9c1d2a', () => setQ('ai'), 'text'),
+      cmd('c-live', T.liveCmd, 'eye', '#2f7d5b', () => { hide(); live.start(); }, 'live'),
+      cmd('c-lens', T.lensCmd, 'search', '#3b5bd8', () => { lens.open(); }, 'lens'),
+      cmd('c-notes', T.notesCmd, 'pen', '#9c1d2a', () => setView({ k: 'notes', tab: 'notes' }), 'notes'),
+      cmd('c-todo', T.todoCmd, 'check', '#9c1d2a', () => setView({ k: 'notes', tab: 'todo' }), 'todo'),
+      cmd('c-help', T.helpCmd, 'keyb', '#4b5563', () => setView({ k: 'help' }), 'help'),
+    ];
+    const sys = [
+      sysCmd('lock', T.lock, 'lock'), sysCmd('sleep', T.sleep, 'moon'), sysCmd('restart', T.restart, 'refresh', true), sysCmd('shutdown', T.shutdown, 'power', true),
+      sysCmd('sign-out', T.signout, 'ext', true), sysCmd('empty-trash', T.trash, 'trash', true), sysCmd('dark-mode', T.dark, 'sun'),
+      sysCmd('volume-up', T.volUp, 'vol'), sysCmd('volume-down', T.volDown, 'vol'), sysCmd('mute', T.mute, 'mute'),
+    ];
+    const timerRows = tmr.map((t): Row => ({ key: 't' + t.id, sec: T.timers, title: t.label, sub: t.alarm ? T.rings(ringsAt(t.ends, Date.now(), L)) : T.left(clock(t.ends - Date.now())), tag: T.timers, icon: 'timer', color: '#b8452f', acts: [
+      { id: 'cancel', title: T.cancelTimer, icon: 'x', keys: ['↵'], run: () => Tm.cancel(t.id) },
+    ] }));
+    const wmRow = (w: (typeof WM)[number]): Row => ({ key: 'w-' + w.id, cid: 'wm:' + w.id, sec: T.results, title: w.title, tag: T.win, icon: 'win', color: '#4b5563', acts: [
+      { id: 'run', title: T.run, icon: 'enter', keys: ['↵'], run: () => { hide(); wm(w.id).catch(() => {}); } }, favAct('w-' + w.id),
+    ] });
+    const byKey = (k: string) => {
+      if (k.startsWith('a')) { const a = apps.find(x => 'a' + x.id === k); return a && appRow(a, T.favs); }
+      // "sys-lock" starts with an s too: system commands are looked up with the commands below
+      if (k.startsWith('s') && !k.startsWith('sys-')) { const s = snips.find(x => 's' + x.id === k); return s && snipRow(s, T.favs); }
+      if (k.startsWith('l')) { const l = links.find(x => 'l' + x.id === k); return l && linkRow(l, '', T.favs); }
+      if (k.startsWith('w-')) { const w = WM.find(x => 'w-' + x.id === k); return w && { ...wmRow(w), sec: T.favs }; }
+      const c = [...cmds, ...sys].find(x => x.key === k); return c && { ...c, sec: T.favs };
+    };
+
+    if (onlySnips) {
+      snips.filter(x => !qq || score(x.name + ' ' + x.keyword + ' ' + x.text, qq)).sort((a, b) => b.uses - a.uses).forEach(x => out.push(snipRow(x)));
+      return out;
+    }
+    if (!qq) {
+      out.push(...timerRows);
+      favs.map(byKey).forEach(r => r && out.push(r));
+      const seen = new Set(out.map(r => r.key));
+      apps.filter(a => a.uses > 0 && !seen.has('a' + a.id)).slice(0, 6).forEach(a => out.push(appRow(a, T.sugg)));
+      cmds.filter(c => !seen.has(c.key)).forEach(c => out.push({ ...c, sec: T.cmd }));
+      apps.filter(a => a.uses === 0 && !seen.has('a' + a.id)).slice(0, 40).forEach(a => out.push(appRow(a, T.apps)));
+      return out;
+    }
+    // "yt kedi": a quicklink keyword followed by a query goes first.
+    const sp = raw.indexOf(' ');
+    if (sp > 0) {
+      const kw = fold(raw.slice(0, sp)), rest = raw.slice(sp + 1).trim();
+      const hit = links.find(x => x.keyword && fold(x.keyword) === kw);
+      if (hit && rest) out.push(linkRow(hit, rest));
+    }
+    // "todo buy milk" / "yapılacak süt al" goes straight onto the list, "note …" / "not …" into a note
+    const td = /^(?:todo|to-do|yapılacak|yapilacak|yapılacaklar|yapilacaklar)\s+(.+)$/i.exec(raw);
+    if (td) {
+      const text = td[1].trim();
+      out.push({ key: 'todo-new', sec: T.results, title: T.addTodo(text), tag: T.todoCmd, icon: 'check', color: '#9c1d2a', acts: [
+        { id: 'add', title: T.add, icon: 'check', keys: ['↵'], run: () => { Nt.saveTodo({ text }).then(() => setView({ k: 'notes', tab: 'todo' }), () => {}); } },
+      ] });
+    }
+    const nt = /^(?:note|not)\s+(.+)$/i.exec(raw);
+    if (nt) {
+      const text = nt[1].trim();
+      out.push({ key: 'note-new', sec: T.results, title: T.addNote(text), tag: T.notesCmd, icon: 'pen', color: '#9c1d2a', acts: [
+        { id: 'add', title: T.add, icon: 'pen', keys: ['↵'], run: () => { Nt.save({ text }).then(() => setView({ k: 'notes', tab: 'notes' }), () => {}); } },
+      ] });
+    }
+    if (isUrl(raw)) out.push({ key: 'url', sec: T.results, title: T.openUrl(raw), tag: T.web, icon: 'globe', color: '#3b74d8', acts: [
+      { id: 'open', title: T.openLink, icon: 'ext', keys: ['↵'], run: () => { api.open(/^https?:/i.test(raw) ? raw : 'https://' + raw); hide(); } },
+      { id: 'copy', title: T.copyUrl, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(raw) },
+    ] });
+    // "yardım", "help", "kısayollar": the cheat sheet ("?" alone opens it straight away)
+    if (/^(?:help|yard[ıi]m|k[ıi]sayol(?:lar)?|shortcuts?|ipu[çc]lar[ıi]|tips?)$/i.test(raw)) out.push({ ...cmds.find(c => c.key === 'c-help')!, key: 'help-q', sec: T.results });
+    // "timer 5m tea" / "zamanlayıcı 5 dk çay"
+    const tm = /^(?:timer|zamanlayıcı|zamanlayici|sayaç|sayac)\s+((?:\d+(?:[.,]\d+|(?::\d{2}){1,2})?\s*(?:saniye|saat|dakika|dak|dk|sn|sa|seconds?|secs?|minutes?|mins?|hours?|hrs?|h|m|s)?(?:l[ıiuü]k)?(?!\p{L})\s*)+)(.*)$/iu.exec(raw);
+    const st = tm || hasAnswer ? null : spokenTimer(raw);
+    if ((tm && secs(tm[1])) || st) {
+      const d = tm ? secs(tm[1]) : st!.d, label = tm ? tm[2].trim() : st!.label;
+      out.push({ key: 'timer-new', sec: T.results, title: T.timer(span(d), label), tag: T.timers, icon: 'timer', color: '#b8452f', acts: [
+        { id: 'start', title: T.start, icon: 'timer', keys: ['↵'], run: () => { Tm.start(d + 's', label); hide(); } },
+      ] });
+    }
+    // "focus 25", "odak", "pomodoro 50": a timer, with brown noise under it if wanted
+    const fc = /^(?:focus|odak|odaklan|pomodoro)(?:\s+(\d{1,3}))?\s*(?:dk|dakika|m|min|minutes?)?$/i.exec(raw);
+    if (fc) {
+      const m = Math.min(240, Math.max(1, Number(fc[1] ?? 25)));
+      const go = (noise: boolean) => Tm.start(m + 'm', T.focusLabel).then(t => { if (noise) focus.noise(true, t.id).catch(() => {}); }, () => {});
+      out.push({ key: 'focus', sec: T.results, title: T.focus(m), tag: T.focusSub, icon: 'timer', color: '#2f7d5b', acts: [
+        { id: 'quiet', title: T.focusQuiet, icon: 'timer', keys: ['↵'], run: () => { go(false); hide(); } },
+        { id: 'noise', title: T.focusNoise, icon: 'vol', keys: ['Ctrl', '↵'], run: () => { go(true); hide(); } },
+        { id: 'stop', title: T.focusStop, icon: 'mute', keys: ['Ctrl', 'Shift', 'S'], sep: true, run: () => { focus.noise(false).catch(() => {}); hide(); } },
+      ] });
+    }
+    // "düzelt", "özetle", "tr merhaba": the model works on the selection or on the text typed
+    const tt = textTask(raw);
+    if (tt) tt.tasks.forEach(t => out.push({ key: 'tx-' + t, sec: T.results, title: tt.text ? `${T.txOn[t]}: “${tt.text.length > 40 ? tt.text.slice(0, 40) + '…' : tt.text}”` : T.txSel[t], tag: T.txTag, icon: 'sparkle', color: '#9c1d2a', acts: [
+      { id: 'run', title: T.txRun, icon: 'enter', keys: ['↵'], run: () => runTx(t, tt.text) },
+    ] }));
+    // the user's own commands from Settings: "mail toplantı ertelendi"
+    const cc = customTask(raw, getLook().aiCmds ?? []);
+    if (cc) {
+      const name = cc.cmd.name.trim() || cc.cmd.key;
+      out.push({ key: 'txc-' + cc.cmd.id, sec: T.results, title: cc.text ? `${name}: “${cc.text.length > 40 ? cc.text.slice(0, 40) + '…' : cc.text}”` : T.txCustom(name), tag: T.txTag, icon: 'sparkle', color: '#9c1d2a', acts: [
+        { id: 'run', title: T.txRun, icon: 'enter', keys: ['↵'], run: () => runTx('custom', cc.text, !cc.text, cc.cmd) },
+      ] });
+    }
+    // "emoji kalp" / ":ateş": the best few emoji right here, the rest one step away.
+    const em = /^(?:emoji|:)\s*(\S.*)$/i.exec(raw);
+    if (em) {
+      findEmoji(em[1]).slice(0, 6).forEach(e => {
+        const u = toned(e);
+        out.push({ key: 'e' + e.u, sec: T.results, title: nameOf(e), tag: 'Emoji', icon: 'smile', color: '', emo: u, acts: [
+          { id: 'paste', title: T.paste, icon: 'enter', keys: ['↵'], run: () => { rememberEmoji(u); api.typeText(u); } },
+          { id: 'copy', title: T.copy, icon: 'copy', keys: ['Ctrl', '↵'], run: () => { rememberEmoji(u); copyAndClose(u); } },
+        ] });
+      });
+      out.push({ ...cmds.find(c => c.key === 'c-emoji')!, key: 'e-more', sec: T.results, title: T.emojiAll(em[1]), acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => setView({ k: 'emoji', q: em[1] }) }] });
+    }
+    // "vol 40" / "ses 40"
+    const vm = /^(?:vol|volume|ses)\s+(\d{1,3})%?$/i.exec(raw);
+    if (vm) {
+      const n = Math.min(100, +vm[1]);
+      out.push({ key: 'vol-set', sec: T.results, title: T.setVol(n), tag: T.sys, icon: 'vol', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => system.run('volume:' + n) }] });
+    }
+    out.push(...timerRows.filter(r => score(r.title, qq) >= 2));
+    const ranked: { r: Row; s: number }[] = [];
+    // An exact alias puts its command on top.
+    const aliasHit = Object.entries(aliases).find(([, a]) => a && norm(a) === qq)?.[0];
+    if (aliasHit) {
+      const r = [...cmds, ...sys].find(c => c.cid === aliasHit) ?? (aliasHit.startsWith('wm:') ? (() => { const w = WM.find(x => 'wm:' + x.id === aliasHit); return w && wmRow(w); })() : undefined);
+      if (r) ranked.push({ r: { ...r, sec: T.results }, s: 100 });
+    }
+    // the name shown first; its English or file name (calc, notepad) only when each word typed
+    // starts one of its words
+    apps.forEach(a => { const s = Math.max(score(a.name, qq), otherName(appAlias(a.id, a.name), qq) ? 3.5 : 0); if (s) ranked.push({ r: appRow(a, T.results), s: s + Math.min(a.uses, 20) / 40 + (favs.includes('a' + a.id) ? 0.5 : 0) }); });
+    links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s }); });
+    snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s }); });
+    // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
+    const byAlias = (c: Row) => !!aliasHit && c.cid === aliasHit;
+    cmds.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s }); });
+    sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 }); });
+    WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 }); });
+    ranked.sort((a, b) => b.s - a.s).slice(0, 9).forEach(({ r }) => out.push(r));
+
+    if (fileHits.length) {
+      fileHits.forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
+        { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(f.path); hide(); } },
+        { id: 'reveal', title: T.reveal, icon: 'folder', keys: ['Ctrl', '↵'], run: () => { files.reveal(f.path); hide(); } },
+        { id: 'path', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => copyAndClose(f.path) },
+      ] }));
+      out.push({ ...cmds.find(c => c.key === 'c-files')!, key: 'f-more', sec: T.filesSec, title: T.moreFiles(raw.length > 24 ? raw.slice(0, 24) + '…' : raw), acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => setView({ k: 'files', q: raw }) }] });
+    }
+
+    // Fallbacks, like Raycast's "Use … with": the default web search comes first.
+    const sec = T.useWith(raw.length > 24 ? raw.slice(0, 24) + '…' : raw);
+    const engine = links.find(x => x.id === 'google') ?? links.find(x => x.url.includes('{query}'));
+    // A question or a sentence most likely wants the agent; a word or two, a web search.
+    const askRow: Row | null = agent ? { key: 'fb-agent', sec, title: T.ask(agent.name), sub: 'Tab', tag: agent.name, icon: 'sparkle', color: '#9c1d2a', acts: [{ id: 'ask', title: T.send, icon: 'enter', keys: ['↵'], run: () => askAgent(raw) }] } : null;
+    const sentence = raw.split(/\s+/).length >= 3 || raw.endsWith('?');
+    if (askRow && sentence) out.push(askRow);
+    if (engine) out.push({ ...linkRow(engine, raw, sec), key: 'fb-' + engine.id, title: T.searchIn(engine.name), sub: T.web, icon: 'globe', color: '#2a9bcf' });
+    if (askRow && !sentence) out.push(askRow);
+    out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
+    links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
+    return out;
+  }, [q, apps, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, tmr, tick, hasAnswer, agent?.id]);
+
+  useEffect(() => {
+    const want = rows.map(r => r.appId).filter((id): id is string => !!id && !asked.current.has(id)).slice(0, 60);
+    if (!want.length) return;
+    want.forEach(id => asked.current.add(id));
+    api.icons(want).then(m => setIcons(old => ({ ...old, ...m })));
+  }, [rows]);
+
+  const off = value !== null ? 1 : 0;
+  const total = rows.length + off;
+  useEffect(() => { setSel(0); }, [q, ai]);
+  useEffect(() => { list.current?.querySelector<HTMLElement>(`[data-n="${sel}"]`)?.scrollIntoView({ block: 'nearest' }); }, [sel]);
+  // "?" on its own is the cheat sheet, as in most apps
+  useEffect(() => { if (q === '?' && !ai && view.k === 'root') { setQ(''); setView({ k: 'help' }); } }, [q, ai, view.k]);
+  const findTop = () => setTop(firstInView(list.current));
+  useLayoutEffect(findTop, [rows, off, view.k]);
+
+  const current: Row | null = value !== null && sel === 0 ? null : rows[sel - off] ?? null;
+  const acts: Act[] = ai ? [] : value !== null && sel === 0 ? calcActs : current?.acts ?? [];
+  const actTitle = value !== null && sel === 0 ? T.result : current?.title ?? '';
+
+  const mainActs: Act[] = [
+    { id: 'refresh', title: T.refresh, icon: 'refresh', run: () => { api.refreshApps(); setTimeout(load, 1500); } },
+    ...agents.map((g, i): Act => ({ id: 'ag-' + g.id, title: T.agent(g.name), icon: 'sparkle', sep: i === 0, on: agent?.id === g.id, run: () => { setAgentId(g.id); pref.set('agent', g.id); } })),
+    { id: 'theme', title: T.theme(theme === 'new' ? 'New Moon' : 'Blood Moon'), icon: 'palette', sep: true, run: () => { const t = theme === 'new' ? 'blood' : 'new'; setTheme(t); applyTheme(t); pref.set('theme', t); } },
+    { id: 'winkey', title: T.winkey, icon: 'keyb', on: winkey, run: () => { const v = !winkey; setWinkey(v); api.winkey(v); pref.set('winkey', v ? '1' : '0'); } },
+    { id: 'keys', title: T.keysMode, icon: 'keyb', on: keysOn, run: () => { setKeysOn(!keysOn); setKeyboardMode(!keysOn); } },
+    { id: 'settings', title: T.settings, icon: 'keyb', sep: true, keys: ['Ctrl', ','], run: () => settings.open() },
+    { id: 'quit', title: T.quit, icon: 'power', sep: true, keys: ['Ctrl', 'Q'], run: () => api.quit() },
+  ];
+
+  const pick = (i: number) => {
+    if (i < 0 || i >= total) return;
+    setSel(i);
+    if (value !== null && i === 0) calcActs[0].run();
+    else rows[i - off]?.acts[0]?.run();
+  };
+  /** The Alt+number chip for row `i`, in keyboard mode, while it is one of the first nine in view. */
+  const chip = (i: number) => (keysOn && i >= top && i < top + 9 ? <span className="kb kn">Alt+{i - top + 1}</span> : null);
+
+  const onKey = (e: React.KeyboardEvent | KeyboardEvent) => {
+    if (menu || composing(e)) return;
+    // Alt from Alt+Space is often still down when the first letter is typed; that letter is
+    // meant for the search box, not an Alt shortcut.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.length === 1 && Date.now() - shownAt.current < 700 && 'value' in e.target!) { e.preventDefault(); setQ(q => q + e.key); return; }
+    const c = comboOf(e);
+    // Alt+1…9 runs the first nine rows in view, without moving the selection there first.
+    const d = altDigit(e);
+    if (d && !ai) { e.preventDefault(); pick(top + d - 1); return; }
+    if (c === 'Ctrl+K') { e.preventDefault(); if (acts.length) { setAt(undefined); setMenu('acts'); } return; }
+    if (c === 'Ctrl+M') { e.preventDefault(); setAt(undefined); setMenu('main'); return; }
+    if (c === 'Ctrl+Q') { e.preventDefault(); api.quit(); return; }
+    if (c === 'Ctrl+,') { e.preventDefault(); settings.open(); return; }
+    if (e.key === 'F1') { e.preventDefault(); setView({ k: 'help' }); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => (s + 1) % Math.max(1, total)); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => (s - 1 + total) % Math.max(1, total)); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else if (ai) setAi(false); else if (onlySnips) setOnlySnips(false); else hide(); return; }
+    if (e.key === 'Tab' && !e.shiftKey) {
+      e.preventDefault();
+      if (!agent) { say(T.noAgent); return; }
+      if (ai || !q.trim()) setAi(a => !a); else askAgent(q);
+      return;
+    }
+    if (ai) { if (c === '↵') { e.preventDefault(); askAgent(q); } return; }
+    if (e.key === 'Backspace' && !q && onlySnips) { setOnlySnips(false); return; }
+    const hit = acts.find(a => matches(a, c));
+    if (hit) { e.preventDefault(); hit.run(); }
+  };
+
+  // The search field only had its own key handler, so after a click on the list (or when the
+  // window came back without it focused) Ctrl+K, Tab and Esc did nothing. Keys typed anywhere
+  // in the window now go to it.
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  useEffect(() => {
+    if (view.k !== 'root') return;
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('input,textarea,select,[contenteditable]')) return;
+      input.current?.focus();
+      onKeyRef.current(e);
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [view.k]);
+  const keepFocus = () => { if (!menu && document.activeElement === document.body && !getSelection()?.toString()) input.current?.focus(); };
+
+  if (view.k === 'snippet') return <div className="lch grainable"><SnippetForm item={view.item} onDone={back} /></div>;
+  if (view.k === 'link') return <div className="lch grainable"><LinkForm item={view.item} onDone={back} /></div>;
+  if (view.k === 'clip') return <ClipboardView onBack={back} hide={hide} />;
+  if (view.k === 'emoji') return <EmojiView onBack={back} hide={hide} initial={view.q} />;
+  if (view.k === 'notes') return <NotesView onBack={back} initial={view.tab} key={view.tab} />;
+  if (view.k === 'files') return <FilesView onBack={back} hide={hide} initial={view.q} />;
+  if (view.k === 'help') return <HelpView onBack={back} onTry={t => { setView({ k: 'root' }); setQ(t); requestAnimationFrame(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(t.length, t.length); } }); }} />;
+  let lastSec = '';
+  let n = off;
+  const primary = acts[0];
+  return (
+    <div className="lch grainable" key={rev} onMouseUp={keepFocus}>
+      <div className="sbar">
+        {dict ? <span className="dict"><Ic n="mic" sw={2} /></span> : ai ? <span className="chip ai"><Ic n="sparkle" sw={2} />{agent?.name}</span> : onlySnips ? <span className="chip">{T.snips}</span> : <Logo size={22} />}
+        <input ref={input} autoFocus value={q} placeholder={dict ? dict.heard || (dict.state === 'listening' ? T.listening : T.writing) : ai ? T.aiPh(agent?.name ?? '') : T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={onKey}
+          role="combobox" aria-autocomplete="list" aria-controls="lres" aria-expanded={!ai && total > 0} aria-activedescendant={!ai && total > 0 ? 'lr' + sel : undefined} />
+        {agent && !ai && <span className="qa">{agent.name} <span className="kb">Tab</span></span>}
+      </div>
+      {/* how many were found, read out by a screen reader as the words are typed */}
+      <span className="vh" role="status">{ai || !q.trim() ? '' : total ? T.found(total) : T.none}</span>
+      <div className="list" id="lres" role={ai ? undefined : 'listbox'} aria-label={T.results} ref={list} onScroll={findTop}>
+        <LiquidSelect host={list} dep={`${sel}|${rev}|${q}`} find={() => list.current?.querySelector<HTMLElement>(`.row[data-n="${sel}"]`) ?? null} still={getLook().anim !== 'full'} />
+        {ai && <div className="aihint"><Ic n="sparkle" sw={1.6} /><p>{agent ? T.aiHint(agent.name) : T.noAgent}</p></div>}
+        {value !== null && (txOn ? (
+          <div className={'txc' + (sel === 0 ? ' s' : '')} data-n={0} id="lr0" role="option" aria-selected={sel === 0} onMouseMove={() => setSel(0)} onClick={() => calcActs[0]?.run()} onContextMenu={e => { e.preventDefault(); setSel(0); setAt({ x: e.clientX, y: e.clientY }); setMenu('acts'); }}>
+            <div className="txh"><Ic n="sparkle" sw={2} size={13} /><b>{txOn.task === 'custom' ? txOn.cmd?.name.trim() || txOn.cmd?.key : (txOn.sel ? T.txSel : T.txOn)[txOn.task]}</b><span>{txOn.state === 'grab' ? T.txGrab : txOn.state === 'think' ? T.txThink : ''}</span>{chip(0)}</div>
+            {txOn.state === 'done' || txOn.state === 'err' ? <p className={txOn.state === 'err' ? 'err' : ''}>{txOn.out}</p> : <p className="wait">{txOn.src ? txOn.src.slice(0, 400) : '…'}</p>}
+          </div>
+        ) : (
+          <div className={'calc' + (sel === 0 ? ' s' : '')} data-n={0} id="lr0" role="option" aria-selected={sel === 0} onMouseMove={() => setSel(0)} onClick={() => calcActs[0].run()} onContextMenu={e => { e.preventDefault(); setSel(0); setAt({ x: e.clientX, y: e.clientY }); setMenu('acts'); }}>
+            <div><strong className={fit(value.left)}>{value.left}</strong><span>{value.l1}</span></div><div className={'ar' + (flash ? ' done' : '')}><i className="a">→</i><i className="b"><Ic n="check" sw={2.4} size={16} /></i></div><div className={flash ? 'shine' : ''}><strong className={fit(value.right)}>{value.right}</strong><span>{flash || value.l2}</span></div>
+            {chip(0)}
+          </div>
+        ))}
+        {rows.map(r => {
+          const hlq = ai ? '' : norm(q.trim());
+          const head = r.sec !== lastSec ? <div className="sec" role="presentation" key={'h' + r.sec + r.key}>{r.sec}</div> : null;
+          lastSec = r.sec;
+          const i = n++;
+          return [head, (
+            <div key={r.key} data-n={i} id={'lr' + i} role="option" aria-selected={i === sel} className={'row' + (i === sel ? ' s' : '')} onMouseMove={() => sel !== i && setSel(i)} onClick={() => { setSel(i); r.acts[0]?.run(); }} onContextMenu={e => { e.preventDefault(); setSel(i); setAt({ x: e.clientX, y: e.clientY }); setMenu('acts'); }}>
+              {(r.appId && icons[r.appId]) || r.img
+                ? <img className="ai" src={r.img ?? icons[r.appId!]} alt="" draggable={false} />
+                : r.emo ? <span className="ic emo">{r.emo}</span>
+                : <span className="ic" style={{ background: r.color }}>{r.letter ? <b>{r.letter}</b> : <Ic n={r.icon} sw={2} />}</span>}
+              <b><Hl text={r.title} q={hlq} /></b>{r.sub && <i>{r.sub}</i>}{favs.includes(r.key) && r.sec !== T.favs && <Ic n="star" sw={1.8} size={12} />}<em>{r.tag}</em>{chip(i)}
+            </div>
+          )];
+        })}
+        {!ai && !total && <div className="empty">{apps.length ? T.none : T.indexing}</div>}
+      </div>
+      <div className="foot">
+        <button aria-expanded={menu === 'main'} className={'fbtn' + (menu === 'main' ? ' on' : '')} onClick={() => setMenu(m => (m === 'main' ? '' : 'main'))} aria-label={T.settings} title="Ctrl+M"><Logo size={16} /></button>
+        {keysOn && <Keys keys={['Ctrl', 'M']} />}
+        {toast && <span className="toast">{toast}</span>}
+        <span className="sp" />
+        {ai ? <span className="pa">{T.send} <Keys keys={['↵']} /></span> : primary && <button className="pa" onClick={() => primary.run()}>{primary.title} <Keys keys={['↵']} /></button>}
+        {acts.length > 1 && <><span className="bar" /><button aria-expanded={menu === 'acts'} className={'pa ab' + (menu === 'acts' ? ' on' : '')} onClick={() => { setAt(undefined); setMenu(m => (m === 'acts' ? '' : 'acts')); }}>{T.actions} <Keys keys={['Ctrl', 'K']} /></button></>}
+      </div>
+      {menu === 'acts' && <Menu title={actTitle} acts={acts} side="right" at={at} search={T.searchActs} onClose={() => { setMenu(''); setAt(undefined); input.current?.focus(); }} />}
+      {menu === 'main' && <Menu title={T.version} acts={mainActs} side="left" search={T.searchActs} onClose={() => { setMenu(''); input.current?.focus(); }} />}
+    </div>
+  );
+}
+
+mount(<Launcher />);

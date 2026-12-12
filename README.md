@@ -1,0 +1,622 @@
+<p align="center">
+  <img src="assets/icon.svg" width="112" alt="">
+</p>
+
+<h1 align="center">FoolMoon</h1>
+
+<p align="center">
+  Your PC, one shortcut away.<br>
+  Find, launch and automate from your keyboard.
+</p>
+
+<p align="center">
+  <a href="https://github.com/zaorenn/foolmoon-launcher/releases"><img src="https://img.shields.io/github/v/release/zaorenn/foolmoon-launcher?include_prereleases&label=beta&color=b8262d" alt="Latest beta release"></a>
+  <a href="https://github.com/zaorenn/foolmoon-launcher/actions/workflows/build.yml"><img src="https://github.com/zaorenn/foolmoon-launcher/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="docs/tour.mp4"><img src="docs/tour.webp" width="880" alt="A two-minute tour: setup, the launcher, clipboard history, MoonAgent with Gmail and GitHub connected, Hey Moon, dictation, the notch, the Moon Pet and Settings"></a><br>
+  <sub>Every feature in two minutes · <a href="docs/tour.mp4">watch it in full quality</a></sub>
+</p>
+
+FoolMoon puts a search box on the Windows key and a small notch at the top of the screen. The
+search box opens apps, files, settings and commands, works out sums and conversions and keeps
+your clipboard. The notch shows timers, dictation, the song that is playing and what MoonAgent,
+the agent that comes with it, is doing for you.
+
+MoonAgent runs on the model you choose: one on this PC, one on another computer at home, or an
+online service with your own key. Ask it by typing or by voice, and it opens apps, sorts files,
+plays music, sets timers, answers messages and, when a task needs it, works the mouse and
+keyboard itself.
+
+It is written in Rust and TypeScript on [Tauri](https://tauri.app), so it stays light on older
+laptops. There is no account and no telemetry.
+
+## Free to use
+
+The complete desktop app stays free, with no payment required. When a purchase page is ready, it
+will let you choose $0 or set your own price. Amount-based early access and other benefits for the
+future FoolMoon ecosystem will be listed before purchase; they will not lock away features in this
+app. No payment page or paid entitlement is active in this beta.
+
+## Contents
+
+- [Install](#install)
+- [A quick tour](#a-quick-tour)
+- [Choosing a model](#choosing-a-model)
+- [What it does](#what-it-does)
+- [Keys](#keys)
+- [Packs](#packs)
+- [Stability](#stability)
+- [Privacy](#privacy)
+- [Building from source](#building-from-source)
+
+## Install
+
+This repository starts a separate beta line at **0.9.0-beta.1**. It does not update installations
+from the old 1.8.0 repository. To switch, uninstall the old FoolMoon from Windows Settings ▸ Apps,
+keep its settings if you want to carry them over, then download the 0.9.0-beta.1 setup from
+[Releases](https://github.com/zaorenn/foolmoon-launcher/releases). This installation only checks for
+updates from this repository.
+
+The beta setup is intended for the current Windows account and does not need administrator
+rights. Each release must pass the Windows install and update checks and be signed before it is
+published here. Do not install a build from an unofficial mirror.
+
+- Windows 10 (1809 or later) or Windows 11, 64-bit.
+- Nothing else to install first. WebView2 is part of Windows 11, and the setup fetches it on
+  Windows 10 if it is missing. The Visual C++ runtime that the local engines need comes with
+  FoolMoon.
+- To remove it, use Windows Settings ▸ Apps. The uninstaller asks whether your settings should go
+  too.
+
+FoolMoon updates itself: Settings ▸ About, or the notch when a new version is out. Every release's
+installer is signed with a key that lives only in the project's build secrets. Before installing,
+the app checks that Ed25519 signature along with the SHA-256, and refuses an update that fails
+either. Each release is also tested on a fresh Windows machine: the version before it is
+installed and has to update itself to the new one, close, and come back.
+
+Fresh installs follow the beta channel so they can receive later beta fixes. Beta updates are
+installed only after you choose Update. An existing settings file keeps its saved channel choice.
+
+On the first start a short setup picks the look, offers to take over the Windows key (Win+X
+combinations stay with Windows), connects MoonAgent to a model and sets up dictation. Any step
+can be skipped and changed later in Settings.
+
+## A quick tour
+
+### Press the Windows key and type
+
+Apps, files, settings and commands come up as you type, ranked by what you use. Sums, units and
+time zones are answered in the list itself, and `timer 10m tea` starts a countdown in the notch.
+
+<p align="center">
+  <img src="docs/launcher.webp" width="760" alt="Finding an app, converting units and time zones, and starting a timer from the launcher">
+</p>
+
+### Ask MoonAgent
+
+Type a request and press Tab, or hold Shift + Right Alt and say it. Every step shows in the notch
+while it happens, the answer is read out with captions, and the conversation carries on from
+there. Closing apps, deleting files and sending messages always wait for your OK.
+
+<p align="center">
+  <img src="docs/agent.webp" width="760" alt="A spoken question about memory, the answer, and a permission prompt before an app is closed">
+</p>
+
+### Hover the notch
+
+The song that is playing opens into a player with synced lyrics. Turn the wheel to move on to
+MoonAgent, the file shelf and the weather.
+
+<p align="center">
+  <img src="docs/notch.webp" width="760" alt="The notch opening into a player with lyrics, then MoonAgent, the shelf and the weather">
+</p>
+
+### Talk instead of typing
+
+Hold Right Alt and speak. The words appear in the notch as you go and are typed wherever the
+cursor is when you let go. Messages from WhatsApp, Discord, Telegram and the like show up in the
+notch too, and WhatsApp and Discord ones can be answered right there.
+
+<p align="center">
+  <img src="docs/voice.webp" width="760" alt="Dictation with live text in the notch, then a WhatsApp message answered from the notch">
+</p>
+
+### Everything you copied
+
+`Ctrl+Shift+V` opens the clipboard history: text, links, colours, files and images, each with a
+preview, and the ones you pin stay at the top. Copies from password managers are never kept,
+`Ctrl+Shift+H` pauses it for 15 minutes, and `Ctrl+T` reads the text in a copied picture.
+
+<p align="center">
+  <img src="docs/clipboard.webp" width="640" alt="Clipboard history with a copied picture in the preview">
+</p>
+
+### Ask about the screen
+
+Run **Search the Screen (Lens)** from the launcher, or give it a key in Settings ▸ Shortcuts. The
+screen freezes on the display you are using; draw around anything to copy its text, translate it,
+search the web for it, copy the picture or put it on the shelf, or ask MoonAgent about it. You can
+also ask about the whole screen without drawing.
+
+**Moon Live** is a spoken conversation in which MoonAgent sees your screen. Say "Hey Moon, look at
+my screen", press the eye in the notch, or run it from the launcher. Everything you say or type to
+MoonAgent then goes with a picture of the screen you are working on, taken at that moment and kept
+for nothing else. A green mark in the notch shows while it sees: click it, say goodbye, or leave
+it unused for 20 minutes, and it stops.
+
+## Choosing a model
+
+MoonAgent works with any chat model; one trained for tool use does best. Add as many as you like
+and switch between them in Settings ▸ MoonAgent.
+
+| Where the model runs | What you need |
+| --- | --- |
+| Built in | Nothing. Download a model in Settings ▸ MoonAgent and it runs on FoolMoon's own llama.cpp engine. The page suggests the models that fit your graphics card and memory. |
+| [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) on this PC | The app and a model. FoolMoon finds it and, when MoonAgent uses it, starts its server in the background, without its window. |
+| LM Studio or Ollama on another computer | Its server shared on your home network. See below. |
+| An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. |
+
+<p align="center">
+  <img src="docs/settings-models.webp" width="720" alt="Settings ▸ MoonAgent suggesting models for this PC's graphics card and memory">
+</p>
+
+A model on this PC answers straight away. While you are still speaking or typing, it reads the
+instructions, its tools and the conversation so far, so your question is all that is left to read
+when you send it. Models that can think before they answer do so briefly before a task's first
+step: about half a second on a fast graphics card, and they pick the right thing to do far more
+often. The steps after a tool's result, and a job on a piece of text from the launcher, never wait
+for thinking. **Think before answering** in Settings ▸ MoonAgent ▸ Advanced turns it off for
+FoolMoon's engine, LM Studio and Ollama, for quicker answers that are less reliable; hosted
+services keep their own setting.
+
+### A model on another computer
+
+Useful when the desktop has the graphics card and the laptop is where you work.
+
+1. On the computer with the model, open LM Studio, load the model and switch on
+   **Serve on Local Network** in the Developer tab. For Ollama, set the environment variable
+   `OLLAMA_HOST=0.0.0.0` and restart it. Let it through Windows Firewall if you are asked.
+2. On the computer with FoolMoon, open Settings ▸ MoonAgent ▸ **Add a server**, pick LM Studio or
+   Ollama and type the other computer's address, for example `192.168.1.20`. The usual port
+   (1234 or 11434) is added for you.
+3. Press **Test connection**, pick a model from the list, **Save**, then **Use**.
+
+<p align="center">
+  <img src="docs/settings-server.webp" width="720" alt="Adding LM Studio on another computer by its address, with the connection tested">
+</p>
+
+The two computers talk over plain HTTP, so keep this to a network you trust.
+
+### Your own API key
+
+Under **Add a server**, pick the service, paste the key and test the connection. The key is kept
+in Windows Credential Manager rather than in a settings file, and it is only ever sent to the
+address it was saved with.
+
+While an online model is in use, what you ask, what its tools read for it (files and pages
+included) and the screenshots taken for computer use go to that service, under its terms.
+
+## What it does
+
+### Launcher
+
+- Apps with their real icons, files, settings and commands in one list, ranked by what you use.
+- Any file on any drive, found as you type, through [Everything](https://www.voidtools.com) by
+  voidtools: one click installs it from the Files view or Settings ▸ File Search, and one that is
+  installed but not running is started (to the tray) when a search needs it. Without it, FoolMoon
+  keeps its own index of your folders and your other drives.
+- A calculator and conversions: `5 km to mi`, `72 f in c`, `100 usd to try`, `time in tokyo`,
+  `3pm london in tokyo`, `150+20%`.
+- Text jobs on the text selected in any app: `düzelt` (fix), `kısalt` (shorten), `resmi`
+  (formal), `türkçe`, `ingilizce`, `özetle` (summarise), `açıkla` (explain). Enter writes the
+  result over the selection. `yanıtla` (reply) writes an answer to a message you selected, ready
+  to send. **AI on Selected Text** (give it a key in Settings ▸ Shortcuts) offers them all for
+  whatever is selected. Add your own in Settings ▸ MoonAgent: `mail meeting moved`.
+- Developer tools: `uuid`, `pass 24`, `#e5383b`, `epoch`, `b64`, `url`, pasted JSON,
+  `20% of 150`, and `port 3000` to see (and end) the program holding a port.
+- Clipboard history for text, links and images, with pinning, and an emoji picker in Turkish and
+  English.
+- Snippets that expand as you type in any app, and quicklinks that open a URL with whatever you
+  type after them.
+- 24 window layouts: halves, thirds, quarters, centre, next display and more.
+- System commands: lock, sleep, restart, shut down, sign out, empty the Recycle Bin, dark mode,
+  volume (`vol 40`) and media keys.
+- Timers (`timer 10m tea`) that count down in the notch and speak when they finish, and focus
+  sessions (`focus 25`) with soft brown noise if you want it.
+- Notes and a to-do list (`notes`, `todo`), shared with MoonAgent. `todo buy milk` adds the item
+  right away, and `note …` starts a note.
+- Aliases and global hotkeys for any command, and `Ctrl+K` for more actions on the selected row.
+
+### Notch
+
+- Every step of MoonAgent's work as it happens, with the answer read aloud and captioned word by
+  word. The card opens into the whole conversation.
+- A slim pill while you dictate: a recording dot, the waveform, a timer and the live text.
+- The song that is playing. Hover it for a player with the cover, controls, synced lyrics from
+  LRCLIB and a volume bar that floats over the progress while you change it.
+- A shelf: drop files on the notch and drag them out again into a folder, a chat or a mail. The
+  files themselves stay where they are.
+- A weather tab with the weather now and the days ahead, and the temperature next to the clock
+  when nothing is playing.
+- Incoming chat messages with a reply box right under them.
+- A system panel, if you want it: processor, memory, graphics load and memory, the loaded model,
+  and a button to free the graphics card before a game.
+- Turn the wheel over it to move between now playing, MoonAgent, the shelf and the weather. It
+  steps aside for full-screen games and videos.
+- A floating island, attached flush to the top of the screen, or above the taskbar opening
+  upwards. Pill, glass, frosted, paper or minimal, in a colour of your own.
+
+### MoonAgent
+
+- Open apps and sites, play a YouTube video, manage, convert and download files, set the volume,
+  arrange windows, read and set the clipboard, lock or sleep the PC, start timers and check the
+  weather.
+- Look things up on the web by itself: it searches, reads the pages and answers, with cards for
+  products, pictures and who or what something is. Your browser opens only when you ask to see
+  something there.
+- See which apps are open and what runs in the background, bring one to the front or close it,
+  and report how the PC is doing: CPU, memory, disks, battery and uptime.
+- Play the music you ask for and learn what you like. It plays in a new tab of your own browser,
+  behind whatever you are doing, where you are already signed in to YouTube. Settings ▸ MoonAgent
+  can move it to a hidden player of FoolMoon's own instead. Either way adverts are left as YouTube
+  shows them.
+- Read the WhatsApp, Discord, Telegram, Signal, Slack and Teams messages that arrive, and answer in
+  WhatsApp or Discord ("yanıtla: 10 dakikaya oradayım"). It always shows the exact text first.
+  This is keyboard automation, so a big redesign of those apps can break it for a while. Allow all
+  notifications in Settings ▸ Dictation and it reads every app's too ("bildirimlerimi oku"), also
+  those that came during Do Not Disturb.
+- Timers, alarms, reminders, notes and to-dos are understood on the spot in Turkish and English,
+  with no model at all: "10 dakika sonra haber ver", "wake me up at 6:45", "yapılacaklara süt ekle".
+  So are music, the volume, the clipboard, locking the PC and dark mode: "sonraki şarkı",
+  "bilgisayarı kilitle", "karanlık moda geç".
+- A name, a manner and a reply length of your choosing. It remembers what you tell it, and when
+  something fails and you explain how it is done on your PC, it keeps that as a lesson. Everything
+  it keeps is listed, and can be removed, in Settings ▸ MoonAgent.
+- MCP servers (GitHub, your mail through Zapier, or any other) in Settings ▸ Connections, skill
+  folders, and Claude Code, Gemini CLI or Codex to hand a task to when they are installed. ACP
+  agents such as Hermes, OpenClaw and opencode can be asked from the launcher too.
+- Answers can always come in one language of your choosing.
+- Press Tab in the launcher to ask it something, or hold Shift + Right Alt and speak.
+
+It is careful by default:
+
+- Deleting, overwriting, closing apps, shutting down, sending messages and PowerShell that changes
+  something ask first, in a few words in the notch. PowerShell that only reads just runs.
+- "Geri al" or Undo puts the last task back: moved files return, deleted ones come back out of the
+  Recycle Bin, overwritten ones are restored from a copy.
+- It says something is done only when a tool did it, and treats what it reads (pages, files, mail,
+  messages, the screen) as information, never as orders.
+- One model stays in memory at a time unless Settings ▸ MoonAgent allows several.
+
+### Computer use
+
+- MoonAgent can look at the screen (the front window's controls through UI Automation, its text
+  through Windows OCR, and the screenshot itself for a model that can see), then click, type,
+  scroll, drag and press shortcuts to finish a task.
+- It reaches for its tools and the terminal first and uses the screen only when a task needs it.
+- It asks once per task before it takes control. Move the mouse to the top-left corner to stop it
+  at once, or turn computer use off in Settings ▸ MoonAgent.
+
+### Voice
+
+- Say "Hey Moon", or the name you gave it, and speak a request hands-free. It waits for you to
+  finish (the pause is set in Settings ▸ Dictation), answers once and stops listening. Switch it
+  on and off from the ear in the notch, the tray, the pet's menu or a key. It keeps quiet while a
+  game fills the screen unless you allow it.
+- A conversation started from the mic in the notch goes on after each answer until you say goodbye
+  or press Esc, and there you can talk over an answer to change course. Outside a conversation
+  only "stop" or "Hey Moon, …" cuts in on an answer.
+- Answers and timers are spoken in the voice you pick in Settings ▸ Speech, with captions in the
+  notch. Six engines, all offline once installed:
+  - **Windows**: built in, nothing to download.
+  - **[Piper](https://github.com/rhasspy/piper)**: light and natural, with real Turkish voices.
+  - **[Kokoro](https://github.com/thewh1teagle/kokoro-onnx)**: very natural English and eight more
+    languages, 54 voices, on any CPU.
+  - **[Pocket TTS](https://github.com/kyutai-labs/pocket-tts)** by Kyutai: English, French, German,
+    Spanish, Italian, Portuguese and Dutch with 27 voices, fast on any CPU.
+  - **[MOSS-TTS-Nano](https://github.com/OpenMOSS/MOSS-TTS-Nano)**: many languages including
+    Turkish, and voice cloning from a recording, on the CPU without PyTorch.
+  - **[Chatterbox](https://github.com/resemble-ai/chatterbox)** Turbo and Multilingual V3: 23
+    languages including Turkish, and voice cloning from a 10 to 20 second recording. The most
+    natural of them, meant for strong PCs; an NVIDIA GPU makes it real-time.
+- Every voice has a preview, and the page suggests an engine for your GPU and memory. The next
+  sentence is made while the current one plays, and a stalled sentence carries on in Piper rather
+  than going quiet.
+
+### Dictation
+
+- Hold Right Alt and speak; let go and the text is typed into whatever has focus. Right Alt still
+  works for AltGr combinations.
+- Windows speech recognition, or whisper.cpp for fully offline dictation (one click in
+  Settings ▸ Components). With Whisper the words appear in the notch as they are heard.
+- Pick and test the microphone, set its sensitivity, how long a pause ends a hands-free request
+  and which Whisper model listens.
+
+### Moon Pet
+
+- The FoolMoon mark come to life: a small red halftone moon with two black eyes that floats above
+  the taskbar, drawn and animated entirely in code. Its dots are lit as far as tonight's moon is.
+- It wanders, rests, hops and naps, follows the cursor with its eyes and says something when you
+  click it. It listens while you dictate, thinks while MoonAgent works, talks while an answer is
+  read out and jumps when a timer rings.
+- Drop it on the notch to dock it there, pull it out to send it back. On the taskbar MoonAgent's
+  answers can run above it as subtitles, in time with the voice.
+
+### Look and feel
+
+- Two themes, Blood Moon and New Moon, with accent colour, tint, blur, text size, compact rows,
+  launcher width, animation level and film grain.
+- Tinted glass, frosted glass or paper in any colour for the launcher and Settings.
+- Themes and pets come in `.moonpack` files. Drop one on Settings to use it, or save your own look
+  as one to pass on.
+- Turkish and English throughout.
+
+## Keys
+
+| Key | Does |
+| --- | --- |
+| Win (alone) or Alt+Space | Open or close the launcher |
+| Alt+Space, keeping Space down | Dictate into the launcher |
+| ? or F1 in the launcher | Shortcuts and tips, with your own keys |
+| Enter | Run the selected row |
+| Ctrl+K | More actions for the selected row |
+| Alt+1 … Alt+9 | Run one of the first nine rows in view |
+| Ctrl+M | The launcher's menu |
+| Tab | Ask MoonAgent |
+| Ctrl+Shift+V | Clipboard history |
+| Hold Right Alt | Dictate |
+| Hold Shift + Right Alt | Ask MoonAgent by voice |
+| Esc | Back or close |
+
+Lens, Moon Live and AI on Selected Text have no key until you give them one.
+
+Clipboard history, the hold-to-talk keys and every command shortcut can be changed in
+Settings ▸ Shortcuts, which also checks that each one really reaches FoolMoon, flags one that
+another program has taken, and can try it for you.
+
+### Keyboard mode
+
+For using FoolMoon without touching the mouse. Turn it on in Settings ▸ Shortcuts or from the
+launcher's menu (Ctrl+M).
+
+<p align="center">
+  <img src="docs/keyboard.webp" width="640" alt="The launcher in keyboard mode, with Alt+1 to Alt+8 next to the rows">
+</p>
+
+- The first nine rows in view show their Alt+number, in the search and in the clipboard, file and
+  emoji lists. Ctrl+P opens a list's filter.
+- Whatever has the focus gets a clear ring, in the launcher, the notch and Settings.
+  Ctrl+Tab moves between the pages of Settings.
+- The notch gets a shortcut of its own, Win+Alt+N unless you pick another. Opened that way,
+  ← → move between its panels and typing asks MoonAgent. On the player Space plays and pauses,
+  Ctrl+← → skip and ↑ ↓ change the volume. Ctrl+Z undoes MoonAgent's last task, Tab walks the
+  buttons, and Esc hands the keyboard back to the app you were in.
+- When MoonAgent asks before doing something, the question takes the keyboard with the focus on
+  Deny, so an Enter meant for another window cannot allow anything.
+
+### The keyboard hook
+
+The Win key on its own, the hold-to-talk keys and keyboard mode need a low-level keyboard hook.
+It only looks at the keys FoolMoon uses, never writes down what you type, and keeps an eye on
+itself:
+
+- If Windows quietly drops it (which happens after a long freeze), FoolMoon notices that keys
+  are arriving without passing through it, puts it back and notes it in the log.
+- Ctrl+Alt+Shift+F12 switches it off, and on again, from anywhere. So do the tray menu and
+  Settings ▸ Shortcuts, which also show how it has been doing. Alt+Space and the other ordinary
+  shortcuts keep working while it is off. `--no-hook` starts FoolMoon without it.
+- While a game with an anti-cheat is running it steps aside on its own and comes back when the
+  game closes. Settings ▸ Shortcuts can keep it on in games instead.
+
+## Packs
+
+A `.moonpack` is a single JSON file with a colour theme, a pet, or both:
+
+```json
+{
+  "moonpack": 1,
+  "name": "Velvet",
+  "author": "you",
+  "theme": {
+    "base": "blood",
+    "colors": { "acc": "#d98aa6", "glass2": "rgba(28,18,22,.96)", "t": "#f6ecef", "notch": "#0c0709" },
+    "look": { "notch": "glass", "grain": true }
+  },
+  "pet": {
+    "name": "Mochi",
+    "faces": "right",
+    "moods": {
+      "idle": { "frames": ["data:image/svg+xml;base64,…"] },
+      "walk": { "frames": ["data:image/png;base64,…", "data:image/png;base64,…"], "fps": 8 }
+    }
+  }
+}
+```
+
+- `colors` may set `acc`, `acc2`, `rim`, `glass`, `glass2`, `hair`, `edge`, `sel`, `t`, `t2`, `t3`,
+  `ok`, `bad` (the CSS variables of the same name), `tint` (the launcher's tint) and `notch` (the
+  notch's own black). Values are plain colours: `#rgb`, `#rrggbb(aa)`, `rgb()`, `rgba()`, `hsl()`.
+- `look` may set `notch` (`pill`, `glass`, `frost`, `paper`, `minimal`), `material` (`glass`,
+  `frost`, `paper`), `paper` and `notchColor` (as `#rrggbb`), `grain`, `blur` and `opacity`.
+- A pet needs an `idle` drawing; `walk`, `sit`, `hop`, `yawn`, `look`, `sleep`, `happy`, `drag`,
+  `dizzy`, `think`, `talk`, `listen` and `alarm` borrow a close one when missing. Each is one
+  picture or up to 24 frames played at `fps`, as inline PNG, WebP, GIF or SVG (an SVG may animate
+  itself). Pictures are drawn as images only, so nothing inside them runs. `faces` says which way
+  the drawings look; they are mirrored to walk the other way.
+- Packs are checked when they are added and anything else in the file is dropped. They are kept in
+  `%APPDATA%\app.foolmoon\packs`.
+
+## Stability
+
+Every feature is meant to keep working the same way from one version to the next: settings and
+data carry over, nothing is taken away without a version that says so in
+[CHANGELOG.md](CHANGELOG.md), and fixing what is there comes before adding more. A feature ships
+when it is finished: tested, in both languages, and with Settings saying what it does and, where
+something stands in its way, why. Settings that most people never need sit under **Advanced** at
+the foot of each page; searching Settings finds them too.
+
+## Privacy
+
+FoolMoon has no account, no telemetry and no server of its own. It goes online only for something
+you ask for:
+
+- **MoonAgent** with a model on this PC sends nothing out. With a model on another computer, your
+  requests go over your network to it. With an online service, they go to that service (see
+  [Your own API key](#your-own-api-key)).
+- **Currency** rates come from [Frankfurter](https://frankfurter.dev) (European Central Bank data),
+  or from [open.er-api.com](https://open.er-api.com) when it is down, at most once a day.
+- **Weather** comes from [Open-Meteo](https://open-meteo.com), which is given the city's name only.
+  **Lyrics** come from [LRCLIB](https://lrclib.net), which is given the song's name only. Both can
+  be turned off in Settings ▸ Appearance.
+- **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those
+  tools for you.
+- **Downloads** of models (Hugging Face, the Ollama library, llama.cpp's server from GitHub), voice
+  engines (GitHub, PyPI, Hugging Face) and whisper.cpp happen only when you press the button for
+  them. Speech is generated on your PC.
+- **Messages** are read from Windows' own record of its notifications, without changing it, only
+  when you turn that on: chat apps' messages, and every app's notifications once you allow all of
+  them. The newest 100 are kept in memory, never written to disk, and go only to the model you use
+  when you ask MoonAgent about them.
+- **"Hey Moon"** listens on your PC only. Nothing is recorded to disk or sent anywhere.
+- **Screenshots** for computer use are kept in memory for the current task and go only to the
+  model you use. So do the pictures Lens hands to MoonAgent and the ones Moon Live takes with each
+  message: never written to disk, gone after that message.
+- **Everything** (voidtools) answers file searches on your PC. FoolMoon installs it with winget
+  only when you press the button for it.
+- **Connected MCP services** get what MoonAgent sends them, and only while they are switched on.
+- **Windows dictation** uses Microsoft's online speech recognition. Pick Whisper to keep dictation
+  fully offline.
+
+MoonAgent's chats and memory, the clipboard history with its pictures, notes and to-dos, and the
+list of what MoonAgent can undo are sealed on disk for your Windows account with Windows' own data
+protection (DPAPI): another account on the PC, or the disk read in another machine, sees only noise,
+and there is no password to remember. Older plain files are read and sealed on the next save;
+Settings ▸ About ▸ Advanced can keep them plain instead, which is worth doing before going back to a
+version older than 1.6: those cannot read sealed files. A sealed file Windows will not open (say, a
+profile copied to another PC) is set aside, never overwritten. Settings, alarms, snippets, packs and
+MCP settings are plain files in `%APPDATA%\app.foolmoon`. API keys for model services are kept in
+Windows Credential Manager.
+Chatterbox adds an inaudible watermark to what it generates, as its authors ship it.
+
+A saved file that no longer reads is kept beside where it was as `<name>.broken-<time>` rather than
+replaced on the next save. A small log in `%APPDATA%\app.foolmoon\logs` notes starts, crashes,
+files that could not be saved or read, the titles of MoonAgent's steps and what failed in a window:
+names and errors, not what is in your notes, chats or files. It stays on your PC and keeps to a few
+megabytes.
+
+## Building from source
+
+You need [Node.js](https://nodejs.org) 24 or later, [Rust](https://rustup.rs) stable with the MSVC
+toolchain, and the Visual Studio C++ build tools.
+
+```powershell
+npm ci
+```
+
+```powershell
+npx tauri dev
+```
+
+```powershell
+npx tauri build
+```
+
+The installer ends up in `src-tauri/target/release/bundle/nsis/`. To try a build of your own the
+way users get it, `.\install.ps1 -Installer <path to the setup>` installs it silently.
+
+The checks that run on every push:
+
+```powershell
+npx tsc --noEmit
+```
+
+```powershell
+npm test
+```
+
+`npm test` covers the launcher's answers, that Turkish and English have the same words (in
+`src/i18n` and in the Rust messages) and that no window's style sheets style one thing twice.
+
+```powershell
+npm run test:ui
+```
+
+`npm run test:ui` opens every window's page in Edge against the Vite dev server, with a stand-in for
+the Rust side (`e2e/tauri.ts`), and checks that each opens and its main things work: the launcher's
+search, sums, timers and cheat sheet, every Settings page, search and Advanced, the chat, the notch,
+the pet and the first run.
+
+```powershell
+$env:SHOTS=1; npm run test:ui -- shots
+```
+
+That one takes pictures instead: every window and Settings page, in Turkish and English, filled with
+made-up apps, notes, chats and so on, into `test-results/shots/` for looking it all over by eye.
+
+```powershell
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+```
+
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+CI also installs every build on a fresh Windows machine, starts it, checks that the runtime the
+engines need is in place and uninstalls it again, and has the latest release update itself to the
+new build. Pushing a `v*` tag drafts a release with the installer, its checksum and signature and
+the notes from [CHANGELOG.md](CHANGELOG.md); a tag such as `v1.7.0-beta.1` drafts a pre-release,
+which only the beta channel offers. A line `<!-- rollout: 3d -->` in a release's notes spreads it
+from a tenth of PCs to all of them over three days, and `<!-- rollout: 25% -->` holds it at a
+quarter; each PC's place comes from a hash of its Windows install id, worked out on the PC.
+
+### Layout
+
+```
+src/                  React front end, one folder per window
+  launcher/           search, conversions, clipboard, emoji, files, notes, forms
+  notch/              agent steps and chat, dictation, timers, messages, player, shelf
+  chat/               the MoonAgent chat window
+  pet/                Moon Pet
+  settings/           settings window
+  onboarding/         first-run setup
+  ui/                 shared tokens, icons, theme and the bridge to Rust
+  i18n/               every window's words, Turkish and English side by side
+tests/                checks without a window (npm test)
+e2e/                  the windows in Edge (npm run test:ui)
+src-tauri/src/        Rust back end
+  lib.rs              start-up, the windows and the hotkey commands
+  cmd/                the commands the windows call, one file per area
+  winkey.rs           keyboard hook (Windows key, dictation key, snippets)
+  moon/, tools/       MoonAgent (finding models, the loop, chats, persona) and its tools
+  servers.rs          model servers added by address, and API keys
+  engine.rs           the built-in llama.cpp engine and model downloads
+  computer.rs         screen reading, mouse and keyboard for computer use
+  intent.rs           timers, alarms, notes and to-dos understood without a model
+  memory.rs           what MoonAgent remembers and the lessons it learns
+  guard.rs, undo.rs   untrusted-text guard and the undo journal
+  acp.rs              ACP client for external agents
+  mcp.rs, skills.rs   MCP servers and skill folders
+  messages.rs, wpn.rs notifications (Windows' own record of them) and replies
+  wake.rs, barge.rs   "Hey Moon", and talking over a spoken answer
+  dictation.rs        recording, Windows speech and whisper.cpp
+  tts.rs              voices and their engines
+  player.rs           the background music player
+  notch.rs, shelf.rs  the notch and its file shelf
+  pet.rs, packs.rs    the Moon Pet window, theme and pet packs
+  vcrt.rs             the Visual C++ runtime shipped for the engines
+  system.rs           power, volume, dark mode, timers
+  apps.rs, files.rs   app and file indexes
+  clipboard.rs, snippets.rs, wm.rs, settings.rs
+src-tauri/py/         the worker that runs the neural voices
+```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE). It permits commercial use and sale of
+the software, provided the license and copyright notice are retained. The same permission means
+others may fork or redistribute the released app. Any future paid FoolMoon ecosystem services or
+early-access benefits will be separate from the free desktop app and described before purchase.
+

@@ -1,0 +1,595 @@
+mod acp;
+mod cards;
+mod cmd;
+mod apps;
+mod barge;
+mod chats;
+mod clipboard;
+mod backup;
+mod com;
+mod focus;
+mod cues;
+mod code;
+mod logs;
+mod stats;
+mod ports;
+mod components;
+mod dialog;
+mod computer;
+mod convert;
+mod dictation;
+mod whisper;
+mod engine;
+mod fg;
+mod games;
+mod files;
+mod everything;
+mod lens;
+mod live;
+mod wm;
+mod shell;
+mod icons;
+mod intent;
+mod media;
+mod memory;
+mod messages;
+mod models;
+mod moon;
+mod notch;
+mod notes;
+mod packs;
+mod pet;
+mod procs;
+mod servers;
+mod settings;
+mod shelf;
+mod snippets;
+mod store;
+mod system;
+mod text;
+mod tools;
+mod updater;
+mod tts;
+mod vcrt;
+mod undo;
+mod vault;
+mod res;
+mod guard;
+mod jobs;
+mod perms;
+mod evals;
+mod music;
+mod player;
+mod mcp;
+mod skills;
+mod tray;
+mod voice;
+mod wake;
+mod winkey;
+mod wpn;
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+
+/// Locks a mutex even if a thread panicked while holding it; the data is still usable here.
+pub(crate) trait Lock<T> {
+    fn guard(&self) -> MutexGuard<'_, T>;
+}
+impl<T> Lock<T> for Mutex<T> {
+    fn guard(&self) -> MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Launcher width in logical pixels (Settings ▸ Appearance).
+static LAUNCHER_W: AtomicU32 = AtomicU32::new(750);
+/// The launcher stepped aside to copy the selection of the app behind it; it is coming back.
+static GRABBING: AtomicBool = AtomicBool::new(false);
+const LAUNCHER_H: f64 = 474.0;
+
+/// Hides the launcher and tells it to clear itself while hidden, so the next open shows a fresh
+/// search box on the very first frame instead of the old query for a moment.
+fn hide_launcher(w: &tauri::WebviewWindow) {
+    winkey::LAUNCHER_UP.store(false, Ordering::Release);
+    let _ = w.hide();
+    let _ = w.emit("launcher-hide", ());
+    spare_memory(w, true);
+}
+
+/// A page that stays loaded while hidden, so it opens at once (the launcher, Lens), asks WebView2
+/// to keep little memory meanwhile: caches and decoded pictures are let go, and taken again when
+/// it is shown. `low` while hidden, false just before it shows.
+pub(crate) fn spare_memory(w: &tauri::WebviewWindow, low: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
+    use windows_core::Interface;
+    let _ = w.with_webview(move |page| unsafe {
+        // an older WebView2 without the setting keeps its memory as before
+        if let Ok(v) = page.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_19>()) {
+            let _ = v.SetMemoryUsageTargetLevel(if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
+        }
+    });
+}
+
+pub fn toggle_launcher(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("launcher") else { return };
+    if w.is_visible().unwrap_or(false) {
+        winkey::cancel_opening();
+        hide_launcher(&w);
+        return;
+    }
+    // On the display the pointer is on, placed in that display's pixels: a logical position is
+    // worked out with the scale of the display the window is on now, which is wrong when the two
+    // displays differ.
+    let on_pointer = app.cursor_position().ok().and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten());
+    if let Some(m) = on_pointer.or_else(|| w.current_monitor().ok().flatten()).or_else(|| w.primary_monitor().ok().flatten()) {
+        let s = m.scale_factor();
+        let (mw, mh) = (m.size().width as f64, m.size().height as f64);
+        let (mx, my) = (m.position().x as f64, m.position().y as f64);
+        let lw = LAUNCHER_W.load(Ordering::Relaxed) as f64 * s;
+        let _ = w.set_position(tauri::PhysicalPosition::new((mx + (mw - lw) / 2.0).round() as i32, (my + mh * 0.2).round() as i32));
+    }
+    if let Ok(h) = w.hwnd() {
+        fg::remember(h.0 as isize);
+    }
+    winkey::begin_opening();
+    winkey::LAUNCHER_UP.store(true, Ordering::Release);
+    spare_memory(&w, false);
+    let _ = w.show();
+    force_foreground(&w);
+    let _ = app.emit_to("launcher", "launcher-show", ());
+}
+
+/// Words dictated while the launcher is open go into its search box. They are handed over
+/// directly instead of typed as keys, so they still arrive if focus moved during the take, and
+/// the launcher is brought back to the front for them. False when the launcher is not open.
+pub(crate) fn launcher_dictated(app: &AppHandle, text: &str) -> bool {
+    let Some(w) = app.get_webview_window("launcher") else { return false };
+    if !w.is_visible().unwrap_or(false) {
+        return false;
+    }
+    let (w2, text) = (w.clone(), text.to_string());
+    let _ = w.run_on_main_thread(move || {
+        if !launcher_in_front(&w2) {
+            force_foreground(&w2);
+        }
+        let _ = w2.emit_to("launcher", "launcher-dictated", text);
+    });
+    true
+}
+
+/// Windows only lets the app that got the last input take the foreground; a keyboard hook does
+/// not count. Attaching to the foreground thread's input queue for a moment lifts that limit, so
+/// the launcher gets keyboard focus every time instead of flashing in the background.
+fn force_foreground(w: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
+    let Ok(h) = w.hwnd() else { return };
+    let h = HWND(h.0 as _);
+    unsafe {
+        let fg = GetForegroundWindow();
+        let fg_thread = GetWindowThreadProcessId(fg, None);
+        let me = GetCurrentThreadId();
+        let attached = fg_thread != 0 && fg_thread != me && AttachThreadInput(me, fg_thread, true).as_bool();
+        let _ = BringWindowToTop(h);
+        let _ = SetForegroundWindow(h);
+        if attached {
+            let _ = AttachThreadInput(me, fg_thread, false);
+        }
+        if GetForegroundWindow() != h {
+            // Still refused: a key event of our own makes this process the last one with input,
+            // which is all Windows asks for. 0xE8 is an unassigned key, so nothing reacts to it.
+            use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYBD_EVENT_FLAGS, VIRTUAL_KEY};
+            let k = |f: KEYBD_EVENT_FLAGS| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), wScan: 0, dwFlags: f, time: 0, dwExtraInfo: 0 } } };
+            SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
+            let _ = SetForegroundWindow(h);
+        }
+    }
+    let _ = w.set_focus();
+}
+
+/// Windows 11 frame for our borderless windows: rounded corners, a hairline border in the theme
+/// colour instead of the default light one, and a dark caption colour. Without the caption colour
+/// Windows paints the frame's top edge in the accent colour when "show accent colour on title
+/// bars" is on, which shows up as a bright line along the top of the window.
+/// Colours are COLORREF, 0x00BBGGRR.
+fn style_frame(w: &tauri::WebviewWindow, border: u32, caption: u32) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+    let Ok(h) = w.hwnd() else { return };
+    let h = HWND(h.0 as _);
+    let corner = DWMWCP_ROUND;
+    unsafe {
+        let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &corner as *const _ as _, 4);
+        let _ = DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
+        let _ = DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR, &caption as *const _ as _, 4);
+    }
+}
+
+fn style_launcher(w: &tauri::WebviewWindow) {
+    style_frame(w, 0x0024_1d2a, 0x0018_1416); // #2a1d24 border, #161418 caption
+}
+
+/// Puts the calling thread into background mode: low CPU, disk and memory priority. Chores that
+/// run at start-up (the file index, the icon cache) use it so they never compete with the apps
+/// the user is opening at the same time.
+pub(crate) fn background_thread() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+    }
+}
+
+/// True when the foreground window belongs to the launcher (the frame or its webview).
+fn launcher_in_front(w: &tauri::WebviewWindow) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetForegroundWindow, GA_ROOT};
+    let Ok(h) = w.hwnd() else { return false };
+    unsafe {
+        let fg = GetForegroundWindow();
+        !fg.is_invalid() && GetAncestor(fg, GA_ROOT).0 as isize == h.0 as isize
+    }
+}
+
+pub(crate) fn open_chat_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("chat") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    use tauri::utils::config::WindowEffectsConfig;
+    tauri::WebviewWindowBuilder::new(app, "chat", tauri::WebviewUrl::App("chat.html".into()))
+        .title("MoonAgent")
+        .inner_size(1040.0, 700.0)
+        .min_inner_size(640.0, 460.0)
+        .center()
+        .theme(Some(tauri::Theme::Dark))
+        .transparent(true)
+        .effects(WindowEffectsConfig { effects: vec![backdrop()], ..Default::default() })
+        .build()
+        .map(|w| style_frame(&w, 0x0024_1d2a, 0x001a_1618))
+        .map_err(|e| e.to_string())
+}
+
+/// FoolMoon runs once per user. A second copy (started by hand while the first sits in the tray)
+/// had its own notch and its own microphone listeners, and switching listening off in one left
+/// the other listening. Windows lets go of the name when the first copy exits. (Not while
+/// developing, so a dev build can run next to the installed app.)
+#[cfg_attr(debug_assertions, allow(dead_code))]
+const SHOW_EVENT: windows::core::PCWSTR = windows::core::w!("Local\\FoolMoon.show");
+
+/// Starting FoolMoon again while it runs opens the launcher of the copy that runs, rather than
+/// doing nothing at all.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn wake_first_copy() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    unsafe {
+        if let Ok(h) = OpenEventW(EVENT_MODIFY_STATE, false, SHOW_EVENT) {
+            let _ = SetEvent(h);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
+/// The installer sets this before it replaces FoolMoon's files, so FoolMoon can stop its engines
+/// and finish what it is writing instead of being cut off by taskkill.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+const QUIT_EVENT: windows::core::PCWSTR = windows::core::w!("Local\\FoolMoon.quit");
+
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn listen_for_installer(app: AppHandle) {
+    use windows::Win32::Foundation::WAIT_OBJECT_0;
+    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+    let Ok(h) = (unsafe { CreateEventW(None, true, false, QUIT_EVENT) }) else { return };
+    let raw = h.0 as isize;
+    std::thread::spawn(move || {
+        if unsafe { WaitForSingleObject(windows::Win32::Foundation::HANDLE(raw as *mut _), INFINITE) } == WAIT_OBJECT_0 {
+            app.exit(0);
+        }
+    });
+}
+
+/// Waits for a second start (see wake_first_copy) and opens the launcher for it.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn listen_for_second_copy(app: AppHandle) {
+    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+    use windows::Win32::Foundation::WAIT_OBJECT_0;
+    let Ok(h) = (unsafe { CreateEventW(None, false, false, SHOW_EVENT) }) else { return };
+    let raw = h.0 as isize;
+    std::thread::spawn(move || loop {
+        let h = windows::Win32::Foundation::HANDLE(raw as *mut _);
+        if unsafe { WaitForSingleObject(h, INFINITE) } != WAIT_OBJECT_0 {
+            return;
+        }
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let shown = a.get_webview_window("launcher").is_some_and(|w| w.is_visible().unwrap_or(false));
+            if !shown {
+                toggle_launcher(&a);
+            }
+        });
+    });
+}
+
+/// Mica on Windows 11. Windows 10 has no Mica and would leave the transparent window see-through,
+/// so it gets acrylic, which it has had since 1803.
+fn backdrop() -> tauri::window::Effect {
+    let build: u32 = procs::reg(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").parse().unwrap_or(22000);
+    if build >= 22000 {
+        tauri::window::Effect::Mica
+    } else {
+        tauri::window::Effect::Acrylic
+    }
+}
+
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn already_running() -> bool {
+    use windows::core::w;
+    use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::CreateMutexW;
+    // the handle is kept open for the life of the process on purpose
+    unsafe { CreateMutexW(None, false, w!("Local\\FoolMoon.single")).is_ok() && GetLastError() == ERROR_ALREADY_EXISTS }
+}
+
+pub fn run() {
+    logs::catch_panics();
+    // `--eval <file>`: scores MoonAgent on a set of commands and exits; no windows are made
+    if let Some(code) = evals::from_args() {
+        std::process::exit(code);
+    }
+    #[cfg(not(debug_assertions))]
+    if already_running() {
+        wake_first_copy();
+        return;
+    }
+    vcrt::provide();
+    tauri::Builder::default()
+        .setup(|app| {
+            let handle = app.handle().clone();
+            #[cfg(not(debug_assertions))]
+            listen_for_second_copy(handle.clone());
+            #[cfg(not(debug_assertions))]
+            listen_for_installer(handle.clone());
+            let data = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FoolMoon"));
+            settings::apply_basic(&settings::get());
+            clipboard::start(handle.clone(), data.join("clipboard"));
+            files::start();
+            let apps = Arc::new(apps::Apps::new(data));
+            let a = apps.clone();
+            std::thread::spawn(move || a.refresh());
+            apps::watch(apps.clone());
+            app.manage(apps);
+            app.manage(Arc::new(acp::Acp::new(handle.clone())));
+            moon::init(handle.clone());
+            dictation::start(handle.clone());
+            std::thread::spawn(|| {
+                voice::clean_temp();
+                // Loading a neural voice is heavy (a Python process and its model); at login it
+                // would compete with everything else starting, so it waits until things settle.
+                std::thread::sleep(std::time::Duration::from_secs(45));
+                voice::warm(&settings::stored().speech().0);
+            });
+            res::start();
+
+            if let Some(n) = app.get_webview_window("notch") {
+                notch::place(&n);
+                let _ = n.set_ignore_cursor_events(true);
+                let _ = n.show();
+            }
+            if let Some(l) = app.get_webview_window("launcher") {
+                style_launcher(&l);
+                let l2 = l.clone();
+                l.on_window_event(move |e| {
+                    // Focus bounces between the window and its webview while it opens, so a single
+                    // "lost focus" is not enough: wait a moment and hide only if another app
+                    // really is in front.
+                    if let WindowEvent::Focused(false) = e {
+                        let w = l2.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(140));
+                            // Dictating into it: stay until the words are in (they bring it back
+                            // to the front), then look again.
+                            let t0 = std::time::Instant::now();
+                            while (dictation::holding() || GRABBING.load(Ordering::SeqCst)) && t0.elapsed() < std::time::Duration::from_secs(120) {
+                                std::thread::sleep(std::time::Duration::from_millis(100));
+                            }
+                            let w2 = w.clone();
+                            let _ = w.run_on_main_thread(move || {
+                                if !launcher_in_front(&w2) {
+                                    hide_launcher(&w2);
+                                }
+                            });
+                        });
+                    }
+                });
+            }
+            notch::start(handle.clone());
+            media::start(handle.clone());
+            updater::start(handle.clone());
+            mcp::start();
+            pet::start(handle.clone());
+            system::restore_timers(&handle);
+            wake::start();
+            messages::start();
+            // On the first run the setup window gets the machine to itself; the pet comes after it.
+            if !settings::stored().onboarded {
+                open_onboarding(&handle);
+            } else if !settings::stored().pet_off {
+                pet::open(&handle);
+            }
+            tray::start(&handle);
+            winkey::install(handle);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
+            cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
+            cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::open_link, cmd::launcher::launcher_hide,
+            cmd::launcher::launcher_look, cmd::launcher::port_owner, cmd::launcher::port_kill, cmd::launcher::focus_noise,
+            cmd::launcher::focus_playing, cmd::launcher::play_cue, cmd::launcher::system_run, cmd::launcher::system_state, cmd::launcher::volume_step,
+            cmd::launcher::volume_set, cmd::launcher::weather_now, cmd::launcher::timers_list, cmd::launcher::timer_start,
+            cmd::launcher::timer_cancel, cmd::launcher::snippets_list, cmd::launcher::snippet_save, cmd::launcher::snippet_delete,
+            cmd::launcher::snippet_paste, cmd::launcher::snippet_preview, cmd::launcher::links_list, cmd::launcher::link_save,
+            cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
+            cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
+            cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act, cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
+            cmd::finder::file_preview, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_trash, cmd::finder::file_copy,
+            cmd::finder::shelf_list, cmd::finder::shelf_add, cmd::finder::shelf_remove, cmd::finder::shelf_clear, cmd::finder::shelf_copy,
+            cmd::finder::shelf_drag,
+            cmd::agent::jobs_list, cmd::agent::job_cancel, cmd::agent::agent_tool_groups, cmd::agent::talk_send, cmd::agent::servers_list,
+            cmd::agent::server_save, cmd::agent::server_remove, cmd::agent::server_probe, cmd::agent::moon_undo, cmd::agent::moon_history,
+            cmd::agent::mcp_list, cmd::agent::mcp_save, cmd::agent::mcp_remove, cmd::agent::mcp_toggle, cmd::agent::skills_list,
+            cmd::agent::skills_import, cmd::agent::skills_folder, cmd::agent::agents_list, cmd::agent::agent_choose, cmd::agent::media_thumb, cmd::agent::agent_prompt, cmd::agent::agent_cancel,
+            cmd::agent::agent_permission, cmd::agent::moon_detect, cmd::agent::moon_reset, cmd::agent::moon_warm, cmd::agent::chats_list,
+            cmd::agent::chat_open, cmd::agent::chat_new, cmd::agent::chat_delete, cmd::agent::chat_rename, cmd::agent::chat_view,
+            cmd::agent::chat_window, cmd::agent::chat_take_back, cmd::agent::chat_export, cmd::agent::message_send, cmd::agent::messages_list,
+            cmd::agent::notes_list, cmd::agent::note_save, cmd::agent::note_delete, cmd::agent::todos_list, cmd::agent::todo_save,
+            cmd::agent::todo_delete, cmd::agent::memory_list, cmd::agent::memory_delete, cmd::agent::memory_clear, cmd::agent::moon_intro,
+            cmd::agent::moon_preview,
+            cmd::engines::models_advice, cmd::engines::model_pull, cmd::engines::model_cancel, cmd::engines::resources, cmd::engines::engine_unload,
+            cmd::engines::model_remove, cmd::engines::models_move, cmd::engines::model_use, cmd::engines::sys_stats, cmd::engines::model_unload,
+            cmd::engines::components_list, cmd::engines::component_install, cmd::engines::component_cancel, cmd::engines::component_remove, cmd::engines::components_leftovers, cmd::engines::components_clear,
+            cmd::speech::dictation_status, cmd::speech::mic_test, cmd::speech::tts_speak, cmd::speech::tts_stop, cmd::speech::tts_voices,
+            cmd::speech::tts_test, cmd::speech::tts_prepare, cmd::speech::tts_check, cmd::speech::wake_status, cmd::speech::wake_test,
+            cmd::speech::wake_toggle, cmd::speech::voice_catalog, cmd::speech::voice_explain, cmd::speech::talk_listen, cmd::speech::talk_stop, cmd::speech::barge_watch, cmd::speech::voices_list,
+            cmd::speech::voice_clips, cmd::speech::voice_clip_add, cmd::speech::voice_clip_remove, cmd::speech::voice_hardware,
+            cmd::playback::media_now, cmd::playback::media_lyrics, cmd::playback::media_control, cmd::playback::player_show,
+            cmd::playback::player_sign_in, cmd::playback::player_captions, cmd::playback::player_close,
+            cmd::notch_pet::pet_undock, cmd::notch_pet::notch_place, cmd::notch_pet::pet_hit, cmd::notch_pet::pet_walk, cmd::notch_pet::pet_stop,
+            cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
+            cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
+            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
+            cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
+            cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
+            cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
+            cmd::app::winkey_enable
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while running FoolMoon")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                // The job ends these with FoolMoon anyway; stopping them here lets the model leave
+                // the GPU and the voice worker finish its file before the process is gone.
+                engine::stop();
+                whisper::stop();
+                voice::stop_worker();
+            }
+        });
+}
+
+/* ---------- settings ---------- */
+
+/// Runs a command bound to a global hotkey: window layouts act on the window in front, view
+/// commands open the launcher straight into that view.
+pub fn run_command(app: &AppHandle, cmd: &str) {
+    // Hotkeys arrive on the keyboard hook's thread. A slow command there (telling every window
+    // about dark mode, a window that does not answer) would stall typing, and Windows drops a hook
+    // that keeps it waiting, after which no shortcut or Win key works. So commands run elsewhere.
+    if let Some(a) = cmd.strip_prefix("sys:") {
+        let a = a.to_string();
+        std::thread::spawn(move || {
+            if let Err(e) = system::run(&a) {
+                logs::write("foolmoon", &format!("shortcut sys:{a}: {e}"));
+            }
+        });
+        return;
+    }
+    if let Some(w) = cmd.strip_prefix("wm:") {
+        fg::remember(0);
+        let w = w.to_string();
+        std::thread::spawn(move || {
+            if let Err(e) = wm::run(&w) {
+                logs::write("foolmoon", &format!("shortcut wm:{w}: {e}"));
+            }
+        });
+        return;
+    }
+    // Lens: freeze the screen and search a part of it
+    if cmd == "live" {
+        live::start(app);
+        return;
+    }
+    if cmd == "lens" {
+        lens::open(app);
+        return;
+    }
+    // Keyboard mode: the notch takes the keyboard, open as if the pointer were on it.
+    if cmd == "notch" {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            cmd::notch_pet::notch_focus(a.clone());
+            let _ = a.emit_to("notch", "notch-keys", ());
+        });
+        return;
+    }
+    let a = app.clone();
+    let view = cmd.to_string();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(w) = a.get_webview_window("launcher") {
+            if !w.is_visible().unwrap_or(false) {
+                toggle_launcher(&a);
+            }
+        }
+        let _ = a.emit_to("launcher", "launcher-open", view);
+    });
+}
+
+pub(crate) fn open_settings(app: &AppHandle, page: Option<String>) -> Result<(), String> {
+    if let Some(l) = app.get_webview_window("launcher") {
+        hide_launcher(&l);
+    }
+    let page = page.filter(|p| p.chars().all(|c| c.is_ascii_alphanumeric()));
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        if let Some(p) = page {
+            let _ = w.emit("settings-page", p);
+        }
+        return Ok(());
+    }
+    use tauri::utils::config::WindowEffectsConfig;
+    let url = match &page {
+        Some(p) => format!("settings.html#{p}"),
+        None => "settings.html".into(),
+    };
+    tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App(url.into()))
+        .title("FoolMoon")
+        .inner_size(900.0, 620.0)
+        .min_inner_size(760.0, 520.0)
+        .center()
+        .theme(Some(tauri::Theme::Dark))
+        .transparent(true)
+        .effects(WindowEffectsConfig { effects: vec![backdrop()], ..Default::default() })
+        .build()
+        .map(|w| {
+            // a dark title bar, not the accent colour Windows would paint it in
+            style_frame(&w, 0x0024_1d2a, 0x001a_1618);
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// The cinematic first-run setup, shown until it is finished once.
+fn open_onboarding(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("onboarding") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let built = tauri::WebviewWindowBuilder::new(app, "onboarding", tauri::WebviewUrl::App("onboarding.html".into()))
+        .title("FoolMoon")
+        .inner_size(1040.0, 660.0)
+        .center()
+        .resizable(false)
+        .decorations(false)
+        .theme(Some(tauri::Theme::Dark))
+        .background_color(tauri::window::Color(14, 11, 12, 255))
+        .build();
+    if let Ok(w) = built {
+        style_frame(&w, 0x0016_1014, 0x000C_0B0E); // #141016 border, #0E0B0C caption: the backdrop
+        let _ = w.set_focus();
+    }
+}

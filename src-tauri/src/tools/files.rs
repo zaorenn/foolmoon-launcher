@@ -1,0 +1,175 @@
+//! Files: listing a folder, copying and moving, converting pictures and downloading.
+
+use super::*;
+
+pub(super) fn list_dir(p: &Path) -> Result<String, String> {
+    let rd = std::fs::read_dir(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let mut items: Vec<(bool, String, u64)> = rd
+        .flatten()
+        .filter_map(|e| {
+            let md = e.metadata().ok()?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            (!name.eq_ignore_ascii_case("desktop.ini")).then_some((md.is_dir(), name, md.len()))
+        })
+        .collect();
+    items.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.fold().cmp(&b.1.fold())));
+    let total = items.len();
+    let mut out = format!("{} ({total})\n", p.display());
+    for (dir, name, size) in items.iter().take(200) {
+        if *dir {
+            out.push_str(&format!("{name}\\\n"));
+        } else {
+            out.push_str(&format!("{name}  {}\n", size_text(*size)));
+        }
+    }
+    if total > 200 {
+        out.push_str(&format!("... +{}\n", total - 200));
+    }
+    Ok(out)
+}
+
+pub(super) fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let target = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_dir(&e.path(), &target)?;
+        } else {
+            std::fs::copy(e.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn move_copy(copy: bool, from: &Path, to: &Path) -> Result<(String, PathBuf), String> {
+    if !from.exists() {
+        return Err(t(&format!("Bulunamadı: {}", from.display()), &format!("Not found: {}", from.display())));
+    }
+    let target = if to.is_dir() { to.join(from.file_name().ok_or("bad source")?) } else { to.to_path_buf() };
+    if target.exists() {
+        return Err(t(&format!("Hedefte aynı adla bir öğe var: {}", target.display()), &format!("Something with that name already exists: {}", target.display())));
+    }
+    if target.starts_with(from) {
+        return Err(t("Bir klasör kendi içine taşınamaz.", "A folder cannot go inside itself."));
+    }
+    if let Some(d) = target.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let dir = from.is_dir();
+    if copy {
+        if dir { copy_dir(from, &target) } else { std::fs::copy(from, &target).map(|_| ()) }.map_err(|e| e.to_string())?;
+    } else if std::fs::rename(from, &target).is_err() {
+        // a different drive: copy, then remove the original
+        if dir { copy_dir(from, &target) } else { std::fs::copy(from, &target).map(|_| ()) }.map_err(|e| e.to_string())?;
+        if dir { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }.map_err(|e| e.to_string())?;
+    }
+    let text = if copy { t(&format!("Kopyalandı: {}", target.display()), &format!("Copied to {}", target.display())) } else { t(&format!("Taşındı: {}", target.display()), &format!("Moved to {}", target.display())) };
+    Ok((text, target))
+}
+
+pub(super) const IMAGES: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "gif", "ico", "tif", "tiff"];
+
+pub(super) fn convert(call_id: &str, input: &Path, format: &str, output: &str) -> Result<String, String> {
+    if !input.is_file() {
+        return Err(t(&format!("Dosya bulunamadı: {}", input.display()), &format!("File not found: {}", input.display())));
+    }
+    let fmt = format.trim().trim_start_matches('.').fold();
+    if fmt.is_empty() || !fmt.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(t("Hedef biçim geçersiz.", "Invalid target format."));
+    }
+    let out = if output.is_empty() { unique(input.with_extension(&fmt)) } else { path(output)? };
+    if out.exists() {
+        return Err(t(&format!("Çıktı zaten var: {}", out.display()), &format!("Output already exists: {}", out.display())));
+    }
+    let src = input.extension().map(|e| e.to_string_lossy().fold()).unwrap_or_default();
+    if IMAGES.contains(&src.as_str()) && IMAGES.contains(&fmt.as_str()) {
+        let img = image::open(input).map_err(|e| e.to_string())?;
+        let img = match fmt.as_str() {
+            "jpg" | "jpeg" | "bmp" => image::DynamicImage::ImageRgb8(img.to_rgb8()),
+            "ico" if img.width() > 256 || img.height() > 256 => img.resize(256, 256, image::imageops::FilterType::Lanczos3),
+            _ => img,
+        };
+        img.save(&out).map_err(|e| e.to_string())?;
+        crate::undo::record(&format!("{} → {}", input.display(), out.display()), crate::undo::Op::Created { path: out.clone() });
+        crate::cards::file(&out);
+        return Ok(t(&format!("Dönüştürüldü: {}", out.display()), &format!("Converted: {}", out.display())));
+    }
+    let ff = find_bin("ffmpeg").ok_or_else(|| t("Ses/video dönüştürmek için ffmpeg gerekli; bulunamadı. ffmpeg.exe'yi PATH'e ya da %APPDATA%\\app.foolmoon\\bin içine koy.", "Converting audio/video needs ffmpeg, which was not found. Put ffmpeg.exe on PATH or in %APPDATA%\\app.foolmoon\\bin."))?;
+    let mut c = Command::new(ff);
+    c.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-nostats", "-i"]).arg(input);
+    if fmt == "mp3" {
+        c.args(["-vn", "-q:a", "2"]);
+    }
+    c.arg(&out);
+    let mut last = Instant::now();
+    let (ok, err) = run_streaming(c, None, |l| {
+        if let Some(v) = l.strip_prefix("out_time=") {
+            if last.elapsed() > Duration::from_millis(700) {
+                last = Instant::now();
+                crate::moon::tool_progress(call_id, v.split('.').next().unwrap_or(v));
+            }
+        }
+    })?;
+    if !ok {
+        let _ = std::fs::remove_file(&out);
+        return Err(if crate::moon::cancelled() { t("İptal edildi.", "Cancelled.") } else { format!("ffmpeg: {}", err.lines().last().unwrap_or("failed")) });
+    }
+    crate::undo::record(&format!("{} → {}", input.display(), out.display()), crate::undo::Op::Created { path: out.clone() });
+    crate::cards::file(&out);
+    Ok(t(&format!("Dönüştürüldü: {}", out.display()), &format!("Converted: {}", out.display())))
+}
+
+pub(super) fn download(call_id: &str, url: &str, audio: bool, folder: &str) -> Result<String, String> {
+    if url.is_empty() {
+        return Err(t("Bağlantı ya da arama metni gerekli.", "A URL or search words are needed."));
+    }
+    let ytdlp = find_bin("yt-dlp").ok_or_else(|| t("yt-dlp kurulu değil: Ayarlar ▸ Bileşenler'den tek tıkla kurulur.", "yt-dlp is not installed: Settings ▸ Components installs it in one click."))?;
+    let dir = if folder.is_empty() { downloads() } else { path(folder)? };
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let target = if url.starts_with("http://") || url.starts_with("https://") { url.to_string() } else { format!("ytsearch1:{url}") };
+    let mut c = Command::new(ytdlp);
+    c.env("PYTHONIOENCODING", "utf-8")
+        .args(["--encoding", "utf-8", "--no-playlist", "--newline", "--progress", "--no-colors", "--windows-filenames"])
+        .args(["--progress-template", "download:FMP %(progress._percent_str)s %(progress._eta_str)s"])
+        .args(["--print", "after_move:FMF %(filepath)s"])
+        .arg("-P")
+        .arg(&dir)
+        .args(["-o", "%(title).150B.%(ext)s"]);
+    if let Some(ff) = find_bin("ffmpeg").and_then(|p| p.parent().map(Path::to_path_buf)) {
+        c.arg("--ffmpeg-location").arg(ff);
+    }
+    if audio {
+        c.args(["-x", "--audio-format", "mp3", "--audio-quality", "0"]);
+    } else {
+        c.args(["-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b", "--merge-output-format", "mp4"]);
+    }
+    c.arg(&target);
+    let mut file = String::new();
+    let mut last = Instant::now().checked_sub(Duration::from_secs(5)).unwrap_or_else(Instant::now);
+    let (ok, err) = run_streaming(c, None, |l| {
+        if let Some(p) = l.strip_prefix("FMP ") {
+            if last.elapsed() > Duration::from_millis(600) {
+                last = Instant::now();
+                let mut it = p.split_whitespace();
+                let pct = it.next().unwrap_or("");
+                let eta = it.next().filter(|e| *e != "NA" && *e != "Unknown").map(|e| format!(" · {e}")).unwrap_or_default();
+                crate::moon::tool_progress(call_id, &format!("{pct}{eta}"));
+            }
+        } else if let Some(p) = l.strip_prefix("FMF ") {
+            file = p.trim().to_string();
+        }
+    })?;
+    if !ok {
+        if crate::moon::cancelled() {
+            return Err(t("İndirme iptal edildi.", "Download cancelled."));
+        }
+        let msg = err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or_else(|| err.lines().last().unwrap_or("failed"));
+        return Err(format!("yt-dlp: {msg}"));
+    }
+    if !file.is_empty() {
+        crate::cards::file(Path::new(&file));
+    }
+    let shown = if file.is_empty() { dir.display().to_string() } else { file };
+    Ok(t(&format!("İndirildi: {shown}"), &format!("Downloaded: {shown}")))
+}

@@ -1,0 +1,417 @@
+//! System controls shared by the launcher's system commands and MoonAgent: power actions,
+//! the Recycle Bin, light/dark mode, master volume, media keys and countdown timers.
+
+use crate::text::Fold;
+use serde::Serialize;
+use std::os::windows::process::CommandExt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter};
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+use windows::Win32::System::Registry::{RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD};
+use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY};
+use windows::Win32::UI::Shell::{SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND};
+use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
+
+const NO_WINDOW: u32 = 0x0800_0000;
+
+/* ---------- power ---------- */
+
+/// "lock", "sleep", "restart", "shutdown", "sign-out".
+pub fn power(action: &str) -> Result<(), String> {
+    match action {
+        "lock" => unsafe { windows::Win32::System::Shutdown::LockWorkStation() }.map_err(|e| e.to_string()),
+        "sleep" => {
+            // SetSuspendState(hibernate = false): sleep, or hibernate when the PC only supports that.
+            let ok = unsafe { windows::Win32::System::Power::SetSuspendState(false, false, false) };
+            if ok { Ok(()) } else { Err("sleep failed".into()) }
+        }
+        "restart" => shutdown_exe(&["/r", "/t", "0"]),
+        "shutdown" => shutdown_exe(&["/s", "/hybrid", "/t", "0"]),
+        "sign-out" => shutdown_exe(&["/l"]),
+        _ => Err(format!("unknown power action: {action}")),
+    }
+}
+
+fn shutdown_exe(args: &[&str]) -> Result<(), String> {
+    std::process::Command::new("shutdown.exe").args(args).creation_flags(NO_WINDOW).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+pub fn empty_recycle_bin() -> Result<(), String> {
+    // S_FALSE / "already empty" comes back as an error on some builds; treat it as done.
+    let _ = unsafe { SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND) };
+    Ok(())
+}
+
+/* ---------- light / dark mode ---------- */
+
+const PERSONALIZE: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+
+fn reg_dword(name: &str) -> Option<u32> {
+    let mut v: u32 = 0;
+    let mut n = 4u32;
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, PERSONALIZE, &HSTRING::from(name), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as _), Some(&mut n)) };
+    r.is_ok().then_some(v)
+}
+
+pub fn dark_mode() -> bool {
+    reg_dword("AppsUseLightTheme") == Some(0)
+}
+
+/// Switches apps and the shell to dark (`true`) or light mode and tells running apps.
+pub fn set_dark_mode(dark: bool) -> Result<(), String> {
+    let v: u32 = if dark { 0 } else { 1 };
+    for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
+        let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PERSONALIZE, &HSTRING::from(name), REG_DWORD.0, Some(&v as *const u32 as _), 4) };
+        if r.is_err() {
+            return Err(format!("registry: {r:?}"));
+        }
+    }
+    let topic = HSTRING::from("ImmersiveColorSet");
+    unsafe {
+        let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(topic.as_ptr() as isize), SMTO_ABORTIFHUNG, 200, None);
+    }
+    Ok(())
+}
+
+/* ---------- volume and media keys ---------- */
+
+/// Callers open COM first (`Com::mta()`) and keep it open while they use the endpoint.
+fn endpoint() -> Result<IAudioEndpointVolume, String> {
+    unsafe {
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
+        let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(|e| e.to_string())?;
+        dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).map_err(|e| e.to_string())
+    }
+}
+
+/// Master volume 0–100 and whether it is muted.
+pub fn volume() -> Result<(u32, bool), String> {
+    let _com = crate::com::Com::mta();
+    let ep = endpoint()?;
+    unsafe {
+        let v = ep.GetMasterVolumeLevelScalar().map_err(|e| e.to_string())?;
+        let m = ep.GetMute().map_err(|e| e.to_string())?.as_bool();
+        Ok(((v * 100.0).round() as u32, m))
+    }
+}
+
+pub fn set_volume(percent: u32) -> Result<(), String> {
+    let _com = crate::com::Com::mta();
+    let ep = endpoint()?;
+    unsafe {
+        ep.SetMasterVolumeLevelScalar(percent.min(100) as f32 / 100.0, std::ptr::null()).map_err(|e| e.to_string())?;
+        if percent > 0 {
+            let _ = ep.SetMute(false, std::ptr::null());
+        }
+    }
+    Ok(())
+}
+
+pub fn set_mute(mute: bool) -> Result<(), String> {
+    let _com = crate::com::Com::mta();
+    let ep = endpoint()?;
+    unsafe { ep.SetMute(mute, std::ptr::null()) }.map_err(|e| e.to_string())
+}
+
+/// "play-pause", "next", "previous", "stop", "mute", "volume-up", "volume-down".
+pub fn media_key(action: &str) -> Result<(), String> {
+    let vk: u16 = match action {
+        "play-pause" | "play" | "pause" => 0xB3,
+        "next" => 0xB0,
+        "previous" | "prev" => 0xB1,
+        "stop" => 0xB2,
+        "mute" => 0xAD,
+        "volume-down" => 0xAE,
+        "volume-up" => 0xAF,
+        _ => return Err(format!("unknown media key: {action}")),
+    };
+    let k = |up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, time: 0, dwExtraInfo: 0 } },
+    };
+    unsafe { SendInput(&[k(false), k(true)], std::mem::size_of::<INPUT>() as i32) };
+    Ok(())
+}
+
+/// Runs a launcher/hotkey system command: "lock", "sleep", "restart", "shutdown", "sign-out",
+/// "empty-trash", "dark-mode", "volume-up", "volume-down", "mute", "volume:40", media keys.
+pub fn run(action: &str) -> Result<(), String> {
+    if let Some(v) = action.strip_prefix("volume:") {
+        return set_volume(v.trim().parse().map_err(|_| "bad volume")?);
+    }
+    match action {
+        "lock" | "sleep" | "restart" | "shutdown" | "sign-out" => power(action),
+        "empty-trash" => empty_recycle_bin(),
+        "wake" => {
+            crate::wake::toggle();
+            Ok(())
+        }
+        "dark-mode" => set_dark_mode(!dark_mode()),
+        "volume-up" | "volume-down" => {
+            let (v, _) = volume()?;
+            set_volume(if action == "volume-up" { (v + 10).min(100) } else { v.saturating_sub(10) })
+        }
+        "mute" => {
+            let (_, m) = volume()?;
+            set_mute(!m)
+        }
+        other => media_key(other),
+    }
+}
+
+/* ---------- timers ---------- */
+
+#[derive(Serialize, serde::Deserialize, Clone)]
+pub struct Timer {
+    pub id: u64,
+    pub label: String,
+    /// Unix milliseconds when it rings.
+    pub ends: u64,
+    pub secs: u64,
+    /// Set for a time of day ("7:30") rather than a countdown.
+    #[serde(default)]
+    pub alarm: bool,
+}
+
+static TIMERS: Mutex<Vec<Timer>> = Mutex::new(Vec::new());
+static TIMER_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+pub fn timers() -> Vec<Timer> {
+    let mut v = TIMERS.lock().map(|t| t.clone()).unwrap_or_default();
+    v.sort_by_key(|t| t.ends);
+    v
+}
+
+/// Every running timer and alarm, so they outlive FoolMoon being closed or restarted for an update.
+/// (The name is from when only alarms were kept: a 25-minute timer was lost on a restart.)
+fn alarms_file() -> std::path::PathBuf {
+    crate::store::dir().join("alarms.json")
+}
+
+fn broadcast(app: &AppHandle) {
+    let list = timers();
+    let _ = crate::store::write(&alarms_file(), &serde_json::to_vec(&list).unwrap_or_default());
+    let _ = app.emit("timers", list);
+}
+
+/// Starts a countdown. When it ends the notch shows it and the label is spoken aloud.
+pub fn start_timer(app: &AppHandle, secs: u64, label: &str) -> Timer {
+    let tr = crate::tools::tr();
+    let label = if label.trim().is_empty() { if tr { "Zamanlayıcı".to_string() } else { "Timer".to_string() } } else { label.trim().to_string() };
+    arm(app, Timer { id: TIMER_SEQ.fetch_add(1, Ordering::Relaxed), label, ends: now_ms() + secs * 1000, secs, alarm: false })
+}
+
+/// Sets an alarm for `at` (unix ms).
+pub fn start_alarm(app: &AppHandle, at: u64, label: &str) -> Timer {
+    let label = if label.trim().is_empty() { "Alarm".to_string() } else { label.trim().to_string() };
+    let secs = at.saturating_sub(now_ms()) / 1000;
+    arm(app, Timer { id: TIMER_SEQ.fetch_add(1, Ordering::Relaxed), label, ends: at, secs, alarm: true })
+}
+
+/// Brings back the timers and alarms saved before FoolMoon was closed; ones that ended meanwhile
+/// ring now.
+pub fn restore_timers(app: &AppHandle) {
+    let keep = still_due(crate::store::read(&alarms_file()).unwrap_or_default(), now_ms());
+    // All back in the list before the file is written again: arming them one by one wrote a
+    // file with only the first alarm in it, and quitting just then lost the others.
+    if let Ok(mut list) = TIMERS.lock() {
+        list.extend(keep.iter().cloned());
+    }
+    broadcast(app);
+    for t in keep {
+        watch(app, t);
+    }
+}
+
+fn arm(app: &AppHandle, t: Timer) -> Timer {
+    if let Ok(mut list) = TIMERS.lock() {
+        list.push(t.clone());
+    }
+    broadcast(app);
+    watch(app, t.clone());
+    t
+}
+
+/// Waits for a listed timer to end (or be cancelled), then rings and says it.
+fn watch(app: &AppHandle, t: Timer) {
+    let tr = crate::tools::tr();
+    let (a, timer) = (app.clone(), t);
+    std::thread::spawn(move || {
+        loop {
+            let left = timer.ends.saturating_sub(now_ms());
+            if left == 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(left.min(500)));
+            // cancelled?
+            if !TIMERS.lock().map(|l| l.iter().any(|x| x.id == timer.id)).unwrap_or(false) {
+                return;
+            }
+        }
+        if let Ok(mut list) = TIMERS.lock() {
+            list.retain(|x| x.id != timer.id);
+        }
+        broadcast(&a);
+        // The PC slept through it (a closed lid): as after a restart, a moment more than an hour
+        // gone is let go, where it rang and spoke hours late the moment the PC woke.
+        if gone(&timer, now_ms()) {
+            return;
+        }
+        let _ = a.emit("timer-done", &timer);
+        if timer.alarm {
+            chime();
+        }
+        let text = match (timer.alarm, tr) {
+            (true, _) => format!("Alarm: {}.", timer.label),
+            (false, true) => format!("{} bitti.", timer.label),
+            (false, false) => format!("{} is done.", timer.label),
+        };
+        let _ = crate::tts::say(&a, &text, if tr { "tr" } else { "en" }, None, None, false);
+    });
+}
+
+/// Whether a timer ended so long ago (more than an hour) that the moment is gone and it is let go
+/// without ringing: one saved before FoolMoon was closed, or one the PC slept through.
+fn gone(t: &Timer, now: u64) -> bool {
+    t.ends + 3_600_000 < now
+}
+
+/// The saved timers worth bringing back, with fresh ids: one that is gone is dropped quietly.
+fn still_due(saved: Vec<Timer>, now: u64) -> Vec<Timer> {
+    saved.into_iter().filter(|t| !gone(t, now)).map(|t| Timer { id: TIMER_SEQ.fetch_add(1, Ordering::Relaxed), ..t }).collect()
+}
+
+/// The Windows alarm sound, twice. Blocks for a few seconds; only called from a timer thread.
+fn chime() {
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_FILENAME, SND_NODEFAULT, SND_SYNC};
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+    let f = HSTRING::from(format!("{windir}\\Media\\Alarm01.wav"));
+    for _ in 0..2 {
+        unsafe {
+            let _ = PlaySoundW(&f, None, SND_FILENAME | SND_SYNC | SND_NODEFAULT);
+        }
+    }
+}
+
+pub fn cancel_timer(app: &AppHandle, id: u64) {
+    if let Ok(mut list) = TIMERS.lock() {
+        list.retain(|x| x.id != id);
+    }
+    broadcast(app);
+}
+
+/// "90", "5m", "1h30m", "2 dk", "10 sn", "1:30" -> seconds.
+pub fn parse_duration(s: &str) -> Option<u64> {
+    let s = s.trim().fold();
+    if s.is_empty() {
+        return None;
+    }
+    // a year at most: "inf" parses as a number too
+    const MAX: f64 = 366.0 * 86_400.0;
+    // "1:30" is a minute and a half, "1:30:00" an hour and a half
+    if s.contains(':') {
+        let parts: Vec<&str> = s.split(':').map(str::trim).collect();
+        if parts.len() > 3 || parts[1..].iter().any(|p| p.len() != 2) {
+            return None;
+        }
+        let mut t = 0u64;
+        for p in parts {
+            t = t.checked_mul(60)?.checked_add(p.parse::<u64>().ok()?)?;
+        }
+        return (t >= 1 && t as f64 <= MAX).then_some(t);
+    }
+    if let Ok(n) = s.parse::<f64>() {
+        return (n > 0.0 && n * 60.0 <= MAX).then_some((n * 60.0).round() as u64); // a bare number means minutes
+    }
+    let mut total = 0f64;
+    let mut num = String::new();
+    let mut unit = String::new();
+    let flush = |num: &mut String, unit: &mut String, total: &mut f64| -> Option<()> {
+        if num.is_empty() {
+            return Some(());
+        }
+        let n: f64 = num.replace(',', ".").parse().ok()?;
+        // "5 dakikalık", "2 saatlik": the Turkish ending changes nothing
+        let u = unit.trim();
+        let u = ["lık", "lik", "luk", "lük"].iter().find_map(|e| u.strip_suffix(e)).filter(|r| !r.is_empty()).unwrap_or(u);
+        let mul = match u {
+            "h" | "hr" | "hour" | "hours" | "sa" | "saat" => 3600.0,
+            "" | "m" | "min" | "mins" | "minute" | "minutes" | "dk" | "dak" | "dakika" => 60.0,
+            "s" | "sec" | "secs" | "second" | "seconds" | "sn" | "san" | "saniye" => 1.0,
+            _ => return None,
+        };
+        *total += n * mul;
+        num.clear();
+        unit.clear();
+        Some(())
+    };
+    for c in s.chars() {
+        if c.is_ascii_digit() || c == '.' || c == ',' {
+            if !unit.is_empty() {
+                flush(&mut num, &mut unit, &mut total)?;
+            }
+            num.push(c);
+        } else if c.is_alphabetic() {
+            unit.push(c);
+        } else if c.is_whitespace() && !unit.is_empty() {
+            flush(&mut num, &mut unit, &mut total)?;
+        }
+    }
+    flush(&mut num, &mut unit, &mut total)?;
+    (1.0..=MAX).contains(&total).then_some(total.round() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{gone, parse_duration, still_due, Timer};
+
+    #[test]
+    fn timers_come_back_after_a_restart_as_alarms_do() {
+        let t = |label: &str, ends: u64, alarm: bool| Timer { id: 900, label: label.into(), ends, secs: 1500, alarm };
+        let now = 10_000_000;
+        let back = still_due(vec![t("Tea", now + 60_000, false), t("Wake up", now + 600_000, true), t("Ended a while ago", now - 30_000, false), t("Gone", now - 3_700_000, true)], now);
+        let labels: Vec<&str> = back.iter().map(|t| t.label.as_str()).collect();
+        assert_eq!(labels, ["Tea", "Wake up", "Ended a while ago"]);
+        // ids are given again (900 may be a new timer's already), each its own
+        assert!(back.iter().all(|t| t.id != 900));
+        assert!(back[0].id != back[1].id && back[1].id != back[2].id);
+    }
+
+    #[test]
+    fn an_alarm_slept_through_for_hours_does_not_ring_when_the_pc_wakes() {
+        let wake = Timer { id: 1, label: "Wake up".into(), ends: 10_000_000, secs: 0, alarm: true };
+        // a few minutes late (the lid opened soon after): it still rings
+        assert!(!gone(&wake, wake.ends + 5 * 60_000));
+        assert!(!gone(&wake, wake.ends + 3_600_000));
+        // the evening after
+        assert!(gone(&wake, wake.ends + 11 * 3_600_000));
+    }
+    #[test]
+    fn durations() {
+        assert_eq!(parse_duration("5"), Some(300));
+        assert_eq!(parse_duration("90s"), Some(90));
+        assert_eq!(parse_duration("1h30m"), Some(5400));
+        assert_eq!(parse_duration("2 dk"), Some(120));
+        assert_eq!(parse_duration("5 dakikalık"), Some(300));
+        assert_eq!(parse_duration("2 saatlik"), Some(7200));
+        assert_eq!(parse_duration("inf"), None);
+        assert_eq!(parse_duration("99999999999h"), None);
+        assert_eq!(parse_duration("1:30"), Some(90));
+        assert_eq!(parse_duration("1:30:00"), Some(5400));
+        assert_eq!(parse_duration("0:00"), None);
+        assert_eq!(parse_duration("1:3"), None);
+        assert_eq!(parse_duration("1:00:00:00"), None);
+        assert_eq!(parse_duration("10 sn"), Some(10));
+        assert_eq!(parse_duration("abc"), None);
+    }
+}

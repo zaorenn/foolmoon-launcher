@@ -1,0 +1,391 @@
+//! Spoken replies through the Windows speech engine (offline, no download).
+//!
+//! Synthesis runs with word-boundary metadata switched on, so every spoken word comes with its
+//! start time and its position in the text. The notch uses that to light words up in sync,
+//! like lyrics.
+
+use crate::Lock;
+use serde::Serialize;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter};
+use windows::core::{Interface, HSTRING};
+use windows::Foundation::TypedEventHandler;
+use windows::Media::Core::{MediaSource, SpeechCue};
+use windows::Media::Playback::MediaPlayer;
+use windows::Media::SpeechSynthesis::SpeechSynthesizer;
+use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
+
+static SEQ: AtomicU64 = AtomicU64::new(1);
+static PLAYER: Mutex<Option<MediaPlayer>> = Mutex::new(None);
+/// The id of the sentence being played, 0 when nothing plays.
+static PLAYING: AtomicU64 = AtomicU64::new(0);
+
+/// A reply is being read aloud right now (the wake word ignores the speakers meanwhile).
+pub fn busy() -> bool {
+    PLAYING.load(Ordering::Relaxed) != 0
+}
+
+#[derive(Serialize, Clone)]
+pub struct Word {
+    pub start_ms: i64,
+    /// UTF-16 offsets into the spoken text (the same units JavaScript strings use).
+    pub from: i32,
+    pub to: i32,
+}
+
+#[derive(Serialize, Clone)]
+pub struct TtsStart {
+    pub id: u64,
+    pub text: String,
+    pub words: Vec<Word>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct Voice {
+    pub name: String,
+    pub lang: String,
+}
+
+fn init() {
+    unsafe {
+        let _ = RoInitialize(RO_INIT_MULTITHREADED);
+    }
+}
+
+pub fn voices() -> Vec<Voice> {
+    init();
+    let Ok(all) = SpeechSynthesizer::AllVoices() else { return vec![] };
+    all.into_iter()
+        .filter_map(|v| Some(Voice { name: v.DisplayName().ok()?.to_string(), lang: v.Language().ok()?.to_string() }))
+        .collect()
+}
+
+pub fn stop() {
+    PLAYING.store(0, Ordering::Relaxed);
+    if let Some(p) = PLAYER.guard().take() {
+        let _ = p.Pause();
+    }
+}
+
+/// Pictographs and their joiners, which voices read out by name ("smiling face") or as noise.
+fn is_emoji(c: char) -> bool {
+    matches!(c as u32,
+        0x1F000..=0x1FAFF   // emoticons, pictographs, flags, symbols
+        | 0x2600..=0x27BF   // miscellaneous symbols, dingbats
+        | 0x2B00..=0x2BFF   // stars, arrows
+        | 0x2300..=0x23FF   // watches, hourglasses
+        | 0xFE00..=0xFE0F   // variation selectors
+        | 0x200D | 0x20E3   // joiner, keycap
+        | 0xE0020..=0xE007F // tag characters
+        | 0x3030 | 0x303D | 0x3297 | 0x3299 | 0x00A9 | 0x00AE | 0x2122)
+}
+
+/// The text as it should be read aloud: no emoji, no doubled spaces they leave behind.
+pub fn speakable(text: &str) -> String {
+    let kept: String = text.chars().filter(|&c| !is_emoji(c)).collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The two-letter language of a sentence. Turkish-only letters settle it; otherwise a few very
+/// common words do; otherwise `hint` ("tr-TR", "en", "") decides.
+pub fn lang_of(text: &str, hint: &str) -> String {
+    let hint = hint.get(..2).unwrap_or(hint).to_lowercase();
+    if text.chars().any(|c| "ğĞıİşŞ".contains(c)) {
+        return "tr".into();
+    }
+    let words: Vec<String> = text.split(|c: char| !c.is_alphabetic() && c != '\'').filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    let count = |list: &[&str]| words.iter().filter(|w| list.contains(&w.as_str())).count();
+    let en = count(&["the", "and", "is", "are", "you", "your", "to", "of", "it", "i", "i'm", "it's", "this", "that", "what", "with", "for", "can", "have", "here", "there", "now", "done", "sure", "okay", "will", "was", "be", "on", "in", "a", "an", "my", "me", "we", "do", "not", "playing", "open"]);
+    let tr = count(&["bir", "ve", "bu", "ne", "da", "de", "mi", "mu", "ben", "sen", "var", "yok", "evet", "hayir", "tamam", "ama", "icin", "gibi", "daha", "cok", "simdi", "acik", "oldu", "olur", "senin", "benim"]);
+    if en > tr && en > 0 {
+        "en".into()
+    } else if tr > en || (text.chars().any(|c| "çÇöÖüÜ".contains(c)) && (hint.is_empty() || hint == "tr")) {
+        "tr".into()
+    } else {
+        hint
+    }
+}
+
+/// What a sentence will be spoken with: the cleaned text, its language, engine, voice and speed.
+pub struct Plan {
+    pub text: String,
+    pub lang: String,
+    pub engine: String,
+    pub voice: String,
+    pub speed: f64,
+}
+
+/// Works out how to speak `text`. The reply language from Settings, when set, is the language
+/// hint; the voice is then matched to the sentence (a Turkish sentence is not read by an English
+/// voice). `strict` keeps the engine asked for, for the tests in Settings.
+pub fn plan(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice: Option<&str>, strict: bool) -> Plan {
+    let text = speakable(text);
+    let s = crate::settings::stored();
+    let (set_engine, set_voice, speed) = s.speech();
+    let lang = lang_of(&text, if s.reply_lang.is_empty() { lang } else { &s.reply_lang });
+    let chosen = engine.unwrap_or(&set_engine).to_string();
+    let voice = voice.map(str::to_string).unwrap_or(set_voice);
+    let (engine, voice) = if !strict {
+        crate::voice::fit(app, &chosen, &voice, &lang)
+    } else if voice.is_empty() {
+        let v = crate::voice::fit_quiet(&chosen, "", &lang);
+        (chosen, v)
+    } else {
+        (chosen, voice)
+    };
+    Plan { text, lang, engine, voice, speed }
+}
+
+/// Speaks `text` with the engine chosen in Settings (or `engine`/`voice` when given, for the
+/// previews there). A neural engine that fails falls back to the Windows voice so a reply is
+/// never silent, unless `strict` (a test in Settings), where the failure is the answer.
+pub fn say(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice: Option<&str>, strict: bool) -> Result<u64, String> {
+    let Plan { text, lang, engine, voice, speed } = plan(app, text, lang, engine, voice, strict);
+    if text.is_empty() {
+        return Err("nothing to say".into());
+    }
+    if engine != "windows" {
+        match crate::voice::synth(&engine, &text, &voice, &lang, speed) {
+            Ok((wav, ms)) => return play_file(app, &text, &wav, ms).map_err(|e| e.to_string()),
+            Err(e) if strict => return Err(e),
+            Err(e) => {
+                let _ = app.emit("tts-error", e);
+                if engine != "piper" {
+                    let quick = crate::voice::backup(&lang).and_then(|v| crate::voice::synth("piper", &text, &v, &lang, speed).ok());
+                    if let Some((wav, ms)) = quick {
+                        return play_file(app, &text, &wav, ms).map_err(|e| e.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let win_voice = if engine == "windows" && !voice.is_empty() { Some(voice.as_str()) } else { None };
+    speak(app, &text, &lang, win_voice, speed, 1.0).map_err(|e| e.to_string())
+}
+
+/// Starts making the next sentence while the current one plays.
+pub fn prepare(app: &AppHandle, text: &str, lang: &str) {
+    let p = plan(app, text, lang, None, None, false);
+    if !p.text.is_empty() {
+        crate::voice::prepare(&p.engine, &p.text, &p.voice, &p.lang, p.speed);
+    }
+}
+
+/// Result of a speech self-test: whether the engine made audio, and how fast.
+#[derive(Serialize)]
+pub struct Check {
+    pub engine: String,
+    pub ok: bool,
+    pub ms: u64,
+    pub took_ms: u64,
+    pub error: String,
+}
+
+/// Makes a short sentence with `engine` without playing it, to show in Settings whether the
+/// engine really works on this PC.
+pub fn check(engine: &str, lang: &str) -> Check {
+    let t0 = std::time::Instant::now();
+    let lang = lang.get(..2).unwrap_or("en").to_lowercase();
+    if !crate::voice::installed(engine) {
+        let error = if crate::tools::tr() { "Kurulu değil" } else { "Not installed" };
+        return Check { engine: engine.into(), ok: false, ms: 0, took_ms: 0, error: error.into() };
+    }
+    let text = if lang == "tr" { "Merhaba, ses testi." } else { "Hello, this is a voice test." };
+    let (_, voice, speed) = crate::settings::stored().speech();
+    let r = if engine == "windows" {
+        (|| -> windows::core::Result<u64> {
+            init();
+            let synth = SpeechSynthesizer::new()?;
+            let stream = synth.SynthesizeTextToStreamAsync(&HSTRING::from(text))?.get()?;
+            stream.Size()
+        })()
+        .map_err(|e| e.to_string())
+        .and_then(|n| if n > 1000 { Ok(n / 32) } else { Err("no audio".into()) })
+    } else {
+        let voice = crate::voice::fit_quiet(engine, &voice, &lang);
+        crate::voice::synth(engine, text, &voice, &lang, speed).map(|(p, ms)| {
+            let _ = std::fs::remove_file(p);
+            ms
+        })
+    };
+    let took_ms = t0.elapsed().as_millis() as u64;
+    match r {
+        Ok(ms) => Check { engine: engine.into(), ok: true, ms, took_ms, error: String::new() },
+        Err(e) => Check { engine: engine.into(), ok: false, ms: 0, took_ms, error: e },
+    }
+}
+
+/// Spreads the words over the clip by length: neural engines give no word timings, and this
+/// keeps the captions close enough to the voice.
+fn estimate_words(text: &str, ms: u64) -> Vec<Word> {
+    let mut spans = Vec::new();
+    let mut pos = 0i32;
+    let mut start: Option<i32> = None;
+    for ch in text.chars() {
+        let w = ch.len_utf16() as i32;
+        if ch.is_whitespace() {
+            if let Some(s) = start.take() {
+                spans.push((s, pos));
+            }
+        } else if start.is_none() {
+            start = Some(pos);
+        }
+        pos += w;
+    }
+    if let Some(s) = start {
+        spans.push((s, pos));
+    }
+    // Weight: letters plus a little per word, and a pause after punctuation.
+    let weights: Vec<f64> = spans
+        .iter()
+        .map(|&(a, b)| {
+            let word: String = text.encode_utf16().skip(a as usize).take((b - a) as usize).map(|u| char::from_u32(u as u32).unwrap_or('a')).collect();
+            let pause = if word.ends_with(['.', '!', '?', '…']) { 4.0 } else if word.ends_with([',', ';', ':']) { 2.0 } else { 0.0 };
+            (b - a) as f64 + 2.0 + pause
+        })
+        .collect();
+    let total: f64 = weights.iter().sum::<f64>().max(1.0);
+    let speak_ms = ms as f64 * 0.94;
+    let mut t = ms as f64 * 0.03;
+    spans
+        .into_iter()
+        .zip(weights)
+        .map(|((from, to), w)| {
+            let word = Word { start_ms: t as i64, from, to };
+            t += speak_ms * w / total;
+            word
+        })
+        .collect()
+}
+
+/// A player for Moon's voice that stays out of Windows' media controls: otherwise every spoken
+/// sentence shows up there as a song, and FoolMoon's one-player-at-a-time rule pauses the music
+/// for it, or pauses the voice when the music goes on, leaving the notch "speaking" in silence.
+fn quiet_player() -> windows::core::Result<MediaPlayer> {
+    let player = MediaPlayer::new()?;
+    player.CommandManager()?.SetIsEnabled(false)?;
+    Ok(player)
+}
+
+/// Starts `player` as sentence `id`. Whatever happens to it, "speaking" ends: on a failed
+/// start at once, and if no end ever comes, a while after the sentence should have finished.
+fn begin(player: MediaPlayer, id: u64, ms: u64) -> windows::core::Result<u64> {
+    PLAYING.store(id, Ordering::Relaxed);
+    if let Err(e) = player.Play() {
+        let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
+        return Err(e);
+    }
+    *PLAYER.guard() = Some(player);
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(ms.min(10 * 60_000) + 8000));
+        let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
+    });
+    Ok(id)
+}
+
+fn play_file(app: &AppHandle, text: &str, wav: &std::path::Path, ms: u64) -> windows::core::Result<u64> {
+    init();
+    stop();
+    let file = windows::Storage::StorageFile::GetFileFromPathAsync(&HSTRING::from(wav.as_os_str()))?.get()?;
+    let source = MediaSource::CreateFromStorageFile(&file)?;
+    let id = SEQ.fetch_add(1, Ordering::Relaxed);
+    let player = quiet_player()?;
+    player.SetSource(&source)?;
+    let done = app.clone();
+    let file = wav.to_path_buf();
+    player.MediaEnded(&TypedEventHandler::new(move |_, _| {
+        let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
+        let _ = done.emit("tts-end", id);
+        let _ = std::fs::remove_file(&file);
+        Ok(())
+    }))?;
+    let fail = app.clone();
+    player.MediaFailed(&TypedEventHandler::new(move |_, _| {
+        let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
+        let _ = fail.emit("tts-end", id);
+        Ok(())
+    }))?;
+    let _ = app.emit("tts-start", TtsStart { id, text: text.to_string(), words: estimate_words(text, ms) });
+    crate::barge::saying(text);
+    begin(player, id, ms)
+}
+
+/// Speaks `text` in a Windows voice for `lang` ("tr", "en"). `voice` picks a voice by name when given.
+pub fn speak(app: &AppHandle, text: &str, lang: &str, voice: Option<&str>, rate: f64, pitch: f64) -> windows::core::Result<u64> {
+    init();
+    stop();
+    let synth = SpeechSynthesizer::new()?;
+    let lang = lang.to_lowercase();
+    let lang = lang.get(..2).unwrap_or(&lang);
+    let all: Vec<_> = SpeechSynthesizer::AllVoices()?.into_iter().collect();
+    let of_lang = |v: &windows::Media::SpeechSynthesis::VoiceInformation| v.Language().map(|l| l.to_string().to_lowercase().starts_with(lang)).unwrap_or(false);
+    // The chosen voice when it speaks this language, else one that does.
+    let pick = all.iter().find(|v| voice.is_some_and(|n| v.DisplayName().map(|d| d == n).unwrap_or(false)) && (lang.is_empty() || of_lang(v))).or_else(|| all.iter().find(|v| of_lang(v)));
+    if let Some(v) = pick {
+        synth.SetVoice(v)?;
+    }
+    let opts = synth.Options()?;
+    opts.SetIncludeWordBoundaryMetadata(true)?;
+    opts.SetSpeakingRate(rate.clamp(0.5, 3.0))?;
+    opts.SetAudioPitch(pitch.clamp(0.0, 2.0))?;
+
+    let stream = synth.SynthesizeTextToStreamAsync(&HSTRING::from(text))?.get()?;
+    let mut words = Vec::new();
+    for track in stream.TimedMetadataTracks()? {
+        let id = track.Id().map(|s| s.to_string()).unwrap_or_default();
+        if !id.is_empty() && id != "SpeechWord" {
+            continue;
+        }
+        for cue in track.Cues()? {
+            let Ok(sc) = cue.cast::<SpeechCue>() else { continue };
+            let start_ms = sc.StartTime()?.Duration / 10_000;
+            let from = sc.StartPositionInInput().and_then(|r| r.Value()).unwrap_or(0);
+            let to = sc.EndPositionInInput().and_then(|r| r.Value()).unwrap_or(from);
+            words.push(Word { start_ms, from, to: to + 1 });
+        }
+    }
+
+    let id = SEQ.fetch_add(1, Ordering::Relaxed);
+    let source = MediaSource::CreateFromStream(&stream, &stream.ContentType()?)?;
+    let player = quiet_player()?;
+    player.SetSource(&source)?;
+    let done = app.clone();
+    player.MediaEnded(&TypedEventHandler::new(move |_, _| {
+        let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
+        let _ = done.emit("tts-end", id);
+        Ok(())
+    }))?;
+    // without this, a voice that failed to play left "speaking" on until the next sentence
+    let fail = app.clone();
+    player.MediaFailed(&TypedEventHandler::new(move |_, _| {
+        let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
+        let _ = fail.emit("tts-end", id);
+        Ok(())
+    }))?;
+    let ms = words.last().map_or(0, |w| w.start_ms.max(0) as u64) + 2000;
+    let _ = app.emit("tts-start", TtsStart { id, text: text.to_string(), words });
+    crate::barge::saying(text);
+    begin(player, id, ms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn emoji_are_not_read() {
+        assert_eq!(speakable("Tamam, açtım 🎵👍🏽 hadi bakalım! ✨"), "Tamam, açtım hadi bakalım!");
+        assert_eq!(speakable("👨‍👩‍👧 1️⃣ ok"), "1 ok");
+        assert_eq!(speakable("🙂"), "");
+    }
+
+    #[test]
+    fn tells_turkish_from_english() {
+        assert_eq!(lang_of("Şarkıyı açtım.", "en-US"), "tr");
+        assert_eq!(lang_of("Done, Spotify is playing now.", "tr-TR"), "en");
+        assert_eq!(lang_of("Tamam, bu da oldu.", "en"), "tr");
+        assert_eq!(lang_of("Spotify.", "tr-TR"), "tr");
+        assert_eq!(lang_of("Spotify.", ""), "");
+    }
+}

@@ -1,0 +1,150 @@
+//! The notch and the Moon Pet, and pet packs.
+
+use crate::*;
+use serde_json::Value;
+use tauri::{AppHandle, Manager};
+
+/// Theme and pet packs kept in Settings.
+/// Off the main thread: each pack is read and checked whole, pictures and all (up to 16 MB), and
+/// every window stalled while Settings listed them or the pet put its pack on.
+#[tauri::command]
+pub async fn packs_list() -> Vec<packs::Info> {
+    tauri::async_runtime::spawn_blocking(packs::list).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn pack_get(id: String) -> Option<packs::Pack> {
+    tauri::async_runtime::spawn_blocking(move || packs::get(&id)).await.ok().flatten()
+}
+
+/// Imports a .moonpack file: the one given (dropped on Settings), or one picked over Settings.
+/// None when the picker was cancelled.
+#[tauri::command]
+pub async fn pack_import(app: AppHandle, path: Option<String>) -> Result<Option<packs::Info>, String> {
+    let owner = app.get_webview_window("settings").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    let tr = tools::tr();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = match path {
+            Some(p) => std::path::PathBuf::from(p),
+            None => match dialog::pick_file(owner, if tr { "Tema ya da pet paketi aç" } else { "Open a theme or pet pack" }, if tr { "FoolMoon paketi" } else { "FoolMoon pack" }, packs::EXT) {
+                Some(p) => p,
+                None => return Ok(None),
+            },
+        };
+        let i = packs::import(&path)?;
+        moon::emit("packs-changed", Value::Null);
+        Ok(Some(i))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Forgets a kept pack; a pet that came from it goes back to the Moon Pet.
+#[tauri::command]
+pub fn pack_remove(id: String) {
+    packs::remove(&id);
+    moon::emit("packs-changed", Value::Null);
+    let mut s = settings::get();
+    if s.pet_pack == id {
+        s.pet_pack.clear();
+        settings::set(s);
+    }
+}
+
+/// Saves a pack put together in Settings where the user picks. Returns where, or None when the
+/// picker was cancelled.
+#[tauri::command]
+pub async fn pack_export(app: AppHandle, pack: packs::Pack) -> Result<Option<String>, String> {
+    let owner = app.get_webview_window("settings").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    let tr = tools::tr();
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = format!("{}.{}", packs::id_of(&pack.name), packs::EXT);
+        let Some(path) = dialog::save_file(owner, if tr { "Paketi kaydet" } else { "Save the pack" }, if tr { "FoolMoon paketi" } else { "FoolMoon pack" }, packs::EXT, &name) else {
+            return Ok(None);
+        };
+        packs::export(&path, pack)?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn pet_hit(x: f64, y: f64, w: f64, h: f64) {
+    pet::set_hit(x, y, w, h);
+}
+
+#[tauri::command]
+pub fn pet_walk(app: AppHandle, x: f64, speed: f64) {
+    pet::walk(&app, x, speed);
+}
+
+#[tauri::command]
+pub fn pet_stop() {
+    pet::stop();
+}
+
+#[tauri::command]
+pub fn pet_spot(app: AppHandle) -> f64 {
+    pet::spot(&app)
+}
+
+/// Shows or hides the pet and remembers the choice.
+#[tauri::command]
+pub async fn pet_show(app: AppHandle, on: bool) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let mut s = settings::stored();
+        s.pet_off = !on;
+        settings::set(s);
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || if on { pet::open(&a) } else { pet::close(&a) });
+    })
+    .await;
+}
+
+/// Moves the pet between the taskbar and the notch ("notch" docks it there).
+#[tauri::command]
+pub async fn pet_home(app: AppHandle, home: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || pet::set_home(&app, home == "notch")).await;
+}
+
+/// The pet is pulled out of the notch: back to the taskbar, hanging from the cursor until let go.
+#[tauri::command]
+pub async fn pet_undock(app: AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || pet::undock(&app)).await;
+}
+
+/// Where the notch sits ("island", "top" or "bottom"), from Settings ▸ Appearance.
+#[tauri::command]
+pub fn notch_place(app: AppHandle, place: String) {
+    if let Some(w) = app.get_webview_window("notch") {
+        notch::set_place(&w, &place);
+    }
+}
+
+/// Double-clicking the pet opens the launcher.
+#[tauri::command]
+pub fn pet_action(app: AppHandle, action: String) {
+    if action == "launcher" {
+        toggle_launcher(&app);
+    }
+}
+
+#[tauri::command]
+pub fn notch_hit(x: f64, y: f64, w: f64, h: f64) {
+    *notch::HIT.guard() = (x, y, w, h);
+}
+
+#[tauri::command]
+pub fn notch_focus(app: AppHandle) {
+    fg::remember(0);
+    if let Some(w) = app.get_webview_window("notch") {
+        let _ = w.set_focus();
+    }
+}
+
+/// The notch is done with the keyboard: the window that had it before gets it back.
+#[tauri::command]
+pub fn notch_leave() {
+    fg::restore();
+}

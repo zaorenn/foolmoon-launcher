@@ -1,0 +1,9 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/.cargo/
+src-tauri/vcrt/
+src-tauri/vcrt.conf.json
+__pycache__/
+test-results/
+playwright-report/

@@ -1,0 +1,213 @@
+//! The notch window is wider and taller than the visible pill so the pill can grow without the
+//! window resizing. Clicks outside the pill must reach the apps underneath, so a small poll loop
+//! turns click-through on whenever the cursor is outside the pill's rectangle.
+
+use crate::Lock;
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION};
+
+/// Pill rectangle in CSS pixels relative to the notch window: x, y, w, h.
+pub static HIT: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
+
+/// Wide enough for the player to open beside the open notch.
+pub const W: f64 = 680.0;
+/// Tall enough for the assistant's whole conversation; everything outside the pill lets clicks through.
+pub const H: f64 = 520.0;
+
+/// Where the notch sits: "island" (floating at the top), "top" (flush with the top edge) or
+/// "bottom" (just above the taskbar, opening upwards).
+static PLACE: Mutex<String> = Mutex::new(String::new());
+
+pub fn set_place(win: &WebviewWindow, place: &str) {
+    *PLACE.guard() = place.to_string();
+    self::place(win);
+}
+
+pub fn place(win: &WebviewWindow) {
+    let Some((x, y)) = spot(win) else { return };
+    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+    // sized after the move, once the window has the main screen's scale
+    let _ = win.set_size(tauri::LogicalSize::new(W, H));
+}
+
+/// Where the notch belongs now: the middle of the main screen's top (or bottom), in its pixels.
+fn spot(win: &WebviewWindow) -> Option<(i32, i32)> {
+    let m = win.primary_monitor().ok()??;
+    let s = m.scale_factor();
+    let (size, pos) = (m.size(), m.position());
+    // In the main screen's own pixels: a logical position would be turned into pixels with the
+    // scale of the screen the window is on now, which is off when the two screens differ.
+    let x = pos.x as f64 + (size.width as f64 - W * s) / 2.0;
+    let y = if PLACE.guard().as_str() == "bottom" {
+        let wa = m.work_area();
+        wa.position.y as f64 + wa.size.height as f64 - H * s
+    } else {
+        pos.y as f64
+    };
+    Some((x.round() as i32, y.round() as i32))
+}
+
+/// The pill's rectangle on the screen in physical pixels (left, top, right, bottom), while it shows.
+pub fn pill_on_screen(app: &AppHandle) -> Option<(f64, f64, f64, f64)> {
+    let win = app.get_webview_window("notch")?;
+    if !win.is_visible().ok()? {
+        return None;
+    }
+    let (pos, s) = (win.outer_position().ok()?, win.scale_factor().ok()?);
+    let (x, y, w, h) = *HIT.guard();
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let (left, top) = (pos.x as f64 + x * s, pos.y as f64 + y * s);
+    Some((left, top, left + w * s, top + h * s))
+}
+
+/// A game or a video covers the whole primary screen (where the notch lives). The desktop and the
+/// shell count as nothing, and so do FoolMoon's own windows. A maximised window with a title bar is
+/// not fullscreen, even when an auto-hidden taskbar lets it cover the screen.
+pub(crate) fn fullscreen_in_front() -> bool {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() {
+            return false;
+        }
+        let titled = GetWindowLongW(h, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+        if titled && IsZoomed(h).as_bool() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == std::process::id() {
+            return false;
+        }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(h, &mut cls);
+        let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
+        if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return false;
+        }
+        let mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(mon, &mut mi).as_bool() || mi.dwFlags & 1 == 0 {
+            return false; // not the primary monitor (MONITORINFOF_PRIMARY)
+        }
+        let mut r = RECT::default();
+        if GetWindowRect(h, &mut r).is_err() {
+            return false;
+        }
+        let m = mi.rcMonitor;
+        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    }
+}
+
+/// What is in front: "fs" (a game or a video filling the screen), "app" (any other window) or
+/// "desk" (the desktop, the taskbar, Start). None for FoolMoon's own windows, which change nothing.
+pub(crate) fn front_kind() -> Option<&'static str> {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() {
+            return Some("desk");
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == std::process::id() {
+            return None;
+        }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(h, &mut cls);
+        let cls = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
+        if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "NotifyIconOverflowWindow" | "TopLevelWindowForOverflowXamlIsland" | "Windows.UI.Core.CoreWindow" | "XamlExplorerHostIslandWindow" | "ForegroundStaging" | "MultitaskingViewFrame" | "TaskListThumbnailWnd") {
+            return Some("desk");
+        }
+        if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+            return Some("desk");
+        }
+    }
+    Some(if fullscreen_in_front() { "fs" } else { "app" })
+}
+
+pub fn start(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut through: Option<bool> = None;
+        let mut last_check = std::time::Instant::now();
+        let mut full: Option<bool> = None;
+        let mut front: &str = "";
+        let mut at_edge = false;
+        let mut checks: u32 = 0;
+        // A quick look while the cursor is near the pill, a slow one while it is elsewhere: the
+        // margin is wide enough that the cursor cannot cross it between two slow looks.
+        let mut wait = 33;
+        loop {
+            std::thread::sleep(Duration::from_millis(wait));
+            let Some(win) = app.get_webview_window("notch") else { continue };
+            // Show Desktop (Win+D) and fullscreen apps can minimize the notch; bring it back.
+            if last_check.elapsed() > Duration::from_millis(500) {
+                last_check = std::time::Instant::now();
+                if win.is_minimized().unwrap_or(false) {
+                    let _ = win.unminimize();
+                    place(&win);
+                    let _ = win.set_always_on_top(true);
+                    through = None;
+                }
+                // The notch decides from its settings whether to step aside for a fullscreen app,
+                // and whether to while any app is in front. Said again every few seconds too: a
+                // notch page that was still loading (at start, or reloaded) missed the first word.
+                checks = checks.wrapping_add(1);
+                let again = checks.is_multiple_of(8);
+                // A laptop docked or undocked, another main screen, a new resolution or scale: the
+                // notch goes back to the middle of the main screen. It stayed where it was, off
+                // centre or on a screen no longer there.
+                if checks.is_multiple_of(4) {
+                    if let (Some(t), Ok(p)) = (spot(&win), win.outer_position()) {
+                        if (p.x, p.y) != t {
+                            place(&win);
+                        }
+                    }
+                }
+                let fs = fullscreen_in_front();
+                if full != Some(fs) || again {
+                    full = Some(fs);
+                    let _ = app.emit_to("notch", "notch-fs", fs);
+                }
+                if let Some(k) = front_kind() {
+                    if k != front || again {
+                        front = k;
+                        let _ = app.emit_to("notch", "notch-front", k);
+                    }
+                }
+            }
+            let (Ok(pos), Ok(scale)) = (win.outer_position(), win.scale_factor()) else { continue };
+            let mut p = POINT::default();
+            if unsafe { GetCursorPos(&mut p) }.is_err() {
+                continue;
+            }
+            let (x, y, w, h) = *HIT.guard();
+            let cx = (p.x - pos.x) as f64 / scale;
+            let cy = (p.y - pos.y) as f64 / scale;
+            let inside = cx >= x - 4.0 && cx <= x + w + 4.0 && cy >= y - 4.0 && cy <= y + h + 6.0;
+            let near = cx >= x - 160.0 && cx <= x + w + 160.0 && cy >= y - 160.0 && cy <= y + h + 160.0;
+            // While the notch has stepped aside, the pointer at the screen's edge above (or, at
+            // the bottom, below) it brings it back.
+            let away = x < -500.0;
+            let low = PLACE.guard().as_str() == "bottom";
+            let edge = away && (0.0..=W).contains(&cx) && if low { cy >= H - 3.0 } else { cy <= 2.0 };
+            if edge != at_edge {
+                at_edge = edge;
+                if edge {
+                    let _ = app.emit_to("notch", "notch-peek", ());
+                }
+            }
+            let near = near || (away && (0.0..=W).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
+            wait = if near { 33 } else { 110 };
+            if through != Some(!inside) {
+                through = Some(!inside);
+                let _ = win.set_ignore_cursor_events(!inside);
+                let _ = app.emit_to("notch", "notch-hover", inside);
+            }
+        }
+    });
+}

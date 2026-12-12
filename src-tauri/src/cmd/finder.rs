@@ -1,0 +1,136 @@
+//! File search and previews, folders, and the notch’s file shelf.
+
+use crate::*;
+use tauri::{AppHandle, Manager};
+
+/// The folder picker, over the Settings window.
+#[tauri::command]
+pub async fn folder_pick(app: AppHandle, start: Option<String>) -> Option<String> {
+    let owner = app.get_webview_window("settings").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    let title = if tools::tr() { "Klasör seç" } else { "Choose a folder" };
+    tauri::async_runtime::spawn_blocking(move || dialog::pick_folder(owner, title, start.as_deref().map(std::path::Path::new)).map(|p| p.display().to_string())).await.ok().flatten()
+}
+
+/// Off the main thread: asking Everything means a hidden window waiting for its answer.
+#[tauri::command]
+pub async fn files_search(query: String) -> Vec<files::Hit> {
+    files::start();
+    tauri::async_runtime::spawn_blocking(move || {
+        // an installed Everything that is not running is started; its answers follow shortly
+        if !everything::ready() {
+            everything::wake();
+        }
+        files::search(&query, 60)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn files_status() -> files::Status {
+    files::start();
+    tauri::async_runtime::spawn_blocking(files::status).await.unwrap_or(files::Status { ready: false, count: 0, everything: false, installed: false })
+}
+
+/// Installs Everything for searching the whole PC (Windows asks for permission first).
+#[tauri::command]
+pub async fn everything_install() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(everything::install).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn files_reindex() {
+    std::thread::spawn(files::rebuild);
+}
+
+#[tauri::command]
+pub async fn file_preview(path: String) -> (Option<String>, Option<String>) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = files::preview_text(&path);
+        let img = if text.is_none() { files::preview_image(&path).or_else(|| icons::render_name(&path, 256, false).map(|p| icons::data_url(&p))) } else { None };
+        (text, img)
+    })
+    .await
+    .unwrap_or((None, None))
+}
+
+#[tauri::command]
+pub async fn file_icons(paths: Vec<String>) -> std::collections::HashMap<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com = com::Com::sta();
+        paths.into_iter().filter_map(|p| icons::render_name(&p, 32, true).map(|i| (p, icons::data_url(&i)))).collect()
+    })
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn file_reveal(path: String) -> Result<(), String> {
+    crate::shell::reveal(std::path::Path::new(&path))
+}
+
+/// Off the main thread: a large folder takes a while to go to the Recycle Bin, and every window
+/// froze meanwhile.
+#[tauri::command]
+pub async fn file_trash(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com = com::Com::sta();
+        files::trash(&path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Copies files themselves (not their paths), so they can be pasted in Explorer.
+#[tauri::command]
+pub fn file_copy(paths: Vec<String>) -> bool {
+    let c = clipboard::Clip { id: String::new(), kind: "files".into(), text: String::new(), files: paths, w: 0, h: 0, app: String::new(), time: 0, pinned: false, copies: 0 };
+    clipboard::set(&c)
+}
+
+#[tauri::command]
+pub async fn shelf_list() -> Vec<shelf::Item> {
+    tauri::async_runtime::spawn_blocking(shelf::list).await.unwrap_or_default()
+}
+
+/// Files dropped on the notch.
+#[tauri::command]
+pub async fn shelf_add(paths: Vec<String>) -> Vec<shelf::Item> {
+    tauri::async_runtime::spawn_blocking(move || shelf::add(&paths)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn shelf_remove(paths: Vec<String>) -> Vec<shelf::Item> {
+    tauri::async_runtime::spawn_blocking(move || shelf::remove(&paths)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn shelf_clear() -> Vec<shelf::Item> {
+    tauri::async_runtime::spawn_blocking(shelf::clear).await.unwrap_or_default()
+}
+
+/// Puts the files on the clipboard, ready to paste into a folder, a chat or a mail.
+#[tauri::command]
+pub fn shelf_copy(paths: Vec<String>) -> Result<(), String> {
+    let c = clipboard::Clip { id: String::new(), kind: "files".into(), text: String::new(), files: paths, w: 0, h: 0, app: String::new(), time: 0, pinned: false, copies: 0 };
+    clipboard::set(&c).then_some(()).ok_or_else(|| "clipboard busy".into())
+}
+
+/// Drags files from the shelf into another app. The drag runs on the UI thread, which owns the
+/// mouse while the button is down.
+#[tauri::command]
+pub fn shelf_drag(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    let hwnd = app.get_webview_window("notch").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    app.run_on_main_thread(move || {
+        let h = (hwnd != 0).then_some(windows::Win32::Foundation::HWND(hwnd as *mut _));
+        if let Err(e) = shelf::drag(h, &paths) {
+            crate::logs::write("foolmoon", &format!("shelf drag: {e}"));
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn path_is_dir(path: String) -> bool {
+    std::path::Path::new(&path).is_dir()
+}

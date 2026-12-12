@@ -1,0 +1,504 @@
+//! Theme and pet packs. One `.moonpack` file carries a colour theme, a pet, or both, so a look
+//! can be passed from one PC to another. A pack is JSON:
+//!
+//! ```json
+//! { "moonpack": 1, "name": "Velvet", "author": "…",
+//!   "theme": { "base": "blood", "colors": { "acc": "#d98aa6", "glass": "rgba(28,18,22,.82)" },
+//!              "look": { "notch": "glass", "grain": true } },
+//!   "pet": { "name": "Mochi", "faces": "right",
+//!            "moods": { "idle": { "frames": ["data:image/svg+xml;base64,…"], "fps": 8 } } } }
+//! ```
+//!
+//! Imported packs are checked and cleaned before they are kept in %APPDATA%\app.foolmoon\packs:
+//! colours must be plain colour values (nothing that could reach outside a CSS variable), and pet
+//! frames must be images given inline, which the windows only ever draw as pictures.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use crate::Lock;
+
+pub const EXT: &str = "moonpack";
+const VERSION: u32 = 1;
+const MAX_FILE: u64 = 16 << 20;
+const MAX_FRAME: usize = 2 << 20;
+const MAX_FRAMES: usize = 24;
+const MAX_NAME: usize = 60;
+
+/// The theme colours a pack may set, as the CSS variables they become (`acc` is `--acc`), plus
+/// `tint` (the launcher's tint) and `notch` (the notch's own black).
+pub const COLORS: &[&str] = &["acc", "acc2", "rim", "glass", "glass2", "hair", "edge", "sel", "t", "t2", "t3", "ok", "bad", "tint", "notch"];
+/// The pet's moods; a pack needs `idle`, the rest fall back to a close one.
+pub const MOODS: &[&str] = &["idle", "walk", "sit", "hop", "yawn", "look", "sleep", "happy", "drag", "dizzy", "think", "talk", "listen", "alarm"];
+const IMAGES: &[&str] = &["data:image/png;base64,", "data:image/webp;base64,", "data:image/gif;base64,", "data:image/apng;base64,", "data:image/svg+xml;base64,", "data:image/svg+xml;utf8,", "data:image/svg+xml,"];
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Pack {
+    #[serde(default)]
+    pub moonpack: u32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<Theme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet: Option<Pet>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Theme {
+    /// The built-in theme it starts from: "blood" or "new".
+    #[serde(default)]
+    pub base: String,
+    #[serde(default)]
+    pub colors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub look: Look,
+}
+
+/// The appearance settings a theme brings along; the rest stay the user's own.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Look {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grain: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blur: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
+    /// The launcher's and Settings' surface: "glass", "frost" or "paper".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    /// The paper's colour, as #rrggbb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper: Option<String>,
+    /// The solid notch's colour, as #rrggbb.
+    #[serde(default, rename = "notchColor", skip_serializing_if = "Option::is_none")]
+    pub notch_color: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Pet {
+    #[serde(default)]
+    pub name: String,
+    /// Which way the drawings look, "right" or "left"; they are mirrored to walk the other way.
+    #[serde(default)]
+    pub faces: String,
+    pub moods: BTreeMap<String, Anim>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Anim {
+    pub frames: Vec<String>,
+    /// Frames a second when there is more than one.
+    #[serde(default)]
+    pub fps: f64,
+}
+
+/// A kept pack as Settings lists it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Info {
+    pub id: String,
+    pub name: String,
+    pub author: String,
+    pub theme: bool,
+    /// The theme's accent, glass and text colours for a swatch; empty when it has no theme.
+    pub swatch: Vec<String>,
+    /// The pet's name and its first idle frame; empty when it has no pet.
+    pub pet: String,
+    pub preview: String,
+}
+
+static DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn dir() -> PathBuf {
+    DIR.guard().clone().unwrap_or_else(|| crate::store::dir().join("packs"))
+}
+
+/// A colour value and nothing else: #rgb… or rgb()/rgba()/hsl()/hsla() with plain numbers.
+fn is_color(v: &str) -> bool {
+    let v = v.trim();
+    if let Some(h) = v.strip_prefix('#') {
+        return matches!(h.len(), 3 | 4 | 6 | 8) && h.chars().all(|c| c.is_ascii_hexdigit());
+    }
+    let Some((f, rest)) = v.split_once('(') else { return false };
+    let Some(inner) = rest.strip_suffix(')') else { return false };
+    matches!(f.to_ascii_lowercase().as_str(), "rgb" | "rgba" | "hsl" | "hsla") && !inner.trim().is_empty() && inner.replace("deg", "").chars().all(|c| c.is_ascii_digit() || " ,.%/-".contains(c))
+}
+
+fn is_image(v: &str) -> bool {
+    if v.len() > MAX_FRAME {
+        return false;
+    }
+    let Some(head) = IMAGES.iter().find(|h| v.starts_with(**h)) else { return false };
+    let body = &v[head.len()..];
+    !body.is_empty() && (!head.ends_with("base64,") || body.chars().all(|c| c.is_ascii_alphanumeric() || "+/=".contains(c)))
+}
+
+fn b64_decode(s: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0);
+    for &c in s.trim_end_matches('=').as_bytes() {
+        acc = (acc << 6) | val(c)? as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
+fn percent_decode(s: &str) -> Vec<u8> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            if let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    out
+}
+
+/// A drawing that could run code or reach the network if it were ever shown as a page rather
+/// than a picture: scripts, event handlers, embedded pages, links to elsewhere.
+fn svg_runs_code(svg: &str) -> bool {
+    let low = svg.to_ascii_lowercase();
+    if ["<script", "javascript:", "<foreignobject", "<iframe", "<embed", "<object", "<!entity", "data:text"].iter().any(|p| low.contains(p)) {
+        return true;
+    }
+    let b = low.as_bytes();
+    // on…= attributes (onload, onclick)
+    for (k, _) in low.match_indices("on") {
+        let before = if k == 0 { b' ' } else { b[k - 1] };
+        if !(before.is_ascii_whitespace() || before == b'/' || before == b'"' || before == b'\'') {
+            continue;
+        }
+        let rest = &b[k + 2..];
+        let n = rest.iter().take_while(|c| c.is_ascii_alphabetic()).count();
+        if n > 0 && rest[n..].iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'=') {
+            return true;
+        }
+    }
+    // only the SVG namespaces may name another address
+    low.match_indices("http").any(|(k, _)| !low[k..].starts_with("http://www.w3.org/"))
+}
+
+/// A frame as it is kept: an SVG given as plain text is checked and stored as base64 like every
+/// other picture; a raster picture must really be the kind it says it is.
+fn clean_frame(f: &str) -> Option<String> {
+    if !is_image(f) {
+        return None;
+    }
+    if let Some(body) = f.strip_prefix("data:image/svg+xml;base64,") {
+        let svg = String::from_utf8_lossy(&b64_decode(body)?).into_owned();
+        return (!svg_runs_code(&svg)).then(|| f.to_string());
+    }
+    if let Some(body) = f.strip_prefix("data:image/svg+xml;utf8,").or_else(|| f.strip_prefix("data:image/svg+xml,")) {
+        let svg = String::from_utf8_lossy(&percent_decode(body)).into_owned();
+        return (!svg_runs_code(&svg)).then(|| crate::icons::data_url_as("image/svg+xml", svg.as_bytes()));
+    }
+    let (_, body) = f.split_once(";base64,")?;
+    let head = b64_decode(&body[..body.len().min(32) / 4 * 4])?;
+    let magic = |m: &[u8]| head.starts_with(m);
+    let ok = if f.starts_with("data:image/png") || f.starts_with("data:image/apng") {
+        magic(b"\x89PNG")
+    } else if f.starts_with("data:image/gif") {
+        magic(b"GIF8")
+    } else {
+        head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP"
+    };
+    ok.then(|| f.to_string())
+}
+
+/// Checks a pack and keeps only what FoolMoon understands.
+pub fn clean(mut p: Pack) -> Result<Pack, String> {
+    let tr = crate::tools::tr();
+    if p.moonpack == 0 || p.moonpack > VERSION {
+        return Err(if tr { "Bu bir FoolMoon paketi değil ya da daha yeni bir sürümle yapılmış." } else { "This isn't a FoolMoon pack, or it was made by a newer version." }.into());
+    }
+    p.moonpack = VERSION;
+    p.name = p.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect();
+    p.author = p.author.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect();
+    if p.name.is_empty() {
+        return Err(if tr { "Paketin adı yok." } else { "The pack has no name." }.into());
+    }
+    if let Some(t) = &mut p.theme {
+        if t.base != "new" {
+            t.base = "blood".into();
+        }
+        t.colors.retain(|k, v| COLORS.contains(&k.as_str()) && is_color(v));
+        for v in t.colors.values_mut() {
+            *v = v.trim().to_string();
+        }
+        if !matches!(t.look.notch.as_deref(), None | Some("pill" | "glass" | "frost" | "paper" | "minimal")) {
+            t.look.notch = None;
+        }
+        if !matches!(t.look.material.as_deref(), None | Some("glass" | "frost" | "paper")) {
+            t.look.material = None;
+        }
+        // the look takes these as plain #rrggbb, nothing a stylesheet could be talked into
+        let hex6 = |v: &Option<String>| v.as_deref().is_some_and(|v| v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit()));
+        if !hex6(&t.look.paper) {
+            t.look.paper = None;
+        }
+        if !hex6(&t.look.notch_color) {
+            t.look.notch_color = None;
+        }
+        t.look.opacity = t.look.opacity.filter(|o| o.is_finite()).map(|o| o.clamp(0.4, 1.0));
+    }
+    if let Some(pet) = &mut p.pet {
+        pet.name = pet.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect();
+        if pet.faces != "left" {
+            pet.faces = "right".into();
+        }
+        pet.moods.retain(|k, _| MOODS.contains(&k.as_str()));
+        for a in pet.moods.values_mut() {
+            a.frames = a.frames.iter().filter_map(|f| clean_frame(f)).collect();
+            a.frames.truncate(MAX_FRAMES);
+            a.fps = if a.fps.is_finite() { a.fps.clamp(1.0, 30.0) } else { 8.0 };
+        }
+        pet.moods.retain(|_, a| !a.frames.is_empty());
+        if !pet.moods.contains_key("idle") {
+            return Err(if tr { "Petin bekleme (idle) çizimi yok ya da resimleri okunamadı." } else { "The pet has no idle drawing, or its images couldn't be read." }.into());
+        }
+    }
+    if p.theme.is_none() && p.pet.is_none() {
+        return Err(if tr { "Pakette ne tema ne de pet var." } else { "The pack has neither a theme nor a pet." }.into());
+    }
+    Ok(p)
+}
+
+/// The file name a pack is kept under: its name in plain lower-case letters.
+pub fn id_of(name: &str) -> String {
+    let mut id = String::new();
+    // folded first: a lower-cased "İ" leaves a combining dot that would turn into a dash
+    for c in crate::text::fold(name).chars() {
+        let c = match c {
+            'ç' => 'c',
+            'ğ' => 'g',
+            'ı' => 'i',
+            'ö' => 'o',
+            'ş' => 's',
+            'ü' => 'u',
+            'â' | 'à' | 'á' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'í' | 'ï' => 'i',
+            'ô' | 'ó' => 'o',
+            'û' | 'ú' => 'u',
+            c => c,
+        };
+        if c.is_ascii_alphanumeric() {
+            id.push(c);
+        } else if !id.is_empty() && !id.ends_with('-') {
+            id.push('-');
+        }
+    }
+    let id = id.trim_end_matches('-').chars().take(40).collect::<String>();
+    if id.is_empty() {
+        "pack".into()
+    } else {
+        id
+    }
+}
+
+fn info(id: String, p: &Pack) -> Info {
+    let swatch = p.theme.as_ref().map(|t| ["acc", "glass2", "t"].iter().filter_map(|k| t.colors.get(*k).cloned()).collect()).unwrap_or_default();
+    let (pet, preview) = p.pet.as_ref().map(|x| (if x.name.is_empty() { p.name.clone() } else { x.name.clone() }, x.moods.get("idle").and_then(|a| a.frames.first()).cloned().unwrap_or_default())).unwrap_or_default();
+    Info { id, name: p.name.clone(), author: p.author.clone(), theme: p.theme.is_some(), swatch, pet, preview }
+}
+
+fn read(path: &Path) -> Result<Pack, String> {
+    let tr = crate::tools::tr();
+    let open = |e: std::io::Error| if tr { format!("Dosya açılamadı: {e}") } else { format!("The file couldn't be opened: {e}") };
+    let len = std::fs::metadata(path).map_err(open)?.len();
+    if len > MAX_FILE {
+        return Err(if tr { "Paket çok büyük (en fazla 16 MB)." } else { "The pack is too big (16 MB at most)." }.into());
+    }
+    let bytes = std::fs::read(path).map_err(open)?;
+    let p: Pack = serde_json::from_slice(&bytes).map_err(|_| if tr { "Dosya okunamadı; bozuk ya da bir FoolMoon paketi değil." } else { "The file couldn't be read; it is damaged or not a FoolMoon pack." }.to_string())?;
+    clean(p)
+}
+
+/// Checks the pack at `path` and keeps a clean copy; a pack with the same name is replaced.
+pub fn import(path: &Path) -> Result<Info, String> {
+    let p = read(path)?;
+    let id = id_of(&p.name);
+    let d = dir();
+    let keep = |e: std::io::Error| if crate::tools::tr() { format!("Paket saklanamadı: {e}") } else { format!("The pack couldn't be kept: {e}") };
+    std::fs::create_dir_all(&d).map_err(keep)?;
+    let file = d.join(format!("{id}.{EXT}"));
+    let tmp = file.with_extension("tmp");
+    let bytes = serde_json::to_vec(&p).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, bytes).map_err(keep)?;
+    std::fs::rename(&tmp, &file).map_err(keep)?;
+    Ok(info(id, &p))
+}
+
+/// The kept packs, by name.
+pub fn list() -> Vec<Info> {
+    let mut v: Vec<Info> = std::fs::read_dir(dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some(EXT) {
+                return None;
+            }
+            let id = path.file_stem()?.to_str()?.to_string();
+            read(&path).ok().map(|p| info(id, &p))
+        })
+        .collect();
+    v.sort_by_key(|i| i.name.to_lowercase());
+    v
+}
+
+fn safe(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// A kept pack in full.
+pub fn get(id: &str) -> Option<Pack> {
+    safe(id).then(|| read(&dir().join(format!("{id}.{EXT}"))).ok()).flatten()
+}
+
+/// Forgets a kept pack (the file it was imported from stays where it was).
+pub fn remove(id: &str) {
+    if safe(id) {
+        let _ = std::fs::remove_file(dir().join(format!("{id}.{EXT}")));
+    }
+}
+
+/// Checks a pack put together in Settings and writes it to `path`.
+pub fn export(path: &Path, p: Pack) -> Result<(), String> {
+    let p = clean(p)?;
+    let bytes = serde_json::to_vec_pretty(&p).map_err(|e| e.to_string())?;
+    std::fs::write(path, bytes).map_err(|e| if crate::tools::tr() { format!("Paket kaydedilemedi: {e}") } else { format!("The pack couldn't be saved: {e}") })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DOT: &str = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnLz4=";
+
+    #[test]
+    fn colours_are_only_colours() {
+        for ok in ["#fff", "#d98aa6", "#d98aa6cc", "rgba(28, 18, 22, .82)", "rgb(255 220 214 / 8%)", "hsl(330deg 40% 60%)"] {
+            assert!(is_color(ok), "{ok}");
+        }
+        for bad in ["red;}body{display:none", "url(https://x.y/a.png)", "#ggg", "rgb()", "rgba(1,2,3", "var(--acc)", "expression(alert(1))", "#fff;"] {
+            assert!(!is_color(bad), "{bad}");
+        }
+        assert!(is_image(DOT));
+        assert!(!is_image("https://example.com/cat.png"));
+        assert!(!is_image("data:text/html;base64,PHNjcmlwdD4="));
+        assert!(!is_image("data:image/png;base64,abc\"onerror=alert(1)"));
+    }
+
+    #[test]
+    fn drawings_that_could_run_code_are_refused() {
+        assert_eq!(clean_frame(DOT).as_deref(), Some(DOT));
+        // plain-text SVG is kept as base64 like every other picture
+        let plain = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><circle r='4'/></svg>";
+        assert!(clean_frame(plain).is_some_and(|f| f.starts_with("data:image/svg+xml;base64,")));
+        let encoded = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%2F%3E";
+        assert!(clean_frame(encoded).is_some());
+        for bad in [
+            "data:image/svg+xml;utf8,<svg onload='alert(1)'/>",
+            "data:image/svg+xml,<svg><script>alert(1)</script></svg>",
+            "data:image/svg+xml,%3Csvg%20onload%3Dalert(1)%3E",
+            "data:image/svg+xml;utf8,<svg><a href='javascript:x'/></svg>",
+            "data:image/svg+xml;utf8,<svg><image href='https://tracker.example/p.png'/></svg>",
+        ] {
+            assert!(clean_frame(bad).is_none(), "{bad}");
+        }
+        let b64 = |s: &str| crate::icons::data_url_as("image/svg+xml", s.as_bytes());
+        assert!(clean_frame(&b64("<svg onload=alert(1)/>")).is_none());
+        // a "PNG" that is not one
+        assert!(clean_frame("data:image/png;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+").is_none());
+        assert!(clean_frame("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==").is_some());
+    }
+
+    #[test]
+    fn cleans_imports_lists_and_removes_packs() {
+        let d = std::env::temp_dir().join(format!("foolmoon-packs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        *DIR.guard() = Some(d.join("kept"));
+
+        let raw = serde_json::json!({
+            "moonpack": 1, "name": "  Pembe   Kadife ", "extra": true,
+            "theme": { "base": "weird", "colors": { "acc": "#d98aa6", "t": "red;}*{x:y", "font": "#fff" }, "look": { "notch": "glass", "opacity": 3.0, "width": 9000, "material": "paper", "paper": "#f1e2df", "notchColor": "red;}" } },
+            "pet": { "name": "Mochi", "faces": "up", "moods": {
+                "idle": { "frames": [DOT, "https://x.y/z.png"], "fps": 99 },
+                "dance": { "frames": [DOT] },
+                "walk": { "frames": ["nope"] }
+            } }
+        });
+        let file = d.join("in.moonpack");
+        std::fs::write(&file, raw.to_string()).unwrap();
+        let i = import(&file).unwrap();
+        assert_eq!(i.id, "pembe-kadife");
+        assert_eq!(i.name, "Pembe Kadife");
+        assert!(i.theme);
+        assert_eq!(i.swatch, vec!["#d98aa6"]);
+        assert_eq!((i.pet.as_str(), i.preview.as_str()), ("Mochi", DOT));
+
+        let p = get("pembe-kadife").unwrap();
+        let t = p.theme.unwrap();
+        assert_eq!(t.base, "blood");
+        assert_eq!(t.colors.len(), 1);
+        assert_eq!((t.look.notch.as_deref(), t.look.opacity), (Some("glass"), Some(1.0)));
+        assert_eq!((t.look.material.as_deref(), t.look.paper.as_deref(), t.look.notch_color.as_deref()), (Some("paper"), Some("#f1e2df"), None));
+        let pet = p.pet.unwrap();
+        assert_eq!(pet.faces, "right");
+        assert_eq!(pet.moods.keys().collect::<Vec<_>>(), vec!["idle"]);
+        assert_eq!((pet.moods["idle"].frames.len(), pet.moods["idle"].fps), (1, 30.0));
+        assert_eq!(list().len(), 1);
+
+        // exporting writes a pack that imports again as the same thing
+        let out = d.join("out.moonpack");
+        export(&out, get("pembe-kadife").unwrap()).unwrap();
+        assert_eq!(import(&out).unwrap(), i);
+        assert_eq!(list().len(), 1);
+
+        // a pet without an idle drawing, an empty pack and a stranger's JSON are refused
+        let bad = |v: serde_json::Value| {
+            std::fs::write(&file, v.to_string()).unwrap();
+            import(&file).is_err()
+        };
+        assert!(bad(serde_json::json!({ "moonpack": 1, "name": "x", "pet": { "moods": { "walk": { "frames": [DOT] } } } })));
+        assert!(bad(serde_json::json!({ "moonpack": 1, "name": "x" })));
+        assert!(bad(serde_json::json!({ "name": "x", "theme": {} })));
+        assert!(bad(serde_json::json!({ "moonpack": 1, "name": " ", "theme": {} })));
+        assert!(get("../in").is_none());
+
+        remove("pembe-kadife");
+        assert!(list().is_empty());
+        assert_eq!(id_of("Çılgın Gece Şöleni!"), "cilgin-gece-soleni");
+        assert_eq!(id_of("???"), "pack");
+        assert_eq!(id_of("İzmir Gecesi"), "izmir-gecesi");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

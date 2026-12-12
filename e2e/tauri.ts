@@ -1,0 +1,144 @@
+// A stand-in for the app's Rust side, so a window's page runs in a plain browser: every command
+// gets a believable answer, events can be sent in, and the commands the page called are kept for
+// the test to look at. Nothing here touches the PC.
+import { test as base, expect, type Page } from '@playwright/test';
+
+export const SETTINGS = {
+  hotkeys: { clip: 'Ctrl+Shift+V' }, gap: 8, roots: [], autostart: false, moon_provider: '', moon_model: '',
+  dict_key: 'RightAlt', agent_key: '', dict_mic: '', dict_engine: '', dict_lang: '', mic_gain: 1, vad_ms: 1200,
+  dict_model: '', lang: '', onboarded: true, aliases: {}, tts_engine: 'windows', tts_voice: {}, tts_speed: 1,
+  pet_off: false, pet_home: '', pet_replies: '', pet_pack: '', wake_word: true, wake_in_games: false,
+  msg_watch: false, computer_off: false, tool_modes: {}, agent_steps: 0, agent_minutes: 0, hook_off: false,
+  hook_in_games: false, update_off: false, vision_model: '', many_models: false, agent_name: 'Moon',
+  agent_tone: '', agent_length: '', agent_formal: false, user_name: '', agent_notes: '', intro_done: true,
+  intro_offers: 0, reply_lang: '', wake_phrase: '', talk_auto: false, barge_off: false, clip_skip: [],
+  clip_days: 30, plain_files: false, engines_idle: 10, update_beta: false,
+};
+
+/** Answers for the commands windows ask on opening; anything else gets [] for a list, or null. */
+export const ANSWERS: Record<string, unknown> = {
+  settings_get: SETTINGS,
+  settings_set: [],
+  update_status: { current: '1.6.0', latest: null, checking: false, progress: null, error: '', checked: 1_765_000_000_000, held: null, beta: false },
+  resources: { parts: [{ kind: 'app', mb: 41, cpu: 0.2, procs: 2 }, { kind: 'windows', mb: 468, cpu: 0.4, procs: 8 }], mb: 509, cpu: 0.6 },
+  data_dir: 'C:\\Users\\someone\\AppData\\Roaming\\app.foolmoon',
+  keyboard_health: { on: true, user_off: false, game: '', drops: 0, slow: 0, worst_ms: 0 },
+  models_advice: { pc: { gpu: 'NVIDIA GeForce RTX 4070', vram_mb: 12282, ram_mb: 32768, cores: 16 }, agent: '', vision: '', dir: 'D:\\models', free: 2e11, pulling: [], loaded: null, models: [] },
+  dictation_status: { windows: ['tr-TR', 'en-US'], whisper: false, mic: null, mics: [{ id: 'mic1', name: 'Microphone', default: true }], engine: '', lang: 'en', problem: null },
+  wake_status: { on: false, listening: false, engine: '', names: ['Hey Moon'], problem: '' },
+  voice_hardware: { gpu: '', vram_mb: 0, ram_mb: 32768, cores: 16, suggest: 'windows' },
+  tts_check: { engine: 'windows', ok: true, ms: 0, took_ms: 0, error: '' },
+  system_state: { volume: 40, muted: false, playing: null },
+  sys_stats: { cpu: 3, ram_used_mb: 13000, ram_total_mb: 32768, gpu: null, vram_used_mb: null, vram_total_mb: 0, gpu_name: '', model: null },
+  weather_now: null,
+  media_now: { track: null, cover: null },
+  files_status: { ready: false, count: 18342, everything: false },
+  clip_paused: 0,
+  update_check: null,
+  // lists whose command does not end in _list
+  hotkeys_check: [], tts_voices: [], moon_detect: [], voice_clips: [], files_search: [], agent_tool_groups: [],
+  moon_history: [], shelf_add: [], shelf_clear: [], shelf_remove: [],
+};
+
+export type Opened = {
+  calls: () => Promise<{ cmd: string; args: unknown }[]>;
+  emit: (event: string, payload?: unknown) => Promise<void>;
+  /** Changes what a command answers from now on, as the app's state changes mid-test. */
+  answer: (cmd: string, value: unknown) => Promise<void>;
+};
+
+/** Every test: a page error, or a window showing its "something went wrong" card, fails it. */
+export const test = base.extend<{ errors: string[] }>({
+  errors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => {
+        // a missing file is reported below, with its address
+        if (m.type() === 'error' && !/React DevTools|Failed to load resource/.test(m.text())) errors.push(m.text());
+      });
+      page.on('response', r => {
+        if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
+      });
+      await use(errors);
+      await expect(page.locator('.fm-crash')).toHaveCount(0);
+      expect(errors).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+export { expect };
+
+/** Opens a window's page with the stand-in in place. */
+export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en'; answers?: Record<string, unknown>; size?: [number, number] } = {}): Promise<Opened> {
+  await page.addInitScript(
+    ({ label, lang, answers }) => {
+      localStorage.setItem('fm.lang', lang);
+      const calls: { cmd: string; args: unknown }[] = [];
+      const callbacks = new Map<number, (x: unknown) => void>();
+      const listeners = new Map<string, Set<number>>();
+      // an answer of { __wait: 'name' } holds the call until emit('name', result), like a long agent turn;
+      // { __err: 'text' } fails it the way a Rust command's Err does; { __by: 'arg', map } answers by
+      // what one of its arguments says, null for anything else
+      const waiting = new Map<string, ((x: unknown) => void)[]>();
+      let next = 1;
+      const w = window as unknown as Record<string, unknown>;
+      w.__fm = {
+        calls,
+        emit(event: string, payload: unknown) {
+          for (const done of waiting.get(event) ?? []) done(payload);
+          waiting.delete(event);
+          for (const id of listeners.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+        },
+        answer(cmd: string, value: unknown) {
+          answers[cmd] = value;
+        },
+      };
+      w.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label }, currentWebview: { windowLabel: label, label } },
+        transformCallback(cb: (x: unknown) => void, once?: boolean) {
+          const id = next++;
+          callbacks.set(id, x => {
+            if (once) callbacks.delete(id);
+            cb?.(x);
+          });
+          return id;
+        },
+        unregisterCallback(id: number) {
+          callbacks.delete(id);
+        },
+        convertFileSrc: (p: string) => p,
+        async invoke(cmd: string, args: Record<string, unknown> = {}) {
+          calls.push({ cmd, args });
+          if (cmd === 'plugin:event|listen') {
+            const set = listeners.get(args.event as string) ?? new Set<number>();
+            set.add(args.handler as number);
+            listeners.set(args.event as string, set);
+            return args.handler;
+          }
+          if (cmd.startsWith('plugin:')) {
+            if (/size|position/.test(cmd)) return { width: 750, height: 474, x: 0, y: 0, type: 'Physical' };
+            if (/scale_factor/.test(cmd)) return 1;
+            return null;
+          }
+          const a = answers[cmd] as { __wait?: string; __err?: string; __by?: string; map?: Record<string, unknown> } | undefined;
+          if (a && typeof a === 'object' && a.__err) throw a.__err;
+          if (a && typeof a === 'object' && a.__by) return structuredClone(a.map?.[String(args[a.__by])] ?? null);
+          if (a && typeof a === 'object' && a.__wait) { const name = a.__wait; return new Promise(r => waiting.set(name, [...(waiting.get(name) ?? []), r])); }
+          if (cmd in answers) return structuredClone(answers[cmd]);
+          return /_list$/.test(cmd) ? [] : null;
+        },
+      };
+      w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    },
+    { label: window, lang: opts.lang ?? 'en', answers: { ...ANSWERS, ...opts.answers } },
+  );
+  if (opts.size) await page.setViewportSize({ width: opts.size[0], height: opts.size[1] });
+  await page.goto(`/${window}.html`);
+  await page.locator('#root > *').first().waitFor();
+  return {
+    calls: () => page.evaluate(() => (window as unknown as { __fm: { calls: { cmd: string; args: unknown }[] } }).__fm.calls),
+    emit: (event, payload) => page.evaluate(([e, p]) => (window as unknown as { __fm: { emit: (e: string, p: unknown) => void } }).__fm.emit(e as string, p), [event, payload] as const),
+    answer: (cmd, value) => page.evaluate(([c, v]) => (window as unknown as { __fm: { answer: (c: string, v: unknown) => void } }).__fm.answer(c as string, v), [cmd, value] as const),
+  };
+}

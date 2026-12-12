@@ -1,0 +1,16 @@
+// The words of src/launcher/devtools.ts, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+
+export const S = {
+  tr: {
+    uuid: 'Yeni UUID', pass: (n: number) => `${n} karakterlik şifre`, fresh: 'her açılışta yenisi', color: 'Renk', unix: 'Unix zamanı', now: 'Şu an',
+    b64: 'Base64', url: 'URL kodlama', json: 'JSON', valid: (n: number) => `geçerli · ${n} öğe`, invalid: 'geçersiz', bad: 'çözülemedi',
+    pct: 'Yüzde', of: (a: string, b: string) => `%${a} × ${b}`, share: (a: string, b: string) => `${a} ÷ ${b}`,
+    enc: 'kodlandı', dec: 'çözüldü',
+  },
+  en: {
+    uuid: 'New UUID', pass: (n: number) => `${n}-character password`, fresh: 'a new one every time', color: 'Colour', unix: 'Unix time', now: 'Now',
+    b64: 'Base64', url: 'URL encoding', json: 'JSON', valid: (n: number) => `valid · ${n} item${n === 1 ? '' : 's'}`, invalid: 'not valid', bad: 'could not decode',
+    pct: 'Percent', of: (a: string, b: string) => `${a}% of ${b}`, share: (a: string, b: string) => `${a} as a share of ${b}`,
+    enc: 'encoded', dec: 'decoded',
+  },
+};

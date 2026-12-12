@@ -1,0 +1,56 @@
+/* FoolMoon tokens. Two themes: Blood Moon (default) and New Moon. */
+:root{
+  color-scheme:dark;
+  --acc:#E5383B;--acc2:#FF6B5E;--rim:#c2512f;
+  --glass:rgba(22,13,13,.80);--glass2:rgba(30,18,18,.96);
+  --hair:rgba(255,220,214,.085);--edge:rgba(255,200,190,.15);--sel:rgba(229,56,59,.14);
+  --t:#F3ECEA;--t2:rgba(243,236,234,.6);--t3:rgba(243,236,234,.38);
+  --ok:#3ccf7e;--bad:#ff5a5f;
+  --spring:cubic-bezier(.32,1.28,.42,1);--out:cubic-bezier(.2,.9,.25,1);
+  /* Windows 11's own variable face: the Text cut for reading, the Display cut for big titles */
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --font-display:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono",Consolas,monospace;
+  --tint-rgb:30 27 28;--tint-a:.72;--fz:1;--fill:255 255 255;
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-fm=new]{--acc:#C9CDD6;--acc2:#E5383B;--rim:#7d8597;--glass:rgba(16,17,20,.82);--glass2:rgba(24,25,29,.96);--hair:rgba(220,226,240,.075);--edge:rgba(230,236,250,.13);--sel:rgba(201,205,214,.1);--t:#ECEDEF;--t2:rgba(236,237,239,.58);--t3:rgba(236,237,239,.36);--tint-rgb:22 23 26}
+*{box-sizing:border-box}
+/* there for a screen reader only */
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html,body{margin:0;background:transparent;color:var(--t);font:14px/1.45 var(--font);font-optical-sizing:auto;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none}
+h1,h2{font-family:var(--font-display)}
+button{font:inherit;color:inherit}
+.kb{font:500 11px/1 var(--mono);display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:rgb(var(--fill) / .07);border:1px solid rgb(var(--fill) / .08);color:var(--t2)}
+/* Keyboard mode: whatever has the focus is clearly ringed (text fields keep their caret instead) */
+:root[data-keys="1"] :is(button,select,a,[tabindex],[role=switch]):focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+/* Motion follows the material: glass is light and springy, paper settles without a bounce */
+:root[data-mat=paper]{--spring:cubic-bezier(.22,1,.36,1);--out:cubic-bezier(.22,1,.36,1)}
+:root:is([data-mat=glass],[data-mat=frost]){--spring:cubic-bezier(.3,1.35,.45,1)}
+/* One cursor rule for every window, as in Windows itself: controls keep the arrow, only links get the hand */
+:is(button,[role=button],[role=switch],[role=tab],summary):not(:disabled){cursor:default}
+:is(a[href],.link):not(:disabled){cursor:pointer}
+/* a control that only shows on hover shows while it has the keyboard focus too */
+:is(button,[role=button],[tabindex]):focus-visible{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
+
+/* Appearance settings (see ui/look.ts) */
+:root[data-anim=off] *,:root[data-anim=off] *::before,:root[data-anim=off] *::after{animation:none!important;transition:none!important}
+:root[data-anim=reduced] *{transition-duration:.1s!important}
+:root[data-anim=reduced] *::after{animation-iteration-count:1!important}
+/* still, never animated: moving grain would redraw the whole surface every few frames */
+:root[data-grain="1"] .grainable::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:var(--grain) repeat;opacity:.06;mix-blend-mode:overlay;z-index:40}
+
+/* Materials for the launcher and Settings. Frosted glass is milkier than the tinted glass, with a
+   sheen along the top; paper is matte and light, with dark ink, in the colour picked in Settings. */
+:root{--paper-rgb:239 232 218;--paper-tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .95' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .23 0 0 0 0 .15 .26 0 0 0 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E")}
+:root:root[data-mat=frost] :is(.lch,.set,.lookpv,.cw){background:linear-gradient(180deg,rgb(255 255 255 / .17),rgb(255 255 255 / .06) 38%,rgb(255 255 255 / .04)),rgb(var(--tint-rgb) / calc(var(--tint-a) * .6));box-shadow:inset 0 1px 0 rgb(255 255 255 / .2),inset 0 0 0 1px rgb(255 255 255 / .08)}
+:root:root[data-mat=paper] :is(.lch,.set,.lookpv,.cw){background:linear-gradient(180deg,rgb(255 255 255 / .28),transparent 45%),var(--paper-tex),rgb(var(--paper-rgb))}
+:root[data-ink-app="1"] :is(.lch,.set,.cw){color-scheme:light;--t:#2b231c;--t2:rgba(43,35,28,.66);--t3:rgba(43,35,28,.45);--hair:rgba(70,52,34,.13);--edge:rgba(70,52,34,.2);--fill:70 52 34;--tx:#2b231c;--acc2:color-mix(in srgb,var(--acc) 80%,black);color:var(--t)}
+:root[data-ink-app="1"] .menu{background:rgb(var(--paper-rgb) / .98)}
+:root[data-ink-app="1"] :is(.dd,.sel) option{background:rgb(var(--paper-rgb));color:#2b231c}
+
+/* A window whose view broke (see ui/safe.tsx) */
+.fm-crash{position:fixed;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;border-radius:16px;background:var(--glass2);border:1px solid var(--edge);color:var(--t)}
+.fm-crash small{color:var(--t3);font:12px/1.4 var(--mono);max-width:90%;overflow-wrap:anywhere}
+.fm-crash button{padding:7px 16px;border-radius:9px;border:1px solid var(--edge);background:rgb(var(--fill) / .08);cursor:pointer}

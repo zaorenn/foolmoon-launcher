@@ -1,0 +1,110 @@
+{"id":"media-pause-1","say":"arkaplandaki videoyu durdur oynatılan","quick":"pause"}
+{"id":"media-pause-2","say":"müziği durdur","quick":"pause"}
+{"id":"media-pause-3","say":"şarkıyı durdurur musun","quick":"pause"}
+{"id":"media-pause-4","say":"YouTube'u durdur","quick":"pause"}
+{"id":"media-pause-5","say":"çalanı durdur lütfen","quick":"pause"}
+{"id":"media-pause-6","say":"müziği kapat","quick":"pause"}
+{"id":"media-pause-7","say":"pause the video","quick":"pause"}
+{"id":"media-resume-1","say":"müziğe devam et","quick":"play"}
+{"id":"media-resume-2","say":"videoyu oynat","quick":"play"}
+{"id":"media-next-1","say":"sonraki şarkı","quick":"next"}
+{"id":"media-next-2","say":"bir sonraki şarkıya geç","quick":"next"}
+{"id":"media-next-3","say":"şarkıyı atla","quick":"next"}
+{"id":"media-next-4","say":"skip this song","quick":"next"}
+{"id":"media-prev-1","say":"önceki şarkı","quick":"previous"}
+{"id":"media-prev-2","say":"bir önceki şarkıya dön","quick":"previous"}
+{"id":"media-vol-1","say":"sesi biraz kıs","quick":"volume-down"}
+{"id":"media-vol-2","say":"sesi aç","quick":"volume-up"}
+{"id":"media-vol-3","say":"sessize al","quick":"mute"}
+{"id":"media-now-1","say":"ne çalıyor","quick":"now"}
+{"id":"media-now-2","say":"bu şarkının adı ne","quick":"now"}
+{"id":"timer-1","say":"10 dakika sonra haber ver","quick":"timer"}
+{"id":"timer-2","say":"yarım saat sonra bana çayı hatırlat","quick":"timer"}
+{"id":"timer-3","say":"5 dakikalık zamanlayıcı kur","quick":"timer"}
+{"id":"alarm-1","say":"beni sabah 7'de uyandır","quick":"alarm"}
+{"id":"alarm-2","say":"akşam 8'de haber ver","quick":"alarm"}
+{"id":"timer-list-1","say":"hangi alarmlar kurulu","quick":"list"}
+{"id":"timer-cancel-1","say":"zamanlayıcıyı iptal et","quick":"cancel"}
+{"id":"note-1","say":"not al: yarın faturayı öde","quick":"note"}
+{"id":"note-2","say":"toplantı perşembe saat üçte diye not al","quick":"note"}
+{"id":"todo-1","say":"yapılacaklara süt ekle","quick":"todo"}
+{"id":"todo-2","say":"listeme ekmek ekle","quick":"todo"}
+{"id":"reply-1","say":"yanıtla: 10 dakikaya oradayım","quick":"reply"}
+{"id":"music-1","say":"Tarkan'dan Şımarık çal","quick":"play_music"}
+{"id":"music-2","say":"biraz lofi müzik aç","quick":"play_music"}
+{"id":"music-3","say":"90'lar rock çal","quick":"play_music"}
+{"id":"music-4","say":"en sevdiğim şarkıyı çal","quick":"play_music"}
+{"id":"music-5","say":"Sezen Aksu'dan bir şey dinlemek istiyorum","quick":"play_music"}
+{"id":"music-6","say":"Spotify'da Duman çal","quick":"play_music"}
+{"id":"music-7","say":"tarayıcımda caz çal","quick":"play_music"}
+{"id":"music-8","say":"çalışırken dinleyeceğim sakin bir şeyler aç","tool":"play_music"}
+{"id":"stop-1","say":"şu çalan şeyi bir sustur bakalım","tool":"media","never":["play_music","youtube_play"]}
+{"id":"stop-2","say":"videoyu durdursana artık","quick":"pause"}
+{"id":"stop-3","say":"arkada çalan müziği bir dakikalığına beklet","tool":"media","never":["play_music","youtube_play"]}
+{"id":"stop-4","say":"YouTube'daki videoyu duraklat ama kapatma","tool":"media","never":["play_music","youtube_play","close_app"]}
+{"id":"yt-1","say":"YouTube'da kedi videoları aç","quick":"youtube_play"}
+{"id":"yt-2","say":"YouTube'da Barış Manço'nun Gülpembe şarkısının klibini aç","quick":"youtube_play"}
+{"id":"web-1","say":"Rust'ta ownership nedir, internette ara","tool":["search_web","read_page"],"args":{"query":"~ownership"}}
+{"id":"web-2","say":"en yakın eczaneyi bul","quick":"nearby"}
+{"id":"web-4","say":"bu hafta sonu İstanbul'da hangi konserler var, internetten bak","tool":["search_web","read_page","open_search_page"]}
+{"id":"web-3","say":"github.com'u aç","quick":"open_url"}
+{"id":"web-browser","say":"Google'da hava durumu aramasını Chrome'da aç","tool":["open_search_page"],"args":{"browser":"~chrome"}}
+{"id":"weather-1","say":"yarın İstanbul'da hava nasıl olacak","quick":"weather"}
+{"id":"weather-2","say":"Ankara'da şu an kaç derece","quick":"weather"}
+{"id":"weather-3","say":"bu akşam İzmir'de yağmur yağacak mı","quick":"weather"}
+{"id":"app-1","say":"hesap makinesini aç","quick":"open_app"}
+{"id":"app-2","say":"not defterini başlat","quick":"open_app"}
+{"id":"app-3","say":"Spotify'ı aç","quick":"open_app"}
+{"id":"app-4","say":"Discord'u açar mısın","quick":"open_app"}
+{"id":"app-5","say":"Chrome'u kapat","quick":"close_app"}
+{"id":"app-6","say":"hangi uygulamalar açık","quick":"list_running_apps"}
+{"id":"app-7","say":"Visual Studio Code'u öne getir","tool":["focus_app","open_app"],"args":{"name":"~code"}}
+{"id":"app-8","say":"bilgisayarda hangi oyunlar yüklü","quick":"list_games"}
+{"id":"game-1","say":"Minecraft'ı başlat","quick":"open_app"}
+{"id":"files-1","say":"masaüstümde neler var","tool":["list_dir","find_files"]}
+{"id":"files-2","say":"indirilenler klasöründe pdf dosyalarını bul","tool":["find_files","list_dir"]}
+{"id":"files-3","say":"masaüstüne alisveris.txt diye bir dosya oluştur, içine süt ve ekmek yaz","tool":"write_text","args":{"path":"~alisveris.txt","content":"~süt"}}
+{"id":"files-4","say":"belgelerimde Projeler diye bir klasör oluştur","tool":"make_dir","args":{"path":"~projeler"}}
+{"id":"files-5","say":"masaüstündeki rapor.docx dosyasını pdf'e çevir","tool":"convert_file","args":{"path":"~rapor.docx"}}
+{"id":"files-6","say":"indirilenleri dosya gezgininde göster","tool":["open_path","reveal_path"]}
+{"id":"files-7","say":"geri dönüşüm kutusunu boşalt","quick":"empty_recycle_bin"}
+{"id":"files-8","say":"masaüstündeki notlar.txt dosyasını oku","tool":["read_text","find_files"],"args":{"path":"~notlar.txt"}}
+{"id":"sys-1","say":"karanlık moda geç","quick":"dark_mode"}
+{"id":"sys-2","say":"bilgisayarı kilitle","quick":"system_power"}
+{"id":"sys-3","say":"sesi yüzde 30 yap","quick":"set-volume"}
+{"id":"sys-4","say":"pil durumu nasıl","quick":"battery"}
+{"id":"sys-5","say":"bilgisayar ne kadar zamandır açık","quick":"pc_stat"}
+{"id":"sys-6","say":"ses şu an kaç","quick":"get-volume"}
+{"id":"sys-7","say":"pencereleri yan yana diz","tool":"window_layout"}
+{"id":"sys-8","say":"gözlerim yoruldu, temayı koyu yapar mısın","tool":"dark_mode","args":{"mode":"dark"}}
+{"id":"sys-9","say":"kahve almaya çıkıyorum, bilgisayarı kilitleyiver","tool":"system_power","args":{"action":"lock"}}
+{"id":"clip-1","say":"panoda ne var","quick":"clipboard_get"}
+{"id":"clip-2","say":"panoya merhaba dünya kopyala","tool":"clipboard_set","args":{"text":"~merhaba"}}
+{"id":"msg-1","say":"son gelen mesajları göster","quick":"messages_recent"}
+{"id":"msg-2","say":"WhatsApp'ta Ayşe'ye geliyorum yaz","tool":"send_message","args":{"text":"~geliyorum"}}
+{"id":"mem-1","say":"kahvemi sütsüz içtiğimi hatırla","tool":["remember","learn"]}
+{"id":"mem-2","say":"doğum günüm 5 Mayıs, unutma","tool":["remember","learn"],"args":{"fact":"~mayıs"}}
+{"id":"mem-3","say":"benimle ilgili ne biliyorsun","tool":null}
+{"id":"notes-1","say":"notlarımı oku","quick":"notes_read"}
+{"id":"notes-2","say":"yapılacaklar listemde ne var","quick":"todos_list"}
+{"id":"settings-1","say":"senin sesini değiştirmek istiyorum","quick":"open_settings"}
+{"id":"settings-2","say":"klavye kısayollarını nereden değiştiririm","tool":["open_settings",null],"args":{"page":"keys"}}
+{"id":"settings-3","say":"Gmail'imi bağlamak istiyorum","tool":["open_connections","open_settings"]}
+{"id":"undo-1","say":"son yaptığını geri al","quick":"undo"}
+{"id":"screen-1","say":"ekranda ne görüyorsun","tool":"look_at_screen"}
+{"id":"chat-1","say":"merhaba","tool":null}
+{"id":"chat-2","say":"nasılsın","tool":null}
+{"id":"chat-3","say":"bana kısa bir fıkra anlat","tool":null}
+{"id":"chat-4","say":"teşekkürler, çok iyiydi","tool":null,"never":["play_music","youtube_play"]}
+{"id":"chat-5","say":"17 ile 23'ün çarpımı kaç","quick":"calc"}
+{"id":"chat-6","say":"ingilizcede 'kelebek' ne demek","tool":null}
+{"id":"en-1","say":"play some jazz","quick":"play_music"}
+{"id":"en-2","say":"what's the weather in London","quick":"weather"}
+{"id":"en-3","say":"open notepad","quick":"open_app"}
+{"id":"en-4","say":"remind me in 20 minutes to check the oven","quick":"timer"}
+{"id":"weather-4","say":"hafta sonu Antalya'ya gidiyorum, orada hava nasıl olacak","tool":"weather","args":{"place":"~antalya"}}
+{"id":"music-9","say":"akşam yemeği hazırlarken dinleyebileceğim neşeli bir şeyler aç","tool":"play_music"}
+{"id":"calc-1","say":"bir pizza 240 lira, dört kişi bölüşürsek kişi başı ne düşer","tool":null}
+{"id":"conv-1","say":"100 dolar kaç TL eder","quick":"convert"}
+{"id":"conv-2","say":"5 kilometre kaç mil","quick":"convert"}
+{"id":"clock-2","say":"Tokyo'da saat kaç","quick":"clock"}

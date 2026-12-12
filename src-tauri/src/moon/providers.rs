@@ -1,0 +1,423 @@
+//! Finding the model servers on this PC (LM Studio, Ollama, llama.cpp, added addresses) and picking
+//! the model to use.
+
+use super::*;
+
+#[derive(Serialize, Clone, Debug)]
+pub struct Provider {
+    pub kind: String, // "foolmoon" | "lmstudio" | "ollama" | "custom:<id>" (a server added by address)
+    pub name: String,
+    pub base: String, // OpenAI-compatible base URL, ".../v1"
+    pub models: Vec<String>,
+    pub running: bool,
+    pub installed: bool,
+}
+
+pub(super) fn quick() -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_millis(1500))).http_status_as_error(false).build().into()
+}
+
+/// Something listens on the local port of `url`. Windows takes about two seconds to refuse a
+/// connection to a closed local port, so this asks with a short timeout first: a listening
+/// local server answers within a millisecond.
+pub(super) fn listening(url: &str) -> bool {
+    let port = url.split("://").nth(1).and_then(|r| r.split('/').next()).and_then(|h| h.rsplit_once(':')).and_then(|(_, p)| p.parse::<u16>().ok());
+    match port {
+        Some(p) => std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], p)), Duration::from_millis(250)).is_ok(),
+        None => true,
+    }
+}
+
+pub(super) fn get_json(url: &str) -> Option<Value> {
+    if url.contains("127.0.0.1") && !listening(url) {
+        return None;
+    }
+    let mut r = quick().get(url).call().ok()?;
+    if r.status().as_u16() != 200 {
+        return None;
+    }
+    r.body_mut().read_json::<Value>().ok()
+}
+
+pub(super) fn lms_exe() -> Option<std::path::PathBuf> {
+    let p = std::path::PathBuf::from(std::env::var_os("USERPROFILE")?).join(".lmstudio").join("bin").join("lms.exe");
+    p.exists().then_some(p)
+}
+
+pub(super) fn ollama_exe() -> Option<std::path::PathBuf> {
+    let p = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Programs").join("Ollama").join("ollama.exe");
+    if p.exists() {
+        return Some(p);
+    }
+    crate::tools::which("ollama")
+}
+
+pub(super) fn spawn_quiet(exe: &std::path::Path, args: &[&str]) -> Option<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new(exe).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().ok()
+}
+
+/// Runs a command line tool with no window and waits for it, at most `limit`.
+fn run_quiet(exe: &std::path::Path, args: &[&str], limit: Duration) -> bool {
+    let Some(mut child) = spawn_quiet(exe, args) else { return false };
+    let t = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(s)) => return s.success(),
+            Ok(None) if t.elapsed() < limit => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                return false;
+            }
+        }
+    }
+}
+
+/// Whether a program's path is one of a server's.
+type Theirs = fn(&str) -> bool;
+
+/// Where each local server answers, and whether a path is one of its programs.
+fn server_of(kind: &str) -> Option<(&'static str, Theirs)> {
+    fn lm_studio(exe: &str) -> bool {
+        let e = exe.fold();
+        e.contains("lm studio") || e.contains("lmstudio") || e.contains("llmster")
+    }
+    fn ollama(exe: &str) -> bool {
+        exe.fold().contains("ollama")
+    }
+    match kind {
+        "lmstudio" => Some(("http://127.0.0.1:1234/v1/models", lm_studio)),
+        "ollama" => Some(("http://127.0.0.1:11434/api/tags", ollama)),
+        _ => None,
+    }
+}
+
+/// After a command to a local server (loading or letting go of a model): a window of that
+/// server's that came up in front meanwhile goes behind again (fg::put_away).
+pub(super) fn keep_behind(kind: &str, before: windows::Win32::Foundation::HWND) {
+    if let Some((_, theirs)) = server_of(kind) {
+        crate::fg::put_away(before, theirs);
+    }
+}
+
+/// Starts a local model server that is installed but not running. Its window, if it puts one up,
+/// never takes the front from the app in use: LM Studio is started as its background service
+/// (llmster), which has none, and a window that comes up anyway is minimised. Without `asked`
+/// (the user pressed Start) each one is tried at most every two minutes, so one that does not come
+/// up is not waited for on every request. True when it answers.
+pub(super) fn start_server(kind: &str, asked: bool) -> bool {
+    static TRIED: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
+    let Some((url, theirs)) = server_of(kind) else { return false };
+    if cfg!(test) {
+        return false;
+    }
+    // already up: a server that is busy loading a model can take longer to answer than a look
+    // waits, and starting it again is what brought LM Studio's window up
+    if listening(url) {
+        return true;
+    }
+    {
+        let mut tried = TRIED.guard();
+        if !asked && tried.iter().any(|(k, t)| k == kind && t.elapsed() < Duration::from_secs(120)) {
+            return false;
+        }
+        tried.retain(|(k, _)| k != kind);
+        tried.push((kind.to_string(), std::time::Instant::now()));
+    }
+    let before = crate::fg::front_now();
+    match kind {
+        "lmstudio" => {
+            let Some(lms) = lms_exe() else { return false };
+            // the service first: `server start` alone opens LM Studio's window when nothing runs
+            run_quiet(&lms, &["daemon", "up"], Duration::from_secs(20));
+            crate::fg::put_away(before, theirs);
+            run_quiet(&lms, &["server", "start"], Duration::from_secs(20));
+        }
+        _ => {
+            let Some(exe) = ollama_exe() else { return false };
+            let _ = spawn_quiet(&exe, &["serve"]);
+        }
+    }
+    let mut up = false;
+    for _ in 0..20 {
+        crate::fg::put_away(before, theirs);
+        if get_json(url).is_some() {
+            up = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    // a window that comes up a moment after the server answers
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(100));
+        crate::fg::put_away(before, theirs);
+    }
+    up
+}
+
+/// Before a request: the local server it is going to use, started if it is installed but not
+/// running. That is the one picked in Settings; with none picked, LM Studio or Ollama only when
+/// no other model can answer. Nothing else is started: FoolMoon's own engine starts by itself
+/// when its model is used, and a server nobody uses stays closed. True when one was started.
+pub(super) fn start_for_request(providers: &[Provider]) -> bool {
+    let chosen = crate::settings::stored().moon_provider;
+    let mut started = false;
+    for k in to_start(&chosen, providers, pick(providers).is_some()) {
+        started |= start_server(k, false);
+    }
+    started
+}
+
+/// Which servers a request starts: the one chosen, or with none chosen LM Studio and Ollama only
+/// when no model could be picked; of those, the ones installed and not running.
+fn to_start(chosen: &str, providers: &[Provider], picked: bool) -> Vec<&'static str> {
+    let kinds: &[&'static str] = match chosen {
+        "lmstudio" => &["lmstudio"],
+        "ollama" => &["ollama"],
+        "" if !picked => &["lmstudio", "ollama"],
+        _ => &[],
+    };
+    kinds.iter().copied().filter(|k| providers.iter().any(|p| p.kind == *k && p.installed && !p.running)).collect()
+}
+
+/// The user pressed Start on a server in Settings or on first run: that one, or every installed
+/// one when none is named. Then the servers as they are now.
+pub fn start(kind: &str) -> Vec<Provider> {
+    for k in ["lmstudio", "ollama"] {
+        if kind.is_empty() || kind == k {
+            start_server(k, true);
+        }
+    }
+    detect()
+}
+
+pub(super) fn is_chat_model(id: &str) -> bool {
+    let l = id.fold();
+    !(l.contains("embed") || l.contains("whisper") || l.contains("rerank"))
+}
+
+/// A model in Ollama's lists that can hold a conversation. Some that only turn text into vectors
+/// do not say so in their names (bge-m3, all-minilm); Ollama gives their family, which is BERT's.
+pub(super) fn ollama_chat(m: &Value) -> bool {
+    let d = &m["details"];
+    let bert = std::iter::once(&d["family"]).chain(d["families"].as_array().into_iter().flatten()).any(|f| f.as_str().is_some_and(|f| f.fold().contains("bert")));
+    m["name"].as_str().is_some_and(is_chat_model) && !bert
+}
+
+/// Looks for local model servers; starts none (see start_server). FoolMoon's own engine comes
+/// first once a model was downloaded with it; it starts on demand.
+pub fn detect() -> Vec<Provider> {
+    let mut out: Vec<Provider> = crate::engine::provider().into_iter().collect();
+    // LM Studio
+    let lms = lms_exe();
+    let models = get_json("http://127.0.0.1:1234/v1/models");
+    if lms.is_some() || models.is_some() {
+        let list = models.as_ref().and_then(|m| m["data"].as_array().cloned()).unwrap_or_default();
+        out.push(Provider {
+            kind: "lmstudio".into(),
+            name: "LM Studio".into(),
+            base: "http://127.0.0.1:1234/v1".into(),
+            models: list.iter().filter_map(|m| m["id"].as_str().map(String::from)).filter(|m| is_chat_model(m)).collect(),
+            running: models.is_some(),
+            installed: true,
+        });
+    }
+    // Ollama
+    let oll = ollama_exe();
+    let tags = get_json("http://127.0.0.1:11434/api/tags");
+    if oll.is_some() || tags.is_some() {
+        let list = tags.as_ref().and_then(|m| m["models"].as_array().cloned()).unwrap_or_default();
+        out.push(Provider {
+            kind: "ollama".into(),
+            name: "Ollama".into(),
+            base: "http://127.0.0.1:11434/v1".into(),
+            models: list.iter().filter(|m| ollama_chat(m)).filter_map(|m| m["name"].as_str().map(String::from)).collect(),
+            running: tags.is_some(),
+            installed: true,
+        });
+    }
+    out.extend(crate::servers::providers());
+    out
+}
+
+/// Picks a model that handles tool calls well and fits ordinary PCs, unless the user chose one.
+pub(super) fn pick(providers: &[Provider]) -> Option<(String, String)> {
+    let s = crate::settings::stored();
+    if !s.moon_model.is_empty() {
+        if let Some(p) = providers.iter().find(|p| p.running && (s.moon_provider.is_empty() || p.kind == s.moon_provider) && p.models.contains(&s.moon_model)) {
+            return Some((p.base.clone(), s.moon_model.clone()));
+        }
+    }
+    // a server added by address, chosen without a model: the one set for it, or its first
+    if crate::servers::is_custom(&s.moon_provider) {
+        if let Some(p) = providers.iter().find(|p| p.kind == s.moon_provider && p.running && !p.models.is_empty()) {
+            return Some((p.base.clone(), p.models[0].clone()));
+        }
+    }
+    const PREF: &[&str] = &["qwen3.5-9b", "qwen3.5", "qwen3-8b", "qwen3", "qwen2.5", "llama3.1", "llama3.2", "gemma", "mistral", "phi"];
+    // this PC's own servers first; one added by address only when none of them runs
+    let (local, added): (Vec<&Provider>, Vec<&Provider>) = providers.iter().filter(|p| p.running && !p.models.is_empty()).partition(|p| !crate::servers::is_custom(&p.kind));
+    // The model Settings suggests for this PC, when it is here. On a 24 GB card that is the 27B
+    // one, which the list below passes over as too big for an ordinary PC.
+    let best = crate::models::best("agent", &crate::models::pc()).id.fold();
+    for p in &local {
+        if let Some(m) = p.models.iter().find(|m| m.fold() == best) {
+            return Some((p.base.clone(), m.clone()));
+        }
+    }
+    for want in PREF {
+        for p in &local {
+            if let Some(m) = p.models.iter().find(|m| m.fold().contains(want) && !m.fold().contains("27b") && !m.fold().contains("r1")) {
+                return Some((p.base.clone(), m.clone()));
+            }
+        }
+    }
+    // Otherwise a model its server says can call tools, then one it says nothing about. A model
+    // it says cannot is taken only when there is nothing else: DeepSeek R1 8B, which LM Studio
+    // lists without tool use, called a tool for 8 of 65 everyday commands and talked instead.
+    let told: Vec<(&Provider, &String, Option<bool>)> = local.iter().flat_map(|p| p.models.iter().map(move |m| (*p, m, calls_tools(&p.base, m)))).collect();
+    let chosen = told.iter().find(|t| t.2 == Some(true)).or_else(|| told.iter().find(|t| t.2.is_none()));
+    if let Some((p, m, _)) = chosen {
+        return Some((p.base.clone(), (*m).clone()));
+    }
+    local.first().or(added.first()).map(|p| (p.base.clone(), p.models[0].clone()))
+}
+
+/// Whether a server on this PC says a model can call tools. LM Studio lists "tool_use" for a
+/// model that can and nothing for one that cannot; Ollama shows "tools" among what a model does.
+/// None when the server does not say.
+fn calls_tools(base: &str, model: &str) -> Option<bool> {
+    let root = base.trim_end_matches("/v1");
+    if root.ends_with(":11434") {
+        let v = quick().post(&format!("{root}/api/show")).send_json(json!({"model": model})).ok().and_then(|mut r| r.body_mut().read_json::<Value>().ok())?;
+        says_tools(&v, false)
+    } else if root.ends_with(":1234") {
+        says_tools(&get_json(&format!("{root}/api/v0/models/{model}"))?, true)
+    } else {
+        None
+    }
+}
+
+/// What a model's details say about calling tools. `lm_studio`: no list at all means it cannot.
+fn says_tools(v: &Value, lm_studio: bool) -> Option<bool> {
+    match v["capabilities"].as_array() {
+        Some(c) => Some(c.iter().any(|x| x == "tool_use" || x == "tools")),
+        None => (lm_studio && v["id"].is_string()).then_some(false),
+    }
+}
+
+/// Why no model could be picked, and where to fix it: the server chosen in Settings and what it
+/// answered, when it is one added by address; otherwise that a model is still to be downloaded.
+pub(super) fn none_reason(providers: &[Provider]) -> String {
+    reason_for(providers, &crate::settings::stored().moon_provider, crate::servers::problem)
+}
+
+fn reason_for(providers: &[Provider], chosen: &str, problem: impl Fn(&str) -> String) -> String {
+    let tr = crate::tools::tr();
+    if let Some(p) = providers.iter().find(|p| crate::servers::is_custom(&p.kind) && p.kind == chosen) {
+        let why = problem(chosen.trim_start_matches("custom:"));
+        let why = if why.is_empty() { if tr { "model listesi boş".to_string() } else { "it lists no model".to_string() } } else { why };
+        return if tr {
+            format!("{} kullanılamadı: {why} Ayarlar ▸ MoonAgent'tan kontrol edebilirsin.", p.name)
+        } else {
+            format!("Couldn't use {}: {why} You can check it in Settings ▸ MoonAgent.", p.name)
+        };
+    }
+    if providers.is_empty() {
+        crate::tools::t(
+            "Henüz bir model yok. Ayarlar ▸ MoonAgent’tan önerilen modeli tek tıkla indir; LM Studio ya da Ollama varsa onları da kendim bulurum.",
+            "There is no model yet. Download the suggested one with one click in Settings ▸ MoonAgent; I also find LM Studio or Ollama on my own.",
+        )
+    } else {
+        crate::tools::t(
+            "LM Studio/Ollama bulundu ama indirilmiş bir sohbet modeli yok. Ayarlar ▸ MoonAgent’tan tek tıkla bir model indirebilirsin.",
+            "LM Studio/Ollama found, but no chat model is downloaded. You can download one with one click in Settings ▸ MoonAgent.",
+        )
+    }
+}
+
+/// For the eval runner (evals.rs): the model a task would go to now, or the one named.
+pub(crate) fn eval_model(want: Option<&str>) -> Option<(String, String)> {
+    // only what already runs: an eval never starts a server or loads a model by itself
+    let providers: Vec<Provider> = detect().into_iter().filter(|p| p.kind != crate::engine::KIND || listening(&format!("{}/models", p.base))).collect();
+    match want {
+        Some(w) => providers.iter().find(|p| p.running && p.models.iter().any(|m| m == w)).map(|p| (p.base.clone(), w.to_string())),
+        None => pick(&providers),
+    }
+}
+
+/// For the eval runner: the tools the model calls first for `text`, with MoonAgent's real
+/// instructions and tools, asked again as a turn asks when the reply only says it is about to act.
+/// Nothing is run and nothing is remembered.
+pub(crate) fn eval_turn(base: &str, model: &str, text: &str) -> Result<(String, Vec<(String, Value)>), String> {
+    crate::guard::new_turn();
+    crate::guard::asked(text);
+    let msgs = vec![json!({"role":"system","content": system_prompt()}), json!({"role":"user","content": format!("{}
+{text}", context_note(text))})];
+    let (mut said, mut calls) = complete(base, model, &msgs)?;
+    if calls.is_empty() && announces(&said) {
+        (said, calls) = complete_calling(base, model, &msgs)?;
+    }
+    Ok((said, calls.into_iter().map(|c| (c.name.clone(), crate::tools::typed_args(&c.name, parse_args(&c.args)))).collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ollamas_models_that_only_make_vectors_are_not_offered_for_conversation() {
+        let m = |name: &str, family: &str| json!({"name": name, "details": {"family": family, "families": [family]}});
+        assert!(ollama_chat(&m("qwen3:8b", "qwen3")) && ollama_chat(&m("llama3.2:latest", "llama")) && ollama_chat(&json!({"name": "gemma4:e4b"})));
+        assert!(!ollama_chat(&m("bge-m3:latest", "bert")) && !ollama_chat(&m("all-minilm:latest", "bert")) && !ollama_chat(&m("snowflake", "nomic-bert")));
+        assert!(!ollama_chat(&m("nomic-embed-text:latest", "nomic-bert")) && !ollama_chat(&m("qwen3-embedding:8b", "qwen3")));
+        assert!(!ollama_chat(&json!({"details": {}})));
+    }
+
+    fn prov(kind: &str, name: &str, running: bool) -> Provider {
+        Provider { kind: kind.into(), name: name.into(), base: String::new(), models: vec![], running, installed: true }
+    }
+
+    /// A chosen service that cannot be used is named with what it answered, not taken for a
+    /// missing download.
+    #[test]
+    fn the_chosen_service_says_why_it_cannot_be_used() {
+        let list = [prov("lmstudio", "LM Studio", true), prov("custom:ab", "Anthropic", false)];
+        let said = reason_for(&list, "custom:ab", |id| if id == "ab" { "The key was not accepted (401).".into() } else { String::new() });
+        assert!(said.contains("Anthropic") && said.contains("(401)") && said.contains("MoonAgent"), "{said}");
+        // another provider chosen, or none: the download advice as before
+        assert!(reason_for(&list, "lmstudio", |_| String::new()).contains("LM Studio/Ollama"));
+        assert!(reason_for(&[], "", |_| String::new()).contains("Settings ▸ MoonAgent") || reason_for(&[], "", |_| String::new()).contains("Ayarlar ▸ MoonAgent"));
+    }
+
+    /// A model's details say whether it calls tools, as LM Studio and Ollama write them.
+    #[test]
+    fn a_server_says_which_models_call_tools() {
+        assert_eq!(says_tools(&json!({"id":"qwen/qwen3.5-9b","type":"vlm","capabilities":["tool_use"]}), true), Some(true));
+        assert_eq!(says_tools(&json!({"id":"deepseek/deepseek-r1-0528-qwen3-8b","type":"llm","state":"loaded"}), true), Some(false));
+        assert_eq!(says_tools(&json!({"capabilities":["completion","tools","vision"]}), false), Some(true));
+        assert_eq!(says_tools(&json!({"capabilities":["completion"]}), false), Some(false));
+        // an older Ollama that does not list them, or no answer worth reading
+        assert_eq!(says_tools(&json!({"modelfile":"…"}), false), None);
+        assert_eq!(says_tools(&json!({"error":"model not found"}), true), None);
+    }
+
+    #[test]
+    fn a_request_starts_only_the_server_it_uses() {
+        let both = [prov("lmstudio", "LM Studio", false), prov("ollama", "Ollama", false)];
+        assert_eq!(to_start("lmstudio", &both, false), ["lmstudio"]);
+        assert_eq!(to_start("ollama", &both, true), ["ollama"]);
+        // FoolMoon's own engine, a hosted service or a server added by address starts no other
+        for chosen in ["foolmoon", "openai", "custom:1"] {
+            assert!(to_start(chosen, &both, false).is_empty(), "{chosen}");
+        }
+        // nothing chosen: only when no model can answer otherwise
+        assert!(to_start("", &both, true).is_empty());
+        assert_eq!(to_start("", &both, false), ["lmstudio", "ollama"]);
+        // one already running, or not installed, is left alone
+        assert!(to_start("lmstudio", &[prov("lmstudio", "LM Studio", true)], false).is_empty());
+        assert!(to_start("lmstudio", &[prov("ollama", "Ollama", false)], false).is_empty());
+        // and the tests never start one
+        assert!(!start_server("lmstudio", true));
+    }
+}

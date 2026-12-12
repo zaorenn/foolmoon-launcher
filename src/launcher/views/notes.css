@@ -1,0 +1,57 @@
+/* Notes and To-do: same frame as the other views, ink-black with one red accent. */
+.notes-view .sbar{gap:12px}
+.seg{display:flex;flex:none;padding:3px;border-radius:9px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.seg button{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:0;border-radius:7px;background:none;color:rgba(255,255,255,.55);font:500 12.5px var(--font);cursor:default;transition:background .12s,color .12s}
+.seg button svg{width:13px;height:13px}
+.seg button.on{background:rgba(255,255,255,.1);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.seg button.on svg{color:var(--acc2)}
+.seg b{min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--acc);color:#fff;font-size:10.5px;font-weight:600;display:grid;place-items:center}
+
+.empty.pad{padding:28px 24px;text-align:center;line-height:1.55;height:auto}
+.hint{display:flex;align-items:center;gap:6px;color:rgba(255,255,255,.45);font-size:12.5px}
+
+/* notes: list on the left, the note itself on the right */
+.nlist{padding-top:6px}
+.nrow{padding:8px 10px 9px;border-radius:9px;margin-bottom:2px;cursor:default;position:relative}
+.nrow.s{background:rgba(255,255,255,.08)}
+.nrow.s::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;border-radius:2px;background:var(--acc2)}
+.nt{display:flex;align-items:center;gap:7px;min-width:0}
+.nt b{font-size:calc(13.5px * var(--fz));font-weight:600;color:#f4f2f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin{flex:none;width:6px;height:6px;border-radius:50%;background:var(--acc2);box-shadow:0 0 6px var(--acc2)}
+.ns{display:flex;gap:8px;margin-top:3px;font-size:12px;color:rgba(255,255,255,.42);min-width:0}
+.ns span{flex:none}
+.ns em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.35)}
+.neditor{background:rgba(0,0,0,.12)}
+.neditor textarea{flex:1;min-height:0;resize:none;border:0;outline:0;background:none;color:#f1eded;padding:18px 22px;font:400 calc(14px * var(--fz))/1.65 var(--font);caret-color:var(--acc2);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+.neditor textarea::selection{background:color-mix(in srgb,var(--acc) 45%,transparent)}
+.nmeta{flex:none;display:flex;justify-content:space-between;padding:8px 22px 10px;font-size:11.5px;color:rgba(255,255,255,.38);border-top:1px solid rgba(255,255,255,.05)}
+
+/* to-dos */
+.tlist{padding:6px 10px}
+.trow{height:42px;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:9px;cursor:default}
+.trow.s{background:rgba(255,255,255,.08)}
+.tick{flex:none;width:19px;height:19px;border-radius:50%;border:1.6px solid rgba(255,255,255,.32);background:none;display:grid;place-items:center;padding:0;color:transparent;cursor:pointer;transition:border-color .15s,background .15s,transform .15s var(--out)}
+.tick svg{width:11px;height:11px}
+.trow.s .tick,.tick:hover{border-color:var(--acc2)}
+.tick:active{transform:scale(.88)}
+.ttext{flex:1;min-width:0;font-size:calc(13.5px * var(--fz));color:#f4f2f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.due{flex:none;font-size:11.5px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.6)}
+.due.late{background:color-mix(in srgb,var(--acc) 22%,transparent);color:#ffb3b8}
+.when{flex:none;font-size:11.5px;color:rgba(255,255,255,.3)}
+.trow.done .tick{background:var(--acc);border-color:var(--acc);color:#fff;animation:tick .28s var(--out)}
+.trow.done .ttext{color:rgba(255,255,255,.35);text-decoration:line-through;text-decoration-color:rgba(255,255,255,.25)}
+@keyframes tick{0%{transform:scale(.6)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+html[data-anim="off"] .trow.done .tick{animation:none}
+
+/* Windows contrast themes: Windows puts its few colours in place of FoolMoon's and drops shadows
+   and gradients, so what said itself by a colour, a shadow or a gradient alone says it here with the
+   theme's own Highlight and borders. Nothing changes outside a contrast theme. */
+@media (forced-colors: active){
+  :is(.seg button.on,[role=tab][aria-selected=true]){forced-color-adjust:none;background:Highlight !important;color:HighlightText !important}
+  :is(.seg button.on,[role=tab][aria-selected=true]) *{color:HighlightText !important}
+  .nrow.s,.trow.s{outline:2px solid Highlight;outline-offset:-2px}
+  /* the tick shows only on a task done: Windows would draw it on every one */
+  .tick{forced-color-adjust:none;color:transparent !important;background:Canvas !important;border-color:CanvasText !important}
+  .trow.s .tick,.tick:hover{border-color:Highlight !important}
+  .trow.done .tick{background:Highlight !important;border-color:Highlight !important;color:HighlightText !important}
+}

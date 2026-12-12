@@ -1,0 +1,754 @@
+//! Clipboard history. A hidden message-only window listens for WM_CLIPBOARDUPDATE and records
+//! text, links, colours, images and copied files, with the app they came from. Content that a
+//! password manager marks as private (ExcludeClipboardContentFromMonitorProcessing,
+//! CanIncludeInClipboardHistory = 0) is never stored. No entry limit beyond a safety cap. The list
+//! and its pictures are sealed for this Windows account on disk (vault.rs).
+
+use crate::Lock;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use tauri::{AppHandle, Emitter};
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::DataExchange::{
+    AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardOwner, IsClipboardFormatAvailable, OpenClipboard,
+    RegisterClipboardFormatW, SetClipboardData,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::Foundation::GlobalFree;
+use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE, GMEM_ZEROINIT};
+use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowThreadProcessId, RegisterClassW, TranslateMessage, HWND_MESSAGE, MSG,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSW,
+};
+
+const CF_UNICODETEXT: u32 = 13;
+const CF_HDROP: u32 = 15;
+const CF_DIB: u32 = 8;
+const WM_CLIPBOARDUPDATE: u32 = 0x031D;
+const CAP: usize = 20_000;
+/// Password managers whose copies stay out of the history even when they don't mark them private.
+const PRIVATE_APPS: [&str; 10] = ["keepass", "keepassxc", "1password", "bitwarden", "lastpass", "dashlane", "enpass", "nordpass", "roboform", "keeper"];
+/// Until when (Unix ms) nothing copied is kept: "pause the history" from the launcher.
+static PAUSED_UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Until when (Unix ms) FoolMoon's own short-lived copies are not kept: reading a selection.
+static QUIET_UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Keeps whatever lands on the clipboard in the next `ms` out of the history.
+pub fn quiet(ms: u64) {
+    QUIET_UNTIL.store(now() + ms, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Stops keeping copies for `minutes` (0 resumes). Returns until when, in Unix ms (0 = not paused).
+pub fn pause(minutes: u32) -> u64 {
+    let until = if minutes == 0 { 0 } else { now() + u64::from(minutes.min(24 * 60)) * 60_000 };
+    PAUSED_UNTIL.store(until, std::sync::atomic::Ordering::Relaxed);
+    if let Some(h) = HIST.get() {
+        let _ = h.app.emit("clip-paused", until);
+    }
+    until
+}
+/// Until when the history is paused (Unix ms), or 0.
+pub fn paused_until() -> u64 {
+    let u = PAUSED_UNTIL.load(std::sync::atomic::Ordering::Relaxed);
+    if u > now() { u } else { 0 }
+}
+/// A program the user (or the list above) keeps out of the history. `app` is the file name
+/// without ".exe", as `owner_app` gives it.
+fn skipped(app: &str, own: &[String]) -> bool {
+    let a = app.to_lowercase();
+    !a.is_empty() && (PRIVATE_APPS.contains(&a.as_str()) || own.iter().any(|s| s.trim().to_lowercase().trim_end_matches(".exe") == a))
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Clip {
+    pub id: String,
+    /// text | link | color | image | files
+    pub kind: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub w: u32,
+    #[serde(default)]
+    pub h: u32,
+    #[serde(default)]
+    pub app: String,
+    pub time: u64,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub copies: u32,
+}
+
+pub struct History {
+    dir: PathBuf,
+    pub items: Mutex<Vec<Clip>>,
+    app: AppHandle,
+}
+
+pub static HIST: OnceLock<History> = OnceLock::new();
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+impl History {
+    fn file(&self) -> PathBuf {
+        self.dir.join("history.json")
+    }
+    /// An entry's picture. The id comes from the window, so only its letters and digits are used:
+    /// "..\x" cannot reach outside the history's folder.
+    pub fn img(&self, id: &str) -> PathBuf {
+        let id: String = id.chars().filter(char::is_ascii_alphanumeric).take(40).collect();
+        self.dir.join("img").join(format!("{}.png", if id.is_empty() { "none" } else { &id }))
+    }
+    pub fn save(&self) {
+        // serialised under the lock, written whole: two saves at once cannot interleave
+        let bytes = serde_json::to_vec(&*self.items.guard()).unwrap_or_default();
+        let _ = crate::vault::write(&self.file(), &bytes);
+    }
+    fn add(&self, mut c: Clip, png: Option<Vec<u8>>) {
+        {
+            let mut items = self.items.guard();
+            // Same content again: move the old entry to the top instead of duplicating it.
+            let same = |o: &Clip| o.kind == c.kind && o.text == c.text && o.files == c.files && (c.kind != "image" || (o.w == c.w && o.h == c.h && png_eq(self, &o.id, png.as_deref())));
+            if let Some(i) = items.iter().position(same) {
+                let mut o = items.remove(i);
+                o.time = c.time;
+                o.copies += 1;
+                if !c.app.is_empty() {
+                    o.app = c.app.clone();
+                }
+                items.insert(0, o);
+            } else {
+                if let Some(p) = &png {
+                    let _ = crate::vault::write(&self.img(&c.id), p);
+                }
+                c.copies = 1;
+                items.insert(0, c);
+                while items.len() > CAP {
+                    if let Some(pos) = items.iter().rposition(|x| !x.pinned) {
+                        let old = items.remove(pos);
+                        let _ = std::fs::remove_file(self.img(&old.id));
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        self.prune();
+        self.save();
+        let _ = self.app.emit("clip-changed", ());
+    }
+    /// Forgets unpinned entries older than the days set in Settings. Returns whether any went.
+    pub fn prune(&self) -> bool {
+        let days = crate::settings::get().clip_days;
+        if days == 0 {
+            return false;
+        }
+        let cut = now().saturating_sub(u64::from(days) * 86_400_000);
+        let mut items = self.items.guard();
+        let before = items.len();
+        items.retain(|c| {
+            let keep = c.pinned || c.time >= cut;
+            if !keep {
+                let _ = std::fs::remove_file(self.img(&c.id));
+            }
+            keep
+        });
+        before != items.len()
+    }
+}
+
+fn png_eq(h: &History, id: &str, png: Option<&[u8]>) -> bool {
+    match (png, crate::vault::read(&h.img(id))) {
+        (Some(a), Some(b)) => a.len() == b.len() && a == b.as_slice(),
+        _ => false,
+    }
+}
+
+/* ---------- reading the clipboard ---------- */
+
+/// Opens the clipboard, waiting a moment while another program has it open: most hold it for a
+/// few milliseconds, and giving up at once made a copy or paste fail for no reason anyone could see.
+pub fn open() -> bool {
+    for i in 0..10 {
+        if unsafe { OpenClipboard(None) }.is_ok() {
+            return true;
+        }
+        if i < 9 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+    false
+}
+
+/// Everything that was on the clipboard, format by format, to put back after borrowing it (to copy
+/// the selected text, or to paste a result over it). Only its text was put back before: a picture,
+/// files copied in Explorer or formatted text were lost, and an empty clipboard kept the selection.
+pub struct Saved(Vec<(u32, Kept)>);
+
+enum Kept {
+    Memory(Vec<u8>),
+    /// A drawing (Excel, Word) is a handle, not memory; its bytes are kept instead.
+    Metafile(Vec<u8>),
+}
+
+/// Formats that cannot be copied byte for byte: GDI handles and an app's private ones. A bitmap is
+/// still kept, as the CF_DIB Windows offers alongside it, and becomes a bitmap again from that.
+fn keepable(f: u32) -> bool {
+    const BITMAP: u32 = 2;
+    const METAFILEPICT: u32 = 3;
+    const PALETTE: u32 = 9;
+    !(matches!(f, BITMAP | METAFILEPICT | PALETTE) || (0x80..=0x8F).contains(&f) || (0x200..=0x3FF).contains(&f))
+}
+
+const ENHMETAFILE: u32 = 14;
+
+impl Saved {
+    pub fn take() -> Option<Saved> {
+        use windows::Win32::Graphics::Gdi::{GetEnhMetaFileBits, HENHMETAFILE};
+        use windows::Win32::System::DataExchange::EnumClipboardFormats;
+        if !open() {
+            return None;
+        }
+        let mut out = Vec::new();
+        let mut total = 0usize;
+        unsafe {
+            let mut list = Vec::new();
+            let mut f = 0;
+            loop {
+                f = EnumClipboardFormats(f);
+                if f == 0 {
+                    break;
+                }
+                list.push(f);
+            }
+            // An app may make a format only when it is asked for (Excel, for a large range, takes its
+            // time over each). Past a moment only the ones every app reads are still asked for: text,
+            // a picture, files, HTML, RTF, PNG.
+            let common: Vec<u32> = [13, 1, 7, 16, 8, 17, 15]
+                .into_iter()
+                .chain([w!("HTML Format"), w!("Rich Text Format"), w!("PNG"), w!("Preferred DropEffect"), w!("Shell IDList Array"), w!("FileNameW")].map(|n| fmt(n)))
+                .collect();
+            let t0 = std::time::Instant::now();
+            for f in list {
+                if !keepable(f) || (t0.elapsed() > std::time::Duration::from_millis(1500) && !common.contains(&f)) {
+                    continue;
+                }
+                let Ok(h) = GetClipboardData(f) else { continue };
+                if f == ENHMETAFILE {
+                    let e = HENHMETAFILE(h.0);
+                    let n = GetEnhMetaFileBits(e, None) as usize;
+                    let mut b = vec![0u8; n];
+                    if n > 0 && GetEnhMetaFileBits(e, Some(&mut b)) as usize == n {
+                        total += n;
+                        out.push((f, Kept::Metafile(b)));
+                    }
+                    continue;
+                }
+                let g = HGLOBAL(h.0);
+                let n = GlobalSize(g);
+                // a screenshot is tens of MB; past a few hundred, what is left is not worth the memory
+                if n == 0 || total + n > 400 << 20 {
+                    continue;
+                }
+                let p = GlobalLock(g) as *const u8;
+                if p.is_null() {
+                    continue;
+                }
+                out.push((f, Kept::Memory(std::slice::from_raw_parts(p, n).to_vec())));
+                let _ = GlobalUnlock(g);
+                total += n;
+            }
+            let _ = CloseClipboard();
+        }
+        Some(Saved(out))
+    }
+
+    /// Puts it all back, in the order the app that copied it chose.
+    pub fn put_back(&self) -> bool {
+        use windows::Win32::Graphics::Gdi::{DeleteEnhMetaFile, SetEnhMetaFileBits};
+        if !open() {
+            return false;
+        }
+        unsafe {
+            let _ = EmptyClipboard();
+            for (f, k) in &self.0 {
+                match k {
+                    Kept::Memory(b) => {
+                        let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, b.len()) else { continue };
+                        let p = GlobalLock(g) as *mut u8;
+                        if p.is_null() {
+                            let _ = GlobalFree(Some(g));
+                            continue;
+                        }
+                        std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len());
+                        let _ = GlobalUnlock(g);
+                        // the clipboard owns the memory only once it took it
+                        if SetClipboardData(*f, Some(HANDLE(g.0))).is_err() {
+                            let _ = GlobalFree(Some(g));
+                        }
+                    }
+                    Kept::Metafile(b) => {
+                        let e = SetEnhMetaFileBits(b);
+                        if !e.is_invalid() && SetClipboardData(*f, Some(HANDLE(e.0))).is_err() {
+                            let _ = DeleteEnhMetaFile(Some(e));
+                        }
+                    }
+                }
+            }
+            // an empty clipboard stays empty
+            if !self.0.is_empty() {
+                mark_passing();
+            }
+            let _ = CloseClipboard();
+        }
+        true
+    }
+}
+
+/// A new entry's id: its time, nudged on when two copies land in the same millisecond, so pinning
+/// or deleting one never touches the other.
+fn new_id() -> String {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let t = now();
+    let prev = LAST.fetch_max(t, std::sync::atomic::Ordering::Relaxed);
+    let t = if prev >= t { LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1 } else { t };
+    format!("c{t}")
+}
+
+unsafe fn fmt(name: PCWSTR) -> u32 {
+    RegisterClipboardFormatW(name)
+}
+
+/// Marks what FoolMoon just put on the open clipboard as passing through: Windows' clipboard
+/// history (Win+V), the cloud clipboard and other clipboard managers leave it out, as they do a
+/// password manager's copy. For text put there only to be pasted, and for what was there before
+/// coming back, which the history already has: both used to land in Win+V as new copies.
+pub unsafe fn mark_passing() {
+    for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+        // a DWORD 0 ("no") for the last two; any data at all for the first
+        let Ok(g) = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 4) else { continue };
+        if SetClipboardData(fmt(name), Some(HANDLE(g.0))).is_err() {
+            let _ = GlobalFree(Some(g));
+        }
+    }
+}
+
+unsafe fn global_bytes(h: HANDLE) -> Option<Vec<u8>> {
+    let g = HGLOBAL(h.0);
+    let n = GlobalSize(g);
+    let p = GlobalLock(g) as *const u8;
+    if p.is_null() || n == 0 {
+        return None;
+    }
+    let v = std::slice::from_raw_parts(p, n).to_vec();
+    let _ = GlobalUnlock(g);
+    Some(v)
+}
+
+/// Text larger than this is left out of the history, as Windows' own does (4 MB). A whole log copied
+/// was kept in full, written again with every copy after it and sent to the launcher each time the
+/// history opened.
+const MAX_TEXT: usize = 4 << 20;
+
+unsafe fn read_text() -> Option<String> {
+    let h = GetClipboardData(CF_UNICODETEXT).ok()?;
+    if GlobalSize(HGLOBAL(h.0)) > MAX_TEXT {
+        return None;
+    }
+    let b = global_bytes(h)?;
+    let u: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
+    Some(String::from_utf16_lossy(&u))
+}
+
+unsafe fn read_files() -> Option<Vec<String>> {
+    let h = GetClipboardData(CF_HDROP).ok()?;
+    let drop = HDROP(h.0);
+    let n = DragQueryFileW(drop, u32::MAX, None);
+    let mut out = Vec::new();
+    for i in 0..n {
+        let len = DragQueryFileW(drop, i, None) as usize;
+        let mut buf = vec![0u16; len + 1];
+        DragQueryFileW(drop, i, Some(&mut buf));
+        out.push(String::from_utf16_lossy(&buf[..len]));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The picture on the open clipboard as it is (CF_DIB), copied out so the clipboard can be closed
+/// before the slow part.
+unsafe fn read_dib() -> Option<Vec<u8>> {
+    global_bytes(GetClipboardData(CF_DIB).ok()?)
+}
+
+/// A CF_DIB picture (24/32-bit) as PNG. Other bit depths are skipped.
+fn dib_png(b: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    if b.len() < 40 {
+        return None;
+    }
+    let rd32 = |o: usize| i32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+    let hsize = usize::try_from(rd32(0)).ok().filter(|&n| (40..=124).contains(&n))?;
+    let w = rd32(4);
+    let hh = rd32(8);
+    let bpp = u16::from_le_bytes([b[14], b[15]]) as usize;
+    let comp = rd32(16);
+    let clr_used = usize::try_from(rd32(32)).ok().filter(|&n| n <= 256)?;
+    // 16k on a side is far past any screen; a header claiming more is broken
+    if w <= 0 || hh == 0 || w > 16_384 || hh.unsigned_abs() > 16_384 || !(bpp == 24 || bpp == 32) {
+        return None;
+    }
+    let (w, top_down, h) = (w as usize, hh < 0, hh.unsigned_abs() as usize);
+    let masks = if comp == 3 && hsize == 40 { 12 } else { 0 };
+    let off = hsize + masks + clr_used * 4;
+    let stride = (w * bpp / 8 + 3) & !3;
+    if stride.checked_mul(h).and_then(|n| n.checked_add(off)).is_none_or(|end| b.len() < end) {
+        return None;
+    }
+    let mut px = Vec::with_capacity(w * h * 4);
+    let mut any_alpha = false;
+    for y in 0..h {
+        let row = if top_down { y } else { h - 1 - y };
+        let r = &b[off + row * stride..];
+        for x in 0..w {
+            let p = &r[x * bpp / 8..];
+            let a = if bpp == 32 { p[3] } else { 255 };
+            any_alpha |= bpp == 32 && a != 0;
+            px.extend_from_slice(&[p[2], p[1], p[0], a]);
+        }
+    }
+    if bpp == 32 && !any_alpha {
+        px.chunks_mut(4).for_each(|c| c[3] = 255);
+    }
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut wr = enc.write_header().ok()?;
+        wr.write_image_data(&px).ok()?;
+    }
+    Some((out, w as u32, h as u32))
+}
+
+unsafe fn owner_app() -> String {
+    let Ok(hw) = GetClipboardOwner() else { return String::new() };
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hw, Some(&mut pid));
+    if pid == 0 {
+        return String::new();
+    }
+    let Ok(ph) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+    let mut buf = [0u16; 512];
+    let mut len = buf.len() as u32;
+    let ok = QueryFullProcessImageNameW(ph, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+    let _ = windows::Win32::Foundation::CloseHandle(ph);
+    if !ok {
+        return String::new();
+    }
+    let path = String::from_utf16_lossy(&buf[..len as usize]);
+    path.rsplit('\\').next().unwrap_or("").trim_end_matches(".exe").trim_end_matches(".EXE").to_string()
+}
+
+
+fn kind_of(t: &str) -> &'static str {
+    let s = t.trim();
+    if !s.contains(char::is_whitespace) && (s.starts_with("http://") || s.starts_with("https://") || s.starts_with("www.")) {
+        "link"
+    } else if (s.len() == 7 || s.len() == 4 || s.len() == 9) && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()) || s.starts_with("rgb(") || s.starts_with("rgba(") || s.starts_with("hsl(") {
+        "color"
+    } else {
+        "text"
+    }
+}
+
+fn capture() {
+    let Some(hist) = HIST.get() else { return };
+    // The owner may still be writing; a short wait avoids reading half-set data.
+    std::thread::sleep(std::time::Duration::from_millis(40));
+    unsafe {
+        if !open() {
+            return;
+        }
+        let private = IsClipboardFormatAvailable(fmt(w!("ExcludeClipboardContentFromMonitorProcessing"))).is_ok()
+            || IsClipboardFormatAvailable(fmt(w!("Clipboard Viewer Ignore"))).is_ok()
+            || {
+                let f = fmt(w!("CanIncludeInClipboardHistory"));
+                // a DWORD: 0 means "keep out of history"; only its first byte being 0 is not enough
+                IsClipboardFormatAvailable(f).is_ok() && GetClipboardData(f).ok().and_then(|h| global_bytes(h)).is_some_and(|b| b.len() >= 4 && b[..4] == [0, 0, 0, 0])
+            };
+        let app = owner_app();
+        let mut entry: Option<(Clip, Option<Vec<u8>>)> = None;
+        let mut dib = None;
+        // paused from the launcher, or copied from a program kept out of the history
+        let private = private || paused_until() > 0 || QUIET_UNTIL.load(std::sync::atomic::Ordering::Relaxed) > now() || skipped(&app, &crate::settings::get().clip_skip);
+        if !private {
+            let base = |kind: &str| Clip { id: new_id(), kind: kind.into(), text: String::new(), files: vec![], w: 0, h: 0, app: app.clone(), time: now(), pinned: false, copies: 0 };
+            if IsClipboardFormatAvailable(CF_HDROP).is_ok() {
+                if let Some(files) = read_files() {
+                    entry = Some((Clip { files, ..base("files") }, None));
+                }
+            } else if IsClipboardFormatAvailable(CF_UNICODETEXT).is_ok() {
+                if let Some(t) = read_text().filter(|t| !t.trim().is_empty()) {
+                    entry = Some((Clip { kind: kind_of(&t).into(), text: t, ..base("text") }, None));
+                }
+            } else if IsClipboardFormatAvailable(CF_DIB).is_ok() {
+                dib = read_dib().map(|b| (b, base("image")));
+            }
+        }
+        let _ = CloseClipboard();
+        // Turned into PNG with the clipboard closed again: a large screenshot takes a good part of
+        // a second to encode, and while FoolMoon held the clipboard that long, the app it was
+        // pasted into right after copying could not open it and pasted nothing.
+        if let Some((b, base)) = dib {
+            if let Some((png, w, h)) = dib_png(&b) {
+                entry = Some((Clip { w, h, ..base }, Some(png)));
+            }
+        }
+        if let Some((c, png)) = entry {
+            hist.add(c, png);
+        }
+    }
+}
+
+unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if m == WM_CLIPBOARDUPDATE {
+        std::thread::spawn(capture);
+        return LRESULT(0);
+    }
+    DefWindowProcW(h, m, wp, lp)
+}
+
+pub fn start(app: AppHandle, dir: PathBuf) {
+    let f = dir.join("history.json");
+    let items: Vec<Clip> = crate::store::parse(&f, crate::vault::read(&f)).unwrap_or_default();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = HIST.set(History { dir, items: Mutex::new(items), app });
+    // old entries go at start-up and then every hour, not only when something new is copied
+    let _ = std::thread::Builder::new().name("foolmoon-clip-expiry".into()).spawn(|| loop {
+        if let Some(h) = HIST.get() {
+            if h.prune() {
+                h.save();
+                let _ = h.app.emit("clip-changed", ());
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3600));
+    });
+    let _ = std::thread::Builder::new()
+        .name("foolmoon-clipboard".into())
+        .spawn(|| unsafe {
+            let inst = GetModuleHandleW(None).unwrap_or_default();
+            let cls = w!("FoolMoonClipboard");
+            let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: cls, ..Default::default() };
+            RegisterClassW(&wc);
+            let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), cls, w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst.into()), None) else { return };
+            let _ = AddClipboardFormatListener(hwnd);
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        });
+}
+
+/* ---------- writing back ---------- */
+
+unsafe fn put(format: u32, bytes: &[u8]) -> bool {
+    let Ok(g) = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes.len()) else { return false };
+    let p = GlobalLock(g) as *mut u8;
+    if p.is_null() {
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+    let _ = GlobalUnlock(g);
+    // the clipboard owns the memory only once it took it
+    if SetClipboardData(format, Some(HANDLE(g.0))).is_err() {
+        let _ = GlobalFree(Some(g));
+        return false;
+    }
+    true
+}
+
+/// Puts a PNG picture on the clipboard, as apps paste pictures.
+pub fn set_png(png: &[u8]) -> bool {
+    let Some(dib) = png_to_dib(png) else { return false };
+    if !open() {
+        return false;
+    }
+    unsafe {
+        let _ = EmptyClipboard();
+        let ok = put(CF_DIB, &dib);
+        let _ = CloseClipboard();
+        ok
+    }
+}
+
+/// Puts an entry back on the clipboard in its original form (text, files or image).
+pub fn set(c: &Clip) -> bool {
+    let Some(hist) = HIST.get() else { return false };
+    if !open() {
+        return false;
+    }
+    unsafe {
+        let _ = EmptyClipboard();
+        let ok = match c.kind.as_str() {
+            "files" => {
+                // DROPFILES header (20 bytes, wide chars) + double-NUL-terminated path list.
+                let mut b: Vec<u8> = Vec::new();
+                b.extend_from_slice(&20u32.to_le_bytes());
+                b.extend_from_slice(&[0u8; 12]);
+                b.extend_from_slice(&1u32.to_le_bytes());
+                for f in &c.files {
+                    for u in f.encode_utf16().chain(Some(0)) {
+                        b.extend_from_slice(&u.to_le_bytes());
+                    }
+                }
+                b.extend_from_slice(&[0, 0]);
+                put(CF_HDROP, &b)
+            }
+            "image" => match crate::vault::read(&hist.img(&c.id)).and_then(|p| png_to_dib(&p)) {
+                Some(dib) => put(CF_DIB, &dib),
+                None => false,
+            },
+            _ => {
+                let b: Vec<u8> = c.text.encode_utf16().chain(Some(0)).flat_map(|u| u.to_le_bytes()).collect();
+                put(CF_UNICODETEXT, &b)
+            }
+        };
+        let _ = CloseClipboard();
+        ok
+    }
+}
+
+fn png_to_dib(png_bytes: &[u8]) -> Option<Vec<u8>> {
+    let dec = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    let mut r = dec.read_info().ok()?;
+    let mut buf = vec![0; r.output_buffer_size()?];
+    let info = r.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    let ch = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        _ => return None,
+    };
+    let mut b = Vec::with_capacity(40 + w * h * 4);
+    let hdr = [40i32, w as i32, h as i32];
+    for v in hdr {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&32u16.to_le_bytes());
+    b.extend_from_slice(&[0u8; 24]);
+    for y in (0..h).rev() {
+        for x in 0..w {
+            let p = &buf[(y * w + x) * ch..];
+            b.extend_from_slice(&[p[2], p[1], p[0], if ch == 4 { p[3] } else { 255 }]);
+        }
+    }
+    Some(b)
+}
+
+/// An image entry as a picture Windows' OCR can read.
+pub fn image_shot(id: &str) -> Option<crate::computer::Shot> {
+    let hist = HIST.get()?;
+    let bytes = crate::vault::read(&hist.img(id))?;
+    let mut r = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().ok()?;
+    let mut buf = vec![0; r.output_buffer_size()?];
+    let info = r.next_frame(&mut buf).ok()?;
+    let ch = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        _ => return None,
+    };
+    let (w, h) = (info.width, info.height);
+    let mut bgra = Vec::with_capacity(w as usize * h as usize * 4);
+    for p in buf[..w as usize * h as usize * ch].chunks_exact(ch) {
+        bgra.extend_from_slice(&[p[2], p[1], p[0], 255]);
+    }
+    Some(crate::computer::Shot { w, h, bgra })
+}
+
+pub fn image_url(id: &str) -> Option<String> {
+    let h = HIST.get()?;
+    crate::vault::read(&h.img(id)).map(|p| crate::icons::data_url(&p))
+}
+
+/// Writes the history and its pictures again, sealed or plain as the setting now says.
+pub fn resave() {
+    let Some(h) = HIST.get() else { return };
+    h.save();
+    let pictures: Vec<String> = h.items.guard().iter().filter(|c| c.kind == "image").map(|c| c.id.clone()).collect();
+    for id in pictures {
+        let f = h.img(&id);
+        if let Some(p) = crate::vault::read(&f) {
+            let _ = crate::vault::write(&f, &p);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copied_picture_becomes_a_png_the_right_way_up() {
+        // 2×2, 32-bit, rows stored bottom first as Windows does; blue-green-red-alpha per pixel
+        let mut dib = Vec::new();
+        for v in [40i32, 2, 2] {
+            dib.extend_from_slice(&v.to_le_bytes());
+        }
+        dib.extend_from_slice(&1u16.to_le_bytes());
+        dib.extend_from_slice(&32u16.to_le_bytes());
+        dib.extend_from_slice(&[0u8; 24]);
+        let (red, green, blue, white) = ([0, 0, 255, 255], [0, 255, 0, 255], [255, 0, 0, 255], [255, 255, 255, 255]);
+        for p in [blue, white, red, green] {
+            dib.extend_from_slice(&p);
+        }
+        let (png, w, h) = dib_png(&dib).expect("a picture");
+        assert_eq!((w, h), (2, 2));
+        let mut r = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
+        let mut px = vec![0; r.output_buffer_size().unwrap()];
+        r.next_frame(&mut px).unwrap();
+        // top row red, green; bottom row blue, white
+        assert_eq!(&px[..16], &[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
+        // a header that promises more than is there is no picture
+        assert!(dib_png(&dib[..50]).is_none());
+    }
+
+    #[test]
+    fn what_was_copied_is_kept_whole_except_handles_that_cannot_be() {
+        // text, a picture as a DIB, files from Explorer, a drawing, formats apps register (HTML, PNG)
+        for f in [13, 1, 8, 17, 15, 16, 14, 0xC0F1] {
+            assert!(keepable(f), "{f}");
+        }
+        // a bitmap or palette handle, an old metafile, owner-drawn and private formats
+        for f in [2, 3, 9, 0x80, 0x82, 0x8E, 0x200, 0x2FF, 0x300, 0x3FF] {
+            assert!(!keepable(f), "{f}");
+        }
+    }
+
+    #[test]
+    fn two_copies_in_the_same_moment_get_their_own_ids() {
+        let ids: Vec<String> = (0..500).map(|_| new_id()).collect();
+        let set: std::collections::HashSet<&String> = ids.iter().collect();
+        assert_eq!(set.len(), ids.len());
+        assert!(ids.iter().all(|i| i.starts_with('c') && i[1..].chars().all(|c| c.is_ascii_digit())));
+    }
+
+    #[test]
+    fn keeps_password_managers_and_chosen_apps_out() {
+        assert!(skipped("KeePassXC", &[]));
+        assert!(skipped("chrome", &["Chrome.exe".into()]));
+        assert!(skipped("notepad", &[" notepad ".into()]));
+        assert!(!skipped("notepad", &["chrome".into()]));
+        assert!(!skipped("", &["".into()]));
+    }
+}

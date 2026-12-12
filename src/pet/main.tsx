@@ -1,0 +1,359 @@
+import { mount } from '../ui/safe';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import '../ui/native';
+import '../ui/tokens.css';
+import './pet.css';
+import { lang, on, settings } from '../ui/bridge';
+import { phaseName } from '../ui/moon';
+import { PetFace, type Mood, type Said } from './face';
+import { PackPet, usePetPack } from './pack';
+import { useAnim } from '../ui/anim';
+import { watchLook } from '../ui/look';
+import * as i18n from '../i18n/pet/main';
+
+/*
+ * Moon Pet. A small obsidian moon that floats above the taskbar. A thin red rim follows the
+ * real moon phase of the day. It wanders, sits, yawns and sleeps on its own, follows
+ * the cursor with its eyes, blushes when petted, can be picked up and dropped, and reacts to
+ * what FoolMoon is doing: it listens while you dictate, thinks while MoonAgent works, talks
+ * while an answer is read out and jumps when a timer rings.
+ */
+
+const L = lang();
+const T = i18n.T[L];
+
+const clock = () => new Date().toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' });
+const pick = <X,>(a: X[]) => a[Math.floor(Math.random() * a.length)];
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+type PetPref = { size: 'S' | 'M' | 'L'; wander: boolean; night: boolean };
+const PREF0: PetPref = { size: 'M', wander: true, night: true };
+const readPref = (): PetPref => { try { return { ...PREF0, ...JSON.parse(localStorage.getItem('fm.pet') || '{}') }; } catch { return PREF0; } };
+const SIZES = { S: 78, M: 98, L: 124 };
+const W = 220;
+
+/**
+ * MoonAgent's answer as subtitles above the pet, lit word by word in time with the voice. The
+ * notch sends each line as it starts being read (with how long ago it started, since the two
+ * windows' clocks differ); the word being said stays in view.
+ */
+function Sub({ said }: { said: Said & { t0: number } }) {
+  const [k, setK] = useState(-1);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!said.words.length) { setK(Infinity); return; }
+    // one timer to the next word's start, not a check on every frame while the voice speaks
+    let id = 0;
+    const tick = () => {
+      const t = performance.now() - said.t0;
+      let i = -1;
+      while (i + 1 < said.words.length && said.words[i + 1].start_ms <= t) i++;
+      setK(i);
+      if (i < said.words.length - 1) id = window.setTimeout(tick, Math.max(16, said.words[i + 1].start_ms - t));
+    };
+    tick();
+    return () => clearTimeout(id);
+  }, [said]);
+  useLayoutEffect(() => {
+    const b = box.current, w = b?.querySelector<HTMLElement>('.w.now');
+    if (b && w) b.scrollTop = Math.max(0, w.offsetTop + w.offsetHeight - b.clientHeight + 2);
+  }, [k]);
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  said.words.forEach((w, i) => {
+    if (w.from > last) parts.push(said.text.slice(last, w.from));
+    parts.push(<span key={i} className={'w' + (i < k ? ' on' : i === k ? ' now' : '')}>{said.text.slice(w.from, w.to)}</span>);
+    last = w.to;
+  });
+  parts.push(said.text.slice(last));
+  return <div className="sub" ref={box}>{said.words.length ? parts : <span className="w on">{said.text}</span>}</div>;
+}
+
+type Particle = { id: number; kind: 'heart' | 'star' | 'note'; x: number; dx: number };
+
+/** Moods that only breathe: their loops run on a slow clock (see `useCalm`). */
+const CALM = new Set<Mood>(['idle', 'sit', 'sleep', 'look', 'yawn']);
+
+/**
+ * The calm moods' float, shadow, halo and rim, and the sleeping z-s, set twelve times a second
+ * from a timer. As CSS animations they made the compositor draw every frame for as long as the pet
+ * sat on the taskbar; at this pace the motion is just as smooth (it moves well under a pixel per
+ * step) for a fraction of the work. Livelier moods keep their CSS animations.
+ */
+/** `still`: nobody has been at the PC for a long while, so it is drawn once and holds its pose. */
+function useCalm(stage: React.RefObject<HTMLDivElement | null>, mood: Mood, still: boolean) {
+  const anim = useAnim();
+  useEffect(() => {
+    const el = stage.current;
+    if (!el || !CALM.has(mood) || anim !== 'full') return;
+    const t0 = performance.now() - 1100;
+    // 0 → 1 → 0 over a period, eased at both ends like the old keyframes
+    const wave = (t: number, period: number) => 0.5 - 0.5 * Math.cos((t / period) * 2 * Math.PI);
+    const set = (k: string, v: number, unit = '') => el.style.setProperty(k, v.toFixed(3) + unit);
+    const tick = () => {
+      if (document.hidden) return;
+      const t = (performance.now() - t0) / 1000;
+      const f = wave(t, 4.2), g = wave(t, 5);
+      set('--fy', -4 - 5 * f, 'px');
+      set('--gs', 1 - 0.14 * f);
+      set('--go', 1 - 0.3 * f);
+      set('--gl', 0.55 + 0.35 * g);
+      set('--gk', 0.98 + 0.05 * g);
+      set('--ro', mood === 'sleep' ? 0.25 + 0.3 * wave(t, 4) : 0.85 + 0.15 * g);
+      if (mood === 'sleep') el.querySelectorAll<HTMLElement>('.zzz b').forEach((b, i) => {
+        // each z rises and fades over 3.2 s, a third of the way behind the one before
+        const p = (((t - i * 1.05) % 3.2) + 3.2) % 3.2 / 3.2, e = p * p;
+        b.style.opacity = (p < 0.25 ? (p / 0.25) * 0.85 : 0.85 * (1 - (p - 0.25) / 0.75)).toFixed(3);
+        b.style.transform = `translate(${(12 * e).toFixed(2)}px,${(8 - 30 * e).toFixed(2)}px)`;
+      });
+    };
+    tick();
+    if (still) return;
+    const id = window.setInterval(tick, 80);
+    return () => clearInterval(id);
+  }, [mood, anim, still]);
+}
+
+function Pet() {
+  const [mood, setMood] = useState<Mood>('idle');
+  const [dir, setDir] = useState(1);
+  const [eye, setEye] = useState<[number, number]>([0, 0]);
+  const [blink, setBlink] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [bubble, setBubble] = useState('');
+  const [sub, setSub] = useState<(Said & { t0: number }) | null>(null);
+  const subT = useRef(0);
+  const [menu, setMenu] = useState(false);
+  // whether "Hey Moon" is listening, for the menu; read again whenever the menu opens
+  const [ears, setEars] = useState(false);
+  useEffect(() => { if (menu) settings.get().then(s => setEars(!!s.wake_word), () => {}); }, [menu]);
+  // with the keyboard hook off the Win key opens the Start menu, so the tip about it would mislead
+  const hookOff = useRef(false);
+  useEffect(() => {
+    const read = () => settings.get().then(s => { hookOff.current = !!s.hook_off; }, () => {});
+    read();
+    const un = on('settings-changed', read);
+    return () => { un.then(f => f()); };
+  }, []);
+  const [parts, setParts] = useState<Particle[]>([]);
+  const [squash, setSquash] = useState(0);
+  // something is playing: the calm moods nod along
+  const [music, setMusic] = useState(false);
+  useEffect(() => { invoke<{ track: { playing?: boolean } | null }>('media_now').then(s => setMusic(!!s.track?.playing), () => {}); }, []);
+  const [pref, setPrefState] = useState<PetPref>(readPref);
+  const packPet = usePetPack();
+  const moodRef = useRef(mood); moodRef.current = mood;
+  const stage = useRef<HTMLDivElement>(null);
+  // nobody at the PC for ten minutes (pet.rs): no breathing, no blinking until someone is back
+  const [still, setStill] = useState(false);
+  useEffect(() => { const un = on<boolean>('pet-still', setStill); return () => { un.then(f => f()); }; }, []);
+  useCalm(stage, mood, still);
+  const busy = useRef<{ agent: number; talk: boolean; listen: boolean; alarm: number; asleep: boolean }>({ agent: 0, talk: false, listen: false, alarm: 0, asleep: false });
+  const bubbleT = useRef(0);
+  const nid = useRef(1);
+  const size = SIZES[pref.size];
+
+  const say = useCallback((text: string, ms = 2600) => { setBubble(text); clearTimeout(bubbleT.current); bubbleT.current = window.setTimeout(() => setBubble(''), ms); }, []);
+  const burst = useCallback((kind: Particle['kind'], n = 1) => {
+    const add = Array.from({ length: n }, () => ({ id: nid.current++, kind, x: rand(-18, 18), dx: rand(-14, 14) }));
+    setParts(o => [...o, ...add]);
+    setTimeout(() => setParts(o => o.filter(x => !add.includes(x))), 1600);
+  }, []);
+  const settle = useCallback(() => {
+    const b = busy.current;
+    setMood(b.alarm ? 'alarm' : b.listen ? 'listen' : b.agent ? 'think' : b.talk ? 'talk' : b.asleep ? 'sleep' : 'idle');
+  }, []);
+  /** Background moods only replace each other, never a reaction to FoolMoon. */
+  const free = () => ['idle', 'sit', 'look', 'yawn', 'walk', 'hop', 'happy'].includes(moodRef.current);
+
+  // Report where the moon is, so clicks elsewhere fall through to the desktop.
+  useEffect(() => {
+    if (menu) { invoke('pet_hit', { x: 0, y: 0, w: W, h: W }).catch(() => {}); return; }
+    const top = W - size - 22;
+    invoke('pet_hit', { x: (W - size) / 2 - 4, y: top - 18, w: size + 8, h: size + 34 }).catch(() => {});
+  }, [size, menu]);
+
+  // Greeting.
+  useEffect(() => {
+    const h = new Date().getHours();
+    setTimeout(() => say(h >= 5 && h < 11 ? T.morning : pick(T.hello)), 900);
+  }, [say]);
+  // Blinking, while someone is there to see it.
+  useEffect(() => {
+    if (still) return;
+    let t = 0;
+    const loop = () => { t = window.setTimeout(() => { setBlink(true); setTimeout(() => setBlink(false), 140); loop(); }, rand(2400, 6000)); };
+    loop();
+    return () => clearTimeout(t);
+  }, [still]);
+
+  // Settings from other windows.
+  useEffect(() => {
+    const un = on<{ k: string; v: string }>('fm-pref', x => { if (x.k === 'pet') setPrefState(readPref()); });
+    return () => { un.then(f => f()); };
+  }, []);
+
+  // Events from the native side and the rest of FoolMoon.
+  useEffect(() => {
+    const subs = [
+      on<[number, number]>('pet-cursor', ([x, y]) => {
+        const d = Math.hypot(x, y) || 1, k = Math.min(1, d / 260);
+        setEye([(x / d) * k, (y / d) * k]);
+      }),
+      on<boolean>('pet-hover', h => {
+        setHover(h);
+        if (h && free()) { invoke('pet_stop').catch(() => {}); setMood('happy'); }
+        if (!h && moodRef.current === 'happy') settle();
+      }),
+      on<{ moving: boolean; dir: number; falling: boolean }>('pet-step', s => {
+        if (s.dir) setDir(s.dir);
+        if (s.falling) setMood('drag');
+        else if (s.moving && free()) setMood('walk');
+      }),
+      on('pet-arrived', () => { if (moodRef.current === 'walk') settle(); }),
+      // a click anywhere off the pet closes its menu, as it does any menu
+      on('pet-click-away', () => setMenu(false)),
+      // set straight on the page: it changes many times a second while the pet is carried
+      on<number>('pet-swing', v => stage.current?.style.setProperty('--swing', String(v))),
+      on<{ playing?: boolean } | null>('media', t => setMusic(!!t?.playing)),
+      on<boolean>('pet-land', final => {
+        setSquash(final ? 1 : 0.6); setTimeout(() => setSquash(0), 260);
+        if (final && moodRef.current === 'drag') { setMood('dizzy'); burst('star', 3); setTimeout(settle, 1500); }
+      }),
+      on<boolean>('pet-idle', idle => {
+        busy.current.asleep = idle;
+        if (idle) { if (free()) setMood('sleep'); }
+        else if (moodRef.current === 'sleep') { setMood('yawn'); setTimeout(() => { say(T.back); settle(); }, 1400); }
+      }),
+      on<{ state: string }>('dict-state', d => { busy.current.listen = d.state === 'listening' || d.state === 'transcribing'; settle(); }),
+      on<{ update?: { sessionUpdate?: string } }>('acp-update', u => {
+        const k = u.update?.sessionUpdate;
+        if (k === 'tool_call' || k === 'tool_call_update' || k === 'agent_thought_chunk' || k === 'plan') {
+          clearTimeout(busy.current.agent);
+          busy.current.agent = window.setTimeout(() => { busy.current.agent = 0; settle(); }, 3500);
+          settle();
+        }
+      }),
+      on<Said | null>('pet-say', s => {
+        clearTimeout(subT.current);
+        // the last line stays a moment after the voice stops
+        if (s) setSub({ ...s, t0: performance.now() - s.elapsed });
+        else subT.current = window.setTimeout(() => setSub(null), 1600);
+      }),
+      on('tts-start', () => { busy.current.talk = true; clearTimeout(busy.current.agent); busy.current.agent = 0; settle(); }),
+      on('tts-end', () => { busy.current.talk = false; setTimeout(settle, 250); }),
+      on<{ app: string; from: string; text: string }>('message', m => {
+        if (!free() && moodRef.current !== 'sleep') return;
+        busy.current.asleep = false;
+        setMood('hop'); burst('star', 1);
+        const cs = [...m.text], t = cs.length > 46 ? cs.slice(0, 44).join('').trimEnd() + '…' : m.text;
+        say(`${m.from || m.app}: ${t}`, 5200);
+        setTimeout(settle, 700);
+      }),
+      on<{ label?: string }>('timer-done', t => {
+        clearTimeout(busy.current.alarm);
+        busy.current.alarm = window.setTimeout(() => { busy.current.alarm = 0; settle(); }, 5000);
+        say((t?.label || clock()), 5000);
+        settle();
+      }),
+    ];
+    return () => subs.forEach(s => s.then(f => f()));
+  }, [settle, burst, say]);
+
+  // Its own little life: wander, sit, hop, look around, yawn, nap at night.
+  useEffect(() => {
+    let t = 0;
+    const next = () => {
+      t = window.setTimeout(async () => {
+        if (document.hidden || menu || hover || !free() || moodRef.current === 'walk') return next();
+        const h = new Date().getHours();
+        const night = pref.night && (h >= 0 && h < 6);
+        const r = Math.random();
+        if (night && r < 0.6) { busy.current.asleep = true; setMood('sleep'); return next(); }
+        if (pref.wander && r < 0.45) {
+          const here = await invoke<number>('pet_spot').catch(() => 0.5);
+          const to = Math.min(0.98, Math.max(0.02, here + rand(-0.3, 0.3)));
+          invoke('pet_walk', { x: to, speed: rand(42, 70) }).catch(() => {});
+          if (Math.random() < 0.15) say(T.lines[4](phaseName(L), clock()));
+        } else if (r < 0.6) { setMood('hop'); setTimeout(settle, 700); }
+        else if (r < 0.75) { setMood('look'); setTimeout(settle, 2200); }
+        else if (r < 0.88) { setMood('sit'); setTimeout(settle, rand(4000, 9000)); }
+        else { setMood('yawn'); setTimeout(settle, 1500); }
+        next();
+      }, rand(5000, 12000));
+    };
+    next();
+    return () => clearTimeout(t);
+  }, [pref, menu, hover, settle, say]);
+
+  // Pointer: click to play, drag to carry, double-click for the launcher, right-click for a menu.
+  const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  const lastClick = useRef(0);
+  const onDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    setMenu(false);
+    down.current = { x: e.screenX, y: e.screenY, t: performance.now() };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = down.current;
+    if (d && Math.hypot(e.screenX - d.x, e.screenY - d.y) > 5) {
+      down.current = null;
+      invoke('pet_stop').catch(() => {});
+      setMood('drag');
+      getCurrentWindow().startDragging().catch(() => {});
+    }
+  };
+  const onUp = () => {
+    if (!down.current) return;
+    down.current = null;
+    const now = performance.now();
+    if (now - lastClick.current < 320) { invoke('pet_action', { action: 'launcher' }).catch(() => {}); lastClick.current = 0; return; }
+    lastClick.current = now;
+    if (busy.current.alarm) { clearTimeout(busy.current.alarm); busy.current.alarm = 0; setBubble(''); settle(); return; }
+    if (moodRef.current === 'sleep') { busy.current.asleep = false; setMood('yawn'); setTimeout(settle, 1400); return; }
+    setMood('hop'); burst('heart', 2);
+    if (Math.random() < 0.7) say(pick(T.lines.filter((_, i) => !(hookOff.current && i === 2)))(phaseName(L), clock()));
+    setTimeout(settle, 700);
+  };
+
+  const setPref = (n: Partial<PetPref>) => {
+    const v = { ...pref, ...n };
+    setPrefState(v);
+    localStorage.setItem('fm.pet', JSON.stringify(v));
+  };
+
+  return (
+    <div ref={stage} className={'stage m-' + mood + (pref.size === 'S' ? ' small' : '') + (packPet ? ' pack' : '') + (music && CALM.has(mood) && mood !== 'sleep' ? ' groove' : '')} style={{ ['--lean' as string]: dir }} onContextMenu={e => { e.preventDefault(); setMenu(m => !m); }}
+      onPointerDown={e => { if (menu && !(e.target as HTMLElement).closest('.menu')) setMenu(false); }}>
+      {sub ? <Sub key={sub.t0} said={sub} /> : bubble && <div className="bubble" key={bubble}>{bubble}</div>}
+      <div className="petwrap" style={{ width: size, height: size }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
+        <div className="ground" />
+        <div className={'hopper'}>
+          {packPet
+            ? <PackPet pet={packPet} mood={hover && free() ? 'happy' : mood} dir={dir} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />
+            : <PetFace mood={mood} eye={eye} blink={blink} dir={dir} happy={hover && free()} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />}
+          {mood === 'think' && <div className="orbit"><i /><i /><i /></div>}
+          {mood === 'listen' && <div className="rings"><i /><i /></div>}
+          {mood === 'sleep' && <div className="zzz"><b>z</b><b>z</b><b>Z</b></div>}
+          {mood === 'talk' && <div className="waves"><i /><i /></div>}
+          {mood === 'alarm' && <div className="alarm"><i /><i /></div>}
+          {parts.map(x => <span key={x.id} className={'part ' + x.kind} style={{ left: `calc(50% + ${x.x}px)`, ['--dx' as string]: x.dx + 'px' }}>{x.kind === 'heart' ? '♥' : '✦'}</span>)}
+        </div>
+      </div>
+      {menu && <div className="menu">
+        <button onClick={() => { setMenu(false); invoke('pet_action', { action: 'launcher' }).catch(() => {}); }}>{T.launcher}</button>
+        <button onClick={() => { setMenu(false); if (mood === 'sleep') { busy.current.asleep = false; settle(); } else { busy.current.asleep = true; setMood('sleep'); } }}>{mood === 'sleep' ? T.wake : T.sleep}</button>
+        <button onClick={() => { setPref({ wander: !pref.wander }); setMenu(false); }}>{pref.wander ? T.walkOff : T.walkOn}</button>
+        <button onClick={() => { setMenu(false); invoke<boolean>('wake_toggle').then(setEars, () => {}); }}>{ears ? T.earsOff : T.earsOn}</button>
+        <button onClick={() => { setMenu(false); settings.open(); }}>{T.settings}</button>
+        <button onClick={() => { setMenu(false); invoke('pet_home', { home: 'notch' }).catch(() => {}); }}>{T.dock}</button>
+        <button onClick={() => { setMenu(false); invoke('pet_show', { on: false }).catch(() => {}); }}>{T.hide}</button>
+      </div>}
+    </div>
+  );
+}
+
+watchLook();
+mount(<Pet />);
