@@ -358,6 +358,7 @@ jobs:
           $notes += "`n`n---`n`nInstall or update from PowerShell:`n`n``````powershell`nirm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex`n```````n`nor download ``$($setup.Name)`` below. SHA-256: ``$hash``"
           $notes | Set-Content notes.md
           # v1.7.0-beta.1 and the like go out as pre-releases: only the beta channel offers them
-          $pre = if ($ver.Contains('-')) { @('--prerelease') } else { @() }
-          gh release create $tag $setup.FullName "$($setup.FullName).sha256" "$($setup.FullName).sig" --draft --title "FoolMoon $ver" --notes-file notes.md @pre
+          $ghArgs = @('release', 'create', $tag, $setup.FullName, "$($setup.FullName).sha256", "$($setup.FullName).sig", '--draft', '--title', "FoolMoon $ver", '--notes-file', 'notes.md')
+          if ($ver.Contains('-')) { $ghArgs += '--prerelease' }
+          gh @ghArgs
 
