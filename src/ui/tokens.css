@@ -1,59 +1,123 @@
-/* FoolMoon tokens. Two themes: Blood Moon (default) and New Moon. */
+/* Moonstone: what every FoolMoon window is made of. The colours and shadows come from ui/material.ts,
+   which works them out from a few choices; the block below is its answer for the theme FoolMoon
+   starts with, so a window is right before any script runs (npm run tokens rewrites it). */
 :root{
+/* moonstone:start */
+  --canvas:#1a1615;
+  --stone:#1f1a19;
+  --raise:#262120;
+  --sunk:#161111;
+  --float:#292323;
+  --ink:#f5eeee;
+  --ink2:#bcb5b5;
+  --ink3:#928b8a;
+  --line:#f5eeee13;
+  --edge:#f5eeee24;
+  --acc:#DB3036;
+  --acc2:#f94f4e;
+  --on-acc:#ffffff;
+  --sel:#DB303633;
+  --ok:#57c793;
+  --warn:#e0ab55;
+  --bad:#ff7a74;
+  --hi:#ffffff0c;
+  --sh:#0000006e;
+  --rim-hi:#ffffff31;
+  --rim-sh:#00000066;
+  --raise-1:inset -0.5px 1px 0 #ffffff13,-0.6px -0.6px 2.4px #ffffff0c,0.8px 0.8px 3px #0000006e;
+  --raise-2:inset -0.5px 1px 0 #ffffff14,-1.2px -1.2px 5.6px #ffffff0c,1.6px 1.6px 7px #0000006e;
+  --raise-3:inset -0.5px 1px 0 #ffffff14,-2.5px -2.5px 12.8px #ffffff0c,3.2px 3.2px 16px #0000006e;
+  --sink-1:inset 0.9px 0.9px 3.5px #0000006e,inset -0.5px -0.5px 1.8px #ffffff0c;
+  --sink-2:inset 1.4px 1.4px 6px #0000006e,inset -0.8px -0.8px 3px #ffffff0c;
+  --lift:-1.7px -1.7px 9.6px #ffffff0c,2.1px 2.1px 12px #0000006e,5.7px 12.7px 44px #00000075;
+  --lit:135deg;
+  --pane:#1f1a19f0;
+  --sheen:linear-gradient(135deg,#ffffff08,transparent 46%);
+  --bump:linear-gradient(135deg,#302b2a,#262120);
+  --r1:6px;
+  --r2:9px;
+  --r3:12px;
+  --r4:18px;
+  --glass-blur:28px;
+  --gloss:0.35;
+  --grain-img:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='table' tableValues='0.019 0.019 0.019 0.019 0.009 0 0.009 0.019 0.019 0.019 0.019'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --solid:0.94;
+  --t:#f5eeee;
+  --t2:#bcb5b5;
+  --t3:#928b8a;
+  --tx:#f5eeee;
+  --hair:#f5eeee13;
+  --fill:245 238 238;
+  --glass:#1f1a19f0;
+  --glass2:#292323f5;
+  --rim:#ffffff31;
+  --tint-rgb:31 26 25;
+  --tint-a:0.94;
+  --paper-rgb:31 26 25;
+/* moonstone:end */
   color-scheme:dark;
-  --acc:#E5383B;--acc2:#FF6B5E;--rim:#c2512f;
-  --glass:rgba(22,13,13,.80);--glass2:rgba(30,18,18,.96);
-  --hair:rgba(255,220,214,.085);--edge:rgba(255,200,190,.15);--sel:rgba(229,56,59,.14);
-  --t:#F3ECEA;--t2:rgba(243,236,234,.6);--t3:rgba(243,236,234,.38);
-  --ok:#3ccf7e;--bad:#ff5a5f;
-  --spring:cubic-bezier(.32,1.28,.42,1);--out:cubic-bezier(.2,.9,.25,1);
-  /* Windows 11's own variable face: the Text cut for reading, the Display cut for big titles */
+  /* one light, so one set of type, one set of times and one set of curves as well */
   --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   --font-display:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   --mono:"Cascadia Mono",Consolas,monospace;
-  --tint-rgb:30 27 28;--tint-a:.72;--fz:1;--fill:255 255 255;
-  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --f1:11px;--f2:12px;--f3:13px;--fr:14px;--f4:15px;--f5:18px;--f6:24px;--fz:1;
+  --d1:90ms;--d2:160ms;--d3:240ms;--d4:360ms;
+  /* things arrive fast and settle; what leaves does not linger; what is let go of swings once */
+  --out:cubic-bezier(.2,.8,.2,1);--in:cubic-bezier(.4,0,1,1);
+  /* curves:start */
+  --spring:linear(0,0.035,0.123,0.244,0.378,0.515,0.643,0.757,0.854,0.932,0.991,1.034,1.062,1.077,1.083,1.082,1.076,1.066,1.055,1.044,1.033,1.023,1.014,1.007,1.002,0.998,0.995,0.994,1);
+  --beat:linear(0.005 0% 4.5%,0.045 4.5% 9.1%,0.122 9.1% 13.6%,0.23 13.6% 18.2%,0.359 18.2% 22.7%,0.5 22.7% 27.3%,0.641 27.3% 31.8%,0.77 31.8% 36.4%,0.878 36.4% 40.9%,0.955 40.9% 45.5%,0.995 45.5% 50%,0.995 50% 54.5%,0.955 54.5% 59.1%,0.878 59.1% 63.6%,0.77 63.6% 68.2%,0.641 68.2% 72.7%,0.5 72.7% 77.3%,0.359 77.3% 81.8%,0.23 81.8% 86.4%,0.122 86.4% 90.9%,0.045 90.9% 95.5%,0.005 95.5% 100%);--beat-slow:linear(0.002 0% 2.5%,0.014 2.5% 5%,0.038 5% 7.5%,0.074 7.5% 10%,0.12 10% 12.5%,0.175 12.5% 15%,0.239 15% 17.5%,0.309 17.5% 20%,0.383 20% 22.5%,0.461 22.5% 25%,0.539 25% 27.5%,0.617 27.5% 30%,0.691 30% 32.5%,0.761 32.5% 35%,0.825 35% 37.5%,0.88 37.5% 40%,0.926 40% 42.5%,0.962 42.5% 45%,0.986 45% 47.5%,0.998 47.5% 50%,0.998 50% 52.5%,0.986 52.5% 55%,0.962 55% 57.5%,0.926 57.5% 60%,0.88 60% 62.5%,0.825 62.5% 65%,0.761 65% 67.5%,0.691 67.5% 70%,0.617 70% 72.5%,0.539 72.5% 75%,0.461 75% 77.5%,0.383 77.5% 80%,0.309 80% 82.5%,0.239 82.5% 85%,0.175 85% 87.5%,0.12 87.5% 90%,0.074 90% 92.5%,0.038 92.5% 95%,0.014 95% 97.5%,0.002 97.5% 100%);
+/* curves:end */
 }
-:root[data-fm=new]{--acc:#C9CDD6;--acc2:#E5383B;--rim:#7d8597;--glass:rgba(16,17,20,.82);--glass2:rgba(24,25,29,.96);--hair:rgba(220,226,240,.075);--edge:rgba(230,236,250,.13);--sel:rgba(201,205,214,.1);--t:#ECEDEF;--t2:rgba(236,237,239,.58);--t3:rgba(236,237,239,.36);--tint-rgb:22 23 26}
+
 *{box-sizing:border-box}
 /* there for a screen reader only */
 .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-html,body{margin:0;background:transparent;color:var(--t);font:14px/1.45 var(--font);font-optical-sizing:auto;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none}
+html,body{margin:0;background:transparent;color:var(--ink);font:var(--fr)/1.45 var(--font);font-optical-sizing:auto;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none}
 h1,h2{font-family:var(--font-display)}
 button{font:inherit;color:inherit}
-.kb{font:500 11px/1 var(--mono);display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:rgb(var(--fill) / .07);border:1px solid rgb(var(--fill) / .08);color:var(--t2)}
+
+/* A window: stone (or clear glass over what Windows blurs behind it), a little sheen where the light
+   falls, and a rim that is bright on the lit side and dark on the other. */
+.slab{background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink)}
+.rimmed::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:60;background:linear-gradient(var(--lit),var(--rim-hi),transparent 38%,transparent 62%,var(--rim-sh));mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+
+/* A key: a small stone that stands out of the surface. */
+.kb{font:500 var(--f1)/1 var(--font);display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2)}
+
+/* Where the selection is: one stone that slides from item to item (see ui/liquid.tsx). */
+.liquidsel{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:0;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-2);transform-origin:0 0}
+
 /* Keyboard mode: whatever has the focus is clearly ringed (text fields keep their caret instead) */
 :root[data-keys="1"] :is(button,select,a,[tabindex],[role=switch]):focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
-/* Motion follows the material: glass is light and springy, paper settles without a bounce */
-:root[data-mat=paper]{--spring:cubic-bezier(.22,1,.36,1);--out:cubic-bezier(.22,1,.36,1)}
-:root:is([data-mat=glass],[data-mat=frost]){--spring:cubic-bezier(.3,1.35,.45,1)}
 /* One cursor rule for every window, as in Windows itself: controls keep the arrow, only links get the hand */
 :is(button,[role=button],[role=switch],[role=tab],summary):not(:disabled){cursor:default}
 :is(a[href],.link):not(:disabled){cursor:pointer}
 /* a control that only shows on hover shows while it has the keyboard focus too */
 :is(button,[role=button],[tabindex]):focus-visible{opacity:1}
+
+/* Windows' own list of choices, drawn as a FoolMoon menu where the web view can do it. */
+@supports (appearance:base-select){
+  select,::picker(select){appearance:base-select}
+  select{display:inline-flex;align-items:center;gap:8px}
+  select::picker-icon{content:"";width:8px;height:8px;margin-left:auto;margin-top:-4px;border-right:1.5px solid var(--ink3);border-bottom:1.5px solid var(--ink3);transform:rotate(45deg);transition:rotate var(--d2) var(--out)}
+  select:open::picker-icon{rotate:180deg;translate:0 3px}
+  ::picker(select){max-height:min(320px,70vh);margin:6px 0;padding:5px;border:0;border-radius:var(--r3);background:var(--float);color:var(--ink);box-shadow:var(--lift),inset 0 0 0 1px var(--line);opacity:0;transform:translateY(-4px) scale(.985);transform-origin:50% 0;transition:opacity var(--d2) var(--out),transform var(--d2) var(--out),overlay var(--d2) allow-discrete,display var(--d2) allow-discrete;scrollbar-width:thin}
+  select:open::picker(select){opacity:1;transform:none}
+  @starting-style{select:open::picker(select){opacity:0;transform:translateY(-4px) scale(.985)}}
+  option{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 10px;border-radius:var(--r2);font-size:var(--f3);outline:0}
+  option:is(:hover,:focus-visible){background:rgb(var(--fill) / .07)}
+  option:checked{font-weight:600}
+  option::checkmark{content:"";order:1;margin-left:auto;width:5px;height:9px;border-right:1.6px solid var(--acc2);border-bottom:1.6px solid var(--acc2);transform:rotate(42deg) translate(-2px,-1px)}
+}
+
+/* How much may move (Settings ▸ Appearance, a battery being saved, or Windows asking for less) */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
-
-/* Appearance settings (see ui/look.ts) */
 :root[data-anim=off] *,:root[data-anim=off] *::before,:root[data-anim=off] *::after{animation:none!important;transition:none!important}
-:root[data-anim=reduced] *{transition-duration:.1s!important}
-:root[data-anim=reduced] *::after{animation-iteration-count:1!important}
-/* still, never animated: moving grain would redraw the whole surface every few frames */
-:root[data-grain="1"] .grainable::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:var(--grain) repeat;opacity:.06;mix-blend-mode:overlay;z-index:40}
-
-/* Materials for the launcher and Settings. Frosted glass is milkier than the tinted glass, with a
-   sheen along the top; paper is matte and light, with dark ink, in the colour picked in Settings. */
-:root{--paper-rgb:239 232 218;--paper-tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .95' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .23 0 0 0 0 .15 .26 0 0 0 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E")}
-:root:root[data-mat=frost] :is(.lch,.set,.lookpv,.cw){background:linear-gradient(180deg,rgb(255 255 255 / .17),rgb(255 255 255 / .06) 38%,rgb(255 255 255 / .04)),rgb(var(--tint-rgb) / calc(var(--tint-a) * .6));box-shadow:inset 0 1px 0 rgb(255 255 255 / .2),inset 0 0 0 1px rgb(255 255 255 / .08)}
-:root:root[data-mat=paper] :is(.lch,.set,.lookpv,.cw){background:linear-gradient(180deg,rgb(255 255 255 / .28),transparent 45%),var(--paper-tex),rgb(var(--paper-rgb))}
-:root:root[data-mat=glass][data-full-glass="1"] :is(.lch,.set,.lookpv,.cw){background:linear-gradient(160deg,rgb(255 255 255 / calc(var(--glass-spec,.65) * .22)),rgb(255 255 255 / .03) 48%,rgb(255 255 255 / calc(var(--glass-spec,.65) * .09))),rgb(var(--tint-rgb) / var(--tint-a,.42));backdrop-filter:blur(var(--glass-blur,28px)) saturate(1.45);box-shadow:inset 0 1px 0 rgb(255 255 255 / calc(var(--glass-spec,.65) * .45)),inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-spec,.65) * .18))}
-:root:root[data-mat=neumorph] :is(.lch,.set,.lookpv,.cw){background:#22262c;backdrop-filter:none;border-radius:var(--fm-r,18px);box-shadow:calc(var(--neu-d,9px) * -1) calc(var(--neu-d,9px) * -1) var(--neu-b,20px) rgba(255,255,255,.055),var(--neu-d,9px) var(--neu-d,9px) var(--neu-b,20px) rgba(6,8,12,.74),inset 0 0 0 1px rgba(255,255,255,.045)}
-:root:root[data-mat=neumorph][data-ink-app="1"] :is(.lch,.set,.lookpv,.cw){background:rgb(var(--paper-rgb));box-shadow:calc(var(--neu-d,9px) * -1) calc(var(--neu-d,9px) * -1) var(--neu-b,20px) rgba(255,255,255,.9),var(--neu-d,9px) var(--neu-d,9px) var(--neu-b,20px) rgba(162,174,189,.52),inset 0 0 0 1px rgba(255,255,255,.58)}
-:root[data-ink-app="1"] :is(.lch,.set,.cw){color-scheme:light;--t:#2b231c;--t2:rgba(43,35,28,.66);--t3:rgba(43,35,28,.45);--hair:rgba(70,52,34,.13);--edge:rgba(70,52,34,.2);--fill:70 52 34;--tx:#2b231c;--acc2:color-mix(in srgb,var(--acc) 80%,black);color:var(--t)}
-:root[data-ink-app="1"] .menu{background:rgb(var(--paper-rgb) / .98)}
-:root[data-ink-app="1"] :is(.dd,.sel) option{background:rgb(var(--paper-rgb));color:#2b231c}
+:root[data-anim=reduced] *{transition-duration:var(--d1)!important}
+:root[data-anim=reduced] :is(*,*::before,*::after){animation-iteration-count:1!important}
 
 /* A window whose view broke (see ui/safe.tsx) */
-.fm-crash{position:fixed;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;border-radius:16px;background:var(--glass2);border:1px solid var(--edge);color:var(--t)}
-.fm-crash small{color:var(--t3);font:12px/1.4 var(--mono);max-width:90%;overflow-wrap:anywhere}
-.fm-crash button{padding:7px 16px;border-radius:9px;border:1px solid var(--edge);background:rgb(var(--fill) / .08);cursor:pointer}
+.fm-crash{position:fixed;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;border-radius:var(--r4);background:var(--float);box-shadow:var(--lift);color:var(--ink)}
+.fm-crash small{color:var(--ink3);font:var(--f2)/1.4 var(--mono);max-width:90%;overflow-wrap:anywhere}
+.fm-crash button{height:32px;padding:0 16px;border:0;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-2)}

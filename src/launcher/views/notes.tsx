@@ -182,7 +182,7 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
   };
 
   return (
-    <div className="lch notes-view grainable" onKeyDown={key}>
+    <div className="lch notes-view slab rimmed" onKeyDown={key}>
       <div className="sbar">
         <button className="bk" onClick={onBack} aria-label={T.back}><Ic n="back" sw={2} /></button>
         <div className="seg" role="tablist">

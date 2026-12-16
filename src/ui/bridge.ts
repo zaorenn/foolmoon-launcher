@@ -44,7 +44,7 @@ export const api = {
   findApp: (name: string) => invoke<App | null>('app_find', { name }),
   open: (target: string) => invoke<void>('open_target', { target }),
   hideLauncher: () => invoke<void>('launcher_hide'),
-  launcherLook: (blur: boolean, width: number) => invoke<void>('launcher_look', { blur, width }),
+  launcherLook: (width: number) => invoke<void>('launcher_look', { width }),
   speak: (text: string, lang: string, voice?: string) => invoke<number>('tts_speak', { text, lang, voice: voice ?? null }),
   prepareSpeak: (text: string, lang: string) => invoke<void>('tts_prepare', { text, lang }),
   stopSpeak: () => invoke<void>('tts_stop'),
@@ -281,7 +281,10 @@ export type ThemePack = {
     grain?: boolean;
     blur?: boolean;
     opacity?: number;
-    material?: 'glass' | 'frost' | 'paper' | 'matte' | 'neumorph';
+    /** One of ui/material.ts MATERIALS; packs from before 0.9 may name an older one. */
+    material?: string;
+    stone?: string;
+    finish?: Record<string, number>;
     paper?: string;
     notchColor?: string;
     place?: 'island' | 'top' | 'bottom';

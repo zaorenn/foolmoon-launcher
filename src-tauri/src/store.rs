@@ -20,10 +20,7 @@ pub fn dir() -> PathBuf {
 /// Shared ecosystem folder (%APPDATA%\FoolMoon\shared): common theme, adaptive habits, and app
 /// registry shared across FoolMoon Launcher, Files, Monitor, Browser and Hub.
 pub fn shared_dir() -> PathBuf {
-    if cfg!(test) {
-        return std::env::temp_dir().join("foolmoon-tests").join("shared");
-    }
-    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("FoolMoon").join("shared")
+    foolmoon_core::shared::dir()
 }
 
 /// Writes `bytes` to `path` all at once: readers see the old file or the new one, never a part.

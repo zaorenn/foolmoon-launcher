@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Ic } from '../../ui/icons';
 import { Menu, Keys, comboOf, matches, altDigit, firstInView, type Act } from '../menu';
 import { lang } from '../../ui/bridge';
+import { LiquidSelect } from '../../ui/liquid';
 import { composing } from '../../ui/text';
 import { getLook, watchLook } from '../../ui/look';
 import * as i18n from '../../i18n/launcher/views/split';
@@ -99,7 +100,7 @@ export function Split({ chip, placeholder, query, onQuery, items, detail, onBack
   const ctx = (i: number) => (e: React.MouseEvent) => { e.preventDefault(); setSel(i); setAt({ x: e.clientX, y: e.clientY }); setMenu(true); };
   let last = '';
   return (
-    <div className="lch split-view">
+    <div className="lch split-view slab rimmed">
       <div className="sbar">
         <button className="bk" onClick={onBack} aria-label={T.back}><Ic n="back" sw={2} /></button>
         <span className="chip">{chip}</span>
@@ -109,6 +110,7 @@ export function Split({ chip, placeholder, query, onQuery, items, detail, onBack
       <div className={'sbody' + (detail && items.length ? ' has-detail' : '')}>
         {/* an empty grid would squeeze its message into the first cell */}
         <div className={'list' + (grid && items.length ? ' grid' : '')} ref={list} onScroll={findTop} style={grid && items.length ? { gridTemplateColumns: `repeat(${grid}, 1fr)` } : undefined}>
+          <LiquidSelect host={list} dep={`${sel}|${query}|${items.length}|${items[sel]?.key}`} find={() => list.current?.querySelector<HTMLElement>(`[data-n="${sel}"]`) ?? null} still={getLook().anim !== 'full'} />
           {items.slice(0, Math.max(limit, sel + PAGE / 3)).map((it, i) => {
             const head = !grid && it.section && it.section !== last ? <div className="sec" key={'h' + it.section + i}>{it.section}</div> : grid && it.section && it.section !== last ? <div className="sec gsec" key={'h' + it.section + i}>{it.section}</div> : null;
             last = it.section ?? last;

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useGlass } from '../ui/glass';
 import { Ic } from '../ui/icons';
 import { composing, loose } from '../ui/text';
 
@@ -52,6 +53,7 @@ export function Menu({ title, acts, side, onClose, search, at }: { title: string
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<React.CSSProperties | undefined>(undefined);
   useEffect(() => { inp.current?.focus(); }, []);
+  useGlass(box);
   // Right-click: open at the cursor, flipped or nudged so it stays inside the window.
   useLayoutEffect(() => {
     if (!at || !box.current) return;
@@ -75,7 +77,7 @@ export function Menu({ title, acts, side, onClose, search, at }: { title: string
   return (
     <>
       <div className="scrim" onMouseDown={onClose} onContextMenu={e => { e.preventDefault(); onClose(); }} />
-      <div ref={box} className={'menu ' + side + (at ? ' at' : '')} style={pos} role="menu" onKeyDown={key}>
+      <div ref={box} className={'menu rimmed ' + side + (at ? ' at' : '')} style={pos} role="menu" onKeyDown={key}>
         <div className="mt">{title}</div>
         <div className="mlist">
           {shown.map((a, i) => (

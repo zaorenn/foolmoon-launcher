@@ -23,7 +23,7 @@ import { Jobs } from './jobs';
 import { PermsCard } from './perms';
 import { HookCard } from './hook';
 import { ResCard, EnginesIdle } from './res';
-import { ACCENTS, NOTCHES, PAPERS, LOOK, applyTheme, choosePackTheme, getLook, pref, setLook, setKeyboardMode, watchLook, type Look } from '../ui/look';
+import { ACCENTS, NOTCHES, PALE_STONES, STONES, LOOK, applyTheme, choosePackTheme, getLook, pref, setLook, setKeyboardMode, readLook, watchLook, type Look } from '../ui/look';
 import { composing, loose } from '../ui/text';
 import * as i18n from '../i18n/settings/main';
 import { TEXT as PACKS_T } from '../i18n/settings/packs';
@@ -64,6 +64,12 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
 function Field({ title, sub, warn, children }: { title: string; sub?: string; warn?: string; children: React.ReactNode }) {
   const id = useId();
   return <div className="field"><div className="ft"><span className="fth"><b id={id}>{title}</b></span>{sub && <small>{sub}</small>}{warn && <small className="warn" role="status">{warn}</small>}</div><div className="fc" role="group" aria-labelledby={id}><FieldName.Provider value={id}>{children}</FieldName.Provider></div></div>;
+}
+
+/** A slider with its number; the filled part of its groove follows the thumb. */
+function Range({ min, max, step, value, show, onChange }: { min: number; max: number; step?: number; value: number; show: (v: number) => string; onChange: (v: number) => void }) {
+  const name = useContext(FieldName);
+  return <div className="range"><input type="range" aria-labelledby={name} min={min} max={max} step={step} value={value} style={{ '--v': (value - min) / (max - min) } as React.CSSProperties} onChange={e => onChange(Number(e.target.value))} /><span>{show(value)}</span></div>;
 }
 
 const onThisPc = (base: string) => /^https?:\/\/(127\.\d+\.\d+\.\d+|localhost|\[::1\])(:|\/|$)/i.test(base);
@@ -131,7 +137,7 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
   general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays'],
-  look: ['accent', 'tint', 'tintStrength', 'material', 'paper', 'blur', 'font', 'compact', 'width', 'anim', 'grain', 'place', 'notch', 'notchColor', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sysPanel', 'sounds', 'music', 'lyrics', 'musicTint', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
+  look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'place', 'notch', 'notchColor', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sysPanel', 'sounds', 'music', 'lyrics', 'musicTint', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
   voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad', 'msgs', 'msgAll'],
@@ -139,7 +145,7 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', STUDIO_T[L], ['radius', 'modules']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']],
+  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['about', UPDATE_T[L], ['auto', 'beta']], ['about', RES_T[L], ['idle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
@@ -318,7 +324,7 @@ function App() {
     flash(T.restored(r.items));
     // a look spoilt in the file (edited by hand) is passed over: it stopped the restore half way,
     // with the settings on screen no longer those on disk and nothing said
-    if (look) { try { const l = { ...LOOK, ...JSON.parse(look) } as Look; setLookState(l); setLook(l); } catch { if (lookBefore === null) localStorage.removeItem('fm.look'); else localStorage.setItem('fm.look', lookBefore); } }
+    if (look) { try { const l = readLook(look); setLookState(l); setLook(l); } catch { if (lookBefore === null) localStorage.removeItem('fm.look'); else localStorage.setItem('fm.look', lookBefore); } }
     // The choices the other windows and FoolMoon itself act on are passed on as picking them here
     // does: written to storage alone, the agent picked, the Win key and the pet stayed as they were.
     const kept = (k: string) => r.prefs['fm.' + k];
@@ -414,7 +420,7 @@ function App() {
   );
 
   return (
-    <div className="set grainable">
+    <div className="set slab">
       <nav ref={nav}>
         <LiquidSelect host={nav} dep={tab + (hits ? ':find' : '')} find={() => nav.current?.querySelector<HTMLElement>('button.on') ?? null} still={getLook().anim !== 'full'} />
         <div className="brand"><Logo size={24} /><b>FoolMoon</b></div>
@@ -481,11 +487,6 @@ function App() {
         </>}
         {tab === 'look' && <>
           <StudioCard L={L} theme={theme} look={look} onLook={upd} pickTheme={pickTheme} flash={flash} />
-          <div className="lookpv grainable">
-            <div className="pvbar"><Moon size={16} /><span>{T.pvTitle}</span></div>
-            <div className="pvrow s"><span className="pvic" /><b>FoolMoon</b><em>{T.pvRow}</em></div>
-            <div className="pvrow"><span className="pvic b" /><b>{T.pvSet}</b><em>{T.pvRow}</em></div>
-          </div>
           <Field title={T.accent} sub={T.accentSub}>
             <div className="swatches">
               <button aria-pressed={!look.accent} className={'swc theme' + (!look.accent ? ' on' : '')} onClick={() => upd({ accent: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
@@ -495,33 +496,18 @@ function App() {
           </Field>
           <Field title={T.tint} sub={T.tintSub}>
             <div className="swatches">
-              <button aria-pressed={!look.tint} className={'swc theme tn' + (!look.tint ? ' on' : '')} onClick={() => upd({ tint: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
-              {['#1e1b1c', '#101114', '#1b1424', '#0e1a19', '#241010'].map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.tint === c} className={'swc' + (look.tint === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ tint: c })} />)}
-              <label className="swc pick" title={T.custom}><input type="color" value={look.tint || '#1e1b1c'} onChange={e => upd({ tint: e.target.value })} /></label>
+              <button aria-pressed={!look.stone} className={'swc theme tn' + (!look.stone ? ' on' : '')} onClick={() => upd({ stone: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
+              {(look.material === 'ceramic' || look.material === 'paper' ? PALE_STONES : STONES).map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.stone === c} className={'swc' + (look.stone === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ stone: c })} />)}
+              <label className="swc pick" title={T.custom}><input type="color" value={look.stone || '#1e1b1c'} onChange={e => upd({ stone: e.target.value })} /></label>
             </div>
           </Field>
-          <Field title={T.tintStrength} sub={T.tintStrengthSub}>
-            <div className="range"><input type="range" min={40} max={100} value={Math.round(look.opacity * 100)} onChange={e => upd({ opacity: Number(e.target.value) / 100 })} /><span>{pct(Math.round(look.opacity * 100))}</span></div>
-          </Field>
-          <Field title={T.material} sub={T.materialSub}>
-            <div className="seg">{([['glass', T.mGlass], ['frost', T.mFrost], ['paper', T.mPaper]] as const).map(([v, l]) => <button key={v} aria-pressed={look.material === v} className={look.material === v ? 'on' : ''} onClick={() => upd({ material: v })}>{l}</button>)}</div>
-          </Field>
-          {look.material === 'paper' && (
-            <Field title={T.paper} sub={T.paperSub}>
-              <div className="swatches">
-                {PAPERS.map(c => <button key={c} className={'swc' + (look.paper === c ? ' on' : '')} style={{ background: c }} title={c} aria-label={c} aria-pressed={look.paper === c} onClick={() => upd({ paper: c })} />)}
-                <label className="swc pick" title={T.custom}><input type="color" value={look.paper || LOOK.paper} onChange={e => upd({ paper: e.target.value })} /></label>
-              </div>
-            </Field>
-          )}
-          <Field title={T.blur} sub={T.blurSub}><Toggle on={look.blur} onChange={v => upd({ blur: v })} /></Field>
-          <Field title={T.font}><div className="range"><input type="range" min={85} max={125} step={5} value={look.font} onChange={e => upd({ font: Number(e.target.value) })} /><span>{pct(look.font)}</span></div></Field>
+          <div className="grp">{T.windowGrp}</div>
+          <Field title={T.font}><Range min={85} max={125} step={5} value={look.font} show={pct} onChange={v => upd({ font: v })} /></Field>
           <Field title={T.compact} sub={T.compactSub}><Toggle on={look.compact} onChange={v => upd({ compact: v })} /></Field>
-          <Field title={T.width}><div className="range"><input type="range" min={640} max={960} step={10} value={look.width} onChange={e => upd({ width: Number(e.target.value) })} /><span>{look.width}</span></div></Field>
+          <Field title={T.width}><Range min={640} max={960} step={10} value={look.width} show={v => v + ' px'} onChange={v => upd({ width: v })} /></Field>
           <Field title={T.anim}>
             <div className="seg">{([['full', T.aFull], ['reduced', T.aReduced], ['off', T.aOff]] as const).map(([v, l]) => <button key={v} aria-pressed={look.anim === v} className={look.anim === v ? 'on' : ''} onClick={() => upd({ anim: v })}>{l}</button>)}</div>
           </Field>
-          <Field title={T.grain} sub={T.grainSub}><Toggle on={look.grain} onChange={v => upd({ grain: v })} /></Field>
           <div className="grp">{T.notchGrp}</div>
           <Field title={T.place} sub={T.placeSub}>
             <div className="seg">{([['island', T.pIsland], ['top', T.pTop], ['bottom', T.pBottom]] as const).map(([v, l]) => <button key={v} aria-pressed={look.place === v} className={look.place === v ? 'on' : ''} onClick={() => upd({ place: v })}>{l}</button>)}</div>
@@ -538,14 +524,7 @@ function App() {
               </div>
             </Field>
           )}
-          {look.notch === 'paper' && look.material !== 'paper' && (
-            <Field title={T.paper} sub={T.paperSub}>
-              <div className="swatches">
-                {PAPERS.map(c => <button key={c} className={'swc' + (look.paper === c ? ' on' : '')} style={{ background: c }} title={c} aria-label={c} aria-pressed={look.paper === c} onClick={() => upd({ paper: c })} />)}
-                <label className="swc pick" title={T.custom}><input type="color" value={look.paper || LOOK.paper} onChange={e => upd({ paper: e.target.value })} /></label>
-              </div>
-            </Field>
-          )}
+          {look.notch !== 'minimal' && <Field title={STUDIO_T[L].radius} sub={STUDIO_T[L].radiusSub}><Range min={10} max={32} value={look.notchRadius || 18} show={v => v + ' px'} onChange={v => upd({ notchRadius: v })} /></Field>}
           <Field title={T.idleShow}>
             <div className="seg">{([['clock', T.iClock], ['date', T.iDate], ['moon', T.iMoon]] as const).map(([v, l]) => <button key={v} aria-pressed={look.idleShow === v} className={look.idleShow === v ? 'on' : ''} onClick={() => upd({ idleShow: v })}>{l}</button>)}</div>
           </Field>
@@ -698,7 +677,7 @@ function App() {
             {s.wake_word && <Field title={T.wakeGames} sub={T.wakeGamesSub}><Toggle on={!!s.wake_in_games} onChange={v => save({ ...s, wake_in_games: v })} /></Field>}
             <Field title={T.barge} sub={T.bargeSub}><Toggle on={!s.barge_off} onChange={v => save({ ...s, barge_off: !v })} /></Field>
             <Field title={T.vad} sub={T.vadSub}>
-              <div className="range"><input type="range" min={0.4} max={4} step={0.1} value={(s.vad_ms || 1200) / 1000} onChange={e => setS({ ...s, vad_ms: Math.round(Number(e.target.value) * 1000) })} onPointerUp={() => save(s)} onKeyUp={() => save(s)} /><span>{dec((s.vad_ms || 1200) / 1000, 1)} {T.sec}</span></div>
+              <div className="range"><input type="range" style={{ '--v': ((s.vad_ms || 1200) / 1000 - 0.4) / 3.60 } as React.CSSProperties} min={0.4} max={4} step={0.1} value={(s.vad_ms || 1200) / 1000} onChange={e => setS({ ...s, vad_ms: Math.round(Number(e.target.value) * 1000) })} onPointerUp={() => save(s)} onKeyUp={() => save(s)} /><span>{dec((s.vad_ms || 1200) / 1000, 1)} {T.sec}</span></div>
             </Field>
           </More>
           <p className="muted note">{T.winNote}</p>
@@ -765,7 +744,7 @@ function App() {
           <p className="lead">{T.wmLead}</p>
           <Field title={T.gap} sub={T.gapSub}>
             <span className="wmprev" style={{ '--g': `${Math.max(1, s.gap / 2)}px` } as React.CSSProperties} aria-hidden><i /><i /><i /></span>
-            <div className="range"><input type="range" min={0} max={32} value={s.gap} onChange={e => setS({ ...s, gap: Number(e.target.value) })} onPointerUp={() => save(s)} onKeyUp={() => save(s)} /><span>{s.gap} px</span></div>
+            <div className="range"><input type="range" style={{ '--v': (s.gap - 0) / 32.00 } as React.CSSProperties} min={0} max={32} value={s.gap} onChange={e => setS({ ...s, gap: Number(e.target.value) })} onPointerUp={() => save(s)} onKeyUp={() => save(s)} /><span>{s.gap} px</span></div>
           </Field>
           <Field title={T.layouts} sub={T.layoutsSub}>
             {WM.some(w => s.hotkeys['wm:' + w.id]) && <span className="muted wmkeys">{T.withKeys(WM.filter(w => s.hotkeys['wm:' + w.id]).length, WM.length)}</span>}

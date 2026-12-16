@@ -77,10 +77,11 @@ type Particle = { id: number; kind: 'heart' | 'star' | 'note'; x: number; dx: nu
 const CALM = new Set<Mood>(['idle', 'sit', 'sleep', 'look', 'yawn']);
 
 /**
- * The calm moods' float, shadow, halo and rim, and the sleeping z-s, set twelve times a second
- * from a timer. As CSS animations they made the compositor draw every frame for as long as the pet
- * sat on the taskbar; at this pace the motion is just as smooth (it moves well under a pixel per
- * step) for a fraction of the work. Livelier moods keep their CSS animations.
+ * The calm moods' float and shadow, and the sleeping z-s, moved ten times a second from a timer.
+ * As CSS animations they made the compositor draw every frame for as long as the pet sat on the
+ * taskbar; at this pace the motion is just as smooth (it moves well under a pixel per step) for a
+ * fraction of the work. The two are layers of their own and only their transform is set, so the
+ * picture of the moon is not painted again. Livelier moods keep their CSS animations.
  */
 /** `still`: nobody has been at the PC for a long while, so it is drawn once and holds its pose. */
 function useCalm(stage: React.RefObject<HTMLDivElement | null>, mood: Mood, still: boolean) {
@@ -91,17 +92,18 @@ function useCalm(stage: React.RefObject<HTMLDivElement | null>, mood: Mood, stil
     const t0 = performance.now() - 1100;
     // 0 → 1 → 0 over a period, eased at both ends like the old keyframes
     const wave = (t: number, period: number) => 0.5 - 0.5 * Math.cos((t / period) * 2 * Math.PI);
-    const set = (k: string, v: number, unit = '') => el.style.setProperty(k, v.toFixed(3) + unit);
+    const hop = el.querySelector<HTMLElement>('.hopper'), ground = el.querySelector<HTMLElement>('.ground');
+    const rest = mood === 'sit' || mood === 'sleep' || mood === 'yawn';
+    const own = [hop, ground].filter(x => x !== null);
+    if (!rest) for (const x of own) x.style.willChange = 'transform';
+    let was = '';
     const tick = () => {
       if (document.hidden) return;
       const t = (performance.now() - t0) / 1000;
-      const f = wave(t, 4.2), g = wave(t, 5);
-      set('--fy', -4 - 5 * f, 'px');
-      set('--gs', 1 - 0.14 * f);
-      set('--go', 1 - 0.3 * f);
-      set('--gl', 0.55 + 0.35 * g);
-      set('--gk', 0.98 + 0.05 * g);
-      set('--ro', mood === 'sleep' ? 0.25 + 0.3 * wave(t, 4) : 0.85 + 0.15 * g);
+      if (!rest) {
+        const f = wave(t, 4.2), y = `translateY(${(-4 - 5 * f).toFixed(1)}px)`;
+        if (y !== was) { was = y; if (hop) hop.style.transform = y; if (ground) ground.style.transform = `scaleX(${(1 - 0.14 * f).toFixed(3)})`; }
+      }
       if (mood === 'sleep') el.querySelectorAll<HTMLElement>('.zzz b').forEach((b, i) => {
         // each z rises and fades over 3.2 s, a third of the way behind the one before
         const p = (((t - i * 1.05) % 3.2) + 3.2) % 3.2 / 3.2, e = p * p;
@@ -110,9 +112,12 @@ function useCalm(stage: React.RefObject<HTMLDivElement | null>, mood: Mood, stil
       });
     };
     tick();
-    if (still) return;
-    const id = window.setInterval(tick, 80);
-    return () => clearInterval(id);
+    // the next mood moves them in its own way
+    const let_go = () => { for (const x of own) { x.style.transform = ''; x.style.willChange = ''; } };
+    // sitting still or yawning, there is nothing for the clock to do
+    if (still || (rest && mood !== 'sleep')) return let_go;
+    const id = window.setInterval(tick, 100);
+    return () => { clearInterval(id); let_go(); };
   }, [mood, anim, still]);
 }
 

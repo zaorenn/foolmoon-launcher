@@ -256,14 +256,9 @@ pub fn search(q: &str, limit: usize) -> Vec<Hit> {
 /// Queries MoonFiles' multi-drive Rust index over its local Named Pipe when MoonFiles is running.
 /// Returns `None` immediately (<1 ms) when MoonFiles is not running so Everything / local index takes over.
 fn moonfiles_search(query: &str, limit: usize) -> Option<Vec<Hit>> {
-    use std::io::{BufRead, BufReader, Write};
-    use std::fs::OpenOptions;
     const PIPE: &str = r"\\.\pipe\FoolMoon.Files.Search";
-    let mut pipe = OpenOptions::new().read(true).write(true).open(PIPE).ok()?;
-    writeln!(pipe, "{}\t{}", limit.clamp(1, 60), query.replace(['\t', '\r', '\n'], " ")).ok()?;
-    let _ = pipe.flush();
-    let mut line = String::new();
-    BufReader::new(pipe).read_line(&mut line).ok()?;
+    let ask = format!("{}\t{}", limit.clamp(1, 60), query.replace(['\t', '\r', '\n'], " "));
+    let line = foolmoon_core::pipe::ask(PIPE, &ask, Duration::from_millis(400)).ok()?;
     let hits: Vec<Hit> = serde_json::from_str(line.trim()).ok()?;
     (!hits.is_empty()).then_some(hits)
 }

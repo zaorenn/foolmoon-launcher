@@ -98,7 +98,7 @@ const PREVIEWS = 8;
 const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s) && !/\s/.test(s);
 
 const look0 = getLook();
-api.launcherLook(look0.blur, look0.width);
+api.launcherLook(look0.width);
 
 function Launcher() {
   const [q, setQ] = useState('');
@@ -162,7 +162,7 @@ function Launcher() {
     const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
     const unPref = on<{ k: string; v: string }>('fm-pref', ({ k, v }) => { if (k === 'theme') { setTheme(v); applyTheme(v); } if (k === 'winkey') setWinkey(v === '1'); if (k === 'agent') setAgentId(v); });
     const unTm = on<Timer[]>('timers', setTmr);
-    const unLook = watchLook(l => { api.launcherLook(l.blur, l.width); setKeysOn(l.keys); });
+    const unLook = watchLook(l => { api.launcherLook(l.width); setKeysOn(l.keys); });
     // Letters typed while the window was still opening were held back by the keyboard hook; they
     // go in front of whatever has been typed into the box since.
     const unType = on<string>('launcher-type', t => setQ(q => (t === '\b' ? q.slice(0, -1) : q + t)));
@@ -645,8 +645,8 @@ function Launcher() {
   }, [view.k]);
   const keepFocus = () => { if (!menu && document.activeElement === document.body && !getSelection()?.toString()) input.current?.focus(); };
 
-  if (view.k === 'snippet') return <div className="lch grainable"><SnippetForm item={view.item} onDone={back} /></div>;
-  if (view.k === 'link') return <div className="lch grainable"><LinkForm item={view.item} onDone={back} /></div>;
+  if (view.k === 'snippet') return <div className="lch slab rimmed"><SnippetForm item={view.item} onDone={back} /></div>;
+  if (view.k === 'link') return <div className="lch slab rimmed"><LinkForm item={view.item} onDone={back} /></div>;
   if (view.k === 'clip') return <ClipboardView onBack={back} hide={hide} />;
   if (view.k === 'emoji') return <EmojiView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'notes') return <NotesView onBack={back} initial={view.tab} key={view.tab} />;
@@ -656,7 +656,7 @@ function Launcher() {
   let n = off;
   const primary = acts[0];
   return (
-    <div className="lch grainable" key={rev} onMouseUp={keepFocus}>
+    <div className="lch slab rimmed" key={rev} onMouseUp={keepFocus}>
       <div className="sbar">
         {dict ? <span className="dict"><Ic n="mic" sw={2} /></span> : ai ? <span className="chip ai"><Ic n="sparkle" sw={2} />{agent?.name}</span> : onlySnips ? <span className="chip">{T.snips}</span> : <Logo size={22} />}
         <input ref={input} autoFocus value={q} placeholder={dict ? dict.heard || (dict.state === 'listening' ? T.listening : T.writing) : ai ? T.aiPh(agent?.name ?? '') : T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={onKey}
@@ -690,7 +690,7 @@ function Launcher() {
               {(r.appId && icons[r.appId]) || r.img
                 ? <img className="ai" src={r.img ?? icons[r.appId!]} alt="" draggable={false} />
                 : r.emo ? <span className="ic emo">{r.emo}</span>
-                : <span className="ic" style={{ background: r.color }}>{r.letter ? <b>{r.letter}</b> : <Ic n={r.icon} sw={2} />}</span>}
+                : <span className="ic">{r.letter ? <b>{r.letter}</b> : <Ic n={r.icon} sw={2} />}</span>}
               <b><Hl text={r.title} q={hlq} /></b>{r.sub && <i>{r.sub}</i>}{favs.includes(r.key) && r.sec !== T.favs && <Ic n="star" sw={1.8} size={12} />}<em>{r.tag}</em>{chip(i)}
             </div>
           )];

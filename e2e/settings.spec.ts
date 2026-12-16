@@ -178,11 +178,11 @@ test('Start next to a model server starts only that one; opening the page only l
   await expect.poll(async () => (await scans()).at(-1)).toMatchObject({ start: true, kind: 'ollama' });
 });
 
-test('the search finds the tint strength', async ({ page }) => {
+test('the search finds a slider by its name', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
-  await page.locator('.find input').fill('tint strength');
-  await page.locator('.fhit', { hasText: 'Tint strength' }).click();
-  await expect(page.locator('main .field', { hasText: 'Tint strength' }).locator('input[type="range"]')).toBeVisible();
+  await page.locator('.find input').fill('launcher width');
+  await page.locator('.fhit', { hasText: 'Launcher width' }).click();
+  await expect(page.locator('main .field', { hasText: 'Launcher width' }).locator('input[type="range"]')).toBeVisible();
 });
 
 test('every setting on every page can be found by its title', async ({ page }) => {
