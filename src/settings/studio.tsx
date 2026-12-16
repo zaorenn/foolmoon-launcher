@@ -297,14 +297,13 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
       <div className="field">
         <div className="ft"><b>{T.radius}</b><small>{T.radiusSub}</small></div>
         <div className="fc">
-          <input type="range" min={10} max={32} step={1} value={look.notchRadius || 18} onChange={e => onLook({ notchRadius: Number(e.target.value) })} />
-          <span className="val">{look.notchRadius || 18} px</span>
+          <div className="range"><input type="range" aria-label={T.radius} min={10} max={32} step={1} value={look.notchRadius || 18} onChange={e => onLook({ notchRadius: Number(e.target.value) })} /><span>{look.notchRadius || 18} px</span></div>
         </div>
       </div>
 
       <div className="field">
         <div className="ft"><b>{T.modules}</b></div>
-        <div className="fc st-mods">
+        <div className="fc st-mods" role="group" aria-label={T.modules}>
           {mods.map(([k, label]) => (
             <button key={k} aria-pressed={!!look[k]} className={'st-mod' + (look[k] ? ' on' : '')} onClick={() => onLook({ [k]: !look[k] })}>
               {look[k] && <Ic n="check" sw={2.2} size={11} />}

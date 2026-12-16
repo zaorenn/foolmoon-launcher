@@ -6,7 +6,7 @@
 //! DPAPI (`vault`). Zero telemetry, zero network calls, and <1 ms snapshot generation so launcher
 //! keystrokes never wait on disk or IPC.
 
-use crate::text::Fold;
+use crate::text::{loose, Fold};
 use crate::Lock;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -77,9 +77,28 @@ struct Engine {
 
 impl Engine {
     fn load_from(path: PathBuf) -> Self {
-        let data = crate::vault::read(&path)
+        let mut data = crate::vault::read(&path)
             .and_then(|b| crate::store::parse::<StoreData>(&path, Some(b)))
             .unwrap_or(StoreData { version: 1, ..Default::default() });
+        // words kept with their marks by an earlier version move to the spelling that is looked up
+        let marked: Vec<String> = data.queries.keys().filter(|q| clean_query(q) != **q).cloned().collect();
+        for q in marked {
+            if let Some(list) = data.queries.remove(&q) {
+                let to = data.queries.entry(clean_query(&q)).or_default();
+                for t in list {
+                    match to.iter_mut().find(|x| x.key == t.key) {
+                        Some(x) => {
+                            x.weight += t.weight;
+                            x.last_ms = x.last_ms.max(t.last_ms);
+                        }
+                        None => to.push(t),
+                    }
+                }
+                to.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                to.truncate(MAX_TARGETS_PER_BUCKET);
+            }
+        }
+        data.queries.remove("");
         Self { data, last_key: String::new(), last_at: 0, dirty: false, path }
     }
 
@@ -230,8 +249,10 @@ fn decay(score: f64, last_ms: u64, now_ms: u64) -> f64 {
     score * 0.5_f64.powf(dt / HALF_LIFE_MS)
 }
 
+/// The words as the launcher compares them, without the marks over and under letters: what was
+/// learned from "çay" is looked up as "cay" (rank.ts), and was never found while it was kept as typed.
 fn clean_query(q: &str) -> String {
-    let f = q.trim().fold();
+    let f = loose(q.trim());
     if f.is_empty() || f.chars().count() > 24 {
         return String::new();
     }
@@ -354,6 +375,25 @@ mod tests {
         let list = snap.queries.get("dsic").expect("learned typo query");
         assert_eq!(list[0].0, "a:discord");
         assert!(list[0].1 > 2.5, "learned typo should get a strong bonus");
+        let _ = std::fs::remove_file(&e.path);
+    }
+
+    #[test]
+    fn turkish_words_are_learned_without_their_marks() {
+        let mut e = fresh("marks");
+        let t = 1_700_000_000_000;
+        e.record_at("Çay", "a:notlar", "", t, 9);
+        e.record_at("cay", "a:notlar", "", t + 1000, 9);
+        e.record_at("ÇAY", "a:notlar", "", t + 2000, 9);
+        assert_eq!(e.data.queries.keys().collect::<Vec<_>>(), ["cay"]);
+        assert_eq!(e.snapshot_at("", t + 3000, 9).queries["cay"][0].0, "a:notlar");
+        // a file from before, with the word kept as it was typed
+        e.data.queries.insert("şarkı".into(), vec![WeightedTarget { key: "a:spotify".into(), weight: 3.0, last_ms: t }]);
+        e.dirty = true;
+        e.save();
+        let again = Engine::load_from(e.path.clone());
+        assert_eq!(again.snapshot_at("", t + 3000, 9).queries["sarki"][0].0, "a:spotify");
+        assert!(!again.data.queries.contains_key("şarkı"));
         let _ = std::fs::remove_file(&e.path);
     }
 

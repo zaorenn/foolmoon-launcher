@@ -107,6 +107,100 @@ test('an app is found by words out of order, by initials, and with a letter left
   await expect(page.locator('.row > b', { hasText: 'Google Chrome' })).toHaveCount(0);
 });
 
+test('a slip of the fingers still finds the app, and only when nothing is spelt that way', async ({ page }) => {
+  const apps_list = [{ name: 'Core Temp', id: 'core', uses: 0 }, { name: 'Visual Studio Code', id: 'code', uses: 0 }, { name: 'Discord', id: 'discord', uses: 0 }, { name: 'PowerPoint', id: 'ppt', uses: 0 }];
+  await open(page, 'launcher', { size: SIZE, answers: { apps_list } });
+  const q = page.locator('.sbar input'), first = page.locator('.row').first();
+  for (const typed of ['dsicord', 'diiscord', 'dicsord', 'discrod']) {
+    await q.fill(typed);
+    await expect(first.locator('> b')).toHaveText('Discord');
+  }
+  // the capital inside a word starts a word too
+  await q.fill('pp');
+  await expect(first.locator('> b')).toHaveText('PowerPoint');
+  // "code" is a letter away from Core, which stays out while Code is there
+  await q.fill('code');
+  await expect(first.locator('> b')).toHaveText('Visual Studio Code');
+  await expect(page.locator('.row > b', { hasText: 'Core Temp' })).toHaveCount(0);
+});
+
+test('the launcher learns from every way of opening something, and from nothing else', async ({ page }) => {
+  const apps_list = [{ name: 'Spotify', id: 'spotify', uses: 0 }, { name: 'Steam', id: 'steam', uses: 0 }];
+  const links_list = [{ id: 'google', name: 'Google', keyword: 'g', url: 'https://www.google.com/search?q={query}', uses: 0 }];
+  const w = await open(page, 'launcher', { size: SIZE, answers: { apps_list, links_list, timers_list: [{ id: 7, label: 'Tea', ends: Date.now() + 300_000, secs: 300 }] } });
+  const q = page.locator('.sbar input');
+  const learned = () => w.calls().then(c => c.filter(x => x.cmd === 'habits_record').map(x => { const a = x.args as { query: string; key: string }; return a.query + '>' + a.key; }));
+  const row = page.locator('.row', { hasText: 'Spotify' });
+  // Enter, a click, Alt+1, the button at the bottom, Ctrl+K, and as administrator
+  await q.fill('spo');
+  await expect(row).toBeVisible();
+  await q.press('Enter');
+  await expect.poll(learned).toEqual(['spo>aspotify']);
+  await row.click();
+  await expect.poll(async () => (await learned()).length).toBe(2);
+  await q.press('Alt+1');
+  await expect.poll(async () => (await learned()).length).toBe(3);
+  await page.locator('.foot .pa').first().click();
+  await expect.poll(async () => (await learned()).length).toBe(4);
+  await q.press('Control+k');
+  await page.locator('.mrow', { hasText: 'Open App' }).click();
+  await expect.poll(async () => (await learned()).length).toBe(5);
+  await q.press('Control+Shift+Enter');
+  await expect.poll(async () => (await learned()).length).toBe(6);
+  expect(new Set(await learned())).toEqual(new Set(['spo>aspotify']));
+  expect((await w.calls()).filter(c => c.cmd === 'app_launch')).toHaveLength(6);
+  // marking a favourite, a web search for the words typed and a timer teach nothing
+  await q.press('Control+Shift+F');
+  await q.fill('something nobody has installed');
+  await page.locator('.row', { hasText: 'Google Search' }).first().click();
+  await q.fill('tea');
+  await page.locator('.row', { hasText: 'Tea' }).first().click();
+  await page.waitForTimeout(150);
+  expect(await learned()).toHaveLength(6);
+});
+
+test('what was learned puts an app first, also for a Turkish word typed with its marks', async ({ page }) => {
+  const apps_list = [{ name: 'Çevre Ayarı', id: 'cevre', uses: 0 }, { name: 'Çekirdek', id: 'cekirdek', uses: 0 }, { name: 'Notlar', id: 'notlar', uses: 0 }];
+  await open(page, 'launcher', { size: SIZE, answers: { apps_list, habits_snapshot: { boosts: { acekirdek: 1.2 }, queries: { cay: [['anotlar', 3.1]] } } } });
+  const q = page.locator('.sbar input'), first = page.locator('.row').first();
+  await q.fill('çe');
+  await expect(first).toContainText('Çekirdek');
+  // the word this person types for it, though its name says nothing like it
+  await q.fill('çay');
+  await expect(first).toContainText('Notlar');
+});
+
+test('a launcher just opened starts below its timers, and cancelling one asks once more', async ({ page }) => {
+  const apps_list = [{ name: 'Spotify', id: 'spotify', uses: 4 }];
+  const w = await open(page, 'launcher', { size: SIZE, answers: { apps_list, timers_list: [{ id: 7, label: 'Tea', ends: Date.now() + 300_000, secs: 300 }] } });
+  await expect(page.locator('.row').first()).toContainText('Tea');
+  await expect(page.locator('.row.s')).toContainText('Spotify');
+  const cancelled = () => w.calls().then(c => c.filter(x => x.cmd === 'timer_cancel').length);
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.row.s')).toContainText('Tea');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.toast')).toHaveText('Press again to cancel');
+  expect(await cancelled()).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect.poll(cancelled).toBe(1);
+});
+
+test('the preview beside the list opens only for files', async ({ page }) => {
+  const hits = [{ path: 'C:\\Users\\me\\focus plan.md', name: 'focus plan.md', dir: false, mtime: 1764590400, size: 2048 }];
+  const w = await open(page, 'launcher', { size: SIZE, answers: { files_search: hits, file_preview: ['# Plan', null], files_status: { ready: true, count: 5, everything: true } } });
+  const asked = () => w.calls().then(c => c.filter(x => x.cmd === 'file_preview').map(x => (x.args as { path: string }).path));
+  const q = page.locator('.sbar input');
+  // the first row is a focus session, whose key starts with an f as a file's does
+  await q.fill('focus');
+  await expect(page.locator('.row.s')).toContainText('25');
+  await expect(page.locator('.row', { hasText: 'focus plan.md' })).toBeVisible();
+  await page.waitForTimeout(120);
+  expect(await asked()).toEqual([]);
+  while (!(await page.locator('.row.s').textContent())!.includes('focus plan.md')) await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.fm-pv-pane pre')).toHaveText('# Plan');
+  expect(await asked()).toEqual([hits[0].path]);
+});
+
 test('a timer typed in words offers to start it', async ({ page }) => {
   await open(page, 'launcher', { size: SIZE });
   await page.locator('.sbar input').fill('timer 10m tea');
@@ -226,8 +320,8 @@ test('an emoji search that finds nothing says so in the middle, naming the word'
   expect(box!.width).toBeGreaterThan(list!.width * 0.9);
 });
 
-test('Alt+Space finds files as they are typed: the best three, all of them in Files, and one opened with a click', async ({ page }) => {
-  const hits = ['budget 2026.xlsx', 'budget notes.docx', 'budget old.xlsx', 'budget draft.pdf'].map((name, i) => ({ path: 'C:\\Users\\me\\Documents\\' + name, name, dir: false, mtime: 1764590400 - i, size: 20480 }));
+test('Alt+Space finds files as they are typed: the best five, all of them in Files, and one opened with a click', async ({ page }) => {
+  const hits = ['budget 2026.xlsx', 'budget notes.docx', 'budget old.xlsx', 'budget 2025.xlsx', 'budget 2024.xlsx', 'budget draft.pdf'].map((name, i) => ({ path: 'C:\\Users\\me\\Documents\\' + name, name, dir: false, mtime: 1764590400 - i, size: 20480 }));
   const w = await open(page, 'launcher', { size: SIZE, answers: { files_search: hits, files_status: { ready: true, count: 52310, everything: true } } });
   const q = page.locator('.sbar input');
   const asked = () => w.calls().then(c => c.filter(x => x.cmd === 'files_search').map(x => (x.args as { query: string }).query));
@@ -243,7 +337,7 @@ test('Alt+Space finds files as they are typed: the best three, all of them in Fi
   await page.locator('.row', { hasText: 'All files for “budget”' }).click();
   await expect(page.locator('.chip')).toHaveText('Search Files');
   await expect(q).toHaveValue('budget');
-  await expect(page.locator('.row')).toHaveCount(4);
+  await expect(page.locator('.row')).toHaveCount(6);
   // back in the list, a click opens the file
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.locator('.chip')).toHaveCount(0);
