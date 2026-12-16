@@ -7,7 +7,7 @@
 
 use crate::text::Fold;
 use crate::Lock;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -45,7 +45,7 @@ impl Place {
     }
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Hit {
     pub path: String,
     pub name: String,
@@ -242,12 +242,30 @@ pub fn search(q: &str, limit: usize) -> Vec<Hit> {
     if q.is_empty() {
         return Vec::new();
     }
+    if let Some(hits) = moonfiles_search(raw, limit) {
+        return hits;
+    }
     if crate::everything::ready() {
         if let Some(hits) = whole_pc(raw, &q, limit) {
             return hits;
         }
     }
     from_index(&q, limit)
+}
+
+/// Queries MoonFiles' multi-drive Rust index over its local Named Pipe when MoonFiles is running.
+/// Returns `None` immediately (<1 ms) when MoonFiles is not running so Everything / local index takes over.
+fn moonfiles_search(query: &str, limit: usize) -> Option<Vec<Hit>> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::fs::OpenOptions;
+    const PIPE: &str = r"\\.\pipe\FoolMoon.Files.Search";
+    let mut pipe = OpenOptions::new().read(true).write(true).open(PIPE).ok()?;
+    writeln!(pipe, "{}\t{}", limit.clamp(1, 60), query.replace(['\t', '\r', '\n'], " ")).ok()?;
+    let _ = pipe.flush();
+    let mut line = String::new();
+    BufReader::new(pipe).read_line(&mut line).ok()?;
+    let hits: Vec<Hit> = serde_json::from_str(line.trim()).ok()?;
+    (!hits.is_empty()).then_some(hits)
 }
 
 /// FoolMoon's own index, for a search already made loose (text::loose).
