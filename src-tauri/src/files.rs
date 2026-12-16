@@ -347,23 +347,310 @@ fn rank_found(q: &str, found: Vec<crate::everything::Item>, limit: usize, now: u
 
 const TEXT: &[&str] = &["txt", "md", "json", "js", "ts", "tsx", "jsx", "rs", "py", "css", "html", "xml", "yml", "yaml", "toml", "ini", "log", "csv", "java", "c", "cpp", "h", "cs", "go", "sh", "ps1", "bat", "sql"];
 
-/// First few KB of a text file for the preview pane.
-pub fn preview_text(path: &str) -> Option<String> {
-    let ext = Path::new(path).extension()?.to_string_lossy().fold();
-    if !TEXT.contains(&ext.as_str()) {
+fn fmt_bytes(n: u64) -> String {
+    if n < 1024 {
+        format!("{n} B")
+    } else if n < 1 << 20 {
+        format!("{:.1} KB", n as f64 / 1024.0)
+    } else if n < 1 << 30 {
+        format!("{:.1} MB", n as f64 / 1_048_576.0)
+    } else {
+        format!("{:.2} GB", n as f64 / 1_073_741_824.0)
+    }
+}
+
+fn looks_like_text(buf: &[u8]) -> bool {
+    if buf.is_empty() || buf.windows(2).any(|w| w == [0, 0]) {
+        return false;
+    }
+    if buf.starts_with(&[0xFF, 0xFE]) || buf.starts_with(&[0xFE, 0xFF]) {
+        return true;
+    }
+    let ctrl = buf
+        .iter()
+        .filter(|&&b| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r' | 0x0C | 0x1B))
+        .count();
+    ctrl * 20 <= buf.len()
+}
+
+fn preview_zip_entries(path: &str) -> Option<String> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    let _ = f.by_ref().take(512 * 1024).read_to_end(&mut buf);
+    let mut i = 0usize;
+    let mut names = Vec::new();
+    while i + 30 <= buf.len() && names.len() < 20 {
+        if &buf[i..i + 4] == b"PK\x03\x04" {
+            let nlen = u16::from_le_bytes([buf[i + 26], buf[i + 27]]) as usize;
+            let elen = u16::from_le_bytes([buf[i + 28], buf[i + 29]]) as usize;
+            let csize = u32::from_le_bytes([buf[i + 18], buf[i + 19], buf[i + 20], buf[i + 21]]) as usize;
+            if i + 30 + nlen <= buf.len() {
+                if let Ok(name) = std::str::from_utf8(&buf[i + 30..i + 30 + nlen]) {
+                    names.push(format!("• {name}"));
+                }
+            }
+            let step = 30usize.saturating_add(nlen).saturating_add(elen).saturating_add(csize);
+            if step == 0 || (csize == 0 && buf[i + 6] & 0x08 != 0) {
+                i += 4;
+                continue;
+            }
+            i = i.saturating_add(step);
+        } else {
+            i += 1;
+        }
+    }
+    if names.is_empty() {
+        None
+    } else {
+        Some(format!("Arşiv içeriği ({} öğe)\n{}", names.len(), names.join("\n")))
+    }
+}
+
+/// Renders a crisp 320×220 shaded PNG preview for 3D models (OBJ, STL, PLY, OFF) right inside Alt+Space.
+fn render_3d_preview_png(path: &str, ext: &str) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() > 24 << 20 {
         return None;
     }
+    let mut verts: Vec<[f32; 3]> = Vec::new();
+    let mut tris: Vec<[usize; 3]> = Vec::new();
+    const MAX_T: usize = 35_000;
+
+    match ext {
+        "obj" => {
+            for line in String::from_utf8_lossy(&bytes).lines() {
+                let l = line.trim();
+                if let Some(r) = l.strip_prefix("v ") {
+                    let mut it = r.split_whitespace().filter_map(|s| s.parse::<f32>().ok());
+                    if let (Some(x), Some(y), Some(z)) = (it.next(), it.next(), it.next()) {
+                        verts.push([x, y, z]);
+                    }
+                } else if let Some(r) = l.strip_prefix("f ") {
+                    let idx: Vec<usize> = r
+                        .split_whitespace()
+                        .filter_map(|t| t.split('/').next()?.parse::<isize>().ok())
+                        .filter_map(|i| {
+                            let v = if i < 0 { verts.len() as isize + i } else { i - 1 };
+                            (v >= 0 && (v as usize) < verts.len()).then_some(v as usize)
+                        })
+                        .collect();
+                    for k in 1..idx.len().saturating_sub(1) {
+                        if tris.len() < MAX_T {
+                            tris.push([idx[0], idx[k], idx[k + 1]]);
+                        }
+                    }
+                }
+            }
+        }
+        "stl" => {
+            if bytes.len() >= 84 {
+                let cnt = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
+                if cnt > 0 && 84 + cnt.saturating_mul(50) == bytes.len() {
+                    for i in 0..cnt.min(MAX_T) {
+                        let o = 84 + i * 50 + 12;
+                        let f = |k: usize| f32::from_le_bytes([bytes[k], bytes[k + 1], bytes[k + 2], bytes[k + 3]]);
+                        let b = verts.len();
+                        verts.push([f(o), f(o + 4), f(o + 8)]);
+                        verts.push([f(o + 12), f(o + 16), f(o + 20)]);
+                        verts.push([f(o + 24), f(o + 28), f(o + 32)]);
+                        tris.push([b, b + 1, b + 2]);
+                    }
+                }
+            }
+            if tris.is_empty() {
+                for line in String::from_utf8_lossy(&bytes).lines() {
+                    if let Some(r) = line.trim().strip_prefix("vertex ") {
+                        let mut it = r.split_whitespace().filter_map(|s| s.parse::<f32>().ok());
+                        if let (Some(x), Some(y), Some(z)) = (it.next(), it.next(), it.next()) {
+                            verts.push([x, y, z]);
+                            if verts.len() % 3 == 0 && tris.len() < MAX_T {
+                                let n = verts.len();
+                                tris.push([n - 3, n - 2, n - 1]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ => return None,
+    }
+    if verts.is_empty() || tris.is_empty() {
+        return None;
+    }
+
+    let (mut mn, mut mx) = (verts[0], verts[0]);
+    for v in &verts {
+        for a in 0..3 {
+            mn[a] = mn[a].min(v[a]);
+            mx[a] = mx[a].max(v[a]);
+        }
+    }
+    let scale = 1.8 / (mx[0] - mn[0]).max(mx[1] - mn[1]).max(mx[2] - mn[2]).max(1e-6);
+    let ctr = [(mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5];
+    let (w, h) = (320usize, 220usize);
+    let mut rgba = vec![0u8; w * h * 4];
+    for y in 0..h {
+        let t = y as f32 / h as f32;
+        for x in 0..w {
+            let i = (y * w + x) * 4;
+            rgba[i] = (24.0 - t * 10.0) as u8;
+            rgba[i + 1] = (20.0 - t * 8.0) as u8;
+            rgba[i + 2] = (23.0 - t * 9.0) as u8;
+            rgba[i + 3] = 255;
+        }
+    }
+    let mut zbuf = vec![f32::NEG_INFINITY; w * h];
+    let (cy, sy, cp, sp) = (0.65f32.cos(), 0.65f32.sin(), 0.38f32.cos(), 0.38f32.sin());
+    let xf = |v: [f32; 3]| -> [f32; 3] {
+        let x = (v[0] - ctr[0]) * scale;
+        let y = (v[1] - ctr[1]) * scale;
+        let z = (v[2] - ctr[2]) * scale;
+        let x1 = x * cy + z * sy;
+        let z1 = -x * sy + z * cy;
+        [x1, y * cp - z1 * sp, y * sp + z1 * cp]
+    };
+    let pj = |v: [f32; 3]| -> (f32, f32, f32) {
+        let s = (h as f32 * 1.25) / (4.1 - v[2]).max(0.3);
+        (w as f32 * 0.5 + v[0] * s, h as f32 * 0.5 - v[1] * s, v[2])
+    };
+    let lk = [0.55f32, 0.72, 0.42];
+    for t in &tris {
+        let (a, b, c) = (xf(verts[t[0]]), xf(verts[t[1]]), xf(verts[t[2]]));
+        let (ab, ac) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+        let nx = ab[1] * ac[2] - ab[2] * ac[1];
+        let ny = ab[2] * ac[0] - ab[0] * ac[2];
+        let nz = ab[0] * ac[1] - ab[1] * ac[0];
+        let nl = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-6);
+        let ndl = ((nx * lk[0] + ny * lk[1] + nz * lk[2]) / nl).abs();
+        let shade = (0.24 + 0.72 * ndl).clamp(0.0, 1.0);
+        let (pa, pb, pc) = (pj(a), pj(b), pj(c));
+        let area = (pb.0 - pa.0) * (pc.1 - pa.1) - (pb.1 - pa.1) * (pc.0 - pa.0);
+        if area.abs() < 1e-4 {
+            continue;
+        }
+        let x0 = pa.0.min(pb.0).min(pc.0).floor().max(0.0) as usize;
+        let x1 = pa.0.max(pb.0).max(pc.0).ceil().min((w - 1) as f32) as usize;
+        let y0 = pa.1.min(pb.1).min(pc.1).floor().max(0.0) as usize;
+        let y1 = pa.1.max(pb.1).max(pc.1).ceil().min((h - 1) as f32) as usize;
+        for y in y0..=y1 {
+            let py = y as f32 + 0.5;
+            for x in x0..=x1 {
+                let px = x as f32 + 0.5;
+                let w0 = ((pb.0 - px) * (pc.1 - py) - (pb.1 - py) * (pc.0 - px)) / area;
+                let w1 = ((pc.0 - px) * (pa.1 - py) - (pc.1 - py) * (pa.0 - px)) / area;
+                if w0 >= 0.0 && w1 >= 0.0 && (w0 + w1) <= 1.0 {
+                    let z = w0 * pa.2 + w1 * pb.2 + (1.0 - w0 - w1) * pc.2;
+                    let idx = y * w + x;
+                    if z > zbuf[idx] {
+                        zbuf[idx] = z;
+                        let i = idx * 4;
+                        rgba[i] = (62.0 + 180.0 * shade) as u8;
+                        rgba[i + 1] = (56.0 + 170.0 * shade) as u8;
+                        rgba[i + 2] = (60.0 + 174.0 * shade) as u8;
+                        rgba[i + 3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().ok()?;
+    writer.write_image_data(&rgba).ok()?;
+    drop(writer);
+    Some(out)
+}
+
+/// Launches MoonFiles' `peek.exe` previewer for `path` if installed.
+pub fn open_peek(path: &str) -> Result<(), String> {
+    let apps = crate::store::shared_dir().join("apps.json");
+    let mut candidates = Vec::new();
+    if let Ok(bytes) = std::fs::read(&apps) {
+        let s = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(s) {
+            if let Some(p) = v["moonfiles"]["peekExe"].as_str().filter(|x| !x.is_empty()) {
+                candidates.push(std::path::PathBuf::from(p));
+            }
+            if let Some(m) = v["moonfiles"]["exe"].as_str().filter(|x| !x.is_empty()) {
+                candidates.push(std::path::PathBuf::from(m).with_file_name("peek.exe"));
+            }
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let l = std::path::PathBuf::from(local);
+        candidates.push(l.join("FoolMoon").join("MoonFiles").join("peek.exe"));
+    }
+    if let Some(exe) = candidates.into_iter().find(|p| p.is_file()) {
+        std::process::Command::new(exe)
+            .arg(path)
+            .spawn()
+            .map_err(|e| format!("Peek başlatılamadı: {e}"))?;
+        Ok(())
+    } else {
+        Err("Peek (MoonFiles) kurulu değil — MoonHub üzerinden tek tıkla kurabilirsiniz.".into())
+    }
+}
+
+/// Universal text/metadata/folder/archive preview for the Alt+Space preview pane.
+pub fn preview_text(path: &str) -> Option<String> {
     use std::io::Read;
     use std::os::windows::fs::MetadataExt;
+    let p = Path::new(path);
+    let meta = std::fs::metadata(p).ok()?;
+    if meta.is_dir() {
+        let mut dirs = Vec::new();
+        let mut files_list = Vec::new();
+        for entry in std::fs::read_dir(p).ok()?.flatten().take(200) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if let Ok(m) = entry.metadata() {
+                if m.is_dir() {
+                    dirs.push(format!("[DIR] {name}"));
+                } else {
+                    files_list.push(format!("      {name}  ({})", fmt_bytes(m.len())));
+                }
+            }
+        }
+        dirs.sort();
+        files_list.sort();
+        let total = dirs.len() + files_list.len();
+        let mut lines: Vec<String> = dirs.into_iter().chain(files_list).take(16).collect();
+        if total > 16 {
+            lines.push(format!("… +{total} toplam öğe"));
+        }
+        return Some(if lines.is_empty() { "Boş klasör".into() } else { lines.join("\n") });
+    }
     // a cloud-only OneDrive file would start downloading just to be previewed
-    if std::fs::metadata(path).ok()?.file_attributes() & (0x0040_0000 | 0x1000) != 0 {
+    if meta.file_attributes() & (0x0040_0000 | 0x1000) != 0 {
         return None;
     }
-    let mut f = std::fs::File::open(path).ok()?;
+    let ext = p.extension().map(|e| e.to_string_lossy().fold()).unwrap_or_default();
+    if matches!(ext.as_str(), "zip" | "jar" | "apk" | "moonpack" | "docx" | "xlsx" | "pptx" | "epub" | "3mf") {
+        if let Some(listing) = preview_zip_entries(path) {
+            return Some(listing);
+        }
+    }
+    // Skip raw text preview for 3D models & images so `preview_image` renders them visually.
+    if matches!(ext.as_str(), "obj" | "stl" | "png" | "jpg" | "jpeg" | "jfif" | "gif" | "webp" | "bmp" | "svg" | "avif" | "ico" | "tif" | "tiff") {
+        return None;
+    }
+    let mut f = std::fs::File::open(p).ok()?;
     let mut buf = vec![0u8; 6000];
     let n = f.read(&mut buf).ok()?;
     buf.truncate(n);
-    Some(crate::text::decode(&buf, None))
+    if TEXT.contains(&ext.as_str()) || looks_like_text(&buf) {
+        return Some(crate::text::decode(&buf, None));
+    }
+    match ext.as_str() {
+        "glb" | "gltf" | "ply" | "off" | "fbx" | "dae" => Some(format!("3B Model ({})\nBoyut: {}\n\nTam etkileşimli görüntüleme için Peek (Ctrl+P) açın.", ext.to_uppercase(), fmt_bytes(meta.len()))),
+        "pdf" => Some(format!("PDF Belgesi\nBoyut: {}\n\nSayfaları incelemek için Peek (Ctrl+P) açın.", fmt_bytes(meta.len()))),
+        "mp4" | "mkv" | "webm" | "mov" | "avi" => Some(format!("Video ({})\nBoyut: {}\n\nOynatmak için Peek (Ctrl+P) açın.", ext.to_uppercase(), fmt_bytes(meta.len()))),
+        "mp3" | "wav" | "flac" | "ogg" | "m4a" => Some(format!("Ses ({})\nBoyut: {}\n\nDinlemek için Peek (Ctrl+P) açın.", ext.to_uppercase(), fmt_bytes(meta.len()))),
+        "ttf" | "otf" | "woff" | "woff2" => Some(format!("Yazı Tipi ({})\nBoyut: {}", ext.to_uppercase(), fmt_bytes(meta.len()))),
+        _ => None,
+    }
 }
 
 /// The image itself (up to 12 MB) as a data URL, for the preview pane. Cloud-only OneDrive files
@@ -371,6 +658,10 @@ pub fn preview_text(path: &str) -> Option<String> {
 pub fn preview_image(path: &str) -> Option<String> {
     use std::os::windows::fs::MetadataExt;
     let ext = Path::new(path).extension()?.to_string_lossy().fold();
+    if matches!(ext.as_str(), "obj" | "stl") {
+        let png = render_3d_preview_png(path, &ext)?;
+        return Some(crate::icons::data_url(&png));
+    }
     let mime = match ext.as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" | "jfif" => "image/jpeg",

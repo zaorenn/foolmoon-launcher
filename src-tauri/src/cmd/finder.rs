@@ -69,6 +69,12 @@ pub fn file_reveal(path: String) -> Result<(), String> {
     crate::shell::reveal(std::path::Path::new(&path))
 }
 
+/// Opens a file in Peek (MoonFiles' instant universal previewer) if installed.
+#[tauri::command]
+pub fn file_peek(path: String) -> Result<(), String> {
+    files::open_peek(&path)
+}
+
 /// Off the main thread: a large folder takes a while to go to the Recycle Bin, and every window
 /// froze meanwhile.
 #[tauri::command]

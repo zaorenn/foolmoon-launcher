@@ -47,7 +47,26 @@ static WIN_PHYS: AtomicBool = AtomicBool::new(false);
 /// hundred ms, so a long silence means its key-up went somewhere else (the lock screen, a UAC
 /// prompt) and Win is not really down any more.
 static WIN_AT: AtomicU32 = AtomicU32::new(0);
+static WIN_DOWN_AT: AtomicU32 = AtomicU32::new(0);
+static WIN_MOUSE: AtomicBool = AtomicBool::new(false);
+static FULLSCREEN_FRONT: AtomicBool = AtomicBool::new(false);
+static LAST_SYS_WIN: AtomicU32 = AtomicU32::new(0); // 0 = unset, 1 = false, 2 = true
 const WIN_STALE_MS: u32 = 2000;
+const WIN_TAP_MAX_MS: u32 = 650;
+
+fn mouse_buttons_down() -> bool {
+    unsafe {
+        (GetAsyncKeyState(0x01) as u16 & 0x8000 != 0)
+            || (GetAsyncKeyState(0x02) as u16 & 0x8000 != 0)
+            || (GetAsyncKeyState(0x04) as u16 & 0x8000 != 0)
+    }
+}
+
+/// Returns true only when a Windows key release was a clean, brief standalone tap
+/// (not a Win+key chord, not a Win+mouse drag, not a long hold, and not inside a fullscreen game).
+pub(crate) fn is_pure_win_tap(held_ms: u32, mouse_used: bool, fullscreen: bool, allow_in_games: bool) -> bool {
+    held_ms <= WIN_TAP_MAX_MS && !mouse_used && (!fullscreen || allow_in_games)
+}
 /// Debug builds treat synthetic key events carrying this mark as typed, so the hook can be
 /// exercised from a script.
 #[cfg(debug_assertions)]
@@ -481,8 +500,17 @@ fn dropped(raw: u32, hook: u32, now: u32) -> bool {
 /// While an anti-cheat runs the hook steps aside (unless Settings keep it), so nothing of the
 /// game's input passes through FoolMoon and no replayed key can look like a cheat.
 fn watch_games() {
+    crate::theme_sync::register_app();
     let _ = std::thread::Builder::new().name("foolmoon-ac-watch".into()).spawn(|| loop {
-        let ac = if crate::settings::stored().hook_in_games { None } else { crate::computer::anti_cheat() };
+        let s = crate::settings::stored();
+        let ac = if s.hook_in_games { None } else { crate::computer::anti_cheat() };
+        FULLSCREEN_FRONT.store(if s.hook_in_games { false } else { crate::notch::fullscreen_in_front() }, Ordering::Relaxed);
+        if let Some(ov) = crate::theme_sync::read_win_key_override() {
+            let code = if ov { 2 } else { 1 };
+            if LAST_SYS_WIN.swap(code, Ordering::Relaxed) != code {
+                ENABLED.store(ov, Ordering::Relaxed);
+            }
+        }
         let was = PAUSE.load(Ordering::Relaxed) & BY_GAME != 0;
         if let Some(name) = &ac {
             *GAME.lock().unwrap_or_else(|e| e.into_inner()) = name.clone();
@@ -494,7 +522,7 @@ fn watch_games() {
             });
             set_pause(BY_GAME, ac.is_some());
         }
-        std::thread::sleep(std::time::Duration::from_secs(5));
+        std::thread::sleep(std::time::Duration::from_secs(2));
     });
 }
 
@@ -688,13 +716,24 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
                     PASSED.store(false, Ordering::Relaxed);
                     release_win();
                 }
+                if fresh {
+                    WIN_DOWN_AT.store(kb.time, Ordering::Relaxed);
+                    WIN_MOUSE.store(mouse_buttons_down(), Ordering::Relaxed);
+                } else if mouse_buttons_down() {
+                    WIN_MOUSE.store(true, Ordering::Relaxed);
+                }
                 HELD.store(true, Ordering::Relaxed);
                 WIN_VK.store(vk, Ordering::Relaxed);
                 return LRESULT(1); // hold it back (auto-repeat is swallowed too)
             }
             if is_win && up {
                 if HELD.swap(false, Ordering::Relaxed) {
-                    toggle(); // lone Win: Windows never saw it, so Start cannot open
+                    let held_ms = kb.time.wrapping_sub(WIN_DOWN_AT.load(Ordering::Relaxed));
+                    let mouse_used = WIN_MOUSE.swap(false, Ordering::Relaxed) || mouse_buttons_down();
+                    let fs = FULLSCREEN_FRONT.load(Ordering::Relaxed);
+                    if is_pure_win_tap(held_ms, mouse_used, fs, false) {
+                        toggle(); // lone Win: Windows never saw it, so Start cannot open
+                    }
                     return LRESULT(1);
                 }
                 PASSED.store(false, Ordering::Relaxed);
@@ -1084,5 +1123,15 @@ mod tests {
         assert_eq!(raw_vk(0x10, 0, 0x36), 0xA1, "Right Shift");
         assert_eq!(raw_vk(0x10, 0, 0x2A), 0xA0);
         assert_eq!(raw_vk(0x20, 0, 0x39), 0x20);
+    }
+
+    #[test]
+    fn solo_win_tap_guard_rejects_drags_long_holds_and_fullscreen() {
+        assert!(is_pure_win_tap(90, false, false, false));
+        assert!(is_pure_win_tap(650, false, false, false));
+        assert!(!is_pure_win_tap(900, false, false, false), "long hold cancelled");
+        assert!(!is_pure_win_tap(120, true, false, false), "Win+mouse drag");
+        assert!(!is_pure_win_tap(100, false, true, false), "fullscreen game");
+        assert!(is_pure_win_tap(100, false, true, true), "explicitly allowed in games");
     }
 }

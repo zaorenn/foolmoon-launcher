@@ -41,6 +41,7 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
 
   const actsFor = (h: FileHit): Act[] => [
     { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(h.path); hide(); } },
+    { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(h.path).catch(e => say(String(e))); } },
     { id: 'reveal', title: T.reveal, icon: 'doc', keys: ['Ctrl', '↵'], run: () => { files.reveal(h.path); hide(); } },
     { id: 'copyFile', title: T.copyFile, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], sep: true, run: () => { files.copy([h.path]); hide(); } },
     { id: 'copyPath', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => { store.copy(h.path); hide(); } },
