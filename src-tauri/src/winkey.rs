@@ -26,7 +26,7 @@ use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, MapVirtualKeyExW, SendInput, ToUnicodeEx, INPUT, INPUT_0, INPUT_KEYBOARD,
-    KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY, VK_BACK, VK_CAPITAL,
+    KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_ESCAPE,
     VK_CONTROL, VK_LCONTROL, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
@@ -497,20 +497,30 @@ fn dropped(raw: u32, hook: u32, now: u32) -> bool {
     raw != 0 && now.wrapping_sub(raw) < 10_000 && (raw.wrapping_sub(hook) as i32) > DROP_GRACE_MS as i32
 }
 
+fn shared_keys() {
+    crate::family::refresh_task_key();
+    if let Some(ov) = crate::theme_sync::read_win_key_override() {
+        let code = if ov { 2 } else { 1 };
+        if LAST_SYS_WIN.swap(code, Ordering::Relaxed) != code {
+            ENABLED.store(ov, Ordering::Relaxed);
+        }
+    }
+}
+
 /// While an anti-cheat runs the hook steps aside (unless Settings keep it), so nothing of the
 /// game's input passes through FoolMoon and no replayed key can look like a cheat.
 fn watch_games() {
     crate::theme_sync::register_app();
+    // what the other apps' settings say about keys: read now and when the file changes
+    shared_keys();
+    match foolmoon_core::shared::watch(&["system.json", "apps.json"], |_| shared_keys()) {
+        Ok(w) => std::mem::forget(w), // for as long as FoolMoon runs
+        Err(e) => crate::logs::write("foolmoon", &format!("the shared settings are not watched: {e}")),
+    }
     let _ = std::thread::Builder::new().name("foolmoon-ac-watch".into()).spawn(|| loop {
         let s = crate::settings::stored();
         let ac = if s.hook_in_games { None } else { crate::computer::anti_cheat() };
         FULLSCREEN_FRONT.store(if s.hook_in_games { false } else { crate::notch::fullscreen_in_front() }, Ordering::Relaxed);
-        if let Some(ov) = crate::theme_sync::read_win_key_override() {
-            let code = if ov { 2 } else { 1 };
-            if LAST_SYS_WIN.swap(code, Ordering::Relaxed) != code {
-                ENABLED.store(ov, Ordering::Relaxed);
-            }
-        }
         let was = PAUSE.load(Ordering::Relaxed) & BY_GAME != 0;
         if let Some(name) = &ac {
             *GAME.lock().unwrap_or_else(|e| e.into_inner()) = name.clone();
@@ -642,6 +652,26 @@ unsafe fn dictation(vk: u16, down: bool, up: bool, kb: &KBDLLHOOKSTRUCT) -> Opti
     None
 }
 
+static TASK_HELD: AtomicBool = AtomicBool::new(false);
+
+/// Ctrl+Shift+Esc while it is MoonTask's: the press opens it, and its repeats and its release are
+/// kept back too. With Alt or Win in it, or only one of the two, it is another combination.
+unsafe fn task_key(down: bool) -> bool {
+    if !down {
+        return TASK_HELD.swap(false, Ordering::Relaxed);
+    }
+    if TASK_HELD.load(Ordering::Relaxed) {
+        return true;
+    }
+    let pressed = |k: VIRTUAL_KEY| (GetAsyncKeyState(k.0 as i32) as u16 & 0x8000) != 0;
+    if !crate::family::has_task_key() || !pressed(VK_CONTROL) || !pressed(VK_SHIFT) || pressed(VK_MENU) || WIN_PHYS.load(Ordering::Relaxed) {
+        return false;
+    }
+    TASK_HELD.store(true, Ordering::Relaxed);
+    crate::family::task_key();
+    true
+}
+
 /// The hook, timed: an answer that takes too long is how Windows comes to drop a hook.
 unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let t0 = std::time::Instant::now();
@@ -668,10 +698,14 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         #[cfg(debug_assertions)]
         if injected && kb.dwExtraInfo == TEST_MARK {
             injected = false;
-        }        let vk = kb.vkCode as u16;
+        }
+        let vk = kb.vkCode as u16;
         let msg = wparam.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+        if !injected && vk == VK_ESCAPE.0 && task_key(down) {
+            return LRESULT(1);
+        }
         if !injected {
             if let Some(r) = dictation(vk, down, up, kb) {
                 return r;

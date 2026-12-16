@@ -27,7 +27,7 @@ const DOWNLOADS: &str = "https://github.com/zaorenn/foolmoon-launcher/releases/d
 
 /// An installer name that is just a file name: letters, digits, dots, dashes and underscores,
 /// ending in .exe.
-fn safe_name(n: &str) -> bool {
+pub(crate) fn safe_name(n: &str) -> bool {
     !n.is_empty() && n.len() < 120 && !n.starts_with('.') && n.to_ascii_lowercase().ends_with(".exe") && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -128,6 +128,11 @@ pub struct Update {
     pub sha_url: String,
     #[serde(skip)]
     pub sig_url: String,
+    /// The same two files at the address GitHub keeps for programs; a private repository answers only there.
+    #[serde(skip)]
+    pub api: String,
+    #[serde(skip)]
+    pub sig_api: String,
     /// A pre-release, offered on the beta channel only.
     pub beta: bool,
 }
@@ -254,20 +259,20 @@ fn iso_ms(s: &str) -> Option<u64> {
 }
 
 /// The Windows installer of a release, from GitHub's answer.
-fn pick(release: &Value) -> Option<Update> {
+pub(crate) fn pick(release: &Value) -> Option<Update> {
     let tag = release["tag_name"].as_str()?;
     let assets = release["assets"].as_array()?;
     let setup = assets.iter().find(|a| a["name"].as_str().is_some_and(|n| n.to_lowercase().ends_with("_x64-setup.exe")))?;
     let name = setup["name"].as_str()?.to_string();
-    let next_to = |ext: &str| {
+    let next_to = |ext: &str, at: &str| {
         assets
             .iter()
             .find(|a| a["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(&format!("{name}.{ext}"))))
-            .and_then(|a| a["browser_download_url"].as_str())
+            .and_then(|a| a[at].as_str())
             .unwrap_or("")
             .to_string()
     };
-    let (sha_url, sig_url) = (next_to("sha256"), next_to("sig"));
+    let (sha_url, sig_url) = (next_to("sha256", "browser_download_url"), next_to("sig", "browser_download_url"));
     let notes: String = without_comments(release["body"].as_str().unwrap_or("")).trim().chars().take(1500).collect();
     Some(Update {
         version: tag.trim_start_matches(['v', 'V']).to_string(),
@@ -278,6 +283,8 @@ fn pick(release: &Value) -> Option<Update> {
         sha256: setup["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").to_lowercase(),
         sha_url,
         sig_url,
+        api: setup["url"].as_str().unwrap_or("").to_string(),
+        sig_api: next_to("sig", "url"),
         beta: release["prerelease"].as_bool().unwrap_or(false),
         name,
     })
@@ -403,6 +410,7 @@ pub fn start(app: AppHandle) {
         loop {
             if !crate::settings::stored().update_off {
                 check(&app, false);
+                crate::family::check_quietly(&app);
             }
             std::thread::sleep(Duration::from_secs(6 * 3600));
         }

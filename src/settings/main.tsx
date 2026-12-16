@@ -146,7 +146,7 @@ const INDEX: Record<Tab, Key[]> = {
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['about', UPDATE_T[L], ['auto', 'beta']], ['about', RES_T[L], ['idle']],
+  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
 const text = (k: string) => word(T as Record<string, unknown>, k);
@@ -388,7 +388,7 @@ function App() {
     if (!s.roots.includes(p)) save({ ...s, roots: [...s.roots, p] });
   };
 
-  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
+  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
   const sysCmds = [['lock', T.lock, 'lock'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
   const cmdTitle = (id: string) => [...launcherCmds, ...sysCmds].find(c => c.id === id)?.title
     ?? WM.find(w => 'wm:' + w.id === id)?.title ?? ({ notch: T.notchKeys, lens: T.lensKey, live: T.liveKey } as Record<string, string>)[id] ?? id;

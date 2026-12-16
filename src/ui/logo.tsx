@@ -1,37 +1,17 @@
 import { useId, useMemo } from 'react';
-import { phasePath } from './drop';
-import { BANDS, EYES_OPEN, eyeCut, moonDots } from './halftone';
-
-/** Matte red: black at the rim, deep red in the middle, no highlight. */
-export const MATTE: [number, string][] = [[0, '#B8262D'], [0.55, '#82161B'], [1, '#1A0406']];
+import { EYES_OPEN, eyeCut, moonDots } from './halftone';
 
 /**
- * The FoolMoon mark: the blood moon over dark water, in matte red. Its lower half breaks into thin shimmering
- * slices, each nudged sideways like moonlight on waves. It reads at 14 px.
- * With `phase` (0 new, 1 full) only that part of the moon is lit, the rest stays a faint shadow.
+ * The FoolMoon mark: a lens with the full moon in it, the sign of the app icon (scripts/icons.mjs) without
+ * its tile. The lens is ink, so it stands on light and on dark; the moon is the one red thing. Reads at 14 px.
  */
-export function Logo({ size = 32, split = 1, phase }: { size?: number; split?: number; phase?: number }) {
+export function Logo({ size = 32 }: { size?: number }) {
   const id = useId().replace(/:/g, '');
   return (
     <svg className="logo" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <defs>
-        <radialGradient id={id + 'g'} cx="16" cy="16" r="13.5" gradientUnits="userSpaceOnUse">
-          {MATTE.map(([o, c]) => <stop key={o} offset={o} stopColor={c} />)}
-        </radialGradient>
-        {BANDS.map(([a, b], n) => {
-          // with split < 1 the cuts close and the slices line up again, back into one disc
-          const top = n ? a - (a - BANDS[n - 1][1]) * (1 - split) : a;
-          return <clipPath key={n} id={id + 'c' + n}><rect x="-4" y={top} width="40" height={b - top} /></clipPath>;
-        })}
-      </defs>
-      {BANDS.map(([, , dx], n) => (
-        <g key={n} clipPath={`url(#${id}c${n})`}>
-          {phase === undefined ? <circle cx={16 + dx * split} cy="16" r="13.5" fill={`url(#${id}g)`} /> : <>
-            <circle cx={16 + dx * split} cy="16" r="13.5" fill={`url(#${id}g)`} opacity=".14" />
-            <path d={phasePath(phase, 13.5)} transform={`translate(${16 + dx * split} 16)`} fill={`url(#${id}g)`} />
-          </>}
-        </g>
-      ))}
+      <defs><linearGradient id={id} x1=".15" y1="0" x2=".85" y2="1"><stop stopColor="#FF5149" /><stop offset="1" stopColor="#B80F1B" /></linearGradient></defs>
+      <g fill="none" stroke="currentColor" strokeLinecap="round"><circle cx="14" cy="14" r="10.4" strokeWidth="2.8" /><path d="M22 22l6 6" strokeWidth="4.2" /></g>
+      <circle cx="14" cy="14" r="5.9" fill={`url(#${id})`} />
     </svg>
   );
 }

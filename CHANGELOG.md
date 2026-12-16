@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### One look
+- **Moonstone**: every window is drawn from one engine. A material (moonstone, ceramic, paper, titanium, obsidian,
+  velvet or glass), a stone and where the light falls are worked out into all the colours and shadows, and whatever is picked,
+  words stay readable: the engine moves the ink until they are.
+- **New icons**: a white shape in black stone that says what the app does, and one red part in it. The icons inside the
+  windows follow the same rule. All of them are drawn by `scripts/icons.mjs`.
+- The other FoolMoon apps get the finished colours and shadows, not a guess at them, and follow a change at once.
+
+### Apps page
+- Type "uygulamalar" or "apps" (or use the tray menu): the other FoolMoon apps are installed, updated, opened,
+  closed and removed here, with what each really uses in memory. It takes the place of MoonHub, which can be removed.
+- An installer runs only when its size, its SHA-256 and its signature all check out. An app is asked to close; it is never ended
+  by name.
+- A GitHub key for private repositories is kept in Windows' Credential Manager (MoonHub's plain-text one is moved there).
+- Ctrl+Shift+Esc can open MoonTask.
+
+### Previews
+- A folder or an archive shows what is in it, a Word, PowerPoint, Excel or OpenDocument file its words, and a PDF its first page.
+- 3D models (STL, OBJ, PLY, OFF, glTF, GLB, 3MF) turn under the pointer, every triangle drawn, a million of them in under 20 ms.
+
+### Lighter
+- Endless animations run on one slow clock instead of the screen's refresh, and stop while a window is hidden or
+  Windows saves the battery. On a 180 Hz screen: MoonAgent at work from 35 % of one core to 5, music from 24 to 8.
+- Windows no longer has its memory emptied to make the number in Task Manager look small; a hidden FoolMoon runs on the frugal cores instead.
+
 ## 0.9.0-beta.2 — 2026-12-16
 
 ### Ecosystem & Previews

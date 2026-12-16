@@ -90,12 +90,12 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
         <div className="pv"><Preview path={h.path} name={h.name} p={p} icon={icons[h.path]} /></div>
         {/* the whole name: the list cuts a long one short */}
         <div className="pvname">{h.name}</div>
-        <dl className="meta">
+        <dl className="meta two">
           <div><dt>{T.kind}</dt><dd>{h.dir ? T.folder : (h.name.split('.').pop() ?? '').toUpperCase() || T.file}</dd></div>
           {!h.dir && <div><dt>{T.size}</dt><dd>{fmtSize(h.size)}</dd></div>}
           {facts(p).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           <div><dt>{T.modified}</dt><dd>{fmtDate(h.mtime)}</dd></div>
-          <div><dt>{T.where}</dt><dd title={h.path}>{parent(h.path)}</dd></div>
+          <div className="wide"><dt>{T.where}</dt><dd title={h.path}>{parent(h.path)}</dd></div>
         </dl>
       </>
     );

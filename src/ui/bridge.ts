@@ -245,6 +245,21 @@ export const files = {
   /** The Windows folder picker; null when cancelled. */
   pickFolder: (start?: string) => invoke<string | null>('folder_pick', { start }),
 };
+/** The other FoolMoon apps (src-tauri/src/family.rs). why: '' fine, 'hidden' a private repository, 'none' nothing released, 'offline'. */
+export type FamilyApp = { id: string; name: string; repo: string; license: string; exe: string; installed: boolean; version: string; running: boolean; memory: number; newer: boolean; why: '' | 'hidden' | 'none' | 'offline'; error: string; retired: boolean; latest: { version: string; notes: string; page: string; size: number; beta: boolean } | null };
+export type FamilyPage = { apps: FamilyApp[]; checking: boolean; checked: number; key: boolean; task: boolean };
+export const family = {
+  page: () => invoke<FamilyPage>('family_page'),
+  check: () => invoke<void>('family_check'),
+  install: (id: string) => invoke<void>('family_install', { id }),
+  cancel: (id: string) => invoke<void>('job_cancel', { id: 'app:' + id }),
+  open: (id: string) => invoke<void>('family_open', { id }),
+  close: (id: string, hard: boolean) => invoke<void>('family_close', { id, hard }),
+  remove: (id: string) => invoke<void>('family_remove', { id }),
+  /** Keeps a GitHub key in Credential Manager; an empty one forgets it. */
+  key: (key: string) => invoke<void>('family_key', { key }),
+  taskKey: (on: boolean) => invoke<void>('family_task_key', { on }),
+};
 export const wm = (cmd: string) => invoke<void>('wm_run', { cmd });
 
 /** One of the user's own voice commands (settings.rs VoiceCmd): `say` holds its phrases, separated by commas. */

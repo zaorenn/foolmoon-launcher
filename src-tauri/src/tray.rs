@@ -33,10 +33,11 @@ pub fn start(app: &AppHandle) {
         let open = MenuItem::with_id(app, "open", "FoolMoon", true, None::<&str>)?;
         let wake = CheckMenuItem::with_id(app, "wake", if tr { "“Hey Moon” dinlensin" } else { "Listen for “Hey Moon”" }, true, crate::settings::stored().wake_word, None::<&str>)?;
         let hook = CheckMenuItem::with_id(app, "hook", if tr { "Windows tuşu ve klavye kısayolları" } else { "Windows key and keyboard shortcuts" }, true, !crate::settings::stored().hook_off, Some("Ctrl+Alt+Shift+F12"))?;
+        let apps = MenuItem::with_id(app, "apps", if tr { "Uygulamalar" } else { "Apps" }, true, None::<&str>)?;
         let settings = MenuItem::with_id(app, "settings", if tr { "Ayarlar" } else { "Settings" }, true, None::<&str>)?;
         let quit = MenuItem::with_id(app, "quit", if tr { "Çık" } else { "Quit" }, true, None::<&str>)?;
         let sep = PredefinedMenuItem::separator(app)?;
-        let menu = Menu::with_items(app, &[&open, &wake, &hook, &settings, &sep, &quit])?;
+        let menu = Menu::with_items(app, &[&open, &apps, &wake, &hook, &settings, &sep, &quit])?;
         let _ = WAKE.set(wake);
         let _ = HOOK.set(hook);
         let mut b = TrayIconBuilder::with_id("main").tooltip("FoolMoon").menu(&menu).show_menu_on_left_click(false);
@@ -45,6 +46,7 @@ pub fn start(app: &AppHandle) {
         }
         b.on_menu_event(|app, e| match e.id.as_ref() {
             "open" => crate::toggle_launcher(app),
+            "apps" => crate::run_command(app, "apps"),
             "settings" => {
                 // Building a window on the event-loop thread would deadlock on Windows.
                 let a = app.clone();

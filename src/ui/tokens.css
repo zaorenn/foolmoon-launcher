@@ -96,6 +96,11 @@ button{font:inherit;color:inherit}
 /* a control that only shows on hover shows while it has the keyboard focus too */
 :is(button,[role=button],[tabindex]):focus-visible{opacity:1}
 
+/* The telling part of an icon (ui/icons.tsx) */
+.i2{color:var(--ic2,currentColor);stroke:currentColor}
+.i2 .f{fill:currentColor}
+.appicon{display:block;flex:none;user-select:none}
+
 /* Windows' own list of choices, drawn as a FoolMoon menu where the web view can do it. */
 @supports (appearance:base-select){
   select,::picker(select){appearance:base-select}
