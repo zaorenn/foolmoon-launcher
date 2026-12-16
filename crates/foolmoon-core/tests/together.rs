@@ -1,7 +1,7 @@
 //! Files, the app list and pipes, as several apps use them at once.
 #![cfg(windows)]
 
-use foolmoon_core::{apps, pipe, shared, system};
+use foolmoon_core::{apps, call, pipe, shared, system};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Once};
 use std::time::{Duration, Instant};
@@ -46,6 +46,7 @@ fn many_writers_lose_nothing() {
 
 #[test]
 fn the_app_list_keeps_what_others_wrote() {
+    let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
     home();
     let exe = std::env::current_exe().unwrap().display().to_string();
     shared::update(&shared::path("apps.json"), |m| {
@@ -66,6 +67,29 @@ fn the_app_list_keeps_what_others_wrote() {
     assert!(apps::all().iter().all(|(id, _)| id != "gone" && id != "odd"));
     apps::forget("moonfiles").unwrap();
     assert_eq!(apps::find("moonfiles"), None);
+}
+
+/// Held by the tests that look at the list of apps: they run side by side and share it.
+static LIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn a_newer_version_is_noted_until_it_is_there() {
+    let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
+    home();
+    let exe = std::env::current_exe().unwrap().display().to_string();
+    let app = |v: &str| apps::App { name: "Newer".into(), exe: exe.clone(), version: v.into(), ..Default::default() };
+    apps::put("newer", app("1.0.0")).unwrap();
+    assert_eq!(apps::newer("newer", "1.0.0"), None);
+    apps::set_newer("newer", Some("1.1.0")).unwrap();
+    apps::put("newer", app("1.0.0")).unwrap();
+    assert_eq!(apps::newer("newer", "1.0.0").as_deref(), Some("1.1.0"), "a start of the app does not lose it");
+    apps::put("newer", app("1.1.0")).unwrap();
+    assert_eq!(apps::newer("newer", "1.1.0"), None);
+    apps::set_newer("newer", Some("1.2.0")).unwrap();
+    apps::set_newer("newer", None).unwrap();
+    assert_eq!(apps::newer("newer", "1.1.0"), None);
+    apps::set_newer("not here", Some("1.0.0")).unwrap();
+    assert!(apps::find("not here").is_none(), "a note makes no app");
 }
 
 #[test]
@@ -154,4 +178,19 @@ fn one_copy_at_a_time() {
         let _ = tx.send(on);
     });
     assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), system::battery_saver());
+}
+
+#[test]
+fn one_app_says_a_word_to_another() {
+    let id = format!("test.{}.call", std::process::id());
+    assert!(!call::tell(&id, "quit"), "nobody is there");
+    let (tx, rx) = mpsc::channel();
+    call::on(&id, "quit", move || {
+        let _ = tx.send(());
+    }).unwrap();
+    for _ in 0..3 {
+        assert!(call::tell(&id, "quit"));
+        rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    }
+    assert!(!call::tell(&id, "show"), "another word is another matter");
 }

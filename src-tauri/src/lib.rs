@@ -24,6 +24,7 @@ mod fg;
 mod games;
 mod files;
 mod everything;
+mod family;
 mod lens;
 mod live;
 mod wm;
@@ -317,6 +318,22 @@ fn listen_for_second_copy(app: AppHandle) {
     });
 }
 
+/// The other FoolMoon apps find the launcher in the shared list and can open its Apps page: by a
+/// word while it runs, by starting it with `--apps` otherwise.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn join_the_family(app: AppHandle) {
+    let a = app.clone();
+    let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "apps", move || run_command(&a, "apps"));
+    std::thread::spawn(move || {
+        let _ = foolmoon_core::apps::register(foolmoon_core::apps::LAUNCHER, "FoolMoon", env!("CARGO_PKG_VERSION"), "");
+        if std::env::args().any(|a| a == "--apps") {
+            // the page is there once its window has loaded
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            run_command(&app, "apps");
+        }
+    });
+}
+
 /// Mica on Windows 11. Windows 10 has no Mica and would leave the transparent window see-through,
 /// so it gets acrylic, which it has had since 1803.
 fn backdrop() -> tauri::window::Effect {
@@ -345,7 +362,9 @@ pub fn run() {
     }
     #[cfg(not(debug_assertions))]
     if already_running() {
-        wake_first_copy();
+        if !(std::env::args().any(|a| a == "--apps") && foolmoon_core::call::tell(foolmoon_core::apps::LAUNCHER, "apps")) {
+            wake_first_copy();
+        }
         return;
     }
     vcrt::provide();
@@ -356,6 +375,8 @@ pub fn run() {
             listen_for_second_copy(handle.clone());
             #[cfg(not(debug_assertions))]
             listen_for_installer(handle.clone());
+            #[cfg(not(debug_assertions))]
+            join_the_family(handle.clone());
             let data = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FoolMoon"));
             settings::apply_basic(&settings::get());
             clipboard::start(handle.clone(), data.join("clipboard"));
@@ -475,7 +496,9 @@ pub fn run() {
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
-            cmd::app::winkey_enable
+            cmd::app::winkey_enable,
+            cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
+            cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key
         ])
         .build(tauri::generate_context!())
         .expect("error while running FoolMoon")

@@ -263,6 +263,12 @@ fn disk(e: std::io::Error) -> String {
 /// second. A .part left by an earlier try is continued where it stopped when the server allows,
 /// so a big model does not start over after a dropped connection. Cancelling keeps the .part.
 pub(crate) fn fetch(url: &str, dest: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<u64, String> {
+    fetch_with(url, dest, &[], cancel, progress)
+}
+
+/// The same, saying more to the server. A key among `head` stays with that server: it is not
+/// passed on when the download is sent elsewhere.
+pub(crate) fn fetch_with(url: &str, dest: &Path, head: &[(&str, &str)], cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<u64, String> {
     let _quiet = Background::begin();
     let part = match dest.extension().and_then(|e| e.to_str()) {
         Some(ext) => dest.with_extension(format!("{ext}.part")),
@@ -270,6 +276,9 @@ pub(crate) fn fetch(url: &str, dest: &Path, cancel: &AtomicBool, progress: &mut 
     };
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let mut req = agent().get(url).header("User-Agent", "FoolMoon");
+    for (k, v) in head {
+        req = req.header(*k, *v);
+    }
     if have > 0 {
         req = req.header("Range", &format!("bytes={have}-"));
     }
@@ -285,7 +294,7 @@ pub(crate) fn fetch(url: &str, dest: &Path, cancel: &AtomicBool, progress: &mut 
             return Ok(have);
         }
         std::fs::remove_file(&part).map_err(|e| e.to_string())?;
-        return fetch(url, dest, cancel, progress);
+        return fetch_with(url, dest, head, cancel, progress);
     }
     if code != 200 && code != 206 {
         return Err(crate::tools::t(&format!("İndirme sunucusu dosyayı vermedi (HTTP {code})."), &format!("The download server didn't give the file (HTTP {code}).")));
@@ -293,7 +302,7 @@ pub(crate) fn fetch(url: &str, dest: &Path, cancel: &AtomicBool, progress: &mut 
     if code == 206 && range.map(|(start, _)| start) != Some(have) {
         // a piece from somewhere else than where the .part stops would corrupt the file
         std::fs::remove_file(&part).map_err(|e| e.to_string())?;
-        return fetch(url, dest, cancel, progress);
+        return fetch_with(url, dest, head, cancel, progress);
     }
     let len: u64 = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
     let resumed = code == 206;

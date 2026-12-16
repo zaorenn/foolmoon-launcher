@@ -2,6 +2,7 @@
 
 export const T = {
   tr: {
+    family: 'Diğer FoolMoon uygulamaları', familySub: 'Dosya gezgini, tarayıcı, görev yöneticisi: kur, güncelle, kaldır', familyOpen: 'Uygulamaları aç',
     title: 'Güncellemeler', check: 'Şimdi denetle', checking: 'Denetleniyor…', install: (v: string) => `${v} sürümüne güncelle`,
     ready: (v: string) => `FoolMoon ${v} çıktı. Güncelle’ye basınca indirilir, doğrulanır ve kurulur; FoolMoon kapanıp yeni sürümüyle açılır. Ayarların ve sohbetlerin kalır.`,
     readyBeta: (v: string) => `Beta: FoolMoon ${v} çıktı. Herkese gelmeden önceki sürüm; arada bir hata çıkabilir. Güncelle’ye basınca indirilir, doğrulanır ve kurulur.`,
@@ -12,6 +13,7 @@ export const T = {
     auto: 'Güncellemeleri kendiliğinden denetle', autoSub: 'Açılıştan bir dakika sonra ve altı saatte bir GitHub’a sorar; yeni sürüm çıkınca notch’ta haber verir. Sen basmadan hiçbir şey indirilmez.',
   },
   en: {
+    family: 'Other FoolMoon Apps', familySub: 'File manager, browser, task manager: install, update, remove', familyOpen: 'Open Apps',
     title: 'Updates', check: 'Check now', checking: 'Checking…', install: (v: string) => `Update to ${v}`,
     ready: (v: string) => `FoolMoon ${v} is out. Update downloads it, checks it and installs it; FoolMoon closes and comes back as the new version. Your settings and conversations stay.`,
     readyBeta: (v: string) => `Beta: FoolMoon ${v} is out. It comes before everyone gets it, so something may break now and then. Update downloads it, checks it and installs it.`,

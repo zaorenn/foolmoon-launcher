@@ -4,11 +4,13 @@
 //!   into colours and shadows, the same numbers in every app.
 //! * [`shared`]: the files the apps keep together, written whole and one writer at a time.
 //! * [`apps`]: which FoolMoon apps are on this PC, where, and in which version.
+//! * [`call`]: one word to another app, "show" or "quit", without waiting for an answer.
 //! * [`pipe`]: one app asking another, with a limit on how long either may take.
 //! * `mesh` and `zip` (feature "mesh"): pictures of 3D models, and the list inside an archive.
 //! * [`system`]: one window per app, the battery being saved, and what a process really uses.
 
 pub mod apps;
+pub mod call;
 #[cfg(feature = "mesh")]
 pub mod mesh;
 pub mod pipe;

@@ -186,6 +186,7 @@ test('the search finds a slider by its name', async ({ page }) => {
 });
 
 test('every setting on every page can be found by its title', async ({ page }) => {
+  test.slow(); // a hundred searches, one after another
   await open(page, 'settings', { size: SIZE });
   const nav = page.locator('nav > button');
   const titles: string[] = [];

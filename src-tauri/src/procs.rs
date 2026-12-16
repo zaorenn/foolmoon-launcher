@@ -63,7 +63,7 @@ pub(crate) fn exe_of_window(h: HWND) -> Option<String> {
     (pid != 0).then(|| exe_path(pid)).flatten()
 }
 
-fn exe_path(pid: u32) -> Option<String> {
+pub(crate) fn exe_path(pid: u32) -> Option<String> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
@@ -343,6 +343,25 @@ pub fn close(query: &str, force: bool, tr: bool) -> Result<String, String> {
         (false, true) => format!("{what} hâlâ açık; kaydetmek isteyip istemediğini soruyor olabilir. Zorla kapatmak için force kullan."),
         (false, false) => format!("{what} is still open; it may be asking to save. Use force to end it."),
     })
+}
+
+/// Asks every window of these processes to close, as clicking X does.
+pub(crate) fn close_windows(pids: &[u32]) {
+    for w in windows().into_iter().filter(|w| pids.contains(&w.pid)) {
+        unsafe {
+            let _ = PostMessageW(Some(HWND(w.hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+/// Ends a process where it stands.
+pub(crate) fn end(pid: u32) {
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            let _ = TerminateProcess(h, 1);
+            let _ = CloseHandle(h);
+        }
+    }
 }
 
 fn alive(pid: u32) -> bool {

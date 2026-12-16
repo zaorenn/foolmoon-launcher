@@ -37,7 +37,9 @@ pub fn put(id: &str, mut app: App) -> std::io::Result<()> {
         let old = m.get(id).and_then(|v| serde_json::from_value::<App>(v.clone()).ok());
         if let Some(o) = &old {
             app.updated_at = o.updated_at;
-            for (k, v) in &o.more {
+            // (a note that a newer one is out is about the version it was written for)
+            let moved = o.version != app.version;
+            for (k, v) in o.more.iter().filter(|(k, _)| !(moved && *k == NEWER)) {
                 app.more.entry(k.clone()).or_insert_with(|| v.clone());
             }
         }
@@ -54,6 +56,36 @@ pub fn put(id: &str, mut app: App) -> std::io::Result<()> {
 pub fn forget(id: &str) -> std::io::Result<()> {
     shared::update(&file(), |m| m.remove(id).is_some())
 }
+
+const NEWER: &str = "newer";
+
+/// Notes beside an app that a newer version of it is out (`None`: that there is none). The launcher
+/// looks for all of them in one go; the app reads it here and never asks the internet itself.
+pub fn set_newer(id: &str, version: Option<&str>) -> std::io::Result<()> {
+    shared::update(&file(), |m| {
+        let Some(a) = m.get_mut(id).and_then(Value::as_object_mut) else { return false };
+        let was = a.remove(NEWER);
+        if let Some(v) = version {
+            a.insert(NEWER.into(), v.into());
+        }
+        was.as_ref() != a.get(NEWER)
+    })
+}
+/// The newer version noted for an app, unless it is the one that asks.
+pub fn newer(id: &str, own: &str) -> Option<String> {
+    let map = shared::read::<Map<String, Value>>(&file())?;
+    map.get(id)?.get(NEWER)?.as_str().filter(|v| *v != own).map(str::to_owned)
+}
+
+/// Opens the launcher on its Apps page; false when there is no launcher here.
+pub fn open_page() -> bool {
+    #[cfg(windows)]
+    if crate::call::tell(LAUNCHER, "apps") {
+        return true;
+    }
+    find(LAUNCHER).is_some_and(|a| std::process::Command::new(a.exe).arg("--apps").spawn().is_ok())
+}
+pub const LAUNCHER: &str = "launcher";
 
 /// The apps written down whose program is still there, by id. One broken entry does not hide the rest.
 pub fn all() -> Vec<(String, App)> {

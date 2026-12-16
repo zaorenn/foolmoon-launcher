@@ -23,7 +23,7 @@ nav{position:relative;width:212px;flex:none;display:flex;flex-direction:column;g
 nav button{display:flex;align-items:center;gap:11px;height:34px;flex:none;padding:0 11px;border:0;border-radius:var(--r2);background:none;color:var(--ink2);font-size:var(--f3);text-align:left;transition:color var(--d1)}
 nav button:hover{color:var(--ink)}
 nav button.on{color:var(--ink);font-weight:600}
-nav button.on svg{color:var(--acc2)}
+nav button.on svg{--ic2:var(--acc2)}
 nav .sp{flex:1}
 .fth{display:flex;align-items:center;gap:8px;min-width:0}
 .more{margin-top:14px}

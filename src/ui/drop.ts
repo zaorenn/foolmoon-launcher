@@ -40,13 +40,6 @@ function play(ms: number, frame: (t: number) => void, done?: () => void) {
   return () => { cancelAnimationFrame(id); end(); };
 }
 
-/** The lit part of a moon of radius r at a waxing phase f (0 new, 1 full), centred on 0,0. */
-export function phasePath(f: number, r: number) {
-  if (f >= 0.999) return `M0 ${-r}A${r} ${r} 0 1 1 0 ${r}A${r} ${r} 0 1 1 0 ${-r}Z`;
-  const rx = Math.abs(1 - 2 * f) * r;
-  return `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${rx} ${r} 0 0 ${f < 0.5 ? 0 : 1} 0 ${-r}Z`;
-}
-
 type Box = () => DOMRect;
 function body(g: SVGGElement, fill: string) {
   const el = document.createElementNS(NS, 'rect');

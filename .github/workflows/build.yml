@@ -51,6 +51,12 @@ jobs:
       - name: Tests
         run: cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture
 
+      # What the other FoolMoon apps share with this one
+      - name: Core
+        run: |
+          cargo clippy --manifest-path crates/foolmoon-core/Cargo.toml --all-targets --features mesh -- -D warnings
+          cargo test --manifest-path crates/foolmoon-core/Cargo.toml --features mesh
+
       # Known advisories in the Rust crates. A vulnerability in a crate that Windows builds use stops
       # the build (.cargo/audit.toml keeps it to Windows); unmaintained or yanked crates are only
       # reported. cargo-audit is fetched at a fixed version and checked against its checksum;

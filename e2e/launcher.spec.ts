@@ -707,3 +707,82 @@ test('a file name too long for the list is shown whole beside it', async ({ page
   await expect(page.locator('.pvname')).toHaveText(name);
   expect(await page.locator('.pvname').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
 });
+
+const famApp = (id: string, name: string, o: object = {}) => ({ id, name, repo: 'zaorenn/' + id, license: 'MIT', exe: '', installed: false, version: '', running: false, memory: 0, newer: false, why: '', error: '', retired: false, latest: null, ...o });
+const release = (version: string, o: object = {}) => ({ version, notes: '## New\n- **Faster** search\n- A [dark](https://x) look', page: 'https://github.com/zaorenn/moonfiles/releases/tag/v' + version, size: 57084760, beta: false, ...o });
+const FAMILY = { checking: false, checked: Date.now() - 120_000, key: false, task: false, apps: [
+  famApp('moonfiles', 'MoonFiles', { installed: true, version: '1.2.0', running: true, memory: 44040192, newer: true, latest: release('1.3.0') }),
+  famApp('moonbrowser', 'MoonBrowser', { latest: release('0.3.0', { beta: true }) }),
+  famApp('moontask', 'MoonTask', { why: 'hidden' }),
+] };
+
+test('the Apps page updates, installs and says what each app uses', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: SIZE, answers: { family_page: FAMILY } });
+  const q = page.locator('.sbar input');
+  // found by what it is and by what it replaced
+  await q.fill('moonhub');
+  await page.locator('.row', { hasText: 'FoolMoon Apps' }).click();
+  await expect(page.locator('.chip')).toHaveText('Apps');
+  const rows = page.locator('.row');
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('.sec')).toHaveText(['On This PC', 'Available']);
+  await expect(page.locator('.detail')).toContainText('42 MB');
+  await expect(page.locator('.fnew p')).toHaveText('· Faster search\n· A dark look');
+  await expect(page.locator('.foot')).toContainText('1 update');
+  await expect(page.locator('.foot .pa').first()).toContainText('Update to 1.3.0');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => w.calls().then(c => c.find(x => x.cmd === 'family_install')?.args)).toEqual({ id: 'moonfiles' });
+  // while it comes, its stone is a moon that fills, and Enter stops it
+  await w.emit('jobs', [{ id: 'app:moonfiles', title: 'MoonFiles 1.3.0', done: 28542380, total: 57084760, note: '', secs: 3, cancelling: false }]);
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  await expect(page.locator('.role')).toHaveText('27 MB / 54 MB');
+  await expect(page.locator('.foot .pa').first()).toContainText('Stop the Download');
+  await w.emit('jobs', []);
+  // one that is not here yet
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.detail')).toContainText('pre-release');
+  await expect(page.locator('.foot .pa').first()).toContainText('Install');
+});
+
+test('a private repository asks for a key, and an app that will not close is not ended at once', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: SIZE, answers: { family_page: FAMILY, family_key: { __err: 'GitHub didn’t accept this key.' }, family_close: { __err: 'open' } } });
+  await expect(async () => { await w.emit('launcher-open', 'apps'); await expect(page.locator('.chip')).toHaveText('Apps', { timeout: 300 }); }).toPass();
+  await page.keyboard.press('Control+w');
+  await expect(page.getByRole('alert')).toContainText('didn’t close');
+  await page.keyboard.press('Control+k');
+  await page.locator('.menu').getByText('Close Without Saving').click();
+  await expect.poll(() => w.calls().then(c => c.filter(x => x.cmd === 'family_close').map(x => x.args))).toEqual([{ id: 'moonfiles', hard: false }, { id: 'moonfiles', hard: true }]);
+  await page.locator('.row', { hasText: 'MoonTask' }).click();
+  const key = page.getByLabel('GitHub key');
+  await expect(key).toHaveAttribute('type', 'password');
+  await key.fill('not_a_key');
+  await key.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('GitHub didn’t accept this key.');
+  expect((await w.calls()).filter(c => c.cmd === 'family_install')).toHaveLength(0);
+});
+
+test('a folder shows what is in it, and a 3D model is drawn and turned', async ({ page }) => {
+  const at = (name: string, dir: boolean) => ({ path: 'D:\\Projeler\\' + name, name, dir, mtime: 1764590400, size: dir ? 0 : 696578 });
+  const w = await open(page, 'launcher', { size: SIZE, answers: {
+    file_model: { __rgba: [150, 155, 165, 255] }, files_status: { ready: true, count: 3, everything: true }, files_search: [at('parts', true), at('knot.obj', false)],
+    file_preview: { __by: 'path', map: {
+      'D:\\Projeler\\parts': { kind: 'list', items: [{ name: 'gear.stl', dir: false, size: 2048 }, { name: 'old', dir: true, size: 0 }], total: 14 },
+      'D:\\Projeler\\knot.obj': { kind: 'model', faces: 22784, span: [6.4, 6.9, 6.4] },
+    } },
+  } });
+  await expect(async () => { await w.emit('launcher-open', 'files'); await expect(page.locator('.chip')).toHaveText('Search Files', { timeout: 300 }); }).toPass();
+  await expect(page.locator('.pvlist')).toContainText('gear.stl');
+  await expect(page.locator('.pvlist')).toContainText('12');
+  await page.keyboard.press('ArrowDown');
+  const c = page.locator('canvas.pvmodel');
+  await expect(c).toBeVisible();
+  await expect(page.locator('.detail')).toContainText('22,784');
+  const seen = () => w.calls().then(x => x.filter(y => y.cmd === 'file_model').map(y => (y.args as { yaw: number }).yaw));
+  await expect.poll(async () => (await seen()).length).toBeGreaterThan(0);
+  const b = (await c.boundingBox())!;
+  await page.mouse.move(b.x + 60, b.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 140, b.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => new Set(await seen()).size).toBeGreaterThan(1);
+});

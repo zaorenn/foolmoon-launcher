@@ -34,6 +34,7 @@ export const ANSWERS: Record<string, unknown> = {
   media_now: { track: null, cover: null },
   habits_snapshot: { boosts: {}, queries: {} },
   files_status: { ready: false, count: 18342, everything: false },
+  family_page: { apps: [], checking: false, checked: 1_765_000_000_000, key: false, task: false },
   clip_paused: 0,
   update_check: null,
   // lists whose command does not end in _list
@@ -80,7 +81,7 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
       const listeners = new Map<string, Set<number>>();
       // an answer of { __wait: 'name' } holds the call until emit('name', result), like a long agent turn;
       // { __err: 'text' } fails it the way a Rust command's Err does; { __by: 'arg', map } answers by
-      // what one of its arguments says, null for anything else
+      // what one of its arguments says, null for anything else; { __rgba: [r, g, b, a] } is a picture
       const waiting = new Map<string, ((x: unknown) => void)[]>();
       let next = 1;
       const w = window as unknown as Record<string, unknown>;
@@ -122,10 +123,12 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
             if (/scale_factor/.test(cmd)) return 1;
             return null;
           }
-          const a = answers[cmd] as { __wait?: string; __err?: string; __by?: string; map?: Record<string, unknown> } | undefined;
+          const a = answers[cmd] as { __wait?: string; __err?: string; __by?: string; __rgba?: number[]; map?: Record<string, unknown> } | undefined;
           if (a && typeof a === 'object' && a.__err) throw a.__err;
           if (a && typeof a === 'object' && a.__by) return structuredClone(a.map?.[String(args[a.__by])] ?? null);
           if (a && typeof a === 'object' && a.__wait) { const name = a.__wait; return new Promise(r => waiting.set(name, [...(waiting.get(name) ?? []), r])); }
+          // a picture of plain pixels, as large as was asked for
+          if (a && typeof a === 'object' && a.__rgba) { const px = new Uint8Array((args.w as number) * (args.h as number) * 4); for (let i = 0; i < px.length; i++) px[i] = a.__rgba[i % 4]; return px.buffer; }
           if (cmd in answers) return structuredClone(answers[cmd]);
           return /_list$/.test(cmd) ? [] : null;
         },

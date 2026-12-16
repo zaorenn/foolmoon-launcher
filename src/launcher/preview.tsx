@@ -38,8 +38,11 @@ export function facts(p: FilePreview | undefined): [string, string][] {
   return out;
 }
 
+/** Words out of an office document, not lines of code. */
+const PROSE = /\.(docx|odt|pptx|odp|rtf)$/i;
+
 export function Preview({ path, name, p, icon }: { path: string; name: string; p: FilePreview | undefined; icon?: string }) {
-  if (p?.kind === 'text') return <pre>{p.text}</pre>;
+  if (p?.kind === 'text') return <pre className={PROSE.test(name) ? 'prose' : undefined}>{p.text}</pre>;
   if (p?.kind === 'model') return <Model path={path} name={name} />;
   if (p?.kind === 'image' && p.image) return <img src={p.image} alt={name} />;
   if (p?.kind === 'list') {

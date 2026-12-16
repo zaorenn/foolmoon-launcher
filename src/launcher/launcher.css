@@ -31,7 +31,7 @@ body{background:transparent}
 .sec{font-size:var(--f1);font-weight:500;color:var(--ink3);padding:13px 10px 6px}
 .row{height:40px;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:var(--r2);cursor:default}
 .row .ai{width:22px;height:22px;flex:none;object-fit:contain}
-.row .ic{width:22px;height:22px;border-radius:var(--r1);display:grid;place-items:center;flex:none;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2)}
+.row .ic{width:22px;height:22px;border-radius:var(--r1);display:grid;place-items:center;flex:none;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);--ic2:var(--acc2)}
 .row .ic svg{width:13px;height:13px}
 .row .ic b{font-size:var(--f1);font-weight:600}
 .row .ic.emo{background:none;box-shadow:none;font-size:18px;line-height:1;font-family:'Segoe UI Emoji',sans-serif}
@@ -90,7 +90,7 @@ body{background:transparent}
 .pvlist span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .pvlist em{flex:none;font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink3)}
 .pvlist .more{color:var(--ink3)}
-.pvmodel{width:100%;height:100%;min-height:150px;color:var(--ink2);cursor:grab;touch-action:none}
+.pvmodel{width:100%;height:100%;min-height:0;color:var(--ink2);cursor:grab;touch-action:none}
 .pvmodel:active{cursor:grabbing}
 .pvno{margin:auto;color:var(--ink3);font-size:var(--f3)}
 img.pvic{width:80px;height:80px;margin:auto;background:none !important}
@@ -169,6 +169,10 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 .detail{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;margin:4px 12px 4px 4px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1)}
 .pv{flex:1;min-height:0;overflow:auto;padding:16px 18px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;display:flex}
 .pv pre{margin:0;flex:1;font:var(--f2)/1.6 var(--mono);color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.pv:has(>.pvmodel){position:relative;padding:0}
+.pv>.pvmodel{position:absolute;inset:0}
+.pv:has(>.pvlist){padding:4px 6px}
+.pv pre.prose{font-family:var(--font)}
 .pv img{max-width:100%;max-height:100%;object-fit:contain;margin:auto;border-radius:var(--r1);background:repeating-conic-gradient(rgb(var(--fill) / .05) 0 25%,transparent 0 50%) 0 0/16px 16px}
 .swatch{flex:1;border-radius:var(--r2);display:flex;align-items:flex-end;padding:12px;box-shadow:inset 0 0 0 1px var(--line)}
 .swatch span{font:600 var(--f3) var(--mono);background:rgb(0 0 0 / .6);color:#fff;padding:4px 9px;border-radius:var(--r1)}
@@ -178,8 +182,40 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 .pvname{flex:none;padding:12px 18px 2px;font-weight:600;font-size:var(--f3);line-height:1.35;color:var(--ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .meta{flex:none;margin:0;padding:6px 18px 10px;display:flex;flex-direction:column}
 .meta>div{display:flex;justify-content:space-between;gap:16px;padding:6px 0;font-size:var(--f2);border-top:1px solid var(--line)}
-.meta dt{color:var(--ink3)}
+/* two to a row where a picture needs the height; the last one, the place, has a row of its own */
+.meta.two{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+.meta.two>.wide,.meta.two>:nth-child(odd):is(:last-child,:has(+.wide)){grid-column:1/-1}
+.meta dt{color:var(--ink3);white-space:nowrap}
 .meta dd{margin:0;color:var(--ink);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Apps: one product at a time, its sign on a stone that turns into a filling moon as it installs */
+.fam{flex:1;min-height:0;display:flex;flex-direction:column;animation:fam-in var(--d3) var(--out) both}
+@keyframes fam-in{from{opacity:0;transform:translateY(4px)}}
+.fhead{flex:none;display:flex;align-items:center;gap:16px;padding:18px 20px 12px}
+.emblem{flex:none;width:60px;height:60px;border-radius:50%}
+.emblem.busy{box-shadow:var(--sink-1)}
+.emblem.busy svg{width:60px;height:60px}
+.emblem .dark{fill:rgb(var(--fill) / .09)}
+.emblem .lit{fill:var(--acc2)}
+.fam h2{margin:0;font:600 var(--f5)/1.2 var(--font);color:var(--ink);letter-spacing:-.01em}
+.fam .role{margin:4px 0 0;font-size:var(--f2);color:var(--ink2);font-variant-numeric:tabular-nums}
+.famb{flex:1;min-height:0;box-sizing:border-box;overflow:auto;padding:4px 20px 14px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.famb>p{margin:0;font-size:var(--f2);line-height:1.6;color:var(--ink2);text-wrap:pretty}
+.famb .bad{color:var(--bad)}
+.famb .dim{margin-top:10px;color:var(--ink3)}
+.fnew{margin:14px 0 0}
+.fnew h3{margin:0 0 5px;font:600 var(--f2)/1.3 var(--font);color:var(--ink)}
+.fnew p{margin:0;font-size:var(--f2);line-height:1.55;color:var(--ink2);white-space:pre-line;overflow-wrap:anywhere}
+.fkey{margin:14px 0 0}
+.fkey p{margin:0;font-size:var(--f2);line-height:1.5;color:var(--ink3);text-wrap:pretty}
+.fkey div{display:flex;gap:8px;margin:10px 0 0}
+.fkey input{flex:1;min-width:0;height:30px;padding:0 11px;border:0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);font:var(--f2) var(--font);outline:0}
+.fkey input:focus-visible{box-shadow:var(--sink-1),0 0 0 1.5px color-mix(in srgb,var(--acc2) 60%,transparent)}
+.fkey button{height:30px;padding:0 13px;border:0;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:500 var(--f2) var(--font)}
+.fkey button:active{box-shadow:var(--sink-1)}
+.fkey button:disabled{color:var(--ink3)}
+.fkey .bad{margin-top:8px;color:var(--bad)}
+.fdot{display:block;width:7px;height:7px;border-radius:50%;background:var(--acc2)}
+:root[data-anim=off] .fam{animation:none}
 .list.grid{display:grid;align-content:start;gap:4px;padding:4px 14px 10px}
 .gsec{grid-column:1/-1}
 .cell{aspect-ratio:1;display:grid;place-items:center;border-radius:var(--r3);cursor:default}

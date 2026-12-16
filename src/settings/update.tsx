@@ -48,6 +48,7 @@ export function UpdateCard({ s, save, Field, Toggle }: {
         // the release notes are the changelog's Markdown: headings, lists and wrapped lines drawn as such
         <div className="updnotes"><b>{T.notes}</b><div className="md tight"><Md text={st.latest.notes} /></div></div>
       )}
+      <Field title={T.family} sub={T.familySub}><button className="btn ghost sm" onClick={() => { invoke('family_show').catch(() => {}); }}>{T.familyOpen}</button></Field>
       <Field title={T.auto} sub={T.autoSub}><Toggle on={!s.update_off} onChange={v => save({ ...s, update_off: !v })} /></Field>
       <Field title={T.beta} sub={T.betaSub}><Toggle on={!!s.update_beta} onChange={v => save({ ...s, update_beta: v })} /></Field>
     </>
