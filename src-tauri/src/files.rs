@@ -464,7 +464,7 @@ fn render_3d_preview_png(path: &str, ext: &str) -> Option<Vec<u8>> {
                         let mut it = r.split_whitespace().filter_map(|s| s.parse::<f32>().ok());
                         if let (Some(x), Some(y), Some(z)) = (it.next(), it.next(), it.next()) {
                             verts.push([x, y, z]);
-                            if verts.len() % 3 == 0 && tris.len() < MAX_T {
+                            if verts.len().is_multiple_of(3) && tris.len() < MAX_T {
                                 let n = verts.len();
                                 tris.push([n - 3, n - 2, n - 1]);
                             }
