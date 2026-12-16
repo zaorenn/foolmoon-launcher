@@ -69,8 +69,15 @@ export type Look = {
   notchColor: string;
   /** Custom corner radius for the resting notch pill in px (10–32, default 18). */
   notchRadius: number;
-  /** The surface of the launcher and Settings: tinted glass, milkier frosted glass, or paper. */
-  material: 'glass' | 'frost' | 'paper';
+  /** The surface of the launcher and Settings: tinted glass, frost, paper, matte, or neumorph. */
+  material: 'glass' | 'frost' | 'paper' | 'matte' | 'neumorph';
+  /** Material-specific tuning controls synced with shared/theme.json. */
+  blurPx?: number;
+  specular?: number;
+  fullGlass?: boolean;
+  depth?: number;
+  softness?: number;
+  radius?: number;
   /** The colour of paper, wherever it is used: the app's surface and the paper notch. */
   paper: string;
   anim: 'full' | 'reduced' | 'off';
@@ -142,15 +149,21 @@ export function applyLook(l: Look) {
   set('--acc2', acc ? `color-mix(in srgb, ${acc} 72%, white)` : null);
   set('--sel', acc ? `color-mix(in srgb, ${acc} 16%, transparent)` : null);
   set('--tint-rgb', l.tint ? rgb(l.tint) : null);
-  set('--tint-a', String(l.blur ? Math.min(1, Math.max(0.4, l.opacity)) : Math.max(0.97, l.opacity)));
+  set('--tint-a', String(l.blur ? Math.min(1, Math.max(0.12, l.opacity)) : Math.max(0.97, l.opacity)));
+  set('--glass-blur', `${Math.min(48, Math.max(0, Math.round(l.blurPx ?? 28)))}px`);
+  set('--glass-spec', String(Math.min(1, Math.max(0, l.specular ?? 0.65))));
+  set('--neu-d', `${Math.min(18, Math.max(2, Math.round(l.depth ?? 9)))}px`);
+  set('--neu-b', `${Math.min(36, Math.max(6, Math.round(l.softness ?? 20)))}px`);
+  set('--fm-r', `${Math.min(28, Math.max(8, Math.round(l.radius ?? 16)))}px`);
   set('--fz', String(Math.min(1.25, Math.max(0.85, l.font / 100))));
   const paper = rgb(l.paper) ? l.paper : LOOK.paper;
   set('--paper-rgb', rgb(paper));
   set('--notch', rgb(l.notchColor) ? l.notchColor : null);
   set('--notch-r', `${Math.min(32, Math.max(10, Math.round(l.notchRadius || 18)))}px`);
   r.dataset.mat = l.material;
-  // Dark ink on a light surface, whatever colour was picked; a dark "paper" keeps light text.
-  r.dataset.inkApp = l.material === 'paper' && light(paper) ? '1' : '';
+  r.dataset.fullGlass = (l.fullGlass ?? true) ? '1' : '';
+  // Dark ink on a light surface (paper or light neumorph).
+  r.dataset.inkApp = (l.material === 'paper' && light(paper)) || (l.material === 'neumorph' && light(l.paper || '#e7ebf0')) ? '1' : '';
   r.dataset.inkNotch = (l.notch === 'paper' && light(paper)) || (l.notch === 'pill' && light(l.notchColor)) ? '1' : '';
   r.dataset.compact = l.compact ? '1' : '';
   r.dataset.notch = l.notch;
@@ -187,6 +200,12 @@ export function syncSharedTheme(l: Look = getLook()) {
         grain: l.grain,
         font: l.font,
         notchRadius: l.notchRadius || 18,
+        blurPx: l.blurPx ?? 28,
+        specular: l.specular ?? 0.65,
+        fullGlass: l.fullGlass ?? true,
+        depth: l.depth ?? 9,
+        softness: l.softness ?? 20,
+        radius: l.radius ?? 16,
         updatedAt: Date.now(),
       },
     }).catch(() => {});
