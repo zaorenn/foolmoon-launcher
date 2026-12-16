@@ -223,6 +223,9 @@ export const clip = {
 
 export type FileHit = { path: string; name: string; dir: boolean; mtime: number; size: number };
 /** Where file searches come from: Everything for the whole PC, or FoolMoon's own index. */
+/** What a file looks like (src-tauri/src/preview.rs); kind is '' when there is only its icon. */
+export type FilePreview = { kind: '' | 'text' | 'list' | 'image' | 'model'; text?: string; image?: string; items?: { name: string; dir: boolean; size: number }[]; total?: number; pixels?: [number, number]; pages?: number; faces?: number; span?: [number, number, number] };
+const hexOf = (rgb: string) => '#' + (rgb.match(/[\d.]+/g) ?? ['150', '150', '160']).slice(0, 3).map(v => Math.round(Number(v)).toString(16).padStart(2, '0')).join('');
 export type FileStatus = { ready: boolean; count: number; everything: boolean; installed?: boolean };
 export const files = {
   search: (query: string) => invoke<FileHit[]>('files_search', { query }),
@@ -230,7 +233,9 @@ export const files = {
   /** Installs Everything with winget; Windows asks for permission first. */
   everything: () => invoke<void>('everything_install'),
   reindex: () => invoke<void>('files_reindex'),
-  preview: (path: string) => invoke<[string | null, string | null]>('file_preview', { path }),
+  preview: (path: string) => invoke<FilePreview>('file_preview', { path }),
+  /** The pixels of a 3D model seen from one side; empty when it cannot be drawn. */
+  model: (path: string, from: { yaw: number; pitch: number; zoom: number }, w: number, h: number, color: string) => invoke<ArrayBuffer>('file_model', { path, ...from, w, h, color: hexOf(color) }),
   icons: (paths: string[]) => invoke<Record<string, string>>('file_icons', { paths }),
   reveal: (path: string) => invoke<void>('file_reveal', { path }),
   peek: (path: string) => invoke<void>('file_peek', { path }),

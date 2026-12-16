@@ -120,7 +120,7 @@ function Wave({ levels }: { levels: number[] }) {
     const c = cv.current, g = c?.getContext('2d');
     if (!c || !g) return;
     const live = anim === 'full';
-    let w = 0, h = 0, raf = 0, readAt = -1e9, drawn = -1e9, ink = '#fff', acc = '#fff';
+    let w = 0, h = 0, readAt = -1e9, drawn = -1e9, ink = '#fff', acc = '#fff';
     let grad: CanvasGradient | null = null, gradKey = '';
     const shown = want.current.map(() => 0);
     const fit = () => {
@@ -165,9 +165,10 @@ function Wave({ levels }: { levels: number[] }) {
       g.fillRect(0, mid - 0.5, w, 1);
       g.globalAlpha = 1;
     };
-    const loop = (now: number) => { if (now - drawn > 30) paint.current(now); raf = requestAnimationFrame(loop); };
-    if (live) raf = requestAnimationFrame(loop); else paint.current(performance.now());
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+    // a timer, not a frame callback: asking for the next frame keeps a fast screen's whole page awake
+    const id = live ? window.setInterval(() => paint.current(performance.now()), 33) : 0;
+    if (!live) paint.current(performance.now());
+    return () => { clearInterval(id); ro.disconnect(); };
   }, [anim]);
   useEffect(() => { if (anim !== 'full') paint.current(performance.now()); }, [levels, anim]);
   return <canvas ref={cv} className="wave" aria-hidden="true" />;

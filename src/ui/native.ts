@@ -3,6 +3,7 @@
  * menu, no reload/print/find/view-source shortcuts, no page zoom, no dragging images or links
  * out. Imported first by every window.
  */
+import './heart';
 import { lang } from './bridge';
 
 // The pages are written with lang="tr"; the language picked in Settings is what screen readers,

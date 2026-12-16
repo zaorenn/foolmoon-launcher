@@ -187,7 +187,7 @@ test('a launcher just opened starts below its timers, and cancelling one asks on
 
 test('the preview beside the list opens only for files', async ({ page }) => {
   const hits = [{ path: 'C:\\Users\\me\\focus plan.md', name: 'focus plan.md', dir: false, mtime: 1764590400, size: 2048 }];
-  const w = await open(page, 'launcher', { size: SIZE, answers: { files_search: hits, file_preview: ['# Plan', null], files_status: { ready: true, count: 5, everything: true } } });
+  const w = await open(page, 'launcher', { size: SIZE, answers: { files_search: hits, file_preview: { kind: 'text', text: '# Plan' }, files_status: { ready: true, count: 5, everything: true } } });
   const asked = () => w.calls().then(c => c.filter(x => x.cmd === 'file_preview').map(x => (x.args as { path: string }).path));
   const q = page.locator('.sbar input');
   // the first row is a focus session, whose key starts with an f as a file's does
