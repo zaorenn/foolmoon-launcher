@@ -263,16 +263,16 @@ export function startScene(sky: HTMLCanvasElement, sea: HTMLCanvasElement, still
     drawSky(now / 1000, dt);
     drawSea(now / 1000, dt, now);
   };
-  const loop = (now: number) => {
-    raf = requestAnimationFrame(loop);
+  const loop = () => {
+    const now = performance.now();
     // thirty frames a second while something moves on the water, half that while it only shimmers
     const busy = rings.length || sparks.length || drops.length || fall || now - lastInput < 3000 || Math.abs(hzTo - hz) > 0.001;
-    if (now - last < (busy ? 31 : 64)) return;
+    raf = window.setTimeout(loop, busy ? 32 : 66);
     step(now);
   };
   const still1 = () => { hz = hzTo; lit = 1; track(0, true); drawSky(0, 1); drawSea(0, 1, 0); };
-  const start = () => { if (!raf && !still && !document.hidden) { last = 0; raf = requestAnimationFrame(loop); } };
-  const halt = () => { cancelAnimationFrame(raf); raf = 0; };
+  const start = () => { if (!raf && !still && !document.hidden) { last = 0; loop(); } };
+  const halt = () => { clearTimeout(raf); raf = 0; };
   const vis = () => (document.hidden ? halt() : start());
   const resize = () => { size(); if (still) still1(); };
 

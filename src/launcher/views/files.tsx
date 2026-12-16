@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, dec, files, store, lang, type FileHit, type FileStatus } from '../../ui/bridge';
+import { api, files, store, lang, type FileHit, type FileStatus } from '../../ui/bridge';
 import { Ic } from '../../ui/icons';
 import { Split, type Item } from './split';
 import type { Act } from '../menu';
+import { Preview, facts, fmtSize, usePreview } from '../preview';
+import { T as PVT } from '../../i18n/launcher/preview';
 import * as i18n from '../../i18n/launcher/views/files';
 
 const L = lang();
 const T = i18n.T[L];
+const PV = PVT[L];
+/** Icons kept while one searches on; enough for several lists of results. */
+const ICONS = 240;
 
-const fmtSize = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${dec(b / 1024, 1)} KB` : b < 1073741824 ? `${dec(b / 1048576, 1)} MB` : `${dec(b / 1073741824, 2)} GB`);
 const fmtDate = (s: number) => new Date(s * 1000).toLocaleString(L === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' });
 const parent = (p: string) => p.slice(0, p.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~');
 
@@ -16,19 +20,22 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
   const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<FileHit[]>([]);
   const [icons, setIcons] = useState<Record<string, string>>({});
-  const [pv, setPv] = useState<Record<string, [string | null, string | null]>>({});
+  const [picked, setPicked] = useState<string>();
+  const pv = usePreview(picked);
   const [status, setStatus] = useState<FileStatus>({ ready: false, count: 0, everything: false });
   const [installing, setInstalling] = useState(false);
   const [armed, setArmed] = useState('');
   const [note, setNote] = useState('');
   const seq = useRef(0);
 
+  // asked again only while something is still on its way: the index, or Everything loading its own
+  const settled = status.ready && (status.everything || status.installed === false) && !installing;
   useEffect(() => {
-    const t = () => files.status().then(setStatus);
-    t();
-    const id = setInterval(t, 1000);
-    return () => clearInterval(id);
-  }, []);
+    let live = true, id = 0;
+    const t = () => files.status().then(s => { if (live) { setStatus(s); id = window.setTimeout(t, 1000); } }, () => {});
+    if (!settled) t();
+    return () => { live = false; clearTimeout(id); };
+  }, [settled]);
   useEffect(() => {
     const n = ++seq.current;
     const t = setTimeout(() => files.search(q).then(h => { if (n === seq.current) setHits(h); }), 60);
@@ -36,12 +43,12 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
   }, [q, status.ready, status.everything]);
   useEffect(() => {
     const want = hits.map(h => h.path).filter(p => !icons[p]).slice(0, 40);
-    if (want.length) files.icons(want).then(m => setIcons(o => ({ ...o, ...m })));
+    if (want.length) files.icons(want).then(m => setIcons(o => Object.fromEntries(Object.entries({ ...o, ...m }).slice(-ICONS))));
   }, [hits]);
 
   const actsFor = (h: FileHit): Act[] => [
     { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(h.path); hide(); } },
-    { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(h.path).catch(e => say(String(e))); } },
+    { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(h.path).catch(e => say(String(e) === 'missing' ? PV.noPeek : String(e))); } },
     { id: 'reveal', title: T.reveal, icon: 'doc', keys: ['Ctrl', '↵'], run: () => { files.reveal(h.path); hide(); } },
     { id: 'copyFile', title: T.copyFile, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], sep: true, run: () => { files.copy([h.path]); hide(); } },
     { id: 'copyPath', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => { store.copy(h.path); hide(); } },
@@ -74,19 +81,19 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
     acts: actsFor(h),
   }));
 
-  const onSelect = (it?: Item) => { if (it && !pv[it.key]) files.preview(it.key).then(r => setPv(m => ({ ...m, [it.key]: r }))); };
   const detail = (it: Item) => {
     const h = hits.find(x => x.path === it.key);
     if (!h) return null;
-    const [text, img] = pv[h.path] ?? [null, null];
+    const p = h.path === picked ? pv : undefined;
     return (
       <>
-        <div className="pv">{text !== null ? <pre>{text}</pre> : img ? <img src={img} alt="" /> : icons[h.path] ? <img className="big" src={icons[h.path]} alt="" /> : null}</div>
+        <div className="pv"><Preview path={h.path} name={h.name} p={p} icon={icons[h.path]} /></div>
         {/* the whole name: the list cuts a long one short */}
         <div className="pvname">{h.name}</div>
         <dl className="meta">
           <div><dt>{T.kind}</dt><dd>{h.dir ? T.folder : (h.name.split('.').pop() ?? '').toUpperCase() || T.file}</dd></div>
           {!h.dir && <div><dt>{T.size}</dt><dd>{fmtSize(h.size)}</dd></div>}
+          {facts(p).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           <div><dt>{T.modified}</dt><dd>{fmtDate(h.mtime)}</dd></div>
           <div><dt>{T.where}</dt><dd title={h.path}>{parent(h.path)}</dd></div>
         </dl>
@@ -95,7 +102,7 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
   };
 
   return (
-    <Split chip={T.chip} placeholder={T.ph} query={q} onQuery={setQ} items={items} detail={detail} onBack={onBack} onSelect={onSelect}
+    <Split chip={T.chip} placeholder={T.ph} query={q} onQuery={setQ} items={items} detail={detail} onBack={onBack} onSelect={it => setPicked(it?.key)}
       empty={q.trim() ? (status.ready ? T.none : T.notYet)(q.trim().slice(0, 40)) : T.hint}
       footerLeft={note ? <span className="toast">{note}</span>
         : installing ? <span className="gtitle">{T.installing}</span>

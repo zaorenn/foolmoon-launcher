@@ -44,14 +44,21 @@ pub fn files_reindex() {
 }
 
 #[tauri::command]
-pub async fn file_preview(path: String) -> (Option<String>, Option<String>) {
+pub async fn file_preview(path: String) -> preview::Preview {
     tauri::async_runtime::spawn_blocking(move || {
-        let text = files::preview_text(&path);
-        let img = if text.is_none() { files::preview_image(&path).or_else(|| icons::render_name(&path, 256, false).map(|p| icons::data_url(&p))) } else { None };
-        (text, img)
+        let _com = com::Com::sta();
+        preview::of(&path)
     })
     .await
-    .unwrap_or((None, None))
+    .unwrap_or_default()
+}
+
+/// A model seen from one side, as bare pixels: while it is turned a picture is asked for every
+/// frame, and packing and unpacking a PNG each time would take longer than drawing it.
+#[tauri::command]
+pub async fn file_model(path: String, yaw: f32, pitch: f32, zoom: f32, w: u32, h: u32, color: String) -> tauri::ipc::Response {
+    let px = tauri::async_runtime::spawn_blocking(move || preview::turn(&path, yaw, pitch, zoom, w, h, &color)).await.ok().flatten();
+    tauri::ipc::Response::new(px.unwrap_or_default())
 }
 
 #[tauri::command]

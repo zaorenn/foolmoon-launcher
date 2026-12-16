@@ -26,11 +26,14 @@ import { devTool, freshDev } from './devtools';
 import { convert, loadRates, ratesDown, ratesStale } from './convert';
 import { Menu, Keys, comboOf, matches, altDigit, firstInView, type Act } from './menu';
 import { pref, applyTheme, watchLook, getLook, setKeyboardMode } from '../ui/look';
+import { Preview, facts, usePreview } from './preview';
+import { T as PVT } from '../i18n/launcher/preview';
 import * as i18n from '../i18n/launcher/main';
 import { UNIT_NAMES } from '../i18n/launcher/units';
 
 const L = lang();
 const T = i18n.T[L];
+const PV = PVT[L];
 
 type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'help' };
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; acts: Act[] };
@@ -93,8 +96,6 @@ function spokenTimer(raw: string) {
 }
 /** An app with its names made ready for searching, once per list rather than per letter. */
 const indexed = (a: App) => ({ a, own: keyed(a.name), other: keyed(appAlias(a.id, a.name)) });
-/** File previews kept while the launcher is open: a picture can be megabytes, so only the last few. */
-const PREVIEWS = 8;
 const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s) && !/\s/.test(s);
 
 const look0 = getLook();
@@ -135,7 +136,6 @@ function Launcher() {
   const [toast, setToast] = useState('');
   const [fileHits, setFileHits] = useState<FileHit[]>([]);
   const [fileIcons, setFileIcons] = useState<Record<string, string>>({});
-  const [filePv, setFilePv] = useState<Record<string, [string | null, string | null]>>({});
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [tmr, setTmr] = useState<Timer[]>([]);
   const [habits, setHabits] = useState<HabitSnapshot>({ boosts: {}, queries: {} });
@@ -509,7 +509,7 @@ function Launcher() {
       const often = (f: FileHit) => hb('f' + f.path);
       [...fileHits].sort((a, b) => often(b) - often(a)).forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
         { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(f.path); hide(); } },
-        { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(f.path).catch(e => { setToast(String(e)); setTimeout(() => setToast(''), 3000); }); } },
+        { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(f.path).catch(e => { setToast(String(e) === 'missing' ? PV.noPeek : String(e)); setTimeout(() => setToast(''), 4000); }); } },
         { id: 'reveal', title: T.reveal, icon: 'folder', keys: ['Ctrl', '↵'], run: () => { files.reveal(f.path); hide(); } },
         { id: 'path', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => copyAndClose(f.path) },
       ] }));
@@ -566,14 +566,7 @@ function Launcher() {
   // with an f as well. This sits above the other views' early returns, where a hook has to be.
   const activeFile = !ai && view.k === 'root' && current ? fileHits.find(x => 'f' + x.path === current.key) ?? null : null;
   const activePath = activeFile?.path;
-  useEffect(() => {
-    if (!activePath || filePv[activePath]) return;
-    let live = true;
-    const t = setTimeout(() => files.preview(activePath).then(r => {
-      if (live) setFilePv(m => Object.fromEntries([...Object.entries(m).slice(1 - PREVIEWS), [activePath, r]]));
-    }, () => {}), 40);
-    return () => { live = false; clearTimeout(t); };
-  }, [activePath]);
+  const activePv = usePreview(activePath);
   const actTitle = value !== null && sel === 0 ? T.result : current?.title ?? '';
 
   const mainActs: Act[] = [
@@ -697,23 +690,15 @@ function Launcher() {
         })}
         {!ai && !total && <div className="empty">{apps.length ? T.none : T.indexing}</div>}
       </div>
-      {activeFile && (() => {
-        const [pvText, pvImg] = filePv[activeFile.path] ?? [null, null];
-        return (
-          <aside className="fm-pv-pane" aria-label="Preview">
-            <div className="fm-pv-body">
-              {pvImg ? <img src={pvImg} alt={activeFile.name} />
-                : pvText !== null ? <pre>{pvText}</pre>
-                : fileIcons[activeFile.path] ? <img className="fm-pv-ic" src={fileIcons[activeFile.path]} alt="" />
-                : <span className="fm-pv-wait">…</span>}
-            </div>
-            <div className="fm-pv-meta">
-              <strong title={activeFile.name}>{activeFile.name}</strong>
-              <span>{activeFile.dir ? T.folder : (activeFile.name.split('.').pop() ?? '').toUpperCase()}</span>
-            </div>
-          </aside>
-        );
-      })()}
+      {activeFile && (
+        <aside className="fm-pv-pane" aria-label={PV.pane}>
+          <div className="fm-pv-body"><Preview path={activeFile.path} name={activeFile.name} p={activePv} icon={fileIcons[activeFile.path]} /></div>
+          <div className="fm-pv-meta">
+            <strong title={activeFile.name}>{activeFile.name}</strong>
+            <span>{facts(activePv)[0]?.[1] ?? (activeFile.dir ? T.folder : (activeFile.name.split('.').pop() ?? '').toUpperCase())}</span>
+          </div>
+        </aside>
+      )}
       </div>
       <div className="foot">
         <button aria-expanded={menu === 'main'} className={'fbtn' + (menu === 'main' ? ' on' : '')} onClick={() => setMenu(m => (m === 'main' ? '' : 'main'))} aria-label={T.settings} title="Ctrl+M"><Logo size={16} /></button>
