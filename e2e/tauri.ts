@@ -32,6 +32,7 @@ export const ANSWERS: Record<string, unknown> = {
   sys_stats: { cpu: 3, ram_used_mb: 13000, ram_total_mb: 32768, gpu: null, vram_used_mb: null, vram_total_mb: 0, gpu_name: '', model: null },
   weather_now: null,
   media_now: { track: null, cover: null },
+  habits_snapshot: { boosts: {}, queries: {} },
   files_status: { ready: false, count: 18342, everything: false },
   clip_paused: 0,
   update_check: null,

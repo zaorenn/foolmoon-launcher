@@ -27,6 +27,7 @@ import { ACCENTS, NOTCHES, PAPERS, LOOK, applyTheme, choosePackTheme, getLook, p
 import { composing, loose } from '../ui/text';
 import * as i18n from '../i18n/settings/main';
 import { TEXT as PACKS_T } from '../i18n/settings/packs';
+import { TEXT as STUDIO_T } from '../i18n/settings/studio';
 import { T as PERMS_T } from '../i18n/settings/perms';
 import { TX as SPEECH_T } from '../i18n/settings/speech';
 import { W as WAKE_T } from '../i18n/settings/dictation';
@@ -138,7 +139,7 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']],
+  ['look', STUDIO_T[L], ['radius', 'modules']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['about', UPDATE_T[L], ['auto', 'beta']], ['about', RES_T[L], ['idle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };

@@ -2,6 +2,7 @@ import { mount, readJSON } from '../ui/safe';
 import { composing, fold, loose } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { appAlias } from './apps';
+import { aka, guess, hits, keyed, learnable, match, score, settle, USES } from './rank';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
@@ -10,7 +11,7 @@ import './launcher.css';
 import { api, emit, on, lang, store, files, lens, live, wm, settings, system, focus, timers as Tm, notes as Nt, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
-import { EmojiView, findEmoji, toned, nameOf, rememberEmoji } from './views/emoji';
+import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
 import { FilesView } from './views/files';
 import { textTask, customTask, replaces, type TextTask } from './textacts';
 import type { AiCmd } from '../ui/look';
@@ -35,94 +36,6 @@ type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; acts: Act[] };
 
 const norm = loose;
-type Word = { w: string; at: number };
-const wordsOf = (n: string): Word[] => [...n.matchAll(/[^\s\-_.]+/g)].map(m => ({ w: m[0], at: m.index! }));
-/**
- * "vs code", "studio code": each word typed starts a word of the name, or is the initials of
- * words next to each other, in order. The letters matched, as ranges in the folded name.
- */
-function inOrder(ws: Word[], q: string): [number, number][] | null {
-  const out: [number, number][] = [];
-  let i = 0;
-  for (const p of q.split(/\s+/).filter(Boolean)) {
-    let j = i;
-    for (; j < ws.length; j++) {
-      if (ws[j].w.startsWith(p)) { out.push([ws[j].at, ws[j].at + p.length]); i = j + 1; break; }
-      if (p.length >= 2 && j + p.length <= ws.length && ws.slice(j, j + p.length).every((x, k) => x.w[0] === p[k])) {
-        ws.slice(j, j + p.length).forEach(x => out.push([x.at, x.at + 1]));
-        i = j + p.length;
-        break;
-      }
-    }
-    if (j >= ws.length) return null;
-  }
-  return out;
-}
-/**
- * A letter or two left out: "chrme", "spotfy". The letters typed in order inside one word that
- * starts with the same letter and is not much longer, so short typing does not match everything.
- */
-function missing(ws: Word[], q: string): [number, number][] | null {
-  if (q.length < 4) return null;
-  for (const { w, at } of ws) {
-    if (w[0] !== q[0] || q.length < w.length * 0.7) continue;
-    const out: [number, number][] = [];
-    let k = 0;
-    for (let i = 0; i < w.length && k < q.length; i++) if (w[i] === q[k]) { out.push([at + i, at + i + 1]); k++; }
-    if (k === q.length) return out;
-  }
-  return null;
-}
-/** Each word typed starts a word of , from three letters on. */
-const otherName = (alias: string, q: string) => {
-  const ws = norm(alias).split(' ');
-  return q.replace(/\s/g, '').length >= 3 && q.split(/\s+/).filter(Boolean).every(w => ws.some(x => x.startsWith(w)));
-};
-
-function score(name: string, q: string) {
-  const n = norm(name);
-  if (n.startsWith(q)) return 4;
-  const ws = wordsOf(n);
-  if (ws.some(x => x.w.startsWith(q))) return 3;
-  if (n.includes(q)) return 2;
-  if (q.length < 2) return 0;
-  if (/\s/.test(q)) return inOrder(ws, q) ? 2 : 0;
-  if (ws.map(x => x.w[0]).join('').startsWith(q)) return 1;
-  return missing(ws, q) ? 0.8 : 0;
-}
-/**
- * Which letters of `name` the search matched, as [start, end) ranges in `name` itself: the
- * same rules as `score`, worked out on the folded text and mapped back letter by letter (İ,
- * ü and the like fold to a different length).
- */
-export function hits(name: string, q: string): [number, number][] {
-  if (!q) return [];
-  let n = '';
-  const at: number[] = [];
-  for (let i = 0; i < name.length;) {
-    const ch = String.fromCodePoint(name.codePointAt(i)!);
-    for (const c of norm(ch)) { n += c; at.push(i); }
-    i += ch.length;
-  }
-  at.push(name.length);
-  const span = (s: number, e: number): [number, number] => [at[s], e < at.length - 1 ? at[e] : name.length];
-  const word = n.split(/([\s\-_.]+)/).reduce<{ i: number; hit: number }>((acc, w) => (acc.hit >= 0 ? acc : { i: acc.i + w.length, hit: !/^[\s\-_.]+$/.test(w) && w.startsWith(q) ? acc.i : -1 }), { i: 0, hit: -1 }).hit;
-  const i = n.startsWith(q) ? 0 : word >= 0 ? word : n.indexOf(q);
-  if (i >= 0) return [span(i, i + q.length)];
-  if (q.length < 2) return [];
-  if (/\s/.test(q)) return (inOrder(wordsOf(n), q) ?? []).map(([s, e]) => span(s, e));
-  // initials: the first letter of each word
-  const out: [number, number][] = [];
-  let k = 0;
-  for (const m of n.matchAll(/[^\s\-_.]+/g)) {
-    if (k < q.length && m[0][0] === q[k]) { out.push(span(m.index!, m.index! + 1)); k++; }
-  }
-  if (k === q.length) return out;
-  // a letter or two left out: each letter typed, adjacent ones joined into one mark
-  const ms = missing(wordsOf(n), q) ?? [];
-  return ms.reduce<[number, number][]>((acc, [s, e]) => { const l = acc[acc.length - 1]; if (l && l[1] === s) l[1] = e; else acc.push([s, e]); return acc; }, []).map(([s, e]) => span(s, e));
-}
-
 /** A row's name with the letters the search matched marked. */
 function Hl({ text, q }: { text: string; q: string }) {
   const r = q ? hits(text, q) : [];
@@ -178,6 +91,10 @@ function spokenTimer(raw: string) {
   const label = m[2].split(/\s+/).filter(w => w && !FILLER.has(w.toLocaleLowerCase('tr')) && !FILLER.has(fold(w))).join(' ');
   return d ? { d, label } : null;
 }
+/** An app with its names made ready for searching, once per list rather than per letter. */
+const indexed = (a: App) => ({ a, own: keyed(a.name), other: keyed(appAlias(a.id, a.name)) });
+/** File previews kept while the launcher is open: a picture can be megabytes, so only the last few. */
+const PREVIEWS = 8;
 const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s) && !/\s/.test(s);
 
 const look0 = getLook();
@@ -237,6 +154,7 @@ function Launcher() {
   const back = () => { setView({ k: 'root' }); load(); requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); }); };
   useEffect(() => {
     load();
+    warmEmoji();
     api.winkey(winkey);
     api.agents().then(a => setAgents(a.filter(x => x.installed)));
     const retry = setInterval(() => { api.apps().then(a => { if (a.length) { setApps(a); clearInterval(retry); } }); }, 800);
@@ -297,8 +215,10 @@ function Launcher() {
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, onlySnips]);
 
-  // Running timers count down in the list.
-  useEffect(() => { if (!tmr.length) return; const id = setInterval(() => setTick(t => t + 1), 1000); return () => clearInterval(id); }, [tmr.length]);
+  // Running timers count down in the list, while there is someone to see it.
+  useEffect(() => { if (!tmr.length) return; const id = setInterval(() => { if (!document.hidden) setTick(t => t + 1); }, 1000); return () => clearInterval(id); }, [tmr.length]);
+
+  const index = useMemo(() => apps.map(indexed), [apps]);
 
   const num = ai ? null : calc(q.trim(), L);
   const conv = ai || num !== null ? null : convert(q, L);
@@ -350,7 +270,16 @@ function Launcher() {
   ];
 
   const hasAnswer = value !== null;
-  const rows: Row[] = useMemo(() => {
+  // Timers count down every second, so they are kept out of the list below, which would otherwise
+  // be searched and ranked again each time. Cancelling one asks once more, as deleting does.
+  const timerRows: Row[] = useMemo(() => {
+    const qq = norm(q.trim());
+    if (ai || onlySnips) return [];
+    return tmr.filter(t => !qq || score(t.label, qq) >= 2).map(t => ({ key: 't' + t.id, sec: T.timers, title: t.label, sub: t.alarm ? T.rings(ringsAt(t.ends, Date.now(), L)) : T.left(clock(t.ends - Date.now())), tag: T.timers, icon: 'timer', color: '#b8452f', acts: [
+      { id: 'cancel', title: T.cancelTimer, icon: 'x', keys: ['↵'], run: () => confirmDel('t' + t.id, () => Tm.cancel(t.id), T.cancelAgain) },
+    ] }));
+  }, [tmr, tick, q, ai, onlySnips]);
+  const found: Row[] = useMemo(() => {
     if (ai) return [];
     const raw = q.trim();
     const qq = norm(raw);
@@ -409,9 +338,6 @@ function Launcher() {
       sysCmd('sign-out', T.signout, 'ext', true), sysCmd('empty-trash', T.trash, 'trash', true), sysCmd('dark-mode', T.dark, 'sun'),
       sysCmd('volume-up', T.volUp, 'vol'), sysCmd('volume-down', T.volDown, 'vol'), sysCmd('mute', T.mute, 'mute'),
     ];
-    const timerRows = tmr.map((t): Row => ({ key: 't' + t.id, sec: T.timers, title: t.label, sub: t.alarm ? T.rings(ringsAt(t.ends, Date.now(), L)) : T.left(clock(t.ends - Date.now())), tag: T.timers, icon: 'timer', color: '#b8452f', acts: [
-      { id: 'cancel', title: T.cancelTimer, icon: 'x', keys: ['↵'], run: () => Tm.cancel(t.id) },
-    ] }));
     const wmRow = (w: (typeof WM)[number]): Row => ({ key: 'w-' + w.id, cid: 'wm:' + w.id, sec: T.results, title: w.title, tag: T.win, icon: 'win', color: '#4b5563', acts: [
       { id: 'run', title: T.run, icon: 'enter', keys: ['↵'], run: () => { hide(); wm(w.id).catch(() => {}); } }, favAct('w-' + w.id),
     ] });
@@ -425,18 +351,21 @@ function Launcher() {
     };
 
     if (onlySnips) {
-      snips.filter(x => !qq || score(x.name + ' ' + x.keyword + ' ' + x.text, qq)).sort((a, b) => b.uses - a.uses).forEach(x => out.push(snipRow(x)));
+      const parts = qq.split(/\s+/).filter(Boolean);
+      snips.map(x => {
+        const all = norm(x.name + ' ' + x.keyword + ' ' + x.text);
+        return { x, s: !qq ? 1 : score(x.name + ' ' + x.keyword, qq, true) || (parts.every(p => all.includes(p)) ? 0.5 : 0) };
+      }).filter(({ s }) => s > 0).sort((a, b) => b.s - a.s || b.x.uses - a.x.uses).forEach(({ x }) => out.push(snipRow(x)));
       return out;
     }
     if (!qq) {
-      out.push(...timerRows);
       favs.map(byKey).forEach(r => r && out.push(r));
       const seen = new Set(out.map(r => r.key));
       // Adaptive suggestions: combine time-of-day, context, Markov transitions and decayed frecency
       // with app usage counts so the most likely next items rise to the top automatically.
       const sugg: { r: Row; s: number }[] = [];
       for (const [k, b] of Object.entries(habits.boosts)) {
-        if (seen.has(k) || b <= 0) continue;
+        if (seen.has(k) || b <= 0 || !learnable(k)) continue;
         const r = byKey(k);
         if (r) sugg.push({ r: { ...r, sec: T.sugg }, s: b + 1 });
       }
@@ -528,13 +457,13 @@ function Launcher() {
       const n = Math.min(100, +vm[1]);
       out.push({ key: 'vol-set', sec: T.results, title: T.setVol(n), tag: T.sys, icon: 'vol', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => system.run('volume:' + n) }] });
     }
-    out.push(...timerRows.filter(r => score(r.title, qq) >= 2));
-    const ranked: { r: Row; s: number }[] = [];
+    /** `sure`: found as typed; the others are guesses at a slip of the fingers (see rank.ts). */
+    const ranked: { r: Row; s: number; sure: boolean }[] = [];
     // An exact alias puts its command on top.
     const aliasHit = Object.entries(aliases).find(([, a]) => a && norm(a) === qq)?.[0];
     if (aliasHit) {
       const r = [...cmds, ...sys].find(c => c.cid === aliasHit) ?? (aliasHit.startsWith('wm:') ? (() => { const w = WM.find(x => 'wm:' + x.id === aliasHit); return w && wmRow(w); })() : undefined);
-      if (r) ranked.push({ r: { ...r, sec: T.results }, s: 100 });
+      if (r) ranked.push({ r: { ...r, sec: T.results }, s: 100, sure: true });
     }
     // Adaptive habit bonus: decayed frecency + time-of-day + context + personal typo/query memory.
     const qHits = new Map<string, number>();
@@ -548,25 +477,37 @@ function Launcher() {
     const hb = (k: string) => (habits.boosts[k] ?? 0) + (qHits.get(k) ?? 0);
     // the name shown first; its English or file name (calc, notepad) only when each word typed
     // starts one of its words
-    apps.forEach(a => { const s = Math.max(score(a.name, qq), otherName(appAlias(a.id, a.name), qq) ? 3.5 : 0); if (s) ranked.push({ r: appRow(a, T.results), s: s + Math.min(a.uses, 20) / 40 + (favs.includes('a' + a.id) ? 0.5 : 0) + hb('a' + a.id) }); });
-    links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s: s + hb('l' + x.id) }); });
-    snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s: s + hb('s' + x.id) }); });
+    const extra = (a: App) => Math.min(a.uses, 20) / 40 + (favs.includes('a' + a.id) ? 0.5 : 0) + hb('a' + a.id);
+    for (const { a, own, other } of index) {
+      const s = Math.max(match(own, qq)?.s ?? 0, aka(other, qq));
+      if (s) ranked.push({ r: appRow(a, T.results), s: s + extra(a), sure: true });
+    }
+    links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s: s + hb('l' + x.id), sure: true }); });
+    snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s: s + hb('s' + x.id), sure: true }); });
     // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
     const byAlias = (c: Row) => !!aliasHit && c.cid === aliasHit;
-    cmds.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key) }); });
-    sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key) }); });
-    WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id) }); });
+    cmds.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key), sure: true }); });
+    sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key), sure: true }); });
+    WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id), sure: true }); });
     // Surface learned typo / personal abbreviation targets even when literal matching scored 0.
     for (const [k, b] of qHits) {
       if (b >= 2.0 && !ranked.some(x => x.r.key === k) && !out.some(x => x.key === k)) {
         const r = byKey(k);
-        if (r) ranked.push({ r: { ...r, sec: T.results }, s: b + (habits.boosts[k] ?? 0) });
+        if (r) ranked.push({ r: { ...r, sec: T.results }, s: b + (habits.boosts[k] ?? 0), sure: true });
       }
     }
-    ranked.sort((a, b) => b.s - a.s).slice(0, 9).forEach(({ r }) => out.push(r));
+    // Nothing says it as typed: what it may have meant, with letters swapped, missing or wrong.
+    if (!ranked.length && !out.length) {
+      for (const { a, own } of index) { const g = guess(own, qq); if (g) ranked.push({ r: appRow(a, T.results), s: g.s + extra(a), sure: false }); }
+      [...cmds, ...sys].forEach(c => { const g = guess(keyed(c.title), qq); if (g) ranked.push({ r: { ...c, sec: T.results }, s: g.s - 0.1 + hb(c.key), sure: false }); });
+      links.forEach(x => { const g = guess(keyed(x.name), qq); if (g) ranked.push({ r: linkRow(x, ''), s: g.s + hb('l' + x.id), sure: false }); });
+      snips.forEach(x => { const g = guess(keyed(x.name), qq); if (g) ranked.push({ r: snipRow(x, T.results), s: g.s + hb('s' + x.id), sure: false }); });
+    }
+    settle(ranked).slice(0, 9).forEach(({ r }) => out.push(r));
 
     if (fileHits.length) {
-      fileHits.forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
+      const often = (f: FileHit) => hb('f' + f.path);
+      [...fileHits].sort((a, b) => often(b) - often(a)).forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
         { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(f.path); hide(); } },
         { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(f.path).catch(e => { setToast(String(e)); setTimeout(() => setToast(''), 3000); }); } },
         { id: 'reveal', title: T.reveal, icon: 'folder', keys: ['Ctrl', '↵'], run: () => { files.reveal(f.path); hide(); } },
@@ -587,7 +528,8 @@ function Launcher() {
     out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, tmr, tick, hasAnswer, agent?.id, habits]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits]);
+  const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {
     const want = rows.map(r => r.appId).filter((id): id is string => !!id && !asked.current.has(id)).slice(0, 60);
@@ -598,7 +540,13 @@ function Launcher() {
 
   const off = value !== null ? 1 : 0;
   const total = rows.length + off;
-  useEffect(() => { setSel(0); }, [q, ai]);
+  // A launcher just opened starts below its timers: Enter opens the likeliest thing, not "cancel".
+  const start = !ai && !q.trim() && value === null && found.length ? timerRows.length : 0;
+  useEffect(() => { setSel(start); }, [q, ai, rev]);
+  // timers arrive a moment after the window shows; a selection nobody moved yet moves with them
+  const moved = useRef(false);
+  useEffect(() => { moved.current = false; }, [q, ai, rev]);
+  useEffect(() => { if (!moved.current) setSel(start); }, [start]);
   useEffect(() => { list.current?.querySelector<HTMLElement>(`[data-n="${sel}"]`)?.scrollIntoView({ block: 'nearest' }); }, [sel]);
   // "?" on its own is the cheat sheet, as in most apps
   useEffect(() => { if (q === '?' && !ai && view.k === 'root') { setQ(''); setView({ k: 'help' }); } }, [q, ai, view.k]);
@@ -606,7 +554,26 @@ function Launcher() {
   useLayoutEffect(findTop, [rows, off, view.k]);
 
   const current: Row | null = value !== null && sel === 0 ? null : rows[sel - off] ?? null;
-  const acts: Act[] = ai ? [] : value !== null && sel === 0 ? calcActs : current?.acts ?? [];
+  // Every way of running a row goes through here (Enter, a click, Alt+number, the button at the
+  // bottom, Ctrl+K and the right-click menu), so the launcher learns from all of them alike.
+  const use = (row: Row | null, act: Act | undefined) => {
+    if (!act) return;
+    if (row && USES.has(act.id) && learnable(row.key)) api.habitsRecord(q.trim(), row.key).catch(() => {});
+    act.run();
+  };
+  const acts: Act[] = ai ? [] : value !== null && sel === 0 ? calcActs : (current?.acts ?? []).map(a => ({ ...a, run: () => use(current, a) }));
+  // The file picked shows beside the list. Only a row that is a file: "focus" and "f-more" start
+  // with an f as well. This sits above the other views' early returns, where a hook has to be.
+  const activeFile = !ai && view.k === 'root' && current ? fileHits.find(x => 'f' + x.path === current.key) ?? null : null;
+  const activePath = activeFile?.path;
+  useEffect(() => {
+    if (!activePath || filePv[activePath]) return;
+    let live = true;
+    const t = setTimeout(() => files.preview(activePath).then(r => {
+      if (live) setFilePv(m => Object.fromEntries([...Object.entries(m).slice(1 - PREVIEWS), [activePath, r]]));
+    }, () => {}), 40);
+    return () => { live = false; clearTimeout(t); };
+  }, [activePath]);
   const actTitle = value !== null && sel === 0 ? T.result : current?.title ?? '';
 
   const mainActs: Act[] = [
@@ -625,9 +592,7 @@ function Launcher() {
     if (value !== null && i === 0) calcActs[0].run();
     else {
       const row = rows[i - off];
-      if (!row) return;
-      if (!row.key.startsWith('fb-') && !row.key.startsWith('t')) api.habitsRecord(q, row.key).catch(() => {});
-      row.acts[0]?.run();
+      use(row ?? null, row?.acts[0]);
     }
   };
   /** The Alt+number chip for row `i`, in keyboard mode, while it is one of the first nine in view. */
@@ -647,8 +612,8 @@ function Launcher() {
     if (c === 'Ctrl+Q') { e.preventDefault(); api.quit(); return; }
     if (c === 'Ctrl+,') { e.preventDefault(); settings.open(); return; }
     if (e.key === 'F1') { e.preventDefault(); setView({ k: 'help' }); return; }
-    if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => (s + 1) % Math.max(1, total)); return; }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => (s - 1 + total) % Math.max(1, total)); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); moved.current = true; setSel(s => (s + 1) % Math.max(1, total)); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); moved.current = true; setSel(s => (s - 1 + total) % Math.max(1, total)); return; }
     if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else if (ai) setAi(false); else if (onlySnips) setOnlySnips(false); else hide(); return; }
     if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
@@ -689,14 +654,6 @@ function Launcher() {
   if (view.k === 'help') return <HelpView onBack={back} onTry={t => { setView({ k: 'root' }); setQ(t); requestAnimationFrame(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(t.length, t.length); } }); }} />;
   let lastSec = '';
   let n = off;
-  const activeFilePath = !ai && sel >= off && rows[sel - off]?.key.startsWith('f') ? rows[sel - off].key.slice(1) : null;
-  const activeFile = activeFilePath ? fileHits.find(x => x.path === activeFilePath) ?? null : null;
-  useEffect(() => {
-    if (!activeFilePath || filePv[activeFilePath]) return;
-    let live = true;
-    files.preview(activeFilePath).then(r => { if (live) setFilePv(m => ({ ...m, [activeFilePath]: r })); });
-    return () => { live = false; };
-  }, [activeFilePath]);
   const primary = acts[0];
   return (
     <div className="lch grainable" key={rev} onMouseUp={keepFocus}>
@@ -729,7 +686,7 @@ function Launcher() {
           lastSec = r.sec;
           const i = n++;
           return [head, (
-            <div key={r.key} data-n={i} id={'lr' + i} role="option" aria-selected={i === sel} className={'row' + (i === sel ? ' s' : '')} onMouseMove={() => sel !== i && setSel(i)} onClick={() => { setSel(i); r.acts[0]?.run(); }} onContextMenu={e => { e.preventDefault(); setSel(i); setAt({ x: e.clientX, y: e.clientY }); setMenu('acts'); }}>
+            <div key={r.key} data-n={i} id={'lr' + i} role="option" aria-selected={i === sel} className={'row' + (i === sel ? ' s' : '')} onMouseMove={() => { moved.current = true; if (sel !== i) setSel(i); }} onClick={() => { setSel(i); use(r, r.acts[0]); }} onContextMenu={e => { e.preventDefault(); setSel(i); setAt({ x: e.clientX, y: e.clientY }); setMenu('acts'); }}>
               {(r.appId && icons[r.appId]) || r.img
                 ? <img className="ai" src={r.img ?? icons[r.appId!]} alt="" draggable={false} />
                 : r.emo ? <span className="ic emo">{r.emo}</span>
