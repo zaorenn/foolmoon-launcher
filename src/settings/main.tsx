@@ -16,6 +16,7 @@ import { SpeechTab } from './speech';
 import { DictStatusCard, WakeCard } from './dictation';
 import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
+import { StudioCard } from './studio';
 import { LinksTab } from './connections';
 import { UpdateCard } from './update';
 import { Jobs } from './jobs';
@@ -478,6 +479,7 @@ function App() {
           </Field>
         </>}
         {tab === 'look' && <>
+          <StudioCard L={L} theme={theme} look={look} onLook={upd} pickTheme={pickTheme} flash={flash} />
           <div className="lookpv grainable">
             <div className="pvbar"><Moon size={16} /><span>{T.pvTitle}</span></div>
             <div className="pvrow s"><span className="pvic" /><b>FoolMoon</b><em>{T.pvRow}</em></div>

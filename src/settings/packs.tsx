@@ -3,6 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { on, packs, type Pack, type PackInfo, type Settings } from '../ui/bridge';
 import { themePack, type Look } from '../ui/look';
 import { Ic } from '../ui/icons';
+import { buildMoonpackV2 } from './studio';
 import * as i18n from '../i18n/settings/packs';
 
 const TEXT = i18n.TEXT;
@@ -79,15 +80,10 @@ export function PacksCard({ L, s, list, theme, look, pickTheme, pickPet, flash }
 
   const save = async () => {
     setErr('');
-    const colors: Record<string, string> = { ...(tp?.colors ?? {}) };
-    // an accent or tint picked in Settings is part of the look being shared
-    if (look.accent) { colors.acc = look.accent; delete colors.acc2; delete colors.sel; }
-    if (look.tint) colors.tint = look.tint;
     const from = tp ? await packs.get(tp.id).catch(() => null) : null;
     const pet = s.pet_pack ? (await packs.get(s.pet_pack).catch(() => null))?.pet : undefined;
     const pack: Pack = {
-      moonpack: 1, name: name.trim() || fallback, author: from?.author ?? '',
-      theme: { base: tp ? tp.base : theme === 'new' ? 'new' : 'blood', colors, look: { notch: look.notch, grain: look.grain, blur: look.blur, opacity: look.opacity, material: look.material, paper: look.paper, ...(look.notchColor ? { notchColor: look.notchColor } : {}) } },
+      ...buildMoonpackV2(name.trim() || fallback, theme, look, from?.author ?? ''),
       ...(pet ? { pet } : {}),
     };
     try { if (await packs.save(pack)) flash(T.saved); } catch (e) { setErr(String(e)); }

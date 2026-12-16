@@ -7,7 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, emit, on, lang, store, files, lens, live, wm, settings, system, focus, timers as Tm, notes as Nt, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit } from '../ui/bridge';
+import { api, emit, on, lang, store, files, lens, live, wm, settings, system, focus, timers as Tm, notes as Nt, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji } from './views/emoji';
@@ -220,6 +220,7 @@ function Launcher() {
   const [fileIcons, setFileIcons] = useState<Record<string, string>>({});
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [tmr, setTmr] = useState<Timer[]>([]);
+  const [habits, setHabits] = useState<HabitSnapshot>({ boosts: {}, queries: {} });
   const [tick, setTick] = useState(0);
   const [keysOn, setKeysOn] = useState(getLook().keys);
   /** The first row in view: Alt+1 picks it, Alt+2 the one below, and so on. */
@@ -230,7 +231,7 @@ function Launcher() {
   const list = useRef<HTMLDivElement>(null);
 
   const reset = () => { freshDev(); setQ(''); setSel(0); setView({ k: 'root' }); setOnlySnips(false); setAi(false); setMenu(''); list.current?.scrollTo(0, 0); };
-  const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => setAliases(s.aliases ?? {})); Tm.list().then(setTmr); };
+  const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => setAliases(s.aliases ?? {})); Tm.list().then(setTmr); api.habitsSnapshot().then(setHabits, () => {}); };
   // Back to root keeps the search text but selects it, so typing starts a fresh search.
   const back = () => { setView({ k: 'root' }); load(); requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); }); };
   useEffect(() => {
@@ -430,7 +431,19 @@ function Launcher() {
       out.push(...timerRows);
       favs.map(byKey).forEach(r => r && out.push(r));
       const seen = new Set(out.map(r => r.key));
-      apps.filter(a => a.uses > 0 && !seen.has('a' + a.id)).slice(0, 6).forEach(a => out.push(appRow(a, T.sugg)));
+      // Adaptive suggestions: combine time-of-day, context, Markov transitions and decayed frecency
+      // with app usage counts so the most likely next items rise to the top automatically.
+      const sugg: { r: Row; s: number }[] = [];
+      for (const [k, b] of Object.entries(habits.boosts)) {
+        if (seen.has(k) || b <= 0) continue;
+        const r = byKey(k);
+        if (r) sugg.push({ r: { ...r, sec: T.sugg }, s: b + 1 });
+      }
+      apps.filter(a => a.uses > 0 && !seen.has('a' + a.id)).forEach(a => {
+        const k = 'a' + a.id;
+        if (!sugg.some(x => x.r.key === k)) sugg.push({ r: appRow(a, T.sugg), s: Math.min(a.uses, 20) / 40 });
+      });
+      sugg.sort((a, b) => b.s - a.s).slice(0, 6).forEach(({ r }) => { seen.add(r.key); out.push(r); });
       cmds.filter(c => !seen.has(c.key)).forEach(c => out.push({ ...c, sec: T.cmd }));
       apps.filter(a => a.uses === 0 && !seen.has('a' + a.id)).slice(0, 40).forEach(a => out.push(appRow(a, T.apps)));
       return out;
@@ -522,16 +535,33 @@ function Launcher() {
       const r = [...cmds, ...sys].find(c => c.cid === aliasHit) ?? (aliasHit.startsWith('wm:') ? (() => { const w = WM.find(x => 'wm:' + x.id === aliasHit); return w && wmRow(w); })() : undefined);
       if (r) ranked.push({ r: { ...r, sec: T.results }, s: 100 });
     }
+    // Adaptive habit bonus: decayed frecency + time-of-day + context + personal typo/query memory.
+    const qHits = new Map<string, number>();
+    const exactQ = habits.queries[qq];
+    if (exactQ) exactQ.forEach(([k, b]) => qHits.set(k, b));
+    else if (qq.length >= 2) {
+      for (const [kQ, list] of Object.entries(habits.queries)) {
+        if (kQ.startsWith(qq)) list.forEach(([k, b]) => qHits.set(k, Math.max(qHits.get(k) ?? 0, b * 0.45)));
+      }
+    }
+    const hb = (k: string) => (habits.boosts[k] ?? 0) + (qHits.get(k) ?? 0);
     // the name shown first; its English or file name (calc, notepad) only when each word typed
     // starts one of its words
-    apps.forEach(a => { const s = Math.max(score(a.name, qq), otherName(appAlias(a.id, a.name), qq) ? 3.5 : 0); if (s) ranked.push({ r: appRow(a, T.results), s: s + Math.min(a.uses, 20) / 40 + (favs.includes('a' + a.id) ? 0.5 : 0) }); });
-    links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s }); });
-    snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s }); });
+    apps.forEach(a => { const s = Math.max(score(a.name, qq), otherName(appAlias(a.id, a.name), qq) ? 3.5 : 0); if (s) ranked.push({ r: appRow(a, T.results), s: s + Math.min(a.uses, 20) / 40 + (favs.includes('a' + a.id) ? 0.5 : 0) + hb('a' + a.id) }); });
+    links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s: s + hb('l' + x.id) }); });
+    snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s: s + hb('s' + x.id) }); });
     // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
     const byAlias = (c: Row) => !!aliasHit && c.cid === aliasHit;
-    cmds.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s }); });
-    sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 }); });
-    WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 }); });
+    cmds.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key) }); });
+    sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key) }); });
+    WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id) }); });
+    // Surface learned typo / personal abbreviation targets even when literal matching scored 0.
+    for (const [k, b] of qHits) {
+      if (b >= 2.0 && !ranked.some(x => x.r.key === k) && !out.some(x => x.key === k)) {
+        const r = byKey(k);
+        if (r) ranked.push({ r: { ...r, sec: T.results }, s: b + (habits.boosts[k] ?? 0) });
+      }
+    }
     ranked.sort((a, b) => b.s - a.s).slice(0, 9).forEach(({ r }) => out.push(r));
 
     if (fileHits.length) {
@@ -555,7 +585,7 @@ function Launcher() {
     out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, tmr, tick, hasAnswer, agent?.id]);
+  }, [q, apps, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, tmr, tick, hasAnswer, agent?.id, habits]);
 
   useEffect(() => {
     const want = rows.map(r => r.appId).filter((id): id is string => !!id && !asked.current.has(id)).slice(0, 60);
@@ -591,7 +621,12 @@ function Launcher() {
     if (i < 0 || i >= total) return;
     setSel(i);
     if (value !== null && i === 0) calcActs[0].run();
-    else rows[i - off]?.acts[0]?.run();
+    else {
+      const row = rows[i - off];
+      if (!row) return;
+      if (!row.key.startsWith('fb-') && !row.key.startsWith('t')) api.habitsRecord(q, row.key).catch(() => {});
+      row.acts[0]?.run();
+    }
   };
   /** The Alt+number chip for row `i`, in keyboard mode, while it is one of the first nine in view. */
   const chip = (i: number) => (keysOn && i >= top && i < top + 9 ? <span className="kb kn">Alt+{i - top + 1}</span> : null);

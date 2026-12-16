@@ -179,8 +179,15 @@ const PERM = {
   at: { opacity: 1, y: 0, scale: 1 },
   out: (a: 'ok' | 'no') => ({ opacity: 0, x: a === 'ok' ? 40 : -40, scale: 0.97, transition: { duration: 0.28, ease: [0.5, 0, 0.75, 0] as const } }),
 };
-/** The pill's corner radius in each mode, in pixels. */
-const cornerOf = (mode: string) => (mode === 'agent' || mode === 'msg' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' ? 24 : mode === 'dict' ? 21 : 18);
+/** The pill's corner radius in each mode, in pixels, scaled from the user's resting notchRadius. */
+const cornerOf = (mode: string, base = 18) => {
+  const r = Math.min(32, Math.max(10, Math.round(base || 18)));
+  return mode === 'agent' || mode === 'msg' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys'
+    ? Math.min(32, r + 6)
+    : mode === 'dict'
+      ? Math.min(32, r + 3)
+      : r;
+};
 
 /**
  * The gist of what a tool returned, for its step line. A list ("Open apps:\n- Chrome (chrome.exe)
@@ -693,10 +700,17 @@ function Notch() {
   const idx = useLine(music.lines, music.track, look.music && look.lyrics && mode === 'idle');
   const tint = useCoverTint(look.music ? music.cover : null, look.musicTint);
   // Step aside for a fullscreen game or video, unless something needs to be seen.
-  // Out of the way while a game fills the screen, or while any app is in front; the pointer at the
-  // top edge calls it back for a moment, and it stays while the pointer is on it.
-  // while MoonAgent sees the screen the notch stays, so that it always shows so
-  const away = mode === 'idle' && !peekOn && !live && ((look.fsHide && fs) || (look.hideApps && front !== 'desk'));
+  // While a fullscreen game/video is in front (and fsHide is on), edge-peek never brings the
+  // notch back, so moving the mouse to the top of the screen cannot open it or steal clicks.
+  // For ordinary apps (hideApps), the pointer at the screen edge calls it back for a moment.
+  // While MoonAgent sees the screen the notch stays, so that it always shows so.
+  const fsHidden = look.fsHide && fs;
+  const away = mode === 'idle' && !live && (fsHidden || (!peekOn && look.hideApps && front !== 'desk'));
+  useEffect(() => {
+    if (!fsHidden) return;
+    setPeekOn(false);
+    setHover(false);
+  }, [fsHidden]);
   // seeing left unused stops by itself; asking makes the notch hear of it
   useEffect(() => {
     if (!live) return;
@@ -861,7 +875,7 @@ function Notch() {
     const box = () => el.getBoundingClientRect();
     // Not el.style.borderRadius: while the pill springs, Motion rewrites it as percentages of the
     // new size, and read as pixels that drew the body with square corners poking out.
-    const radius = cornerOf(mode);
+    const radius = cornerOf(mode, look.notchRadius);
     const fill = solidFill(el);
     if (!fill) return;
     if (big(from) && !big(mode)) {
@@ -1015,7 +1029,7 @@ function Notch() {
         className={'pill grainable ' + mode + (mode === 'agent' && ph !== 'idle' ? ' ' + ph : '') + (playing ? ' playing' : '') + (bare ? ' bare' : '') + (tint && (playing || mode === 'music') ? ' tinted' : '') + (mode === 'agent' && wide ? ' wide' : '') + (live ? ' seeing' : '') + (mode === 'music' && lyrBig && lyrFull ? ' lbig' : '') + (petNear ? ' petnear' : '')}
         onClick={() => { if ((mode === 'idle' || mode === 'peek') && Date.now() - pulled.current > 600) openInput(); }}
         onWheel={wheel}
-        style={{ borderRadius: cornerOf(mode),...(tint ? { ['--mc' as string]: tint } : {}) }}
+        style={{ borderRadius: cornerOf(mode, look.notchRadius), ...(tint ? { ['--mc' as string]: tint } : {}) }}
       >
         {mode === 'dict' && dict && (
           <motion.div className={'dict ' + dict.state + (dict.agent ? ' toagent' : '') + (dictText || dict.state === 'error' ? ' has-text' : '')} key="dict" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }}>

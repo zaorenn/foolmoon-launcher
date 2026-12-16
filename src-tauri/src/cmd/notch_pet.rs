@@ -69,6 +69,42 @@ pub async fn pack_export(app: AppHandle, pack: packs::Pack) -> Result<Option<Str
     .map_err(|e| e.to_string())?
 }
 
+/// Saves a Studio-created pack directly into the user's packs list.
+#[tauri::command]
+pub async fn pack_save_local(pack: packs::Pack) -> Result<packs::Info, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let i = packs::save_pack(pack)?;
+        moon::emit("packs-changed", Value::Null);
+        Ok(i)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Encodes a pack's theme & Notch settings into a compact `foolmoon://pack/...` 1-click share link.
+#[tauri::command]
+pub fn pack_share_encode(pack: packs::Pack) -> Result<String, String> {
+    packs::encode_share(pack)
+}
+
+/// Imports a `foolmoon://pack/...` 1-click share link into the user's packs list.
+#[tauri::command]
+pub async fn pack_share_import(code: String) -> Result<packs::Info, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let i = packs::import_share(&code)?;
+        moon::emit("packs-changed", Value::Null);
+        Ok(i)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Writes the active theme & Notch palette to `%APPDATA%\FoolMoon\shared\theme.json` for all ecosystem apps.
+#[tauri::command]
+pub fn theme_sync_write(theme: theme_sync::SharedTheme) -> Result<(), String> {
+    theme_sync::write(theme)
+}
+
 #[tauri::command]
 pub fn pet_hit(x: f64, y: f64, w: f64, h: f64) {
     pet::set_hit(x, y, w, h);

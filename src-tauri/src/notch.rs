@@ -188,20 +188,22 @@ pub fn start(app: AppHandle) {
             let (x, y, w, h) = *HIT.guard();
             let cx = (p.x - pos.x) as f64 / scale;
             let cy = (p.y - pos.y) as f64 / scale;
-            let inside = cx >= x - 4.0 && cx <= x + w + 4.0 && cy >= y - 4.0 && cy <= y + h + 6.0;
-            let near = cx >= x - 160.0 && cx <= x + w + 160.0 && cy >= y - 160.0 && cy <= y + h + 160.0;
-            // While the notch has stepped aside, the pointer at the screen's edge above (or, at
-            // the bottom, below) it brings it back.
             let away = x < -500.0;
+            let is_fs = full == Some(true);
+            let inside = !away && w > 0.0 && h > 0.0 && cx >= x - 4.0 && cx <= x + w + 4.0 && cy >= y - 4.0 && cy <= y + h + 6.0;
+            let near = !away && cx >= x - 160.0 && cx <= x + w + 160.0 && cy >= y - 160.0 && cy <= y + h + 160.0;
+            // While the notch has stepped aside for an ordinary app, the pointer at the screen's
+            // edge brings it back. Never peek during a fullscreen game or video, so moving the
+            // mouse to the top of the screen never opens the notch or steals clicks in-game.
             let low = PLACE.guard().as_str() == "bottom";
-            let edge = away && (0.0..=W).contains(&cx) && if low { cy >= H - 3.0 } else { cy <= 2.0 };
+            let edge = !is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 3.0 } else { cy <= 2.0 };
             if edge != at_edge {
                 at_edge = edge;
                 if edge {
                     let _ = app.emit_to("notch", "notch-peek", ());
                 }
             }
-            let near = near || (away && (0.0..=W).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
+            let near = near || (!is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
             wait = if near { 33 } else { 110 };
             if through != Some(!inside) {
                 through = Some(!inside);
