@@ -36,6 +36,18 @@ pub struct SharedTheme {
     pub font: f64,
     #[serde(default, rename = "notchRadius")]
     pub notch_radius: f64,
+    #[serde(default, rename = "blurPx", skip_serializing_if = "Option::is_none")]
+    pub blur_px: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specular: Option<f64>,
+    #[serde(default, rename = "fullGlass", skip_serializing_if = "Option::is_none")]
+    pub full_glass: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub softness: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f64>,
     #[serde(default, rename = "updatedAt")]
     pub updated_at: u64,
 }

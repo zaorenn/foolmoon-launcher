@@ -281,7 +281,7 @@ export type ThemePack = {
     grain?: boolean;
     blur?: boolean;
     opacity?: number;
-    material?: 'glass' | 'frost' | 'paper';
+    material?: 'glass' | 'frost' | 'paper' | 'matte' | 'neumorph';
     paper?: string;
     notchColor?: string;
     place?: 'island' | 'top' | 'bottom';
