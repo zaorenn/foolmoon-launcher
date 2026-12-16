@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "tokens": "node --import ./tests/resolve.mjs scripts/tokens.mjs",
     "test": "node --import ./tests/resolve.mjs --test \"tests/*.test.ts\"",
     "test:ui": "playwright test",
     "tauri": "tauri"

@@ -407,6 +407,10 @@ pub fn run() {
                     }
                 });
             }
+            let h = handle.clone();
+            foolmoon_core::system::on_battery_saver(move |on| {
+                let _ = h.emit("power", serde_json::json!({ "saver": on }));
+            });
             notch::start(handle.clone());
             media::start(handle.clone());
             updater::start(handle.clone());
@@ -430,7 +434,7 @@ pub fn run() {
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
             cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::open_link, cmd::launcher::launcher_hide,
-            cmd::launcher::launcher_look, cmd::launcher::port_owner, cmd::launcher::port_kill, cmd::launcher::focus_noise,
+            cmd::launcher::launcher_look, cmd::launcher::frame_look, cmd::launcher::battery_saver, cmd::launcher::port_owner, cmd::launcher::port_kill, cmd::launcher::focus_noise,
             cmd::launcher::focus_playing, cmd::launcher::play_cue, cmd::launcher::system_run, cmd::launcher::system_state, cmd::launcher::volume_step,
             cmd::launcher::volume_set, cmd::launcher::weather_now, cmd::launcher::timers_list, cmd::launcher::timer_start,
             cmd::launcher::timer_cancel, cmd::launcher::snippets_list, cmd::launcher::snippet_save, cmd::launcher::snippet_delete,

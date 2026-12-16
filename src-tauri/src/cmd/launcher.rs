@@ -160,16 +160,37 @@ pub fn launcher_hide(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn launcher_look(app: AppHandle, blur: bool, width: f64) {
+pub fn launcher_look(app: AppHandle, width: f64) {
     let Some(w) = app.get_webview_window("launcher") else { return };
     let width = width.clamp(600.0, 1000.0);
     if LAUNCHER_W.swap(width as u32, Ordering::Relaxed) != width as u32 {
         let _ = w.set_size(tauri::LogicalSize::new(width, LAUNCHER_H));
     }
+}
+
+/// The frame of the window that asks follows what it is made of: its edge, its title bar, dark or
+/// light, and whether Windows blurs the desktop behind it. Stone that is not clear needs no blur,
+/// and Windows then has nothing to work out for it.
+#[tauri::command]
+pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, caption: String, border: String) {
     use tauri::utils::config::WindowEffectsConfig;
-    use tauri::window::Effect;
-    let fx = blur.then(|| WindowEffectsConfig { effects: vec![Effect::Acrylic], ..Default::default() });
-    let _ = w.set_effects(fx);
+    let color = |s: &str| foolmoon_core::Color::parse(s).map(|c| c.colorref());
+    let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
+    if let (Some(b), Some(c)) = (color(&border), color(&caption)) {
+        style_frame(&window, b, c);
+    }
+    let effect = match window.label() {
+        "launcher" => tauri::window::Effect::Acrylic,
+        "settings" | "chat" => backdrop(),
+        _ => return,
+    };
+    let _ = window.set_effects(clear.then(|| WindowEffectsConfig { effects: vec![effect], ..Default::default() }));
+}
+
+/// Whether the battery is being saved; a change later comes as the "power" event.
+#[tauri::command]
+pub fn battery_saver() -> bool {
+    foolmoon_core::system::battery_saver()
 }
 
 /// System command from the launcher (see system::run). The launcher hides first so lock and

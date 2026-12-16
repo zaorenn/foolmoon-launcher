@@ -209,7 +209,7 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
 
     <div className="field">
       <div className="ft"><b>{T.speed}</b>{FIXED_SPEED.includes(engine) && <small>{T.noSpeed}</small>}</div>
-      <div className="fc"><div className="range"><input type="range" aria-label={T.speed} min={0.5} max={2} step={0.05} value={speed} onChange={e => save({ ...s, tts_speed: Number(e.target.value) })} /><span>{dec(speed, 2)}×</span></div></div>
+      <div className="fc"><div className="range"><input type="range" aria-label={T.speed} style={{ '--v': (speed - 0.5) / 1.50 } as React.CSSProperties} min={0.5} max={2} step={0.05} value={speed} onChange={e => save({ ...s, tts_speed: Number(e.target.value) })} /><span>{dec(speed, 2)}×</span></div></div>
     </div>
 
     {CLONES.includes(view) && installed(view) && <>

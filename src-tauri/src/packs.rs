@@ -33,6 +33,8 @@ const MAX_NAME: usize = 60;
 pub const COLORS: &[&str] = &["acc", "acc2", "rim", "glass", "glass2", "hair", "edge", "sel", "t", "t2", "t3", "ok", "bad", "tint", "notch"];
 /// The pet's moods; a pack needs `idle`, the rest fall back to a close one.
 pub const MOODS: &[&str] = &["idle", "walk", "sit", "hop", "yawn", "look", "sleep", "happy", "drag", "dizzy", "think", "talk", "listen", "alarm"];
+/// What of a material's finish a pack may set, and how far.
+const FINISH: &[(&str, f64, f64)] = &[("depth", 0., 1.), ("soft", 0., 1.), ("gloss", 0., 1.), ("grain", 0., 1.), ("clear", 0., 0.6), ("blur", 0., 60.), ("radius", 4., 22.), ("angle", 0., 360.)];
 const IMAGES: &[&str] = &["data:image/png;base64,", "data:image/webp;base64,", "data:image/gif;base64,", "data:image/apng;base64,", "data:image/svg+xml;base64,", "data:image/svg+xml;utf8,", "data:image/svg+xml,"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -71,9 +73,15 @@ pub struct Look {
     pub blur: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f64>,
-    /// The launcher's and Settings' surface: "glass", "frost" or "paper".
+    /// What the windows are made of (foolmoon_core::Material).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
+    /// The stone's colour, as #rrggbb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stone: Option<String>,
+    /// How the material is finished, as far as it was changed: depth, gloss, the light's angle…
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<BTreeMap<String, f64>>,
     /// The paper's colour, as #rrggbb.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paper: Option<String>,
@@ -287,13 +295,22 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
         if !matches!(t.look.notch.as_deref(), None | Some("pill" | "glass" | "frost" | "paper" | "minimal")) {
             t.look.notch = None;
         }
-        if !matches!(t.look.material.as_deref(), None | Some("glass" | "frost" | "paper")) {
-            t.look.material = None;
+        t.look.material = t.look.material.take().filter(|m| foolmoon_core::Material::of(m).is_some());
+        if let Some(f) = &mut t.look.finish {
+            f.retain(|k, v| v.is_finite() && FINISH.iter().any(|(n, _, _)| n == k));
+            for (k, v) in f.iter_mut() {
+                if let Some((_, lo, hi)) = FINISH.iter().find(|(n, _, _)| n == k) {
+                    *v = v.clamp(*lo, *hi);
+                }
+            }
         }
         // the look takes these as plain #rrggbb, nothing a stylesheet could be talked into
         let hex6 = |v: &Option<String>| v.as_deref().is_some_and(|v| v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit()));
         if !hex6(&t.look.paper) {
             t.look.paper = None;
+        }
+        if !hex6(&t.look.stone) {
+            t.look.stone = None;
         }
         if !hex6(&t.look.notch_color) {
             t.look.notch_color = None;

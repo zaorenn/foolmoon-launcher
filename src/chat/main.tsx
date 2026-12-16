@@ -279,7 +279,7 @@ function Chat() {
 
   let group = '';
   return (
-    <div className="cw grainable">
+    <div className="cw slab">
       <aside className="side">
         <div className="side-head">
           <label className="find"><Ic n="search" sw={2} size={14} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={T.search} spellCheck={false} /></label>
@@ -332,7 +332,7 @@ function Chat() {
         </div>
         <div className="side-foot">
           <button className={'ears' + (ears ? ' on' : '')} onClick={toggleEars} title={ears ? T.earsOn : T.earsOff} role="switch" aria-checked={ears}>
-            <Moon size={15} p={LIT} light={ears ? undefined : 'rgba(255,255,255,.4)'} /><span>{T.ears}</span><i className="sw"><b /></i>
+            <Moon size={15} p={LIT} light={ears ? undefined : 'var(--ink3)'} /><span>{T.ears}</span><i className="sw"><b /></i>
           </button>
         </div>
       </aside>

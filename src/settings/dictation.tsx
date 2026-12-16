@@ -105,7 +105,7 @@ function MicPicker({ t, st, s, save }: { t: typeof T.tr; st: DictStatus; s: Sett
         <div className="drow" title={t.gainSub}>
           <span className="dot" style={{ visibility: 'hidden' }} />
           <b>{t.gain}</b>
-          <div className="range" style={{ marginLeft: 'auto' }}><input type="range" aria-label={t.gain} min={0.5} max={4} step={0.1} value={gain} onChange={e => setGain(Number(e.target.value))} onPointerUp={keepGain} onKeyUp={keepGain} /><span>{dec(gain, 1)}×</span></div>
+          <div className="range" style={{ marginLeft: 'auto' }}><input type="range" aria-label={t.gain} style={{ '--v': (gain - 0.5) / 3.50 } as React.CSSProperties} min={0.5} max={4} step={0.1} value={gain} onChange={e => setGain(Number(e.target.value))} onPointerUp={keepGain} onKeyUp={keepGain} /><span>{dec(gain, 1)}×</span></div>
         </div>
       )}
       {(testing || done || err) && (

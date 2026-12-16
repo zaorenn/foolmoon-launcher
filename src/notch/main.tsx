@@ -107,6 +107,8 @@ function solidFill(el: HTMLElement) {
  * Live microphone level as one smooth wave, mirrored about its middle, newest on the right. Drawn
  * on a canvas: the old row of bars restyled a score of elements on every level and moved in steps.
  * With less motion it is drawn only when the level changes, without the travelling ripple.
+ * Thirty pictures a second are plenty for a wave 22 pixels high: drawing one for every frame of a
+ * fast screen, with a glow around it, took a third of a processor core while one was speaking.
  */
 function Wave({ levels }: { levels: number[] }) {
   const cv = useRef<HTMLCanvasElement>(null);
@@ -118,7 +120,7 @@ function Wave({ levels }: { levels: number[] }) {
     const c = cv.current, g = c?.getContext('2d');
     if (!c || !g) return;
     const live = anim === 'full';
-    let w = 0, h = 0, raf = 0, readAt = -1e9, ink = '#fff', acc = '#fff';
+    let w = 0, h = 0, raf = 0, readAt = -1e9, drawn = -1e9, ink = '#fff', acc = '#fff';
     let grad: CanvasGradient | null = null, gradKey = '';
     const shown = want.current.map(() => 0);
     const fit = () => {
@@ -133,7 +135,9 @@ function Wave({ levels }: { levels: number[] }) {
       // the colours follow the notch's style (a light paper notch draws in dark ink)
       if (now - readAt > 500) { const s = getComputedStyle(c); ink = s.color || '#fff'; acc = s.getPropertyValue('--acc2').trim() || ink; readAt = now; }
       const L = want.current, n = Math.max(2, L.length);
-      for (let i = 0; i < n; i++) shown[i] = (shown[i] ?? 0) + ((L[i] ?? 0) - (shown[i] ?? 0)) * (live ? 0.3 : 1);
+      const ease = live ? 1 - Math.pow(0.7, Math.min(100, Math.max(1, now - drawn)) / 16.7) : 1;
+      drawn = now;
+      for (let i = 0; i < n; i++) shown[i] = (shown[i] ?? 0) + ((L[i] ?? 0) - (shown[i] ?? 0)) * ease;
       g.clearRect(0, 0, w, h);
       if (w < 2 || h < 2) return;
       const key = w + ink + acc;
@@ -155,13 +159,13 @@ function Wave({ levels }: { levels: number[] }) {
       for (let s = steps; s >= 0; s--) { const k = s / steps; g.lineTo(k * w, mid + amp(k)); }
       g.closePath();
       g.fillStyle = grad!;
-      g.globalAlpha = 0.9; g.shadowColor = acc; g.shadowBlur = 6;
+      g.globalAlpha = 0.95;
       g.fill();
-      g.shadowBlur = 0; g.globalAlpha = 0.3;
+      g.globalAlpha = 0.3;
       g.fillRect(0, mid - 0.5, w, 1);
       g.globalAlpha = 1;
     };
-    const loop = (now: number) => { paint.current(now); raf = requestAnimationFrame(loop); };
+    const loop = (now: number) => { if (now - drawn > 30) paint.current(now); raf = requestAnimationFrame(loop); };
     if (live) raf = requestAnimationFrame(loop); else paint.current(performance.now());
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, [anim]);
@@ -1026,7 +1030,7 @@ function Notch() {
         layout
         transition={SPRING}
         data-slide={slideDir.current}
-        className={'pill grainable ' + mode + (mode === 'agent' && ph !== 'idle' ? ' ' + ph : '') + (playing ? ' playing' : '') + (bare ? ' bare' : '') + (tint && (playing || mode === 'music') ? ' tinted' : '') + (mode === 'agent' && wide ? ' wide' : '') + (live ? ' seeing' : '') + (mode === 'music' && lyrBig && lyrFull ? ' lbig' : '') + (petNear ? ' petnear' : '')}
+        className={'pill ' + mode + (mode === 'agent' && ph !== 'idle' ? ' ' + ph : '') + (playing ? ' playing' : '') + (bare ? ' bare' : '') + (tint && (playing || mode === 'music') ? ' tinted' : '') + (mode === 'agent' && wide ? ' wide' : '') + (live ? ' seeing' : '') + (mode === 'music' && lyrBig && lyrFull ? ' lbig' : '') + (petNear ? ' petnear' : '')}
         onClick={() => { if ((mode === 'idle' || mode === 'peek') && Date.now() - pulled.current > 600) openInput(); }}
         onWheel={wheel}
         style={{ borderRadius: cornerOf(mode, look.notchRadius), ...(tint ? { ['--mc' as string]: tint } : {}) }}

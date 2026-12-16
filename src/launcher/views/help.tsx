@@ -117,7 +117,7 @@ export function HelpView({ onBack, onTry }: { onBack: () => void; onTry: (text: 
     if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else onBack(); }
   };
   return (
-    <div className="lch grainable help" onKeyDown={key}>
+    <div className="lch slab rimmed help" onKeyDown={key}>
       <div className="sbar">
         <button type="button" className="bk" onClick={onBack} aria-label={T.back} title={T.back}><Ic n="back" sw={2} /></button>
         <span className="chip"><Ic n="keyb" sw={1.8} />{T.title}</span>

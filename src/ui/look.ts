@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emit, on, settings } from './bridge';
+import { MATERIALS, cssVars, finishOf, hexRgb, resolve, type Choice, type Finish, type MaterialId, type Resolved } from './material';
 
 /**
  * Preferences shared by every window through the webview's storage, plus the `fm-pref` event so
@@ -25,42 +26,18 @@ export const themePack = (): PackColors | null => {
   try { return JSON.parse(localStorage.getItem('fm.themepack') || 'null'); } catch { return null; }
 };
 
-// The pack was checked when it was imported; this keeps a hand-edited storage from breaking out
-// too: only the colours a pack may set (packs.rs COLORS), and values made of plain colour syntax
-// with no function that could fetch anything (url(), image-set() …).
-const KEYS = new Set(['acc', 'acc2', 'rim', 'glass', 'glass2', 'hair', 'edge', 'sel', 't', 't2', 't3', 'ok', 'bad', 'tint', 'notch']);
-const FNS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'oklch', 'oklab', 'color-mix', 'in', 'srgb']);
-const safe = (v: string) => /^[#\w\s(),.%/-]+$/.test(v) && !/\/\//.test(v) && [...v.matchAll(/([a-z-]+)\s*\(/gi)].every(m => FNS.has(m[1].toLowerCase()));
-
-export const applyTheme = (t: string | null) => {
-  const r = document.documentElement;
-  const p = t?.startsWith('pack:') ? themePack() : null;
-  const base = p ? p.base : t;
-  if (base === 'new') r.dataset.fm = 'new';
-  else delete r.dataset.fm;
-  const c = Object.fromEntries(Object.entries(p?.colors ?? {}).filter(([k, v]) => KEYS.has(k) && typeof v === 'string' && safe(v)));
-  // an accent alone still recolours its lighter shade and the selection
-  if (c.acc && !c.acc2) c.acc2 = `color-mix(in srgb, ${c.acc} 72%, white)`;
-  if (c.acc && !c.sel) c.sel = `color-mix(in srgb, ${c.acc} 16%, transparent)`;
-  // Settings shows the theme's own accent and tint as the first swatch of each row
-  if (c.acc) c['sw-acc'] = c.acc;
-  if (c.tint) { const v = rgb(c.tint); if (v) { c['tint-rgb'] = v; c['sw-tint'] = c.tint; } delete c.tint; }
-  const css = Object.entries(c).map(([k, v]) => `--${k}:${v}`).join(';');
-  let st = document.getElementById('fm-pack');
-  if (!css) { st?.remove(); return; }
-  if (!st) { st = document.createElement('style'); st.id = 'fm-pack'; document.head.appendChild(st); }
-  // above both built-in themes, below the accent and tint picked in Settings (set inline)
-  st.textContent = `:root:root:root{${css}}`;
-};
-
 /** A prompt of the user's own that runs from one word in the launcher ("mail …"). */
 export type AiCmd = { id: string; key: string; name: string; prompt: string };
 
 export type Look = {
+  /** 2 since Moonstone; looks kept before it are brought over by `upgrade`. */
+  v: 2;
   accent: string; // '' = theme accent
-  tint: string; // '' = theme tint
-  opacity: number; // launcher tint opacity, 0.4–1
-  blur: boolean;
+  /** What the windows are made of, and its colour; '' is the theme's own. */
+  material: MaterialId;
+  stone: string;
+  /** What was changed from the material's own depth, softness, gloss, grain, clearness… */
+  finish: Partial<Finish>;
   font: number; // percent
   compact: boolean;
   width: number; // launcher width in px
@@ -69,19 +46,7 @@ export type Look = {
   notchColor: string;
   /** Custom corner radius for the resting notch pill in px (10–32, default 18). */
   notchRadius: number;
-  /** The surface of the launcher and Settings: tinted glass, frost, paper, matte, or neumorph. */
-  material: 'glass' | 'frost' | 'paper' | 'matte' | 'neumorph';
-  /** Material-specific tuning controls synced with shared/theme.json. */
-  blurPx?: number;
-  specular?: number;
-  fullGlass?: boolean;
-  depth?: number;
-  softness?: number;
-  radius?: number;
-  /** The colour of paper, wherever it is used: the app's surface and the paper notch. */
-  paper: string;
   anim: 'full' | 'reduced' | 'off';
-  grain: boolean;
   /** The notch shows the song that is playing, and opens into a player on hover. */
   music: boolean;
   /** ...and sings along: synced lyrics from LRCLIB (the song's name is sent there). */
@@ -115,105 +80,158 @@ export type Look = {
   keys: boolean;
 };
 
-export const LOOK: Look = { accent: '', tint: '', opacity: 0.72, blur: true, font: 100, compact: false, width: 750, notch: 'pill', notchColor: '', notchRadius: 18, material: 'glass', paper: '#efe8da', anim: 'full', grain: false, music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false };
+export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'pill', notchColor: '', notchRadius: 18, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false };
 
-/** Paper colours offered next to the colour picker: cream, white, kraft, blue-grey, rose, sage. */
-export const PAPERS = ['#efe8da', '#f5f3ee', '#e6d6bb', '#e2e9ef', '#f1e2df', '#e3eadb'];
+/** Colours offered for the stone: dark ones tint it, light ones are for ceramic and paper. */
+export const STONES = ['#1e1b1c', '#14181f', '#1b1a22', '#14201d', '#241614'];
+export const PALE_STONES = ['#efe8da', '#f4f2ee', '#e6d9c4', '#e3e8ee', '#efe2df'];
 /** Notch colours: the theme's own, then a few dark ones that keep the notch quiet. */
 export const NOTCHES = ['#1b1c22', '#221419', '#0f1f1b', '#1c1830', '#2e1113', '#2a2a2a'];
+export const ACCENTS = ['#DB3036', '#D9653B', '#C99A3C', '#4F9D69', '#3E8E9C', '#4F7FC2', '#7E6BB8', '#B65C86', '#B9C4D9'];
 
-export const ACCENTS = ['#E5383B', '#FF7A45', '#F2B33D', '#3CCF7E', '#2EC4B6', '#4C8DFF', '#8B5CF6', '#E85D9E', '#C9CDD6'];
+/* ---- looks from before Moonstone ---- */
 
-const parse = (raw: string | null): Look => {
-  try { return { ...LOOK, ...(raw ? JSON.parse(raw) : {}) }; } catch { return { ...LOOK }; }
-};
-export const getLook = () => parse(localStorage.getItem('fm.look'));
-
-const rgb = (hex: string) => {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  const n = parseInt(m[1], 16);
-  return `${n >> 16} ${(n >> 8) & 255} ${n & 255}`;
-};
+type Old = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const n01 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 /** Is a colour light enough to need dark ink on it? */
-const light = (hex: string) => {
-  const v = rgb(hex)?.split(' ').map(Number);
-  return !!v && (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) / 255 > 0.6;
-};
+const light = (hex: string) => { const v = hexRgb(hex); return !!v && 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] > 0.6; };
 
-export function applyLook(l: Look) {
-  const r = document.documentElement;
-  const set = (k: string, v: string | null) => (v === null ? r.style.removeProperty(k) : r.style.setProperty(k, v));
-  const acc = /^#[0-9a-f]{3,8}$/i.test(l.accent) ? l.accent : '';
-  set('--acc', acc || null);
-  set('--acc2', acc ? `color-mix(in srgb, ${acc} 72%, white)` : null);
-  set('--sel', acc ? `color-mix(in srgb, ${acc} 16%, transparent)` : null);
-  set('--tint-rgb', l.tint ? rgb(l.tint) : null);
-  set('--tint-a', String(l.blur ? Math.min(1, Math.max(0.12, l.opacity)) : Math.max(0.97, l.opacity)));
-  set('--glass-blur', `${Math.min(48, Math.max(0, Math.round(l.blurPx ?? 28)))}px`);
-  set('--glass-spec', String(Math.min(1, Math.max(0, l.specular ?? 0.65))));
-  set('--neu-d', `${Math.min(18, Math.max(2, Math.round(l.depth ?? 9)))}px`);
-  set('--neu-b', `${Math.min(36, Math.max(6, Math.round(l.softness ?? 20)))}px`);
-  set('--fm-r', `${Math.min(28, Math.max(8, Math.round(l.radius ?? 16)))}px`);
-  set('--fz', String(Math.min(1.25, Math.max(0.85, l.font / 100))));
-  const paper = rgb(l.paper) ? l.paper : LOOK.paper;
-  set('--paper-rgb', rgb(paper));
-  set('--notch', rgb(l.notchColor) ? l.notchColor : null);
-  set('--notch-r', `${Math.min(32, Math.max(10, Math.round(l.notchRadius || 18)))}px`);
-  r.dataset.mat = l.material;
-  r.dataset.fullGlass = (l.fullGlass ?? true) ? '1' : '';
-  // Dark ink on a light surface (paper or light neumorph).
-  r.dataset.inkApp = (l.material === 'paper' && light(paper)) || (l.material === 'neumorph' && light(l.paper || '#e7ebf0')) ? '1' : '';
-  r.dataset.inkNotch = (l.notch === 'paper' && light(paper)) || (l.notch === 'pill' && light(l.notchColor)) ? '1' : '';
-  r.dataset.compact = l.compact ? '1' : '';
-  r.dataset.notch = l.notch;
-  r.dataset.place = l.place;
-  r.dataset.anim = l.anim;
-  r.dataset.grain = l.grain ? '1' : '';
-  r.dataset.keys = l.keys ? '1' : '';
+/** The surface of an older look (tinted glass, frost, paper, matte, neumorph) in today's materials. */
+function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
+  const was = str(o.material), paper = str(o.paper), tint = str(o.tint), finish: Partial<Finish> = {};
+  const opacity = n01(o.opacity), changed = (opacity !== undefined && Math.abs(opacity - 0.72) > 0.011) || !!tint || o.blur === false || (n01(o.blurPx) ?? 28) !== 28 || (n01(o.specular) ?? 0.65) !== 0.65;
+  // tinted glass was what everyone had; only who changed it chose it
+  const material: MaterialId = was === 'frost' ? 'frost' : was === 'paper' ? (light(paper || '#efe8da') ? 'paper' : 'moonstone') : was === 'neumorph' ? (light(paper || '#e7ebf0') ? 'ceramic' : 'moonstone') : was === 'glass' && changed ? 'glass' : 'moonstone';
+  if (material === 'glass' || material === 'frost') {
+    if (o.blur === false) finish.clear = 0;
+    else if (opacity !== undefined) finish.clear = Math.min(0.6, Math.max(0, 1 - opacity));
+    const b = n01(o.blurPx); if (b !== undefined && b !== 28) finish.blur = b;
+    const s = n01(o.specular); if (s !== undefined && s !== 0.65) finish.gloss = s;
+  }
+  if (was === 'neumorph') {
+    const d = n01(o.depth), s = n01(o.softness);
+    if (d !== undefined && d !== 9) finish.depth = Math.min(1, d / 18);
+    if (s !== undefined && s !== 20) finish.soft = Math.min(1, s / 36);
+  }
+  const r = n01(o.radius); if (r !== undefined && r !== 16) finish.radius = Math.min(22, Math.max(4, r));
+  if (o.grain === true) finish.grain = Math.max(0.5, finishOf(material).grain);
+  const pale = material === 'paper' || material === 'ceramic';
+  return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys'] as const;
+/** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
+export function upgrade(raw: unknown): Partial<Look> {
+  if (!raw || typeof raw !== 'object') return {};
+  const o = raw as Old, out: Old = {};
+  for (const k of KEPT) if (k in o && o[k] !== null && o[k] !== undefined) out[k] = o[k];
+  if (o.v === 2 || (o.finish && typeof o.finish === 'object') || ['moonstone', 'obsidian', 'ceramic', 'titanium'].includes(str(o.material))) {
+    if (MATERIALS.includes(o.material as MaterialId)) out.material = o.material;
+    if (typeof o.stone === 'string') out.stone = o.stone;
+    if (o.finish && typeof o.finish === 'object') out.finish = o.finish;
+  } else if (['material', 'opacity', 'tint', 'paper', 'blur', 'grain'].some(k => k in o)) Object.assign(out, surface(o));
+  return out as Partial<Look>;
+}
+
+const parse = (raw: string | null): Look => {
+  try { return { ...LOOK, ...(raw ? upgrade(JSON.parse(raw)) : {}) }; } catch { return { ...LOOK }; }
+};
+export const getLook = () => parse(localStorage.getItem('fm.look'));
+/** A look read from a file, whole; throws when it is not one. */
+export const readLook = (raw: string): Look => ({ ...LOOK, ...upgrade(JSON.parse(raw)) });
+
+/* ---- from theme and look to the page ---- */
+
+type Theme = { base: 'blood' | 'new'; colors: Record<string, string> };
+const COLOR = /^#[0-9a-f]{3,8}$/i;
+/** A pack's colour as #rrggbb, also when it was written as rgb() or rgba(). */
+const opaque = (v: string | undefined): string => {
+  if (!v) return '';
+  if (COLOR.test(v.trim())) return v.trim();
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v.trim());
+  return m ? '#' + m.slice(1, 4).map(x => Math.min(255, Math.round(Number(x))).toString(16).padStart(2, '0')).join('') : '';
+};
+export const readTheme = (t: string | null): Theme => {
+  const p = t?.startsWith('pack:') ? themePack() : null;
+  const colors = Object.fromEntries(Object.entries(p?.colors ?? {}).map(([k, v]) => [k, typeof v === 'string' ? opaque(v) : '']).filter(([, v]) => v));
+  return { base: (p ? p.base : t) === 'new' ? 'new' : 'blood', colors };
+};
+
+const inkOf = (c: Record<string, string>) => ({ t: c.t, t2: c.t2, t3: c.t3, ok: c.ok, bad: c.bad });
+/** What the windows are made of. */
+export const choice = (l: Look, t: Theme): Choice => ({ base: t.base, material: l.material, accent: l.accent || t.colors.acc, stone: l.stone || t.colors.tint || t.colors.glass, finish: l.finish, ink: inkOf(t.colors) });
+/** What the notch is cut from: polished black, or glass, or paper, whatever the windows are. */
+export function notchChoice(l: Look, t: Theme): Choice {
+  const own = l.notchColor || t.colors.notch || '', base = { base: t.base, accent: l.accent || t.colors.acc, ink: inkOf(t.colors) };
+  const f: Partial<Finish> = { angle: l.finish.angle };
+  if (l.notch === 'glass' || l.notch === 'frost') return { ...base, material: l.notch, stone: l.stone || t.colors.tint, finish: { ...f, clear: l.notch === 'glass' ? 0.14 : 0.08 } };
+  if (l.notch === 'paper') return { ...base, material: 'paper', stone: l.material === 'paper' ? l.stone : '', finish: f };
+  return { ...base, material: light(own) ? 'ceramic' : 'obsidian', stone: own, finish: { ...f, gloss: 0.55 } };
+}
+
+let theme: Theme = { base: 'blood', colors: {} };
+let look: Look = LOOK;
+let painted: Record<string, string> = {};
+let frame = '';
+
+function paint() {
+  if (typeof document === 'undefined') return;
+  const r = document.documentElement, l = look;
+  const notch = document.body?.classList.contains('notch');
+  let x = resolve(notch ? notchChoice(l, theme) : choice(l, theme));
+  // the welcome plays at night, over stars and a dark sea, whatever the other windows are made of
+  if (x.tokens.light && document.body?.classList.contains('onboarding')) x = resolve({ ...choice(l, theme), material: 'moonstone', stone: '' });
+  const vars = cssVars(x);
+  vars['--fz'] = String(Math.min(1.25, Math.max(0.85, l.font / 100)));
+  vars['--notch-r'] = `${Math.min(32, Math.max(10, Math.round(l.notchRadius || 18)))}px`;
+  // only what changed: setting a variable on the root makes the whole page look its styles up again
+  for (const [k, v] of Object.entries(vars)) if (painted[k] !== v) r.style.setProperty(k, v);
+  painted = vars;
+  const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', notch: l.notch, place: l.place, anim: calm && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
+  for (const [k, v] of Object.entries(data)) if (r.dataset[k] !== v) r.dataset[k] = v;
+  r.style.colorScheme = x.tokens.light ? 'light' : 'dark';
+  frameLook(x);
+}
+
+/** The window's own frame and what Windows puts behind it follow the material too. */
+function frameLook(x: Resolved) {
+  const b = document.body?.classList;
+  if (!b || b.contains('notch') || b.contains('pet') || b.contains('lens')) return;
+  const f = { light: x.tokens.light, clear: x.finish.clear > 0.01, caption: x.tokens.canvas, border: x.tokens.raise };
+  const key = JSON.stringify(f);
+  if (key === frame) return;
+  frame = key;
+  invoke('frame_look', f).catch(() => {});
+}
+
+/** On a battery that is being saved the windows move less, as if that had been chosen. */
+let calm = false;
+export function setCalm(on: boolean) { if (on !== calm) { calm = on; paint(); } }
+
+export const applyTheme = (t: string | null) => { theme = readTheme(t); paint(); };
+export function applyLook(l: Look) { look = l; paint(); }
+
 let syncTimer = 0;
-/** Publishes the active theme & Notch tokens to `%APPDATA%\FoolMoon\shared\theme.json` for all ecosystem apps. */
+/**
+ * Publishes the look for the other FoolMoon apps (%APPDATA%\FoolMoon\shared\theme.json). Only the
+ * choices go out; crates/foolmoon-core works the same colours and shadows out of them for all.
+ */
 export function syncSharedTheme(l: Look = getLook()) {
   clearTimeout(syncTimer);
   syncTimer = window.setTimeout(() => {
-    const t = pref.get('theme', 'blood');
-    const tp = t.startsWith('pack:') ? themePack() : null;
-    const base = tp ? tp.base : t === 'new' ? 'new' : 'blood';
-    const colors: Record<string, string> = { ...(tp?.colors ?? {}) };
-    if (l.accent) colors.acc = l.accent;
-    if (l.tint) colors.tint = l.tint;
-    if (l.notchColor) colors.notch = l.notchColor;
+    const t = pref.get('theme', 'blood'), th = readTheme(t), tp = t.startsWith('pack:') ? themePack() : null;
     invoke('theme_sync_write', {
       theme: {
-        schema: 1,
-        base,
-        name: tp?.name || (base === 'new' ? 'New Moon' : 'Blood Moon'),
-        colors,
-        material: l.material,
-        paper: l.paper,
-        accent: l.accent,
-        tint: l.tint,
-        opacity: l.opacity,
-        blur: l.blur,
-        grain: l.grain,
-        font: l.font,
-        notchRadius: l.notchRadius || 18,
-        blurPx: l.blurPx ?? 28,
-        specular: l.specular ?? 0.65,
-        fullGlass: l.fullGlass ?? true,
-        depth: l.depth ?? 9,
-        softness: l.softness ?? 20,
-        radius: l.radius ?? 16,
-        updatedAt: Date.now(),
+        name: tp?.name || (th.base === 'new' ? 'New Moon' : 'Blood Moon'),
+        choice: choice(l, th), font: l.font, motion: l.anim,
       },
     }).catch(() => {});
   }, 150);
 }
 
 export function setLook(l: Look) {
-  const v = JSON.stringify(l);
+  const v = JSON.stringify({ ...l, v: 2 });
   localStorage.setItem('fm.look', v);
   applyLook(l);
   emit('fm-pref', { k: 'look', v });
@@ -222,8 +240,10 @@ export function setLook(l: Look) {
 
 /** Applies the stored theme and look now and whenever another window changes them. */
 export function watchLook(onChange?: (l: Look) => void) {
-  applyTheme(pref.get('theme', 'blood'));
+  theme = readTheme(pref.get('theme', 'blood'));
   applyLook(getLook());
+  on<{ saver: boolean }>('power', p => setCalm(!!p?.saver));
+  invoke<boolean>('battery_saver').then(on => setCalm(on === true)).catch(() => {});
   return on<{ k: string; v: string }>('fm-pref', p => {
     if (p.k === 'theme') applyTheme(p.v);
     if (p.k === 'lang') location.reload();
@@ -253,12 +273,12 @@ export async function setKeyboardMode(on: boolean) {
 export const motionMode = (l: Look) => (l.anim === 'full' ? 'user' : 'always') as 'user' | 'always';
 
 /** Uses the theme from a pack: its colours, and the appearance settings it brings along. */
-export function choosePackTheme(id: string, name: string, t: { base: string; colors: Record<string, string>; look: Partial<Look> }) {
+export function choosePackTheme(id: string, name: string, t: { base: string; colors: Record<string, string>; look: unknown }) {
   localStorage.setItem('fm.themepack', JSON.stringify({ id, name, base: t.base, colors: t.colors } satisfies PackColors));
   applyTheme('pack:' + id);
   pref.set('theme', 'pack:' + id);
-  // the pack's own accent and tint show instead of ones picked for another theme
-  const l: Look = { ...getLook(), accent: '', tint: '', ...t.look };
+  // the pack's own accent, stone and finish show instead of ones picked for another theme
+  const l: Look = { ...getLook(), accent: '', stone: '', finish: {}, ...upgrade(t.look) };
   setLook(l);
   return l;
 }
