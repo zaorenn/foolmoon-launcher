@@ -21,8 +21,9 @@ use std::sync::Mutex;
 use crate::Lock;
 
 pub const EXT: &str = "moonpack";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const MAX_FILE: u64 = 16 << 20;
+const MAX_SHARE: usize = 32 << 10;
 const MAX_FRAME: usize = 2 << 20;
 const MAX_FRAMES: usize = 24;
 const MAX_NAME: usize = 60;
@@ -79,6 +80,39 @@ pub struct Look {
     /// The solid notch's colour, as #rrggbb.
     #[serde(default, rename = "notchColor", skip_serializing_if = "Option::is_none")]
     pub notch_color: Option<String>,
+    /// Where the notch sits: "island", "top" or "bottom".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// Resting notch content: "clock", "date" or "moon".
+    #[serde(default, rename = "idleShow", skip_serializing_if = "Option::is_none")]
+    pub idle_show: Option<String>,
+    /// Custom corner radius for the notch pill in CSS px (10–32).
+    #[serde(default, rename = "notchRadius", skip_serializing_if = "Option::is_none")]
+    pub notch_radius: Option<f64>,
+    #[serde(default, rename = "hoverOpen", skip_serializing_if = "Option::is_none")]
+    pub hover_open: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheel: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics: Option<bool>,
+    #[serde(default, rename = "musicTint", skip_serializing_if = "Option::is_none")]
+    pub music_tint: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shelf: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sys: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compact: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anim: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -265,6 +299,18 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
             t.look.notch_color = None;
         }
         t.look.opacity = t.look.opacity.filter(|o| o.is_finite()).map(|o| o.clamp(0.4, 1.0));
+        if !matches!(t.look.place.as_deref(), None | Some("island" | "top" | "bottom")) {
+            t.look.place = None;
+        }
+        if !matches!(t.look.idle_show.as_deref(), None | Some("clock" | "date" | "moon")) {
+            t.look.idle_show = None;
+        }
+        if !matches!(t.look.anim.as_deref(), None | Some("full" | "reduced" | "off")) {
+            t.look.anim = None;
+        }
+        t.look.notch_radius = t.look.notch_radius.filter(|v| v.is_finite()).map(|v| v.clamp(10.0, 32.0).round());
+        t.look.width = t.look.width.filter(|v| v.is_finite()).map(|v| v.clamp(600.0, 1000.0).round());
+        t.look.font = t.look.font.filter(|v| v.is_finite()).map(|v| v.clamp(85.0, 125.0).round());
     }
     if let Some(pet) = &mut p.pet {
         pet.name = pet.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect();
@@ -341,7 +387,15 @@ fn read(path: &Path) -> Result<Pack, String> {
 
 /// Checks the pack at `path` and keeps a clean copy; a pack with the same name is replaced.
 pub fn import(path: &Path) -> Result<Info, String> {
-    let p = read(path)?;
+    keep_clean(read(path)?)
+}
+
+/// Checks a pack built in Settings/Studio and keeps a clean copy in the packs directory.
+pub fn save_pack(p: Pack) -> Result<Info, String> {
+    keep_clean(clean(p)?)
+}
+
+fn keep_clean(p: Pack) -> Result<Info, String> {
     let id = id_of(&p.name);
     let d = dir();
     let keep = |e: std::io::Error| if crate::tools::tr() { format!("Paket saklanamadı: {e}") } else { format!("The pack couldn't be kept: {e}") };
@@ -352,6 +406,70 @@ pub fn import(path: &Path) -> Result<Info, String> {
     std::fs::write(&tmp, bytes).map_err(keep)?;
     std::fs::rename(&tmp, &file).map_err(keep)?;
     Ok(info(id, &p))
+}
+
+fn b64url_encode(data: &[u8]) -> String {
+    const TAB: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TAB[((n >> 18) & 63) as usize] as char);
+        out.push(TAB[((n >> 12) & 63) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TAB[((n >> 6) & 63) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(TAB[(n & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+fn b64url_decode(s: &str) -> Option<Vec<u8>> {
+    let std = s.trim().replace('-', "+").replace('_', "/");
+    b64_decode(&std)
+}
+
+/// Encodes a pack's theme & full Notch look into a compact 1-click share link (`foolmoon://pack/...`).
+/// Heavy pet sprites are omitted so the link stays short enough for chat and social posts.
+pub fn encode_share(mut p: Pack) -> Result<String, String> {
+    p.pet = None;
+    let p = clean(p)?;
+    let bytes = serde_json::to_vec(&p).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_SHARE {
+        return Err(if crate::tools::tr() { "Paylaşım kodu çok büyük." } else { "The share code is too large." }.into());
+    }
+    Ok(format!("foolmoon://pack/{}", b64url_encode(&bytes)))
+}
+
+/// Decodes and validates a `foolmoon://pack/...` or `fmpack1:...` share code.
+pub fn decode_share(code: &str) -> Result<Pack, String> {
+    let tr = crate::tools::tr();
+    let bad = || if tr { "Geçersiz FoolMoon paylaşım kodu." } else { "Invalid FoolMoon share code." }.to_string();
+    let raw = code.trim();
+    let body = raw
+        .strip_prefix("foolmoon://pack/")
+        .or_else(|| raw.strip_prefix("fmpack1:"))
+        .or_else(|| raw.strip_prefix("fmpack2:"))
+        .unwrap_or(raw)
+        .trim();
+    if body.is_empty() || body.len() > MAX_SHARE * 2 {
+        return Err(bad());
+    }
+    let bytes = b64url_decode(body).ok_or_else(bad)?;
+    if bytes.len() > MAX_SHARE {
+        return Err(bad());
+    }
+    let p: Pack = serde_json::from_slice(&bytes).map_err(|_| bad())?;
+    clean(p)
+}
+
+/// Imports a pack directly from a 1-click share code and saves it into the user's packs folder.
+pub fn import_share(code: &str) -> Result<Info, String> {
+    keep_clean(decode_share(code)?)
 }
 
 /// The kept packs, by name.
@@ -500,5 +618,43 @@ mod tests {
         assert_eq!(id_of("???"), "pack");
         assert_eq!(id_of("İzmir Gecesi"), "izmir-gecesi");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn share_code_roundtrips_and_sanitizes() {
+        let mut colors = BTreeMap::new();
+        colors.insert("acc".into(), "#d98aa6".into());
+        colors.insert("bad_inject".into(), "url(https://evil.test)".into());
+        let p = Pack {
+            moonpack: 2,
+            name: "Nebula Glass".into(),
+            author: "zaorenn".into(),
+            theme: Some(Theme {
+                base: "new".into(),
+                colors,
+                look: Look {
+                    notch: Some("glass".into()),
+                    place: Some("island".into()),
+                    idle_show: Some("clock".into()),
+                    notch_radius: Some(26.0),
+                    material: Some("frost".into()),
+                    opacity: Some(0.82),
+                    music: Some(true),
+                    sys: Some(true),
+                    ..Default::default()
+                },
+            }),
+            pet: None,
+        };
+        let code = encode_share(p).unwrap();
+        assert!(code.starts_with("foolmoon://pack/"));
+        let decoded = decode_share(&code).unwrap();
+        assert_eq!(decoded.name, "Nebula Glass");
+        let t = decoded.theme.unwrap();
+        assert_eq!(t.base, "new");
+        assert_eq!(t.colors.len(), 1);
+        assert_eq!(t.look.notch_radius, Some(26.0));
+        assert_eq!(t.look.place.as_deref(), Some("island"));
+        assert!(decode_share("foolmoon://pack/not-valid-json").is_err());
     }
 }

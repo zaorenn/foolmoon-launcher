@@ -67,6 +67,8 @@ export type Look = {
   notch: 'pill' | 'glass' | 'frost' | 'paper' | 'minimal';
   /** The solid notch's colour; '' is the theme's own near-black. */
   notchColor: string;
+  /** Custom corner radius for the resting notch pill in px (10–32, default 18). */
+  notchRadius: number;
   /** The surface of the launcher and Settings: tinted glass, milkier frosted glass, or paper. */
   material: 'glass' | 'frost' | 'paper';
   /** The colour of paper, wherever it is used: the app's surface and the paper notch. */
@@ -106,7 +108,7 @@ export type Look = {
   keys: boolean;
 };
 
-export const LOOK: Look = { accent: '', tint: '', opacity: 0.72, blur: true, font: 100, compact: false, width: 750, notch: 'pill', notchColor: '', material: 'glass', paper: '#efe8da', anim: 'full', grain: false, music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false };
+export const LOOK: Look = { accent: '', tint: '', opacity: 0.72, blur: true, font: 100, compact: false, width: 750, notch: 'pill', notchColor: '', notchRadius: 18, material: 'glass', paper: '#efe8da', anim: 'full', grain: false, music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false };
 
 /** Paper colours offered next to the colour picker: cream, white, kraft, blue-grey, rose, sage. */
 export const PAPERS = ['#efe8da', '#f5f3ee', '#e6d6bb', '#e2e9ef', '#f1e2df', '#e3eadb'];
@@ -145,6 +147,7 @@ export function applyLook(l: Look) {
   const paper = rgb(l.paper) ? l.paper : LOOK.paper;
   set('--paper-rgb', rgb(paper));
   set('--notch', rgb(l.notchColor) ? l.notchColor : null);
+  set('--notch-r', `${Math.min(32, Math.max(10, Math.round(l.notchRadius || 18)))}px`);
   r.dataset.mat = l.material;
   // Dark ink on a light surface, whatever colour was picked; a dark "paper" keeps light text.
   r.dataset.inkApp = l.material === 'paper' && light(paper) ? '1' : '';
@@ -157,11 +160,45 @@ export function applyLook(l: Look) {
   r.dataset.keys = l.keys ? '1' : '';
 }
 
+let syncTimer = 0;
+/** Publishes the active theme & Notch tokens to `%APPDATA%\FoolMoon\shared\theme.json` for all ecosystem apps. */
+export function syncSharedTheme(l: Look = getLook()) {
+  clearTimeout(syncTimer);
+  syncTimer = window.setTimeout(() => {
+    const t = pref.get('theme', 'blood');
+    const tp = t.startsWith('pack:') ? themePack() : null;
+    const base = tp ? tp.base : t === 'new' ? 'new' : 'blood';
+    const colors: Record<string, string> = { ...(tp?.colors ?? {}) };
+    if (l.accent) colors.acc = l.accent;
+    if (l.tint) colors.tint = l.tint;
+    if (l.notchColor) colors.notch = l.notchColor;
+    invoke('theme_sync_write', {
+      theme: {
+        schema: 1,
+        base,
+        name: tp?.name || (base === 'new' ? 'New Moon' : 'Blood Moon'),
+        colors,
+        material: l.material,
+        paper: l.paper,
+        accent: l.accent,
+        tint: l.tint,
+        opacity: l.opacity,
+        blur: l.blur,
+        grain: l.grain,
+        font: l.font,
+        notchRadius: l.notchRadius || 18,
+        updatedAt: Date.now(),
+      },
+    }).catch(() => {});
+  }, 150);
+}
+
 export function setLook(l: Look) {
   const v = JSON.stringify(l);
   localStorage.setItem('fm.look', v);
   applyLook(l);
   emit('fm-pref', { k: 'look', v });
+  syncSharedTheme(l);
 }
 
 /** Applies the stored theme and look now and whenever another window changes them. */

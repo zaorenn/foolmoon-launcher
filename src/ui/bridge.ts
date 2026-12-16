@@ -56,7 +56,11 @@ export const api = {
   notchFocus: () => invoke<void>('notch_focus'),
   /** Gives the keyboard back to the window that had it before the notch took it. */
   notchLeave: () => invoke<void>('notch_leave'),
+  habitsSnapshot: () => invoke<HabitSnapshot>('habits_snapshot'),
+  habitsRecord: (query: string, key: string) => invoke<void>('habits_record', { query, key }),
 };
+
+export type HabitSnapshot = { boosts: Record<string, number>; queries: Record<string, [string, number][]> };
 
 /** An MCP server as written in mcp.json (Claude Desktop format). */
 export type McpConfig = { command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string>; disabled?: boolean };
@@ -267,7 +271,34 @@ export const settings = {
 export type PackInfo = { id: string; name: string; author: string; theme: boolean; swatch: string[]; pet: string; preview: string };
 export type PackAnim = { frames: string[]; fps: number };
 export type PetPack = { name: string; faces: 'left' | 'right'; moods: Partial<Record<string, PackAnim>> };
-export type ThemePack = { base: string; colors: Record<string, string>; look: { notch?: 'pill' | 'glass' | 'frost' | 'paper' | 'minimal'; grain?: boolean; blur?: boolean; opacity?: number; material?: 'glass' | 'frost' | 'paper'; paper?: string; notchColor?: string } };
+export type ThemePack = {
+  base: string;
+  colors: Record<string, string>;
+  look: {
+    notch?: 'pill' | 'glass' | 'frost' | 'paper' | 'minimal';
+    grain?: boolean;
+    blur?: boolean;
+    opacity?: number;
+    material?: 'glass' | 'frost' | 'paper';
+    paper?: string;
+    notchColor?: string;
+    place?: 'island' | 'top' | 'bottom';
+    idleShow?: 'clock' | 'date' | 'moon';
+    notchRadius?: number;
+    hoverOpen?: boolean;
+    wheel?: boolean;
+    music?: boolean;
+    lyrics?: boolean;
+    musicTint?: boolean;
+    shelf?: boolean;
+    weather?: boolean;
+    sys?: boolean;
+    compact?: boolean;
+    width?: number;
+    font?: number;
+    anim?: 'full' | 'reduced' | 'off';
+  };
+};
 export type Pack = { moonpack: number; name: string; author?: string; theme?: ThemePack; pet?: PetPack };
 export const packs = {
   list: () => invoke<PackInfo[]>('packs_list'),
@@ -277,6 +308,12 @@ export const packs = {
   remove: (id: string) => invoke<void>('pack_remove', { id }),
   /** Saves the pack where the user picks; the path, or null when cancelled. */
   save: (pack: Pack) => invoke<string | null>('pack_export', { pack }),
+  /** Saves a Studio pack directly into the user's packs list. */
+  saveLocal: (pack: Pack) => invoke<PackInfo>('pack_save_local', { pack }),
+  /** Encodes a pack's theme & Notch setup into a compact 1-click `foolmoon://pack/...` link. */
+  encodeShare: (pack: Pack) => invoke<string>('pack_share_encode', { pack }),
+  /** Imports a 1-click `foolmoon://pack/...` share code into the user's packs list. */
+  importShare: (code: string) => invoke<PackInfo>('pack_share_import', { code }),
 };
 
 /** What dictation can use on this PC: Windows dictation languages, Whisper, the microphone. */

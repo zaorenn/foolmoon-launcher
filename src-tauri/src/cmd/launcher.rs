@@ -35,6 +35,16 @@ pub fn apps_refresh(apps: tauri::State<Arc<apps::Apps>>) {
     std::thread::spawn(move || a.refresh());
 }
 
+#[tauri::command]
+pub fn habits_record(query: String, key: String) {
+    habits::record(&query, &key);
+}
+
+#[tauri::command]
+pub fn habits_snapshot() -> habits::Snapshot {
+    habits::snapshot()
+}
+
 /// Types text into the app that was in front before the launcher (used by "Paste" actions).
 #[tauri::command]
 pub async fn type_text(app: AppHandle, text: String) {

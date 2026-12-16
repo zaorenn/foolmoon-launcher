@@ -47,6 +47,7 @@ mod snippets;
 mod store;
 mod system;
 mod text;
+mod theme_sync;
 mod tools;
 mod updater;
 mod tts;
@@ -55,6 +56,7 @@ mod undo;
 mod vault;
 mod res;
 mod guard;
+mod habits;
 mod jobs;
 mod perms;
 mod evals;
@@ -426,6 +428,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
+            cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
             cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::open_link, cmd::launcher::launcher_hide,
             cmd::launcher::launcher_look, cmd::launcher::port_owner, cmd::launcher::port_kill, cmd::launcher::focus_noise,
             cmd::launcher::focus_playing, cmd::launcher::play_cue, cmd::launcher::system_run, cmd::launcher::system_state, cmd::launcher::volume_step,
@@ -461,6 +464,7 @@ pub fn run() {
             cmd::notch_pet::pet_undock, cmd::notch_pet::notch_place, cmd::notch_pet::pet_hit, cmd::notch_pet::pet_walk, cmd::notch_pet::pet_stop,
             cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
+            cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write,
             cmd::notch_pet::notch_hit, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,

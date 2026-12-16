@@ -123,6 +123,7 @@ pub fn rewrite_all() {
     crate::notes::resave();
     crate::clipboard::resave();
     crate::undo::resave();
+    crate::habits::resave();
 }
 
 #[cfg(test)]
