@@ -54,6 +54,46 @@ pub fn write(mut t: SharedTheme) -> Result<(), String> {
     crate::store::write(&path(), &bytes).map_err(|e| e.to_string())
 }
 
+/// Registers FoolMoon Launcher in `%APPDATA%\FoolMoon\shared\apps.json` so MoonHub and sister apps
+/// discover its executable path and version without hardcoded locations.
+pub fn register_app() {
+    let dir = crate::store::shared_dir();
+    let p = dir.join("apps.json");
+    let mut map: serde_json::Map<String, serde_json::Value> = std::fs::read(&p)
+        .ok()
+        .and_then(|b| {
+            let s = b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&b);
+            serde_json::from_slice(s).ok()
+        })
+        .unwrap_or_default();
+    let exe = std::env::current_exe().map(|x| x.display().to_string()).unwrap_or_default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    map.insert(
+        "launcher".into(),
+        serde_json::json!({
+            "name": "FoolMoon Launcher",
+            "exe": exe,
+            "version": env!("CARGO_PKG_VERSION"),
+            "updatedAt": now,
+        }),
+    );
+    if let Ok(bytes) = serde_json::to_vec_pretty(&map) {
+        let _ = crate::store::write(&p, &bytes);
+    }
+}
+
+/// Reads optional `winKeyReplace` override from `%APPDATA%\FoolMoon\shared\system.json`.
+pub fn read_win_key_override() -> Option<bool> {
+    let p = crate::store::shared_dir().join("system.json");
+    let bytes = std::fs::read(&p).ok()?;
+    let slice = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+    let val: serde_json::Value = serde_json::from_slice(slice).ok()?;
+    val.get("winKeyReplace").and_then(serde_json::Value::as_bool)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

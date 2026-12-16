@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0-beta.2 — 2026-12-16
+
+### Ecosystem & Previews
+- Live inline preview pane inside the main Alt+Space search results for folders, archives (ZIP/Office/APK/JAR), text/code files, images, and rendered 3D models (OBJ/STL).
+- One-key **Peek** (`Ctrl+P`) integration launching MoonFiles' universal instant previewer when installed.
+- Named Pipe search bridge (`\\.\pipe\FoolMoon.Files.Search`) for instant queries when MoonFiles is installed.
+- Live shared ecosystem theme sync (`%APPDATA%\FoolMoon\shared\theme.json`), Live Notch & Theme Studio, `.moonpack v2` (`foolmoon://pack/...`) sharing, and PNG showcase card export.
+- Local DPAPI-sealed Adaptive Engine (`habits`) for frecency, time-of-day, typo/abbreviation memory, and foreground context.
+
+### Windows Key & Fullscreen Games
+- Hardened standalone `Win` key tap guard: preserves all `Win+*` combos (`Win+Tab`, `Win+D`, `Win+E`, `Win+L`, `Win+Shift+S`, `Win+V`, etc.) and ignores `Win+mouse` drags, long holds (> 650 ms), and fullscreen games.
+- Blocks accidental notch peek & hover clicks while a fullscreen game is active.
+- Registers automatically in `%APPDATA%\FoolMoon\shared\apps.json` and syncs `winKeyReplace` from `shared/system.json` (MoonHub).
+
 ## 0.9.0-beta.1 — 2026-12-12
 
 ### Voice commands

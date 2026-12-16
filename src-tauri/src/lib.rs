@@ -439,7 +439,7 @@ pub fn run() {
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
             cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act, cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
-            cmd::finder::file_preview, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_trash, cmd::finder::file_copy,
+            cmd::finder::file_preview, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,
             cmd::finder::shelf_list, cmd::finder::shelf_add, cmd::finder::shelf_remove, cmd::finder::shelf_clear, cmd::finder::shelf_copy,
             cmd::finder::shelf_drag,
             cmd::agent::jobs_list, cmd::agent::job_cancel, cmd::agent::agent_tool_groups, cmd::agent::talk_send, cmd::agent::servers_list,

@@ -218,6 +218,7 @@ function Launcher() {
   const [toast, setToast] = useState('');
   const [fileHits, setFileHits] = useState<FileHit[]>([]);
   const [fileIcons, setFileIcons] = useState<Record<string, string>>({});
+  const [filePv, setFilePv] = useState<Record<string, [string | null, string | null]>>({});
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [tmr, setTmr] = useState<Timer[]>([]);
   const [habits, setHabits] = useState<HabitSnapshot>({ boosts: {}, queries: {} });
@@ -288,7 +289,7 @@ function Launcher() {
     let live = true;
     const t = setTimeout(() => files.search(raw).then(h => {
       if (!live) return;
-      const top = h.slice(0, 3);
+      const top = h.slice(0, 5);
       setFileHits(top);
       const want = top.map(x => x.path).filter(p => !fileIcons[p]);
       if (want.length) files.icons(want).then(m => live && setFileIcons(o => ({ ...o, ...m })));
@@ -567,6 +568,7 @@ function Launcher() {
     if (fileHits.length) {
       fileHits.forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
         { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(f.path); hide(); } },
+        { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(f.path).catch(e => { setToast(String(e)); setTimeout(() => setToast(''), 3000); }); } },
         { id: 'reveal', title: T.reveal, icon: 'folder', keys: ['Ctrl', '↵'], run: () => { files.reveal(f.path); hide(); } },
         { id: 'path', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => copyAndClose(f.path) },
       ] }));
@@ -687,6 +689,14 @@ function Launcher() {
   if (view.k === 'help') return <HelpView onBack={back} onTry={t => { setView({ k: 'root' }); setQ(t); requestAnimationFrame(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(t.length, t.length); } }); }} />;
   let lastSec = '';
   let n = off;
+  const activeFilePath = !ai && sel >= off && rows[sel - off]?.key.startsWith('f') ? rows[sel - off].key.slice(1) : null;
+  const activeFile = activeFilePath ? fileHits.find(x => x.path === activeFilePath) ?? null : null;
+  useEffect(() => {
+    if (!activeFilePath || filePv[activeFilePath]) return;
+    let live = true;
+    files.preview(activeFilePath).then(r => { if (live) setFilePv(m => ({ ...m, [activeFilePath]: r })); });
+    return () => { live = false; };
+  }, [activeFilePath]);
   const primary = acts[0];
   return (
     <div className="lch grainable" key={rev} onMouseUp={keepFocus}>
@@ -698,6 +708,7 @@ function Launcher() {
       </div>
       {/* how many were found, read out by a screen reader as the words are typed */}
       <span className="vh" role="status">{ai || !q.trim() ? '' : total ? T.found(total) : T.none}</span>
+      <div className={activeFile ? 'fm-pv-split' : 'fm-pv-single'}>
       <div className="list" id="lres" role={ai ? undefined : 'listbox'} aria-label={T.results} ref={list} onScroll={findTop}>
         <LiquidSelect host={list} dep={`${sel}|${rev}|${q}`} find={() => list.current?.querySelector<HTMLElement>(`.row[data-n="${sel}"]`) ?? null} still={getLook().anim !== 'full'} />
         {ai && <div className="aihint"><Ic n="sparkle" sw={1.6} /><p>{agent ? T.aiHint(agent.name) : T.noAgent}</p></div>}
@@ -728,6 +739,24 @@ function Launcher() {
           )];
         })}
         {!ai && !total && <div className="empty">{apps.length ? T.none : T.indexing}</div>}
+      </div>
+      {activeFile && (() => {
+        const [pvText, pvImg] = filePv[activeFile.path] ?? [null, null];
+        return (
+          <aside className="fm-pv-pane" aria-label="Preview">
+            <div className="fm-pv-body">
+              {pvImg ? <img src={pvImg} alt={activeFile.name} />
+                : pvText !== null ? <pre>{pvText}</pre>
+                : fileIcons[activeFile.path] ? <img className="fm-pv-ic" src={fileIcons[activeFile.path]} alt="" />
+                : <span className="fm-pv-wait">…</span>}
+            </div>
+            <div className="fm-pv-meta">
+              <strong title={activeFile.name}>{activeFile.name}</strong>
+              <span>{activeFile.dir ? T.folder : (activeFile.name.split('.').pop() ?? '').toUpperCase()}</span>
+            </div>
+          </aside>
+        );
+      })()}
       </div>
       <div className="foot">
         <button aria-expanded={menu === 'main'} className={'fbtn' + (menu === 'main' ? ' on' : '')} onClick={() => setMenu(m => (m === 'main' ? '' : 'main'))} aria-label={T.settings} title="Ctrl+M"><Logo size={16} /></button>
