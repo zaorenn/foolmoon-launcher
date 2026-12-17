@@ -57,6 +57,12 @@ jobs:
           cargo clippy --manifest-path crates/foolmoon-core/Cargo.toml --all-targets --features mesh -- -D warnings
           cargo test --manifest-path crates/foolmoon-core/Cargo.toml --features mesh
 
+      # MoonFind, the search inside files: its own small program, tested on real documents and through its pipe
+      - name: MoonFind
+        run: |
+          cargo clippy --manifest-path crates/moonfind/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/moonfind/Cargo.toml
+
       # Known advisories in the Rust crates. A vulnerability in a crate that Windows builds use stops
       # the build (.cargo/audit.toml keeps it to Windows); unmaintained or yanked crates are only
       # reported. cargo-audit is fetched at a fixed version and checked against its checksum;
@@ -93,7 +99,12 @@ jobs:
           New-Item -ItemType Directory -Force src-tauri/vcrt | Out-Null
           foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') { Copy-Item (Join-Path $crt.FullName $d) src-tauri/vcrt/ }
           Get-ChildItem src-tauri/vcrt | Format-Table Name, Length
-          '{"bundle":{"resources":["vcrt/*"]}}' | Set-Content src-tauri/vcrt.conf.json
+          # MoonFind goes beside FoolMoon, in find\ (find.rs starts it from there)
+          $env:RUSTFLAGS = '-C target-feature=+crt-static'
+          cargo build --release --manifest-path crates/moonfind/Cargo.toml
+          New-Item -ItemType Directory -Force src-tauri/find | Out-Null
+          Copy-Item crates/moonfind/target/release/moonfind.exe src-tauri/find/
+          '{"bundle":{"resources":["vcrt/*","find/*"]}}' | Set-Content src-tauri/vcrt.conf.json
 
       - name: Build installer
         env:

@@ -247,6 +247,8 @@ export const clip = {
 };
 
 export type FileHit = { path: string; name: string; dir: boolean; mtime: number; size: number };
+/** A file whose text says the words (MoonFind), with the passage that says them: before, the words as written, after. */
+export type InsideHit = { path: string; name: string; mtime: number; size: number; before: string; match: string; after: string };
 /** Where file searches come from: Everything for the whole PC, or FoolMoon's own index. */
 /** What a file looks like (src-tauri/src/preview.rs); kind is '' when there is only its icon. */
 export type FilePreview = { kind: '' | 'text' | 'list' | 'image' | 'model'; text?: string; image?: string; items?: { name: string; dir: boolean; size: number }[]; total?: number; pixels?: [number, number]; pages?: number; faces?: number; span?: [number, number, number] };
@@ -254,6 +256,8 @@ const hexOf = (rgb: string) => '#' + (rgb.match(/[\d.]+/g) ?? ['150', '150', '16
 export type FileStatus = { ready: boolean; count: number; everything: boolean; installed?: boolean };
 export const files = {
   search: (query: string) => invoke<FileHit[]>('files_search', { query }),
+  /** Files whose text says the words; none while MoonFind is not running. */
+  inside: (query: string) => invoke<InsideHit[]>('files_inside', { query }),
   status: () => invoke<FileStatus>('files_status'),
   /** Installs Everything with winget; Windows asks for permission first. */
   everything: () => invoke<void>('everything_install'),

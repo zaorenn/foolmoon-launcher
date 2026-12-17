@@ -23,6 +23,7 @@ mod engine;
 mod fg;
 mod games;
 mod files;
+mod find;
 mod everything;
 mod family;
 mod combos;
@@ -383,6 +384,8 @@ pub fn run() {
             settings::apply_basic(&settings::get());
             clipboard::start(handle.clone(), data.join("clipboard"));
             files::start();
+            // search inside files: a small program of its own, low in the queue, gone when FoolMoon goes
+            find::start();
             let apps = Arc::new(apps::Apps::new(data));
             let a = apps.clone();
             std::thread::spawn(move || a.refresh());
@@ -467,7 +470,7 @@ pub fn run() {
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
-            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
             snap::snap_start, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
             cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
             cmd::finder::file_preview, cmd::finder::file_model, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,

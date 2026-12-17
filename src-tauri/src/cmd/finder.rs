@@ -26,6 +26,12 @@ pub async fn files_search(query: String) -> Vec<files::Hit> {
     .unwrap_or_default()
 }
 
+/// Files whose text says the words (MoonFind); none when it does not run.
+#[tauri::command]
+pub async fn files_inside(query: String) -> Vec<find::Inside> {
+    tauri::async_runtime::spawn_blocking(move || find::search(&query, 30)).await.unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn files_status() -> files::Status {
     files::start();

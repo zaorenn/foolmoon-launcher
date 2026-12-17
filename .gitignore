@@ -7,3 +7,5 @@ src-tauri/vcrt.conf.json
 __pycache__/
 test-results/
 playwright-report/
+src-tauri/find/
+crates/moonfind/target/
