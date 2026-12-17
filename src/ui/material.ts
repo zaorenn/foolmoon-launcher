@@ -12,8 +12,8 @@
  * it can be read whatever was picked: the ink is moved until it has the contrast it needs.
  */
 
-export type MaterialId = 'moonstone' | 'glass' | 'frost' | 'obsidian' | 'ceramic' | 'titanium' | 'paper';
-export const MATERIALS: MaterialId[] = ['moonstone', 'glass', 'frost', 'obsidian', 'ceramic', 'titanium', 'paper'];
+export type MaterialId = 'moonstone' | 'glass' | 'frost' | 'obsidian' | 'ceramic' | 'titanium' | 'paper' | 'crystal';
+export const MATERIALS: MaterialId[] = ['moonstone', 'glass', 'frost', 'obsidian', 'ceramic', 'titanium', 'paper', 'crystal'];
 
 /** 0 … 1 each, except `angle` (degrees, where the light comes from; 315 is the upper left) and `radius` (px). */
 export type Finish = { depth: number; soft: number; gloss: number; grain: number; clear: number; blur: number; radius: number; angle: number };
@@ -37,6 +37,8 @@ const RECIPES: Record<MaterialId, Recipe> = {
   obsidian: { light: false, l: 0.148, c: 0.006, sunk: -0.03, raise: 0.03, canvas: -0.018, depth: 0.4, soft: 0.35, gloss: 0.9, grain: 0, clear: 0, blur: 24, radius: 12, angle: 315, texture: 'grain' },
   ceramic: { light: true, l: 0.918, c: 0.008, sunk: -0.03, raise: 0.022, canvas: -0.014, depth: 0.6, soft: 0.65, gloss: 0.6, grain: 0.08, clear: 0, blur: 24, radius: 14, angle: 315, texture: 'grain' },
   titanium: { light: false, l: 0.312, c: 0.005, sunk: -0.05, raise: 0.034, canvas: -0.022, depth: 0.3, soft: 0.25, gloss: 0.5, grain: 0.5, clear: 0, blur: 24, radius: 8, angle: 300, texture: 'brushed' },
+  // liquid glass in daylight: a pale, clear pane with a bright edge, the colours behind it coming through
+  crystal: { light: true, l: 0.952, c: 0.012, sunk: -0.03, raise: 0.02, canvas: -0.016, depth: 0.3, soft: 0.75, gloss: 0.85, grain: 0.04, clear: 0.38, blur: 34, radius: 16, angle: 315, texture: 'grain' },
   paper: { light: true, l: 0.93, c: 0.02, hue: 1.45, sunk: -0.028, raise: 0.02, canvas: -0.012, depth: 0.18, soft: 0.4, gloss: 0.1, grain: 0.6, clear: 0, blur: 20, radius: 10, angle: 315, texture: 'paper' },
 };
 export const finishOf = (m: MaterialId): Finish => { const { depth, soft, gloss, grain, clear, blur, radius, angle } = RECIPES[m]; return { depth, soft, gloss, grain, clear, blur, radius, angle }; };

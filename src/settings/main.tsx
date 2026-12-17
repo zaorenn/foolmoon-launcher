@@ -499,7 +499,7 @@ function App() {
           <Field title={T.tint} sub={T.tintSub}>
             <div className="swatches">
               <button aria-pressed={!look.stone} className={'swc theme tn' + (!look.stone ? ' on' : '')} onClick={() => upd({ stone: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
-              {(look.material === 'ceramic' || look.material === 'paper' ? PALE_STONES : STONES).map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.stone === c} className={'swc' + (look.stone === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ stone: c })} />)}
+              {(look.material === 'ceramic' || look.material === 'paper' || look.material === 'crystal' ? PALE_STONES : STONES).map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.stone === c} className={'swc' + (look.stone === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ stone: c })} />)}
               <label className="swc pick" title={T.custom}><input type="color" value={look.stone || '#1e1b1c'} onChange={e => upd({ stone: e.target.value })} /></label>
             </div>
           </Field>

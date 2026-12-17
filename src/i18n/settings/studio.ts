@@ -3,7 +3,7 @@
 export const TEXT = {
   tr: {
     title: 'Malzeme', sub: 'Bütün FoolMoon pencereleri aynı malzemeden kesilir. Bir taş seç, ışığı çevir, dokusunu ayarla; değişiklik her pencerede o anda görünür.',
-    moonstone: 'Ay taşı', glass: 'Cam', frost: 'Buzlu cam', obsidian: 'Obsidyen', ceramic: 'Seramik', titanium: 'Titanyum', paper: 'Kâğıt',
+    moonstone: 'Ay taşı', glass: 'Cam', frost: 'Buzlu cam', obsidian: 'Obsidyen', ceramic: 'Seramik', titanium: 'Titanyum', paper: 'Kâğıt', crystal: 'Kristal',
     light: 'Işığın yönü', lightSub: 'Ayı halkanın çevresinde sürükle ya da ok tuşlarını kullan.',
     depth: 'Derinlik', soft: 'Yumuşaklık', gloss: 'Parlaklık', grain: 'Doku', clear: 'Saydamlık', blur: 'Bulanıklık', corner: 'Köşe',
     own: 'Malzemenin kendi ayarı', looks: 'Hazır görünümler',
@@ -15,7 +15,7 @@ export const TEXT = {
   },
   en: {
     title: 'Material', sub: 'Every FoolMoon window is cut from the same material. Pick a stone, turn the light, set its texture; each window follows as you do.',
-    moonstone: 'Moonstone', glass: 'Glass', frost: 'Frosted glass', obsidian: 'Obsidian', ceramic: 'Ceramic', titanium: 'Titanium', paper: 'Paper',
+    moonstone: 'Moonstone', glass: 'Glass', frost: 'Frosted glass', obsidian: 'Obsidian', ceramic: 'Ceramic', titanium: 'Titanium', paper: 'Paper', crystal: 'Crystal',
     light: 'Where the light comes from', lightSub: 'Drag the moon around the ring, or use the arrow keys.',
     depth: 'Depth', soft: 'Softness', gloss: 'Gloss', grain: 'Texture', clear: 'Clearness', blur: 'Blur', corner: 'Corners',
     own: 'Back to the material’s own', looks: 'Ready-made looks',
