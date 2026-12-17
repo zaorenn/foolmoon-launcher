@@ -41,7 +41,7 @@ export type Look = {
   font: number; // percent
   compact: boolean;
   width: number; // launcher width in px
-  notch: 'pill' | 'glass' | 'frost' | 'paper' | 'minimal';
+  notch: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal';
   /** The solid notch's colour; '' is the theme's own near-black. */
   notchColor: string;
   /** Custom corner radius for the resting notch pill in px (10–32, default 18). */
@@ -78,9 +78,16 @@ export type Look = {
   /** Keyboard mode: numbered results (Alt+1…9), a clear focus ring everywhere, and the notch on a
    *  shortcut of its own, so nothing needs the mouse. */
   keys: boolean;
+  /** The open notch's tabs, in the order the wheel goes through them (MoonAgent is always one). */
+  tabs: TabId[];
+  /** Which tab the notch opens on: the one that fits what is going on, the last one seen, or the first. */
+  tabOpen: 'smart' | 'last' | 'first';
 };
 
-export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'pill', notchColor: '', notchRadius: 18, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false };
+export type TabId = 'now' | 'agent' | 'shelf' | 'weather' | 'sys' | 'clip' | 'focus';
+export const TAB_IDS: TabId[] = ['now', 'agent', 'shelf', 'weather', 'clip', 'focus', 'sys'];
+
+export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'shelf', 'weather', 'clip', 'focus'], tabOpen: 'smart' };
 
 /** Colours offered for the stone: dark ones tint it, light ones are for ceramic and paper. */
 export const STONES = ['#1e1b1c', '#14181f', '#1b1a22', '#14201d', '#241614'];
@@ -120,7 +127,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabOpen'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -167,6 +174,8 @@ export function notchChoice(l: Look, t: Theme): Choice {
   const f: Partial<Finish> = { angle: l.finish.angle };
   if (l.notch === 'glass' || l.notch === 'frost') return { ...base, material: l.notch, stone: l.stone || t.colors.tint, finish: { ...f, clear: l.notch === 'glass' ? 0.14 : 0.08 } };
   if (l.notch === 'paper') return { ...base, material: 'paper', stone: l.material === 'paper' ? l.stone : '', finish: f };
+  // the card: a sheet of warm white paper, the way a note in MoonNotes looks
+  if (l.notch === 'card') return { ...base, material: 'paper', stone: '#f6f2ef', finish: { ...f, depth: 0.35 } };
   return { ...base, material: light(own) ? 'ceramic' : 'obsidian', stone: own, finish: { ...f, gloss: 0.55 } };
 }
 

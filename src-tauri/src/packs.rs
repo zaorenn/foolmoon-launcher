@@ -292,7 +292,7 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
         for v in t.colors.values_mut() {
             *v = v.trim().to_string();
         }
-        if !matches!(t.look.notch.as_deref(), None | Some("pill" | "glass" | "frost" | "paper" | "minimal")) {
+        if !matches!(t.look.notch.as_deref(), None | Some("card" | "pill" | "glass" | "frost" | "paper" | "minimal")) {
             t.look.notch = None;
         }
         t.look.material = t.look.material.take().filter(|m| foolmoon_core::Material::of(m).is_some());

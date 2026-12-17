@@ -7,6 +7,7 @@ test.skip(!process.env.SHOTS, 'only when asked for (SHOTS=1)');
 
 const now = Date.UTC(2026, 11, 8, 14, 30);
 const RICH: Record<string, unknown> = {
+  clip_list: [{ id: 'a', kind: 'text', text: 'Toplantı cuma 10:00, sunum dosyası ekte', files: [], w: 0, h: 0, app: 'Slack', time: 3, pinned: false, copies: 1 }, { id: 'b', kind: 'color', text: '#e5484d', files: [], w: 0, h: 0, app: 'Figma', time: 2, pinned: false, copies: 1 }, { id: 'c', kind: 'link', text: 'https://github.com/zaorenn/moonbrowser', files: [], w: 0, h: 0, app: 'MoonBrowser', time: 1, pinned: false, copies: 1 }],
   apps_list: [
     { name: 'Visual Studio Code', id: 'code', uses: 40 }, { name: 'Spotify', id: 'spotify', uses: 31 }, { name: 'Discord', id: 'discord', uses: 22 },
     { name: 'Microsoft Edge', id: 'edge', uses: 18 }, { name: 'Steam', id: 'steam', uses: 9 }, { name: 'Notepad', id: 'notepad', uses: 4 },
@@ -131,8 +132,10 @@ for (const lang of ['en', 'tr'] as const) {
     await shot(page, `notch-${lang}-1-idle`);
     await w.emit('notch-keys');
     await page.waitForTimeout(1200);
+    await page.keyboard.press('1');
+    await page.waitForTimeout(400);
     await shot(page, `notch-${lang}-2-open`);
-    for (const [i, k] of ['ArrowRight', 'ArrowRight', 'ArrowRight'].entries()) { await page.keyboard.press(k); await shot(page, `notch-${lang}-2-open-${i + 1}`); }
+    for (const [i, k] of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'].entries()) { await page.keyboard.press(k); await shot(page, `notch-${lang}-2-open-${i + 1}`); }
     await page.keyboard.press('Escape');
     await w.emit('dict-state', { state: 'listening', agent: false, engine: 'whisper', text: '' });
     for (const l of [0.2, 0.5, 0.8, 0.4, 0.6, 0.3, 0.7, 0.5]) await w.emit('dict-level', l);

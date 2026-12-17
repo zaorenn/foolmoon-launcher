@@ -5,9 +5,9 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { api, lang, on as onEvent } from '../ui/bridge';
+import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Timer } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { pref } from '../ui/look';
+import { pref, type TabId } from '../ui/look';
 import { cue } from '../ui/sound';
 import * as i18n from '../i18n/notch/panels';
 
@@ -15,11 +15,18 @@ const L = lang();
 const T = i18n.T[L];
 const LOCALE = L === 'tr' ? 'tr-TR' : 'en-US';
 
-export type Panel = 'now' | 'agent' | 'shelf' | 'weather' | 'sys';
+export type Panel = TabId;
 
-/** The open notch's panels in the order the wheel goes through them. MoonAgent is always one. */
-export function panelsOf(shelf: boolean, weather: boolean, sys = false): Panel[] {
-  return ['now', 'agent', ...(shelf ? ['shelf' as const] : []), ...(weather ? ['weather' as const] : []), ...(sys ? ['sys' as const] : [])];
+/**
+ * The open notch's tabs in the order the wheel goes through them: the user's order, with MoonAgent
+ * always one of them, and the shelf, the weather and the system panel only while they are on.
+ */
+export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; sys: boolean }): Panel[] {
+  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : true);
+  const order = (l.tabs?.length ? l.tabs : ['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]).filter((p, i, a) => a.indexOf(p) === i && on(p));
+  // a panel switched on somewhere else, not yet placed by the user, goes at the end
+  for (const p of ['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]) if (on(p) && !order.includes(p) && (p === 'now' || p === 'agent' || !l.tabs?.length || p === 'sys')) order.push(p);
+  return order;
 }
 
 /**
@@ -28,8 +35,8 @@ export function panelsOf(shelf: boolean, weather: boolean, sys = false): Panel[]
  * A dot on Moon says MoonAgent is still at work while another panel is in front.
  */
 export function Pager({ panel, list, music, count, busy, keys, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; pick?: (p: Panel) => void }) {
-  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', shelf: 'box', weather: 'sun', sys: 'chip' };
-  const label = { now: T.now, agent: T.agent, shelf: T.shelf, weather: T.weather, sys: T.sys };
+  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
+  const label = { now: T.now, agent: T.agent, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
   return (
     <div className="pager" title={T.wheel}>
       {keys && <span className="kb pk">←</span>}
@@ -44,6 +51,94 @@ export function Pager({ panel, list, music, count, busy, keys, pick }: { panel: 
       ))}
       {keys && <span className="kb pk">→</span>}
     </div>
+  );
+}
+
+// ---- Clipboard ----
+
+/** The last things copied, a click away from being pasted where the cursor is. */
+export function ClipPanel({ on }: { on: boolean }) {
+  const [list, setList] = useState<Clip[] | null>(null);
+  const [done, setDone] = useState('');
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    clips.list().then(l => { if (live) setList(l.slice(0, 5)); }, () => live && setList([]));
+    return () => { live = false; };
+  }, [on]);
+  const paste = (c: Clip) => { clips.paste(c.id).then(() => { setDone(c.id); setTimeout(() => setDone(''), 1200); }, () => {}); };
+  const copy = (e: React.MouseEvent, c: Clip) => { e.stopPropagation(); clips.copy(c.id).then(() => { setDone(c.id); setTimeout(() => setDone(''), 1200); }, () => {}); };
+  const what = (c: Clip) => (c.kind === 'image' ? T.clipImage(c.w, c.h) : c.kind === 'files' ? T.clipFiles(c.files.length) : c.text.replace(/\s+/g, ' ').trim());
+  return (
+    <motion.div className="clipp" key="clip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+      <div className="ncap"><span>{T.clip}</span><span>{T.clipHint}</span></div>
+      {list === null ? null : list.length === 0 ? <p className="cempty">{T.clipNone}</p> : (
+        <ol>
+          {list.map((c, i) => (
+            <li key={c.id}>
+              <button className={'crow' + (done === c.id ? ' ok' : '')} onClick={() => paste(c)} title={T.clipPaste}>
+                <i className="cn">{i + 1}</i>
+                {c.kind === 'color' ? <i className="csw" style={{ background: c.text }} /> : null}
+                <span className="ct">{what(c)}</span>
+                <small>{done === c.id ? T.copied : c.app}</small>
+                <span className="ib cc" role="button" tabIndex={-1} onClick={e => copy(e, c)} title={T.clipCopy}><Ic n="copy" sw={2} size={12} /></span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </motion.div>
+  );
+}
+
+// ---- Focus ----
+
+const MINS = [5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90];
+
+/**
+ * A focus session set by hand: drag along the ruler (or turn the wheel over it) and the minutes
+ * follow the pointer; letting go starts it. Running ones are listed with what is left.
+ */
+export function FocusPanel({ list, now }: { list: Timer[]; now: number }) {
+  const [i, setI] = useState(() => Math.max(0, MINS.indexOf(+(pref.get('focusMin', '25')))));
+  const [drag, setDrag] = useState(false);
+  const [noise, setNoise] = useState(() => pref.get('focusNoise', '') === '1');
+  const rule = useRef<HTMLDivElement>(null);
+  // held in a ref too: a quick press and release can come before the next render
+  const held = useRef(false);
+  const at = (x: number) => { const r = rule.current!.getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (x - r.left) / r.width)) * (MINS.length - 1)); };
+  const start = (k: number) => {
+    pref.set('focusMin', String(MINS[k]));
+    timers.start(MINS[k] + 'm', T.focus).then(t => { if (noise) focusNoise.noise(true, t.id).catch(() => {}); cue('done'); }, () => {});
+  };
+  const mine = list.filter(t => !t.alarm);
+  return (
+    <motion.div className="focus" key="focus" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+      <div className="ncap"><span>{T.focus}</span><span>{drag ? T.focusLet : T.focusDrag}</span></div>
+      <div className="fbig"><b>{MINS[i]}</b><span>{T.minutes}</span>
+        <button className={'fnoise' + (noise ? ' on' : '')} aria-pressed={noise} onClick={() => { setNoise(!noise); pref.set('focusNoise', noise ? '' : '1'); }}>{T.noise}</button>
+      </div>
+      <div className={'ruler' + (drag ? ' drag' : '')} ref={rule}
+        onPointerDown={e => {
+          held.current = true; setDrag(true); setI(at(e.clientX));
+          // followed on the window, so a release anywhere (even off the notch) ends it
+          const move = (m: PointerEvent) => setI(at(m.clientX));
+          const up = (u: PointerEvent) => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (!held.current) return; held.current = false; setDrag(false); start(at(u.clientX)); };
+          addEventListener('pointermove', move); addEventListener('pointerup', up);
+        }}
+        onWheel={e => { e.stopPropagation(); setI(k => Math.min(MINS.length - 1, Math.max(0, k + Math.sign(e.deltaY)))); }}>
+        {MINS.map((m, k) => <i key={m} className={k === i ? 'on' : k < i ? 'in' : ''}><em>{m}</em></i>)}
+        <motion.span className="knob" animate={{ left: `${(i / (MINS.length - 1)) * 100}%` }} transition={{ type: 'spring', stiffness: 700, damping: 38 }} />
+      </div>
+      {mine.length > 0 && (
+        <ul className="fruns">
+          {mine.slice(0, 2).map(t => {
+            const left = Math.max(0, t.ends - now), p = t.secs > 0 ? 1 - left / (t.secs * 1000) : 0;
+            return <li key={t.id}><span className="fl">{t.label || T.focus}</span><span className="fbar"><i style={{ transform: `scaleX(${p})` }} /></span><b>{Math.floor(left / 60000)}:{String(Math.floor(left / 1000) % 60).padStart(2, '0')}</b><button className="ib" onClick={() => timers.cancel(t.id).catch(() => {})} title={T.stopTimer}><Ic n="x" sw={2} size={12} /></button></li>;
+          })}
+        </ul>
+      )}
+    </motion.div>
   );
 }
 

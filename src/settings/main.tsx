@@ -17,6 +17,7 @@ import { DictStatusCard, WakeCard } from './dictation';
 import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
 import { StudioCard } from './studio';
+import { NotchLab } from './notchlab';
 import { LinksTab } from './connections';
 import { UpdateCard } from './update';
 import { Jobs } from './jobs';
@@ -139,7 +140,7 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
   general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays'],
-  look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'place', 'notch', 'notchColor', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sysPanel', 'sounds', 'music', 'lyrics', 'musicTint', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
+  look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'notchColor', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
   voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad', 'msgs', 'msgAll'],
@@ -511,12 +512,7 @@ function App() {
             <div className="seg">{([['full', T.aFull], ['reduced', T.aReduced], ['off', T.aOff]] as const).map(([v, l]) => <button key={v} aria-pressed={look.anim === v} className={look.anim === v ? 'on' : ''} onClick={() => upd({ anim: v })}>{l}</button>)}</div>
           </Field>
           <div className="grp">{T.notchGrp}</div>
-          <Field title={T.place} sub={T.placeSub}>
-            <div className="seg">{([['island', T.pIsland], ['top', T.pTop], ['bottom', T.pBottom]] as const).map(([v, l]) => <button key={v} aria-pressed={look.place === v} className={look.place === v ? 'on' : ''} onClick={() => upd({ place: v })}>{l}</button>)}</div>
-          </Field>
-          <Field title={T.notch}>
-            <div className="seg">{([['pill', T.nPill], ['glass', T.nGlass], ['frost', T.nFrost], ['paper', T.nPaper], ['minimal', T.nMin]] as const).map(([v, l]) => <button key={v} aria-pressed={look.notch === v} className={look.notch === v ? 'on' : ''} onClick={() => upd({ notch: v })}>{l}</button>)}</div>
-          </Field>
+          <NotchLab look={look} upd={upd} L={L} />
           {look.notch === 'pill' && (
             <Field title={T.notchColor} sub={T.notchColorSub}>
               <div className="swatches">
@@ -526,17 +522,10 @@ function App() {
               </div>
             </Field>
           )}
-          {look.notch !== 'minimal' && <Field title={STUDIO_T[L].radius} sub={STUDIO_T[L].radiusSub}><Range min={10} max={32} value={look.notchRadius || 18} show={v => v + ' px'} onChange={v => upd({ notchRadius: v })} /></Field>}
-          <Field title={T.idleShow}>
-            <div className="seg">{([['clock', T.iClock], ['date', T.iDate], ['moon', T.iMoon]] as const).map(([v, l]) => <button key={v} aria-pressed={look.idleShow === v} className={look.idleShow === v ? 'on' : ''} onClick={() => upd({ idleShow: v })}>{l}</button>)}</div>
-          </Field>
           <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
           <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
           <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
           <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
-          <Field title={T.shelf} sub={T.shelfSub}><Toggle on={look.shelf} onChange={v => upd({ shelf: v })} /></Field>
-          <Field title={T.weather} sub={T.weatherSub}><Toggle on={look.weather} onChange={v => upd({ weather: v })} /></Field>
-          <Field title={T.sysPanel} sub={T.sysPanelSub}><Toggle on={look.sys} onChange={v => upd({ sys: v })} /></Field>
           <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => upd({ sounds: v })} /></Field>
           <Field title={T.music} sub={T.musicSub}><Toggle on={look.music} onChange={v => upd({ music: v })} /></Field>
           {look.music && <>

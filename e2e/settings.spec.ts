@@ -571,7 +571,7 @@ test('a screen reader hears which page is open and which option is chosen', asyn
   await expect(nav.filter({ hasText: 'Appearance' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.filter({ hasText: 'General' })).not.toHaveAttribute('aria-current');
   // in a row of options, the chosen one says so, and choosing another moves it
-  const group = page.locator('.seg').filter({ has: page.getByRole('button', { name: 'Paper' }) }).first();
+  const group = page.locator('.seg').filter({ has: page.getByRole('button', { name: 'Reduced' }) }).first();
   const pressed = group.getByRole('button', { pressed: true });
   await expect(pressed).toHaveCount(1);
   const before = await pressed.innerText();

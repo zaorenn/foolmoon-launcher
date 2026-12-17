@@ -283,7 +283,7 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .pg .hi{position:absolute;inset:0;z-index:-1;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1)}
 
 /* Shelf */
-.pill.shelf,.pill.weather,.pill.sys{width:440px;padding:12px 14px 9px}
+.pill.shelf,.pill.weather,.pill.sys,.pill.clip,.pill.focus{width:440px;padding:12px 14px 9px}
 .shelf{display:flex;flex-direction:column;gap:10px}
 .shead{display:flex;align-items:center;gap:8px;height:28px;color:var(--ink2)}
 .shead b{font-size:var(--f3);font-weight:600;color:var(--ink)}
@@ -564,3 +564,60 @@ button.pg:not(.on):hover{color:var(--ink2)}
   /* Moon's face is a picture and keeps its colours */
   .npet{forced-color-adjust:none}
 }
+
+/* ---- the Clipboard and Focus tabs ---- */
+.ncap{display:flex;justify-content:space-between;align-items:baseline;gap:12px;height:18px;font:600 10.5px/1 var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+.ncap span+span{letter-spacing:.02em;text-transform:none;font-weight:500}
+.clipp,.focus{display:flex;flex-direction:column;gap:8px}
+.clipp ol{list-style:none;padding:0;display:flex;flex-direction:column;gap:2px;margin:0 -6px}
+.crow{width:100%;display:flex;align-items:center;gap:10px;height:32px;padding:0 6px;border:0;border-radius:var(--r2);background:none;color:var(--ink);font:500 var(--f3) var(--font);text-align:left;cursor:default;transition:background var(--d1)}
+.crow:hover{background:var(--bump)}
+.crow .cn{font-style:normal;width:14px;flex:none;color:var(--ink3);font-size:var(--f1);font-variant-numeric:tabular-nums}
+.crow .csw{width:14px;height:14px;flex:none;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.crow .ct{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crow small{flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink3);font-size:var(--f1)}
+.crow.ok small{color:var(--ok)}
+.crow .cc{width:24px;height:24px;opacity:0;transition:opacity var(--d1)}
+.crow:hover .cc{opacity:1}
+.cempty{padding:14px 0 10px;color:var(--ink3);font-size:var(--f3);text-align:center}
+.fbig{display:flex;align-items:baseline;gap:8px}
+.fbig b{font:300 44px/1 var(--font);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.fbig span{color:var(--ink2);font-size:var(--f3)}
+.fnoise{margin-left:auto;align-self:center;height:24px;padding:0 10px;border:0;border-radius:12px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:500 var(--f1) var(--font);cursor:default}
+.fnoise.on{background:color-mix(in srgb,var(--acc) 16%,var(--bump));color:var(--acc2)}
+/* the ruler: drag along it and the minutes follow the hand */
+.ruler{position:relative;display:flex;justify-content:space-between;height:40px;margin:2px 4px 4px;cursor:ew-resize;touch-action:none;user-select:none}
+.ruler i{position:relative;width:1px;height:12px;background:var(--ink3);opacity:.45;transition:height var(--d2) var(--out),opacity var(--d2)}
+.ruler i.in{opacity:.8;background:var(--ink2)}
+.ruler i.on{height:18px;opacity:1;background:var(--ink)}
+.ruler i em{position:absolute;top:20px;left:50%;translate:-50% 0;font-style:normal;font-size:10px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.ruler i.on em{color:var(--ink);font-weight:600}
+.ruler .knob{position:absolute;top:-4px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+.ruler.drag .knob{box-shadow:0 0 0 6px color-mix(in srgb,var(--acc) 22%,transparent)}
+.fruns{list-style:none;padding:0;display:flex;flex-direction:column;gap:4px}
+.fruns li{display:flex;align-items:center;gap:10px;height:26px;font-size:var(--f2);color:var(--ink2)}
+.fruns .fl{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fruns .fbar{flex:1;height:3px;border-radius:2px;background:var(--sunk);overflow:hidden}
+.fruns .fbar i{display:block;height:100%;background:var(--acc);transform-origin:left}
+.fruns b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* ---- Card: the notch as a sheet of warm paper, set like a note in MoonNotes ---- */
+:root[data-notch=card] .pill{--ink:#2a2326;--ink2:#6f6368;--ink3:#a0949a;--line:rgb(60 40 45 / .1);--bump:rgb(60 40 45 / .06);--sunk:rgb(60 40 45 / .08);--raise-1:none;--raise-2:none;
+  color:var(--ink);background:linear-gradient(#fbf9f7f2,#f3efecf2);
+  box-shadow:0 30px 60px -28px rgb(0 0 0 / .75),0 2px 6px -2px rgb(0 0 0 / .25),0 0 0 1px rgb(255 255 255 / .25),inset 0 1px 0 #fff}
+:root[data-notch=card] .pill.tinted{background:linear-gradient(color-mix(in srgb,var(--mc) 7%,#fbf9f7),#f3efec)}
+:root[data-notch=card] .clock{color:var(--ink)}
+/* the open clock is a card's head: the day small and spaced above, the time large below */
+:root[data-notch=card] .pill.peek{height:auto;padding:4px 0}
+:root[data-notch=card] .bar>.peek{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:12px;row-gap:5px;padding:10px 0}
+:root[data-notch=card] .bar>.peek span{grid-row:1;grid-column:1/3;font:600 10.5px/1 var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
+:root[data-notch=card] .bar>.peek b{grid-row:2;grid-column:1;font:650 24px/1.05 var(--font);letter-spacing:-.02em}
+:root[data-notch=card] .bar>.peek .kb{grid-row:1/3;grid-column:3;align-self:center}
+:root[data-notch=card] .bar>.peek .wchip{grid-row:2;grid-column:2;align-self:center}
+/* tabs as words with a line under the one in front */
+:root[data-notch=card] .pager{gap:6px;padding-top:10px;border-top:1px solid var(--line);margin-top:4px}
+:root[data-notch=card] .pg{height:24px;padding:0 4px;font-weight:600;font-size:11.5px}
+:root[data-notch=card] .pg.on{padding:0 6px}
+:root[data-notch=card] .pg .hi{inset:auto 4px -1px;height:2px;border-radius:1px;background:var(--ink);box-shadow:none}
+:root[data-notch=card] .shead b,:root[data-notch=card] .agent header b{font-weight:650;letter-spacing:-.01em}
+:root[data-notch=card] .szone{background:rgb(60 40 45 / .04);box-shadow:inset 0 0 0 1px var(--line)}

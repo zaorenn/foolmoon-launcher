@@ -1,0 +1,36 @@
+// The words of src/settings/notchlab.tsx, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+
+export const TEXT = {
+  tr: {
+    title: 'Notch atölyesi',
+    sub: 'Notch’u burada elinle biçimlendir: ekranın üstündeki gerçek notch her hareketini o anda izler.',
+    move: 'Notch’u yukarı ya da aşağı sürükle', corner: 'Köşeyi sürükle', wheel: 'Üstünde tekerleği çevir: boştayken ne göstersin',
+    island: 'Yüzen ada', top: 'Üst kenara yapışık', bottom: 'Görev çubuğunun üstünde',
+    clock: 'Saat', date: 'Tarih ve saat', moon: 'Yalnız ay',
+    matTitle: 'Malzeme', matSub: 'Bir parçayı notch’un üstüne sürükle ya da tıkla.',
+    card: 'Kart', pill: 'Siyah taş', glass: 'Cam', frost: 'Buzlu cam', paper: 'Kâğıt', minimal: 'Çizgi',
+    tabsTitle: 'Sekmeler', tabsSub: 'Sırayı değiştirmek için sürükle, açıp kapatmak için dokun. 1…9 tuşları bu sırayla gider.',
+    hidden: 'Kapalı sekmeler', always: 'Her zaman açık',
+    now: 'Şimdi', agent: 'Moon', shelf: 'Raf', weather: 'Hava', clip: 'Pano', focus: 'Odak', sys: 'Sistem',
+    openTitle: 'Notch hangi sekmede açılsın',
+    smart: 'Duruma göre', smartSub: 'Şarkı çalıyorsa oynatıcı, odak süresi işliyorsa Odak, yoksa ilk sekme.',
+    last: 'En son bıraktığım', lastSub: 'Kapattığın sekmede açılır.',
+    first: 'Hep ilk sekme', firstSub: 'Sıranın başındaki sekme.',
+  },
+  en: {
+    title: 'Notch workshop',
+    sub: 'Shape the notch by hand here: the real one at the top of the screen follows every move as you make it.',
+    move: 'Drag the notch up or down', corner: 'Drag the corner', wheel: 'Turn the wheel over it: what it shows at rest',
+    island: 'Floating island', top: 'Flush with the top edge', bottom: 'Above the taskbar',
+    clock: 'Clock', date: 'Date and time', moon: 'Only the moon',
+    matTitle: 'Material', matSub: 'Drag a piece onto the notch, or click it.',
+    card: 'Card', pill: 'Black stone', glass: 'Glass', frost: 'Frosted glass', paper: 'Paper', minimal: 'Line',
+    tabsTitle: 'Tabs', tabsSub: 'Drag to change the order, tap to turn one on or off. The 1…9 keys follow this order.',
+    hidden: 'Tabs that are off', always: 'Always on',
+    now: 'Now', agent: 'Moon', shelf: 'Shelf', weather: 'Weather', clip: 'Clipboard', focus: 'Focus', sys: 'System',
+    openTitle: 'Which tab the notch opens on',
+    smart: 'What fits', smartSub: 'The player while a song plays, Focus while a session runs, else the first tab.',
+    last: 'Where I left it', lastSub: 'It opens on the tab you closed it on.',
+    first: 'Always the first', firstSub: 'The tab at the head of the row.',
+  },
+};

@@ -17,7 +17,7 @@ import { LiveWords } from './words';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { isGoodbye } from './bye';
-import { Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, useShelf, useStats, useWeather, type Panel } from './panels';
+import { ClipPanel, FocusPanel, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, useShelf, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
@@ -677,10 +677,22 @@ function Notch() {
   // opens on the clock or the player again after a moment closed (on MoonAgent while it works).
   // Files dragged over it open the shelf.
   const [panel, setPanel] = useState<Panel>('now');
-  const list = panelsOf(look.shelf, look.weather, look.sys);
+  const list = panelsOf(look);
   const shelf = useShelf(look.shelf, () => setPanel('shelf'));
-  useEffect(() => { if (opens) return; const t = setTimeout(() => setPanel(active ? 'agent' : 'now'), 700); return () => clearTimeout(t); }, [opens, active]);
-  const pan = panel === 'agent' ? 'agent' : panel === 'shelf' && look.shelf ? 'shelf' : panel === 'weather' && look.weather ? 'weather' : panel === 'sys' && look.sys ? 'sys' : null;
+  // Which tab the notch opens on next time: MoonAgent while it works; otherwise the last one seen,
+  // the first one, or (the default) the one that fits: the player while a song plays, focus while
+  // a focus session runs, else the first.
+  const openOn = useRef<(p: Panel) => Panel>(p => p);
+  openOn.current = p => {
+    if (active) return 'agent';
+    if (look.tabOpen === 'last') return list.includes(p) ? p : list[0];
+    if (look.tabOpen === 'first') return list[0];
+    if (music.track && look.music) return 'now';
+    if (tmr.some(t => !t.alarm) && list.includes('focus')) return 'focus';
+    return list[0];
+  };
+  useEffect(() => { if (opens) return; const t = setTimeout(() => setPanel(p => openOn.current(p)), 700); return () => clearTimeout(t); }, [opens, active]);
+  const pan = panel !== 'now' && list.includes(panel) ? panel : null;
   // Which way the panels last moved: a new panel comes in from that side, so the wheel and the
   // arrow keys feel like moving along a row. 0 while closed: an opening notch lets its content down.
   const panIdx = list.indexOf(pan ?? 'now');
@@ -734,7 +746,9 @@ function Notch() {
   const spin = useRef({ sum: 0, t: 0 });
   const scrolled = useRef(0);
   const wheel = (e: React.WheelEvent) => {
-    if (!e.deltaY) return;
+    // a touchpad's sideways swipe turns the tabs too
+    const dy = e.deltaY || e.deltaX;
+    if (!dy) return;
     const target = e.target as HTMLElement;
     const t = Date.now();
     // a conversation or list that scrolls takes the wheel; one that has just run into its end keeps
@@ -747,13 +761,13 @@ function Notch() {
       volumeBy(e.deltaY < 0 ? 2 : -2);
       return;
     }
-    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent'].includes(mode) || shelf.over !== null) return;
+    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent', 'clip', 'focus'].includes(mode) || shelf.over !== null) return;
     if (!opens) { setRolled(true); return; }
     // One panel per notch of a mouse wheel; a touchpad's small steps add up to one.
     const s = spin.current;
     if (t - s.t > 220) s.sum = 0;
     s.t = t;
-    s.sum += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    s.sum += e.deltaMode === 1 ? dy * 16 : dy;
     if (Math.abs(s.sum) < 50 || t - lastWheel.current < 260) return;
     const dir = Math.sign(s.sum);
     s.sum = 0;
@@ -954,6 +968,8 @@ function Notch() {
       return;
     }
     if (plain && side) { e.preventDefault(); step(side); return; }
+    // 1…9 go straight to a tab, in the order the pager shows them
+    if (plain && opens && /^[1-9]$/.test(e.key) && list[+e.key - 1]) { e.preventDefault(); goTo(list[+e.key - 1]); return; }
     if (mode === 'music') {
       if (e.key === ' ' && el.tagName !== 'BUTTON') { e.preventDefault(); mediaControl('play-pause'); return; }
       if (e.ctrlKey && side) { e.preventDefault(); mediaControl(side < 0 ? 'previous' : 'next'); return; }
@@ -987,12 +1003,12 @@ function Notch() {
     window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', k); window.removeEventListener('blur', blur); };
   }, []);
-  // Taking the keyboard opens the panel that matters: a message to answer, a question, the work
-  // in progress, otherwise the clock or the player.
+  // Taking the keyboard opens the panel that matters: a message to answer, a question, otherwise
+  // the tab the opening rule picks (the work in progress, the player, a running focus session…).
   useEffect(() => {
     if (!kb) return;
     if (msg && replyRef.current) { replyRef.current.focus(); return; }
-    setPanel(perm || active ? 'agent' : 'now');
+    setPanel(p => (perm ? 'agent' : openOn.current(p)));
   }, [kb]);
   // In keyboard mode a question takes the keyboard too, with the focus on the answer that changes
   // nothing: a stray Enter typed into another app cannot allow anything.
@@ -1006,7 +1022,7 @@ function Notch() {
   const openInput = () => { setTyping(true); setPanel('agent'); api.notchFocus(); if (agent === 'moon') invoke('moon_warm').catch(() => {}); requestAnimationFrame(() => inputRef.current?.focus()); };
   /** The docked pet, for whichever card the notch shows. */
   const petAt = (size: number) => (docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={size} pet={packPet} /></Grab> : null);
-  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || (mode === 'agent' && opens));
+  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || (mode === 'agent' && opens));
   const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
   const name = agents.find(a => a.id === agent)?.name ?? agent;
@@ -1133,6 +1149,8 @@ function Notch() {
         {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} />}
+        {mode === 'clip' && <ClipPanel on />}
+        {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} />}
         {mode !== 'agent' && pager}
 
         {mode === 'agent' && (
