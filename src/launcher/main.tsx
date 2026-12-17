@@ -8,12 +8,13 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, emit, on, lang, store, files, lens, live, wm, settings, system, focus, timers as Tm, notes as Nt, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, timers as Tm, notes as Nt, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
 import { FilesView } from './views/files';
 import { AppsView } from './views/apps';
+import { ShotsView } from './views/shots';
 import { textTask, customTask, replaces, type TextTask } from './textacts';
 import type { AiCmd } from '../ui/look';
 import { NotesView } from './views/notes';
@@ -36,7 +37,7 @@ const L = lang();
 const T = i18n.T[L];
 const PV = PVT[L];
 
-type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'help' };
+type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' };
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; acts: Act[] };
 
 const norm = loose;
@@ -160,7 +161,7 @@ function Launcher() {
     api.agents().then(a => setAgents(a.filter(x => x.installed)));
     const retry = setInterval(() => { api.apps().then(a => { if (a.length) { setApps(a); clearInterval(retry); } }); }, 800);
     const unHide = on('launcher-hide', reset);
-    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
+    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
     const unPref = on<{ k: string; v: string }>('fm-pref', ({ k, v }) => { if (k === 'theme') { setTheme(v); applyTheme(v); } if (k === 'winkey') setWinkey(v === '1'); if (k === 'agent') setAgentId(v); });
     const unTm = on<Timer[]>('timers', setTmr);
     const unLook = watchLook(l => { api.launcherLook(l.width); setKeysOn(l.keys); });
@@ -330,6 +331,11 @@ function Launcher() {
       cmd('c-text', T.textCmd, 'sparkle', '#9c1d2a', () => setQ('ai'), 'text'),
       cmd('c-live', T.liveCmd, 'eye', '#2f7d5b', () => { hide(); live.start(); }, 'live'),
       cmd('c-lens', T.lensCmd, 'search', '#3b5bd8', () => { lens.open(); }, 'lens'),
+      cmd('c-snap', T.snapCmd, 'crop', '#9c1d2a', () => { snap.start('snap'); }, 'snap'),
+      cmd('c-words', T.wordsCmd, 'type', '#9c1d2a', () => { snap.start('snap:text'); }, 'snap:text'),
+      cmd('c-color', T.colorCmd, 'drop', '#9c1d2a', () => { snap.start('snap:color'); }, 'snap:color'),
+      cmd('c-full', T.fullCmd, 'full', '#9c1d2a', () => { snap.start('snap:full'); }, 'snap:full'),
+      cmd('c-shots', T.shotsCmd, 'image', '#9c1d2a', () => setView({ k: 'shots' }), 'shots'),
       cmd('c-notes', T.notesCmd, 'pen', '#9c1d2a', () => setView({ k: 'notes', tab: 'notes' }), 'notes'),
       cmd('c-todo', T.todoCmd, 'check', '#9c1d2a', () => setView({ k: 'notes', tab: 'todo' }), 'todo'),
       cmd('c-apps', T.familyCmd, 'moon', '#9c1d2a', () => setView({ k: 'apps' }), 'apps'),
@@ -643,6 +649,7 @@ function Launcher() {
   if (view.k === 'snippet') return <div className="lch slab rimmed"><SnippetForm item={view.item} onDone={back} /></div>;
   if (view.k === 'link') return <div className="lch slab rimmed"><LinkForm item={view.item} onDone={back} /></div>;
   if (view.k === 'clip') return <ClipboardView onBack={back} hide={hide} />;
+  if (view.k === 'shots') return <ShotsView onBack={back} hide={hide} />;
   if (view.k === 'emoji') return <EmojiView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'notes') return <NotesView onBack={back} initial={view.tab} key={view.tab} />;
   if (view.k === 'files') return <FilesView onBack={back} hide={hide} initial={view.q} />;

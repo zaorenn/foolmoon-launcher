@@ -217,6 +217,8 @@ included) and the screenshots taken for computer use go to that service, under i
   whatever is selected. Add your own in Settings ▸ MoonAgent: `mail meeting moved`.
 - Developer tools: `uuid`, `pass 24`, `#e5383b`, `epoch`, `b64`, `url`, pasted JSON,
   `20% of 150`, and `port 3000` to see (and end) the program holding a port.
+- Screenshots the moment the keys are pressed, text copied from anything on the screen, and a list
+  that finds a screenshot by the words on it. Windows reads the words, on this PC; no model does.
 - Clipboard history for text, links and images, with pinning, and an emoji picker in Turkish and
   English.
 - Snippets that expand as you type in any app, and quicklinks that open a URL with whatever you
@@ -367,6 +369,11 @@ It is careful by default:
 | Ctrl+M | The launcher's menu |
 | Tab | Ask MoonAgent |
 | Ctrl+Shift+V | Clipboard history |
+| Win+Shift+S, PrtSc | Take a part of the screen or a window |
+| Win+PrtSc | Take the whole screen |
+| Win+Shift+T | Select and copy text on the screen that cannot be selected |
+| Win+Shift+C | Pick a color from the screen |
+| Win+V, Win+. | Clipboard history and emoji, in place of Windows’ own |
 | Hold Right Alt | Dictate |
 | Hold Shift + Right Alt | Ask MoonAgent by voice |
 | Esc | Back or close |

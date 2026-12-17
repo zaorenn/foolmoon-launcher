@@ -590,7 +590,7 @@ mod tests {
     }
 
     fn line(text: &str) -> Vec<crate::computer::Word> {
-        text.split(' ').map(|w| crate::computer::Word { text: w.into(), x: 100.0, y: 100.0, w: 40.0 }).collect()
+        text.split(' ').map(|w| crate::computer::Word { text: w.into(), x: 100.0, y: 100.0, w: 40.0, h: 16.0 }).collect()
     }
 
     #[test]

@@ -473,6 +473,9 @@ fn capture() {
     let Some(hist) = HIST.get() else { return };
     // The owner may still be writing; a short wait avoids reading half-set data.
     std::thread::sleep(std::time::Duration::from_millis(40));
+    if OWN.load(std::sync::atomic::Ordering::Acquire) == unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() } {
+        return;
+    }
     unsafe {
         if !open() {
             return;
@@ -575,6 +578,46 @@ unsafe fn put(format: u32, bytes: &[u8]) -> bool {
         return false;
     }
     true
+}
+
+/// The clipboard as FoolMoon itself left it: that copy is put into the history by whoever made it,
+/// which already has the picture packed.
+static OWN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Puts a picture on the clipboard as it is in memory, so it can be pasted at once. It is not in
+/// the history yet: see add_picture.
+pub fn set_pic(p: &foolmoon_core::paint::Pic) -> bool {
+    let mut b = Vec::with_capacity(40 + p.px.len() * 4);
+    for v in [40i32, p.w, p.h] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&32u16.to_le_bytes());
+    b.extend_from_slice(&[0u8; 24]);
+    for row in p.px.chunks_exact(p.w as usize).rev() {
+        b.extend(row.iter().flat_map(|c| (c | 0xFF00_0000).to_le_bytes()));
+    }
+    if !open() {
+        return false;
+    }
+    unsafe {
+        let _ = EmptyClipboard();
+        let ok = put(CF_DIB, &b);
+        let _ = CloseClipboard();
+        OWN.store(windows::Win32::System::DataExchange::GetClipboardSequenceNumber(), std::sync::atomic::Ordering::Release);
+        ok
+    }
+}
+
+/// A picture FoolMoon took from the screen, for the history; left out like any other copy while
+/// the history is paused or keeps nothing of the app it came from.
+pub fn add_picture(png: Vec<u8>, w: u32, h: u32, app: &str) {
+    if paused_until() > 0 || skipped(app, &crate::settings::get().clip_skip) {
+        return;
+    }
+    if let Some(hist) = HIST.get() {
+        hist.add(Clip { id: new_id(), kind: "image".into(), text: String::new(), files: vec![], w, h, app: app.into(), time: now(), pinned: false, copies: 0 }, Some(png));
+    }
 }
 
 /// Puts a PNG picture on the clipboard, as apps paste pictures.

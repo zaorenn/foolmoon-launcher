@@ -114,6 +114,7 @@ h1{font-size:var(--f6);font-weight:600;margin:0 0 20px;letter-spacing:-.018em}
 .range input{width:200px}
 .range span{font-size:var(--f2);color:var(--ink2);min-width:42px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 
+.wkeys{display:inline-flex;gap:10px}
 .krow.add{gap:8px;padding:0 8px}
 .krow.add input{flex:1;height:30px;background:var(--sunk);box-shadow:var(--sink-1);border:0;border-radius:var(--r2);color:var(--ink);font:var(--f2) var(--mono);padding:0 11px;outline:0}
 .krow.add input:focus{box-shadow:var(--sink-1),0 0 0 1.5px color-mix(in srgb,var(--acc2) 60%,transparent)}

@@ -5,6 +5,10 @@
 //! works. If Win is released on its own, Windows never saw it at all, so the Start menu cannot
 //! open, and we toggle the launcher instead. Ctrl+Esc still opens Start.
 //!
+//! Some of Windows' combinations are FoolMoon's while their switch is on (combos.rs): Win+Shift+S
+//! and Print Screen open the capture, Win+V the clipboard history. Windows never sees their last
+//! key. While the capture is up, every other key is the capture's too (snap/over.rs).
+//!
 //! The same hook handles hold-to-talk dictation: the dictation key is held back while it is
 //! down (so Right Alt does not open menus), and if another key arrives in the meantime the key
 //! is replayed so AltGr characters and shortcuts keep working.
@@ -498,6 +502,7 @@ fn dropped(raw: u32, hook: u32, now: u32) -> bool {
 }
 
 fn shared_keys() {
+    crate::combos::refresh();
     crate::family::refresh_task_key();
     if let Some(ov) = crate::theme_sync::read_win_key_override() {
         let code = if ov { 2 } else { 1 };
@@ -652,6 +657,51 @@ unsafe fn dictation(vk: u16, down: bool, up: bool, kb: &KBDLLHOOKSTRUCT) -> Opti
     None
 }
 
+/// Keys whose press was one of FoolMoon's combinations or went to the capture: their repeats and
+/// their release are held back too.
+static MINE: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 256];
+/// Win was part of such a combination: letting it go is not a lone press of it.
+static WIN_USED: AtomicBool = AtomicBool::new(false);
+
+/// Windows' combinations that are FoolMoon's, and the keys of the capture while it is up.
+unsafe fn combo(vk: u16, down: bool) -> bool {
+    let mine = &MINE[vk as usize & 0xFF];
+    if !down {
+        return mine.swap(false, Ordering::Relaxed);
+    }
+    if mine.load(Ordering::Relaxed) {
+        // the capture moves its pointer for as long as an arrow is held
+        if matches!(vk, 0x25..=0x28) {
+            crate::snap::key(vk, false);
+        }
+        return true;
+    }
+    let pressed = |k: VIRTUAL_KEY| (GetAsyncKeyState(k.0 as i32) as u16 & 0x8000) != 0;
+    use crate::combos::{ALT, CTRL, SHIFT, WIN};
+    let win = WIN_PHYS.load(Ordering::Relaxed);
+    let mods = u8::from(win) * WIN | u8::from(pressed(VK_SHIFT)) * SHIFT | u8::from(pressed(VK_CONTROL)) * CTRL | u8::from(pressed(VK_MENU)) * ALT;
+    if let Some(cmd) = crate::combos::find(mods, vk) {
+        mine.store(true, Ordering::Relaxed);
+        if HELD.load(Ordering::Relaxed) {
+            WIN_USED.store(true, Ordering::Relaxed);
+        } else if win {
+            // Windows knows Win is down (Shift came after it, or Win is Windows' own): a key nothing
+            // uses goes in, so that Start does not open when Win comes up
+            send(&[key(0xE8, 0, KEYBD_EVENT_FLAGS(0)), key(0xE8, 0, KEYEVENTF_KEYUP)]);
+        }
+        if let Some(app) = APP.get() {
+            let a = app.clone();
+            std::thread::spawn(move || crate::run_command(&a, cmd));
+        }
+        return true;
+    }
+    if crate::snap::key(vk, win) {
+        mine.store(true, Ordering::Relaxed);
+        return true;
+    }
+    false
+}
+
 static TASK_HELD: AtomicBool = AtomicBool::new(false);
 
 /// Ctrl+Shift+Esc while it is MoonTask's: the press opens it, and its repeats and its release are
@@ -736,6 +786,9 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
             release_win();
             PASSED.store(false, Ordering::Relaxed);
         }
+        if !injected && !any_win && (down || up) && combo(vk, down) {
+            return LRESULT(1);
+        }
         let is_win = ENABLED.load(Ordering::Relaxed) && any_win;
         if !injected && !any_win && !HELD.load(Ordering::Relaxed) && !PASSED.load(Ordering::Relaxed) && hold_for_launcher(vk, down, up, kb) {
             return LRESULT(1);
@@ -751,6 +804,7 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
                     release_win();
                 }
                 if fresh {
+                    WIN_USED.store(false, Ordering::Relaxed);
                     WIN_DOWN_AT.store(kb.time, Ordering::Relaxed);
                     WIN_MOUSE.store(mouse_buttons_down(), Ordering::Relaxed);
                 } else if mouse_buttons_down() {
@@ -765,7 +819,7 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
                     let held_ms = kb.time.wrapping_sub(WIN_DOWN_AT.load(Ordering::Relaxed));
                     let mouse_used = WIN_MOUSE.swap(false, Ordering::Relaxed) || mouse_buttons_down();
                     let fs = FULLSCREEN_FRONT.load(Ordering::Relaxed);
-                    if is_pure_win_tap(held_ms, mouse_used, fs, false) {
+                    if !WIN_USED.swap(false, Ordering::Relaxed) && is_pure_win_tap(held_ms, mouse_used, fs, false) {
                         toggle(); // lone Win: Windows never saw it, so Start cannot open
                     }
                     return LRESULT(1);

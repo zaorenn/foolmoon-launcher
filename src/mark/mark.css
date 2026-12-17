@@ -1,0 +1,39 @@
+/* Drawing on a screenshot: a bar of stone on top, the picture lying in a hollow under it. */
+html,body,#root{margin:0;width:100%;height:100%;overflow:hidden}
+body.mark{font:var(--f3) var(--font);color:var(--ink);background:var(--sheen),var(--grain-img),var(--canvas);user-select:none}
+.mk{height:100%;display:flex;flex-direction:column}
+.mkbar{flex:none;display:flex;align-items:center;gap:14px;padding:12px 14px}
+.mktools,.mkinks{display:flex;align-items:center;gap:2px;padding:4px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1);transition:opacity var(--d2)}
+.mkinks.off{opacity:.4}
+.mkt,.mkink{display:grid;place-items:center;width:36px;height:34px;padding:0;border:0;border-radius:var(--r2);background:none;color:var(--ink2);transition:color var(--d1),box-shadow var(--d1)}
+.mkt{--ic2:var(--acc2)}
+.mkt:hover:not(:disabled){color:var(--ink)}
+.mkt.on{background:var(--bump);box-shadow:var(--raise-1);color:var(--ink)}
+.mkt:disabled{opacity:.35}
+.mkink{width:28px}
+.mkink.on{background:var(--bump);box-shadow:var(--raise-1)}
+.mkink i{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px var(--edge)}
+.mkink b{border-radius:50%;background:var(--ink2)}
+.mkink.on b{background:var(--ink)}
+.mksep{width:1px;height:18px;margin:0 5px;background:var(--line)}
+.mkgap{flex:1}
+.mknote{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ok);animation:mk-in var(--d2) var(--out)}
+.mknote.bad{color:var(--bad)}
+.mkbar>.mkt+.mkt{margin-left:-12px}
+.mksave{flex:none;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border:0;border-radius:var(--r2);background:var(--acc);box-shadow:var(--raise-1);color:var(--on-acc);font:600 var(--f3) var(--font);transition:box-shadow var(--d1)}
+.mksave:hover:not(:disabled){box-shadow:var(--raise-2)}
+.mksave:active:not(:disabled){box-shadow:inset 0 1px 3px rgb(0 0 0 / .4)}
+.mksave:disabled{opacity:.5}
+
+.mkstage{flex:1;min-height:0;margin:0 14px 14px;overflow:auto;display:flex;border-radius:var(--r4);background:var(--sunk);box-shadow:var(--sink-2);scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.mkpic{position:relative;flex:none;margin:auto;overflow:hidden;border-radius:3px;box-shadow:0 1px 2px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .28);animation:mk-in var(--d3) var(--out)}
+.mkpic canvas{position:absolute;display:block;touch-action:none;cursor:crosshair}
+.mkstage.text canvas{cursor:text}
+.mkpic textarea{position:absolute;box-sizing:content-box;margin:0;padding:0;border:0;outline:1.5px dashed var(--acc2);outline-offset:4px;background:none;resize:none;overflow:hidden;white-space:pre;font-family:var(--font-display);font-weight:650;line-height:1.25;text-shadow:0 0 2px rgb(255 255 255 / .8)}
+
+.mk :is(.mkt,.mkink,.mksave):focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+@keyframes mk-in{from{opacity:0}}
+@media (forced-colors:active){
+  .mkt.on,.mkink.on{outline:2px solid Highlight}
+  .mktools,.mkinks,.mkstage,.mksave{border:1px solid CanvasText}
+}

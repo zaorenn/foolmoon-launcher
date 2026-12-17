@@ -233,10 +233,11 @@ pub fn jpeg_url(s: &Shot, max_w: u32) -> Result<String, String> {
 #[derive(Clone, Debug)]
 pub struct Word {
     pub text: String,
-    /// Centre and width in screen pixels.
+    /// Centre, width and height in screen pixels.
     pub x: f64,
     pub y: f64,
     pub w: f64,
+    pub h: f64,
 }
 
 /// Every line of text on screen, read with Windows' OCR, each with its words.
@@ -265,15 +266,59 @@ pub fn ocr(s: &Shot) -> Result<Vec<Vec<Word>>, String> {
     dw.WriteBytes(&bgra).map_err(e)?;
     let buf = dw.DetachBuffer().map_err(e)?;
     let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, w as i32, h as i32, BitmapAlphaMode::Premultiplied).map_err(e)?;
+    recognize(&bmp, k)
+}
+
+/// The longest side the engine takes.
+pub fn ocr_limit() -> u32 {
+    windows::Media::Ocr::OcrEngine::MaxImageDimension().unwrap_or(2600)
+}
+
+/// The same for a picture in shades of grey, each row of which `row` writes straight into the
+/// engine's own memory: a large screen enlarged for recognition is held once, at a byte a pixel.
+/// When `row` says no, nobody wants it any more.
+pub fn ocr_grey(w: u32, h: u32, mut row: impl FnMut(usize, &mut [u8]) -> bool) -> Result<Vec<Vec<Word>>, String> {
+    use windows::core::Interface;
+    use windows::Graphics::Imaging::{BitmapBufferAccessMode, BitmapPixelFormat, SoftwareBitmap};
+    use windows::Win32::System::WinRT::IMemoryBufferByteAccess;
+    let e = |x: windows::core::Error| x.message().to_string();
+    let bmp = SoftwareBitmap::Create(BitmapPixelFormat::Gray8, w as i32, h as i32).map_err(e)?;
+    {
+        let lock = bmp.LockBuffer(BitmapBufferAccessMode::Write).map_err(e)?;
+        let plane = lock.GetPlaneDescription(0).map_err(e)?;
+        let all = lock.CreateReference().map_err(e)?;
+        let bytes: IMemoryBufferByteAccess = all.cast().map_err(e)?;
+        let (mut at, mut len) = (std::ptr::null_mut(), 0u32);
+        unsafe { bytes.GetBuffer(&mut at, &mut len) }.map_err(e)?;
+        let (from, step) = (plane.StartIndex as usize, plane.Stride as usize);
+        if at.is_null() || step < w as usize || from + step * (h as usize - 1) + w as usize > len as usize {
+            return Err("bitmap".into());
+        }
+        for y in 0..h as usize {
+            if !row(y, unsafe { std::slice::from_raw_parts_mut(at.add(from + y * step), w as usize) }) {
+                return Err(String::new());
+            }
+        }
+        let _ = all.Close();
+        let _ = lock.Close();
+    }
+    let words = recognize(&bmp, 1.);
+    let _ = bmp.Close();
+    words
+}
+
+fn recognize(bmp: &windows::Graphics::Imaging::SoftwareBitmap, k: f64) -> Result<Vec<Vec<Word>>, String> {
+    use windows::Media::Ocr::OcrEngine;
+    let e = |x: windows::core::Error| x.message().to_string();
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| t("Windows OCR kullanılamıyor (dil paketi eksik olabilir).", "Windows OCR is not available (a language pack may be missing)."))?;
-    let res = engine.RecognizeAsync(&bmp).map_err(e)?.get().map_err(e)?;
+    let res = engine.RecognizeAsync(bmp).map_err(e)?.get().map_err(e)?;
     let mut out = Vec::new();
     for line in res.Lines().map_err(e)? {
         let mut words = Vec::new();
         for wd in line.Words().map_err(e)? {
             let r = wd.BoundingRect().map_err(e)?;
             let text = wd.Text().map_err(e)?.to_string();
-            words.push(Word { text, x: (r.X + r.Width / 2.0) as f64 * k, y: (r.Y + r.Height / 2.0) as f64 * k, w: r.Width as f64 * k });
+            words.push(Word { text, x: (r.X + r.Width / 2.0) as f64 * k, y: (r.Y + r.Height / 2.0) as f64 * k, w: r.Width as f64 * k, h: r.Height as f64 * k });
         }
         if !words.is_empty() {
             out.push(words);
@@ -950,7 +995,7 @@ mod tests {
     }
 
     fn w(text: &str, x: f64, y: f64) -> Word {
-        Word { text: text.into(), x, y, w: 10.0 * text.len() as f64 }
+        Word { text: text.into(), x, y, w: 10.0 * text.len() as f64, h: 16.0 }
     }
 
     /// A screen left of the main one starts at negative x: the grid still runs 0–1000 across it,
