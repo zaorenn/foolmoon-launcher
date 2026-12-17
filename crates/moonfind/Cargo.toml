@@ -1,0 +1,32 @@
+[package]
+name = "moonfind"
+version = "0.1.0"
+description = "FoolMoon's search inside files: what a document says, found by the words one remembers."
+license = "MIT"
+edition = "2021"
+publish = false
+
+# The text extractors for Office, OpenDocument and EPUB files come from Kensaku (MIT, Yash Jangid); see NOTICE.
+[dependencies]
+foolmoon-core = { path = "../foolmoon-core" }
+tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"] }
+lopdf = { version = "0.47", default-features = false }
+quick-xml = "0.42"
+zip = { version = "9.1", default-features = false, features = ["deflate"] }
+mail-parser = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.61"
+features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Threading", "Win32_UI_Shell"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+[dev-dependencies]
+serde_json = "1"

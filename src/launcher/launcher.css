@@ -180,6 +180,9 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 .flist li{display:flex;gap:9px;align-items:flex-start}
 .flist svg{flex:none;margin-top:2px;color:var(--ink3)}
 .pvname{flex:none;padding:12px 18px 2px;font-weight:600;font-size:var(--f3);line-height:1.35;color:var(--ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+/* the passage a file says the words in (MoonFind): a quote set into the panel, the words raised in the accent */
+.said{flex:none;margin:6px 18px 2px;padding:9px 12px;border-radius:var(--r1);background:rgb(var(--fill) / .04);box-shadow:inset 0 1px 2px rgb(0 0 0 / .18);font-size:var(--f2);line-height:1.55;color:var(--ink2);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+.said mark{background:none;color:var(--ink);font-weight:600;box-shadow:inset 0 -.38em 0 color-mix(in srgb,var(--acc) 40%,transparent);border-radius:2px}
 .meta{flex:none;margin:0;padding:6px 18px 10px;display:flex;flex-direction:column}
 .meta>div{display:flex;justify-content:space-between;gap:16px;padding:6px 0;font-size:var(--f2);border-top:1px solid var(--line)}
 /* two to a row where a picture needs the height; the last one, the place, has a row of its own */

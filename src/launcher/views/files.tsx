@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, files, store, lang, type FileHit, type FileStatus } from '../../ui/bridge';
+import { api, files, store, lang, type FileHit, type FileStatus, type InsideHit } from '../../ui/bridge';
 import { Ic } from '../../ui/icons';
 import { Split, type Item } from './split';
 import type { Act } from '../menu';
@@ -19,6 +19,8 @@ const parent = (p: string) => p.slice(0, p.lastIndexOf('\\')).replace(/^C:\\User
 export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; hide: () => void; initial?: string }) {
   const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<FileHit[]>([]);
+  // files that say the words, beside those named so (MoonFind; empty without it)
+  const [inside, setInside] = useState<InsideHit[]>([]);
   const [icons, setIcons] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<string>();
   const pv = usePreview(picked);
@@ -42,9 +44,17 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
     return () => clearTimeout(t);
   }, [q, status.ready, status.everything]);
   useEffect(() => {
-    const want = hits.map(h => h.path).filter(p => !icons[p]).slice(0, 40);
+    let live = true;
+    if (q.trim().length < 3) { setInside([]); return; }
+    const t = setTimeout(() => files.inside(q).then(h => { if (live) setInside(h); }, () => {}), 140);
+    return () => { live = false; clearTimeout(t); };
+  }, [q]);
+  const named = new Set(hits.map(h => h.path));
+  const said = inside.filter(h => !named.has(h.path));
+  useEffect(() => {
+    const want = [...hits.map(h => h.path), ...said.map(h => h.path)].filter(p => !icons[p]).slice(0, 40);
     if (want.length) files.icons(want).then(m => setIcons(o => Object.fromEntries(Object.entries({ ...o, ...m }).slice(-ICONS))));
-  }, [hits]);
+  }, [hits, inside]);
 
   const actsFor = (h: FileHit): Act[] => [
     { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(h.path); hide(); } },
@@ -74,15 +84,15 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
     files.everything().then(() => { say(T.installed); files.status().then(setStatus); }, e => say(String(e))).finally(() => setInstalling(false));
   };
 
-  const items: Item[] = hits.map(h => ({
-    key: h.path,
-    icon: icons[h.path] ? <img className="ai" src={icons[h.path]} alt="" /> : <span className="ic glyph"><Ic n={h.dir ? 'folder' : 'doc'} sw={1.7} /></span>,
-    title: h.name,
-    acts: actsFor(h),
-  }));
+  const icon = (h: { path: string; dir?: boolean }) => icons[h.path] ? <img className="ai" src={icons[h.path]} alt="" /> : <span className="ic glyph"><Ic n={h.dir ? 'folder' : 'doc'} sw={1.7} /></span>;
+  const items: Item[] = [
+    ...hits.map(h => ({ key: h.path, section: said.length ? T.byName : undefined, icon: icon(h), title: h.name, acts: actsFor(h) })),
+    ...said.map(h => ({ key: h.path, section: T.inside, icon: icon(h), title: h.name, sub: (h.before.slice(-18) + h.match + h.after).trim(), acts: actsFor({ ...h, dir: false }) })),
+  ];
 
   const detail = (it: Item) => {
-    const h = hits.find(x => x.path === it.key);
+    const s = said.find(x => x.path === it.key);
+    const h = hits.find(x => x.path === it.key) ?? (s && { ...s, dir: false });
     if (!h) return null;
     const p = h.path === picked ? pv : undefined;
     return (
@@ -90,6 +100,7 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
         <div className="pv"><Preview path={h.path} name={h.name} p={p} icon={icons[h.path]} /></div>
         {/* the whole name: the list cuts a long one short */}
         <div className="pvname">{h.name}</div>
+        {s && <p className="said">{s.before}<mark>{s.match}</mark>{s.after}</p>}
         <dl className="meta two">
           <div><dt>{T.kind}</dt><dd>{h.dir ? T.folder : (h.name.split('.').pop() ?? '').toUpperCase() || T.file}</dd></div>
           {!h.dir && <div><dt>{T.size}</dt><dd>{fmtSize(h.size)}</dd></div>}
