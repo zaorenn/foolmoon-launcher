@@ -679,7 +679,7 @@ unsafe fn combo(vk: u16, down: bool) -> bool {
     let pressed = |k: VIRTUAL_KEY| (GetAsyncKeyState(k.0 as i32) as u16 & 0x8000) != 0;
     use crate::combos::{ALT, CTRL, SHIFT, WIN};
     let win = WIN_PHYS.load(Ordering::Relaxed);
-    let mods = u8::from(win) * WIN | u8::from(pressed(VK_SHIFT)) * SHIFT | u8::from(pressed(VK_CONTROL)) * CTRL | u8::from(pressed(VK_MENU)) * ALT;
+    let mods = (u8::from(win) * WIN) | (u8::from(pressed(VK_SHIFT)) * SHIFT) | (u8::from(pressed(VK_CONTROL)) * CTRL) | (u8::from(pressed(VK_MENU)) * ALT);
     if let Some(cmd) = crate::combos::find(mods, vk) {
         mine.store(true, Ordering::Relaxed);
         if HELD.load(Ordering::Relaxed) {

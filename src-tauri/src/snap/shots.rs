@@ -116,7 +116,7 @@ pub fn list() -> Vec<Shot> {
             out.push(Shot { name: p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), path: p.to_string_lossy().into_owned(), time, size: m.len(), w: n.w, h: n.h, app: n.app, read: n.text.is_some(), text: n.text.unwrap_or_default() });
         }
     }
-    out.sort_by(|a, b| b.time.cmp(&a.time));
+    out.sort_by_key(|s| std::cmp::Reverse(s.time));
     // what is not there any more need not be remembered
     let here: std::collections::HashSet<String> = out.iter().map(|s| s.path.to_lowercase()).collect();
     with(|n| n.retain(|k, _| here.contains(k)));
@@ -242,7 +242,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut pic = Pic::new(64, 40);
-        pic.px.iter_mut().enumerate().for_each(|(i, p)| *p = 0xFF00_0000 | i as u32 * 97);
+        pic.px.iter_mut().enumerate().for_each(|(i, p)| *p = 0xFF00_0000 | (i as u32 * 97));
         let bytes = encode(&pic).unwrap();
         let p = free(&dir, "Chrome 1.png");
         std::fs::write(&p, &bytes).unwrap();

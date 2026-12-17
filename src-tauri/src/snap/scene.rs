@@ -666,6 +666,7 @@ impl Scene {
             self.paint_loupe(c);
         }
     }
+    #[allow(clippy::too_many_arguments)]
     fn say(&self, c: &mut Canvas, s: &str, x: f32, mid: f32, px: f32, weight: i32, ink: Color) {
         let m = self.letters.borrow_mut().get(s, px, weight);
         c.mask(&m, x, mid - m.h as f32 / 2., ink);
@@ -776,7 +777,7 @@ impl Scene {
         for (cell, r) in self.bar_cells() {
             let r = r.moved(0., up);
             let on = cell == Cell::Mode(self.mode);
-            let inner = r.grow(-1. * k);
+            let inner = r.grow(-k);
             if on {
                 // pressed into the glass
                 c.fill(&inner, 11. * k, thin(t.sunk, 0.85 * a));
