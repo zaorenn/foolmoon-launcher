@@ -346,6 +346,31 @@ test('Alt+Space finds files as they are typed: the best five, all of them in Fil
   await expect.poll(() => w.calls().then(c => c.find(x => x.cmd === 'open_target')?.args)).toEqual({ target: 'C:\\Users\\me\\Documents\\budget notes.docx' });
 });
 
+test('files that say the words inside come under those named so, with the passage that says them', async ({ page }) => {
+  const named = { path: 'C:\\Users\\me\\Documents\\budget 2026.xlsx', name: 'budget 2026.xlsx', dir: false, mtime: 1764590400, size: 30720 };
+  const said = { path: 'C:\\Users\\me\\Documents\\notes-final-2.docx', name: 'notes-final-2.docx', mtime: 1764590400, size: 20480, before: 'The February ', match: 'budget', after: ' report: rent, power and the Internet bills…' };
+  const w = await open(page, 'launcher', { size: SIZE, answers: { files_status: { ready: true, count: 3, everything: true }, files_search: [named], files_inside: [said, { ...named, before: '', match: 'Budget', after: '' }] } });
+  await expect(async () => { await w.emit('launcher-open', 'files'); await expect(page.locator('.chip')).toHaveText('Search Files', { timeout: 300 }); }).toPass();
+  await page.locator('.sbar input').fill('budget');
+  await expect(page.locator('.sec')).toHaveText(['By name', 'Says it inside']);
+  // a file named so is not offered twice
+  await expect(page.locator('.row')).toHaveCount(2);
+  await expect(page.locator('.row').nth(1)).toContainText('notes-final-2.docx');
+  await expect(page.locator('.row').nth(1).locator('i')).toContainText('budget report: rent, power');
+  await page.locator('.row').nth(1).hover();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.detail .said mark')).toHaveText('budget');
+  await expect(page.locator('.detail .said')).toContainText('The February budget report');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: 'test-results/files-inside.png' });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => w.calls().then(c => c.find(x => x.cmd === 'open_target')?.args)).toEqual({ target: said.path });
+  // a search of fewer than three letters is not asked inside
+  await page.locator('.sbar input').fill('bu');
+  await page.waitForTimeout(300);
+  expect((await w.calls()).filter(c => c.cmd === 'files_inside').map(c => (c.args as { query: string }).query)).not.toContain('bu');
+});
+
 test('a file that could not go to the Recycle Bin stays in the list and says why', async ({ page }) => {
   const hit = { path: 'C:\\Users\\me\\Documents\\report.pdf', name: 'report.pdf', dir: false, mtime: 1764590400, size: 1572864 };
   const w = await open(page, 'launcher', { size: SIZE, answers: { files_status: { ready: true, count: 3, everything: false }, files_search: [hit], file_trash: { __err: 'trash failed (32)' } } });

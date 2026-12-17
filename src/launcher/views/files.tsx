@@ -87,7 +87,7 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
   const icon = (h: { path: string; dir?: boolean }) => icons[h.path] ? <img className="ai" src={icons[h.path]} alt="" /> : <span className="ic glyph"><Ic n={h.dir ? 'folder' : 'doc'} sw={1.7} /></span>;
   const items: Item[] = [
     ...hits.map(h => ({ key: h.path, section: said.length ? T.byName : undefined, icon: icon(h), title: h.name, acts: actsFor(h) })),
-    ...said.map(h => ({ key: h.path, section: T.inside, icon: icon(h), title: h.name, sub: (h.before.slice(-18) + h.match + h.after).trim(), acts: actsFor({ ...h, dir: false }) })),
+    ...said.map(h => ({ key: h.path, section: T.inside, icon: icon(h), title: h.name, sub: (h.match + h.after.split(/\s+/).slice(0, 4).join(' ')).trim(), acts: actsFor({ ...h, dir: false }) })),
   ];
 
   const detail = (it: Item) => {
