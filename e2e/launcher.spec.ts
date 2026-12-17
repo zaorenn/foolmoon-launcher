@@ -552,6 +552,21 @@ test('asking MoonAgent from the launcher starts its model and the read-ahead whi
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'moon_warm').length).toBe(1);
 });
 
+test('MoonAgent is not among the results, whatever is typed: the bar says Tab, and Tab asks', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: SIZE, answers: { agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }] } });
+  const q = page.locator('.sbar input');
+  for (const words of ['weather', 'why is the sky blue?', 'write a short mail to Deniz']) {
+    await q.fill(words);
+    await expect(page.locator('.row').first()).toBeVisible();
+    await expect(page.locator('.row', { hasText: 'Ask MoonAgent' })).toHaveCount(0);
+    await expect(page.locator('.sbar .qa')).toContainText('Ask MoonAgent');
+  }
+  const asked = async () => (await w.calls()).filter(c => JSON.stringify(c).includes('agent-ask')).length;
+  expect(await asked()).toBe(0);
+  await page.keyboard.press('Tab');
+  await expect.poll(asked).toBeGreaterThan(0);
+});
+
 test('Down pressed before the files are found leaves the first one picked once they come', async ({ page }) => {
   const hits = ['tez taslak.docx', 'tez son.pdf'].map((name, i) => ({ path: `D:\\Projeler\\${name}`, name, dir: false, mtime: 1764590400 - i, size: 20480 }));
   const w = await open(page, 'launcher', { size: SIZE, answers: { files_status: { ready: true, count: 52310, everything: true }, files_search: { __wait: 'found' } } });
