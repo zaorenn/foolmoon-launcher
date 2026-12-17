@@ -50,3 +50,21 @@ export const W = {
     whisper: 'Whisper listens; no audio leaves this PC.', windows: 'Windows speech recognition listens.', and: ' and ',
   },
 };
+
+/** The word book, the thinking sounds and the history (dictation.tsx: WordBook, DictHistory). */
+export const B = {
+  tr: {
+    book: 'Kelime defteri', bookSub: 'İsimler, markalar, terimler: dikte bunları senin yazdığın gibi yazar, bir harf yanlış duysa bile. Whisper da onları bekler.',
+    add: 'Kelime ekle', addHint: 'Yaz, Enter’a bas', remove: (w: string) => `${w} kelimesini sil`, none: 'Defter boş. Sık söylediğin bir isimle başla.',
+    fillers: 'Düşünme seslerini at', fillersSub: '“ııı”, “eee”, “hmm” yazıya geçmez; “e, ne oldu” ve “ıhı” gibi gerçek sözler kalır.',
+    history: 'Dikte geçmişi', historySub: 'Son 50 dikte yalnızca bu bilgisayarda saklanır. Tıklayınca kopyalanır.',
+    keep: 'Geçmişi sakla', empty: 'Henüz dikte yok.', copied: 'Kopyalandı', clear: 'Hepsini sil', forget: 'Sil', toAgent: 'MoonAgent’a', typed: 'Yazıldı',
+  },
+  en: {
+    book: 'Word book', bookSub: 'Names, brands, terms: dictation spells them your way, even when it hears a letter off. Whisper expects them too.',
+    add: 'Add a word', addHint: 'Type, press Enter', remove: (w: string) => `Remove ${w}`, none: 'The book is empty. Start with a name you say often.',
+    fillers: 'Leave out thinking sounds', fillersSub: '“um”, “uh”, “hmm” are not written; real words like “eh” stay.',
+    history: 'Dictation history', historySub: 'The last 50 dictations are kept on this PC only. Click one to copy it.',
+    keep: 'Keep history', empty: 'Nothing dictated yet.', copied: 'Copied', clear: 'Delete all', forget: 'Delete', toAgent: 'To MoonAgent', typed: 'Typed',
+  },
+};

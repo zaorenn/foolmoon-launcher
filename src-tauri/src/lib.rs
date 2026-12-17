@@ -18,6 +18,7 @@ mod dialog;
 mod computer;
 mod convert;
 mod dictation;
+mod dictpolish;
 mod whisper;
 mod engine;
 mod fg;
@@ -489,7 +490,7 @@ pub fn run() {
             cmd::engines::models_advice, cmd::engines::model_pull, cmd::engines::model_cancel, cmd::engines::resources, cmd::engines::engine_unload,
             cmd::engines::model_remove, cmd::engines::models_move, cmd::engines::model_use, cmd::engines::sys_stats, cmd::engines::model_unload,
             cmd::engines::components_list, cmd::engines::component_install, cmd::engines::component_cancel, cmd::engines::component_remove, cmd::engines::components_leftovers, cmd::engines::components_clear,
-            cmd::speech::dictation_status, cmd::speech::mic_test, cmd::speech::tts_speak, cmd::speech::tts_stop, cmd::speech::tts_voices,
+            cmd::speech::dictation_status, cmd::speech::mic_test, cmd::speech::dictated, cmd::speech::dictated_forget, cmd::speech::tts_speak, cmd::speech::tts_stop, cmd::speech::tts_voices,
             cmd::speech::tts_test, cmd::speech::tts_prepare, cmd::speech::tts_check, cmd::speech::wake_status, cmd::speech::wake_test,
             cmd::speech::wake_toggle, cmd::speech::voice_catalog, cmd::speech::voice_explain, cmd::speech::talk_listen, cmd::speech::talk_stop, cmd::speech::barge_watch, cmd::speech::voices_list,
             cmd::speech::voice_clips, cmd::speech::voice_clip_add, cmd::speech::voice_clip_remove, cmd::speech::voice_hardware,

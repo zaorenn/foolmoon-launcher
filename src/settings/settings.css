@@ -552,3 +552,22 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .nl-mini i.a{background:var(--acc)}
 .nl-mini i.b{background:color-mix(in srgb,var(--acc) 40%,var(--sunk))}
 .nl-slot[style*="top: 0px"]{border-top:0;border-radius:0 0 14px 14px}
+
+/* ---- Word book and dictation history ---- */
+.wbook{margin:4px 0 8px}
+.wb-words{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-radius:12px;background:var(--sunk);box-shadow:var(--sink-1);min-height:44px;align-items:center}
+.wb-word{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:8px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:500 var(--f2) var(--font)}
+.wb-word button{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:6px;background:none;color:var(--ink3)}
+.wb-word button:hover{color:var(--ink);background:var(--sunk)}
+.wb-add{flex:1;min-width:140px;height:28px;border:0;background:none;color:var(--ink);font:inherit;font-size:var(--f2);outline:none;padding:0 6px}
+.wb-none{margin:6px 2px 0;font-size:var(--f1)}
+.dhist{margin:4px 0 8px}
+.dh-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.dh-keep{display:flex;align-items:center;gap:8px;font-size:var(--f2);color:var(--ink2)}
+.dhist ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
+.dhist li{display:flex;align-items:stretch;gap:4px}
+.dh-text{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 12px;border:0;border-radius:10px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);text-align:left;font:inherit;min-width:0}
+.dh-text span{font-size:var(--f2);line-height:1.4;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dh-text small{font-size:var(--f1);color:var(--ink3)}
+.dh-x{width:30px;border:0;border-radius:10px;background:none;color:var(--ink3)}
+.dh-x:hover{color:var(--ink);background:var(--sunk)}

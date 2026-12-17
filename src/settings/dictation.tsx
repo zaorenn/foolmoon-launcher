@@ -207,3 +207,63 @@ export function WakeCard({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save: (n
     </div>
   </>;
 }
+
+/** The user's word book: words added by typing them, removed by their ×. */
+export function WordBook({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save: (n: Settings) => void }) {
+  const t = i18n.B[L];
+  const [draft, setDraft] = useState('');
+  const words = s.dict_words ?? [];
+  const add = () => {
+    const w = draft.trim().replace(/\s+/g, ' ');
+    if (!w) return;
+    if (!words.some(x => x.toLocaleLowerCase() === w.toLocaleLowerCase())) save({ ...s, dict_words: [...words, w] });
+    setDraft('');
+  };
+  return (
+    <div className="wbook">
+      <div className="wb-words">
+        {words.map(w => (
+          <span key={w} className="wb-word">{w}<button aria-label={t.remove(w)} onClick={() => save({ ...s, dict_words: words.filter(x => x !== w) })}><Ic n="x" sw={2.2} size={10} /></button></span>
+        ))}
+        <input className="wb-add" value={draft} aria-label={t.add} placeholder={words.length ? t.addHint : t.add} maxLength={48}
+          onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } else if (e.key === 'Backspace' && !draft && words.length) save({ ...s, dict_words: words.slice(0, -1) }); }}
+          onBlur={add} />
+      </div>
+      {!words.length && <p className="muted wb-none">{t.none}</p>}
+    </div>
+  );
+}
+
+type Said = { at: number; text: string; to: 'type' | 'agent'; engine: string };
+
+/** What was dictated lately: a click copies it, its button forgets it. */
+export function DictHistory({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save: (n: Settings) => void }) {
+  const t = i18n.B[L];
+  const [list, setList] = useState<Said[] | null>(null);
+  const [copied, setCopied] = useState(-1);
+  const load = () => invoke<Said[]>('dictated').then(setList).catch(() => setList([]));
+  useEffect(() => { load(); const off = on<{ state: string }>('dict-state', p => { if (p.state === 'done') setTimeout(load, 300); }); return () => { off.then(f => f()); }; }, []);
+  const when = (at: number) => new Date(at * 1000).toLocaleString(L === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const forget = (x?: Said) => invoke<void>('dictated_forget', x ? { at: x.at, text: x.text } : {}).then(load);
+  return (
+    <div className="dhist">
+      <div className="dh-head">
+        <label className="dh-keep"><input type="checkbox" checked={!s.dict_history_off} onChange={e => save({ ...s, dict_history_off: !e.target.checked })} />{t.keep}</label>
+        {!!list?.length && <button className="btn ghost sm" onClick={() => forget()}>{t.clear}</button>}
+      </div>
+      {list && !list.length && <p className="muted">{t.empty}</p>}
+      <ol>
+        {list?.map((x, i) => (
+          <li key={x.at + x.text}>
+            <button className="dh-text" onClick={() => navigator.clipboard.writeText(x.text).then(() => { setCopied(i); setTimeout(() => setCopied(-1), 1200); })}>
+              <span>{x.text}</span>
+              <small>{copied === i ? t.copied : `${when(x.at)} · ${x.to === 'agent' ? t.toAgent : t.typed}`}</small>
+            </button>
+            <button className="dh-x" aria-label={t.forget} title={t.forget} onClick={() => forget(x)}><Ic n="x" sw={2} size={11} /></button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

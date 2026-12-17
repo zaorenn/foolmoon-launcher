@@ -124,3 +124,15 @@ pub async fn dictation_status() -> Option<dictation::Status> {
 pub fn mic_test(app: AppHandle, id: String) -> Result<(), String> {
     dictation::test_mic(app, id)
 }
+
+/// What was dictated lately, newest first (Settings ▸ Dictation ▸ History).
+#[tauri::command]
+pub fn dictated() -> Vec<crate::dictpolish::Said> {
+    crate::dictpolish::history()
+}
+
+/// Forgets one dictated text (by its time and text), or all of them when none is given.
+#[tauri::command]
+pub fn dictated_forget(at: Option<u64>, text: Option<String>) {
+    crate::dictpolish::forget(at, text.as_deref());
+}

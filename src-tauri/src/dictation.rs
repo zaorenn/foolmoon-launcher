@@ -483,8 +483,10 @@ fn ours(text: &str) -> bool {
 /// is spoken; what it took for neither Turkish nor English is read again in the likely one.
 fn transcribe(samples: &[f32], quick: bool, wait: Duration) -> Option<Result<String, String>> {
     let lang = whisper_lang();
-    match crate::whisper::transcribe(samples, lang, quick, wait)? {
-        Ok(t) if lang == "auto" && !ours(&t) => crate::whisper::transcribe(samples, dict_lang(), quick, wait),
+    // the user's word book: Whisper spells words it was told to expect their way
+    let hint = crate::dictpolish::prompt(&crate::settings::stored().dict_words);
+    match crate::whisper::transcribe_with(samples, lang, quick, wait, &hint)? {
+        Ok(t) if lang == "auto" && !ours(&t) => crate::whisper::transcribe_with(samples, dict_lang(), quick, wait, &hint),
         r => Some(r),
     }
 }
@@ -662,9 +664,15 @@ fn whisper_cli(samples: &[f32]) -> Result<String, String> {
     let file = std::env::temp_dir().join(format!("foolmoon-dictation-{}.wav", std::process::id()));
     std::fs::write(&file, wav(samples)).map_err(|e| e.to_string())?;
     let threads = std::thread::available_parallelism().map(|n| n.get().clamp(2, 8)).unwrap_or(4).to_string();
+    let hint = crate::dictpolish::prompt(&crate::settings::stored().dict_words);
     let run = |lang: &str| {
-        let out = std::process::Command::new(&exe)
-            .args(["-nt", "-np", "-t", &threads, "-l", lang, "-m"])
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(["-nt", "-np", "-t", &threads, "-l", lang]);
+        if !hint.is_empty() {
+            cmd.arg("--prompt").arg(&hint);
+        }
+        let out = cmd
+            .arg("-m")
             .arg(&model)
             .arg("-f")
             .arg(&file)
@@ -947,12 +955,14 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
             if peak_rms(&s) < 0.008 {
                 Ok(String::new())
             } else {
-                whisper(&s)
+                // only the words: the quiet before and after them is where Whisper makes things up
+                whisper(crate::dictpolish::trim_silence(&s, RATE))
             }
         };
         match text {
-            Ok(t) if !t.trim().is_empty() => {
-                let t = t.trim().to_string();
+            Ok(t) if !crate::dictpolish::polish(t.trim()).trim().is_empty() => {
+                let t = crate::dictpolish::polish(t.trim()).trim().to_string();
+                crate::dictpolish::remember(&t, agent, eng);
                 emit_state(&app, "done", agent, eng, &t);
                 if agent {
                     // after a lone wake word (hands-free, not a conversation) it is a one-off

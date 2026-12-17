@@ -91,6 +91,12 @@ pub struct Settings {
     /// The Whisper model to listen with ("model-turbo", "model-small", "model-base"); empty or not
     /// installed = the best installed one for this PC.
     pub dict_model: String,
+    /// The user's word book: names, brands and terms dictation spells their way (dictpolish.rs).
+    pub dict_words: Vec<String>,
+    /// Thinking sounds ("ııı", "eee", "um") are kept in the text as they were said.
+    pub dict_fillers_keep: bool,
+    /// What was dictated is not kept in the history.
+    pub dict_history_off: bool,
     /// UI and MoonAgent language: "tr", "en" or empty to follow Windows.
     pub lang: String,
     /// The first-run setup was completed.

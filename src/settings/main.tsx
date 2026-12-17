@@ -13,7 +13,8 @@ import { Ic } from '../ui/icons';
 import { WM } from '../launcher/wmcmds';
 import { invoke } from '@tauri-apps/api/core';
 import { SpeechTab } from './speech';
-import { DictStatusCard, WakeCard } from './dictation';
+import { DictHistory, DictStatusCard, WakeCard, WordBook } from './dictation';
+import { B as DICT_B } from '../i18n/settings/dictation';
 import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
 import { StudioCard } from './studio';
@@ -148,7 +149,7 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']],
+  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
@@ -658,6 +659,14 @@ function App() {
               <option value="">{T.langAuto}</option><option value="tr">Türkçe</option><option value="en">English</option>
             </select>
           </Field>
+          <div className="grp">{DICT_B[L].book}</div>
+          <p className="muted note">{DICT_B[L].bookSub}</p>
+          <WordBook L={L} s={s} save={save} />
+          <Field title={DICT_B[L].fillers} sub={DICT_B[L].fillersSub}><Toggle on={!s.dict_fillers_keep} onChange={v => save({ ...s, dict_fillers_keep: !v })} /></Field>
+          <div className="grp">{DICT_B[L].history}</div>
+          <p className="muted note">{DICT_B[L].historySub}</p>
+          <DictHistory L={L} s={s} save={save} />
+          <div className="grp">{T.wake}</div>
           <Field title={T.wake} sub={T.wakeSub}><Toggle on={!!s.wake_word} onChange={v => save({ ...s, wake_word: v })} /></Field>
           <WakeCard L={L} s={s} save={save} />
           <Field title={T.talk} sub={T.talkSub}><Toggle on={!!s.talk_auto} onChange={v => save({ ...s, talk_auto: v })} /></Field>
