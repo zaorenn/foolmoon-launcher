@@ -194,6 +194,13 @@ pub struct Settings {
     /// Minutes the model server, Whisper and a neural voice may sit unused before they are
     /// stopped; 0 = ten, res::NEVER = keep them.
     pub engines_idle: u32,
+    /// Windows' own combinations FoolMoon answers instead (combos.rs): switch -> on. Left out: as it
+    /// comes, which is on for all but Win+E.
+    pub win_keys: BTreeMap<String, bool>,
+    /// What is taken from the screen is copied but not kept in the Screenshots folder.
+    pub snap_no_file: bool,
+    /// No card with the picture after something was taken.
+    pub snap_no_card: bool,
     /// Pre-releases are offered too (the beta channel).
     pub update_beta: bool,
 }
@@ -301,6 +308,7 @@ pub fn set(mut s: Settings) -> Vec<String> {
     let rewrite = old.plain_files != s.plain_files;
     let channel = old.update_beta != s.update_beta;
     *CUR.guard() = Some(s);
+    crate::combos::refresh();
     if rewrite {
         std::thread::spawn(crate::vault::rewrite_all);
     }

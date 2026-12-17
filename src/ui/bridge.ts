@@ -101,6 +101,31 @@ export const live = {
   get: () => invoke<boolean>('live_get'),
 };
 
+/** Takes something from the screen: 'snap' a part or a window, 'snap:text' words, 'snap:color', 'snap:full'. */
+export const snap = { start: (cmd: string) => invoke<void>('snap_start', { cmd }) };
+
+/** A screenshot on this PC (src-tauri/src/snap/shots.rs); `text` is what is written on it, once `read`. */
+export type ShotFile = { path: string; name: string; time: number; size: number; w: number; h: number; app: string; text: string; read: boolean };
+export const shots = {
+  list: () => invoke<ShotFile[]>('shots_list'),
+  watch: (open: boolean) => invoke<void>('shots_watch', { open }),
+  /** The picture the list was opened for, if it was opened for one. */
+  wish: () => invoke<string | null>('shots_wish'),
+  thumb: (path: string) => invoke<string | null>('shot_thumb', { path }),
+  image: (path: string) => invoke<ArrayBuffer>('shot_image', { path }),
+  copy: (path: string) => invoke<void>('shot_copy', { path }),
+  paste: (path: string) => invoke<void>('shot_paste', { path }),
+  words: (path: string) => invoke<number>('shot_words', { path }),
+  pin: (path: string) => invoke<void>('shot_pin', { path }),
+  remove: (path: string) => invoke<void>('shot_delete', { path }),
+  /** Opens the window for drawing on it. */
+  mark: (path: string) => invoke<void>('shot_mark', { path }),
+  markPath: () => invoke<string | null>('mark_path'),
+  markClose: () => invoke<void>('mark_close'),
+  /** Keeps a drawn-on picture next to the one it was made from, and copies it. */
+  save: (from: string, png: Uint8Array) => invoke<string>('shot_save', png, { headers: { 'x-from': encodeURIComponent(from) } }),
+};
+
 export const lens = {
   open: () => invoke<void>('lens_open'),
   shot: () => invoke<{ url: string; w: number; h: number }>('lens_shot'),
@@ -267,7 +292,7 @@ export type VoiceCmd = { say: string; kind: 'app' | 'open' | 'type' | 'cmd' | 'd
 /** What saying something does with no model: one of the user's commands by its place, one of FoolMoon's in words, or null. */
 export type VoiceMeaning = { own: number | null } | { what: string } | null;
 export type VoiceGroup = { title: string; items: { title: string; say: string[] }[] };
-export type Settings = { hotkeys: Record<string, string>; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; plain_files?: boolean; engines_idle?: number; update_beta?: boolean };
+export type Settings = { hotkeys: Record<string, string>; win_keys?: Record<string, boolean>; snap_no_file?: boolean; snap_no_card?: boolean; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; plain_files?: boolean; engines_idle?: number; update_beta?: boolean };
 /** A shortcut's state: registered (and, after a test, delivered), owned by another app, not a valid combination, or pressed but not delivered. */
 export type KeyCheck = { cmd: string; combo: string; state: 'ok' | 'taken' | 'invalid' | 'silent' };
 /** Voice commands done with no model (intent.rs). */

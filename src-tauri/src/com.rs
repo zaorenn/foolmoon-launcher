@@ -2,7 +2,8 @@
 //! Keep the guard as the first local of the scope, so every COM object made after it is
 //! released before it closes COM.
 
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED};
+use std::sync::Once;
+use windows::Win32::System::Com::{CoIncrementMTAUsage, CoInitializeEx, CoUninitialize, COINIT, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED};
 
 pub struct Com(bool);
 
@@ -18,8 +19,16 @@ impl Com {
         Self::open(COINIT_APARTMENTTHREADED)
     }
 
-    /// For UI Automation and the audio endpoint.
+    /// For UI Automation, the audio endpoint and Windows' text recognition.
+    ///
+    /// The apartment stays once it was needed. When its last thread left, Windows took the
+    /// libraries behind it out of memory, while the way into them was still remembered for the
+    /// next call (text recognition does that): that call then jumped into nothing.
     pub fn mta() -> Self {
+        static STAY: Once = Once::new();
+        STAY.call_once(|| {
+            let _ = unsafe { CoIncrementMTAUsage() };
+        });
         Self::open(COINIT_MULTITHREADED)
     }
 }

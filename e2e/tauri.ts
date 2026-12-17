@@ -36,6 +36,13 @@ export const ANSWERS: Record<string, unknown> = {
   files_status: { ready: false, count: 18342, everything: false },
   family_page: { apps: [], checking: false, checked: 1_765_000_000_000, key: false, task: false },
   clip_paused: 0,
+  shots_wish: null,
+  mark_path: null,
+  win_keys: [
+    { id: 'snap', keys: [['Win', 'Shift', 'S']], on: true }, { id: 'print', keys: [['PrtSc']], on: true }, { id: 'full', keys: [['Win', 'PrtSc']], on: true },
+    { id: 'words', keys: [['Win', 'Shift', 'T']], on: true }, { id: 'color', keys: [['Win', 'Shift', 'C']], on: true },
+    { id: 'clip', keys: [['Win', 'V']], on: true }, { id: 'emoji', keys: [['Win', '.'], ['Win', ';']], on: true },
+  ],
   update_check: null,
   // lists whose command does not end in _list
   hotkeys_check: [], tts_voices: [], moon_detect: [], voice_clips: [], files_search: [], agent_tool_groups: [],
@@ -43,7 +50,7 @@ export const ANSWERS: Record<string, unknown> = {
 };
 
 export type Opened = {
-  calls: () => Promise<{ cmd: string; args: unknown }[]>;
+  calls: () => Promise<{ cmd: string; args: unknown; headers?: Record<string, string> }[]>;
   emit: (event: string, payload?: unknown) => Promise<void>;
   /** Changes what a command answers from now on, as the app's state changes mid-test. */
   answer: (cmd: string, value: unknown) => Promise<void>;
@@ -76,12 +83,13 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
   await page.addInitScript(
     ({ label, lang, answers }) => {
       localStorage.setItem('fm.lang', lang);
-      const calls: { cmd: string; args: unknown }[] = [];
+      const calls: { cmd: string; args: unknown; headers?: Record<string, string> }[] = [];
       const callbacks = new Map<number, (x: unknown) => void>();
       const listeners = new Map<string, Set<number>>();
       // an answer of { __wait: 'name' } holds the call until emit('name', result), like a long agent turn;
       // { __err: 'text' } fails it the way a Rust command's Err does; { __by: 'arg', map } answers by
-      // what one of its arguments says, null for anything else; { __rgba: [r, g, b, a] } is a picture
+      // what one of its arguments says, null for anything else; { __rgba: [r, g, b, a] } is a picture;
+      // { __file: 'base64' } is a file's bytes
       const waiting = new Map<string, ((x: unknown) => void)[]>();
       let next = 1;
       const w = window as unknown as Record<string, unknown>;
@@ -110,8 +118,8 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
           callbacks.delete(id);
         },
         convertFileSrc: (p: string) => p,
-        async invoke(cmd: string, args: Record<string, unknown> = {}) {
-          calls.push({ cmd, args });
+        async invoke(cmd: string, args: Record<string, unknown> = {}, options?: { headers?: Record<string, string> }) {
+          calls.push(options?.headers ? { cmd, args, headers: options.headers } : { cmd, args });
           if (cmd === 'plugin:event|listen') {
             const set = listeners.get(args.event as string) ?? new Set<number>();
             set.add(args.handler as number);
@@ -123,10 +131,11 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
             if (/scale_factor/.test(cmd)) return 1;
             return null;
           }
-          const a = answers[cmd] as { __wait?: string; __err?: string; __by?: string; __rgba?: number[]; map?: Record<string, unknown> } | undefined;
+          const a = answers[cmd] as { __wait?: string; __err?: string; __by?: string; __rgba?: number[]; __file?: string; map?: Record<string, unknown> } | undefined;
           if (a && typeof a === 'object' && a.__err) throw a.__err;
           if (a && typeof a === 'object' && a.__by) return structuredClone(a.map?.[String(args[a.__by])] ?? null);
           if (a && typeof a === 'object' && a.__wait) { const name = a.__wait; return new Promise(r => waiting.set(name, [...(waiting.get(name) ?? []), r])); }
+          if (a && typeof a === 'object' && a.__file) return Uint8Array.from(atob(a.__file), c => c.charCodeAt(0)).buffer;
           // a picture of plain pixels, as large as was asked for
           if (a && typeof a === 'object' && a.__rgba) { const px = new Uint8Array((args.w as number) * (args.h as number) * 4); for (let i = 0; i < px.length; i++) px[i] = a.__rgba[i % 4]; return px.buffer; }
           if (cmd in answers) return structuredClone(answers[cmd]);

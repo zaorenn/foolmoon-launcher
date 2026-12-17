@@ -18,6 +18,18 @@
 - A GitHub key for private repositories is kept in Windows' Credential Manager (MoonHub's plain-text one is moved there).
 - Ctrl+Shift+Esc can open MoonTask.
 
+### Taking things from the screen
+- **Win+Shift+S** and **Print Screen** are FoolMoon's: the screens stand still about 30 ms after the keys, with no web page and no
+  other program behind it. Drag a part or click a window; it is copied before the card with it has come up.
+- **Win+Shift+T** selects text that cannot be selected, in pictures, videos and locked windows: drag over it like in any document. Windows'
+  own recognition reads it on this PC, at three sizes at once, and they vote on every word. No model and nothing sent anywhere.
+- **Win+Shift+C** picks a color, **Win+PrtSc** takes the whole screen, **Win+V** opens the clipboard history and **Win+.** the emoji.
+  Each has its switch in Settings > Shortcuts; one that is off is Windows' again.
+- The card: draw on the picture, copy its text, pin it over everything, or drag it into an app.
+- **Screenshots** in the launcher finds pictures by the words on them, whoever took them, as a list or as a wall of pictures.
+- Drawing on a picture: arrows, boxes, a pen, text, cutting, and covering that cannot be undone by trying letters.
+- Fixed: after text recognition ended, Windows could unload it while FoolMoon still pointed into it, and the next reading crashed.
+
 ### Previews
 - A folder or an archive shows what is in it, a Word, PowerPoint, Excel or OpenDocument file its words, and a PDF its first page.
 - 3D models (STL, OBJ, PLY, OFF, glTF, GLB, 3MF) turn under the pointer, every triangle drawn, a million of them in under 20 ms.

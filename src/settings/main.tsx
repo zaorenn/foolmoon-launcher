@@ -22,6 +22,7 @@ import { UpdateCard } from './update';
 import { Jobs } from './jobs';
 import { PermsCard } from './perms';
 import { HookCard } from './hook';
+import { WinKeysCard } from './winkeys';
 import { ResCard, EnginesIdle } from './res';
 import { ACCENTS, NOTCHES, PALE_STONES, STONES, LOOK, applyTheme, choosePackTheme, getLook, pref, setLook, setKeyboardMode, readLook, watchLook, type Look } from '../ui/look';
 import { composing, loose } from '../ui/text';
@@ -32,6 +33,7 @@ import { T as PERMS_T } from '../i18n/settings/perms';
 import { TX as SPEECH_T } from '../i18n/settings/speech';
 import { W as WAKE_T } from '../i18n/settings/dictation';
 import { T as HOOK_T } from '../i18n/settings/hook';
+import { T as WIN_T } from '../i18n/settings/winkeys';
 import { T as UPDATE_T } from '../i18n/settings/update';
 import { T as RES_T } from '../i18n/settings/res';
 import { TEXT as VC_T } from '../i18n/settings/voicecmds';
@@ -57,9 +59,9 @@ const MODS = ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft',
 // A setting's title names the switch and the controls next to it, for a screen reader too.
 const FieldName = createContext<string | undefined>(undefined);
 
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
   const name = useContext(FieldName);
-  return <button className={'sw' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-labelledby={name} onClick={e => { e.currentTarget.dataset.moved = '1'; onChange(!on); }} />;
+  return <button className={'sw' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={label} aria-labelledby={label ? undefined : name} onClick={e => { e.currentTarget.dataset.moved = '1'; onChange(!on); }} />;
 }
 function Field({ title, sub, warn, children }: { title: string; sub?: string; warn?: string; children: React.ReactNode }) {
   const id = useId();
@@ -146,7 +148,7 @@ const INDEX: Record<Tab, Key[]> = {
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']],
+  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
 const text = (k: string) => word(T as Record<string, unknown>, k);
@@ -388,7 +390,7 @@ function App() {
     if (!s.roots.includes(p)) save({ ...s, roots: [...s.roots, p] });
   };
 
-  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
+  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
   const sysCmds = [['lock', T.lock, 'lock'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
   const cmdTitle = (id: string) => [...launcherCmds, ...sysCmds].find(c => c.id === id)?.title
     ?? WM.find(w => 'wm:' + w.id === id)?.title ?? ({ notch: T.notchKeys, lens: T.lensKey, live: T.liveKey } as Record<string, string>)[id] ?? id;
@@ -734,6 +736,7 @@ function App() {
             {row('lens', T.lensKey, 'search')}
             {row('live', T.liveKey, 'eye')}
           </div>
+          <WinKeysCard s={s} save={save} Field={Field} Toggle={Toggle} />
           <div className="grp">{T.sysGrp}</div>
           <div className="card">{sysCmds.map(c => row(c.id, c.title, c.icon))}</div>
           <div className="grp">{T.wmGrp}</div>

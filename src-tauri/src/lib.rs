@@ -25,7 +25,9 @@ mod games;
 mod files;
 mod everything;
 mod family;
+mod combos;
 mod lens;
+mod snap;
 mod live;
 mod wm;
 mod shell;
@@ -336,7 +338,7 @@ fn join_the_family(app: AppHandle) {
 
 /// Mica on Windows 11. Windows 10 has no Mica and would leave the transparent window see-through,
 /// so it gets acrylic, which it has had since 1803.
-fn backdrop() -> tauri::window::Effect {
+pub(crate) fn backdrop() -> tauri::window::Effect {
     let build: u32 = procs::reg(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").parse().unwrap_or(22000);
     if build >= 22000 {
         tauri::window::Effect::Mica
@@ -465,7 +467,9 @@ pub fn run() {
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
-            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act, cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
+            snap::snap_start, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
+            cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
             cmd::finder::file_preview, cmd::finder::file_model, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,
             cmd::finder::shelf_list, cmd::finder::shelf_add, cmd::finder::shelf_remove, cmd::finder::shelf_clear, cmd::finder::shelf_copy,
             cmd::finder::shelf_drag,
@@ -543,6 +547,20 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
     // Lens: freeze the screen and search a part of it
     if cmd == "live" {
         live::start(app);
+        return;
+    }
+    if cmd == "snap" || cmd.starts_with("snap:") {
+        snap::start(app, cmd);
+        return;
+    }
+    // another FoolMoon app; Windows' own when it will not open
+    if let Some(id) = cmd.strip_prefix("app:") {
+        let id = id.to_string();
+        std::thread::spawn(move || {
+            if family::open(&id).is_err() && id == "moonfiles" {
+                let _ = shell::open("explorer.exe", "open");
+            }
+        });
         return;
     }
     if cmd == "lens" {

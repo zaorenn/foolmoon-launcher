@@ -38,8 +38,18 @@ features = [
   "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_Ole", "Win32_System_Com", "Win32_Graphics_Dwm", "Win32_System_Shutdown",
   "Win32_Globalization", "Win32_System_Registry", "Win32_System_Power", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
   "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Media_Control",
-  "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Performance"
+  "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Performance", "Win32_UI_HiDpi", "Win32_UI_Controls"
 ]
+
+# what paints and packs pictures runs while someone waits for it
+[profile.release.package]
+foolmoon-core = { opt-level = 3 }
+png = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+
+# only for trying the capture window on a desktop nobody sees
+[dev-dependencies]
+windows = { version = "0.61", features = ["Win32_System_StationsAndDesktops", "Win32_Security"] }
 
 [profile.release]
 opt-level = "s"

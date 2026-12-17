@@ -220,6 +220,17 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 .gsec{grid-column:1/-1}
 .cell{aspect-ratio:1;display:grid;place-items:center;border-radius:var(--r3);cursor:default}
 .emo{font:32px/1 "Segoe UI Emoji","Segoe UI Symbol",sans-serif}
+/* screenshots: each in a little frame, in the list and as a wall of pictures */
+.shth{display:grid;place-items:center;flex:none;width:34px;height:22px;overflow:hidden;border-radius:4px;background:var(--sunk);box-shadow:0 0 0 1px var(--line),0 1px 3px rgb(0 0 0 / .3);color:var(--ink3)}
+.shth img{width:100%;height:100%;object-fit:cover;object-position:top}
+.shth svg{width:13px;height:13px}
+.cell:has(.shth){aspect-ratio:16/10;padding:7px;min-width:0}
+.cell .shth{width:100%;height:100%;border-radius:var(--r2)}
+.cell .shth svg{width:20px;height:20px}
+.shbig{flex:1;min-height:0;display:grid;place-items:center;margin:14px 16px 10px;overflow:hidden;color:var(--ink3);font-size:var(--f2)}
+.shbig canvas{max-width:100%;max-height:100%;border-radius:var(--r1);box-shadow:0 0 0 1px var(--line),0 8px 24px rgb(0 0 0 / .28)}
+.shfound{flex:none;display:flex;gap:8px;margin:0 18px 8px;color:var(--ink2);font-size:var(--f2);line-height:1.45;--ic2:var(--acc2)}
+.shfound svg{flex:none;margin-top:2px}
 .cell .emo{transition:transform var(--d2) var(--out)}
 .cell.s .emo{transform:scale(1.14)}
 .emo.sm{font-size:16px;margin-right:8px;vertical-align:-2px}
