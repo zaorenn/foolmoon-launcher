@@ -126,7 +126,7 @@ export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
   const o = raw as Old, out: Old = {};
   for (const k of KEPT) if (k in o && o[k] !== null && o[k] !== undefined) out[k] = o[k];
-  if (o.v === 2 || (o.finish && typeof o.finish === 'object') || ['moonstone', 'obsidian', 'ceramic', 'titanium'].includes(str(o.material))) {
+  if (o.v === 2 || (o.finish && typeof o.finish === 'object') || ['moonstone', 'obsidian', 'ceramic', 'titanium', 'crystal'].includes(str(o.material))) {
     if (MATERIALS.includes(o.material as MaterialId)) out.material = o.material;
     if (typeof o.stone === 'string') out.stone = o.stone;
     if (o.finish && typeof o.finish === 'object') out.finish = o.finish;

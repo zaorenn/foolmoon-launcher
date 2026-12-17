@@ -33,4 +33,5 @@ test('older looks keep what was chosen in them', () => {
   assert.deepEqual([up({ material: 'glass', opacity: 0.5 }).material, up({ material: 'glass', opacity: 0.5 }).finish?.clear], ['glass', 0.5]);
   assert.equal(up({ material: 'paper', paper: '#efe8da' }).material, 'paper');
   assert.deepEqual([up({ material: 'neumorph', paper: '#e7ebf0' }).material, up({ material: 'neumorph', paper: '#22262c' }).material], ['ceramic', 'moonstone']);
+  assert.equal(up({ material: 'crystal' }).material, 'crystal', 'only the new launcher has crystal: named alone it is still crystal');
 });
