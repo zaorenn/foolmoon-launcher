@@ -527,12 +527,8 @@ function Launcher() {
     // Fallbacks, like Raycast's "Use … with": the default web search comes first.
     const sec = T.useWith(raw.length > 24 ? raw.slice(0, 24) + '…' : raw);
     const engine = links.find(x => x.id === 'google') ?? links.find(x => x.url.includes('{query}'));
-    // A question or a sentence most likely wants the agent; a word or two, a web search.
-    const askRow: Row | null = agent ? { key: 'fb-agent', sec, title: T.ask(agent.name), sub: 'Tab', tag: agent.name, icon: 'sparkle', color: '#9c1d2a', acts: [{ id: 'ask', title: T.send, icon: 'enter', keys: ['↵'], run: () => askAgent(raw) }] } : null;
-    const sentence = raw.split(/\s+/).length >= 3 || raw.endsWith('?');
-    if (askRow && sentence) out.push(askRow);
+    // The agent is not among the results: it is asked with Tab, which the search bar says at its right end.
     if (engine) out.push({ ...linkRow(engine, raw, sec), key: 'fb-' + engine.id, title: T.searchIn(engine.name), sub: T.web, icon: 'globe', color: '#2a9bcf' });
-    if (askRow && !sentence) out.push(askRow);
     out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
@@ -664,7 +660,7 @@ function Launcher() {
         {dict ? <span className="dict"><Ic n="mic" sw={2} /></span> : ai ? <span className="chip ai"><Ic n="sparkle" sw={2} />{agent?.name}</span> : onlySnips ? <span className="chip">{T.snips}</span> : <Logo size={22} />}
         <input ref={input} autoFocus value={q} placeholder={dict ? dict.heard || (dict.state === 'listening' ? T.listening : T.writing) : ai ? T.aiPh(agent?.name ?? '') : T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={onKey}
           role="combobox" aria-autocomplete="list" aria-controls="lres" aria-expanded={!ai && total > 0} aria-activedescendant={!ai && total > 0 ? 'lr' + sel : undefined} />
-        {agent && !ai && <span className="qa">{agent.name} <span className="kb">Tab</span></span>}
+        {agent && !ai && <span className="qa">{T.ask(agent.name)} <span className="kb">Tab</span></span>}
       </div>
       {/* how many were found, read out by a screen reader as the words are typed */}
       <span className="vh" role="status">{ai || !q.trim() ? '' : total ? T.found(total) : T.none}</span>
