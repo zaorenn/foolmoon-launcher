@@ -54,6 +54,7 @@ mod shelf;
 mod snippets;
 mod store;
 mod clean;
+mod phone;
 mod seen;
 mod system;
 mod text;
@@ -487,6 +488,7 @@ pub fn run() {
             notch::start(handle.clone());
             day::init(handle.clone());
             flow::watch(handle.clone());
+            phone::watch(handle.clone());
             std::thread::spawn(shelf::move_old);
             shelf::watch(handle.clone());
             notch::watch_downloads(handle.clone());
