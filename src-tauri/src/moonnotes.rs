@@ -57,6 +57,39 @@ fn as_item(text: &str) -> String {
     md
 }
 
+/// Not her yerde: what another app sends (MoonBrowser's selection, a MoonFiles file, MoonTerm's output), with where it came from
+/// under it; a terminal's lines as code. Pure.
+pub fn sent(from: &str, at: &str, text: &str) -> String {
+    let text = text.trim_matches(['\r', '\n']).trim_end();
+    let name = match from {
+        "moonbrowser" => "MoonBrowser",
+        "moonfiles" => "MoonFiles",
+        "moonterm" => "MoonTerm",
+        _ => "FoolMoon",
+    };
+    let body = if from == "moonterm" { format!("```\n{text}\n```") } else { text.to_string() };
+    let at = at.trim();
+    let source = if at.starts_with("http://") || at.starts_with("https://") {
+        format!("_{name} · <{at}>_")
+    } else if at.is_empty() {
+        format!("_{name}_")
+    } else {
+        format!("_{name} · `{at}`_")
+    };
+    format!("{body}\n{source}")
+}
+
+/// `--note <from> <where> <text>`: a note sent from another app, to MoonNotes' Inbox, or the launcher's own notes without it.
+pub fn from_args(args: &[String]) -> Option<bool> {
+    let i = args.iter().position(|a| a == "--note")?;
+    let (from, at, text) = (args.get(i + 1)?, args.get(i + 2)?, args.get(i + 3)?);
+    if text.trim().is_empty() || text.len() > 64_000 {
+        return Some(false);
+    }
+    let note = sent(from, at, text);
+    Some(capture(&note) || crate::notes::add_note(&note).is_some())
+}
+
 /// Adds a note at the end of the Inbox, which is made the first time. False when MoonNotes is not here or did not take it.
 pub fn capture(text: &str) -> bool {
     if text.trim().is_empty() || !here() {
@@ -172,6 +205,16 @@ pub async fn moonnotes_move_all(app: tauri::AppHandle) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_sent_from_an_app_says_where_it_came_from() {
+        assert_eq!(sent("moonbrowser", "https://a.test/x", "some words\n"), "some words\n_MoonBrowser · <https://a.test/x>_");
+        assert_eq!(sent("moonterm", "C:\\src", "error[E0308]: mismatched types"), "```\nerror[E0308]: mismatched types\n```\n_MoonTerm · `C:\\src`_");
+        assert_eq!(sent("moonfiles", "", "C:\\Docs\\plan.pdf"), "C:\\Docs\\plan.pdf\n_MoonFiles_");
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(from_args(&a(&["foolmoon.exe", "--note", "moonterm", "C:\\"])), None, "no text: not a note");
+        assert_eq!(from_args(&a(&["foolmoon.exe", "--note", "moonterm", "C:\\", "  "])), Some(false));
+    }
 
     #[test]
     fn a_note_is_one_list_item_with_its_other_lines_under_it() {

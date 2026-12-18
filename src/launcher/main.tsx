@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, timers as Tm, notes as Nt, moonnotes as Mn, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type SeenHit, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -140,6 +140,8 @@ function Launcher() {
   /** MoonNotes is installed: notes go there and its documents are searched. Asked again each time the bar is empty. */
   const [mnHere, setMnHere] = useState(false);
   const [noteHits, setNoteHits] = useState<NoteHit[]>([]);
+  /** Ekosistem araması: what the family's apps did lately that says the words (src-tauri/src/seen.rs). */
+  const [famHits, setFamHits] = useState<SeenHit[]>([]);
   const [fileIcons, setFileIcons] = useState<Record<string, string>>({});
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [tmr, setTmr] = useState<Timer[]>([]);
@@ -229,6 +231,13 @@ function Launcher() {
     const t = setTimeout(() => Mn.find(raw).then(h => { if (live) setNoteHits(h.slice(0, 3)); }, () => {}), 220);
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, onlySnips, mnHere]);
+  useEffect(() => {
+    const raw = q.trim();
+    if (ai || onlySnips || raw.length < 2 || raw.startsWith('-')) { setFamHits([]); return; }
+    let live = true;
+    const t = setTimeout(() => Sn.find(raw).then(h => { if (live) setFamHits((h ?? []).slice(0, 5)); }, () => {}), 160);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, ai, onlySnips]);
 
   // Running timers count down in the list, while there is someone to see it.
   useEffect(() => { if (!tmr.length) return; const id = setInterval(() => { if (!document.hidden) setTick(t => t + 1); }, 1000); return () => clearInterval(id); }, [tmr.length]);
@@ -531,6 +540,14 @@ function Launcher() {
       { id: 'open', title: T.openInNotes, icon: 'ext', keys: ['↵'], run: () => { Mn.open(h.doc, h.at); hide(); } },
       { id: 'copy', title: T.copyText, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(h.text || h.title) },
     ] }));
+    famHits.forEach(h => {
+      const icon = ({ page: 'globe', command: 'term', folder: 'folder', note: 'pen', download: 'down' } as Record<string, string>)[h.kind] ?? 'doc';
+      const name = ({ moonbrowser: 'MoonBrowser', moonterm: 'MoonTerm', moonfiles: 'MoonFiles', moonnotes: 'MoonNotes', moonget: 'MoonGet' } as Record<string, string>)[h.app] ?? h.app;
+      const acts = [];
+      if (h.opens) acts.push({ id: 'open', title: T.famOpen[h.kind] ?? T.open, icon: 'ext', keys: ['↵'], run: () => { Sn.open(h.app, h.at).then(hide, () => { setToast(T.famGone); setTimeout(() => setToast(''), 3000); }); } });
+      acts.push({ id: 'copy', title: T.copyText, icon: 'copy', keys: acts.length ? ['Ctrl', 'Shift', 'C'] : ['↵'], run: () => copyAndClose(h.kind === 'page' ? h.sub : h.title) });
+      out.push({ key: 'fam' + h.app + h.at, sec: T.famSec, title: h.title, sub: (T.famKind[h.kind] ?? h.kind) + (h.sub ? ' · ' + h.sub.replace(/^C:\\Users\\[^\\]+/i, '~') : ''), tag: name, icon, color: '#3f4650', acts });
+    });
     if (fileHits.length) {
       const often = (f: FileHit) => hb('f' + f.path);
       [...fileHits].sort((a, b) => often(b) - often(a)).forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
@@ -550,7 +567,7 @@ function Launcher() {
     out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, mnHere]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {

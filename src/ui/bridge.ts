@@ -219,6 +219,15 @@ export const notes = {
   removeTodo: (id: string) => invoke<void>('todo_delete', { id }),
 };
 
+/** Something a FoolMoon app did lately (src-tauri/src/seen.rs, foolmoon_core::recent). */
+export type SeenHit = { app: string; kind: string; title: string; sub: string; at: number; opens: boolean };
+export const seen = {
+  find: (query: string) => invoke<SeenHit[]>('seen_find', { query }),
+  since: (since: number) => invoke<SeenHit[]>('seen_since', { since }),
+  open: (app: string, at: number) => invoke<void>('seen_open', { app, at }),
+  keep: (on?: boolean) => invoke<boolean>('seen_keep', { on: on ?? null }),
+};
+
 /** A line of a MoonNotes document that says the words (src-tauri/src/moonnotes.rs). */
 export type NoteHit = { doc: string; title: string; at: string; text: string };
 /** MoonNotes, the family's notes app: where notes go when it is installed. */
