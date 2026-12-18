@@ -215,7 +215,51 @@ function Meter({ label, value, sub }: { label: string; value: number | null; sub
   );
 }
 
-export function SysPanel({ s }: { s: Stats | null }) {
+/** Tek tıkla temizlik (src-tauri/src/clean.rs): what can go, scanned when the tab opens. */
+type CleanPart = { bytes: number; count: number };
+type CleanScan = { temp: CleanPart; leftovers: CleanPart; bin: CleanPart };
+const CLEAN_KEYS = ['temp', 'leftovers', 'bin'] as const;
+const size = (b: number) => b >= 1 << 30 ? (b / (1 << 30)).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' GB' : b >= 1 << 20 ? Math.round(b / (1 << 20)) + ' MB' : Math.max(0, Math.round(b / 1024)) + ' KB';
+
+/** One card: the waste the family can free, a busy program beside it, and one press for all that is chosen. */
+export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; cpu: number } | null }) {
+  const [scan, setScan] = useState<CleanScan | null>(null);
+  const [off, setOff] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [freed, setFreed] = useState<number | null>(null);
+  const look = () => invoke<CleanScan>('clean_scan').then(setScan, () => {});
+  useEffect(() => { look(); }, []);
+  if (!scan) return null;
+  const parts = CLEAN_KEYS.filter(k => scan[k].count > 0);
+  const chosen = parts.filter(k => !off.includes(k));
+  const total = chosen.reduce((n, k) => n + scan[k].bytes, 0);
+  if (!parts.length && !hog && freed === null) return null;
+  const run = () => {
+    setBusy(true);
+    invoke<number>('clean_run', { what: chosen }).then(n => { setFreed(n); cue('done'); look(); }, () => {}).finally(() => setBusy(false));
+  };
+  return (
+    <div className="clean">
+      <div className="cltop"><Ic n="trash" sw={2} size={13} /><span>{freed !== null && !parts.length ? T.cleanFreed(size(freed)) : T.cleanCan(size(total))}</span><span className="sp" />
+        {parts.length > 0 && <button className="sbtn" onClick={run} disabled={busy || !chosen.length}>{busy ? T.cleaning : T.clean}</button>}
+      </div>
+      {parts.length > 0 && (
+        <div className="clparts">
+          {parts.map(k => (
+            <button key={k} className={'clpart' + (off.includes(k) ? '' : ' on')} aria-pressed={!off.includes(k)} title={T.cleanTip[k]} onClick={() => setOff(o => o.includes(k) ? o.filter(x => x !== k) : [...o, k])}>{T.cleanPart[k]} <b>{size(scan[k].bytes)}</b></button>
+          ))}
+        </div>
+      )}
+      {hog && (
+        <div className="clhog"><span>{T.cleanHog(hog.name.replace(/\.exe$/i, ''), hog.cpu)}</span><span className="sp" />
+          <button className="sbtn" onClick={() => invoke('hog_close', { pid: hog.pid, name: hog.name, force: false }).catch(() => {})}>{T.cleanClose}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: number; name: string; cpu: number } | null }) {
   const [busy, setBusy] = useState(false);
   const unload = () => { setBusy(true); invoke('model_unload').finally(() => setBusy(false)); };
   const vramPct = s && s.vram_used_mb !== null && s.vram_total_mb ? (s.vram_used_mb / s.vram_total_mb) * 100 : null;
@@ -233,6 +277,7 @@ export function SysPanel({ s }: { s: Stats | null }) {
         <span className="sp" />
         {s?.model && <button className="sbtn" onClick={unload} disabled={busy}>{busy ? T.unloading : T.unload}</button>}
       </div>
+      <CleanCard hog={hog} />
     </motion.div>
   );
 }

@@ -1291,7 +1291,7 @@ function Notch() {
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
         {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
-        {mode === 'sys' && <SysPanel s={stats} />}
+        {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
         {mode !== 'agent' && pager}
