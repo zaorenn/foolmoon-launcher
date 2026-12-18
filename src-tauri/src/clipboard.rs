@@ -67,7 +67,7 @@ fn skipped(app: &str, own: &[String]) -> bool {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Clip {
     pub id: String,
-    /// text | link | color | image | files
+    /// text | link | code | color | image | files
     pub kind: String,
     #[serde(default)]
     pub text: String,
@@ -458,15 +458,36 @@ unsafe fn owner_app() -> String {
 }
 
 
-fn kind_of(t: &str) -> &'static str {
+pub(crate) fn kind_of(t: &str) -> &'static str {
     let s = t.trim();
     if !s.contains(char::is_whitespace) && (s.starts_with("http://") || s.starts_with("https://") || s.starts_with("www.")) {
         "link"
     } else if (s.len() == 7 || s.len() == 4 || s.len() == 9) && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()) || s.starts_with("rgb(") || s.starts_with("rgba(") || s.starts_with("hsl(") {
         "color"
+    } else if is_code(s) {
+        "code"
     } else {
         "text"
     }
+}
+
+/// Whether copied text is code or a command rather than words: a shell command (`git push`, `cargo build`), or lines that
+/// end the way code does and hold its signs. Words with a semicolon or a bracket here and there stay text. Pure.
+pub(crate) fn is_code(s: &str) -> bool {
+    const COMMANDS: [&str; 34] = ["git ", "cargo ", "npm ", "npx ", "pnpm ", "yarn ", "node ", "python ", "py ", "pip ", "cd ", "ls", "dir ", "mkdir ", "rm ", "cp ", "mv ", "docker ", "kubectl ", "winget ", "choco ", "scoop ", "curl ", "wget ", "ssh ", "sudo ", "echo ", "cat ", "grep ", "code ", "Get-", "Set-", "New-", "Remove-"];
+    let s = s.trim();
+    if s.is_empty() || s.len() > 20_000 {
+        return false;
+    }
+    let lines: Vec<&str> = s.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let first = lines.first().copied().unwrap_or("");
+    let first = first.strip_prefix("$ ").or_else(|| first.strip_prefix("> ")).or_else(|| first.strip_prefix("PS> ")).unwrap_or(first);
+    if lines.len() <= 3 && COMMANDS.iter().any(|c| first.starts_with(c) && (c.ends_with(' ') || c.ends_with('-') || first.len() == c.len() || first[c.len()..].starts_with(' '))) {
+        return true;
+    }
+    let ends = lines.iter().filter(|l| l.ends_with(';') || l.ends_with('{') || l.ends_with('}') || l.ends_with("};") || l.ends_with("=>") || l.ends_with(':') && (l.starts_with("def ") || l.starts_with("if ") || l.starts_with("for ") || l.starts_with("class "))).count();
+    let marks = ["=>", "->", "::", "()", "!=", "==", "&&", "||", "fn ", "let ", "const ", "function ", "return ", "import ", "#include", "public ", "def ", "</"].iter().filter(|m| s.contains(*m)).count();
+    (lines.len() >= 2 && ends * 2 >= lines.len() && marks >= 1) || (lines.len() == 1 && ends == 1 && marks >= 2)
 }
 
 fn capture() {
@@ -793,5 +814,82 @@ mod tests {
         assert!(skipped("notepad", &[" notepad ".into()]));
         assert!(!skipped("notepad", &["chrome".into()]));
         assert!(!skipped("", &["".into()]));
+    }
+}
+
+/// Tek pano geçmişi: the family asks the clipboard history over this pipe (foolmoon_core::pipe: this user's programs only, on
+/// this PC) for what was copied lately of a kind: MoonTerm offers the code, MoonBrowser the links. `recent <kind> [n]` is
+/// answered with a JSON list of `{text, app, time}`, the latest first. The history itself stays sealed on disk; nothing of it
+/// is written anywhere else.
+pub const CLIPS_PIPE: &str = r"\\.\pipe\FoolMoon.Launcher.Clips";
+
+#[derive(serde::Serialize)]
+struct Recent<'a> {
+    text: &'a str,
+    app: &'a str,
+    time: u64,
+}
+
+/// The answer to one line asked on the pipe. Pure but for the history given.
+pub(crate) fn answer(items: &[Clip], line: &str) -> String {
+    let mut w = line.split_whitespace();
+    let (Some("recent"), Some(kind)) = (w.next(), w.next()) else { return "[]".into() };
+    if !matches!(kind, "code" | "link" | "text" | "color") {
+        return "[]".into();
+    }
+    let n = w.next().and_then(|n| n.parse::<usize>().ok()).unwrap_or(5).clamp(1, 20);
+    let mut seen = std::collections::HashSet::new();
+    let list: Vec<Recent> = items
+        .iter()
+        .filter(|c| c.kind == kind || (kind == "code" && c.kind == "text" && is_code(&c.text)))
+        .filter(|c| seen.insert(c.text.trim()))
+        .take(n)
+        .map(|c| Recent { text: &c.text, app: &c.app, time: c.time })
+        .collect();
+    serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())
+}
+
+static CLIPS_SERVER: std::sync::Mutex<Option<foolmoon_core::pipe::Server>> = std::sync::Mutex::new(None);
+
+/// Starts answering the pipe (one thread that sleeps in Windows until somebody asks).
+pub fn serve() {
+    match foolmoon_core::pipe::serve(CLIPS_PIPE, 1, |line| HIST.get().map(|h| answer(&h.items.guard(), line)).unwrap_or_else(|| "[]".into())) {
+        Ok(s) => *CLIPS_SERVER.guard() = Some(s),
+        Err(e) => crate::logs::write("foolmoon", &format!("the clipboard history is not offered to the family: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod family_tests {
+    use super::*;
+
+    fn clip(kind: &str, text: &str, time: u64) -> Clip {
+        Clip { id: time.to_string(), kind: kind.into(), text: text.into(), files: vec![], w: 0, h: 0, app: "code".into(), time, pinned: false, copies: 1 }
+    }
+
+    #[test]
+    fn code_is_told_from_words() {
+        assert!(is_code("git push origin main"));
+        assert!(is_code("$ cargo build --release"));
+        assert!(is_code("Get-ChildItem -Recurse"));
+        assert!(is_code("fn main() {\n    println!(\"hi\");\n}"));
+        assert!(is_code("const a = () => b(1);"));
+        assert!(!is_code("Yarın sabah toplantı var; unutma (saat 10)."));
+        assert!(!is_code("lsd is a word"), "ls only as itself");
+        assert!(!is_code("codex of old"));
+        assert!(!is_code("Hello world"));
+        assert_eq!(kind_of("cd D:\\work"), "code");
+        assert_eq!(kind_of("https://rust-lang.org"), "link");
+    }
+
+    #[test]
+    fn the_family_gets_the_latest_of_a_kind_once_each() {
+        let items = vec![clip("text", "npm test", 5), clip("link", "https://a.test", 4), clip("text", "Merhaba", 3), clip("code", "npm test", 2), clip("code", "git status", 1)];
+        let got: Vec<serde_json::Value> = serde_json::from_str(&answer(&items, "recent code 5")).unwrap();
+        assert_eq!(got.iter().map(|v| v["text"].as_str().unwrap()).collect::<Vec<_>>(), ["npm test", "git status"]);
+        let links: Vec<serde_json::Value> = serde_json::from_str(&answer(&items, "recent link")).unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(answer(&items, "recent image"), "[]", "no pictures or files over the pipe");
+        assert_eq!(answer(&items, "all"), "[]");
     }
 }

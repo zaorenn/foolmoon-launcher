@@ -246,7 +246,7 @@ export const store = {
   copy: (text: string) => invoke<boolean>('clip_set', { text }),
 };
 
-export type Clip = { id: string; kind: 'text' | 'link' | 'color' | 'image' | 'files'; text: string; files: string[]; w: number; h: number; app: string; time: number; pinned: boolean; copies: number };
+export type Clip = { id: string; kind: 'text' | 'link' | 'code' | 'color' | 'image' | 'files'; text: string; files: string[]; w: number; h: number; app: string; time: number; pinned: boolean; copies: number };
 export const clip = {
   list: () => invoke<Clip[]>('clip_list'),
   image: (id: string) => invoke<string | null>('clip_image', { id }),

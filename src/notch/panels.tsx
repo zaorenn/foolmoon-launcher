@@ -231,7 +231,10 @@ export function SysPanel({ s }: { s: Stats | null }) {
 
 // ---- Shelf ----
 
-export type ShelfItem = { path: string; name: string; dir: boolean; size: number; exists: boolean; added: number; thumb: string | null };
+/** One thing on the family's shelf (src-tauri/src/shelf.rs): a file, or text or a link another app put there. */
+export type ShelfItem = { kind: 'file' | 'text' | 'link'; path: string; name: string; dir: boolean; size: number; exists: boolean; added: number; from: string; thumb: string | null };
+/** Text and links: copied with a click (the clipboard history keeps them too). */
+const copyText = (s: string) => navigator.clipboard.writeText(s).catch(() => {});
 
 /**
  * The shelf's items, and files being dragged over the notch right now (how many, or null). The
@@ -272,6 +275,33 @@ export function useShelf(on: boolean, dropped: () => void) {
 }
 
 const ext = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toUpperCase().slice(0, 4) : ''; };
+
+/** Text or a link on the shelf: a click copies it; a link also opens with the other button. */
+function Note({ it, remove }: { it: ShelfItem; remove: () => void }) {
+  const [done, setDone] = useState(false);
+  const copy = () => { copyText(it.path); setDone(true); setTimeout(() => setDone(false), 1200); };
+  return (
+    <motion.div
+      layout
+      className={'tile note ' + it.kind}
+      title={it.path.length > 400 ? it.path.slice(0, 400) + '…' : it.path}
+      tabIndex={0}
+      onKeyDown={e => { if (e.key === 'Enter') copy(); else if (e.key === 'Delete') remove(); }}
+      initial={{ opacity: 0, scale: 0.8, y: -18 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.7, y: -8 }}
+      transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+      onClick={copy}
+    >
+      <span className="thumb"><Ic n={done ? 'check' : it.kind === 'link' ? 'link' : 'type'} sw={1.8} /></span>
+      <span className="tname">{done ? T.copied : it.name}</span>
+      <span className="tact">
+        {it.kind === 'link' && <button className="tb" title={T.openLink} onClick={e => { e.stopPropagation(); api.open(it.path); }}><Ic n="ext" sw={2} /></button>}
+        <button className="tb" title={T.remove} onClick={e => { e.stopPropagation(); remove(); }}><Ic n="x" sw={2.2} /></button>
+      </span>
+    </motion.div>
+  );
+}
 
 function Tile({ it, remove }: { it: ShelfItem; remove: () => void }) {
   // A press that moves a few pixels becomes a drag into another app; a press that doesn't, opens it.
@@ -314,7 +344,7 @@ export function Shelf({ items, over, remove, clear, pet }: ReturnType<typeof use
   const [copied, setCopied] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const copyAll = () => {
-    invoke('shelf_copy', { paths: items.filter(i => i.exists).map(i => i.path) }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
+    invoke('shelf_copy', { paths: items.filter(i => i.kind === 'file' && i.exists).map(i => i.path) }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
   };
   return (
     <motion.div className={'shelf' + (over !== null ? ' over' : '')} key="shelf" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
@@ -339,7 +369,7 @@ export function Shelf({ items, over, remove, clear, pet }: ReturnType<typeof use
       ) : (
         <div className="srow" ref={row} onWheel={e => { if (row.current && e.deltaY) { row.current.scrollLeft += e.deltaY; e.stopPropagation(); } }}>
           <AnimatePresence initial={false}>
-            {items.map(it => <Tile key={it.path} it={it} remove={() => remove([it.path])} />)}
+            {items.map(it => it.kind === 'file' ? <Tile key={it.path} it={it} remove={() => remove([it.path])} /> : <Note key={it.kind + it.added} it={it} remove={() => remove([it.path])} />)}
           </AnimatePresence>
         </div>
       )}

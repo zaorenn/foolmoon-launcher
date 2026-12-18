@@ -10,7 +10,12 @@ fn hist() -> Result<&'static clipboard::History, String> {
 
 #[tauri::command]
 pub fn clip_list() -> Vec<clipboard::Clip> {
-    clipboard::HIST.get().map(|h| h.items.guard().clone()).unwrap_or_default()
+    // what was kept as text before code was told apart shows as code too
+    let mut v = clipboard::HIST.get().map(|h| h.items.guard().clone()).unwrap_or_default();
+    for c in v.iter_mut().filter(|c| c.kind == "text" && clipboard::is_code(&c.text)) {
+        c.kind = "code".into();
+    }
+    v
 }
 
 #[tauri::command]

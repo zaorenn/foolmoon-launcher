@@ -15,7 +15,7 @@ const norm = loose;
 const PREVIEW = 20_000;
 const countChars = (s: string) => { let n = 0; for (const _ of s) n++; return n; };
 const countWords = (s: string) => { let n = 0; for (const _ of s.matchAll(/\S+/g)) n++; return n; };
-const icon: Record<string, string> = { text: 'doc', link: 'link', color: 'palette', image: 'app', files: 'doc' };
+const icon: Record<string, string> = { text: 'doc', link: 'link', code: 'term', color: 'palette', image: 'app', files: 'doc' };
 const fmtTime = (t: number) => new Date(t).toLocaleString(L === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' });
 const dayOf = (t: number) => { const ago = daysAgo(t, Date.now()); return ago <= 0 ? T.today : ago === 1 ? T.yesterday : T.older; };
 const titleOf = (c: Clip) => c.kind === 'image' ? `${T.image} ${c.w}×${c.h}` : c.kind === 'files' ? c.files.map(f => f.split('\\').pop()).join(', ') : c.text.replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -100,8 +100,8 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
   const detail = (it: Item) => {
     const c = items.find(x => x.id === it.key);
     if (!c) return null;
-    const meta: [string, string][] = [[T.source, c.app || '—'], [T.type, ({ text: T.text, link: T.link, color: T.color, image: T.image, files: T.files } as Record<string, string>)[c.kind]]];
-    if (c.kind === 'text' || c.kind === 'link') meta.push([T.chars, String(countChars(c.text))], [T.words, String(countWords(c.text))]);
+    const meta: [string, string][] = [[T.source, c.app || '—'], [T.type, ({ text: T.text, link: T.link, code: T.code, color: T.color, image: T.image, files: T.files } as Record<string, string>)[c.kind]]];
+    if (c.kind === 'text' || c.kind === 'link' || c.kind === 'code') meta.push([T.chars, String(countChars(c.text))], [T.words, String(countWords(c.text))]);
     if (c.kind === 'image') meta.push([T.size, `${c.w}×${c.h}`]);
     if (c.kind === 'files') meta.push([T.files, String(c.files.length)]);
     meta.push([T.copied, T.count(c.copies || 1)], [T.time, fmtTime(c.time)]);
@@ -111,7 +111,7 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
           {c.kind === 'image' ? (img[c.id] ? <img src={img[c.id]} alt="" /> : null)
             : c.kind === 'color' ? <div className="swatch" style={{ background: c.text.trim() }}><span>{c.text.trim()}</span></div>
             : c.kind === 'files' ? <ul className="flist">{c.files.map(f => <li key={f}><Ic n="doc" sw={1.7} size={14} />{f}</li>)}</ul>
-            : <pre>{c.text.length > PREVIEW ? c.text.slice(0, PREVIEW) + ' …' : c.text}</pre>}
+            : <pre className={c.kind === 'code' ? 'code' : undefined}>{c.text.length > PREVIEW ? c.text.slice(0, PREVIEW) + ' …' : c.text}</pre>}
         </div>
         <dl className="meta">{meta.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       </>
@@ -122,6 +122,6 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
     <Split chip={T.chip} placeholder={T.ph} query={q} onQuery={setQ} items={its} detail={detail} onBack={onBack} onSelect={onSelect}
       empty={q.trim() ? T.none(q.trim().slice(0, 40)) : kind !== 'all' && items.length ? T.noneKind : T.empty}
       footerLeft={note ? <span className={note === T.reading ? 'gtitle' : 'toast'}>{note}</span> : until ? <button className="gtitle paused" onClick={() => { clip.pause(0).then(setUntil); }}><Ic n="pause" sw={2} size={11} />{T.paused(untilText)}</button> : <span className="gtitle">{T.items(shown.length)}</span>}
-      filter={<Dropdown value={kind} onChange={setKind} options={[{ v: 'all', label: T.all }, { v: 'pinned', label: T.pinned }, { v: 'text', label: T.text }, { v: 'link', label: T.link }, { v: 'image', label: T.image }, { v: 'files', label: T.files }, { v: 'color', label: T.color }]} />} />
+      filter={<Dropdown value={kind} onChange={setKind} options={[{ v: 'all', label: T.all }, { v: 'pinned', label: T.pinned }, { v: 'text', label: T.text }, { v: 'link', label: T.link }, { v: 'code', label: T.code }, { v: 'image', label: T.image }, { v: 'files', label: T.files }, { v: 'color', label: T.color }]} />} />
   );
 }

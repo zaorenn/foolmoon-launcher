@@ -1,77 +1,37 @@
-//! The shelf: files dropped on the notch wait there to be dragged into another app, opened or
-//! copied. Only their paths are kept, in %APPDATA%\app.foolmoon\shelf.json; the files themselves
-//! stay where they are.
+//! The shelf in the notch: files dropped on it, and text and links put there by the other apps, wait to be dragged into another
+//! app, opened or copied. It is the family's one shelf (Evrensel Raf, foolmoon_core::shelf, `shelf.json` in the shared folder):
+//! MoonFiles' shelf pane shows the same files, MoonBrowser puts links and text on it (`foolmoon.exe --shelf`). Only paths are
+//! kept; the files themselves stay where they are.
 
 use crate::Lock;
+use foolmoon_core::shelf as family;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-/// Older entries fall off the end past this many.
-const MAX: usize = 30;
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-struct Saved {
-    path: String,
-    added: u64,
-}
+use std::time::UNIX_EPOCH;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Item {
+    /// "file", "text" or "link".
+    pub kind: String,
+    /// A file's path; the text or the address otherwise (and its key: what remove is given).
     pub path: String,
     pub name: String,
     pub dir: bool,
     pub size: u64,
-    /// The file is still there (it may have been moved or deleted since).
+    /// The file is still there (it may have been moved or deleted since); text and links always are.
     pub exists: bool,
     pub added: u64,
+    /// The app it came from (its id), when it said.
+    pub from: String,
     /// A real thumbnail for pictures, videos and documents, otherwise the file's icon.
     pub thumb: Option<String>,
 }
 
-static ITEMS: Mutex<Option<Vec<Saved>>> = Mutex::new(None);
 /// Thumbnails by path and modification time, so reopening the shelf doesn't render them again.
 type Thumbs = HashMap<(String, u64), Option<String>>;
 static THUMBS: Mutex<Option<Thumbs>> = Mutex::new(None);
-
-fn file() -> PathBuf {
-    crate::store::dir().join("shelf.json")
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
-}
-
-fn with<R>(f: impl FnOnce(&mut Vec<Saved>) -> R) -> R {
-    let mut g = ITEMS.guard();
-    let v = g.get_or_insert_with(|| crate::store::read(&file()).unwrap_or_default());
-    let before = v.clone();
-    let r = f(v);
-    if *v != before {
-        let p = file();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = crate::store::write(&p, serde_json::to_string(&*v).unwrap_or_default().as_bytes());
-    }
-    r
-}
-
-/// Puts `paths` at the front, newest first, without duplicates (a path that is already there
-/// moves to the front) and at most `MAX` long.
-fn merge(list: &mut Vec<Saved>, paths: &[String], at: u64) {
-    for p in paths.iter().rev() {
-        let p = p.trim();
-        if p.is_empty() {
-            continue;
-        }
-        list.retain(|s| !s.path.eq_ignore_ascii_case(p));
-        list.insert(0, Saved { path: p.to_string(), added: at });
-    }
-    list.truncate(MAX);
-}
 
 fn thumb(path: &str, modified: u64) -> Option<String> {
     let key = (path.to_string(), modified);
@@ -82,47 +42,102 @@ fn thumb(path: &str, modified: u64) -> Option<String> {
     let mut g = THUMBS.guard();
     let m = g.get_or_insert_with(HashMap::new);
     // only what the shelf can hold, not every file it ever held (each is a base64 picture)
-    if m.len() >= MAX * 2 {
+    if m.len() >= family::MOST * 2 {
         m.clear();
     }
     m.insert(key, t.clone());
     t
 }
 
-fn item(s: &Saved) -> Item {
-    let p = Path::new(&s.path);
+fn item(s: &family::Item) -> Item {
+    if s.kind != "file" {
+        return Item { kind: s.kind.clone(), path: s.value.clone(), name: s.label(), dir: false, size: s.value.len() as u64, exists: true, added: s.at, from: s.from.clone(), thumb: None };
+    }
+    let p = Path::new(&s.value);
     let meta = std::fs::metadata(p).ok();
-    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| s.path.clone());
     let modified = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     Item {
-        path: s.path.clone(),
-        name,
+        kind: s.kind.clone(),
+        path: s.value.clone(),
+        name: s.label(),
         dir: meta.as_ref().is_some_and(|m| m.is_dir()),
         size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
         exists: meta.is_some(),
-        added: s.added,
-        thumb: if meta.is_some() { thumb(&s.path, modified) } else { None },
+        added: s.at,
+        from: s.from.clone(),
+        thumb: if meta.is_some() { thumb(&s.value, modified) } else { None },
     }
 }
 
 pub fn list() -> Vec<Item> {
-    with(|v| v.clone()).iter().map(item).collect()
+    family::all().iter().map(item).collect()
 }
 
+/// Files dropped on the notch (or a picture from Lens).
 pub fn add(paths: &[String]) -> Vec<Item> {
-    let t = now();
-    with(|v| merge(v, paths, t));
+    let items: Vec<_> = paths.iter().filter_map(|p| family::Item::new("file", p, "foolmoon")).collect();
+    if let Err(e) = family::add(items) {
+        crate::logs::write("foolmoon", &format!("shelf: {e}"));
+    }
     list()
 }
 
-pub fn remove(paths: &[String]) -> Vec<Item> {
-    with(|v| v.retain(|s| !paths.iter().any(|p| p.eq_ignore_ascii_case(&s.path))));
+/// Takes off what `keys` name (a file's path, a text, an address).
+pub fn remove(keys: &[String]) -> Vec<Item> {
+    let ats: Vec<u64> = family::all().into_iter().filter(|i| keys.iter().any(|k| if i.kind == "file" { k.eq_ignore_ascii_case(&i.value) } else { *k == i.value })).map(|i| i.at).collect();
+    for at in ats {
+        let _ = family::remove(at);
+    }
     list()
 }
 
 pub fn clear() -> Vec<Item> {
-    with(|v| v.clear());
+    let _ = family::clear(None);
     list()
+}
+
+/// The notch's own shelf of before (%APPDATA%\app.foolmoon\shelf.json, files only) put on the family's, once.
+#[derive(Deserialize, Serialize)]
+struct Old {
+    path: String,
+    #[serde(default)]
+    added: u64,
+}
+
+pub fn move_old() {
+    let old = crate::store::dir().join("shelf.json");
+    let Some(items) = crate::store::read::<Vec<Old>>(&old) else { return };
+    let mut new: Vec<family::Item> = items.iter().filter_map(|o| family::Item::new("file", &o.path, "foolmoon").map(|i| family::Item { at: o.added.max(1), ..i })).collect();
+    new.sort_by(|a, b| b.at.cmp(&a.at));
+    let now: Vec<family::Item> = family::all();
+    // what is there now stays first; the old ones under it, in their order
+    let mut all = now.clone();
+    for n in new {
+        if !all.iter().any(|i| i.kind == "file" && i.value.eq_ignore_ascii_case(&n.value)) {
+            all.push(n);
+        }
+    }
+    all.truncate(family::MOST);
+    if all != now {
+        let keep: Vec<family::Item> = all.into_iter().rev().collect();
+        let _ = family::clear(None);
+        for k in keep {
+            let at = k.at;
+            let _ = family::add(vec![family::Item { at, ..k }]);
+        }
+    }
+    let _ = std::fs::rename(&old, old.with_extension("json.moved"));
+}
+
+/// Tells every window when the family's shelf changed (the notch reads it again).
+pub fn watch(app: tauri::AppHandle) {
+    use tauri::Emitter;
+    match foolmoon_core::shared::watch(&["shelf.json"], move |_| {
+        let _ = app.emit("shelf-changed", ());
+    }) {
+        Ok(w) => std::mem::forget(w), // for as long as FoolMoon runs
+        Err(e) => crate::logs::write("foolmoon", &format!("the shelf is not watched: {e}")),
+    }
 }
 
 /// Starts dragging `paths` out of the notch, as Explorer would: dropped on a folder they are
@@ -157,31 +172,3 @@ pub fn drag(hwnd: Option<windows::Win32::Foundation::HWND>, paths: &[String]) ->
     res.map(|_| ()).map_err(|e| e.to_string())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn paths(v: &[Saved]) -> Vec<&str> {
-        v.iter().map(|s| s.path.as_str()).collect()
-    }
-
-    #[test]
-    fn newest_first_without_duplicates() {
-        let mut v = Vec::new();
-        merge(&mut v, &["C:\\a.txt".into(), "C:\\b.txt".into()], 1);
-        assert_eq!(paths(&v), ["C:\\a.txt", "C:\\b.txt"]);
-        // dropping one again moves it to the front instead of adding it twice
-        merge(&mut v, &["c:\\B.TXT".into(), " ".into()], 2);
-        assert_eq!(paths(&v), ["c:\\B.TXT", "C:\\a.txt"]);
-        assert_eq!(v[0].added, 2);
-    }
-
-    #[test]
-    fn keeps_at_most_max() {
-        let mut v = Vec::new();
-        let many: Vec<String> = (0..MAX + 5).map(|i| format!("C:\\f{i}")).collect();
-        merge(&mut v, &many, 1);
-        assert_eq!(v.len(), MAX);
-        assert_eq!(v[0].path, "C:\\f0");
-    }
-}

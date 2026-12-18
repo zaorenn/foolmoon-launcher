@@ -389,6 +389,13 @@ fn already_running() -> bool {
 
 pub fn run() {
     logs::catch_panics();
+    // `--shelf <kind> <value> [from]`: puts it on the family's shelf (what MoonBrowser's chrome cannot do itself) and is done;
+    // the notch hears of it from the file
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--shelf") {
+        let ok = foolmoon_core::shelf::from_args(&args).is_some_and(|i| foolmoon_core::shelf::add(vec![i]).is_ok());
+        std::process::exit(if ok { 0 } else { 2 });
+    }
     // `--eval <file>`: scores MoonAgent on a set of commands and exits; no windows are made
     if let Some(code) = evals::from_args() {
         std::process::exit(code);
@@ -413,6 +420,8 @@ pub fn run() {
             let data = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FoolMoon"));
             settings::apply_basic(&settings::get());
             clipboard::start(handle.clone(), data.join("clipboard"));
+            #[cfg(not(debug_assertions))]
+            std::thread::spawn(clipboard::serve);
             files::start();
             // search inside files: a small program of its own, low in the queue, gone when FoolMoon goes
             find::start();
@@ -472,6 +481,8 @@ pub fn run() {
             notch::start(handle.clone());
             day::init(handle.clone());
             flow::watch(handle.clone());
+            std::thread::spawn(shelf::move_old);
+            shelf::watch(handle.clone());
             notch::watch_downloads(handle.clone());
             media::start(handle.clone());
             updater::start(handle.clone());

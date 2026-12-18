@@ -860,3 +860,16 @@ test("with nothing typed the launcher is one plain bar; the first letter opens t
   await page.locator(".sbar input").fill("");
   await expect(lch).toHaveClass(/\bbare\b/);
 });
+
+test('clipboard history: code is its own kind, told by its type and kept apart by the filter', async ({ page }) => {
+  const now = Date.now();
+  const code = { id: '1', kind: 'code', text: 'cargo build --release', files: [], w: 0, h: 0, app: 'Code', time: now, pinned: false, copies: 1 };
+  const words = { id: '2', kind: 'text', text: 'Meeting moved to Friday', files: [], w: 0, h: 0, app: 'Outlook', time: now - 1000, pinned: false, copies: 1 };
+  const w = await open(page, 'launcher', { size: SIZE, answers: { clip_list: [code, words] } });
+  await expect(async () => { await w.emit('launcher-open', 'clip'); await expect(page.locator('.chip')).toHaveText('Clipboard History', { timeout: 300 }); }).toPass();
+  await expect(page.locator('.meta')).toContainText('TypeCode');
+  await expect(page.locator('.foot')).toContainText('2 items');
+  await page.locator('select.dd').selectOption('code');
+  await expect(page.locator('.foot')).toContainText('1 item');
+  await expect(page.locator('.list .row')).toHaveCount(1);
+});
