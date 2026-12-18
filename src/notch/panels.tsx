@@ -99,7 +99,25 @@ const MINS = [5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90];
  * A focus session set by hand: drag along the ruler (or turn the wheel over it) and the minutes
  * follow the pointer; letting go starts it. Running ones are listed with what is left.
  */
-export function FocusPanel({ list, now }: { list: Timer[]; now: number }) {
+/** Today as the family saw it (src-tauri/src/day.rs). */
+export type DaySum = { date: string; focusMin: number; downloads: string[]; notes: number; busy: [string, number][] };
+
+/** Ay Saati: today in one line under the ruler, while no session runs. Nothing when the day holds nothing yet. */
+function Today({ d }: { d: DaySum | null }) {
+  if (!d || (!d.focusMin && !d.downloads.length && !d.notes)) return null;
+  const h = Math.floor(d.focusMin / 60), m = d.focusMin % 60;
+  return (
+    <div className="today" role="group" aria-label={T.today}>
+      <span className="tcap">{T.today}</span>
+      {d.focusMin > 0 && <span className="tstat" title={T.focusTime}><Ic n="timer" sw={2} size={12} /><b>{h ? `${h}:${String(m).padStart(2, '0')}` : m}</b><small>{h ? T.hours : T.minutes}</small></span>}
+      {d.downloads.length > 0 && <span className="tstat" title={d.downloads.slice(0, 5).join('\n')}><Ic n="down" sw={2} size={12} /><b>{d.downloads.length}</b><small>{T.dls}</small></span>}
+      {d.notes > 0 && <span className="tstat"><Ic n="pen" sw={2} size={12} /><b>{d.notes}</b><small>{T.notesN}</small></span>}
+      {d.busy[0] && <span className="tstat busy" title={T.busiest}><Ic n="pulse" sw={2} size={12} /><small>{d.busy[0][0]}</small></span>}
+    </div>
+  );
+}
+
+export function FocusPanel({ list, now, day = null }: { list: Timer[]; now: number; day?: DaySum | null }) {
   const [i, setI] = useState(() => Math.max(0, MINS.indexOf(+(pref.get('focusMin', '25')))));
   const [drag, setDrag] = useState(false);
   const [noise, setNoise] = useState(() => pref.get('focusNoise', '') === '1');
@@ -155,6 +173,7 @@ export function FocusPanel({ list, now }: { list: Timer[]; now: number }) {
           })}
         </ul>
       )}
+      {mine.length === 0 && <Today d={day} />}
     </motion.div>
   );
 }

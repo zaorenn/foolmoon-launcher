@@ -151,7 +151,11 @@ pub fn add_note(text: &str) -> Option<Note> {
     if text.trim().is_empty() {
         return None;
     }
-    save_note(Note { text: text.trim().into(), ..Default::default() })
+    let n = save_note(Note { text: text.trim().into(), ..Default::default() });
+    if n.is_some() {
+        crate::day::noted();
+    }
+    n
 }
 
 pub fn todos() -> Vec<Todo> {

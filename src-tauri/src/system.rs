@@ -285,6 +285,9 @@ fn watch(app: &AppHandle, t: Timer) {
             return;
         }
         let _ = a.emit("timer-done", &timer);
+        if in_focus(std::slice::from_ref(&Timer { ends: u64::MAX, ..timer.clone() }), 0) {
+            crate::day::focused((timer.secs / 60) as u32);
+        }
         if timer.alarm {
             chime();
         }

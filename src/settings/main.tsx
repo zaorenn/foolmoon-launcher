@@ -530,7 +530,7 @@ function App() {
           <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
           <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
           <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
-          <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => upd({ sounds: v })} /></Field>
+          <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => { upd({ sounds: v }); invoke('set_sounds', { on: v }).catch(() => {}); }} /></Field>
           <Field title={T.music} sub={T.musicSub}><Toggle on={look.music} onChange={v => upd({ music: v })} /></Field>
           {look.music && <>
             <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>

@@ -63,7 +63,11 @@ pub fn capture(text: &str) -> bool {
         return false;
     }
     let md = as_item(text);
-    cli(&["insert", inbox(), "--end", "--md", &md]).is_some() || cli(&["new", inbox(), "--md", &md]).is_some()
+    let ok = cli(&["insert", inbox(), "--end", "--md", &md]).is_some() || cli(&["new", inbox(), "--md", &md]).is_some();
+    if ok {
+        crate::day::noted();
+    }
+    ok
 }
 
 /// A line of a MoonNotes document that says the words.

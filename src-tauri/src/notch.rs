@@ -173,9 +173,34 @@ pub fn hog_quiet(name: String) {
     });
 }
 
+/// The Sounds switch of FoolMoon's Settings, told to the family (the shared `system.json`, flag `sounds`): MoonFiles' sound for a
+/// long copy keeps quiet when it is off. Called by Settings when it changes and once at start.
+#[tauri::command]
+pub fn set_sounds(on: bool) -> Result<(), String> {
+    foolmoon_core::shared::set_flag("sounds", on).map_err(|e| e.to_string())
+}
+
+/// What the day's record keeps of the news (src-tauri/src/day.rs): a finished download, a busy program.
+fn note_the_day(event: &str, v: &serde_json::Value) {
+    if event == "downloads" {
+        if let Some(f) = v.get("finished").filter(|f| !f.is_null()) {
+            let (name, at) = (f.get("name").and_then(|x| x.as_str()).unwrap_or(""), f.get("at").and_then(|x| x.as_u64()).unwrap_or(0));
+            // (a finish from before FoolMoon started is MoonGet's old news)
+            if !name.is_empty() && at + 60_000 > crate::notes::now() {
+                crate::day::downloaded(name, at);
+            }
+        }
+    } else if let Some(h) = v.get("hog").filter(|h| !h.is_null()) {
+        crate::day::busy(h.get("name").and_then(|x| x.as_str()).unwrap_or(""), h.get("pid").and_then(|x| x.as_u64()).unwrap_or(0));
+    }
+}
+
 pub fn watch_downloads(app: AppHandle) {
     match foolmoon_core::shared::watch(&["downloads.json", "hog.json"], move |file| {
         let (event, v) = if file == "hog.json" { ("hog", hog()) } else { ("downloads", downloads()) };
+        if let Some(v) = &v {
+            note_the_day(event, v);
+        }
         if let Some(v) = v {
             let _ = app.emit_to("notch", event, v);
         }

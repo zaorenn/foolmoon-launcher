@@ -1,5 +1,6 @@
 //! Soft cue sounds: dictation starting and ending, a question waiting, a file on the shelf, an
-//! answer done. Made here once in memory and played by Windows, so they also sound from a window
+//! answer done; and the family's (Ay Sesleri): a download MoonGet finished, a focus session over, the messages that waited for it.
+//! Made here once in memory and played by Windows, so they also sound from a window
 //! that was never clicked (a web page may only start sound after a click).
 
 use std::sync::OnceLock;
@@ -7,8 +8,8 @@ use windows::core::PCWSTR;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
 const RATE: f32 = 22_050.0;
-const CUES: [&str; 5] = ["start", "stop", "ask", "drop", "done"];
-static MADE: [OnceLock<Vec<u8>>; 5] = [const { OnceLock::new() }; 5];
+const CUES: [&str; 8] = ["start", "stop", "ask", "drop", "done", "got", "focus", "held"];
+static MADE: [OnceLock<Vec<u8>>; 8] = [const { OnceLock::new() }; 8];
 
 /// (frequency Hz, start s, length s)
 fn notes(i: usize) -> &'static [(f32, f32, f32)] {
@@ -17,6 +18,12 @@ fn notes(i: usize) -> &'static [(f32, f32, f32)] {
         1 => &[(740.0, 0.0, 0.08), (494.0, 0.06, 0.14)],
         2 => &[(659.0, 0.0, 0.09), (659.0, 0.15, 0.11)],
         3 => &[(330.0, 0.0, 0.13)],
+        // a file landed: an octave that opens
+        5 => &[(440.0, 0.0, 0.1), (880.0, 0.05, 0.24)],
+        // focus is over: three notes that come down and rest
+        6 => &[(784.0, 0.0, 0.12), (659.0, 0.1, 0.12), (523.0, 0.2, 0.24)],
+        // they waited for you: two light steps up
+        7 => &[(587.0, 0.0, 0.08), (880.0, 0.09, 0.16)],
         _ => &[(523.0, 0.0, 0.09), (659.0, 0.07, 0.09), (784.0, 0.14, 0.2)],
     }
 }

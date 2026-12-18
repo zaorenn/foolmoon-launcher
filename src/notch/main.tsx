@@ -17,7 +17,7 @@ import { LiveWords } from './words';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { isGoodbye } from './bye';
-import { ClipPanel, FocusPanel, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, useShelf, useStats, useWeather, type Panel } from './panels';
+import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, useShelf, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
@@ -348,6 +348,8 @@ function Notch() {
   setLookNow = setLookState;
   const [dict, setDict] = useState<Dict | null>(null);
   const [tmr, setTmr] = useState<Timer[]>([]);
+  /** Today as the family saw it (Ay Saati, src-tauri/src/day.rs): in the Focus panel. */
+  const [day, setDay] = useState<DaySum | null>(null);
   const [dl, setDl] = useState<Downloads | null>(null);
   /** The download that just finished, said for a few seconds. */
   const [dlDone, setDlDone] = useState('');
@@ -496,6 +498,9 @@ function Notch() {
     });
     Tm.list().then(setTmr);
     invoke<Busy | null>('notch_hog').then(b => { if (b) setHogs(b); }, () => {});
+    invoke<DaySum>('day_today').then(setDay, () => {});
+    // the Sounds switch, told to the family once FoolMoon is up (MoonFiles' copy chime follows it)
+    invoke('set_sounds', { on: !!getLook().sounds }).catch(() => {});
     invoke<Downloads | null>('notch_downloads').then(d => { if (d) { dlSeen.current = d.finished?.at ?? 0; setDl(d); } }, () => {});
     const t = setInterval(() => setNow(new Date()), 15000);
     invoke<boolean>('live_get').then(setLiveState, () => {});
@@ -547,7 +552,8 @@ function Notch() {
       on('chats-changed', () => setChatsRev(r => r + 1)),
       on<boolean>('live-state', v => setLiveState(!!v)),
       // a second timer that rings meanwhile gets its own eight seconds; the first one's end cleared it
-      on<Timer>('timer-done', t => { setRang(t.label); clearTimeout(rangTimer.current); rangTimer.current = window.setTimeout(() => setRang(''), 8000); }),
+      on<DaySum>('day', setDay),
+      on<Timer>('timer-done', t => { if (!t.alarm && (t.label === 'Odak' || t.label === 'Focus')) cue('focus'); setRang(t.label); clearTimeout(rangTimer.current); rangTimer.current = window.setTimeout(() => setRang(''), 8000); }),
       on<number>('dict-level', l => setLevels(v => [...v.slice(1), l])),
       on<Message>('message', m => { if (focusRef.current) { waitMsgs.current.push(m); setWaitN(waitMsgs.current.length); return; } setHeldMore(0); setMsg(m); setReply(''); setMsgState(''); clearTimeout(msgTimer.current); msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === m.id ? null : x)), 9000); }),
       on<{ text: string }>('dict-text', p => setDictText(p.text)),
@@ -609,6 +615,7 @@ function Notch() {
     setWaitN(0);
     const last = list[list.length - 1];
     setHeldMore(list.length - 1);
+    cue('held');
     setMsg(last); setReply(''); setMsgState('');
     clearTimeout(msgTimer.current);
     msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === last.id ? null : x)), 12000);
@@ -620,6 +627,7 @@ function Notch() {
     dlSeen.current = f.at;
     if (Date.now() - f.at > 15000) return;
     setDlDone(f.name);
+    cue('got');
     const t = setTimeout(() => setDlDone(''), 6000);
     return () => clearTimeout(t);
   }, [dl?.finished?.at]);
@@ -1256,7 +1264,7 @@ function Notch() {
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} />}
         {mode === 'clip' && <ClipPanel on />}
-        {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} />}
+        {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} />}
         {mode !== 'agent' && pager}
 
         {mode === 'agent' && (

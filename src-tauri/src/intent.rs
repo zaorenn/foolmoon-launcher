@@ -49,6 +49,8 @@ pub enum Intent {
     Clock(bool),
     /// How full the battery is: "pil kaç", "şarj ne durumda".
     Battery,
+    /// What today held: focus, downloads, notes, the busiest program (Ay Saati).
+    Day,
     /// The weather in a city, or where the user is when none is said ("İzmir'de hava nasıl",
     /// "hava nasıl"); tomorrow's when asked so.
     Weather { place: String, tomorrow: bool },
@@ -875,6 +877,12 @@ const STOPWATCH: &[(&str, &[&str])] = &[
     ("stop", &["kronometreyi durdur", "kronometre durdur", "kronometreyi bitir", "kronometreyi kapat", "kronometreyi sifirla", "stop stopwatch", "end stopwatch", "reset stopwatch"]),
 ];
 /// "pil kaç", "how much battery is left".
+/// The day as the family saw it (src-tauri/src/day.rs).
+const DAY_ASKS: &[&str] = &[
+    "gunum", "gunum nasil", "gunum nasil gecti", "bugunum", "bugunum nasil", "bugun ne yaptim", "bugun neler yaptim", "gunun ozeti", "gun ozeti", "bugunun ozeti", "ay saati",
+    "my day", "how was my day", "what did i do today", "today summary", "day summary", "summary of today", "todays summary",
+];
+
 const BATTERY_ASKS: &[&str] = &[
     "pil kac", "pil yuzde kac", "pil durumu", "pil durumu nasil", "pil durumu ne", "pil ne durumda", "pil ne kadar", "pil seviyesi", "pil seviyesi ne", "pilim kac", "pilim ne kadar",
     "sarj kac", "sarj yuzde kac", "sarj ne durumda", "sarj durumu", "sarj durumu nasil", "sarjim kac", "sarjim ne kadar", "ne kadar sarj var", "ne kadar sarjim var", "kac sarj var",
@@ -918,6 +926,10 @@ fn said_intent(t: &[String]) -> Option<Intent> {
     }
     if BATTERY_ASKS.contains(&s) {
         return Some(Intent::Battery);
+    }
+    // (asked as said, "my" and all: "my day" is not "day")
+    if DAY_ASKS.contains(&s) || DAY_ASKS.contains(&t.join(" ").as_str()) {
+        return Some(Intent::Day);
     }
     if let Some((k, _)) = STATS.iter().find(|(_, l)| l.contains(&s)) {
         return Some(Intent::PcStat(k));
@@ -2629,6 +2641,7 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         Intent::Nearby(what) => open_map(if tr { format!("Yakında: {what}") } else { format!("Nearby: {what}") }, &crate::tools::search_url("maps", &what)),
         Intent::DateOn(ahead) => (t("Tarih", "Date"), Ok(date_said(local_now().div_euclid(86_400_000), ahead, tr))),
         Intent::Battery => (t("Pil", "Battery"), Ok(crate::procs::battery_text(tr))),
+        Intent::Day => (t("Bugün", "Today"), Ok(crate::day::told(&crate::day::day_today(), tr))),
         Intent::Convert { v, from, to } => (
             if matches!(from, crate::convert::Thing::Money(_)) { t("Döviz", "Exchange rate") } else { t("Çevirme", "Conversion") },
             convert_said(v, from, to, tr),
@@ -2930,6 +2943,7 @@ pub fn explain(text: &str) -> serde_json::Value {
         Some(Intent::Clock(false)) => t("Saati söyler".into(), "Tells the time".into()),
         Some(Intent::Clock(true)) => t("Bugünün tarihini söyler".into(), "Tells today's date".into()),
         Some(Intent::Battery) => t("Pilin ne kadar dolu olduğunu söyler".into(), "Tells how full the battery is".into()),
+        Some(Intent::Day) => t("Bugünü özetler: odak, indirmeler, notlar".into(), "Sums up today: focus, downloads, notes".into()),
         Some(Intent::Weather { place, tomorrow }) => {
             let p = if place.is_empty() { crate::tools::home_place() } else { place };
             match (p.is_empty(), tomorrow) {
@@ -3283,6 +3297,9 @@ mod tests {
         }
         for s in ["pil kaç", "şarj ne durumda", "pil durumu nasıl", "battery level", "how much battery is left"] {
             assert_eq!(parse(s), Some(Intent::Battery), "{s}");
+        }
+        for s in ["günüm nasıl geçti", "bugün ne yaptım", "günün özeti", "my day", "what did I do today"] {
+            assert_eq!(parse(s), Some(Intent::Day), "{s}");
         }
         let wx = |p: &str, tomorrow: bool| Some(Intent::Weather { place: p.into(), tomorrow });
         assert_eq!(parse("hava nasıl"), wx("", false));
