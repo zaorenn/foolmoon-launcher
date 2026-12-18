@@ -10,6 +10,26 @@ pub fn write(theme: serde_json::Value) -> Result<(), String> {
     })
 }
 
+/// Gives one app the look sent (`app`), or takes its own look away again (`theme` null): it then follows the shared one.
+pub fn write_for(app: &str, theme: Option<serde_json::Value>) -> Result<(), String> {
+    if !app.starts_with("moon") || !app.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("not an app".into());
+    }
+    let r = match theme {
+        Some(t) => foolmoon_core::Theme::read(&t).ok_or("not a look")?.save_for(app),
+        None => foolmoon_core::Theme::forget_for(app),
+    };
+    r.map_err(|e| e.to_string())
+}
+
+/// The FoolMoon apps on this PC, and which of them wear a look of their own (its accent, to show it).
+pub fn own_looks() -> Vec<serde_json::Value> {
+    foolmoon_core::apps::all().into_iter().filter(|(id, _)| id.starts_with("moon")).map(|(id, a)| {
+        let own = foolmoon_core::Theme::load_for(&id);
+        serde_json::json!({ "id": id, "name": a.name, "own": own.as_ref().map(|t| t.choice.resolve().tokens.accent.to_string()) })
+    }).collect()
+}
+
 pub fn register_app() {
     if let Err(e) = foolmoon_core::apps::register("launcher", "FoolMoon Launcher", env!("CARGO_PKG_VERSION"), "") {
         crate::logs::write("foolmoon", &format!("could not save apps.json: {e}"));

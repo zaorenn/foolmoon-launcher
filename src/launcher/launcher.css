@@ -286,3 +286,8 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
   .fbtn.on,.pa.on{forced-color-adjust:none;background:Highlight !important;color:HighlightText !important}
   :is(.fbtn.on,.pa.on) *{color:HighlightText !important}
 }
+
+/* One plain search bar until something is typed (main.tsx: bare). The results fold open under it with the first letter. */
+.lch>.fm-pv-single,.lch>.fm-pv-split,.lch>.foot{transition:opacity var(--d1) var(--out),translate var(--d2) var(--out)}
+.lch.bare>.fm-pv-single,.lch.bare>.fm-pv-split,.lch.bare>.foot{opacity:0;translate:0 -6px;pointer-events:none}
+.lch.bare{border-radius:var(--r4,18px)}

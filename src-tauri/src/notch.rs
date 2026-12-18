@@ -138,6 +138,8 @@ pub fn start(app: AppHandle) {
         let mut front: &str = "";
         let mut at_edge = false;
         let mut checks: u32 = 0;
+        // looks in a row that found the cursor outside while the notch still took it
+        let mut out_for: u32 = 0;
         // A quick look while the cursor is near the pill, a slow one while it is elsewhere: the
         // margin is wide enough that the cursor cannot cross it between two slow looks.
         let mut wait = 33;
@@ -190,7 +192,15 @@ pub fn start(app: AppHandle) {
             let cy = (p.y - pos.y) as f64 / scale;
             let away = x < -500.0;
             let is_fs = full == Some(true);
-            let inside = !away && w > 0.0 && h > 0.0 && cx >= x - 4.0 && cx <= x + w + 4.0 && cy >= y - 4.0 && cy <= y + h + 6.0;
+            // Two edges, not one: the cursor comes in at the pill's own edge and goes out only a little way past it, after two
+            // looks in a row. With one edge a cursor resting on the pill's border (or the pill drawing itself a pixel smaller
+            // while it springs) went in and out many times a second, and each time click-through flipped: the cursor flickered,
+            // and the notch's hover state with it.
+            let took = through == Some(false);
+            let m = if took { 14.0 } else { 3.0 };
+            let within = !away && w > 0.0 && h > 0.0 && cx >= x - m && cx <= x + w + m && cy >= y - m && cy <= y + h + m + 2.0;
+            out_for = if within { 0 } else { out_for + 1 };
+            let inside = within || (took && !away && out_for < 2);
             let near = !away && cx >= x - 160.0 && cx <= x + w + 160.0 && cy >= y - 160.0 && cy <= y + h + 160.0;
             // While the notch has stepped aside for an ordinary app, the pointer at the screen's
             // edge brings it back. Never peek during a fullscreen game or video, so moving the

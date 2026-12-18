@@ -164,7 +164,17 @@ pub fn launcher_look(app: AppHandle, width: f64) {
     let Some(w) = app.get_webview_window("launcher") else { return };
     let width = width.clamp(600.0, 1000.0);
     if LAUNCHER_W.swap(width as u32, Ordering::Relaxed) != width as u32 {
-        let _ = w.set_size(tauri::LogicalSize::new(width, LAUNCHER_H));
+        let _ = w.set_size(tauri::LogicalSize::new(width, launcher_h()));
+    }
+}
+
+/// The launcher is the search bar alone until something is typed; then its results open below it. The window keeps its top,
+/// so the bar stays where it is.
+#[tauri::command]
+pub fn launcher_fit(app: AppHandle, open: bool) {
+    let Some(w) = app.get_webview_window("launcher") else { return };
+    if LAUNCHER_OPEN.swap(open, Ordering::Relaxed) != open {
+        let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_W.load(Ordering::Relaxed) as f64, launcher_h()));
     }
 }
 

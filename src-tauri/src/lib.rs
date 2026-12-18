@@ -92,6 +92,15 @@ impl<T> Lock<T> for Mutex<T> {
 
 /// Launcher width in logical pixels (Settings ▸ Appearance).
 static LAUNCHER_W: AtomicU32 = AtomicU32::new(750);
+/// The launcher shows its results (false: only the search bar, while nothing is typed).
+static LAUNCHER_OPEN: AtomicBool = AtomicBool::new(true);
+/// The search bar alone: what the launcher is until something is typed.
+const LAUNCHER_BAR_H: f64 = 72.0;
+
+/// The launcher's height now: the bar alone, or the bar with its results.
+fn launcher_h() -> f64 {
+    if LAUNCHER_OPEN.load(Ordering::Relaxed) { LAUNCHER_H } else { LAUNCHER_BAR_H }
+}
 /// The launcher stepped aside to copy the selection of the app behind it; it is coming back.
 static GRABBING: AtomicBool = AtomicBool::new(false);
 const LAUNCHER_H: f64 = 474.0;
@@ -101,6 +110,10 @@ const LAUNCHER_H: f64 = 474.0;
 fn hide_launcher(w: &tauri::WebviewWindow) {
     winkey::LAUNCHER_UP.store(false, Ordering::Release);
     let _ = w.hide();
+    // it opens as the bar alone next time, with nothing typed
+    if LAUNCHER_OPEN.swap(false, Ordering::Relaxed) {
+        let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_W.load(Ordering::Relaxed) as f64, LAUNCHER_BAR_H));
+    }
     let _ = w.emit("launcher-hide", ());
     preview::forget();
     spare_memory(w, true);
@@ -328,6 +341,16 @@ fn listen_for_second_copy(app: AppHandle) {
 fn join_the_family(app: AppHandle) {
     let a = app.clone();
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "apps", move || run_command(&a, "apps"));
+    // the one search of the family: MoonFiles' dock search box opens the launcher
+    let s = app.clone();
+    let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "show", move || {
+        let a = s.clone();
+        let _ = s.run_on_main_thread(move || {
+            if !a.get_webview_window("launcher").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+                toggle_launcher(&a);
+            }
+        });
+    });
     std::thread::spawn(move || {
         let _ = foolmoon_core::apps::register(foolmoon_core::apps::LAUNCHER, "FoolMoon", env!("CARGO_PKG_VERSION"), "");
         if std::env::args().any(|a| a == "--apps") {
@@ -463,7 +486,7 @@ pub fn run() {
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
             cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::open_link, cmd::launcher::launcher_hide,
-            cmd::launcher::launcher_look, cmd::launcher::frame_look, cmd::launcher::battery_saver, cmd::launcher::port_owner, cmd::launcher::port_kill, cmd::launcher::focus_noise,
+            cmd::launcher::launcher_look, cmd::launcher::launcher_fit, cmd::launcher::frame_look, cmd::launcher::battery_saver, cmd::launcher::port_owner, cmd::launcher::port_kill, cmd::launcher::focus_noise,
             cmd::launcher::focus_playing, cmd::launcher::play_cue, cmd::launcher::system_run, cmd::launcher::system_state, cmd::launcher::volume_step,
             cmd::launcher::volume_set, cmd::launcher::weather_now, cmd::launcher::timers_list, cmd::launcher::timer_start,
             cmd::launcher::timer_cancel, cmd::launcher::snippets_list, cmd::launcher::snippet_save, cmd::launcher::snippet_delete,
@@ -499,7 +522,7 @@ pub fn run() {
             cmd::notch_pet::pet_undock, cmd::notch_pet::notch_place, cmd::notch_pet::pet_hit, cmd::notch_pet::pet_walk, cmd::notch_pet::pet_stop,
             cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
-            cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write,
+            cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
             cmd::notch_pet::notch_hit, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
@@ -514,6 +537,8 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 // The job ends these with FoolMoon anyway; stopping them here lets the model leave
                 // the GPU and the voice worker finish its file before the process is gone.
+                // the Win key is Windows' (or MoonFiles') again once FoolMoon is gone
+                let _ = foolmoon_core::shared::set_flag("launcherWinKey", false);
                 engine::stop();
                 whisper::stop();
                 voice::stop_worker();

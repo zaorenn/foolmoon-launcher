@@ -120,13 +120,8 @@ fn port(wait: Duration) -> Option<u16> {
 
 /// Transcribes 16 kHz mono audio. `quick` is for the words shown while the key is held: it only
 /// looks at as much audio context as there is speech, which is several times faster. None when
-/// there is no server to ask (whisper-cli is the fallback).
-pub fn transcribe(samples: &[f32], lang: &str, quick: bool, wait: Duration) -> Option<Result<String, String>> {
-    transcribe_with(samples, lang, quick, wait, "")
-}
-
-/// Like `transcribe`, with a prompt: words Whisper should expect, so it spells them that way
-/// (the wake word's names).
+/// there is no server to ask (whisper-cli is the fallback). `prompt` holds words Whisper should
+/// expect, so it spells them that way (the wake word's names, the dictation word book).
 /// `lang` "auto" lets Whisper find out which language is spoken.
 pub fn transcribe_with(samples: &[f32], lang: &str, quick: bool, wait: Duration, prompt: &str) -> Option<Result<String, String>> {
     let port = port(wait)?;

@@ -33,6 +33,15 @@ export function LiquidSelect({ host, find, dep, still = false }: { host: RefObje
   const stone = useRef<HTMLElement>(null);
   const last = useRef<Box | null>(null);
   const run = useRef<Animation | null>(null);
+  // when the pointer last moved over the list: a selection that follows the pointer sits under it at once
+  const moved = useRef(0);
+  useEffect(() => {
+    const h = host.current;
+    if (!h) return;
+    const m = () => { moved.current = performance.now(); };
+    h.addEventListener('pointermove', m, { passive: true });
+    return () => h.removeEventListener('pointermove', m);
+  }, []);
 
   const put = (b: Box | null) => {
     const s = stone.current;
@@ -52,7 +61,10 @@ export function LiquidSelect({ host, find, dep, still = false }: { host: RefObje
     run.current?.cancel();
     put(el ? boxOf(el, h) : null);
     const to = last.current;
-    if (!from || !to || still || (Math.abs(from.x - to.x) < 1 && Math.abs(from.y - to.y) < 1)) return;
+    // The glide is for the keyboard. Following the pointer it is no help: the eye is on the pointer already, and a fast sweep
+    // across the list cut each glide short and started another from wherever the last one was, so the stone trailed behind.
+    const byPointer = performance.now() - moved.current < 120;
+    if (!from || !to || still || byPointer || (Math.abs(from.x - to.x) < 1 && Math.abs(from.y - to.y) < 1)) return;
     run.current = s.animate(
       [{ transform: at(from, to), easing: 'cubic-bezier(.3,0,.6,1)' }, { transform: at(between(from, to), to), offset: 0.36, easing: 'cubic-bezier(.2,.7,.2,1)' }, { transform: at(to, to) }],
       { duration: 250 },

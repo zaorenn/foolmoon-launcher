@@ -508,6 +508,7 @@ fn shared_keys() {
         let code = if ov { 2 } else { 1 };
         if LAST_SYS_WIN.swap(code, Ordering::Relaxed) != code {
             ENABLED.store(ov, Ordering::Relaxed);
+            tell_owner(ov && PAUSE.load(Ordering::Relaxed) == 0);
         }
     }
 }
@@ -569,9 +570,37 @@ unsafe fn on_raw(msg: &MSG) {
     }
     if k.Flags & 1 != 0 {
         raw_up(raw_vk(k.VKey, k.Flags, k.MakeCode));
-    } else if !front_is_admin() {
+    } else if !front_is_admin() && !someone_elses_chord() {
         RAW_AT.store(msg.time, Ordering::Relaxed);
     }
+}
+
+/// A key pressed with Alt, Ctrl or Win held is part of a chord that another program's hook may keep to itself (MoonFiles' Alt+Tab
+/// switcher takes the Tab, its dock Win+E's E, MoonTask Ctrl+Shift+Esc). That key reaches Raw Input and not this hook while the
+/// hook is perfectly well: it says nothing about Windows having dropped it. Counting it put the hook back again and again, and a
+/// Win pressed right then went to Windows and opened Start.
+fn someone_elses_chord() -> bool {
+    let down = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) as u16 & 0x8000 != 0 };
+    WIN_PHYS.load(Ordering::Relaxed) || HELD.load(Ordering::Relaxed) || down(VK_MENU.0) || down(VK_CONTROL.0) || down(VK_LWIN.0) || down(VK_RWIN.0)
+}
+
+/// Tells the other FoolMoon apps whether a tap of the Windows key is the launcher's now (the shared `system.json`, flag
+/// `launcherWinKey`): MoonFiles' dock then leaves the key alone, so one press never opens two things, or Windows' own Start.
+pub fn tell_owner(on: bool) {
+    static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    let code = if on { 2 } else { 1 };
+    if LAST.swap(code, Ordering::Relaxed) == code {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("foolmoon-winkey-owner".into()).spawn(move || {
+        if let Err(e) = foolmoon_core::shared::set_flag("launcherWinKey", on) {
+            crate::logs::write("keyboard", &format!("could not tell the other apps who owns the Win key: {e}"));
+        }
+    });
+}
+
+fn owner_now(hooked: bool) -> bool {
+    hooked && ENABLED.load(Ordering::Relaxed) && PAUSE.load(Ordering::Relaxed) == 0
 }
 
 unsafe fn set_hook() -> Option<windows::Win32::UI::WindowsAndMessaging::HHOOK> {
@@ -965,6 +994,7 @@ pub fn install(app: AppHandle) {
             // The hook runs on this thread, so it must never wait behind the webviews.
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
             let mut h = if PAUSE.load(Ordering::Relaxed) == 0 { set_hook() } else { None };
+            tell_owner(owner_now(h.is_some()));
             if h.is_none() && PAUSE.load(Ordering::Relaxed) == 0 {
                 crate::logs::write("keyboard", "the hook could not be set");
             }
@@ -1005,6 +1035,7 @@ pub fn install(app: AppHandle) {
                     } else if h.is_none() {
                         h = set_hook();
                     }
+                    tell_owner(owner_now(h.is_some()));
                     continue;
                 }
                 if msg.message == WM_TIMER && msg.hwnd.is_invalid() {

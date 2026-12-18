@@ -19,6 +19,8 @@ import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
 import { StudioCard } from './studio';
 import { NotchLab } from './notchlab';
+import { AppLooks } from './applooks';
+import { TEXT as APPLOOK_T } from '../i18n/settings/applooks';
 import { LinksTab } from './connections';
 import { UpdateCard } from './update';
 import { Jobs } from './jobs';
@@ -149,7 +151,7 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
+  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
@@ -505,6 +507,7 @@ function App() {
               <label className="swc pick" title={T.custom}><input type="color" value={look.stone || '#1e1b1c'} onChange={e => upd({ stone: e.target.value })} /></label>
             </div>
           </Field>
+          <AppLooks L={L} flash={flash} />
           <div className="grp">{T.windowGrp}</div>
           <Field title={T.font}><Range min={85} max={125} step={5} value={look.font} show={pct} onChange={v => upd({ font: v })} /></Field>
           <Field title={T.compact} sub={T.compactSub}><Toggle on={look.compact} onChange={v => upd({ compact: v })} /></Field>

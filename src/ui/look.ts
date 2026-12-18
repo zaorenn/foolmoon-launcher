@@ -46,6 +46,8 @@ export type Look = {
   notchColor: string;
   /** Custom corner radius for the resting notch pill in px (10–32, default 18). */
   notchRadius: number;
+  /** The whole notch drawn larger or smaller, resting and open alike (0.85–1.2, default 1). */
+  notchScale?: number;
   anim: 'full' | 'reduced' | 'off';
   /** The notch shows the song that is playing, and opens into a player on hover. */
   music: boolean;
@@ -87,7 +89,7 @@ export type Look = {
 export type TabId = 'now' | 'agent' | 'shelf' | 'weather' | 'sys' | 'clip' | 'focus';
 export const TAB_IDS: TabId[] = ['now', 'agent', 'shelf', 'weather', 'clip', 'focus', 'sys'];
 
-export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'shelf', 'weather', 'clip', 'focus'], tabOpen: 'smart' };
+export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'shelf', 'weather', 'clip', 'focus'], tabOpen: 'smart' };
 
 /** Colours offered for the stone: dark ones tint it, light ones are for ceramic and paper. */
 export const STONES = ['#1e1b1c', '#14181f', '#1b1a22', '#14201d', '#241614'];
@@ -127,7 +129,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabOpen'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabOpen'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -228,15 +230,13 @@ let syncTimer = 0;
  */
 export function syncSharedTheme(l: Look = getLook()) {
   clearTimeout(syncTimer);
-  syncTimer = window.setTimeout(() => {
-    const t = pref.get('theme', 'blood'), th = readTheme(t), tp = t.startsWith('pack:') ? themePack() : null;
-    invoke('theme_sync_write', {
-      theme: {
-        name: tp?.name || (th.base === 'new' ? 'New Moon' : 'Blood Moon'),
-        choice: choice(l, th), font: l.font, motion: l.anim,
-      },
-    }).catch(() => {});
-  }, 150);
+  syncTimer = window.setTimeout(() => { invoke('theme_sync_write', { theme: themePayload(l) }).catch(() => {}); }, 150);
+}
+
+/** The look as the other apps read it: what was chosen, with the theme it was chosen on. */
+export function themePayload(l: Look = getLook()) {
+  const t = pref.get('theme', 'blood'), th = readTheme(t), tp = t.startsWith('pack:') ? themePack() : null;
+  return { name: tp?.name || (th.base === 'new' ? 'New Moon' : 'Blood Moon'), choice: choice(l, th), font: l.font, motion: l.anim };
 }
 
 export function setLook(l: Look) {

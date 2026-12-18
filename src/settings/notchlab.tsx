@@ -49,6 +49,15 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   const toggle = (p: TabId) => { if (!LOCKED.includes(p)) setTabs(tabs.includes(p) ? tabs.filter(x => x !== p) : [...tabs, p]); };
 
   // the corner: dragged sideways, it rounds the notch from 10 to 32 px
+  // the grip under the notch: pulled down it grows, pushed up it shrinks (85–120 %)
+  const scale = Math.min(1.2, Math.max(0.85, look.notchScale || 1));
+  const sizeDown = (e: React.PointerEvent) => {
+    e.stopPropagation(); e.preventDefault();
+    const y0 = e.clientY, s0 = scale;
+    const move = (m: PointerEvent) => { const v = Math.round(Math.min(1.2, Math.max(0.85, s0 + (m.clientY - y0) / 200)) * 20) / 20; if (v !== look.notchScale) upd({ notchScale: v }); setHint(`${Math.round(v * 100)} %`); };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); setHint(''); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  };
   const cornerDown = (e: React.PointerEvent) => {
     e.stopPropagation(); e.preventDefault();
     const x0 = e.clientX, r0 = r;
@@ -94,7 +103,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
           onDragEnd={(_, i) => { const p = nearest(Y[look.place] + i.offset.y); setDragY(null); if (p !== look.place) upd({ place: p }); }}
           animate={{ top: Y[look.place] }}
           transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-          style={{ borderRadius: look.notch === 'minimal' ? 3 : look.place === 'top' ? `0 0 ${r}px ${r}px` : r }}
+          style={{ borderRadius: look.notch === 'minimal' ? 3 : look.place === 'top' ? `0 0 ${r}px ${r}px` : r, scale }}
           onMouseLeave={() => setHint('')}
           title={T.move + ' · ' + T.wheel}
           aria-label={T.move}
@@ -107,10 +116,11 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
             </span>
           )}
           {look.notch !== 'minimal' && <i className="nl-corner" onPointerDown={cornerDown} title={T.corner} />}
+          <i className="nl-size" onPointerDown={sizeDown} title={T.size} aria-label={T.size} />
         </motion.div>
         {hint && <span className="nl-hint">{hint}</span>}
         <div className="nl-bar"><i /><i /><i /><i /></div>
-        <p className="nl-help"><span>↕ {T.move}</span><span>◢ {T.corner}</span><span>⟳ {T.wheel}</span></p>
+        <p className="nl-help"><span>↕ {T.move}</span><span>◢ {T.corner}</span><span>⇕ {T.size}</span><span>⟳ {T.wheel}</span></p>
       </div>
 
       <div className="nl-row">

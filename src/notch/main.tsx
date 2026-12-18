@@ -915,10 +915,12 @@ function Notch() {
     if (!el) return;
     const report = () => {
       if (away) return api.notchHit(-1000, -1000, 0, 0);
+      // (offsets are in the page's own pixels; the notch's size setting zooms the page, so they are scaled to the window's)
+      const z = notchZoom(look.notchScale);
       const box = (e: HTMLElement) => {
         let x = 0, y = 0;
         for (let n: HTMLElement | null = e; n; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
-        return [x, y, x + e.offsetWidth, y + e.offsetHeight];
+        return [x * z, y * z, (x + e.offsetWidth) * z, (y + e.offsetHeight) * z];
       };
       const [l, t, r, b] = box(el);
       lastBox.current = [l, t, r, b];
@@ -931,7 +933,12 @@ function Notch() {
     const ro = new ResizeObserver(report);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [away]);
+  }, [away, look.notchScale]);
+
+  // The size setting: the whole notch, resting and open, drawn larger or smaller.
+  useLayoutEffect(() => {
+    document.documentElement.style.zoom = String(notchZoom(look.notchScale));
+  }, [look.notchScale]);
 
   /** The keyboard goes back to the window that had it; the notch closes as when the pointer leaves. */
   const leaveKeys = () => {
@@ -1273,3 +1280,8 @@ function Notch() {
 }
 
 mount(<Notch />);
+
+/** The notch's size setting as a zoom, kept where the open notch still fits its window. */
+export function notchZoom(s: number | undefined) {
+  return Math.min(1.2, Math.max(0.85, s || 1));
+}

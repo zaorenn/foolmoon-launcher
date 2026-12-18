@@ -74,3 +74,14 @@ test('a screen reader hears which material and which opening rule are chosen', a
   await expect(lab.locator('.nl-mat.m-glass')).toHaveAttribute('aria-pressed', 'true');
   await expect(lab.locator('.nl-opt[aria-pressed="true"]')).toHaveCount(1);
 });
+
+test('the grip under the small notch sizes the notch', async ({ page }) => {
+  const lab = await workshop(page);
+  await lab.locator('.nl-pill').hover();
+  const g = (await lab.locator('.nl-size').boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2, g.y + 2 + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await lookOf(page)).notchScale).toBe(1.1);
+});

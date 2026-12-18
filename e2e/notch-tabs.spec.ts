@@ -61,3 +61,15 @@ test('closed and opened again, the notch opens on the focus session that runs', 
   await expect(page.locator('.pill')).toHaveClass(/\bfocus\b/, { timeout: 3000 });
   await expect(page.locator('.fruns li')).toHaveCount(1);
 });
+
+test('the size setting draws the notch larger and the area that takes clicks grows with it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ v: 2, notchScale: 1.2 })));
+  const w = await open(page, 'notch', { size: [680, 520] });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.zoom)).toBe('1.2');
+  const pill = (await page.locator('.pill').boundingBox())!;
+  const hits = (await w.calls()).filter(c => c.cmd === 'notch_hit').map(c => c.args as { x: number; w: number });
+  const last = hits.at(-1)!;
+  // what Rust is told matches what is drawn, to a pixel
+  expect(Math.abs(last.w - pill.width)).toBeLessThan(2);
+  expect(Math.abs(last.x - pill.x)).toBeLessThan(2);
+});

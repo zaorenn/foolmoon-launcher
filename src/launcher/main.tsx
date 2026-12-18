@@ -554,6 +554,14 @@ function Launcher() {
   useEffect(() => { list.current?.querySelector<HTMLElement>(`[data-n="${sel}"]`)?.scrollIntoView({ block: 'nearest' }); }, [sel]);
   // "?" on its own is the cheat sheet, as in most apps
   useEffect(() => { if (q === '?' && !ai && view.k === 'root') { setQ(''); setView({ k: 'help' }); } }, [q, ai, view.k]);
+  // One plain search bar until something is typed: no suggestions under it. Results open below with the first letter; the window
+  // grows first and shrinks after the list has folded away, so nothing is cut off on the way.
+  const bare = view.k === 'root' && !q && !ai && !dict && !onlySnips && !menu;
+  useEffect(() => {
+    if (!bare) { api.launcherFit(true).catch(() => {}); return; }
+    const t = setTimeout(() => api.launcherFit(false).catch(() => {}), 150);
+    return () => clearTimeout(t);
+  }, [bare]);
   const findTop = () => setTop(firstInView(list.current));
   useLayoutEffect(findTop, [rows, off, view.k]);
 
@@ -655,7 +663,7 @@ function Launcher() {
   let n = off;
   const primary = acts[0];
   return (
-    <div className="lch slab rimmed" key={rev} onMouseUp={keepFocus}>
+    <div className={'lch slab rimmed' + (bare ? ' bare' : '')} key={rev} onMouseUp={keepFocus}>
       <div className="sbar">
         {dict ? <span className="dict"><Ic n="mic" sw={2} /></span> : ai ? <span className="chip ai"><Ic n="sparkle" sw={2} />{agent?.name}</span> : onlySnips ? <span className="chip">{T.snips}</span> : <Logo size={22} />}
         <input ref={input} autoFocus value={q} placeholder={dict ? dict.heard || (dict.state === 'listening' ? T.listening : T.writing) : ai ? T.aiPh(agent?.name ?? '') : T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={onKey}

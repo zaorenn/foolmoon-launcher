@@ -20,11 +20,22 @@ const fill = d => `<path d="${d}" stroke="none"/>`;
 const disc = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" stroke="none"/>`;
 const slab = (x, y, w, h, r) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" stroke="none"/>`;
 
+/** A crescent: the disc at (x, y, r) with the disc at (x + dx, y + dy, q) taken out of it. */
+function crescent(x, y, r, dx, dy, q) {
+  const d = Math.hypot(dx, dy), a = (r * r - q * q + d * d) / (2 * d), h = Math.sqrt(r * r - a * a);
+  const ux = dx / d, uy = dy / d, mx = x + ux * a, my = y + uy * a;
+  const p1 = [mx - uy * h, my + ux * h], p2 = [mx + uy * h, my - ux * h], f = n => n.toFixed(2);
+  return `M${f(p1[0])} ${f(p1[1])}A${r} ${r} 0 1 1 ${f(p2[0])} ${f(p2[1])}A${q} ${q} 0 0 0 ${f(p1[0])} ${f(p1[1])}Z`;
+}
+/** A four-pointed spark at (x, y), `r` to its points. */
+const spark = (x, y, r) => `M${x} ${y - r}C${x + r * 0.12} ${y - r * 0.12} ${x + r * 0.12} ${y - r * 0.12} ${x + r} ${y}C${x + r * 0.12} ${y + r * 0.12} ${x + r * 0.12} ${y + r * 0.12} ${x} ${y + r}C${x - r * 0.12} ${y + r * 0.12} ${x - r * 0.12} ${y + r * 0.12} ${x - r} ${y}C${x - r * 0.12} ${y - r * 0.12} ${x - r * 0.12} ${y - r * 0.12} ${x} ${y - r}Z`;
+
 export const SIGNS = {
-  // a lens, and the full moon in it
+  // the flagship wears the red: one bold crescent, and the spark of whatever it is asked for
   launcher: {
-    big: [['white', line('M165 165L197 197', 26)], ['white', disc(116, 116, 71)], ['dish', disc(116, 116, 53)], ['red+', disc(116, 116, 37)]],
-    small: [['white', line('M168 168L204 204', 34)], ['white', disc(114, 114, 80)], ['dish', disc(114, 114, 56)], ['red+', disc(114, 114, 40)]],
+    tile: 'red',
+    big: [['white', fill(crescent(118, 136, 82, 44, -40, 70))], ['white', fill(spark(184, 72, 30))]],
+    small: [['white', fill(crescent(116, 138, 94, 52, -46, 78))], ['white', fill(spark(192, 64, 36))]],
   },
   // a folder with something in it
   moonfiles: {
@@ -92,7 +103,8 @@ const RED = ['#FF5149', '#B80F1B'];
 
 /** The whole icon as SVG. */
 export function icon(id, { stone = 'dark', small = false } = {}) {
-  const s = STONE[stone], k = small ? 0.75 : 1, tile = squircle(small ? 2 : 7);
+  const s = SIGNS[id].tile === 'red' ? { ...STONE[stone], tile: ['#FF4A42', '#A30B18'], rim: ['#FFFFFF', 0.45, '#3A0006', 0.6], white: ['#FFFFFF', '#F1E6E6'], shade: ['#4A0008', 0.55] } : STONE[stone];
+  const k = small ? 0.75 : 1, tile = squircle(small ? 2 : 7);
   const grad = (name, [a, b]) => `<linearGradient id="${name}" gradientUnits="userSpaceOnUse" x1="52" y1="36" x2="204" y2="220"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
   // raised: a shadow away from the light, a shine towards it, and a thin lit edge on the part itself
   const raised = `<filter id="up" filterUnits="userSpaceOnUse" x="0" y="0" width="256" height="256" color-interpolation-filters="sRGB">

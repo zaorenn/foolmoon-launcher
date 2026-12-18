@@ -106,7 +106,17 @@ export function FocusPanel({ list, now }: { list: Timer[]; now: number }) {
   const rule = useRef<HTMLDivElement>(null);
   // held in a ref too: a quick press and release can come before the next render
   const held = useRef(false);
-  const at = (x: number) => { const r = rule.current!.getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (x - r.left) / r.width)) * (MINS.length - 1)); };
+  const last = useRef(i);
+  /** Ends a drag: its window listeners go, whatever ended it. */
+  const end = useRef<() => void>(() => {});
+  useEffect(() => () => end.current(), []);
+  // the mark under the pointer; with the ruler gone (the tab changed mid-drag) the last one
+  const at = (x: number) => {
+    const el = rule.current;
+    if (!el) return last.current;
+    const r = el.getBoundingClientRect();
+    return (last.current = Math.round(Math.min(1, Math.max(0, (x - r.left) / Math.max(1, r.width))) * (MINS.length - 1)));
+  };
   const start = (k: number) => {
     pref.set('focusMin', String(MINS[k]));
     timers.start(MINS[k] + 'm', T.focus).then(t => { if (noise) focusNoise.noise(true, t.id).catch(() => {}); cue('done'); }, () => {});
@@ -120,11 +130,18 @@ export function FocusPanel({ list, now }: { list: Timer[]; now: number }) {
       </div>
       <div className={'ruler' + (drag ? ' drag' : '')} ref={rule}
         onPointerDown={e => {
+          if (e.button !== 0) return;
+          end.current();
           held.current = true; setDrag(true); setI(at(e.clientX));
-          // followed on the window, so a release anywhere (even off the notch) ends it
-          const move = (m: PointerEvent) => setI(at(m.clientX));
-          const up = (u: PointerEvent) => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (!held.current) return; held.current = false; setDrag(false); start(at(u.clientX)); };
+          // Followed on the window, so a release off the ruler ends it. The pointer leaving the notch (where its clicks fall
+          // through to the desktop and no release ever comes back) or the window losing focus calls it off: no session starts.
+          const move = (m: PointerEvent) => { if (held.current) setI(at(m.clientX)); };
+          const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); document.removeEventListener('pointerleave', cancel); removeEventListener('blur', cancel); end.current = () => {}; };
+          const cancel = () => { off(); if (held.current) { held.current = false; setDrag(false); } };
+          const up = (u: PointerEvent) => { off(); if (!held.current) return; held.current = false; setDrag(false); start(at(u.clientX)); };
+          end.current = cancel;
           addEventListener('pointermove', move); addEventListener('pointerup', up);
+          document.addEventListener('pointerleave', cancel); addEventListener('blur', cancel);
         }}
         onWheel={e => { e.stopPropagation(); setI(k => Math.min(MINS.length - 1, Math.max(0, k + Math.sign(e.deltaY)))); }}>
         {MINS.map((m, k) => <i key={m} className={k === i ? 'on' : k < i ? 'in' : ''}><em>{m}</em></i>)}

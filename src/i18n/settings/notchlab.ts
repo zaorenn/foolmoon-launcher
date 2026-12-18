@@ -4,7 +4,7 @@ export const TEXT = {
   tr: {
     title: 'Notch atölyesi',
     sub: 'Notch’u burada elinle biçimlendir: ekranın üstündeki gerçek notch her hareketini o anda izler.',
-    move: 'Notch’u yukarı ya da aşağı sürükle', corner: 'Köşeyi sürükle', wheel: 'Üstünde tekerleği çevir: boştayken ne göstersin',
+    move: 'Notch’u yukarı ya da aşağı sürükle', corner: 'Köşeyi sürükle', size: 'Alttaki tutamağı çek: boyut', wheel: 'Üstünde tekerleği çevir: boştayken ne göstersin',
     island: 'Yüzen ada', top: 'Üst kenara yapışık', bottom: 'Görev çubuğunun üstünde',
     clock: 'Saat', date: 'Tarih ve saat', moon: 'Yalnız ay',
     matTitle: 'Malzeme', matSub: 'Bir parçayı notch’un üstüne sürükle ya da tıkla.',
@@ -20,7 +20,7 @@ export const TEXT = {
   en: {
     title: 'Notch workshop',
     sub: 'Shape the notch by hand here: the real one at the top of the screen follows every move as you make it.',
-    move: 'Drag the notch up or down', corner: 'Drag the corner', wheel: 'Turn the wheel over it: what it shows at rest',
+    move: 'Drag the notch up or down', corner: 'Drag the corner', size: 'Pull the grip below: size', wheel: 'Turn the wheel over it: what it shows at rest',
     island: 'Floating island', top: 'Flush with the top edge', bottom: 'Above the taskbar',
     clock: 'Clock', date: 'Date and time', moon: 'Only the moon',
     matTitle: 'Material', matSub: 'Drag a piece onto the notch, or click it.',

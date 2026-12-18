@@ -45,6 +45,8 @@ export const api = {
   open: (target: string) => invoke<void>('open_target', { target }),
   hideLauncher: () => invoke<void>('launcher_hide'),
   launcherLook: (width: number) => invoke<void>('launcher_look', { width }),
+  /** The launcher as the search bar alone (false) or with its results below (true). */
+  launcherFit: (open: boolean) => invoke<void>('launcher_fit', { open }),
   speak: (text: string, lang: string, voice?: string) => invoke<number>('tts_speak', { text, lang, voice: voice ?? null }),
   prepareSpeak: (text: string, lang: string) => invoke<void>('tts_prepare', { text, lang }),
   stopSpeak: () => invoke<void>('tts_stop'),

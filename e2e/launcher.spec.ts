@@ -826,3 +826,37 @@ test('a folder shows what is in it, and a 3D model is drawn and turned', async (
   await page.mouse.up();
   await expect.poll(async () => new Set(await seen()).size).toBeGreaterThan(1);
 });
+
+test('the selection sits under a fast pointer at once, and glides only for the keyboard', async ({ page }) => {
+  await open(page, 'launcher', { size: SIZE });
+  // what lists the most: the commands, by a letter nearly all of them have
+  await page.locator('.sbar input').fill('s');
+  const rows = page.locator('.row');
+  await expect(rows.nth(4)).toBeVisible();
+  await page.waitForTimeout(400); // the results finish folding open
+  const running = () => page.evaluate(() => document.querySelector('.liquidsel')!.getAnimations().filter(a => a.playState === 'running').length);
+  // a quick sweep down the list: every row it crosses is chosen, and the stone is never left gliding behind it
+  const a = (await rows.nth(0).boundingBox())!, b = (await rows.nth(4).boundingBox())!;
+  await page.mouse.move(a.x + 40, a.y + a.height / 2);
+  await page.mouse.move(b.x + 40, b.y + b.height / 2, { steps: 4 });
+  expect(await running()).toBe(0);
+  await expect(rows.nth(4)).toHaveClass(/\bs\b/);
+  const stone = (await page.locator('.liquidsel').boundingBox())!;
+  expect(Math.abs(stone.y - b.y)).toBeLessThan(2);
+  // the keyboard still glides
+  await page.waitForTimeout(200);
+  await page.keyboard.press('ArrowDown');
+  expect(await running()).toBe(1);
+});
+
+test("with nothing typed the launcher is one plain bar; the first letter opens the results under it", async ({ page }) => {
+  const w = await open(page, "launcher", { size: SIZE });
+  const lch = page.locator(".lch");
+  await expect(lch).toHaveClass(/\bbare\b/);
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === "launcher_fit").map(c => (c.args as { open: boolean }).open).at(-1)).toBe(false);
+  await page.locator(".sbar input").fill("not");
+  await expect(lch).not.toHaveClass(/\bbare\b/);
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === "launcher_fit").map(c => (c.args as { open: boolean }).open).at(-1)).toBe(true);
+  await page.locator(".sbar input").fill("");
+  await expect(lch).toHaveClass(/\bbare\b/);
+});

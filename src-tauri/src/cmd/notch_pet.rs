@@ -105,6 +105,17 @@ pub fn theme_sync_write(theme: Value) -> Result<(), String> {
     theme_sync::write(theme)
 }
 
+/// One app's own look (`theme` null: back to the shared one).
+#[tauri::command]
+pub fn theme_app_write(app: String, theme: Option<Value>) -> Result<(), String> {
+    theme_sync::write_for(&app, theme)
+}
+
+#[tauri::command]
+pub fn theme_app_list() -> Vec<Value> {
+    theme_sync::own_looks()
+}
+
 #[tauri::command]
 pub fn pet_hit(x: f64, y: f64, w: f64, h: f64) {
     pet::set_hit(x, y, w, h);
