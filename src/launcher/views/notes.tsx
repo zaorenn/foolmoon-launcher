@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { notes as N, on, lang, type Note, type Todo } from '../../ui/bridge';
+import { notes as N, moonnotes as Mn, api, on, lang, type Note, type Todo } from '../../ui/bridge';
 import { Ic } from '../../ui/icons';
 import { Keys } from '../menu';
 import { composing } from '../../ui/text';
@@ -46,6 +46,16 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
   const editor = useRef<HTMLTextAreaElement>(null);
   const listEl = useRef<HTMLDivElement>(null);
   const saveT = useRef(0);
+  /** MoonNotes is installed: the notes are there, and this tab says so (and moves what is still here). */
+  const [mn, setMn] = useState(false);
+  const [moving, setMoving] = useState(false);
+  useEffect(() => { Mn.here().then(setMn, () => {}); }, []);
+  const openMn = () => { Mn.open(); api.hideLauncher(); };
+  const moveAll = () => {
+    if (moving) return;
+    setMoving(true);
+    Mn.moveAll().then(n => { setMoving(false); load(); setToast(T.mnMoved(n)); setTimeout(() => setToast(''), 2600); }, () => setMoving(false));
+  };
 
   const load = () => { N.list().then(setList); N.todos().then(setTodos); };
   useEffect(() => { load(); input.current?.focus(); const u = on('notes-changed', load); return () => { u.then(f => f()); }; }, []);
@@ -129,6 +139,11 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
     if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(0, s - 1)); return; }
     if (e.key === 'Escape' || (e.key === 'Backspace' && !q)) { e.preventDefault(); if (q) setQ(''); else onBack(); return; }
     if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); if (tab === 'notes') newNote(); else input.current?.focus(); return; }
+    if (tab === 'notes' && mn) {
+      if (e.key === 'Enter') { e.preventDefault(); openMn(); return; }
+      if (ctrl && e.key.toLowerCase() === 'm' && list.length) { e.preventDefault(); moveAll(); return; }
+      return;
+    }
     if (tab === 'notes') {
       if (e.key === 'Enter') { e.preventDefault(); if (q.trim() && !shownNotes.length) newNote(q.trim()); else if (q.trim() && e.shiftKey) newNote(q.trim()); else if (cur) editor.current?.focus(); else if (q.trim()) newNote(q.trim()); return; }
       if (ctrl && e.key.toLowerCase() === 'p' && cur) { e.preventDefault(); pin(cur); return; }
@@ -192,7 +207,19 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
         <input ref={input} value={q} spellCheck={false} placeholder={tab === 'notes' ? T.phNotes : T.phTodo} aria-label={tab === 'notes' ? T.phNotes : T.phTodo} onChange={e => setQ(e.target.value)} />
       </div>
 
-      {tab === 'notes' ? (
+      {tab === 'notes' && mn ? (
+        <div className="sbody mn-here">
+          <div className="mn-card">
+            <span className="mn-mark"><Ic n="pen" sw={1.9} /></span>
+            <b>{T.mnTitle}</b>
+            <span>{T.mnText}</span>
+            <div className="mn-acts">
+              <button className="pa" onClick={openMn}>{T.mnOpen} <Keys keys={['↵']} /></button>
+              {list.length > 0 && <button className="pa ab" disabled={moving} onClick={moveAll}>{T.mnMove(list.length)} <Keys keys={['Ctrl', 'M']} /></button>}
+            </div>
+          </div>
+        </div>
+      ) : tab === 'notes' ? (
         <div className="sbody has-detail">
           <div className="list nlist" ref={listEl}>
             {shownNotes.map((x, i) => (
@@ -224,7 +251,9 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
         <span className="sp" />
         <span className="hint">{tab === 'notes' ? T.todo : T.notes} <Keys keys={['Tab']} /></span>
         <span className="bar" />
-        {tab === 'notes'
+        {tab === 'notes' && mn
+          ? <button className="pa" onClick={openMn}>{T.mnOpen} <Keys keys={['↵']} /></button>
+          : tab === 'notes'
           ? <><button className="pa ab" onClick={() => newNote()}>{T.newNote} <Keys keys={['Ctrl', 'N']} /></button>
             {cur && <><span className="bar" /><button className="pa ab" onClick={() => pin(cur)}>{cur.pinned ? T.unpin : T.pin} <Keys keys={['Ctrl', 'P']} /></button></>}
             {cur && <><span className="bar" /><button className="pa ab" onClick={() => removeNote(cur)}>{T.del} <Keys keys={['Ctrl', 'X']} /></button></>}</>

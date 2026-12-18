@@ -130,6 +130,72 @@ pub(crate) fn front_kind() -> Option<&'static str> {
     Some(if fullscreen_in_front() { "fs" } else { "app" })
 }
 
+/// MoonGet's downloads as it last wrote them (the shared `downloads.json`), for the notch's ring.
+fn downloads() -> Option<serde_json::Value> {
+    foolmoon_core::shared::read(&foolmoon_core::shared::path("downloads.json"))
+}
+
+/// The notch asks once its page is up; after that each change of the file comes to it as `downloads`. Nothing runs in between:
+/// Windows says when the file changes.
+#[tauri::command]
+pub fn notch_downloads() -> Option<serde_json::Value> {
+    downloads()
+}
+
+/// MoonTask's quiet watch (the shared `hog.json`): a program keeping the processor busy for a long while.
+fn hog() -> Option<serde_json::Value> {
+    foolmoon_core::shared::read(&foolmoon_core::shared::path("hog.json"))
+}
+
+#[tauri::command]
+pub fn notch_hog() -> Option<serde_json::Value> {
+    hog()
+}
+
+/// "closed", "still" or "gone" (src-tauri/src/procs.rs `close_busy`).
+#[tauri::command]
+pub async fn hog_close(pid: u32, name: String, force: bool) -> String {
+    tauri::async_runtime::spawn_blocking(move || crate::procs::close_busy(pid, &name, force)).await.unwrap_or("still").to_string()
+}
+
+/// "Leave it alone": MoonTask tells about this program no more (the shared `system.json` list `hogQuiet`).
+#[tauri::command]
+pub fn hog_quiet(name: String) {
+    let name = name.to_ascii_lowercase();
+    let _ = foolmoon_core::shared::update(&foolmoon_core::shared::path("system.json"), |m| {
+        let list = m.entry("hogQuiet").or_insert_with(|| serde_json::json!([]));
+        let Some(l) = list.as_array_mut() else { return false };
+        if l.iter().any(|x| x.as_str() == Some(name.as_str())) {
+            return false;
+        }
+        l.push(serde_json::json!(name));
+        true
+    });
+}
+
+pub fn watch_downloads(app: AppHandle) {
+    match foolmoon_core::shared::watch(&["downloads.json", "hog.json"], move |file| {
+        let (event, v) = if file == "hog.json" { ("hog", hog()) } else { ("downloads", downloads()) };
+        if let Some(v) = v {
+            let _ = app.emit_to("notch", event, v);
+        }
+    }) {
+        Ok(w) => std::mem::forget(w), // for as long as FoolMoon runs
+        Err(e) => crate::logs::write("foolmoon", &format!("MoonGet's downloads are not watched: {e}")),
+    }
+}
+
+/// Tells the other FoolMoon apps whether the notch is up (the shared `system.json`, flag `launcherNotch`): MoonFiles' dock island
+/// then leaves the music to it. Written only when it changes.
+fn tell_shown(on: bool) {
+    static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    let code = if on { 2 } else { 1 };
+    if LAST.swap(code, std::sync::atomic::Ordering::Relaxed) == code {
+        return;
+    }
+    let _ = foolmoon_core::shared::set_flag("launcherNotch", on);
+}
+
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut through: Option<bool> = None;
@@ -146,6 +212,9 @@ pub fn start(app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_millis(wait));
             let Some(win) = app.get_webview_window("notch") else { continue };
+            if checks % 60 == 0 {
+                tell_shown(win.is_visible().unwrap_or(false));
+            }
             // Show Desktop (Win+D) and fullscreen apps can minimize the notch; bring it back.
             if last_check.elapsed() > Duration::from_millis(500) {
                 last_check = std::time::Instant::now();

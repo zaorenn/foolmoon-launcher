@@ -198,7 +198,7 @@
 :root[data-notch=minimal] .pill.idle.playing{min-width:96px;max-width:96px;background:color-mix(in srgb,var(--mc,var(--acc)) 62%,var(--stone))}
 :root[data-notch=minimal] .pill.idle.playing::after{content:"";position:absolute;inset:0;width:50%;background:linear-gradient(90deg,transparent,var(--mc,var(--acc2)),transparent);animation:strip-run 3.2s steps(64) infinite;will-change:transform}
 :root[data-notch=minimal] .pill.idle.playing>*{opacity:0}
-:root[data-notch=minimal] .pill.idle:has(.tmr){background:var(--acc2);animation:strip-breathe 2.4s var(--beat-slow) infinite;will-change:opacity}
+:root[data-notch=minimal] .pill.idle:has(.tmr:not(.dl)){background:var(--acc2);animation:strip-breathe 2.4s var(--beat-slow) infinite;will-change:opacity}
 :root[data-notch=minimal] .pill.idle.petnear{background:var(--acc2)}
 @keyframes strip-run{from{transform:translateX(-100%)}to{transform:translateX(200%)}}
 @keyframes strip-breathe{to{opacity:.45}}
@@ -621,3 +621,33 @@ button.pg:not(.on):hover{color:var(--ink2)}
 :root[data-notch=card] .pg .hi{inset:auto 4px -1px;height:2px;border-radius:1px;background:var(--ink);box-shadow:none}
 :root[data-notch=card] .shead b,:root[data-notch=card] .agent header b{font-weight:650;letter-spacing:-.01em}
 :root[data-notch=card] .szone{background:rgb(60 40 45 / .04);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* MoonGet's downloads: the timers' ring, quieter; a finished file glows once */
+.tmr.dl{color:var(--ink2)}
+.tmr.dl .tfg{transition:stroke-dashoffset .6s var(--out)}
+.tmr.dl em{font-style:normal;font-weight:500;opacity:.6}
+.tmr.dl .dlt{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmr.dl.got{color:var(--acc2);animation:dl-got .9s var(--spring)}
+.tring.spin{animation:dl-spin 1.2s linear infinite}
+@keyframes dl-spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
+@keyframes dl-got{0%{transform:scale(.86);filter:brightness(1.7)}60%{transform:scale(1.04)}}
+:root:is([data-anim=off],[data-anim=reduced]) :is(.tmr.dl,.tmr.dl *){animation:none!important;transition:none!important}
+
+/* MoonTask's quiet watch: one busy program, said once, with a way to close it */
+.tmr.hogc{color:var(--ink2)}
+.tmr.hogc svg{color:var(--warn,#d98a1c)}
+.tmr.hogc em{font-style:normal;font-weight:500;opacity:.7}
+.hogcard{flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:9px;padding:0 6px 0 11px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink2);animation:dl-got .5s var(--spring)}
+.hogcard>svg{flex:none;color:var(--warn,#d98a1c)}
+.hc-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15}
+.hc-t b{font:600 var(--f2) var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-t small{font-size:var(--f1);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hogcard button{flex:none;height:24px;padding:0 10px;border:0;border-radius:var(--r1);font:600 var(--f1) var(--font);cursor:default;transition:transform var(--d1) var(--out),filter var(--d1) var(--out)}
+.hogcard button:active{transform:scale(.95)}
+.hc-go{background:var(--acc);color:var(--on-acc);box-shadow:var(--raise-1)}
+.hc-go:disabled{filter:saturate(.4) opacity(.7)}
+.hc-no{background:transparent;color:var(--ink2)}
+.hc-no:hover{color:var(--ink)}
+:root:is([data-anim=off],[data-anim=reduced]) .hogcard{animation:none}
+.pill .hogcard{flex:0 1 auto;height:30px;margin-left:auto;max-width:330px}
+.tmr em.held{font-style:normal;font-weight:600;font-size:var(--f1);margin-left:2px;padding:0 5px;border-radius:9px;background:color-mix(in srgb,currentColor 16%,transparent)}

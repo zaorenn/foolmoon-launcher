@@ -219,6 +219,19 @@ export const notes = {
   removeTodo: (id: string) => invoke<void>('todo_delete', { id }),
 };
 
+/** A line of a MoonNotes document that says the words (src-tauri/src/moonnotes.rs). */
+export type NoteHit = { doc: string; title: string; at: string; text: string };
+/** MoonNotes, the family's notes app: where notes go when it is installed. */
+export const moonnotes = {
+  here: () => invoke<boolean>('moonnotes_here'),
+  capture: (text: string) => invoke<boolean>('moonnotes_capture', { text }),
+  find: (query: string) => invoke<NoteHit[]>('moonnotes_find', { query }),
+  /** A document at a block; with nothing given, the Inbox. */
+  open: (doc = '', at = '') => invoke<boolean>('moonnotes_open', { doc, at }),
+  /** The launcher's own notes moved into the Inbox; how many. */
+  moveAll: () => invoke<number>('moonnotes_move_all'),
+};
+
 export const store = {
   snippets: () => invoke<Snippet[]>('snippets_list'),
   saveSnippet: (snippet: Snippet) => invoke<Snippet>('snippet_save', { snippet }),

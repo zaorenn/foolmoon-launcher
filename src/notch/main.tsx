@@ -4,7 +4,7 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import '../ui/native';
 import '../ui/tokens.css';
 import './notch.css';
-import { api, on, emit, lang, openFix, settings as Cfg, timers as Tm, type Timer, type AgentInfo, type AcpUpdate, type Permission, type ToolContent, type Message, type PetPack } from '../ui/bridge';
+import { api, on, emit, lang, pct, openFix, settings as Cfg, timers as Tm, type Timer, type AgentInfo, type AcpUpdate, type Permission, type ToolContent, type Message, type PetPack } from '../ui/bridge';
 import { invoke } from '@tauri-apps/api/core';
 import { Moon, phase, phaseName } from '../ui/moon';
 import { Ic } from '../ui/icons';
@@ -222,6 +222,23 @@ function Reveal({ text }: { text: string }) {
   return <>{parts.map((p, i) => (/^\s+$/.test(p) || !p ? p : <span key={i + p} className="rv" style={{ animationDelay: `${Math.min(n++, 24) * 45}ms` }}>{p}</span>))}</>;
 }
 
+/** MoonGet's downloads together, as it writes them to the shared downloads.json (src-tauri/src/notch.rs). */
+type Downloads = { at: number; active: number; done: number; total: number; speed: number; finished?: { name: string; at: number } | null };
+
+/** MoonTask's quiet watch (the shared hog.json): a program keeping the processor busy for a long while. */
+type Busy = { at: number; hog: { pid: number; name: string; cpu: number } | null };
+
+/** A part done, as the timers' thin ring; with no size known yet a short arc turns instead. */
+function PartRing({ part, spin }: { part: number; spin?: boolean }) {
+  const C = 2 * Math.PI * 5.5;
+  return (
+    <svg className={'tring' + (spin ? ' spin' : '')} viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
+      <circle cx="7" cy="7" r="5.5" className="tbg" />
+      <circle cx="7" cy="7" r="5.5" className="tfg" strokeDasharray={C} strokeDashoffset={C * (1 - (spin ? 0.25 : part))} />
+    </svg>
+  );
+}
+
 /** How much of a timer has run, as a thin ring that fills as it counts down. Alarms (no length) stay full. */
 function TimerRing({ t, now }: { t: Timer; now: number }) {
   const C = 2 * Math.PI * 5.5;
@@ -331,6 +348,16 @@ function Notch() {
   setLookNow = setLookState;
   const [dict, setDict] = useState<Dict | null>(null);
   const [tmr, setTmr] = useState<Timer[]>([]);
+  const [dl, setDl] = useState<Downloads | null>(null);
+  /** The download that just finished, said for a few seconds. */
+  const [dlDone, setDlDone] = useState('');
+  /** The last finish already said (or there before the notch looked). */
+  const dlSeen = useRef(0);
+  const [, setDlTick] = useState(0);
+  const [hogs, setHogs] = useState<Busy | null>(null);
+  /** Programs closed or left alone from here: not shown again this time. */
+  const [hogHidden, setHogHidden] = useState<number[]>([]);
+  const [hogState, setHogState] = useState<'' | 'closing' | 'still'>('');
   const [rang, setRang] = useState('');
   const [dictText, setDictText] = useState('');
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0));
@@ -339,6 +366,14 @@ function Notch() {
   const [reply, setReply] = useState('');
   const [msgState, setMsgState] = useState<'' | 'sending' | 'sent' | string>('');
   const msgTimer = useRef<number>(0);
+  // A focus session ("focus 25": a timer named Odak or Focus) holds messages back; they come when it ends, the last one shown.
+  const focusOn = tmr.some(t => !t.alarm && (t.label === 'Odak' || t.label === 'Focus') && t.ends > Date.now());
+  const focusRef = useRef(false);
+  focusRef.current = focusOn;
+  const waitMsgs = useRef<Message[]>([]);
+  const [waitN, setWaitN] = useState(0);
+  /** How many more came during the session than the one shown. */
+  const [heldMore, setHeldMore] = useState(0);
   // a newer FoolMoon: offered once per version and start; Later puts it off until the next start
   const [upd, setUpd] = useState<{ version: string } | null>(null);
   const [updProg, setUpdProg] = useState<number | null>(null);
@@ -460,6 +495,8 @@ function Notch() {
       if (pick) invoke('agent_choose', { id: pick }).catch(() => {});
     });
     Tm.list().then(setTmr);
+    invoke<Busy | null>('notch_hog').then(b => { if (b) setHogs(b); }, () => {});
+    invoke<Downloads | null>('notch_downloads').then(d => { if (d) { dlSeen.current = d.finished?.at ?? 0; setDl(d); } }, () => {});
     const t = setInterval(() => setNow(new Date()), 15000);
     invoke<boolean>('live_get').then(setLiveState, () => {});
     const un = [
@@ -505,12 +542,14 @@ function Notch() {
         if (d.state === 'done' || d.state === 'error') dictTimer.current = window.setTimeout(() => setDict(null), d.state === 'error' ? (d.action ? 12000 : 7000) : d.text ? 2200 : 1400);
       }),
       on<Timer[]>('timers', setTmr),
+      on<Downloads>('downloads', setDl),
+      on<Busy>('hog', b => { setHogs(b); setHogState(''); }),
       on('chats-changed', () => setChatsRev(r => r + 1)),
       on<boolean>('live-state', v => setLiveState(!!v)),
       // a second timer that rings meanwhile gets its own eight seconds; the first one's end cleared it
       on<Timer>('timer-done', t => { setRang(t.label); clearTimeout(rangTimer.current); rangTimer.current = window.setTimeout(() => setRang(''), 8000); }),
       on<number>('dict-level', l => setLevels(v => [...v.slice(1), l])),
-      on<Message>('message', m => { setMsg(m); setReply(''); setMsgState(''); clearTimeout(msgTimer.current); msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === m.id ? null : x)), 9000); }),
+      on<Message>('message', m => { if (focusRef.current) { waitMsgs.current.push(m); setWaitN(waitMsgs.current.length); return; } setHeldMore(0); setMsg(m); setReply(''); setMsgState(''); clearTimeout(msgTimer.current); msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === m.id ? null : x)), 9000); }),
       on<{ text: string }>('dict-text', p => setDictText(p.text)),
       on<{ version: string }>('update-available', u => {
         if (updLater.current === u.version) return;
@@ -562,6 +601,30 @@ function Notch() {
 
   useEffect(() => { if (dict?.state !== 'listening') return; const id = setInterval(() => setNow(new Date()), 250); return () => clearInterval(id); }, [dict?.state]);
   useEffect(() => { if (!tmr.length) return; const id = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(id); }, [tmr.length]);
+  // the session ended: what came meanwhile, the last one shown a little longer than usual
+  useEffect(() => {
+    if (focusOn || !waitMsgs.current.length) return;
+    const list = waitMsgs.current;
+    waitMsgs.current = [];
+    setWaitN(0);
+    const last = list[list.length - 1];
+    setHeldMore(list.length - 1);
+    setMsg(last); setReply(''); setMsgState('');
+    clearTimeout(msgTimer.current);
+    msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === last.id ? null : x)), 12000);
+  }, [focusOn]);
+  // A download that finished is named for six seconds; one that finished before the notch looked, or long ago, is not.
+  useEffect(() => {
+    const f = dl?.finished;
+    if (!f || f.at <= dlSeen.current) return;
+    dlSeen.current = f.at;
+    if (Date.now() - f.at > 15000) return;
+    setDlDone(f.name);
+    const t = setTimeout(() => setDlDone(''), 6000);
+    return () => clearTimeout(t);
+  }, [dl?.finished?.at]);
+  // while one runs, a look every 5 s notices a MoonGet that went away without a word
+  useEffect(() => { if (!dl?.active && !hogs?.hog) return; const id = setInterval(() => setDlTick(x => x + 1), 5000); return () => clearInterval(id); }, [dl?.active, !!hogs?.hog]);
 
   const scheduleCollapse = () => {
     clearTimeout(collapse.current);
@@ -1039,6 +1102,39 @@ function Notch() {
   const p = phase();
   const next = tmr.length ? tmr.reduce((a, b) => (a.ends < b.ends ? a : b)) : null;
   const nowMs = Date.now();
+  // A download that says it runs but was not written for 15 s was left by a MoonGet that is gone (it writes every 5 s).
+  const dlLive = dl && dl.active > 0 && nowMs - dl.at < 15000 ? dl : null;
+  const dlPart = dlLive && dlLive.total > 0 ? Math.min(1, dlLive.done / dlLive.total) : null;
+  const dlSpeed = dlLive ? `${(dlLive.speed / 1048576).toFixed(1)} ${T.mbps}` : '';
+  // MoonTask writes it again every 30 s while it lasts: one older than 90 s was left by a MoonTask that is gone
+  const hogNow = hogs?.hog && nowMs - hogs.at < 90000 && !hogHidden.includes(hogs.hog.pid) ? hogs.hog : null;
+  const hogName = hogNow ? hogNow.name.replace(/\.exe$/i, '') : '';
+  const closeHog = () => {
+    if (!hogNow || hogState === 'closing') return;
+    const { pid, name } = hogNow, force = hogState === 'still';
+    setHogState('closing');
+    invoke<string>('hog_close', { pid, name, force }).then(r => {
+      if (r === 'still') { setHogState('still'); return; }
+      setHogHidden(h => [...h, pid]); setHogState('');
+    }, () => setHogState(''));
+  };
+  const quietHog = () => { if (!hogNow) return; invoke('hog_quiet', { name: hogNow.name }).catch(() => {}); setHogHidden(h => [...h, hogNow.pid]); setHogState(''); };
+  const hogChip = hogNow ? <span className="tmr hogc" title={T.hogTip(hogName, pct(hogNow.cpu))}><Ic n="pulse" sw={2} size={12} /><span className="dlt">{hogName}</span><em>{pct(hogNow.cpu)}</em></span> : null;
+  const hogCard = hogNow ? (
+    <span className="hogcard" role="group" aria-label={T.hogTip(hogName, pct(hogNow.cpu))}>
+      <Ic n="pulse" sw={2} size={14} />
+      <span className="hc-t"><b>{hogName}</b><small>{hogState === 'still' ? T.hogStill : T.hogBusy(pct(hogNow.cpu))}</small></span>
+      <button className="hc-go" disabled={hogState === 'closing'} onClick={closeHog}>{hogState === 'closing' ? T.hogClosing : hogState === 'still' ? T.hogForce : T.hogClose}</button>
+      <button className="hc-no" onClick={quietHog}>{T.hogLeave}</button>
+    </span>
+  ) : null;
+  const dlChip = !rang && !next && (dlDone || dlLive) ? (
+    <span className={'tmr dl' + (dlDone ? ' got' : '')} title={dlDone ? `${T.downloaded}: ${dlDone}` : dlSpeed}>
+      {dlDone ? <Ic n="check" sw={2.4} size={12} /> : <PartRing part={dlPart ?? 0} spin={dlPart == null} />}
+      <span className="dlt">{dlDone || (dlPart == null ? T.downloading : pct(Math.floor(dlPart * 100)))}</span>
+      {!dlDone && dlLive && dlLive.active > 1 && <em>×{dlLive.active}</em>}
+    </span>
+  ) : null;
   /** Resting with nothing to show but the moon. */
   const bare = mode === 'idle' && !playing && !rang && !next && look.idleShow === 'moon';
 
@@ -1082,7 +1178,7 @@ function Notch() {
           <motion.div className="msg" key={'msg' + msg.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdMsg(true)} onMouseLeave={() => holdMsg(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
               <span className="app" style={{ ['--tint' as string]: (Object.hasOwn(APP_TINT, msg.app) ? APP_TINT[msg.app] : 'var(--acc2)') }}>{msg.app[0]}</span>
-              <div className="who"><b>{msg.from || msg.app}</b><small>{msg.app}</small></div>
+              <div className="who"><b>{msg.from || msg.app}</b><small>{heldMore > 0 ? T.heldMore(heldMore) : msg.app}</small></div>
               <span className="sp" />
               {petAt(22)}
               <button className="ib" onClick={() => setMsg(null)} title={T.close + ' · Esc'} aria-label={T.close}><Ic n="x" sw={2} /></button>
@@ -1133,9 +1229,12 @@ function Notch() {
                 <Ic n={ears ? 'ear' : 'earoff'} sw={2} size={13} />
               </button>
             )}
-            {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}</span>}
+            {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
+            {mode === 'idle' && !petNear && dlChip}
+            {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
+            {mode === 'peek' && !petNear && hogCard}
             {playing && !petNear && <MusicBar track={music.track!} cover={music.cover} line={sung} />}
-            {mode === 'idle' && !petNear && !playing && !rang && !next && look.idleShow !== 'moon' && (
+            {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && look.idleShow !== 'moon' && (
               <span className="clock">
                 {look.weather && <WeatherChip w={weather} />}
                 {look.idleShow === 'date' && <em>{now.toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' })}</em>}
@@ -1252,8 +1351,10 @@ function Notch() {
             {undoNote && <motion.p className="note" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2, ...SPRING }}>{undoNote}</motion.p>}
             </div>
 
-            {((look.music && music.track) || next || rang) && (
+            {((look.music && music.track) || next || rang || dlChip || hogCard) && (
               <div className="tray">
+                {hogCard}
+                {dlChip}
                 {look.music && music.track && <MiniPlayer track={music.track} cover={music.cover} T={T} />}
                 {(rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}</span>}
               </div>

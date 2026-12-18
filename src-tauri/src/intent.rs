@@ -2550,6 +2550,7 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         }
         Intent::ListTimers => (t("Zamanlayıcılar", "Timers"), Ok(timers_text())),
         Intent::Cancel { which } => (t("İptal", "Cancel"), cancel_text(&which)),
+        Intent::Note(n) if crate::moonnotes::capture(&n) => (t("Not", "Note"), Ok(t("Not aldım, MoonNotes'ta.", "Noted, in MoonNotes."))),
         Intent::Note(n) => (t("Not", "Note"), crate::notes::add_note(&n).map(|_| t("Not aldım.", "Noted.")).ok_or_else(|| t("Not boş.", "Empty note."))),
         Intent::Reply(text) => {
             // Only right after a message came in; otherwise it is probably meant for the model.

@@ -437,6 +437,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         }
         "focus_app" => crate::procs::focus(s(a, "name"), tr()),
         "system_info" => Ok(crate::procs::system_text(tr())),
+        "note_add" if crate::moonnotes::capture(s(a, "text")) => Ok(t("MoonNotes'ta Gelen kutusu'na eklendi.", "Added to the Inbox in MoonNotes.")),
         "note_add" => {
             let n = crate::notes::add_note(s(a, "text")).ok_or_else(|| t("Not boş.", "Empty note."))?;
             crate::undo::record(&describe(name, a).0, crate::undo::Op::Note { id: n.id });
@@ -444,6 +445,12 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         }
         "notes_read" => {
             let list = crate::notes::notes();
+            // with MoonNotes the notes are there: its Inbox, then anything not moved yet
+            let inbox = if crate::moonnotes::here() { crate::moonnotes::inbox_text().filter(|x| !x.trim().is_empty()) } else { None };
+            if let Some(text) = inbox {
+                let rest = list.iter().take(30).map(|n| format!("- {}", n.text.replace('\n', " "))).collect::<Vec<_>>().join("\n");
+                return Ok(if rest.is_empty() { text } else { format!("{text}\n{rest}") });
+            }
             Ok(if list.is_empty() { t("Henüz not yok.", "No notes yet.") } else { list.iter().take(60).map(|n| format!("- {}", n.text.replace('\n', " "))).collect::<Vec<_>>().join("\n") })
         }
         "todo_add" => {

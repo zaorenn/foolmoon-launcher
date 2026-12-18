@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, timers as Tm, notes as Nt, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, timers as Tm, notes as Nt, moonnotes as Mn, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -137,6 +137,9 @@ function Launcher() {
   const [agentId, setAgentId] = useState(pref.get('agent', 'moon'));
   const [toast, setToast] = useState('');
   const [fileHits, setFileHits] = useState<FileHit[]>([]);
+  /** MoonNotes is installed: notes go there and its documents are searched. Asked again each time the bar is empty. */
+  const [mnHere, setMnHere] = useState(false);
+  const [noteHits, setNoteHits] = useState<NoteHit[]>([]);
   const [fileIcons, setFileIcons] = useState<Record<string, string>>({});
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [tmr, setTmr] = useState<Timer[]>([]);
@@ -216,6 +219,16 @@ function Launcher() {
     }), 90);
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, onlySnips]);
+
+  useEffect(() => { if (!q) Mn.here().then(setMnHere, () => {}); }, [q === '']);
+  // What MoonNotes' documents say: a search there takes ~170 ms, so only after a pause in the typing.
+  useEffect(() => {
+    const raw = q.trim();
+    if (!mnHere || ai || onlySnips || raw.length < 3 || raw.startsWith('-')) { setNoteHits([]); return; }
+    let live = true;
+    const t = setTimeout(() => Mn.find(raw).then(h => { if (live) setNoteHits(h.slice(0, 3)); }, () => {}), 220);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, ai, onlySnips, mnHere]);
 
   // Running timers count down in the list, while there is someone to see it.
   useEffect(() => { if (!tmr.length) return; const id = setInterval(() => { if (!document.hidden) setTick(t => t + 1); }, 1000); return () => clearInterval(id); }, [tmr.length]);
@@ -404,8 +417,9 @@ function Launcher() {
     const nt = /^(?:note|not)\s+(.+)$/i.exec(raw);
     if (nt) {
       const text = nt[1].trim();
-      out.push({ key: 'note-new', sec: T.results, title: T.addNote(text), tag: T.notesCmd, icon: 'pen', color: '#9c1d2a', acts: [
-        { id: 'add', title: T.add, icon: 'pen', keys: ['↵'], run: () => { Nt.save({ text }).then(() => setView({ k: 'notes', tab: 'notes' }), () => {}); } },
+      const local = () => { Nt.save({ text }).then(() => setView({ k: 'notes', tab: 'notes' }), () => {}); };
+      out.push({ key: 'note-new', sec: T.results, title: mnHere ? T.addNoteMn(text) : T.addNote(text), tag: mnHere ? 'MoonNotes' : T.notesCmd, icon: 'pen', color: '#9c1d2a', acts: [
+        { id: 'add', title: T.add, icon: 'pen', keys: ['↵'], run: () => { if (!mnHere) { local(); return; } Mn.capture(text).then(ok => { if (!ok) { local(); return; } setQ(''); say(T.savedMn); setTimeout(hide, 650); }, local); } },
       ] });
     }
     if (isUrl(raw)) out.push({ key: 'url', sec: T.results, title: T.openUrl(raw), tag: T.web, icon: 'globe', color: '#3b74d8', acts: [
@@ -513,6 +527,10 @@ function Launcher() {
     }
     settle(ranked).slice(0, 9).forEach(({ r }) => out.push(r));
 
+    noteHits.forEach(h => out.push({ key: 'mn' + h.doc + h.at, sec: T.notesSec, title: h.text || h.title, sub: h.text ? h.title : '', tag: 'MoonNotes', icon: 'pen', color: '#9c1d2a', acts: [
+      { id: 'open', title: T.openInNotes, icon: 'ext', keys: ['↵'], run: () => { Mn.open(h.doc, h.at); hide(); } },
+      { id: 'copy', title: T.copyText, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(h.text || h.title) },
+    ] }));
     if (fileHits.length) {
       const often = (f: FileHit) => hb('f' + f.path);
       [...fileHits].sort((a, b) => often(b) - often(a)).forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
@@ -532,7 +550,7 @@ function Launcher() {
     out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, mnHere]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {

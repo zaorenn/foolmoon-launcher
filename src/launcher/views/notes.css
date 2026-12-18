@@ -52,3 +52,14 @@
   .trow.s .tick,.tick:hover{border-color:Highlight !important}
   .trow.done .tick{background:Highlight !important;border-color:Highlight !important;color:HighlightText !important}
 }
+
+/* MoonNotes installed: the notes tab points there */
+.mn-here{display:grid;place-items:center;padding:24px}
+.mn-card{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:420px;text-align:center;animation:mn-in var(--d4) var(--spring)}
+.mn-card>b{font-size:var(--f4);color:var(--ink)}
+.mn-card>span:not(.mn-mark){font-size:var(--f2);line-height:1.5;color:var(--ink2)}
+.mn-mark{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--acc);color:var(--on-acc);box-shadow:var(--raise-2)}
+.mn-mark svg{width:22px;height:22px}
+.mn-acts{display:flex;gap:10px;margin-top:6px}
+@keyframes mn-in{from{opacity:0;transform:translateY(6px) scale(.98)}}
+@media (prefers-reduced-motion: reduce){.mn-card{animation:none}}

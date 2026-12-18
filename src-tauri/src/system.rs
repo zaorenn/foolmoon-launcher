@@ -198,8 +198,25 @@ fn alarms_file() -> std::path::PathBuf {
     crate::store::dir().join("alarms.json")
 }
 
+/// A focus session ("focus 25" in the launcher: a timer named Odak or Focus) runs.
+fn in_focus(list: &[Timer], now: u64) -> bool {
+    list.iter().any(|t| !t.alarm && t.ends > now && matches!(t.label.as_str(), "Odak" | "Focus"))
+}
+
+/// Tells the family whether a focus session runs (the shared `system.json`, flag `focus`): MoonFiles' dock then keeps its
+/// bell's count and its island to itself, and the notch holds messages until the session ends. Written only when it changes.
+fn tell_focus(on: bool) {
+    static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    let code = if on { 2 } else { 1 };
+    if LAST.swap(code, std::sync::atomic::Ordering::Relaxed) == code {
+        return;
+    }
+    let _ = foolmoon_core::shared::set_flag("focus", on);
+}
+
 fn broadcast(app: &AppHandle) {
     let list = timers();
+    tell_focus(in_focus(&list, crate::notes::now()));
     let _ = crate::store::write(&alarms_file(), &serde_json::to_vec(&list).unwrap_or_default());
     let _ = app.emit("timers", list);
 }
@@ -373,7 +390,18 @@ pub fn parse_duration(s: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{gone, parse_duration, still_due, Timer};
+    use super::{gone, in_focus, parse_duration, still_due, Timer};
+
+    #[test]
+    fn a_focus_session_is_a_running_timer_named_focus_in_either_language() {
+        let t = |label: &str, ends: u64, alarm: bool| Timer { id: 1, label: label.into(), ends, secs: 1500, alarm };
+        let now = 1_000_000;
+        assert!(in_focus(&[t("Tea", now + 9, false), t("Odak", now + 9, false)], now));
+        assert!(in_focus(&[t("Focus", now + 9, false)], now));
+        assert!(!in_focus(&[t("Odak", now - 1, false)], now), "ended");
+        assert!(!in_focus(&[t("Focus", now + 9, true)], now), "an alarm is not a session");
+        assert!(!in_focus(&[t("Tea", now + 9, false)], now));
+    }
 
     #[test]
     fn timers_come_back_after_a_restart_as_alarms_do() {

@@ -498,7 +498,11 @@ pub fn has_task_key() -> bool {
 }
 
 pub fn refresh_task_key() {
-    TASK.store(foolmoon_core::shared::flag("taskMgrReplace").unwrap_or(false) && member("moontask").is_some_and(|m| m.program().is_some()), Ordering::Relaxed);
+    let on = foolmoon_core::shared::flag("taskMgrReplace").unwrap_or(false) && member("moontask").is_some_and(|m| m.program().is_some());
+    TASK.store(on, Ordering::Relaxed);
+    // MoonTask then keeps no keyboard hook of its own for the same key (one hook less on every key press); written only when it
+    // changes, so this file's watch does not wake itself
+    let _ = foolmoon_core::shared::set_flag("launcherTaskKey", on);
 }
 
 pub fn set_task_key(on: bool) -> Result<(), String> {

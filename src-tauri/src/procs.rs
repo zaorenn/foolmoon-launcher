@@ -354,6 +354,32 @@ pub(crate) fn close_windows(pids: &[u32]) {
     }
 }
 
+/// The program MoonTask told about, still that program (a pid is used again once it ends) and not one Windows needs.
+fn still_it(pid: u32, name: &str) -> bool {
+    exe_path(pid).is_some_and(|e| {
+        let file = e.rsplit(['\\', '/']).next().unwrap_or_default();
+        file.eq_ignore_ascii_case(name) && !protected(&e)
+    })
+}
+
+/// Closes the busy program the notch names, as clicking its X does: "closed", "still" (it may be asking to save) or "gone"
+/// (it is not that program any more). With `force` it is ended where it stands.
+pub fn close_busy(pid: u32, name: &str, force: bool) -> &'static str {
+    if !still_it(pid, name) {
+        return "gone";
+    }
+    if force {
+        end(pid);
+    } else {
+        close_windows(&[pid]);
+    }
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while alive(pid) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    if alive(pid) { "still" } else { "closed" }
+}
+
 /// Ends a process where it stands.
 pub(crate) fn end(pid: u32) {
     unsafe {

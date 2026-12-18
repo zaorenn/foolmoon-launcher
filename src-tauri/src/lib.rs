@@ -3,6 +3,7 @@ mod cards;
 mod cmd;
 mod apps;
 mod barge;
+mod moonnotes;
 mod chats;
 mod clipboard;
 mod backup;
@@ -341,6 +342,9 @@ fn listen_for_second_copy(app: AppHandle) {
 fn join_the_family(app: AppHandle) {
     let a = app.clone();
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "apps", move || run_command(&a, "apps"));
+    // the one screen snip of the family: MoonFiles' Win+Shift+S (without Explorer) and its control centre button ask for it
+    let p = app.clone();
+    let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "snap", move || crate::snap::start(&p, "snap"));
     // the one search of the family: MoonFiles' dock search box opens the launcher
     let s = app.clone();
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "show", move || {
@@ -464,6 +468,7 @@ pub fn run() {
                 let _ = h.emit("power", serde_json::json!({ "saver": on }));
             });
             notch::start(handle.clone());
+            notch::watch_downloads(handle.clone());
             media::start(handle.clone());
             updater::start(handle.clone());
             mcp::start();
@@ -494,7 +499,7 @@ pub fn run() {
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
-            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, notch::notch_hog, notch::hog_close, notch::hog_quiet, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
             snap::snap_start, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
             cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
             cmd::finder::file_preview, cmd::finder::file_model, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,
@@ -539,6 +544,9 @@ pub fn run() {
                 // the GPU and the voice worker finish its file before the process is gone.
                 // the Win key is Windows' (or MoonFiles') again once FoolMoon is gone
                 let _ = foolmoon_core::shared::set_flag("launcherWinKey", false);
+                let _ = foolmoon_core::shared::set_flag("launcherNotch", false);
+                let _ = foolmoon_core::shared::set_flag("focus", false);
+                let _ = foolmoon_core::shared::set_flag("launcherTaskKey", false);
                 engine::stop();
                 whisper::stop();
                 voice::stop_worker();
