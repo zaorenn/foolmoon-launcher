@@ -65,6 +65,7 @@ pub fn sent(from: &str, at: &str, text: &str) -> String {
         "moonbrowser" => "MoonBrowser",
         "moonfiles" => "MoonFiles",
         "moonterm" => "MoonTerm",
+        "phone" => "Telefon",
         _ => "FoolMoon",
     };
     let body = if from == "moonterm" { format!("```\n{text}\n```") } else { text.to_string() };
@@ -211,6 +212,7 @@ mod tests {
         assert_eq!(sent("moonbrowser", "https://a.test/x", "some words\n"), "some words\n_MoonBrowser · <https://a.test/x>_");
         assert_eq!(sent("moonterm", "C:\\src", "error[E0308]: mismatched types"), "```\nerror[E0308]: mismatched types\n```\n_MoonTerm · `C:\\src`_");
         assert_eq!(sent("moonfiles", "", "C:\\Docs\\plan.pdf"), "C:\\Docs\\plan.pdf\n_MoonFiles_");
+        assert_eq!(sent("phone", "Pixel", "süt al"), "süt al\n_Telefon · `Pixel`_");
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(from_args(&a(&["foolmoon.exe", "--note", "moonterm", "C:\\"])), None, "no text: not a note");
         assert_eq!(from_args(&a(&["foolmoon.exe", "--note", "moonterm", "C:\\", "  "])), Some(false));
