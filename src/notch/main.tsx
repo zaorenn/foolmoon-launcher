@@ -227,6 +227,11 @@ type Downloads = { at: number; active: number; done: number; total: number; spee
 
 /** MoonTask's quiet watch (the shared hog.json): a program keeping the processor busy for a long while. */
 type Busy = { at: number; hog: { pid: number; name: string; cpu: number } | null };
+/** Ay Akışı (src-tauri/src/flow.rs): what a family app was last doing, to go on with it. */
+type Flow = { app: string; name: string; title: string; sub: string; at: number };
+const FLOW_ICON: Record<string, string> = { moonbrowser: 'globe', moonfiles: 'folder', moonterm: 'term', moonnotes: 'pen' };
+/** "5 dk" / "2 sa": how long ago, short. */
+const ago = (ms: number, tr: boolean) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} ${tr ? 'dk' : 'min'}` : `${Math.round(m / 60)} ${tr ? 'sa' : 'h'}`; };
 
 /** A part done, as the timers' thin ring; with no size known yet a short arc turns instead. */
 function PartRing({ part, spin }: { part: number; spin?: boolean }) {
@@ -359,6 +364,9 @@ function Notch() {
   const [hogs, setHogs] = useState<Busy | null>(null);
   /** Programs closed or left alone from here: not shown again this time. */
   const [hogHidden, setHogHidden] = useState<number[]>([]);
+  const [flows, setFlows] = useState<Flow[]>([]);
+  /** The ones put away ("Gizle"): by app and when, so the next thing that app does comes back. */
+  const [flowHidden, setFlowHidden] = useState<string[]>([]);
   const [hogState, setHogState] = useState<'' | 'closing' | 'still'>('');
   const [rang, setRang] = useState('');
   const [dictText, setDictText] = useState('');
@@ -498,6 +506,7 @@ function Notch() {
     });
     Tm.list().then(setTmr);
     invoke<Busy | null>('notch_hog').then(b => { if (b) setHogs(b); }, () => {});
+    invoke<Flow[]>('flow_list').then(f => setFlows(f ?? []), () => {});
     invoke<DaySum>('day_today').then(setDay, () => {});
     // the Sounds switch, told to the family once FoolMoon is up (MoonFiles' copy chime follows it)
     invoke('set_sounds', { on: !!getLook().sounds }).catch(() => {});
@@ -549,6 +558,7 @@ function Notch() {
       on<Timer[]>('timers', setTmr),
       on<Downloads>('downloads', setDl),
       on<Busy>('hog', b => { setHogs(b); setHogState(''); }),
+      on<Flow[]>('flow', f => setFlows(f ?? [])),
       on('chats-changed', () => setChatsRev(r => r + 1)),
       on<boolean>('live-state', v => setLiveState(!!v)),
       // a second timer that rings meanwhile gets its own eight seconds; the first one's end cleared it
@@ -1136,6 +1146,17 @@ function Notch() {
       <button className="hc-no" onClick={quietHog}>{T.hogLeave}</button>
     </span>
   ) : null;
+  // Ay Akışı: the latest thing a family app was doing, while nothing more pressing (a busy program, a download) is in the tray
+  const flowNow = !hogNow && !dlDone && !dlLive ? flows.find(f => !flowHidden.includes(f.app + f.at)) ?? null : null;
+  const goOn = (f: Flow) => { invoke('flow_open', { app: f.app }).catch(() => {}); setFlowHidden(h => [...h, f.app + f.at]); };
+  const flowCard = flowNow ? (
+    <span className="hogcard flowcard" role="group" title={T.flowTip(flowNow.name, flowNow.sub || flowNow.title)}>
+      <Ic n={(FLOW_ICON[flowNow.app] ?? 'app') as never} sw={2} size={14} />
+      <span className="hc-t"><b>{flowNow.title}</b><small>{T.flowAgo(flowNow.name, ago(nowMs - flowNow.at, L === 'tr'))}</small></span>
+      <button className="hc-go" onClick={() => goOn(flowNow)}>{T.flowGo}</button>
+      <button className="hc-no" aria-label={T.flowNo} title={T.flowNo} onClick={() => setFlowHidden(h => [...h, flowNow.app + flowNow.at])}><Ic n="x" sw={2.2} size={11} /></button>
+    </span>
+  ) : null;
   const dlChip = !rang && !next && (dlDone || dlLive) ? (
     <span className={'tmr dl' + (dlDone ? ' got' : '')} title={dlDone ? `${T.downloaded}: ${dlDone}` : dlSpeed}>
       {dlDone ? <Ic n="check" sw={2.4} size={12} /> : <PartRing part={dlPart ?? 0} spin={dlPart == null} />}
@@ -1240,7 +1261,7 @@ function Notch() {
             {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
             {mode === 'idle' && !petNear && dlChip}
             {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
-            {mode === 'peek' && !petNear && hogCard}
+            {mode === 'peek' && !petNear && (hogCard || flowCard)}
             {playing && !petNear && <MusicBar track={music.track!} cover={music.cover} line={sung} />}
             {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && look.idleShow !== 'moon' && (
               <span className="clock">
@@ -1359,9 +1380,10 @@ function Notch() {
             {undoNote && <motion.p className="note" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2, ...SPRING }}>{undoNote}</motion.p>}
             </div>
 
-            {((look.music && music.track) || next || rang || dlChip || hogCard) && (
+            {((look.music && music.track) || next || rang || dlChip || hogCard || flowCard) && (
               <div className="tray">
                 {hogCard}
+                {flowCard}
                 {dlChip}
                 {look.music && music.track && <MiniPlayer track={music.track} cover={music.cover} T={T} />}
                 {(rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}</span>}

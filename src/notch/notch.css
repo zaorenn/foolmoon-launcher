@@ -639,6 +639,8 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .tmr.hogc em{font-style:normal;font-weight:500;opacity:.7}
 .hogcard{flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:9px;padding:0 6px 0 11px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink2);animation:dl-got .5s var(--spring)}
 .hogcard>svg{flex:none;color:var(--warn,#d98a1c)}
+.flowcard>svg{color:var(--acc)}
+.flowcard .hc-no{padding:0 7px}
 .hc-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15}
 .hc-t b{font:600 var(--f2) var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc-t small{font-size:var(--f1);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
