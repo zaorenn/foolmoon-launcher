@@ -587,6 +587,10 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .fbig b{font:300 44px/1 var(--font);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
 .fbig span{color:var(--ink2);font-size:var(--f3)}
 .fnoise{margin-left:auto;align-self:center;height:24px;padding:0 10px;border:0;border-radius:12px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:500 var(--f1) var(--font);cursor:default}
+.fkinds{display:flex;gap:4px;margin:2px 0 6px;padding:3px;border-radius:12px;background:var(--sunk);box-shadow:var(--sink-1);width:max-content}
+.fkind{height:24px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--ink2);font:500 var(--f1) var(--font);cursor:default;transition:background var(--d2) var(--out),color var(--d2) var(--out)}
+.fkind:hover{color:var(--ink)}
+.fkind.on{background:var(--bump);box-shadow:var(--raise-1);color:var(--acc2)}
 .fnoise.on{background:color-mix(in srgb,var(--acc) 16%,var(--bump));color:var(--acc2)}
 /* the ruler: drag along it and the minutes follow the hand */
 .ruler{position:relative;display:flex;justify-content:space-between;height:40px;margin:2px 4px 4px;cursor:ew-resize;touch-action:none;user-select:none}

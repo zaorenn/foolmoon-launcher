@@ -54,3 +54,28 @@ test('with Sounds off nothing sounds', async ({ page }) => {
   await page.waitForTimeout(400);
   expect(await cues(w)).toEqual([]);
 });
+
+// Akıllı Odak: the kind of session is chosen in the Focus tab and told to the launcher; presenting keeps the notch quiet.
+test('the kind of focus is chosen in the Focus tab and kept by the launcher', async ({ page }) => {
+  const w = await opened(page, { day_today: DAY, focus_kind_get: 'game', focus_kind_set: null });
+  await page.getByRole('button', { name: 'Focus', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Game' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: 'Present' }).click();
+  await expect(page.getByRole('radio', { name: 'Present' })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'focus_kind_set').map(c => c.args)).toEqual([{ kind: 'present' }]);
+  await expect(page.locator('.focus .ruler')).toBeVisible();
+});
+
+test('while presenting, a busy program waits and a finished download makes no sound', async ({ page }) => {
+  const now = Date.now();
+  const w = await opened(page, {
+    focus_kind_get: 'present',
+    timers_list: [{ id: 1, label: 'Focus', ends: now + 20 * 60_000, secs: 1500, alarm: false }],
+    notch_hog: { at: now, hog: { pid: 7, name: 'chrome.exe', cpu: 50 } },
+  });
+  await page.waitForTimeout(300);
+  await expect(page.locator('.tmr.hogc')).toHaveCount(0);
+  await w.emit('downloads', { at: Date.now(), active: 0, done: 0, total: 0, speed: 0, finished: { name: 'film.mkv', at: Date.now() } });
+  await page.waitForTimeout(300);
+  expect(await cues(w)).not.toContain('got');
+});

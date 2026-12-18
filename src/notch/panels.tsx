@@ -117,7 +117,10 @@ function Today({ d }: { d: DaySum | null }) {
   );
 }
 
-export function FocusPanel({ list, now, day = null }: { list: Timer[]; now: number; day?: DaySum | null }) {
+/** Akıllı Odak's kinds, in the order shown. */
+const KINDS = ['work', 'game', 'present'] as const;
+
+export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () => {} }: { list: Timer[]; now: number; day?: DaySum | null; kind?: string; setKind?: (k: string) => void }) {
   const [i, setI] = useState(() => Math.max(0, MINS.indexOf(+(pref.get('focusMin', '25')))));
   const [drag, setDrag] = useState(false);
   const [noise, setNoise] = useState(() => pref.get('focusNoise', '') === '1');
@@ -143,6 +146,11 @@ export function FocusPanel({ list, now, day = null }: { list: Timer[]; now: numb
   return (
     <motion.div className="focus" key="focus" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
       <div className="ncap"><span>{T.focus}</span><span>{drag ? T.focusLet : T.focusDrag}</span></div>
+      <div className="fkinds" role="radiogroup" aria-label={T.focusKind}>
+        {KINDS.map(k => (
+          <button key={k} role="radio" aria-checked={kind === k} className={'fkind' + (kind === k ? ' on' : '')} title={T.kindTip[k]} onClick={() => setKind(k)}>{T.kinds[k]}</button>
+        ))}
+      </div>
       <div className="fbig"><b>{MINS[i]}</b><span>{T.minutes}</span>
         <button className={'fnoise' + (noise ? ' on' : '')} aria-pressed={noise} onClick={() => { setNoise(!noise); pref.set('focusNoise', noise ? '' : '1'); }}>{T.noise}</button>
       </div>

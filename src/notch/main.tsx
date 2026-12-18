@@ -355,6 +355,8 @@ function Notch() {
   const [tmr, setTmr] = useState<Timer[]>([]);
   /** Today as the family saw it (Ay Saati, src-tauri/src/day.rs): in the Focus panel. */
   const [day, setDay] = useState<DaySum | null>(null);
+  /** Akıllı Odak: the kind of focus session (src-tauri/src/system.rs): work, game or present. */
+  const [kind, setKind] = useState('work');
   const [dl, setDl] = useState<Downloads | null>(null);
   /** The download that just finished, said for a few seconds. */
   const [dlDone, setDlDone] = useState('');
@@ -380,6 +382,9 @@ function Notch() {
   const focusOn = tmr.some(t => !t.alarm && (t.label === 'Odak' || t.label === 'Focus') && t.ends > Date.now());
   const focusRef = useRef(false);
   focusRef.current = focusOn;
+  /** A presenting session: nothing sounds (read where the sound is made, after the render). */
+  const presenting = useRef(false);
+  presenting.current = focusOn && kind === 'present';
   const waitMsgs = useRef<Message[]>([]);
   const [waitN, setWaitN] = useState(0);
   /** How many more came during the session than the one shown. */
@@ -508,6 +513,7 @@ function Notch() {
     invoke<Busy | null>('notch_hog').then(b => { if (b) setHogs(b); }, () => {});
     invoke<Flow[]>('flow_list').then(f => setFlows(f ?? []), () => {});
     invoke<DaySum>('day_today').then(setDay, () => {});
+    invoke<string>('focus_kind_get').then(k => k && setKind(k), () => {});
     // the Sounds switch, told to the family once FoolMoon is up (MoonFiles' copy chime follows it)
     invoke('set_sounds', { on: !!getLook().sounds }).catch(() => {});
     invoke<Downloads | null>('notch_downloads').then(d => { if (d) { dlSeen.current = d.finished?.at ?? 0; setDl(d); } }, () => {});
@@ -563,6 +569,7 @@ function Notch() {
       on<boolean>('live-state', v => setLiveState(!!v)),
       // a second timer that rings meanwhile gets its own eight seconds; the first one's end cleared it
       on<DaySum>('day', setDay),
+      on<string>('focus-kind', setKind),
       on<Timer>('timer-done', t => { if (!t.alarm && (t.label === 'Odak' || t.label === 'Focus')) cue('focus'); setRang(t.label); clearTimeout(rangTimer.current); rangTimer.current = window.setTimeout(() => setRang(''), 8000); }),
       on<number>('dict-level', l => setLevels(v => [...v.slice(1), l])),
       on<Message>('message', m => { if (focusRef.current) { waitMsgs.current.push(m); setWaitN(waitMsgs.current.length); return; } setHeldMore(0); setMsg(m); setReply(''); setMsgState(''); clearTimeout(msgTimer.current); msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === m.id ? null : x)), 9000); }),
@@ -637,7 +644,7 @@ function Notch() {
     dlSeen.current = f.at;
     if (Date.now() - f.at > 15000) return;
     setDlDone(f.name);
-    cue('got');
+    if (!presenting.current) cue('got');
     const t = setTimeout(() => setDlDone(''), 6000);
     return () => clearTimeout(t);
   }, [dl?.finished?.at]);
@@ -1125,7 +1132,8 @@ function Notch() {
   const dlPart = dlLive && dlLive.total > 0 ? Math.min(1, dlLive.done / dlLive.total) : null;
   const dlSpeed = dlLive ? `${(dlLive.speed / 1048576).toFixed(1)} ${T.mbps}` : '';
   // MoonTask writes it again every 30 s while it lasts: one older than 90 s was left by a MoonTask that is gone
-  const hogNow = hogs?.hog && nowMs - hogs.at < 90000 && !hogHidden.includes(hogs.hog.pid) ? hogs.hog : null;
+  // presenting: the screen is the audience's; a busy program waits for the session's end
+  const hogNow = !(focusOn && kind === 'present') && hogs?.hog && nowMs - hogs.at < 90000 && !hogHidden.includes(hogs.hog.pid) ? hogs.hog : null;
   const hogName = hogNow ? hogNow.name.replace(/\.exe$/i, '') : '';
   const closeHog = () => {
     if (!hogNow || hogState === 'closing') return;
@@ -1285,7 +1293,7 @@ function Notch() {
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} />}
         {mode === 'clip' && <ClipPanel on />}
-        {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} />}
+        {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
         {mode !== 'agent' && pager}
 
         {mode === 'agent' && (

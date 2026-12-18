@@ -203,15 +203,49 @@ fn in_focus(list: &[Timer], now: u64) -> bool {
     list.iter().any(|t| !t.alarm && t.ends > now && matches!(t.label.as_str(), "Odak" | "Focus"))
 }
 
-/// Tells the family whether a focus session runs (the shared `system.json`, flag `focus`): MoonFiles' dock then keeps its
-/// bell's count and its island to itself, and the notch holds messages until the session ends. Written only when it changes.
+/// Akıllı Odak: the kind of focus session the next one is (and the running one, when changed meanwhile): work, game or present.
+/// Kept in focus-kind.json; the notch's Focus tab chooses it.
+static FOCUS_KIND: Mutex<Option<foolmoon_core::focus::Mode>> = Mutex::new(None);
+
+fn kind_file() -> std::path::PathBuf {
+    crate::store::dir().join("focus-kind.json")
+}
+
+pub fn focus_kind() -> foolmoon_core::focus::Mode {
+    use foolmoon_core::focus::Mode;
+    let mut g = FOCUS_KIND.lock().unwrap_or_else(|e| e.into_inner());
+    *g.get_or_insert_with(|| crate::store::read::<String>(&kind_file()).and_then(|w| Mode::from_word(&w)).unwrap_or(Mode::Work))
+}
+
+/// Tells the family whether a focus session runs and which kind (the shared `system.json`: `focus`, `focusMode`, `focusBlock`;
+/// foolmoon_core::focus): MoonFiles' dock then keeps its bell's count and its island to itself, the notch holds messages until
+/// the session ends, MoonBrowser keeps distracting sites waiting while working, MoonGet slows down and MoonTask tells of a
+/// busy program sooner. Written only when it changes.
 fn tell_focus(on: bool) {
     static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-    let code = if on { 2 } else { 1 };
+    let kind = focus_kind();
+    let code = if on { 2 + kind as u8 } else { 1 };
     if LAST.swap(code, std::sync::atomic::Ordering::Relaxed) == code {
         return;
     }
-    let _ = foolmoon_core::shared::set_flag("focus", on);
+    let block: Vec<String> = foolmoon_core::focus::BLOCK.iter().map(|s| s.to_string()).collect();
+    let _ = foolmoon_core::focus::set(on.then_some(kind), &block);
+}
+
+/// The notch's Focus tab: which kind of session (`work`, `game`, `present`); a running one changes with it.
+#[tauri::command]
+pub fn focus_kind_set(app: AppHandle, kind: String) -> Result<(), String> {
+    let k = foolmoon_core::focus::Mode::from_word(&kind).ok_or("unknown kind")?;
+    *FOCUS_KIND.lock().unwrap_or_else(|e| e.into_inner()) = Some(k);
+    let _ = crate::store::write(&kind_file(), &serde_json::to_vec(k.word()).unwrap_or_default());
+    tell_focus(in_focus(&timers(), crate::notes::now()));
+    let _ = app.emit("focus-kind", k.word());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn focus_kind_get() -> String {
+    focus_kind().word().to_string()
 }
 
 fn broadcast(app: &AppHandle) {
