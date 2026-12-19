@@ -189,6 +189,7 @@ export const timers = {
   list: () => invoke<Timer[]>('timers_list'),
   start: (duration: string, label = '') => invoke<Timer>('timer_start', { duration, label }),
   cancel: (id: number) => invoke<void>('timer_cancel', { id }),
+  extend: (id: number, secs: number) => invoke<Timer | null>('timer_extend', { id, secs }),
 };
 
 export const on = <T,>(ev: string, fn: (p: T) => void): Promise<UnlistenFn> => listen<T>(ev, e => fn(e.payload));
@@ -320,7 +321,7 @@ export type VoiceCmd = { say: string; kind: 'app' | 'open' | 'type' | 'cmd' | 'd
 /** What saying something does with no model: one of the user's commands by its place, one of FoolMoon's in words, or null. */
 export type VoiceMeaning = { own: number | null } | { what: string } | null;
 export type VoiceGroup = { title: string; items: { title: string; say: string[] }[] };
-export type Settings = { hotkeys: Record<string, string>; win_keys?: Record<string, boolean>; snap_no_file?: boolean; snap_no_card?: boolean; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; dict_words?: string[]; dict_fillers_keep?: boolean; dict_history_off?: boolean; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; plain_files?: boolean; engines_idle?: number; update_beta?: boolean };
+export type Settings = { hotkeys: Record<string, string>; win_keys?: Record<string, boolean>; snap_no_file?: boolean; snap_no_card?: boolean; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; dict_words?: string[]; dict_fillers_keep?: boolean; dict_history_off?: boolean; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; focus_sites?: string[] | null; plain_files?: boolean; engines_idle?: number; update_beta?: boolean };
 /** A shortcut's state: registered (and, after a test, delivered), owned by another app, not a valid combination, or pressed but not delivered. */
 export type KeyCheck = { cmd: string; combo: string; state: 'ok' | 'taken' | 'invalid' | 'silent' };
 /** Voice commands done with no model (intent.rs). */
@@ -430,4 +431,20 @@ export const memory = {
   clear: () => invoke<void>('memory_clear'),
   /** MoonAgent asks its getting-to-know-you questions again, in the notch. */
   intro: () => invoke<void>('moon_intro'),
+};
+
+export type BrowserTab = { id: number; title: string; url: string; active?: boolean };
+export type BrowserVisited = { title: string; url: string; at?: number };
+export type BrowserSearch = { running: boolean; tabs: BrowserTab[]; visited: BrowserVisited[] };
+export const browser = {
+  search: (query: string) => invoke<BrowserSearch>('browser_search', { query }),
+  go: (id: number) => invoke<boolean>('browser_tab_go', { id }),
+  close: (id: number) => invoke<boolean>('browser_tab_close', { id }),
+};
+
+export type YtVideo = { id: string; title: string; channel: string; duration: string; views: string; thumb: string };
+export const youtube = {
+  search: (query: string, limit = 6) => invoke<YtVideo[]>('youtube_search', { query, limit }),
+  thumb: (id: string) => invoke<string | null>('youtube_thumb', { id }),
+  playNow: (id: string, music: boolean, bg?: boolean) => invoke<string>('youtube_play_now', { id, music, bg: bg ?? null }),
 };

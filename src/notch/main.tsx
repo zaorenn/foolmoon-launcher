@@ -403,6 +403,7 @@ function Notch() {
   const dictTimer = useRef<number>(0);
   const rangTimer = useRef<number>(0);
   const pill = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   /**
    * The box the pill had when the wheel moved to a smaller panel under the pointer. It stays part
    * of the notch until the pointer leaves it: otherwise the pointer was suddenly outside, the notch
@@ -978,7 +979,7 @@ function Notch() {
     was.current = mode;
     const g = goo.current, el = pill.current;
     if (from === mode || reduce === 'always' || !g || !el) return;
-    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys';
+    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus';
     const box = () => el.getBoundingClientRect();
     // Not el.style.borderRadius: while the pill springs, Motion rewrites it as percentages of the
     // new size, and read as pixels that drew the body with square corners poking out.
@@ -1010,7 +1011,13 @@ function Notch() {
         for (let n: HTMLElement | null = e; n; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
         return [x * z, y * z, (x + e.offsetWidth) * z, (y + e.offsetHeight) * z];
       };
-      const [l, t, r, b] = box(el);
+      const [pl, pt, pr, pb] = box(el);
+      const sd = sideRef.current;
+      let l = pl, t = pt, r = pr, b = pb;
+      if (sd) {
+        const [sl, st, sr, sb] = box(sd);
+        l = Math.min(l, sl); t = Math.min(t, st); r = Math.max(r, sr); b = Math.max(b, sb);
+      }
       lastBox.current = [l, t, r, b];
       const k = held.current;
       if (k) api.notchHit(Math.min(l, k[0]), Math.min(t, k[1]), Math.max(r, k[2]) - Math.min(l, k[0]), Math.max(b, k[3]) - Math.min(t, k[1]));
@@ -1020,8 +1027,9 @@ function Notch() {
     report();
     const ro = new ResizeObserver(report);
     ro.observe(el);
+    if (sideRef.current) ro.observe(sideRef.current);
     return () => ro.disconnect();
-  }, [away, look.notchScale]);
+  }, [away, look.notchScale, look.tabsPlace, mode, petNear, opens]);
 
   // The size setting: the whole notch, resting and open, drawn larger or smaller.
   useLayoutEffect(() => {
@@ -1117,8 +1125,9 @@ function Notch() {
   const openInput = () => { setTyping(true); setPanel('agent'); api.notchFocus(); if (agent === 'moon') invoke('moon_warm').catch(() => {}); requestAnimationFrame(() => inputRef.current?.focus()); };
   /** The docked pet, for whichever card the notch shows. */
   const petAt = (size: number) => (docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={size} pet={packPet} /></Grab> : null);
+  const sideTabs = look.tabsPlace === 'side';
   const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || (mode === 'agent' && opens));
-  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} pick={goTo} />;
+  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
   const name = agents.find(a => a.id === agent)?.name ?? agent;
   const label = { idle: '', starting: startNote || T.starting, thinking: T.thinking, working: T.working, speaking: T.speaking, done: T.done, failed: T.failed }[ph];
@@ -1166,9 +1175,17 @@ function Notch() {
     </span>
   ) : null;
   const dlChip = !rang && !next && (dlDone || dlLive) ? (
-    <span className={'tmr dl' + (dlDone ? ' got' : '')} title={dlDone ? `${T.downloaded}: ${dlDone}` : dlSpeed}>
+    <span
+      className={'tmr dl' + (dlDone ? ' got' : '')}
+      role="button"
+      tabIndex={0}
+      style={{ cursor: 'pointer' }}
+      title={dlDone ? `${T.downloaded}: ${dlDone}` : dlSpeed}
+      onClick={e => { e.stopPropagation(); invoke('family_open', { id: 'moonget' }).catch(() => {}); }}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); invoke('family_open', { id: 'moonget' }).catch(() => {}); } }}
+    >
       {dlDone ? <Ic n="check" sw={2.4} size={12} /> : <PartRing part={dlPart ?? 0} spin={dlPart == null} />}
-      <span className="dlt">{dlDone || (dlPart == null ? T.downloading : pct(Math.floor(dlPart * 100)))}</span>
+      <span className="dlt">{dlDone || (dlPart == null ? `${T.downloading} · ${dlSpeed}` : `${pct(Math.floor(dlPart * 100))} · ${dlSpeed}`)}</span>
       {!dlDone && dlLive && dlLive.active > 1 && <em>×{dlLive.active}</em>}
     </span>
   ) : null;
@@ -1182,6 +1199,7 @@ function Notch() {
         <defs><filter id="goo" x="-30%" y="-60%" width="160%" height="260%"><feGaussianBlur stdDeviation="4" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" /></filter></defs>
         <g ref={goo} filter="url(#goo)" />
       </svg>
+      <div className="notch-row">
       <motion.div
         ref={pill}
         layout
@@ -1193,7 +1211,7 @@ function Notch() {
         style={{ borderRadius: cornerOf(mode, look.notchRadius), ...(tint ? { ['--mc' as string]: tint } : {}) }}
       >
         {mode === 'dict' && dict && (
-          <motion.div className={'dict ' + dict.state + (dict.agent ? ' toagent' : '') + (dictText || dict.state === 'error' ? ' has-text' : '')} key="dict" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }}>
+      <motion.div className={'dict ' + dict.state + (dict.agent ? ' toagent' : '') + (dictText || dict.state === 'error' ? ' has-text' : '')} key="dict" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }}>
             <div className="drow">
               {petAt(20)}
               <span className="rec">{dict.state === 'done' ? <Ic n="check" sw={2.6} /> : dict.state === 'error' ? '!' : dict.agent ? <Ic n="sparkle" sw={2.2} /> : <i />}</span>
@@ -1212,7 +1230,7 @@ function Notch() {
           </motion.div>
         )}
         {mode === 'msg' && msg && (
-          <motion.div className="msg" key={'msg' + msg.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdMsg(true)} onMouseLeave={() => holdMsg(false)} onClick={e => e.stopPropagation()}>
+      <motion.div className="msg" key={'msg' + msg.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdMsg(true)} onMouseLeave={() => holdMsg(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
               <span className="app" style={{ ['--tint' as string]: (Object.hasOwn(APP_TINT, msg.app) ? APP_TINT[msg.app] : 'var(--acc2)') }}>{msg.app[0]}</span>
               <div className="who"><b>{msg.from || msg.app}</b><small>{heldMore > 0 ? T.heldMore(heldMore) : msg.app}</small></div>
@@ -1231,7 +1249,7 @@ function Notch() {
           </motion.div>
         )}
         {mode === 'upd' && upd && (
-          <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
+      <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
               <span className="app" style={{ ['--tint' as string]: 'var(--acc2)' }}><Moon p={0.3} size={17} /></span>
               <div className="who"><b>{T.updTitle(upd.version)}</b><small>{T.updSub}</small></div>
@@ -1245,7 +1263,7 @@ function Notch() {
           </motion.div>
         )}
         {(mode === 'idle' || mode === 'peek') && (
-          <motion.div layout="position" className="bar" key="bar">
+      <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
             {petNear && <span className="dockhint">{T.dockHere}</span>}
             {live && !petNear && (mode === 'peek'
@@ -1253,7 +1271,7 @@ function Notch() {
               : <button className="livedot" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveSees + ' · ' + T.liveOff} aria-label={T.liveOff}><i /></button>)}
             <AnimatePresence initial={false}>
               {mode === 'peek' && !petNear && (
-                <motion.div className="peek" initial={{ opacity: 0, filter: 'blur(4px)' }} animate={{ opacity: 1, filter: 'blur(0px)' }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+      <motion.div className="peek" initial={{ opacity: 0, filter: 'blur(4px)' }} animate={{ opacity: 1, filter: 'blur(0px)' }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
                   <b>{now.toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' })}</b>
                   <span>{now.toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' })} · {phaseName(L, p)}</span>
                   {look.weather && <WeatherChip w={weather} />}
@@ -1282,7 +1300,7 @@ function Notch() {
         )}
 
         {mode === 'vol' && vol && (
-          <motion.div className="bar vbar" key="vol" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.14 }}>
+      <motion.div className="bar vbar" key="vol" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.14 }}>
             {petAt(20)}
             <VolRow v={vol.v} muted={vol.muted} ctl={volCtl} />
           </motion.div>
@@ -1294,10 +1312,10 @@ function Notch() {
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
-        {mode !== 'agent' && pager}
+        {mode !== 'agent' && !sideTabs && pager}
 
         {mode === 'agent' && (
-          <motion.div className="agent" key="agent" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: 0.06 }}>
+      <motion.div className="agent" key="agent" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: 0.06 }}>
             {/* the conversation's mark beside the eye or the green mark leaves little room: it shrinks to its dot */}
             <header className={talk && (live || agent === 'moon') ? 'crowd' : undefined}>
               <span className={'orb ' + ph + (docked ? ' haspet' : '')}>{docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={26} pet={packPet} /></Grab> : <Moon p={ph === 'done' ? 0.5 : p} size={22} />}</span>
@@ -1349,7 +1367,7 @@ function Notch() {
 
             <AnimatePresence custom={permAns.current}>
               {perm && (
-                <motion.div className="perm" custom={permAns.current} variants={PERM} initial="in" animate="at" exit="out" transition={SPRING}>
+      <motion.div className="perm" custom={permAns.current} variants={PERM} initial="in" animate="at" exit="out" transition={SPRING}>
                   <Ic n={perm.wait ? 'smile' : 'shield'} sw={2} />
                   <div><small>{perm.wait ? T.yourTurn : T.needs}{perm.toolCall.detail && <button className="more" aria-expanded={permMore} onClick={() => setPermMore(v => !v)}>{permMore ? T.less : T.details}</button>}</small><b>{perm.toolCall.title ?? perm.toolCall.kind}</b></div>
                   <span className="sp" />
@@ -1366,7 +1384,7 @@ function Notch() {
               <div className="lyrics" aria-live="polite">
                 <AnimatePresence initial={false} mode="popLayout">
                   {lines.slice(-2).map((l, i, a) => (
-                    <motion.div key={l.t0} layout initial={{ opacity: 0, y: 18 }} animate={{ opacity: i === a.length - 1 ? 1 : 0.32, y: 0, scale: i === a.length - 1 ? 1 : 0.94 }} exit={{ opacity: 0, y: -14 }} transition={SPRING} style={{ transformOrigin: 'left center' }}>
+      <motion.div key={l.t0} layout initial={{ opacity: 0, y: 18 }} animate={{ opacity: i === a.length - 1 ? 1 : 0.32, y: 0, scale: i === a.length - 1 ? 1 : 0.94 }} exit={{ opacity: 0, y: -14 }} transition={SPRING} style={{ transformOrigin: 'left center' }}>
                       <Caption line={l} />
                     </motion.div>
                   ))}
@@ -1379,7 +1397,7 @@ function Notch() {
             {err && <p className="err" role="alert">{err}</p>}
             <AnimatePresence>
             {undoable && (ph === 'done' || ph === 'failed' || ph === 'idle') && (
-              <motion.div className="undo" key="undo" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -30, transition: { duration: 0.34, ease: [0.5, 0, 0.75, 0] } }}>
+      <motion.div className="undo" key="undo" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -30, transition: { duration: 0.34, ease: [0.5, 0, 0.75, 0] } }}>
                 <span title={undoable.what.join(', ')}>{undoable.what.slice(-2).join(' · ')}{undoable.what.length > 2 ? ` +${undoable.what.length - 2}` : ''}</span>
                 <button onClick={undo} title={T.undoTip}><Ic n="back" sw={2} size={12} />{T.undo}</button>
               </motion.div>
@@ -1409,10 +1427,16 @@ function Notch() {
                 <span className="kb">↵</span>
               </form>
             )}
-            {pager}
+            {!sideTabs && pager}
           </motion.div>
         )}
       </motion.div>
+      {sideTabs && pagerOn && (
+        <div className="side-pager" ref={sideRef} onWheel={wheel} onClick={e => e.stopPropagation()}>
+          {pager}
+        </div>
+      )}
+      </div>
     </div>
     </MotionConfig>
   );

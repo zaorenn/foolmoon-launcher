@@ -58,3 +58,50 @@ pub fn player_close(app: AppHandle) {
     player::stop(&app);
     media::poke_soon();
 }
+
+/// Searches YouTube for live video/song suggestions shown inside Alt+Space.
+#[tauri::command]
+pub async fn youtube_search(query: String, limit: Option<usize>) -> Result<Vec<tools::YtVideo>, String> {
+    let lim = limit.unwrap_or(6);
+    tauri::async_runtime::spawn_blocking(move || tools::youtube_search_list(&query, lim))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Returns a cached base64 JPEG data URL for a YouTube video's thumbnail.
+#[tauri::command]
+pub async fn youtube_thumb(id: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || tools::youtube_thumb_data(&id))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Plays a chosen YouTube video immediately: either in FoolMoon's background Notch player
+/// (with similar-song radio mix when `music` is true) or directly in MoonBrowser.
+#[tauri::command]
+pub async fn youtube_play_now(app: AppHandle, id: String, music: bool, bg: Option<bool>) -> Result<String, String> {
+    if !tools::valid_yt_id(&id) {
+        return Err("invalid-video-id".into());
+    }
+    let use_bg = bg.unwrap_or_else(|| music || settings::stored().music_player);
+    let url = if music {
+        format!("https://www.youtube.com/watch?v={id}&list=RD{id}")
+    } else {
+        format!("https://www.youtube.com/watch?v={id}")
+    };
+    if use_bg {
+        let app2 = app.clone();
+        let id2 = id.clone();
+        tauri::async_runtime::spawn_blocking(move || player::start_id(&app2, &id2, music))
+            .await
+            .map_err(|e| e.to_string())??;
+        media::poke_soon();
+        Ok("player".into())
+    } else {
+        tauri::async_runtime::spawn_blocking(move || shell::open_web(&url))
+            .await
+            .map_err(|e| e.to_string())??;
+        Ok("browser".into())
+    }
+}

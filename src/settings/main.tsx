@@ -19,6 +19,7 @@ import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
 import { StudioCard } from './studio';
 import { NotchLab } from './notchlab';
+import { TEXT as NOTCHLAB_T } from '../i18n/settings/notchlab';
 import { AppLooks } from './applooks';
 import { TEXT as APPLOOK_T } from '../i18n/settings/applooks';
 import { LinksTab } from './connections';
@@ -142,7 +143,7 @@ const asTab = (id: string) => TABS.find(t => t.id === id)?.id;
 type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
-  general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays'],
+  general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'notchColor', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
@@ -151,7 +152,7 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
+  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
@@ -224,6 +225,14 @@ function App() {
   const [toast, setToast] = useState<{ t: string; bad: boolean } | null>(null);
   const toastT = useRef(0);
   const [dataDir, setDataDir] = useState('');
+  const [focusDefaults, setFocusDefaults] = useState<string[]>([]);
+  const [siteDraft, setSiteDraft] = useState('');
+  const [hogQuiet, setHogQuiet] = useState<string[]>([]);
+  useEffect(() => {
+    if (tab !== 'general') return;
+    invoke<string[]>('focus_default_sites').then(v => { if (Array.isArray(v)) setFocusDefaults(v); }, () => {});
+    invoke<string[]>('hog_quiet_list').then(v => { if (Array.isArray(v)) setHogQuiet(v); }, () => {});
+  }, [tab]);
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [comps, setComps] = useState<Component[]>([]);
@@ -489,6 +498,40 @@ function App() {
             <select className="sel" value={s.clip_days ?? 0} onChange={e => save({ ...s, clip_days: Number(e.target.value) })}>
               {[0, 1, 7, 30, 90].map(d => <option key={d} value={d}>{d ? T.days(d) : T.forever}</option>)}
             </select>
+          </Field>
+          <Field title={T.focusSites} sub={T.focusSitesSub}>
+            <div className="chip-ed">
+              <div className="wb-words">
+                {((s.focus_sites ?? focusDefaults) || []).map(d => (
+                  <span key={d} className="wb-word">{d}<button type="button" aria-label={T.clear} onClick={() => {
+                    const cur = s.focus_sites ?? focusDefaults;
+                    save({ ...s, focus_sites: cur.filter(x => x !== d) });
+                  }}><Ic n="x" sw={2} size={11} /></button></span>
+                ))}
+                <input className="wb-add" value={siteDraft} placeholder={T.focusSitesPh} spellCheck={false}
+                  onChange={e => setSiteDraft(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key !== 'Enter') return;
+                    const d = siteDraft.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
+                    setSiteDraft('');
+                    if (!d || !d.includes('.')) return;
+                    const cur = s.focus_sites ?? focusDefaults;
+                    if (!cur.includes(d)) save({ ...s, focus_sites: [...cur, d] });
+                  }} />
+              </div>
+              {s.focus_sites != null && <button type="button" className="btn ghost sm" onClick={() => save({ ...s, focus_sites: null })}>{T.focusSitesReset}</button>}
+            </div>
+          </Field>
+          <Field title={T.hogQuiet} sub={T.hogQuietSub}>
+            {hogQuiet.length ? (
+              <div className="wb-words">
+                {hogQuiet.map(name => (
+                  <span key={name} className="wb-word">{name}<button type="button" aria-label={T.clear} onClick={() => {
+                    invoke<string[]>('hog_quiet_remove', { name }).then(list => setHogQuiet(list ?? hogQuiet.filter(x => x !== name)), () => {});
+                  }}><Ic n="x" sw={2} size={11} /></button></span>
+                ))}
+              </div>
+            ) : <span className="muted">{T.hogQuietEmpty}</span>}
           </Field>
         </>}
         {tab === 'look' && <>

@@ -22,40 +22,222 @@ pub(super) fn spotify(query: &str) -> Result<String, String> {
     ))
 }
 
-/// The first YouTube video for a search: its id and title.
-pub(crate) fn youtube_find(query: &str) -> Result<(String, String), String> {
-    if query.is_empty() {
-        return Err(t("Ne oynatayım?", "What should I play?"));
+#[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
+pub(crate) struct YtVideo {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) channel: String,
+    pub(crate) duration: String,
+    pub(crate) views: String,
+    pub(crate) thumb: String,
+}
+
+pub(crate) fn valid_yt_id(id: &str) -> bool {
+    id.len() == 11 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn yt_text(v: &Value) -> String {
+    if let Some(s) = v.get("simpleText").and_then(|x| x.as_str()) {
+        return s.to_string();
     }
-    let html = get_text(&format!("https://www.youtube.com/results?search_query={}", enc(query)))?;
+    if let Some(runs) = v.get("runs").and_then(|x| x.as_array()) {
+        return runs.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect::<String>();
+    }
+    String::new()
+}
+
+fn collect_yt_videos(v: &Value, out: &mut Vec<YtVideo>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    match v {
+        Value::Object(map) => {
+            if let Some(vr) = map.get("videoRenderer").and_then(|x| x.as_object()) {
+                let id = vr.get("videoId").and_then(|x| x.as_str()).unwrap_or_default();
+                if valid_yt_id(id) && !out.iter().any(|x| x.id == id) {
+                    let title = vr.get("title").map(yt_text).unwrap_or_default();
+                    let channel = vr
+                        .get("ownerText")
+                        .or_else(|| vr.get("longBylineText"))
+                        .or_else(|| vr.get("shortBylineText"))
+                        .map(yt_text)
+                        .unwrap_or_default();
+                    let mut duration = vr.get("lengthText").map(yt_text).unwrap_or_default();
+                    if duration.is_empty() {
+                        if let Some(badges) = vr.get("badges").and_then(|x| x.as_array()) {
+                            let live = badges.iter().any(|b| {
+                                b.pointer("/metadataBadgeRenderer/style")
+                                    .and_then(|s| s.as_str())
+                                    .is_some_and(|s| s.contains("LIVE"))
+                            });
+                            if live {
+                                duration = if tr() { "CANLI".into() } else { "LIVE".into() };
+                            }
+                        }
+                    }
+                    let views = vr
+                        .get("shortViewCountText")
+                        .or_else(|| vr.get("viewCountText"))
+                        .map(yt_text)
+                        .unwrap_or_default();
+                    if !title.is_empty() {
+                        out.push(YtVideo {
+                            id: id.to_string(),
+                            title,
+                            channel,
+                            duration,
+                            views,
+                            thumb: String::new(),
+                        });
+                        if out.len() >= limit {
+                            return;
+                        }
+                    }
+                }
+            }
+            for child in map.values() {
+                collect_yt_videos(child, out, limit);
+                if out.len() >= limit {
+                    return;
+                }
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_yt_videos(child, out, limit);
+                if out.len() >= limit {
+                    return;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn parse_yt_search_html(html: &str, limit: usize) -> Vec<YtVideo> {
+    let mut out = Vec::new();
+    for marker in ["var ytInitialData = ", "window[\"ytInitialData\"] = ", "ytInitialData = "] {
+        if let Some(pos) = html.find(marker) {
+            let slice = &html[pos + marker.len()..];
+            let mut de = serde_json::Deserializer::from_str(slice).into_iter::<Value>();
+            if let Some(Ok(data)) = de.next() {
+                let root = data.pointer("/contents/twoColumnSearchResultsRenderer/primaryContents").unwrap_or(&data);
+                collect_yt_videos(root, &mut out, limit);
+                if !out.is_empty() {
+                    return out;
+                }
+            }
+        }
+    }
+    // Fallback scanner when YouTube changes the outer wrapper format.
     let key = "\"videoId\":\"";
     let mut from = 0;
-    let (id, at) = loop {
-        let i = html[from..].find(key).map(|i| from + i + key.len()).ok_or_else(|| t("YouTube'da sonuç bulunamadı.", "No YouTube results."))?;
+    while out.len() < limit {
+        let Some(i) = html[from..].find(key).map(|k| from + k + key.len()) else { break };
         let id: String = html[i..].chars().take(11).collect();
-        if id.len() == 11 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-            break (id, i);
-        }
         from = i;
-    };
-    let mut end = (at + 4000).min(html.len());
-    while !html.is_char_boundary(end) {
-        end -= 1;
+        if !valid_yt_id(&id) || out.iter().any(|x| x.id == id) {
+            continue;
+        }
+        let mut end = (i + 4000).min(html.len());
+        while !html.is_char_boundary(end) {
+            end -= 1;
+        }
+        let title = Some(&html[i..end])
+            .and_then(|win| {
+                let k = "\"title\":{\"runs\":[{\"text\":\"";
+                let j = win.find(k)? + k.len();
+                let rest = &win[j..];
+                let mut close = None;
+                let mut esc = false;
+                for (idx, c) in rest.char_indices() {
+                    if esc { esc = false } else if c == '\\' { esc = true } else if c == '"' { close = Some(idx); break; }
+                }
+                serde_json::from_str::<String>(&format!("\"{}\"", &rest[..close?])).ok()
+            })
+            .unwrap_or_default();
+        if !title.is_empty() {
+            out.push(YtVideo { id, title, channel: String::new(), duration: String::new(), views: String::new(), thumb: String::new() });
+        }
     }
-    let title = Some(&html[at..end])
-        .and_then(|win| {
-            let k = "\"title\":{\"runs\":[{\"text\":\"";
-            let j = win.find(k)? + k.len();
-            let rest = &win[j..];
-            let mut close = None;
-            let mut esc = false;
-            for (i, c) in rest.char_indices() {
-                if esc { esc = false } else if c == '\\' { esc = true } else if c == '"' { close = Some(i); break; }
+    out
+}
+
+/// Fetches up to `limit` YouTube video results for `query`, cached in memory for 5 minutes.
+pub(crate) fn youtube_search_list(query: &str, limit: usize) -> Result<Vec<YtVideo>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Err(t("Ne oynatayım?", "What should I play?"));
+    }
+    let lim = limit.clamp(1, 10);
+    let cache_key = format!("{}|{lim}|{}", q.fold(), if tr() { "tr" } else { "en" });
+    static CACHE: OnceLock<Mutex<HashMap<String, (Instant, Vec<YtVideo>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((at, list)) = cache.guard().get(&cache_key) {
+        if at.elapsed() < Duration::from_secs(300) {
+            return Ok(list.clone());
+        }
+    }
+    let hl = if tr() { "tr" } else { "en" };
+    let html = get_text(&format!("https://www.youtube.com/results?search_query={}&hl={hl}", enc(q)))?;
+    let list = parse_yt_search_html(&html, lim);
+    if list.is_empty() {
+        return Err(t("YouTube'da sonuç bulunamadı.", "No YouTube results."));
+    }
+    {
+        let mut c = cache.guard();
+        if c.len() > 64 {
+            c.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(300));
+            if c.len() > 64 {
+                c.clear();
             }
-            serde_json::from_str::<String>(&format!("\"{}\"", &rest[..close?])).ok()
-        })
-        .unwrap_or_default();
-    Ok((id, title))
+        }
+        c.insert(cache_key, (Instant::now(), list.clone()));
+    }
+    Ok(list)
+}
+
+/// Downloads a YouTube video's medium thumbnail and returns it as a base64 JPEG data URL
+/// (the launcher CSP allows `data:` images, not remote HTTPS hosts).
+pub(crate) fn youtube_thumb_data(id: &str) -> Option<String> {
+    if !valid_yt_id(id) {
+        return None;
+    }
+    static THUMBS: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    let thumbs = THUMBS.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = thumbs.guard().get(id) {
+        return Some(hit.clone());
+    }
+    let url = format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(4)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut r = agent.get(&url).header("User-Agent", UA).call().ok()?;
+    if r.status().as_u16() != 200 {
+        return None;
+    }
+    let bytes = r.body_mut().with_config().limit(256 * 1024).read_to_vec().ok()?;
+    if bytes.is_empty() {
+        return None;
+    }
+    let data = crate::icons::data_url_as("image/jpeg", &bytes);
+    let mut t = thumbs.guard();
+    if t.len() > 120 {
+        t.clear();
+    }
+    t.insert(id.to_string(), data.clone());
+    Some(data)
+}
+
+/// The first YouTube video for a search: its id and title.
+pub(crate) fn youtube_find(query: &str) -> Result<(String, String), String> {
+    let first = youtube_search_list(query, 1)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| t("YouTube'da sonuç bulunamadı.", "No YouTube results."))?;
+    Ok((first.id, first.title))
 }
 
 /// Music in a new tab of the user's own browser, behind what they are doing: the first match with
@@ -151,5 +333,31 @@ pub(crate) fn media(action: &str, percent: Option<f64>) -> Result<String, String
         // FoolMoon's own player takes the keys while it is what plays
         "play-pause" | "next" | "previous" if crate::media::now().is_none_or(|m| crate::player::shows(&m.app, &m.title)) && crate::moon::app().is_some_and(|app| crate::player::control(app, action)) => Ok(t("Tamam.", "Done.")),
         other => crate::system::media_key(other).map(|_| t("Tamam.", "Done.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_yt_initial_data_results() {
+        let sample = r#"<script>var ytInitialData = {"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"runs":[{"text":"Test "},{"text":"Şarkı"}]},"ownerText":{"runs":[{"text":"Sanatçı"}]},"lengthText":{"simpleText":"3:32"},"shortViewCountText":{"simpleText":"1,2 Mn görüntüleme"}}}]}}]}}}}};</script>"#;
+        let list = parse_yt_search_html(sample, 5);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "dQw4w9WgXcQ");
+        assert_eq!(list[0].title, "Test Şarkı");
+        assert_eq!(list[0].channel, "Sanatçı");
+        assert_eq!(list[0].duration, "3:32");
+        assert_eq!(list[0].views, "1,2 Mn görüntüleme");
+    }
+
+    #[test]
+    fn falls_back_to_video_id_scanner() {
+        let sample = r#"{"videoId":"abcdefghijk","title":{"runs":[{"text":"Yedek Başlık"}]}}"#;
+        let list = parse_yt_search_html(sample, 5);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "abcdefghijk");
+        assert_eq!(list[0].title, "Yedek Başlık");
     }
 }

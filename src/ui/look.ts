@@ -82,6 +82,8 @@ export type Look = {
   keys: boolean;
   /** The open notch's tabs, in the order the wheel goes through them (MoonAgent is always one). */
   tabs: TabId[];
+  /** Where the open notch shows its category tabs: inside as a bottom row, or beside the notch as a labeled column. */
+  tabsPlace?: 'inside' | 'side';
   /** Which tab the notch opens on: the one that fits what is going on, the last one seen, or the first. */
   tabOpen: 'smart' | 'last' | 'first';
 };
@@ -89,7 +91,7 @@ export type Look = {
 export type TabId = 'now' | 'agent' | 'shelf' | 'weather' | 'sys' | 'clip' | 'focus';
 export const TAB_IDS: TabId[] = ['now', 'agent', 'shelf', 'weather', 'clip', 'focus', 'sys'];
 
-export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: false, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'shelf', 'weather', 'clip', 'focus'], tabOpen: 'smart' };
+export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: true, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'shelf', 'weather', 'clip', 'focus', 'sys'], tabsPlace: 'inside', tabOpen: 'smart' };
 
 /** Colours offered for the stone: dark ones tint it, light ones are for ceramic and paper. */
 export const STONES = ['#1e1b1c', '#14181f', '#1b1a22', '#14201d', '#241614'];
@@ -129,12 +131,13 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabOpen'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabsPlace', 'tabOpen'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
   const o = raw as Old, out: Old = {};
   for (const k of KEPT) if (k in o && o[k] !== null && o[k] !== undefined) out[k] = o[k];
+  if (Array.isArray(o.tabs) && !('sys' in o)) out.sys = (o.tabs as unknown[]).includes('sys');
   if (o.v === 2 || (o.finish && typeof o.finish === 'object') || ['moonstone', 'obsidian', 'ceramic', 'titanium', 'crystal'].includes(str(o.material))) {
     if (MATERIALS.includes(o.material as MaterialId)) out.material = o.material;
     if (typeof o.stone === 'string') out.stone = o.stone;

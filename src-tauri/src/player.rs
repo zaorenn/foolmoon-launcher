@@ -81,6 +81,8 @@ const SCRIPT: &str = r#"(() => {
     const s = {
       p: !!v && !v.paused && !v.ended && v.readyState > 2,
       t: v ? Math.floor(v.currentTime) : 0,
+      t_ms: v && Number.isFinite(v.currentTime) ? Math.max(0, Math.round(v.currentTime * 1000)) : 0,
+      dur_ms: v && Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration * 1000) : 0,
       ad: !!document.querySelector('.ad-showing'),
       title: h ? h.textContent.trim() : '',
       url: location.href,
@@ -114,6 +116,10 @@ struct Report {
     p: bool,
     #[serde(default)]
     t: u64,
+    #[serde(default)]
+    t_ms: u64,
+    #[serde(default)]
+    dur_ms: u64,
     #[serde(default)]
     ad: bool,
     #[serde(default)]
@@ -160,6 +166,23 @@ fn report() -> Option<Report> {
     STATE.guard().as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(5)).map(|(r, _)| r.clone())
 }
 
+/// Real playback position, total video duration and timestamp (all in ms) from FoolMoon's own
+/// player, when a fresh non-ad report with a known duration is available.
+pub(crate) fn timing() -> Option<(u64, u64, u64)> {
+    let guard = STATE.guard();
+    let (r, at) = guard.as_ref()?;
+    if r.ad || at.elapsed() >= Duration::from_secs(5) || r.dur_ms == 0 {
+        return None;
+    }
+    let pos = if r.t_ms > 0 { r.t_ms } else { r.t * 1000 }.min(r.dur_ms);
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let at_unix = now_unix.saturating_sub(at.elapsed().as_millis() as u64);
+    Some((pos, r.dur_ms, at_unix))
+}
+
 /// The page's latest report however old, while the player is open: which song it holds.
 fn last() -> Option<Report> {
     STATE.guard().as_ref().map(|(r, _)| r.clone())
@@ -199,7 +222,7 @@ fn allowed(url: &tauri::Url) -> bool {
 fn outside(url: &tauri::Url) {
     let shown = VISIBLE.load(std::sync::atomic::Ordering::Relaxed);
     if shown && (url.scheme() == "https" || url.scheme() == "http") {
-        let _ = crate::shell::open(url.as_str(), "open");
+        let _ = crate::shell::open_web(url.as_str());
     }
 }
 
@@ -273,6 +296,19 @@ pub fn show(app: &AppHandle) -> bool {
     let _ = w.show();
     let _ = w.set_focus();
     true
+}
+
+/// Starts a specific YouTube video id in FoolMoon's own background player (with radio mix when `music`).
+pub fn start_id(app: &AppHandle, id: &str, music: bool) -> Result<(), String> {
+    if crate::media::now().is_some_and(|m| m.playing && !is_ours(&m.app)) {
+        let _ = crate::media::control("play-pause", None);
+    }
+    let url = if music {
+        format!("https://www.youtube.com/watch?v={id}&list=RD{id}")
+    } else {
+        format!("https://www.youtube.com/watch?v={id}")
+    };
+    open(app, &url)
 }
 
 /// Plays the first YouTube match for `query`, followed by a mix of similar songs, and waits until

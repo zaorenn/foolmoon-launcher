@@ -217,19 +217,37 @@ pub fn focus_kind() -> foolmoon_core::focus::Mode {
     *g.get_or_insert_with(|| crate::store::read::<String>(&kind_file()).and_then(|w| Mode::from_word(&w)).unwrap_or(Mode::Work))
 }
 
+/// Resolves the active Work focus blocklist: the user's configured list if set, else the built-in default.
+pub fn focus_block_list() -> Vec<String> {
+    crate::settings::get()
+        .focus_sites
+        .map(|list| list.into_iter().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_else(|| foolmoon_core::focus::BLOCK.iter().map(|s| s.to_string()).collect())
+}
+
 /// Tells the family whether a focus session runs and which kind (the shared `system.json`: `focus`, `focusMode`, `focusBlock`;
 /// foolmoon_core::focus): MoonFiles' dock then keeps its bell's count and its island to itself, the notch holds messages until
 /// the session ends, MoonBrowser keeps distracting sites waiting while working, MoonGet slows down and MoonTask tells of a
-/// busy program sooner. Written only when it changes.
+/// busy program sooner. Written only when the session state, kind, or blocklist changes.
 fn tell_focus(on: bool) {
-    static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    use std::hash::{Hash, Hasher};
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let kind = focus_kind();
-    let code = if on { 2 + kind as u8 } else { 1 };
-    if LAST.swap(code, std::sync::atomic::Ordering::Relaxed) == code {
+    let block = focus_block_list();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    on.hash(&mut h);
+    (kind as u8).hash(&mut h);
+    block.hash(&mut h);
+    let sig = h.finish() | 1;
+    if LAST.swap(sig, std::sync::atomic::Ordering::Relaxed) == sig {
         return;
     }
-    let block: Vec<String> = foolmoon_core::focus::BLOCK.iter().map(|s| s.to_string()).collect();
     let _ = foolmoon_core::focus::set(on.then_some(kind), &block);
+}
+
+/// Re-publishes the focus state (for example after the user edits `focus_sites` in Settings while a session runs).
+pub fn refresh_focus() {
+    tell_focus(in_focus(&timers(), crate::notes::now()));
 }
 
 /// The notch's Focus tab: which kind of session (`work`, `game`, `present`); a running one changes with it.
@@ -322,15 +340,18 @@ fn watch(app: &AppHandle, t: Timer) {
         if in_focus(std::slice::from_ref(&Timer { ends: u64::MAX, ..timer.clone() }), 0) {
             crate::day::focused((timer.secs / 60) as u32);
         }
+        let muted = !timer.alarm && (focus_kind() == foolmoon_core::focus::Mode::Present || foolmoon_core::shared::flag("sounds") == Some(false));
         if timer.alarm {
             chime();
         }
-        let text = match (timer.alarm, tr) {
-            (true, _) => format!("Alarm: {}.", timer.label),
-            (false, true) => format!("{} bitti.", timer.label),
-            (false, false) => format!("{} is done.", timer.label),
-        };
-        let _ = crate::tts::say(&a, &text, if tr { "tr" } else { "en" }, None, None, false);
+        if !muted {
+            let text = match (timer.alarm, tr) {
+                (true, _) => format!("Alarm: {}.", timer.label),
+                (false, true) => format!("{} bitti.", timer.label),
+                (false, false) => format!("{} is done.", timer.label),
+            };
+            let _ = crate::tts::say(&a, &text, if tr { "tr" } else { "en" }, None, None, false);
+        }
     });
 }
 
@@ -362,6 +383,21 @@ pub fn cancel_timer(app: &AppHandle, id: u64) {
         list.retain(|x| x.id != id);
     }
     broadcast(app);
+}
+
+/// Extends a running countdown timer by `extra_secs` seconds.
+pub fn extend_timer(app: &AppHandle, id: u64, extra_secs: u64) -> Option<Timer> {
+    let updated = {
+        let mut list = TIMERS.lock().ok()?;
+        let t = list.iter_mut().find(|x| x.id == id && !x.alarm)?;
+        let now = now_ms();
+        let base = t.ends.max(now);
+        t.ends = base + extra_secs.saturating_mul(1000);
+        t.secs = t.secs.saturating_add(extra_secs);
+        t.clone()
+    };
+    broadcast(app);
+    Some(updated)
 }
 
 /// "90", "5m", "1h30m", "2 dk", "10 sn", "1:30" -> seconds.

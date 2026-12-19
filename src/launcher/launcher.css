@@ -309,3 +309,4 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 .tlrow .tlc{font-size:var(--f1);color:var(--ink3);text-align:right;font-variant-numeric:tabular-nums}
 .tlrow.flat .tlt{color:var(--ink2)}
 .tlsay{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);padding:6px 12px;border-radius:12px;background:var(--bump);box-shadow:var(--raise-2);font-size:var(--f2)}
+.row .yt-th{width:46px;height:26px;flex:none;border-radius:5px;object-fit:cover;background:var(--sunk);box-shadow:0 0 0 1px var(--line)}

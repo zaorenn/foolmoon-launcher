@@ -1,5 +1,6 @@
 .stage{position:fixed;inset:0;display:flex;justify-content:center;align-items:flex-start;pointer-events:none}
-.pill{position:relative;pointer-events:auto;transition:opacity var(--d3) var(--out),translate var(--d4) var(--out);margin-top:6px;background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);overflow:hidden;box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi)}
+.notch-row{position:relative;display:flex;justify-content:center;align-items:flex-start;margin-top:6px;pointer-events:none}
+.pill{position:relative;pointer-events:auto;transition:opacity var(--d3) var(--out),translate var(--d4) var(--out);background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);overflow:hidden;box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi)}
 .pill.idle{min-width:150px;height:32px}
 .pill.peek{min-width:330px;height:44px}
 .pill.peek:has(.pager){height:auto;padding-bottom:7px}
@@ -15,7 +16,7 @@
 .pill.idle.bare{min-width:0}
 .pill.bare .bar{justify-content:center;padding:0 12px}
 /* away while a game or a video fills the screen */
-.stage.away .pill{opacity:0;translate:0 -150%;pointer-events:none}
+.stage.away .pill,.stage.away .side-pager{opacity:0;translate:0 -150%;pointer-events:none}
 /* the volume, while the wheel turns it */
 .pill.vol{width:260px;height:36px}
 .vbar{padding:0 14px}
@@ -273,6 +274,13 @@
 
 /* Where the open notch is among its panels; the wheel turns from one to the next */
 .pager{display:flex;justify-content:center;align-items:center;gap:2px;padding-top:8px;user-select:none}
+.side-pager{position:absolute;left:calc(100% + 8px);top:0;pointer-events:auto;padding:5px;border-radius:var(--r3,14px);background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);transition:opacity var(--d3) var(--out),translate var(--d4) var(--out)}
+.stage.low .side-pager{top:auto;bottom:0}
+.pager.side{flex-direction:column;align-items:stretch;gap:2px;padding-top:0;min-width:96px}
+.pager.side .pg{justify-content:flex-start;padding:0 9px;height:26px}
+.pager.side .pg.on{padding:0 9px}
+:root[data-notch=card] .side-pager .pager.side{border-top:0;margin-top:0;padding-top:0;gap:2px}
+:root[data-notch=card] .side-pager .pg .hi{inset:0;height:auto;border-radius:var(--r1);background:var(--bump);box-shadow:none}
 .pg{position:relative;isolation:isolate;height:22px;min-width:22px;padding:0 5px;border-radius:var(--r2);color:var(--ink3);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:500 var(--f2) var(--font);transition:color var(--d2),padding var(--d2) var(--out)}
 .pg.on{color:var(--ink);padding:0 10px}
 button.pg{border:0;background:none;cursor:default}
@@ -594,7 +602,10 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .fbig{display:flex;align-items:baseline;gap:8px}
 .fbig b{font:300 44px/1 var(--font);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
 .fbig span{color:var(--ink2);font-size:var(--f3)}
-.fnoise{margin-left:auto;align-self:center;height:24px;padding:0 10px;border:0;border-radius:12px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:500 var(--f1) var(--font);cursor:default}
+.fstart{margin-left:auto;align-self:center;height:24px;padding:0 12px;border:0;border-radius:12px;background:var(--acc);box-shadow:var(--raise-1);color:var(--on-acc);font:600 var(--f1) var(--font);cursor:default;transition:transform var(--d1) var(--out),filter var(--d1)}
+.fstart:hover{filter:brightness(1.06)}
+.fstart:active{transform:scale(.96)}
+.fnoise{align-self:center;height:24px;padding:0 10px;border:0;border-radius:12px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:500 var(--f1) var(--font);cursor:default}
 .fkinds{display:flex;gap:4px;margin:2px 0 6px;padding:3px;border-radius:12px;background:var(--sunk);box-shadow:var(--sink-1);width:max-content}
 .fkind{height:24px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--ink2);font:500 var(--f1) var(--font);cursor:default;transition:background var(--d2) var(--out),color var(--d2) var(--out)}
 .fkind:hover{color:var(--ink)}
@@ -641,7 +652,7 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .tmr.dl{color:var(--ink2)}
 .tmr.dl .tfg{transition:stroke-dashoffset .6s var(--out)}
 .tmr.dl em{font-style:normal;font-weight:500;opacity:.6}
-.tmr.dl .dlt{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmr.dl .dlt{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tmr.dl.got{color:var(--acc2);animation:dl-got .9s var(--spring)}
 .tring.spin{animation:dl-spin 1.2s linear infinite}
 @keyframes dl-spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}

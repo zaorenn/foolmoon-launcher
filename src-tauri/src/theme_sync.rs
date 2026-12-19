@@ -22,11 +22,16 @@ pub fn write_for(app: &str, theme: Option<serde_json::Value>) -> Result<(), Stri
     r.map_err(|e| e.to_string())
 }
 
-/// The FoolMoon apps on this PC, and which of them wear a look of their own (its accent, to show it).
+/// The FoolMoon apps on this PC, and which of them wear a look of their own (its material and accent, to show it).
 pub fn own_looks() -> Vec<serde_json::Value> {
     foolmoon_core::apps::all().into_iter().filter(|(id, _)| id.starts_with("moon")).map(|(id, a)| {
         let own = foolmoon_core::Theme::load_for(&id);
-        serde_json::json!({ "id": id, "name": a.name, "own": own.as_ref().map(|t| t.choice.resolve().tokens.accent.to_string()) })
+        serde_json::json!({
+            "id": id,
+            "name": a.name,
+            "own": own.as_ref().map(|t| t.choice.resolve().tokens.accent.to_string()),
+            "material": own.as_ref().map(|t| t.choice.material.id()),
+        })
     }).collect()
 }
 

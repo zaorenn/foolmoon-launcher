@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type SeenHit, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -39,7 +39,7 @@ const T = i18n.T[L];
 const PV = PVT[L];
 
 type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
-type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; acts: Act[] };
+type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; thumb?: string; acts: Act[] };
 
 const norm = loose;
 /** A row's name with the letters the search matched marked. */
@@ -100,6 +100,30 @@ function spokenTimer(raw: string) {
 /** An app with its names made ready for searching, once per list rather than per letter. */
 const indexed = (a: App) => ({ a, own: keyed(a.name), other: keyed(appAlias(a.id, a.name)) });
 const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s) && !/\s/.test(s);
+const YT_LEAD = /^(yt|youtube|çal|cal|oynat|dinle|şarkı|sarki|müzik|muzik|video|izle|play|watch)\s+(.+)$/i;
+const YT_TAIL = /^(.+?)\s+(çal|cal|oynat|dinle|izle|şarkısı|sarkisi)$/i;
+const YT_MUSIC_KW = /^(?:çal|cal|oynat|dinle|şarkı|sarki|şarkısı|sarkisi|müzik|muzik|play)$/i;
+const YT_SKIP = /^(?:todo|to-do|yapılacak|yapilacak|yapılacaklar|yapilacaklar|note|not|timer|zamanlayıcı|zamanlayici|sayaç|sayac|focus|odak|odaklan|pomodoro|emoji|:|vol|volume|ses|port|help|yardım|yardim|kısayol|kisayol|shortcuts?)\b/i;
+function parseYt(raw: string): { query: string; explicit: boolean; music: boolean } | null {
+  const s = raw.trim();
+  if (!s || isUrl(s)) return null;
+  const lead = YT_LEAD.exec(s);
+  if (lead && lead[2].trim().length >= 2) {
+    const kw = lead[1];
+    const q = lead[2].trim();
+    const tail = YT_TAIL.exec(q);
+    if (tail && tail[1].trim().length >= 2) return { query: tail[1].trim(), explicit: true, music: YT_MUSIC_KW.test(kw) || YT_MUSIC_KW.test(tail[2]) };
+    return { query: q, explicit: true, music: YT_MUSIC_KW.test(kw) };
+  }
+  const tail = YT_TAIL.exec(s);
+  if (tail && tail[1].trim().length >= 2 && !YT_SKIP.test(s)) {
+    return { query: tail[1].trim(), explicit: true, music: YT_MUSIC_KW.test(tail[2]) };
+  }
+  if (s.length >= 3 && !YT_SKIP.test(s)) {
+    return { query: s, explicit: false, music: false };
+  }
+  return null;
+}
 
 const look0 = getLook();
 api.launcherLook(look0.width);
@@ -143,6 +167,11 @@ function Launcher() {
   const [noteHits, setNoteHits] = useState<NoteHit[]>([]);
   /** Ekosistem araması: what the family's apps did lately that says the words (src-tauri/src/seen.rs). */
   const [famHits, setFamHits] = useState<SeenHit[]>([]);
+  const [mbHits, setMbHits] = useState<BrowserSearch>({ running: false, tabs: [], visited: [] });
+  const [ytHits, setYtHits] = useState<{ q: string; list: YtVideo[] }>({ q: '', list: [] });
+  const [ytThumbs, setYtThumbs] = useState<Record<string, string>>({});
+  const ytThumbAsked = useRef(new Set<string>());
+  const [musicPlayerBg, setMusicPlayerBg] = useState(false);
   const [fileIcons, setFileIcons] = useState<Record<string, string>>({});
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [tmr, setTmr] = useState<Timer[]>([]);
@@ -157,7 +186,7 @@ function Launcher() {
   const list = useRef<HTMLDivElement>(null);
 
   const reset = () => { freshDev(); setQ(''); setSel(0); setView({ k: 'root' }); setOnlySnips(false); setAi(false); setMenu(''); list.current?.scrollTo(0, 0); };
-  const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => setAliases(s.aliases ?? {})); Tm.list().then(setTmr); api.habitsSnapshot().then(setHabits, () => {}); };
+  const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => { setAliases(s.aliases ?? {}); setMusicPlayerBg(!!s.music_player); }); Tm.list().then(setTmr); api.habitsSnapshot().then(setHabits, () => {}); };
   // Back to root keeps the search text but selects it, so typing starts a fresh search.
   const back = () => { setView({ k: 'root' }); load(); requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); }); };
   useEffect(() => {
@@ -239,6 +268,13 @@ function Launcher() {
     const t = setTimeout(() => Sn.find(raw).then(h => { if (live) setFamHits((h ?? []).slice(0, 5)); }, () => {}), 160);
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, onlySnips]);
+  useEffect(() => {
+    const raw = q.trim();
+    if (ai || onlySnips || raw.length < 2 || raw.startsWith('-')) { setMbHits({ running: false, tabs: [], visited: [] }); return; }
+    let live = true;
+    const t = setTimeout(() => Mb.search(raw).then(r => { if (live && r) setMbHits(r); }, () => {}), 140);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, ai, onlySnips]);
 
   // Running timers count down in the list, while there is someone to see it.
   useEffect(() => { if (!tmr.length) return; const id = setInterval(() => { if (!document.hidden) setTick(t => t + 1); }, 1000); return () => clearInterval(id); }, [tmr.length]);
@@ -295,6 +331,26 @@ function Launcher() {
   ];
 
   const hasAnswer = value !== null;
+  const ytSpec = useMemo(() => (ai || onlySnips || hasAnswer ? null : parseYt(q)), [q, ai, onlySnips, hasAnswer]);
+  useEffect(() => {
+    if (!ytSpec) { setYtHits({ q: '', list: [] }); return; }
+    let live = true;
+    const delay = ytSpec.explicit ? 160 : 280;
+    const targetQ = ytSpec.query;
+    const t = setTimeout(() => {
+      Yt.search(targetQ, 6).then(list => {
+        if (!live) return;
+        const safe = list ?? [];
+        setYtHits({ q: targetQ, list: safe });
+        safe.forEach(v => {
+          if (ytThumbAsked.current.has(v.id)) return;
+          ytThumbAsked.current.add(v.id);
+          Yt.thumb(v.id).then(url => { if (url) setYtThumbs(old => ({ ...old, [v.id]: url })); }, () => {});
+        });
+      }, () => { if (live) setYtHits({ q: targetQ, list: [] }); });
+    }, delay);
+    return () => { live = false; clearTimeout(t); };
+  }, [ytSpec?.query, ytSpec?.explicit]);
   // Timers count down every second, so they are kept out of the list below, which would otherwise
   // be searched and ranked again each time. Cancelling one asks once more, as deleting does.
   const timerRows: Row[] = useMemo(() => {
@@ -410,12 +466,40 @@ function Launcher() {
       apps.filter(a => a.uses === 0 && !seen.has('a' + a.id)).slice(0, 40).forEach(a => out.push(appRow(a, T.apps)));
       return out;
     }
-    // "yt kedi": a quicklink keyword followed by a query goes first.
+    // "yt kedi": a quicklink keyword followed by a query goes first (except yt/youtube when live YouTube results show above it).
     const sp = raw.indexOf(' ');
+    const ytMatch = ytSpec && ytHits.q === ytSpec.query ? ytHits.list : [];
+    const ytRows: Row[] = ytMatch.map(v => {
+      const watchUrl = `https://www.youtube.com/watch?v=${v.id}`;
+      const music = !!ytSpec?.music;
+      const defaultBg = music || musicPlayerBg;
+      const altBg = !defaultBg;
+      return {
+        key: 'yt-' + v.id,
+        sec: T.ytSec,
+        title: v.title,
+        sub: [v.channel, v.views].filter(Boolean).join(' · '),
+        tag: v.duration || 'YouTube',
+        icon: 'play',
+        color: '#c92a2a',
+        thumb: ytThumbs[v.id] || v.thumb || undefined,
+        acts: [
+          { id: 'play', title: defaultBg ? T.ytPlayBg : T.ytPlay, icon: 'play', keys: ['↵'], run: () => { Yt.playNow(v.id, music, defaultBg).catch(() => api.open(watchUrl)); hide(); } },
+          { id: 'alt', title: altBg ? T.ytPlayBg : T.ytPlayMb, icon: altBg ? 'vol' : 'globe', keys: ['Ctrl', '↵'], run: () => { Yt.playNow(v.id, music, altBg).catch(() => api.open(watchUrl)); hide(); } },
+          { id: 'copy', title: T.copyUrl, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(watchUrl) },
+        ],
+      };
+    });
+    if (ytSpec?.explicit && ytRows.length) {
+      out.push(...ytRows);
+      const ytLink = links.find(x => x.id === 'youtube');
+      if (ytLink) out.push({ ...linkRow(ytLink, ytSpec.query, T.ytSec), key: 'yt-all', title: T.ytAll, sub: ytSpec.query, tag: 'YouTube', icon: 'globe', color: '#c92a2a' });
+    }
     if (sp > 0) {
       const kw = fold(raw.slice(0, sp)), rest = raw.slice(sp + 1).trim();
       const hit = links.find(x => x.keyword && fold(x.keyword) === kw);
-      if (hit && rest) out.push(linkRow(hit, rest));
+      const skipYtQuick = ytSpec?.explicit && ytRows.length > 0 && (kw === 'yt' || kw === 'youtube');
+      if (hit && rest && !skipYtQuick) out.push(linkRow(hit, rest));
     }
     // "todo buy milk" / "yapılacak süt al" goes straight onto the list, "note …" / "not …" into a note
     const td = /^(?:todo|to-do|yapılacak|yapilacak|yapılacaklar|yapilacaklar)\s+(.+)$/i.exec(raw);
@@ -542,6 +626,41 @@ function Launcher() {
       { id: 'open', title: T.openInNotes, icon: 'ext', keys: ['↵'], run: () => { Mn.open(h.doc, h.at); hide(); } },
       { id: 'copy', title: T.copyText, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(h.text || h.title) },
     ] }));
+    const seenUrls = new Set<string>();
+    mbHits.tabs.forEach(tab => {
+      if (tab.url) seenUrls.add(tab.url);
+      out.push({
+        key: 'mbt-' + tab.id,
+        sec: T.mbSec,
+        title: tab.title || tab.url,
+        sub: tab.url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 70),
+        tag: T.mbTab,
+        icon: 'globe',
+        color: '#3b74d8',
+        acts: [
+          { id: 'switch', title: T.mbSwitch, icon: 'ext', keys: ['↵'], run: () => { Mb.go(tab.id).catch(() => {}); hide(); } },
+          { id: 'copy', title: T.copyUrl, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(tab.url) },
+          { id: 'close', title: T.mbClose, icon: 'x', keys: ['Ctrl', 'X'], sep: true, run: () => { Mb.close(tab.id).then(ok => { if (ok) setMbHits(old => ({ ...old, tabs: old.tabs.filter(x => x.id !== tab.id) })); }, () => {}); } },
+        ],
+      });
+    });
+    const famUrls = new Set(famHits.filter(h => h.kind === 'page' && h.sub).map(h => h.sub));
+    mbHits.visited.filter(h => !seenUrls.has(h.url) && !famUrls.has(h.url)).slice(0, 4).forEach(h => {
+      seenUrls.add(h.url);
+      out.push({
+        key: 'mbh-' + h.url,
+        sec: T.mbSec,
+        title: h.title || h.url,
+        sub: h.url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 70),
+        tag: T.mbHist,
+        icon: 'globe',
+        color: '#4b5563',
+        acts: [
+          { id: 'open', title: T.openLink, icon: 'ext', keys: ['↵'], run: () => { api.open(h.url); hide(); } },
+          { id: 'copy', title: T.copyUrl, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(h.url) },
+        ],
+      });
+    });
     famHits.forEach(h => {
       const icon = ({ page: 'globe', command: 'term', folder: 'folder', note: 'pen', download: 'down' } as Record<string, string>)[h.kind] ?? 'doc';
       const name = ({ moonbrowser: 'MoonBrowser', moonterm: 'MoonTerm', moonfiles: 'MoonFiles', moonnotes: 'MoonNotes', moonget: 'MoonGet' } as Record<string, string>)[h.app] ?? h.app;
@@ -561,6 +680,9 @@ function Launcher() {
       out.push({ ...cmds.find(c => c.key === 'c-files')!, key: 'f-more', sec: T.filesSec, title: T.moreFiles(raw.length > 24 ? raw.slice(0, 24) + '…' : raw), acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => setView({ k: 'files', q: raw }) }] });
     }
 
+    if (!ytSpec?.explicit && ytRows.length) {
+      out.push(...ytRows.slice(0, 4));
+    }
     // Fallbacks, like Raycast's "Use … with": the default web search comes first.
     const sec = T.useWith(raw.length > 24 ? raw.slice(0, 24) + '…' : raw);
     const engine = links.find(x => x.id === 'google') ?? links.find(x => x.url.includes('{query}'));
@@ -569,7 +691,7 @@ function Launcher() {
     out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {
@@ -732,7 +854,9 @@ function Launcher() {
           const i = n++;
           return [head, (
             <div key={r.key} data-n={i} id={'lr' + i} role="option" aria-selected={i === sel} className={'row' + (i === sel ? ' s' : '')} onMouseMove={() => { moved.current = true; if (sel !== i) setSel(i); }} onClick={() => { setSel(i); use(r, r.acts[0]); }} onContextMenu={e => { e.preventDefault(); setSel(i); setAt({ x: e.clientX, y: e.clientY }); setMenu('acts'); }}>
-              {(r.appId && icons[r.appId]) || r.img
+              {r.thumb
+                ? <img className="yt-th" src={r.thumb} alt="" draggable={false} />
+                : (r.appId && icons[r.appId]) || r.img
                 ? <img className="ai" src={r.img ?? icons[r.appId!]} alt="" draggable={false} />
                 : r.emo ? <span className="ic emo">{r.emo}</span>
                 : <span className="ic">{r.letter ? <b>{r.letter}</b> : <Ic n={r.icon} sw={2} />}</span>}

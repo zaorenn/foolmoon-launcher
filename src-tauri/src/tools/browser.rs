@@ -41,7 +41,12 @@ pub(super) fn browsers() -> Vec<Browser> {
                 }
             }
         }
-        // Zen does not always register itself; look in its usual install folders.
+        // MoonBrowser and Zen do not always register under StartMenuInternet; check their usual folders too.
+        if !out.iter().any(|b| b.name.fold().contains("moonbrowser")) {
+            if let Some(exe) = crate::shell::moonbrowser_exe() {
+                out.push(Browser { name: "MoonBrowser".into(), exe });
+            }
+        }
         if !out.iter().any(|b| b.name.fold().contains("zen")) {
             let pf = std::env::var_os("ProgramFiles").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
             let la = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();
@@ -57,7 +62,7 @@ pub(super) fn browsers() -> Vec<Browser> {
 /// Whether a program (by its path) is a web browser: one Windows lists as installed, or one of
 /// the common ones by name.
 pub(crate) fn is_browser(exe: &str) -> bool {
-    const KNOWN: &[&str] = &["chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "zen", "librewolf", "waterfox", "floorp", "arc", "browser", "iexplore", "thorium", "chromium"];
+    const KNOWN: &[&str] = &["moonbrowser", "chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "zen", "librewolf", "waterfox", "floorp", "arc", "browser", "iexplore", "thorium", "chromium"];
     let stem = std::path::Path::new(exe).file_stem().map(|s| s.to_string_lossy().fold()).unwrap_or_default();
     !stem.is_empty() && (KNOWN.contains(&stem.as_str()) || browsers().iter().any(|b| b.exe.to_string_lossy().eq_ignore_ascii_case(exe)))
 }
@@ -69,7 +74,7 @@ pub(super) fn names_browser(name: &str) -> bool {
     if n.is_empty() {
         return false;
     }
-    ["chrome", "google chrome", "edge", "microsoft edge", "msedge", "firefox", "opera", "opera gx", "brave", "vivaldi", "zen", "zen browser", "arc", "browser", "tarayıcı", "tarayici", "web browser"].contains(&n)
+    ["moonbrowser", "moon browser", "chrome", "google chrome", "edge", "microsoft edge", "msedge", "firefox", "opera", "opera gx", "brave", "vivaldi", "zen", "zen browser", "arc", "browser", "tarayıcı", "tarayici", "web browser"].contains(&n)
         || browsers().iter().any(|b| b.name.fold() == n)
 }
 
@@ -96,7 +101,7 @@ pub(super) fn find_browser(want: &str) -> Option<Browser> {
 
 pub(super) fn private_flag(exe: &Path) -> &'static str {
     let stem = exe.file_stem().map(|s| s.to_string_lossy().fold()).unwrap_or_default();
-    if ["firefox", "zen", "librewolf", "waterfox", "floorp", "mullvad"].iter().any(|f| stem.contains(f)) {
+    if ["moonbrowser", "firefox", "zen", "librewolf", "waterfox", "floorp", "mullvad"].iter().any(|f| stem.contains(f)) {
         "-private-window"
     } else if stem.contains("msedge") {
         "-inprivate"
@@ -109,7 +114,7 @@ pub(super) fn private_flag(exe: &Path) -> &'static str {
 
 pub(super) fn open_in(url: &str, browser: &str, private: bool) -> Result<String, String> {
     if browser.is_empty() && !private {
-        crate::shell::open(url, "open")?;
+        crate::shell::open_web(url)?;
         return Ok(t(&format!("Açıldı: {url}"), &format!("Opened {url}")));
     }
     let b = if browser.is_empty() { default_browser() } else { find_browser(browser) }.ok_or_else(|| {

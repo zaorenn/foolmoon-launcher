@@ -19,6 +19,28 @@ pub fn open(target: &str, verb: &str) -> Result<(), String> {
     }
 }
 
+pub const BROWSER_PIPE: &str = r"\\.\pipe\FoolMoon.Browser";
+
+/// Finds MoonBrowser's executable when installed on this PC.
+pub fn moonbrowser_exe() -> Option<std::path::PathBuf> {
+    let said = foolmoon_core::apps::find("moonbrowser")
+        .map(|a| std::path::PathBuf::from(a.exe))
+        .filter(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("moonbrowser.exe")));
+    let local = std::env::var_os("LOCALAPPDATA")
+        .map(|d| std::path::PathBuf::from(d).join("FoolMoon").join("MoonBrowser").join("moonbrowser.exe"));
+    said.into_iter().chain(local).find(|p| p.is_file())
+}
+
+/// Sends a line to MoonBrowser's bridge pipe with a short timeout.
+pub fn browser_ask(line: &str, timeout: std::time::Duration) -> std::io::Result<String> {
+    foolmoon_core::pipe::ask(BROWSER_PIPE, line, timeout)
+}
+
+/// Opens a web address using Windows' default browser handler.
+pub fn open_web(target: &str) -> Result<(), String> {
+    open(target.trim(), "open")
+}
+
 pub fn app(id: &str, admin: bool) -> Result<(), String> {
     open(&format!("shell:AppsFolder\\{id}"), if admin { "runas" } else { "open" })
 }

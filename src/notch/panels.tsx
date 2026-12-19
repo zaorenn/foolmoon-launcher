@@ -34,22 +34,22 @@ export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; 
  * icon. Not buttons: the wheel turns from one to the next, and files dragged in open the shelf.
  * A dot on Moon says MoonAgent is still at work while another panel is in front.
  */
-export function Pager({ panel, list, music, count, busy, keys, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; pick?: (p: Panel) => void }) {
+export function Pager({ panel, list, music, count, busy, keys, side, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; side?: boolean; pick?: (p: Panel) => void }) {
   const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
   const label = { now: T.now, agent: T.agent, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
   return (
-    <div className="pager" title={T.wheel}>
-      {keys && <span className="kb pk">←</span>}
+    <div className={'pager' + (side ? ' side' : '')} title={T.wheel}>
+      {keys && !side && <span className="kb pk">←</span>}
       {list.map(id => (
         <button key={id} type="button" tabIndex={-1} className={'pg' + (panel === id ? ' on' : '')} title={label[id]} aria-label={label[id]} aria-pressed={panel === id} onClick={e => { e.stopPropagation(); pick?.(id); }}>
           {panel === id && <motion.i className="hi" layoutId="pg-hi" transition={{ type: 'spring', stiffness: 600, damping: 40 }} />}
           <Ic n={icon[id]} sw={2} />
-          {panel === id && <motion.span initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }} transition={{ duration: 0.18 }}>{label[id]}</motion.span>}
+          {side ? <span>{label[id]}</span> : panel === id && <motion.span initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }} transition={{ duration: 0.18 }}>{label[id]}</motion.span>}
           {id === 'shelf' && count > 0 && <em>{count}</em>}
           {id === 'agent' && busy && panel !== 'agent' && <i className="busy" />}
         </button>
       ))}
-      {keys && <span className="kb pk">→</span>}
+      {keys && !side && <span className="kb pk">→</span>}
     </div>
   );
 }
@@ -138,11 +138,14 @@ export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () 
     const r = el.getBoundingClientRect();
     return (last.current = Math.round(Math.min(1, Math.max(0, (x - r.left) / Math.max(1, r.width))) * (MINS.length - 1)));
   };
+  const mine = list.filter(t => !t.alarm);
+  const focusRun = mine.find(t => t.label === 'Odak' || t.label === 'Focus');
   const start = (k: number) => {
     pref.set('focusMin', String(MINS[k]));
-    timers.start(MINS[k] + 'm', T.focus).then(t => { if (noise) focusNoise.noise(true, t.id).catch(() => {}); cue('done'); }, () => {});
+    const go = () => timers.start(MINS[k] + 'm', T.focus).then(t => { if (noise) focusNoise.noise(true, t.id).catch(() => {}); cue('done'); }, () => {});
+    if (focusRun) timers.cancel(focusRun.id).catch(() => {}).finally(go);
+    else go();
   };
-  const mine = list.filter(t => !t.alarm);
   return (
     <motion.div className="focus" key="focus" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
       <div className="ncap"><span>{T.focus}</span><span>{drag ? T.focusLet : T.focusDrag}</span></div>
@@ -152,6 +155,11 @@ export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () 
         ))}
       </div>
       <div className="fbig"><b>{MINS[i]}</b><span>{T.minutes}</span>
+        {focusRun ? (
+          <button className="fstart" onClick={() => { timers.extend(focusRun.id, 300).then(() => cue('done'), () => {}); }}>{T.addFive}</button>
+        ) : (
+          <button className="fstart" onClick={() => start(i)}>{T.startFocus}</button>
+        )}
         <button className={'fnoise' + (noise ? ' on' : '')} aria-pressed={noise} onClick={() => { setNoise(!noise); pref.set('focusNoise', noise ? '' : '1'); }}>{T.noise}</button>
       </div>
       <div className={'ruler' + (drag ? ' drag' : '')} ref={rule}

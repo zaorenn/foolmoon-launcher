@@ -103,7 +103,9 @@ pub fn settings_get() -> settings::Settings {
 
 #[tauri::command]
 pub async fn settings_set(value: settings::Settings) -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(move || settings::set(value)).await.unwrap_or_default()
+    let out = tauri::async_runtime::spawn_blocking(move || settings::set(value)).await.unwrap_or_default();
+    system::refresh_focus();
+    out
 }
 
 /// Opens Settings, on `page` when given (a tab id such as "voice").

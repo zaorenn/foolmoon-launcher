@@ -47,6 +47,7 @@ export const ANSWERS: Record<string, unknown> = {
   // lists whose command does not end in _list
   hotkeys_check: [], tts_voices: [], moon_detect: [], voice_clips: [], files_search: [], files_inside: [], agent_tool_groups: [],
   moon_history: [], shelf_add: [], shelf_clear: [], shelf_remove: [],
+  focus_default_sites: [], youtube_search: [], browser_search: { running: false, tabs: [], visited: [] },
 };
 
 export type Opened = {

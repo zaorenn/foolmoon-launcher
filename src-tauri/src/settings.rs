@@ -194,6 +194,8 @@ pub struct Settings {
     pub clip_skip: Vec<String>,
     /// Unpinned clipboard entries older than this many days are forgotten; 0 = kept until deleted.
     pub clip_days: u32,
+    /// Domains that wait in MoonBrowser during a Work focus session; None uses `foolmoon_core::focus::BLOCK`.
+    pub focus_sites: Option<Vec<String>>,
     /// MoonAgent's chats and memory, the clipboard history and notes are written as plain JSON
     /// instead of sealed for this Windows account (see vault.rs).
     pub plain_files: bool,

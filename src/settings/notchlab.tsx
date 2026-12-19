@@ -73,15 +73,29 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   };
   const hits = (x: number, y: number) => { const b = pill.current?.getBoundingClientRect(); return !!b && x > b.left - 20 && x < b.right + 20 && y > b.top - 20 && y < b.bottom + 20; };
 
-  // the wheel over the small notch picks what it shows at rest (and does not scroll the page)
+  // the wheel over the small notch cycles idleShow, ignoring unmodified wheel events right after the Settings page itself scrolled
   const turn = useRef<(dy: number) => void>(() => {});
   turn.current = dy => { const v = IDLE[(idle + (dy > 0 ? 1 : IDLE.length - 1)) % IDLE.length]; upd({ idleShow: v }); setHint(T[v]); };
   useEffect(() => {
     const el = pill.current; if (!el) return;
+    const scroller = el.closest('main');
     let last = 0;
-    const w = (e: WheelEvent) => { e.preventDefault(); const t = Date.now(); if (t - last < 220) return; last = t; turn.current(e.deltaY); };
+    let lastPageScroll = 0;
+    const onScroll = () => { lastPageScroll = Date.now(); };
+    const w = (e: WheelEvent) => {
+      const t = Date.now();
+      if (!e.altKey && !e.shiftKey && t - lastPageScroll < 250) return;
+      e.preventDefault();
+      if (t - last < 220) return;
+      last = t;
+      turn.current(e.deltaY);
+    };
+    scroller?.addEventListener('scroll', onScroll, { passive: true });
     el.addEventListener('wheel', w, { passive: false });
-    return () => el.removeEventListener('wheel', w);
+    return () => {
+      scroller?.removeEventListener('scroll', onScroll);
+      el.removeEventListener('wheel', w);
+    };
   }, []);
 
   const place = dragY === null ? look.place : nearest(dragY);
@@ -121,6 +135,43 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
         {hint && <span className="nl-hint">{hint}</span>}
         <div className="nl-bar"><i /><i /><i /><i /></div>
         <p className="nl-help"><span>↕ {T.move}</span><span>◢ {T.corner}</span><span>⇕ {T.size}</span><span>⟳ {T.wheel}</span></p>
+      </div>
+
+      <div className="nl-row nl-direct">
+        <div className="nl-field">
+          <h4>{T.placeTitle}</h4>
+          <div className="seg">{PLACES.map(p => <button key={p} aria-pressed={look.place === p} className={look.place === p ? 'on' : ''} onClick={() => upd({ place: p })}>{T[p]}</button>)}</div>
+        </div>
+        <div className="nl-field">
+          <h4>{T.idleTitle}</h4>
+          <div className="seg">{IDLE.map(v => <button key={v} aria-pressed={look.idleShow === v} className={look.idleShow === v ? 'on' : ''} onClick={() => upd({ idleShow: v })}>{T[v]}</button>)}</div>
+        </div>
+        <div className="nl-field">
+          <h4>{T.tabsPlaceTitle}</h4>
+          <div className="seg">
+            {(['inside', 'side'] as const).map(v => (
+              <button key={v} aria-pressed={(look.tabsPlace ?? 'inside') === v} className={(look.tabsPlace ?? 'inside') === v ? 'on' : ''} onClick={() => upd({ tabsPlace: v })}>
+                {v === 'inside' ? T.tabsInside : T.tabsSide}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="nl-field">
+          <h4>{T.sizeTitle}<small>{Math.round(scale * 100)}%</small></h4>
+          <div className="nl-slider">
+            <input type="range" min={0.85} max={1.2} step={0.05} value={scale} aria-label={T.sizeTitle} onChange={e => upd({ notchScale: +e.target.value })} />
+            {Math.abs(scale - 1) > 0.001 && <button className="btn ghost sm" onClick={() => upd({ notchScale: 1 })}>{T.reset}</button>}
+          </div>
+        </div>
+        {look.notch !== 'minimal' && (
+          <div className="nl-field">
+            <h4>{T.radiusTitle}<small>{r} px</small></h4>
+            <div className="nl-slider">
+              <input type="range" min={10} max={32} step={1} value={r} aria-label={T.radiusTitle} onChange={e => upd({ notchRadius: +e.target.value })} />
+              {r !== 18 && <button className="btn ghost sm" onClick={() => upd({ notchRadius: 18 })}>{T.reset}</button>}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="nl-row">

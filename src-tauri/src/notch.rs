@@ -13,10 +13,10 @@ use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetFo
 /// Pill rectangle in CSS pixels relative to the notch window: x, y, w, h.
 pub static HIT: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
 
-/// Wide enough for the player to open beside the open notch.
-pub const W: f64 = 680.0;
-/// Tall enough for the assistant's whole conversation; everything outside the pill lets clicks through.
-pub const H: f64 = 520.0;
+/// Wide enough for the player to open beside the open notch, even at 120% scale (600 * 1.2 = 720 px + shadows).
+pub const W: f64 = 860.0;
+/// Tall enough for the assistant's whole conversation, even at 120% scale; everything outside the pill lets clicks through.
+pub const H: f64 = 660.0;
 
 /// Where the notch sits: "island" (floating at the top), "top" (flush with the top edge) or
 /// "bottom" (just above the taskbar, opening upwards).
@@ -171,6 +171,27 @@ pub fn hog_quiet(name: String) {
         l.push(serde_json::json!(name));
         true
     });
+}
+
+/// Programs currently ignored by MoonTask's busy-program watch (`system.json` `hogQuiet`).
+#[tauri::command]
+pub fn hog_quiet_list() -> Vec<String> {
+    foolmoon_core::shared::read::<serde_json::Map<String, serde_json::Value>>(&foolmoon_core::shared::path("system.json"))
+        .and_then(|m| m.get("hogQuiet")?.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()))
+        .unwrap_or_default()
+}
+
+/// Re-enables MoonTask's busy-program warnings for `name` (removes it from `hogQuiet`).
+#[tauri::command]
+pub fn hog_quiet_remove(name: String) -> Vec<String> {
+    let key = name.to_ascii_lowercase();
+    let _ = foolmoon_core::shared::update(&foolmoon_core::shared::path("system.json"), |m| {
+        let Some(l) = m.get_mut("hogQuiet").and_then(|v| v.as_array_mut()) else { return false };
+        let before = l.len();
+        l.retain(|x| x.as_str().is_none_or(|s| !s.eq_ignore_ascii_case(&key)));
+        l.len() != before
+    });
+    hog_quiet_list()
 }
 
 /// The Sounds switch of FoolMoon's Settings, told to the family (the shared `system.json`, flag `sounds`): MoonFiles' sound for a

@@ -94,18 +94,20 @@ fn poke() -> windows::core::Result<()> {
 /// Windows says when a player starts, pauses, skips or changes song. Each of those pokes the
 /// watcher, so a change made in the player itself (Spotify's own button, a browser tab, a media
 /// key) shows in the notch at once instead of at the next round, up to two seconds later.
-fn follow(mgr: &Manager, old: Vec<(Session, i64, i64)>) -> Vec<(Session, i64, i64)> {
+fn follow(mgr: &Manager, old: Vec<(Session, i64, i64, i64)>) -> Vec<(Session, i64, i64, i64)> {
     use windows::Foundation::TypedEventHandler;
-    for (s, a, b) in old {
+    for (s, a, b, c) in old {
         let _ = s.RemovePlaybackInfoChanged(a);
         let _ = s.RemoveMediaPropertiesChanged(b);
+        let _ = s.RemoveTimelinePropertiesChanged(c);
     }
     let Ok(all) = mgr.GetSessions() else { return Vec::new() };
     all.into_iter()
         .filter_map(|s| {
             let a = s.PlaybackInfoChanged(&TypedEventHandler::new(|_, _| poke())).ok()?;
             let b = s.MediaPropertiesChanged(&TypedEventHandler::new(|_, _| poke())).ok()?;
-            Some((s, a, b))
+            let c = s.TimelinePropertiesChanged(&TypedEventHandler::new(|_, _| poke())).ok()?;
+            Some((s, a, b, c))
         })
         .collect()
 }
@@ -196,14 +198,29 @@ fn read(s: &Session) -> Option<Track> {
     let pb = s.GetPlaybackInfo().ok()?;
     let playing = pb.PlaybackStatus().ok() == Some(Status::Playing);
     let tl = s.GetTimelineProperties().ok()?;
-    let pos = (tl.Position().map(|t| t.Duration).unwrap_or(0) / 10_000).max(0) as u64;
-    let end = (tl.EndTime().map(|t| t.Duration).unwrap_or(0) / 10_000).max(0) as u64;
+    let start = (tl.StartTime().map(|t| t.Duration).unwrap_or(0) / 10_000).max(0) as u64;
+    let mut pos = (tl.Position().map(|t| t.Duration).unwrap_or(0) / 10_000).max(0) as u64;
+    let mut end = (tl.EndTime().map(|t| t.Duration).unwrap_or(0) / 10_000).max(0) as u64;
+    if end > start && start > 0 {
+        pos = pos.saturating_sub(start);
+        end = end.saturating_sub(start);
+    }
+    if end > 0 && pos > end {
+        pos = end;
+    }
     let updated = tl.LastUpdatedTime().map(|d| unix_ms(d.UniversalTime)).unwrap_or(0);
     let now = now_ms();
     // Some players never stamp the timeline; then the position is as of now.
-    let at = if updated == 0 || updated > now { now } else { updated };
+    let mut at = if updated == 0 || updated > now { now } else { updated };
     let app = player(&s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default(), &title);
     let ours = crate::player::shows(&app, &title);
+    if ours {
+        if let Some((p_ms, d_ms, at_ms)) = crate::player::timing() {
+            pos = p_ms;
+            end = d_ms;
+            at = at_ms;
+        }
+    }
     // during an advert the player names the advert; the song waiting behind it is what to show
     let title = if ours { crate::player::ad_song().unwrap_or(title) } else { title };
     let raw_artist = info.Artist().map(|h| h.to_string()).unwrap_or_default();
@@ -280,18 +297,34 @@ pub fn clean(artist: &str, title: &str) -> (String, String) {
         a = left.trim().to_string();
         t = right.to_string();
     }
-    let lower = t.fold();
-    if lower.len() == t.len() {
-        if let Some(i) = [" ft. ", " feat. ", " ft ", " feat ", " | "].iter().filter_map(|c| lower.find(c)).min().filter(|&i| t.is_char_boundary(i)) {
-            t.truncate(i);
+    // Strip trailing separators/credits (" | ", " ft. ", " feat. ", " ft ", " feat ") safely on char boundaries,
+    // including Turkish titles whose folded form differs in byte length (e.g. 'İ', 'ş', 'ğ').
+    fn strip_credits(s: &str) -> &str {
+        for (i, _) in s.char_indices() {
+            let tail = &s[i..];
+            let matched = tail.starts_with(" | ")
+                || tail.len() >= 5 && tail.is_char_boundary(5) && tail[..5].eq_ignore_ascii_case(" ft. ")
+                || tail.len() >= 7 && tail.is_char_boundary(7) && tail[..7].eq_ignore_ascii_case(" feat. ")
+                || tail.len() >= 4 && tail.is_char_boundary(4) && tail[..4].eq_ignore_ascii_case(" ft ")
+                || tail.len() >= 6 && tail.is_char_boundary(6) && tail[..6].eq_ignore_ascii_case(" feat ");
+            if matched {
+                return &s[..i];
+            }
         }
+        s
     }
-    (a, t.trim().trim_matches(['"', '\'', '“', '”']).trim().to_string())
+    let a = strip_credits(&a).trim().to_string();
+    let t = strip_credits(&t).trim().trim_matches(['"', '\'', '“', '”']).trim().to_string();
+    (a, t)
 }
 
 /// Drops bracketed parts that are about the upload, not the song: "(Official Video)", "[4K]".
 fn strip_noise(title: &str) -> String {
-    const NOISE: [&str; 13] = ["official", "video", "audio", "lyric", "visualizer", "remaster", "hd", "4k", "mv", "clip", "resmi", "klip", "sözleri"];
+    const NOISE: [&str; 15] = ["official", "video", "audio", "lyric", "visualizer", "remaster", "hd", "4k", "mv", "clip", "resmi", "klip", "sözleri", "sozleri", "youtube"];
+    let mut title = title.trim();
+    if title.len() > 10 && title.is_char_boundary(title.len() - 10) && title[title.len() - 10..].eq_ignore_ascii_case(" - youtube") {
+        title = title[..title.len() - 10].trim();
+    }
     let mut out = String::new();
     let mut rest = title;
     while let Some((i, open)) = rest.char_indices().find(|(_, c)| matches!(c, '(' | '[' | '【')) {
@@ -361,11 +394,87 @@ fn lrclib(url: &str) -> Option<Value> {
     r.body_mut().read_json().ok()
 }
 
-/// Looks the track up on LRCLIB: the exact match first, then a search that allows a few
-/// seconds' difference in length. Returns {synced: [...], plain: "...", instrumental: bool}.
+/// Parses a YouTube `lengthText` like `"3:42"` or `"1:02:05"` into milliseconds.
+fn parse_duration_ms(s: &str) -> Option<u64> {
+    let parts: Vec<u64> = s.trim().split(':').map(|p| p.trim().parse::<u64>().ok()).collect::<Option<Vec<_>>>()?;
+    let secs = match parts.as_slice() {
+        [m, s] if *s < 60 => m * 60 + s,
+        [h, m, s] if *m < 60 && *s < 60 => h * 3600 + m * 60 + s,
+        _ => return None,
+    };
+    (secs > 0).then_some(secs * 1000)
+}
+
+/// Scores an LRCLIB search candidate against the playing track, rejecting mismatched titles or
+/// wildly different durations so lyrics never lock onto a wrong song or remix.
+fn score_lrclib(candidate: &Value, artist: &str, title: &str, dur_secs: u64) -> Option<i32> {
+    let has_synced = candidate["syncedLyrics"].as_str().is_some_and(|s| !s.trim().is_empty());
+    let has_plain = candidate["plainLyrics"].as_str().is_some_and(|s| !s.trim().is_empty());
+    if !has_synced && !has_plain {
+        return None;
+    }
+    let want_t = norm(title);
+    let cand_t = norm(candidate["trackName"].as_str().unwrap_or(""));
+    if want_t.is_empty() || cand_t.is_empty() {
+        return None;
+    }
+    let mut score = if cand_t == want_t {
+        100
+    } else if cand_t.contains(&want_t) || want_t.contains(&cand_t) {
+        60
+    } else {
+        let words = |s: &str| s.fold().split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() >= 2).map(str::to_string).collect::<Vec<_>>();
+        let (wt, ct) = (words(title), words(candidate["trackName"].as_str().unwrap_or("")));
+        let shared = wt.iter().filter(|w| ct.contains(w)).count();
+        if wt.is_empty() || shared * 100 / wt.len() < 60 {
+            return None;
+        }
+        35
+    };
+    let want_a = norm(artist);
+    let cand_a = norm(candidate["artistName"].as_str().unwrap_or(""));
+    if !want_a.is_empty() && !cand_a.is_empty() {
+        if cand_a == want_a {
+            score += 60;
+        } else if cand_a.contains(&want_a) || want_a.contains(&cand_a) {
+            score += 35;
+        } else {
+            let aw: Vec<String> = artist.fold().split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() >= 2).map(str::to_string).collect();
+            let cw: Vec<String> = candidate["artistName"].as_str().unwrap_or("").fold().split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() >= 2).map(str::to_string).collect();
+            if aw.iter().any(|w| cw.contains(w)) {
+                score += 15;
+            } else {
+                score -= 30;
+            }
+        }
+    }
+    if dur_secs > 0 {
+        if let Some(d) = candidate["duration"].as_f64().filter(|d| *d > 0.0) {
+            let diff = (d - dur_secs as f64).abs();
+            if diff > 15.0 {
+                return None;
+            } else if diff <= 2.5 {
+                score += 50;
+            } else if diff <= 5.0 {
+                score += 25;
+            }
+        }
+    }
+    score += if has_synced { 40 } else { 10 };
+    Some(score)
+}
+
+/// Looks the track up on LRCLIB: exact match first (duration-verified), then a scored search that
+/// rejects wrong songs/versions. Retries with the title alone when the artist looks like a channel.
 fn fetch(t: &Track) -> Value {
     let enc = crate::tools::enc;
     let secs = (t.dur as f64 / 1000.0).round() as u64;
+    let valid_hit = |h: &Value| {
+        let has_lyrics = h["syncedLyrics"].as_str().is_some_and(|s| !s.trim().is_empty())
+            || h["plainLyrics"].as_str().is_some_and(|s| !s.trim().is_empty());
+        let dur_ok = secs == 0 || h["duration"].as_f64().is_none_or(|d| d <= 0.0 || (d - secs as f64).abs() <= 12.0);
+        has_lyrics && dur_ok
+    };
     let mut hit = None;
     if !t.artist.is_empty() {
         let mut url = format!("https://lrclib.net/api/get?artist_name={}&track_name={}", enc(&t.artist), enc(&t.title));
@@ -375,17 +484,30 @@ fn fetch(t: &Track) -> Value {
         if secs > 0 {
             url.push_str(&format!("&duration={secs}"));
         }
-        hit = lrclib(&url);
+        hit = lrclib(&url).filter(valid_hit);
     }
     if hit.is_none() {
-        let q = if t.artist.is_empty() { t.title.clone() } else { format!("{} {}", t.artist, t.title) };
-        if let Some(list) = lrclib(&format!("https://lrclib.net/api/search?q={}", enc(&q))).and_then(|v| v.as_array().cloned()) {
-            let close = |x: &Value| secs == 0 || x["duration"].as_f64().is_some_and(|d| (d - secs as f64).abs() <= 4.0);
-            hit = list.iter().find(|x| close(x) && x["syncedLyrics"].is_string()).or_else(|| list.iter().find(|x| close(x) && x["plainLyrics"].is_string())).cloned();
+        let queries: Vec<String> = if t.artist.is_empty() {
+            vec![t.title.clone()]
+        } else {
+            vec![format!("{} {}", t.artist, t.title), t.title.clone()]
+        };
+        for q in queries {
+            if let Some(list) = lrclib(&format!("https://lrclib.net/api/search?q={}", enc(&q))).and_then(|v| v.as_array().cloned()) {
+                if let Some(best) = list
+                    .into_iter()
+                    .filter_map(|x| score_lrclib(&x, &t.artist, &t.title, secs).map(|s| (s, x)))
+                    .max_by_key(|(s, _)| *s)
+                    .map(|(_, x)| x)
+                {
+                    hit = Some(best);
+                    break;
+                }
+            }
         }
     }
     let Some(h) = hit else {
-        return json!({"synced": [], "plain": "", "instrumental": false, "found": false});
+        return json!({"synced": [], "plain": "", "instrumental": false, "duration": 0, "found": false});
     };
     json!({
         "synced": parse_lrc(h["syncedLyrics"].as_str().unwrap_or("")),
@@ -399,13 +521,13 @@ fn fetch(t: &Track) -> Value {
 fn lyrics_for(t: &Track) -> Value {
     let file = cache_file(t);
     if let Some(v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-        // A miss is retried after a day, in case someone added the song since, and a hit saved
-        // before lengths were kept is looked up once more. "v": 2 = subtitles were tried too where
-        // they could be; older entries without synced lines get that chance once.
+        // v3: duration-verified and scored LRCLIB matching (invalidates older mismatched entries).
         let synced = v["synced"].as_array().is_some_and(|a| !a.is_empty());
-        let tried = v["v"].as_u64() == Some(2);
+        let tried = v["v"].as_u64() == Some(3);
         let young = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).is_some_and(|e| e.as_secs() < 86_400);
-        let fresh = (v["found"].as_bool() == Some(true) && v.get("duration").is_some() && (synced || tried)) || (young && (synced || tried));
+        let cached_dur = v["duration"].as_u64().unwrap_or(0);
+        let dur_ok = t.dur == 0 || cached_dur == 0 || cached_dur.abs_diff(t.dur) <= 12_000;
+        let fresh = tried && dur_ok && ((v["found"].as_bool() == Some(true) && v.get("duration").is_some()) || young || synced);
         if fresh {
             return v;
         }
@@ -421,7 +543,23 @@ fn lyrics_for(t: &Track) -> Value {
             v["duration"] = json!(if dur > 0 { dur } else { v["duration"].as_u64().unwrap_or(t.dur) });
         }
     }
-    v["v"] = json!(if can_subs || !in_browser(&t.app) { 2 } else { 1 });
+    // When a browser reports duration 0, look up the video's real length on YouTube so the notch
+    // shows the real video duration instead of 0:00 or a mismatched lyric duration.
+    if t.dur == 0 && in_browser(&t.app) && v["source"].as_str() != Some("youtube") {
+        let q = if t.raw_artist.is_empty() { t.raw_title.clone() } else { format!("{} {}", t.raw_title, t.raw_artist) };
+        if let Ok(list) = crate::tools::youtube_search_list(&q, 3) {
+            let want = norm(&t.raw_title);
+            let want_clean = norm(&t.title);
+            let hit = list.iter().find(|x| {
+                let n = norm(&x.title);
+                !n.is_empty() && (n == want || (!want_clean.is_empty() && n.contains(&want_clean)))
+            }).or_else(|| list.first());
+            if let Some(d_ms) = hit.and_then(|x| parse_duration_ms(&x.duration)) {
+                v["duration"] = json!(d_ms);
+            }
+        }
+    }
+    v["v"] = json!(3);
     let _ = std::fs::create_dir_all(lyrics_dir());
     let _ = std::fs::write(&file, serde_json::to_vec(&v).unwrap_or_default());
     v
@@ -430,7 +568,7 @@ fn lyrics_for(t: &Track) -> Value {
 /// A browser plays it: it may be a YouTube video.
 fn in_browser(app: &str) -> bool {
     let a = app.to_lowercase();
-    ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "zen", "arc", "floorp", "librewolf", "yandex", "chromium", "thorium"].iter().any(|b| a.contains(b))
+    ["moonbrowser", "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "zen", "arc", "floorp", "librewolf", "yandex", "chromium", "thorium"].iter().any(|b| a.contains(b))
 }
 
 /// Runs yt-dlp with `args` and returns what it printed, or None when it failed or took longer
@@ -574,7 +712,9 @@ pub fn snapshot() -> Value {
 pub fn lyrics() -> Value {
     let Some(t) = now() else { return Value::Null };
     if let Some((k, v)) = LYRICS.guard().as_ref() {
-        if *k == t.key() {
+        let cached_dur = v["duration"].as_u64().unwrap_or(0);
+        let dur_ok = t.dur == 0 || cached_dur == 0 || cached_dur.abs_diff(t.dur) <= 12_000;
+        if *k == t.key() && dur_ok {
             return json!({"key": k, "lyrics": v});
         }
     }
@@ -871,5 +1011,23 @@ mod tests {
     fn parses_lrc() {
         let l = parse_lrc("[ar:x]\n[00:12.50] First\n[00:05.00][01:00.00] Chorus\n[00:20.123]\n");
         assert_eq!(l, vec![Line { t: 5000, text: "Chorus".into() }, Line { t: 12500, text: "First".into() }, Line { t: 20123, text: String::new() }, Line { t: 60000, text: "Chorus".into() }]);
+    }
+
+    #[test]
+    fn cleans_turkish_titles_and_scores_lrclib() {
+        assert_eq!(clean("Kanal", "Sezen Aksu - Şımarık | Resmi Klip - YouTube"), ("Sezen Aksu".into(), "Şımarık".into()));
+        assert_eq!(clean("Kanal", "İbrahim Tatlıses ft. Yıldız Tilbe - Şarkı"), ("İbrahim Tatlıses".into(), "Şarkı".into()));
+        assert_eq!(parse_duration_ms("3:42"), Some(222_000));
+        assert_eq!(parse_duration_ms("1:02:05"), Some(3_725_000));
+        assert_eq!(parse_duration_ms("bad"), None);
+
+        let right = json!({"trackName": "Gidiyorum", "artistName": "Sezen Aksu", "duration": 240.0, "syncedLyrics": "[00:01.00] hi"});
+        let wrong_dur = json!({"trackName": "Gidiyorum", "artistName": "Sezen Aksu", "duration": 310.0, "syncedLyrics": "[00:01.00] hi"});
+        let wrong_song = json!({"trackName": "Bambaşka", "artistName": "Sezen Aksu", "duration": 240.0, "syncedLyrics": "[00:01.00] hi"});
+        let plain = json!({"trackName": "Gidiyorum", "artistName": "Sezen Aksu", "duration": 241.0, "plainLyrics": "hi"});
+
+        assert!(score_lrclib(&wrong_dur, "Sezen Aksu", "Gidiyorum", 240).is_none());
+        assert!(score_lrclib(&wrong_song, "Sezen Aksu", "Gidiyorum", 240).is_none());
+        assert!(score_lrclib(&right, "Sezen Aksu", "Gidiyorum", 240).unwrap() > score_lrclib(&plain, "Sezen Aksu", "Gidiyorum", 240).unwrap());
     }
 }

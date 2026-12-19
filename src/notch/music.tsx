@@ -3,20 +3,27 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { invoke } from '@tauri-apps/api/core';
 import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
+import { fold } from '../ui/text';
 
 /** The track Windows' media controls report; `pos` is as of `at` (Unix ms) and moves on while playing. */
 export type Track = { app: string; title: string; artist: string; album: string; playing: boolean; pos: number; dur: number; at: number; ours?: boolean };
 type LyricLine = { t: number; text: string };
 type Lyrics = { synced: LyricLine[]; plain: string; instrumental: boolean; found: boolean; duration?: number };
 
-const keyOf = (t: Track) => `${t.artist.toLowerCase()}\u001f${t.title.toLowerCase()}`;
+const keyOf = (t: Track) => `${fold(t.artist)}\u001f${fold(t.title)}`;
 const posOf = (t: Track, now: number) => Math.min(t.dur || Infinity, t.playing ? t.pos + Math.max(0, now - t.at) : t.pos);
-const mmss = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+};
 
 /** A friendly name for the player ("Spotify.exe" → Spotify, browsers by name). */
 export function appName(id: string) {
   const l = id.toLowerCase();
-  const known: [string, string][] = [['spotify', 'Spotify'], ['msedge', 'Edge'], ['chrome', 'Chrome'], ['firefox', 'Firefox'], ['zen', 'Zen'], ['brave', 'Brave'], ['opera', 'Opera'], ['applemusic', 'Apple Music'], ['itunes', 'iTunes'], ['vlc', 'VLC'], ['zunemusic', 'Media Player'], ['tidal', 'TIDAL'], ['deezer', 'Deezer'], ['youtube', 'YouTube Music']];
+  const known: [string, string][] = [['moonbrowser', 'MoonBrowser'], ['spotify', 'Spotify'], ['msedge', 'Edge'], ['chrome', 'Chrome'], ['firefox', 'Firefox'], ['zen', 'Zen'], ['brave', 'Brave'], ['opera', 'Opera'], ['applemusic', 'Apple Music'], ['itunes', 'iTunes'], ['vlc', 'VLC'], ['zunemusic', 'Media Player'], ['tidal', 'TIDAL'], ['deezer', 'Deezer'], ['youtube', 'YouTube Music']];
   const hit = known.find(([k]) => l.includes(k))?.[1];
   if (hit) return hit;
   // Some apps register under a hashed id ("C8A7FE9AC4B8F560"): better no name than that.
@@ -64,13 +71,16 @@ export function useMusic(wantLyrics: boolean) {
     return () => { window.removeEventListener(LOCAL, local); clearTimeout(resync.current); un.forEach(u => u.then(f => f())); };
   }, []);
 
-  // Look the lyrics up once per song, and only while they are wanted.
+  // Look the lyrics up once per song (and re-check once if the real duration arrives after 0),
+  // and only while they are wanted.
   const key = track ? keyOf(track) : '';
+  const hasDur = !!track && track.dur > 0;
   useEffect(() => {
-    if (!key || !wantLyrics || asked.current === key) return;
-    asked.current = key;
+    const askKey = `${key}|${hasDur ? 1 : 0}`;
+    if (!key || !wantLyrics || asked.current === askKey) return;
+    asked.current = askKey;
     invoke<{ key: string; lyrics: Lyrics } | null>('media_lyrics').then(l => { if (l) setLyrics(l); }, () => { asked.current = ''; });
-  }, [key, wantLyrics]);
+  }, [key, hasDur, wantLyrics]);
 
   const lyr = lyrics && lyrics.key === key ? lyrics.lyrics : null;
   // No synced lyrics for a song in FoolMoon's own player: its video's subtitles stand in.
@@ -121,26 +131,28 @@ function Progress({ track }: { track: Track }) {
   const pos = usePos(track);
   const bar = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  const known = track.dur > 0;
   const at = (e: React.PointerEvent) => {
     const r = bar.current?.getBoundingClientRect();
-    return r && r.width ? Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * track.dur) : 0;
+    return known && r && r.width ? Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * track.dur) : 0;
   };
   const shown = drag ?? pos;
+  const pct = known ? Math.min(100, Math.max(0, (shown / track.dur) * 100)) : 0;
   return (
     <div className="mprog">
       <small>{mmss(shown)}</small>
       <div
         className={'mtrack' + (drag != null ? ' drag' : '')}
         ref={bar}
-        onPointerDown={e => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e)); }}
-        onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDrag(at(e)); }}
-        onPointerUp={e => { if (drag != null) control('seek', at(e)); setDrag(null); }}
+        onPointerDown={e => { if (!known) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e)); }}
+        onPointerMove={e => { if (known && e.currentTarget.hasPointerCapture(e.pointerId)) setDrag(at(e)); }}
+        onPointerUp={e => { if (known && drag != null) control('seek', at(e)); setDrag(null); }}
         onPointerCancel={() => setDrag(null)}
         onClick={e => e.stopPropagation()}
       >
-        <i style={{ width: `${Math.min(100, (shown / track.dur) * 100)}%` }} />
+        <i style={{ width: `${pct}%` }} />
       </div>
-      <small>{mmss(track.dur)}</small>
+      <small>{known ? mmss(track.dur) : '–:––'}</small>
     </div>
   );
 }
@@ -148,7 +160,8 @@ function Progress({ track }: { track: Track }) {
 /** A hairline of progress along the bottom of the slim player. */
 function MiniProgress({ track }: { track: Track }) {
   const pos = usePos(track);
-  return <span className="mini-p" style={{ width: `${Math.min(100, (pos / track.dur) * 100)}%` }} />;
+  const pct = track.dur > 0 ? Math.min(100, Math.max(0, (pos / track.dur) * 100)) : 0;
+  return <span className="mini-p" style={{ width: `${pct}%` }} />;
 }
 
 /**

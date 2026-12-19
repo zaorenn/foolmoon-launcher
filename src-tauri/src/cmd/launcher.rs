@@ -123,7 +123,7 @@ pub fn open_target(target: String) -> Result<(), String> {
     if !openable(&target) {
         return Err("not something FoolMoon opens".into());
     }
-    shell::open(&target, "open")
+    shell::open_web(&target)
 }
 
 /// What the windows may hand to Windows to open: web and mail addresses, a Settings page, or a
@@ -149,7 +149,7 @@ pub fn open_link(target: String) -> Result<(), String> {
     if !web && !(openable(&target) && p.exists() && !tools::runs_on_its_own(p)) {
         return Err("this link is not opened from a conversation".into());
     }
-    shell::open(target.trim(), "open")
+    shell::open_web(target.trim())
 }
 
 #[tauri::command]
@@ -285,6 +285,16 @@ pub fn timer_start(app: AppHandle, duration: String, label: String) -> Result<sy
 #[tauri::command]
 pub fn timer_cancel(app: AppHandle, id: u64) {
     system::cancel_timer(&app, id);
+}
+
+#[tauri::command]
+pub fn timer_extend(app: AppHandle, id: u64, secs: u64) -> Option<system::Timer> {
+    system::extend_timer(&app, id, secs)
+}
+
+#[tauri::command]
+pub fn focus_default_sites() -> Vec<String> {
+    foolmoon_core::focus::BLOCK.iter().map(|s| s.to_string()).collect()
 }
 
 /// A soft cue sound (dictation, a question, the shelf, an answer done), when the look has them on.
@@ -429,7 +439,103 @@ pub fn link_open(app: AppHandle, id: String, query: String) -> Result<(), String
     };
     store().save();
     launcher_hide(app);
-    shell::open(&url, "open")
+    shell::open_web(&url)
+}
+
+#[derive(serde::Serialize, Default)]
+pub struct BrowserTab {
+    id: i64,
+    title: String,
+    url: String,
+    active: bool,
+}
+
+#[derive(serde::Serialize, Default)]
+pub struct BrowserVisited {
+    title: String,
+    url: String,
+    at: u64,
+}
+
+#[derive(serde::Serialize, Default)]
+pub struct BrowserSearch {
+    running: bool,
+    tabs: Vec<BrowserTab>,
+    visited: Vec<BrowserVisited>,
+}
+
+/// Queries MoonBrowser's bridge pipe for open tabs and recently visited pages matching `query`.
+/// Calls are kept sequential on one blocking thread because the pipe server handles one request at a time.
+#[tauri::command]
+pub async fn browser_search(query: String) -> BrowserSearch {
+    let q = query.trim().replace(['\t', '\r', '\n'], " ");
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = BrowserSearch::default();
+        let timeout = std::time::Duration::from_millis(180);
+        let Ok(raw_tabs) = shell::browser_ask(&format!("tabs\t8\t{q}"), timeout) else {
+            return out;
+        };
+        out.running = true;
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw_tabs) {
+            if let Some(arr) = v.get("tabs").and_then(|x| x.as_array()).or_else(|| v.as_array()) {
+                for t in arr {
+                    let Some(id) = t.get("id").and_then(|x| x.as_i64()) else { continue };
+                    let url = t.get("url").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                    let title = t.get("title").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                    let active = t.get("active").and_then(|x| x.as_bool()).unwrap_or(false);
+                    if !url.is_empty() || !title.is_empty() {
+                        out.tabs.push(BrowserTab { id, title, url, active });
+                    }
+                }
+            }
+        }
+        if !q.is_empty() {
+            if let Ok(raw_vis) = shell::browser_ask(&format!("visited\t6\t{q}"), timeout) {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw_vis) {
+                    if let Some(arr) = v.get("items").or_else(|| v.get("visited")).and_then(|x| x.as_array()).or_else(|| v.as_array()) {
+                        for h in arr {
+                            let url = h.get("url").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                            let title = h.get("title").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                            let at = h.get("at").or_else(|| h.get("time")).and_then(|x| x.as_u64()).unwrap_or(0);
+                            if !url.is_empty() {
+                                out.visited.push(BrowserVisited { title, url, at });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Switches to an open tab in MoonBrowser and hides the launcher.
+#[tauri::command]
+pub async fn browser_tab_go(app: AppHandle, id: i64) -> bool {
+    launcher_hide(app);
+    tauri::async_runtime::spawn_blocking(move || {
+        shell::browser_ask(&format!("go\t{id}"), std::time::Duration::from_millis(260))
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .is_some_and(|v| v.as_bool().unwrap_or(false) || v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false))
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Closes an open tab in MoonBrowser.
+#[tauri::command]
+pub async fn browser_tab_close(id: i64) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        shell::browser_ask(&format!("close\t{id}"), std::time::Duration::from_millis(260))
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .is_some_and(|v| v.as_bool().unwrap_or(false) || v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false))
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// The address "Copy URL" puts on the clipboard: the one opening the link would go to.
