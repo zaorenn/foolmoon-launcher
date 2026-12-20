@@ -13,8 +13,8 @@ use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetFo
 /// Pill rectangle in CSS pixels relative to the notch window: x, y, w, h.
 pub static HIT: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
 
-/// Wide enough for the player to open beside the open notch, even at 120% scale (600 * 1.2 = 720 px + shadows).
-pub const W: f64 = 860.0;
+/// Wide enough for the open notch plus the side pager beside it, even at 120% scale ((600/2 + 8 + ~168) * 1.2 ≈ 1143 px).
+pub const W: f64 = 1160.0;
 /// Tall enough for the assistant's whole conversation, even at 120% scale; everything outside the pill lets clicks through.
 pub const H: f64 = 660.0;
 

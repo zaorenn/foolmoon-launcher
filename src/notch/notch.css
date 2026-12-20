@@ -276,12 +276,14 @@
 .pager{display:flex;justify-content:center;align-items:center;gap:2px;padding-top:8px;user-select:none}
 .side-pager{position:absolute;left:calc(100% + 8px);top:0;bottom:0;display:flex;align-items:center;pointer-events:auto;padding:6px;background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);overflow:hidden}
 .side-pager.s-row{padding:0 7px}
+.side-pager.s-grid{padding:4px 5px}
 .pager.side{padding-top:0;gap:2px}
 .pager.side-row{flex-direction:row;align-items:center}
 .pager.side-col{flex-direction:column;align-items:stretch;min-width:100px}
-.pager.side-grid{display:grid;grid-template-columns:repeat(2,minmax(78px,auto));align-content:center;gap:2px 4px}
+.pager.side-grid{display:grid;grid-template-columns:repeat(2,minmax(72px,auto));align-content:center;gap:1px 3px}
 .pager.side-col .pg,.pager.side-grid .pg{justify-content:flex-start;padding:0 8px;height:24px}
 .pager.side-col .pg.on,.pager.side-grid .pg.on{padding:0 8px}
+.pager.side-grid .pg,.pager.side-grid .pg.on{padding:0 7px;height:21px}
 :root[data-notch=card] .side-pager .pager.side{border-top:0;margin-top:0;padding-top:0;gap:2px}
 :root[data-notch=card] .side-pager .pg .hi{inset:0;height:auto;border-radius:var(--r1);background:var(--bump);box-shadow:none}
 .pg{position:relative;isolation:isolate;height:22px;min-width:22px;padding:0 5px;border-radius:var(--r2);color:var(--ink3);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:500 var(--f2) var(--font);transition:color var(--d2),padding var(--d2) var(--out)}
