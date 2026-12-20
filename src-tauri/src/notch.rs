@@ -216,6 +216,36 @@ fn note_the_day(event: &str, v: &serde_json::Value) {
     }
 }
 
+fn active_space() -> Option<serde_json::Value> {
+    let sp: serde_json::Value = foolmoon_core::shared::read(&foolmoon_core::shared::dir().join("spaces.json"))?;
+    let active = sp["active"].as_str()?;
+    let item = sp["list"].as_array()?.iter().find(|s| s["id"].as_str() == Some(active))?;
+    Some(serde_json::json!({
+        "id": active,
+        "name": item["name"].as_str().unwrap_or(""),
+        "stone": item["stone"].as_str().unwrap_or(""),
+    }))
+}
+
+#[tauri::command]
+pub fn active_space_now() -> Option<serde_json::Value> {
+    active_space()
+}
+
+pub fn watch_spaces(app: AppHandle) {
+    if let Some(v) = active_space() {
+        let _ = app.emit_to("notch", "space-changed", v);
+    }
+    match foolmoon_core::shared::watch(&["spaces.json"], move |_| {
+        if let Some(v) = active_space() {
+            let _ = app.emit_to("notch", "space-changed", v);
+        }
+    }) {
+        Ok(w) => std::mem::forget(w),
+        Err(e) => crate::logs::write("foolmoon", &format!("spaces.json is not watched: {e}")),
+    }
+}
+
 pub fn watch_downloads(app: AppHandle) {
     match foolmoon_core::shared::watch(&["downloads.json", "hog.json"], move |file| {
         let (event, v) = if file == "hog.json" { ("hog", hog()) } else { ("downloads", downloads()) };

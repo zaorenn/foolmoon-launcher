@@ -31,6 +31,7 @@ mod history;
 mod ollama;
 mod persona;
 mod providers;
+mod rag;
 mod turns;
 mod vision;
 pub use context::*;

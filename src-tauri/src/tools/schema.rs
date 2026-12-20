@@ -50,6 +50,114 @@ pub fn schema() -> Value {
     v
 }
 
+/// Detects compact local models (<= 9B) where pruning unused tool schemas dramatically improves
+/// latency and tool-selection accuracy.
+pub fn is_compact_model(model: &str) -> bool {
+    let m = model.to_ascii_lowercase();
+    for tag in ["0.5b", "1b", "1.5b", "2b", "3b", "4b", "5b", "6b", "7b", "8b", "9b"] {
+        if let Some(pos) = m.find(tag) {
+            let before_ok = pos == 0 || !m.as_bytes()[pos - 1].is_ascii_digit();
+            let after_pos = pos + tag.len();
+            let after_ok = after_pos >= m.len() || !m.as_bytes()[after_pos].is_ascii_alphanumeric();
+            if before_ok && after_ok {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Dynamic tool router for compact local models (4B–9B): narrows the tool list to the relevant
+/// intent buckets while preserving safe core fallbacks so small models stay fast and accurate.
+pub fn schema_for_prompt(prompt: &str, model: &str) -> Value {
+    let full = schema();
+    let trimmed = prompt.trim();
+    if !is_compact_model(model) || trimmed.is_empty() || trimmed == "…" {
+        return full;
+    }
+    let Some(arr) = full.as_array() else { return full };
+    let q = crate::text::loose(trimmed);
+    let any = |words: &[&str]| words.iter().any(|w| q.contains(w));
+
+    let mut keep: std::collections::HashSet<&str> = [
+        "open_app",
+        "search_web",
+        "open_settings",
+        "enable_tools",
+        "undo_last",
+        "remember",
+        "learn",
+    ]
+    .into_iter()
+    .collect();
+
+    let music = any(&["cal", "muzik", "sarki", "play", "song", "music", "spotify", "youtube", "video", "duraklat", "pause", "sonraki", "onceki", "ses", "volume", "mute", "sessiz"]);
+    let web = any(&["ara", "web", "site", "link", "url", "http", "fiyat", "urun", "satin", "buy", "price", "resim", "foto", "image", "nedir", "kimdir", "ozet", "summary", "oku", "read", "hava", "weather", "google", "tarayici", "browser"]);
+    let files = any(&["dosya", "klasor", "masaustu", "indirilen", "belge", "file", "folder", "desktop", "download", "document", "tasi", "move", "kopyala", "copy", "sil", "delete", "donustur", "convert", "webp", "png", "pdf", "mp3", "mp4", "not", "note", "yapilacak", "todo", "pano", "clipboard", "metin", "yaz"]);
+    let sys = any(&["pencere", "window", "sol", "sag", "yarim", "yariya", "tam ekran", "maximize", "minimize", "kapat", "close", "odak", "focus", "timer", "sayac", "alarm", "hatirlat", "koyu", "acik", "dark", "light", "tema", "kilitle", "lock", "uyku", "sleep", "cpu", "ram", "pil", "battery", "sistem", "system", "mesaj", "whatsapp", "discord", "oyun", "game", "ekran", "screen", "tikla", "click", "powershell", "komut", "kod", "code", "git"]);
+
+    let matched_any = music || web || files || sys;
+    if !matched_any {
+        return full;
+    }
+    if music {
+        keep.extend(["play_music", "youtube_play", "media", "download_media", "open_url"]);
+    }
+    if web {
+        keep.extend(["open_url", "read_page", "find_products", "find_images", "look_up", "open_search_page", "weather", "list_browsers"]);
+    }
+    if files {
+        keep.extend(["list_dir", "make_dir", "move_path", "copy_path", "delete_path", "find_files", "read_text", "write_text", "open_path", "reveal_path", "convert_file", "download_media", "note_add", "notes_read", "todo_add", "todos_list", "todo_done", "clipboard_get", "clipboard_set", "type_text"]);
+    }
+    if sys {
+        keep.extend(["window_layout", "list_running_apps", "close_app", "focus_app", "dark_mode", "system_info", "system_power", "empty_recycle_bin", "timer", "alarm", "timers_list", "timer_cancel", "messages_recent", "send_message", "run_powershell", "start_game", "list_games", "clipboard_get", "type_text", "wait_for_user"]);
+    }
+
+    let filtered: Vec<Value> = arr
+        .iter()
+        .filter(|t| {
+            let name = t["function"]["name"].as_str().unwrap_or("");
+            keep.contains(name) || name.starts_with("mcp_")
+        })
+        .cloned()
+        .collect();
+    if filtered.len() < 4 {
+        full
+    } else {
+        Value::Array(filtered)
+    }
+}
+
+#[cfg(test)]
+mod router_tests {
+    use super::*;
+
+    #[test]
+    fn detects_compact_local_models() {
+        assert!(is_compact_model("qwen3.5-4b"));
+        assert!(is_compact_model("llama-3.1-8b-instruct"));
+        assert!(is_compact_model("gemma3:9b"));
+        assert!(!is_compact_model("qwen3.5-32b"));
+        assert!(!is_compact_model("gpt-4o"));
+    }
+
+    #[test]
+    fn narrows_tools_for_4b_model_by_intent() {
+        let full_len = schema().as_array().unwrap().len();
+        let music = schema_for_prompt("Tarkan çal", "qwen3.5-4b");
+        let music_len = music.as_array().unwrap().len();
+        assert!(music_len < full_len, "expected fewer tools ({music_len} < {full_len})");
+        assert!(music.as_array().unwrap().iter().any(|t| t["function"]["name"] == "play_music"));
+
+        let win = schema_for_prompt("pencereyi sol yarıya al", "qwen3.5-4b");
+        assert!(win.as_array().unwrap().iter().any(|t| t["function"]["name"] == "window_layout"));
+        assert!(win.as_array().unwrap().len() < full_len);
+
+        // Large models always receive the full schema
+        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b").as_array().unwrap().len(), full_len);
+    }
+}
+
 /// Tools that reach past this PC's own tools: connections, skills and other agents. Skills and
 /// agents are offered only when some are installed.
 pub(super) fn reach_schema() -> Vec<Value> {

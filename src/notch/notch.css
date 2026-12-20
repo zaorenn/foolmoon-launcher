@@ -274,11 +274,14 @@
 
 /* Where the open notch is among its panels; the wheel turns from one to the next */
 .pager{display:flex;justify-content:center;align-items:center;gap:2px;padding-top:8px;user-select:none}
-.side-pager{position:absolute;left:calc(100% + 8px);top:0;pointer-events:auto;padding:5px;border-radius:var(--r3,14px);background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);transition:opacity var(--d3) var(--out),translate var(--d4) var(--out)}
-.stage.low .side-pager{top:auto;bottom:0}
-.pager.side{flex-direction:column;align-items:stretch;gap:2px;padding-top:0;min-width:96px}
-.pager.side .pg{justify-content:flex-start;padding:0 9px;height:26px}
-.pager.side .pg.on{padding:0 9px}
+.side-pager{position:absolute;left:calc(100% + 8px);top:0;bottom:0;display:flex;align-items:center;pointer-events:auto;padding:6px;background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);overflow:hidden}
+.side-pager.s-row{padding:0 7px}
+.pager.side{padding-top:0;gap:2px}
+.pager.side-row{flex-direction:row;align-items:center}
+.pager.side-col{flex-direction:column;align-items:stretch;min-width:100px}
+.pager.side-grid{display:grid;grid-template-columns:repeat(2,minmax(78px,auto));align-content:center;gap:2px 4px}
+.pager.side-col .pg,.pager.side-grid .pg{justify-content:flex-start;padding:0 8px;height:24px}
+.pager.side-col .pg.on,.pager.side-grid .pg.on{padding:0 8px}
 :root[data-notch=card] .side-pager .pager.side{border-top:0;margin-top:0;padding-top:0;gap:2px}
 :root[data-notch=card] .side-pager .pg .hi{inset:0;height:auto;border-radius:var(--r1);background:var(--bump);box-shadow:none}
 .pg{position:relative;isolation:isolate;height:22px;min-width:22px;padding:0 5px;border-radius:var(--r2);color:var(--ink3);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:500 var(--f2) var(--font);transition:color var(--d2),padding var(--d2) var(--out)}
@@ -653,6 +656,20 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .tmr.dl .tfg{transition:stroke-dashoffset .6s var(--out)}
 .tmr.dl em{font-style:normal;font-weight:500;opacity:.6}
 .tmr.dl .dlt{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Ambient music cover halo along the top edge while playing */
+.pill.playing.tinted::before{content:"";position:absolute;inset:0 18% auto;height:1.5px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--mc),transparent);opacity:.85;pointer-events:none;animation:halo-breathe 3.6s ease-in-out infinite alternate}
+@keyframes halo-breathe{from{opacity:.42;transform:scaleX(.86)}to{opacity:.95;transform:scaleX(1.04)}}
+:root:is([data-anim=off],[data-anim=reduced]) .pill.playing.tinted::before{animation:none}
+/* Per-app audio mixer inside System panel */
+.amix{display:flex;flex-direction:column;gap:5px;margin-top:8px;padding:8px 10px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1)}
+.amix-h{display:flex;align-items:center;gap:6px;font:600 var(--f1) var(--font);color:var(--ink3);margin-bottom:2px}
+.arow{display:flex;align-items:center;gap:8px;height:24px}
+.arow.muted .aname,.arow.muted small{opacity:.5}
+.amute{width:20px;height:20px;border:0;border-radius:6px;background:none;color:var(--ink2);display:grid;place-items:center;cursor:pointer;padding:0}
+.amute:hover{background:var(--bump);color:var(--ink)}
+.aname{width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 var(--f2) var(--font);color:var(--ink)}
+.arow input[type=range]{flex:1;accent-color:var(--acc);height:4px}
+.arow small{width:30px;text-align:right;font:500 var(--f1) var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
 .tmr.dl.got{color:var(--acc2);animation:dl-got .9s var(--spring)}
 .tring.spin{animation:dl-spin 1.2s linear infinite}
 @keyframes dl-spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}

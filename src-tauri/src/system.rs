@@ -119,6 +119,122 @@ pub fn set_mute(mute: bool) -> Result<(), String> {
     unsafe { ep.SetMute(mute, std::ptr::null()) }.map_err(|e| e.to_string())
 }
 
+/* ---------- per-app audio mixer ---------- */
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AudioSession {
+    pub pid: u32,
+    pub name: String,
+    pub volume: u32,
+    pub muted: bool,
+    pub active: bool,
+}
+
+fn exe_name_of(pid: u32) -> String {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return format!("App {pid}");
+        };
+        let mut buf = [0u16; 260];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let _ = CloseHandle(h);
+        if !ok || len == 0 {
+            return format!("App {pid}");
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        let file = path.rsplit(['\\', '/']).next().unwrap_or(&path);
+        file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).unwrap_or(file).to_string()
+    }
+}
+
+fn session_manager() -> Result<windows::Win32::Media::Audio::IAudioSessionManager2, String> {
+    use windows::Win32::Media::Audio::IAudioSessionManager2;
+    unsafe {
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
+        let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(|e| e.to_string())?;
+        dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).map_err(|e| e.to_string())
+    }
+}
+
+/// Lists active/inactive per-app audio sessions grouped by PID (skipping system idle PID 0).
+pub fn audio_sessions() -> Vec<AudioSession> {
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{AudioSessionStateActive, IAudioSessionControl2, ISimpleAudioVolume};
+    let _com = crate::com::Com::mta();
+    let Ok(mgr) = session_manager() else { return Vec::new() };
+    let Ok(list) = (unsafe { mgr.GetSessionEnumerator() }) else { return Vec::new() };
+    let count = unsafe { list.GetCount() }.unwrap_or(0);
+    let mut by_pid: std::collections::BTreeMap<u32, AudioSession> = std::collections::BTreeMap::new();
+    for i in 0..count {
+        let Ok(ctrl) = (unsafe { list.GetSession(i) }) else { continue };
+        let Ok(c2) = ctrl.cast::<IAudioSessionControl2>() else { continue };
+        let pid = unsafe { c2.GetProcessId() }.unwrap_or(0);
+        if pid == 0 || pid == std::process::id() {
+            continue;
+        }
+        let Ok(vol) = ctrl.cast::<ISimpleAudioVolume>() else { continue };
+        let level = unsafe { vol.GetMasterVolume() }.unwrap_or(1.0);
+        let muted = unsafe { vol.GetMute() }.map(|b| b.as_bool()).unwrap_or(false);
+        let active = unsafe { ctrl.GetState() }.is_ok_and(|s| s == AudioSessionStateActive);
+        by_pid
+            .entry(pid)
+            .and_modify(|s| {
+                s.active |= active;
+                s.muted &= muted;
+            })
+            .or_insert_with(|| AudioSession {
+                pid,
+                name: exe_name_of(pid),
+                volume: (level * 100.0).round() as u32,
+                muted,
+                active,
+            });
+    }
+    let mut out: Vec<AudioSession> = by_pid.into_values().collect();
+    out.sort_by(|a, b| b.active.cmp(&a.active).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    out
+}
+
+/// Sets volume (0–100) and mute state for every audio session belonging to `pid`.
+pub fn set_app_volume(pid: u32, percent: u32, muted: bool) -> Result<(), String> {
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{IAudioSessionControl2, ISimpleAudioVolume};
+    let _com = crate::com::Com::mta();
+    let mgr = session_manager()?;
+    let list = unsafe { mgr.GetSessionEnumerator() }.map_err(|e| e.to_string())?;
+    let count = unsafe { list.GetCount() }.unwrap_or(0);
+    let scalar = percent.min(100) as f32 / 100.0;
+    let mut hit = false;
+    for i in 0..count {
+        let Ok(ctrl) = (unsafe { list.GetSession(i) }) else { continue };
+        let Ok(c2) = ctrl.cast::<IAudioSessionControl2>() else { continue };
+        if unsafe { c2.GetProcessId() }.unwrap_or(0) != pid {
+            continue;
+        }
+        if let Ok(vol) = ctrl.cast::<ISimpleAudioVolume>() {
+            unsafe {
+                let _ = vol.SetMasterVolume(scalar, std::ptr::null());
+                let _ = vol.SetMute(muted, std::ptr::null());
+            }
+            hit = true;
+        }
+    }
+    if hit { Ok(()) } else { Err("session not found".into()) }
+}
+
+#[tauri::command]
+pub fn audio_sessions_list() -> Vec<AudioSession> {
+    audio_sessions()
+}
+
+#[tauri::command]
+pub fn audio_session_set(pid: u32, volume: u32, muted: bool) -> Result<(), String> {
+    set_app_volume(pid, volume, muted)
+}
+
 /// "play-pause", "next", "previous", "stop", "mute", "volume-up", "volume-down".
 pub fn media_key(action: &str) -> Result<(), String> {
     let vk: u16 = match action {

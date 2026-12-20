@@ -34,17 +34,18 @@ export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; 
  * icon. Not buttons: the wheel turns from one to the next, and files dragged in open the shelf.
  * A dot on Moon says MoonAgent is still at work while another panel is in front.
  */
-export function Pager({ panel, list, music, count, busy, keys, side, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; side?: boolean; pick?: (p: Panel) => void }) {
+export function Pager({ panel, list, music, count, busy, keys, side, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; side?: false | 'row' | 'grid' | 'col'; pick?: (p: Panel) => void }) {
   const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
   const label = { now: T.now, agent: T.agent, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
+  const showAllLabels = side === 'grid' || side === 'col';
   return (
-    <div className={'pager' + (side ? ' side' : '')} title={T.wheel}>
+    <div className={'pager' + (side ? ' side side-' + side : '')} title={T.wheel}>
       {keys && !side && <span className="kb pk">←</span>}
       {list.map(id => (
         <button key={id} type="button" tabIndex={-1} className={'pg' + (panel === id ? ' on' : '')} title={label[id]} aria-label={label[id]} aria-pressed={panel === id} onClick={e => { e.stopPropagation(); pick?.(id); }}>
           {panel === id && <motion.i className="hi" layoutId="pg-hi" transition={{ type: 'spring', stiffness: 600, damping: 40 }} />}
           <Ic n={icon[id]} sw={2} />
-          {side ? <span>{label[id]}</span> : panel === id && <motion.span initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }} transition={{ duration: 0.18 }}>{label[id]}</motion.span>}
+          {showAllLabels ? <span>{label[id]}</span> : panel === id && <motion.span initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }} transition={{ duration: 0.18 }}>{label[id]}</motion.span>}
           {id === 'shelf' && count > 0 && <em>{count}</em>}
           {id === 'agent' && busy && panel !== 'agent' && <i className="busy" />}
         </button>
@@ -267,6 +268,42 @@ export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; c
   );
 }
 
+type AudioApp = { pid: number; name: string; volume: number; muted: boolean; active: boolean };
+
+function AudioMixer() {
+  const [apps, setApps] = useState<AudioApp[]>([]);
+  useEffect(() => {
+    let live = true, id = 0;
+    const poll = () => invoke<AudioApp[]>('audio_sessions_list').then(list => {
+      if (!live) return;
+      setApps(Array.isArray(list) ? list.slice(0, 4) : []);
+      id = window.setTimeout(poll, 2500);
+    }, () => { if (live) id = window.setTimeout(poll, 5000); });
+    poll();
+    return () => { live = false; clearTimeout(id); };
+  }, []);
+  if (!apps.length) return null;
+  const set = (pid: number, volume: number, muted: boolean) => {
+    setApps(cur => cur.map(a => (a.pid === pid ? { ...a, volume, muted } : a)));
+    invoke('audio_session_set', { pid, volume, muted }).catch(() => {});
+  };
+  return (
+    <div className="amix">
+      <div className="amix-h"><Ic n="vol" sw={2} size={12} /><span>{T.mixer}</span></div>
+      {apps.map(a => (
+        <div className={'arow' + (a.muted ? ' muted' : '')} key={a.pid}>
+          <button type="button" className="amute" title={a.muted ? T.unmuteApp : T.muteApp} aria-label={a.muted ? T.unmuteApp : T.muteApp} onClick={() => set(a.pid, a.volume, !a.muted)}>
+            <Ic n={a.muted ? 'mute' : 'vol'} sw={2} size={12} />
+          </button>
+          <span className="aname">{a.name}</span>
+          <input type="range" min={0} max={100} value={a.muted ? 0 : a.volume} aria-label={a.name} onChange={e => set(a.pid, +e.target.value, false)} />
+          <small>{a.muted ? '0%' : a.volume + '%'}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: number; name: string; cpu: number } | null }) {
   const [busy, setBusy] = useState(false);
   const unload = () => { setBusy(true); invoke('model_unload').finally(() => setBusy(false)); };
@@ -285,6 +322,7 @@ export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: numb
         <span className="sp" />
         {s?.model && <button className="sbtn" onClick={unload} disabled={busy}>{busy ? T.unloading : T.unload}</button>}
       </div>
+      <AudioMixer />
       <CleanCard hog={hog} />
     </motion.div>
   );
@@ -401,11 +439,12 @@ function Tile({ it, remove }: { it: ShelfItem; remove: () => void }) {
   );
 }
 
-export function Shelf({ items, over, remove, clear, pet }: ReturnType<typeof useShelf> & { pet?: ReactNode }) {
+export function Shelf({ items, over, remove, clear, pet, onAskFiles }: ReturnType<typeof useShelf> & { pet?: ReactNode; onAskFiles?: (paths: string[]) => void }) {
   const [copied, setCopied] = useState(false);
   const row = useRef<HTMLDivElement>(null);
+  const liveFiles = items.filter(i => i.kind === 'file' && i.exists).map(i => i.path);
   const copyAll = () => {
-    invoke('shelf_copy', { paths: items.filter(i => i.kind === 'file' && i.exists).map(i => i.path) }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
+    invoke('shelf_copy', { paths: liveFiles }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
   };
   return (
     <motion.div className={'shelf' + (over !== null ? ' over' : '')} key="shelf" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
@@ -416,6 +455,9 @@ export function Shelf({ items, over, remove, clear, pet }: ReturnType<typeof use
         <span className="sp" />
         {items.length > 0 && (
           <>
+            {onAskFiles && liveFiles.length > 0 && (
+              <button className="sbtn" onClick={() => onAskFiles(liveFiles)} title={T.askMoon}>{T.askMoon}</button>
+            )}
             <button className="ib" onClick={copyAll} title={T.copyAll}><Ic n={copied ? 'check' : 'copy'} sw={2} /></button>
             <button className="ib" onClick={clear} title={T.clear}><Ic n="trash" sw={2} /></button>
           </>

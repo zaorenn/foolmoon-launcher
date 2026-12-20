@@ -43,12 +43,16 @@ import { T as UPDATE_T } from '../i18n/settings/update';
 import { T as RES_T } from '../i18n/settings/res';
 import { TEXT as VC_T } from '../i18n/settings/voicecmds';
 import { VoiceCmdsTab } from './voicecmds';
+import { AccountTab } from './account';
+import { GuideTab } from './guide';
+import { T as ACCT_T } from '../i18n/settings/account';
+import { T as GUIDE_T } from '../i18n/settings/guide';
 
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'about';
-const TABS: { id: Tab; icon: string }[] = [{ id: 'general', icon: 'moon' }, { id: 'look', icon: 'palette' }, { id: 'moon', icon: 'chip' }, { id: 'links', icon: 'link' }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'comps', icon: 'box' }, { id: 'keys', icon: 'keyb' }, { id: 'windows', icon: 'win' }, { id: 'search', icon: 'search' }, { id: 'about', icon: 'sparkle' }];
+type Tab = 'general' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
+const TABS: { id: Tab; icon: string }[] = [{ id: 'general', icon: 'moon' }, { id: 'look', icon: 'palette' }, { id: 'moon', icon: 'chip' }, { id: 'links', icon: 'link' }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'comps', icon: 'box' }, { id: 'keys', icon: 'keyb' }, { id: 'windows', icon: 'win' }, { id: 'search', icon: 'search' }, { id: 'account', icon: 'shield' }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' }];
 
 watchLook();
 
@@ -148,12 +152,12 @@ const INDEX: Record<Tab, Key[]> = {
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
   voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad', 'msgs', 'msgAll'],
-  cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], about: ['betaFind', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
+  cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], account: [], guide: [], about: ['betaFind', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']],
+  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
 const text = (k: string) => word(T as Record<string, unknown>, k);
@@ -814,6 +818,8 @@ function App() {
           {rootErr && <p className="err" role="alert">{rootErr}</p>}
           <button className="btn ghost" onClick={() => files.reindex()}><Ic n="refresh" sw={1.8} size={14} />{T.reindex}</button>
         </>}
+        {tab === 'account' && <AccountTab onRestored={() => S.get().then(got)} />}
+        {tab === 'guide' && <GuideTab goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
         {tab === 'about' && <>
           <div className="about"><Logo size={64} /><div><b>FoolMoon {__APP_VERSION__}</b><p>{T.aboutText}</p></div></div>
           {s && <UpdateCard s={s} save={save} Field={Field} Toggle={Toggle} />}

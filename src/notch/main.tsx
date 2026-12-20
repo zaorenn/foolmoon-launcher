@@ -369,6 +369,12 @@ function Notch() {
   const [flows, setFlows] = useState<Flow[]>([]);
   /** The ones put away ("Gizle"): by app and when, so the next thing that app does comes back. */
   const [flowHidden, setFlowHidden] = useState<string[]>([]);
+  const [spaceInfo, setSpaceInfo] = useState<{ id: string; name: string; stone: string } | null>(null);
+  useEffect(() => {
+    invoke<{ id: string; name: string; stone: string } | null>('active_space_now').then(v => v && setSpaceInfo(v), () => {});
+    const u = on<{ id: string; name: string; stone: string }>('space-changed', v => v && setSpaceInfo(v));
+    return () => { u.then(f => f()); };
+  }, []);
   const [hogState, setHogState] = useState<'' | 'closing' | 'still'>('');
   const [rang, setRang] = useState('');
   const [dictText, setDictText] = useState('');
@@ -404,6 +410,7 @@ function Notch() {
   const rangTimer = useRef<number>(0);
   const pill = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
+  const [pillH, setPillH] = useState(44);
   /**
    * The box the pill had when the wheel moved to a smaller panel under the pointer. It stays part
    * of the notch until the pointer leaves it: otherwise the pointer was suddenly outside, the notch
@@ -1012,6 +1019,8 @@ function Notch() {
         return [x * z, y * z, (x + e.offsetWidth) * z, (y + e.offsetHeight) * z];
       };
       const [pl, pt, pr, pb] = box(el);
+      const h = el.offsetHeight;
+      if (h > 0) setPillH(prev => (Math.abs(prev - h) > 2 ? h : prev));
       const sd = sideRef.current;
       let l = pl, t = pt, r = pr, b = pb;
       if (sd) {
@@ -1126,8 +1135,9 @@ function Notch() {
   /** The docked pet, for whichever card the notch shows. */
   const petAt = (size: number) => (docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={size} pet={packPet} /></Grab> : null);
   const sideTabs = look.tabsPlace === 'side';
+  const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 26 + 16 ? 'grid' : 'col';
   const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || (mode === 'agent' && opens));
-  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs} pick={goTo} />;
+  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
   const name = agents.find(a => a.id === agent)?.name ?? agent;
   const label = { idle: '', starting: startNote || T.starting, thinking: T.thinking, working: T.working, speaking: T.speaking, done: T.done, failed: T.failed }[ph];
@@ -1208,7 +1218,7 @@ function Notch() {
         className={'pill ' + mode + (mode === 'agent' && ph !== 'idle' ? ' ' + ph : '') + (playing ? ' playing' : '') + (bare ? ' bare' : '') + (tint && (playing || mode === 'music') ? ' tinted' : '') + (mode === 'agent' && wide ? ' wide' : '') + (live ? ' seeing' : '') + (mode === 'music' && lyrBig && lyrFull ? ' lbig' : '') + (petNear ? ' petnear' : '')}
         onClick={() => { if ((mode === 'idle' || mode === 'peek') && Date.now() - pulled.current > 600) openInput(); }}
         onWheel={wheel}
-        style={{ borderRadius: cornerOf(mode, look.notchRadius), ...(tint ? { ['--mc' as string]: tint } : {}) }}
+        style={{ borderRadius: cornerOf(mode, look.notchRadius), ...(tint ? { ['--mc' as string]: tint } : spaceInfo?.stone ? { ['--mc' as string]: spaceInfo.stone } : {}) }}
       >
         {mode === 'dict' && dict && (
       <motion.div className={'dict ' + dict.state + (dict.agent ? ' toagent' : '') + (dictText || dict.state === 'error' ? ' has-text' : '')} key="dict" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }}>
@@ -1307,7 +1317,7 @@ function Notch() {
         )}
 
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
-        {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} />}
+        {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
         {mode === 'clip' && <ClipPanel on />}
@@ -1432,9 +1442,19 @@ function Notch() {
         )}
       </motion.div>
       {sideTabs && pagerOn && (
-        <div className="side-pager" ref={sideRef} onWheel={wheel} onClick={e => e.stopPropagation()}>
+        <motion.div
+          className={'side-pager s-' + sideShape}
+          ref={sideRef}
+          layout
+          initial={{ opacity: 0, x: -6, scale: 0.96 }}
+          animate={{ opacity: 1, x: 0, scale: 1 }}
+          transition={SPRING}
+          style={{ borderRadius: cornerOf(mode, look.notchRadius) }}
+          onWheel={wheel}
+          onClick={e => e.stopPropagation()}
+        >
           {pager}
-        </div>
+        </motion.div>
       )}
       </div>
     </div>

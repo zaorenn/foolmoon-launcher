@@ -67,17 +67,86 @@ pub(super) fn unsample(body: &mut Value, base: &str, model: &str, said: &str) ->
     true
 }
 
-/// What every turn starts with: the instructions and the conversation so far.
+/// Compact, non-blocking snapshot of what the user is working on right now (foreground window,
+/// MoonBrowser active tab, active Space). Skipped in tests.
+fn live_context_line() -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(h) = crate::fg::prev() {
+        let mut buf = [0u16; 160];
+        let n = unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowTextW(h, &mut buf) };
+        if n > 0 {
+            let title = String::from_utf16_lossy(&buf[..n as usize]).trim().to_string();
+            if !title.is_empty() {
+                parts.push(format!("Window: {}", title.chars().take(80).collect::<String>()));
+            }
+        }
+    }
+    if let Ok(ans) = crate::shell::browser_ask("now", std::time::Duration::from_millis(80)) {
+        if let Ok(v) = serde_json::from_str::<Value>(&ans) {
+            if let (Some(title), Some(url)) = (v["title"].as_str(), v["url"].as_str()) {
+                parts.push(format!("Browser: {} ({})", title.chars().take(50).collect::<String>(), url.chars().take(80).collect::<String>()));
+            }
+        }
+    }
+    if let Some(sp) = foolmoon_core::shared::read::<Value>(&foolmoon_core::shared::dir().join("spaces.json")) {
+        let active = sp["active"].as_str().unwrap_or("");
+        if let Some(name) = sp["list"]
+            .as_array()
+            .and_then(|a| a.iter().find(|s| s["id"].as_str() == Some(active)))
+            .and_then(|s| s["name"].as_str())
+        {
+            if !name.is_empty() {
+                parts.push(format!("Space: {name}"));
+            }
+        }
+    }
+    (!parts.is_empty()).then(|| format!("[Active context: {}]", parts.join(" | ")))
+}
+
+fn latest_user_prompt(messages: &[Value]) -> &str {
+    messages
+        .iter()
+        .rev()
+        .find(|m| m["role"] == "user")
+        .and_then(|m| m["content"].as_str())
+        .unwrap_or("")
+}
+
+/// What every turn starts with: the instructions, active context, and the conversation so far.
 pub(super) fn start_of_turn() -> Vec<Value> {
-    let mut msgs = vec![json!({"role":"system","content": system_prompt()})];
+    let mut sys = system_prompt();
+    if let Some(ctx) = live_context_line() {
+        sys.push_str("\n\n");
+        sys.push_str(&ctx);
+    }
+    let mut msgs = vec![json!({"role":"system","content": sys})];
     msgs.extend(earlier(&HISTORY.guard()));
     msgs
 }
 
-/// What a turn sends: the conversation, every tool the user allows, and how to sample. The
-/// warm-up sends the same (prefill_body), so its start can never drift from a real turn's.
+/// What a turn sends: the conversation, relevant tools (pruned for compact local models like 4B–9B),
+/// optional local RAG excerpts, and how to sample. The warm-up sends the same (prefill_body).
 pub(super) fn turn_body(base: &str, model: &str, messages: &[Value]) -> Value {
-    let mut body = json!({"model": model, "messages": clean_calls(messages), "tools": crate::perms::offered(crate::tools::schema()), "tool_choice": "auto", "stream": true});
+    let prompt = latest_user_prompt(messages);
+    let mut cleaned = clean_calls(messages);
+    if !cfg!(test) && !prompt.is_empty() && prompt != "…" {
+        if let Some(snips) = super::rag::relevant_snippets(prompt) {
+            if let Some(first) = cleaned.first_mut().filter(|m| m["role"] == "system") {
+                if let Some(s) = first["content"].as_str().map(|s| format!("{s}\n\n[Relevant local notes/memory:\n{snips}]")) {
+                    first["content"] = Value::String(s);
+                }
+            }
+        }
+    }
+    let tools = if !crate::servers::hosted(base) {
+        crate::perms::offered(crate::tools::schema_for_prompt(prompt, model))
+    } else {
+        crate::perms::offered(crate::tools::schema())
+    };
+    let mut body = json!({"model": model, "messages": cleaned, "tools": tools, "tool_choice": "auto", "stream": true});
     sample(&mut body, base, model);
     think(&mut body, base, !crate::settings::get().agent_quick);
     body

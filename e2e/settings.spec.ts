@@ -1,7 +1,7 @@
 import { test, expect, open, SETTINGS } from './tauri';
 
 const SIZE: [number, number] = [960, 680];
-const TABS = ['General', 'Appearance', 'MoonAgent', 'Connections', 'Speech', 'Dictation', 'Voice commands', 'Components', 'Shortcuts', 'Windows', 'File Search', 'About'];
+const TABS = ['General', 'Appearance', 'MoonAgent', 'Connections', 'Speech', 'Dictation', 'Voice commands', 'Components', 'Shortcuts', 'Windows', 'File Search', 'Account', 'Guide', 'About'];
 
 test('every page opens', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
