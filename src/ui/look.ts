@@ -41,7 +41,7 @@ export type Look = {
   font: number; // percent
   compact: boolean;
   width: number; // launcher width in px
-  notch: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal';
+  notch: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal' | 'perch';
   /** The solid notch's colour; '' is the theme's own near-black. */
   notchColor: string;
   /** Custom corner radius for the resting notch pill in px (10–32, default 18). */
@@ -177,6 +177,7 @@ export const choice = (l: Look, t: Theme): Choice => ({ base: t.base, material: 
 export function notchChoice(l: Look, t: Theme): Choice {
   const own = l.notchColor || t.colors.notch || '', base = { base: t.base, accent: l.accent || t.colors.acc, ink: inkOf(t.colors) };
   const f: Partial<Finish> = { angle: l.finish.angle };
+  if (l.notch === 'perch') return { ...base, material: 'glass', stone: '#0e1018', finish: { ...f, clear: 0.16, gloss: 0.72, depth: 0.55 } };
   if (l.notch === 'glass' || l.notch === 'frost') return { ...base, material: l.notch, stone: l.stone || t.colors.tint, finish: { ...f, clear: l.notch === 'glass' ? 0.14 : 0.08 } };
   if (l.notch === 'paper') return { ...base, material: 'paper', stone: l.material === 'paper' ? l.stone : '', finish: f };
   // the card: a sheet of warm white paper, the way a note in MoonNotes looks

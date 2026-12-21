@@ -35,6 +35,7 @@ test('the corner rounds it, and the wheel over it picks what it shows at rest', 
   await page.mouse.up();
   await expect.poll(async () => (await lookOf(page)).notchRadius).toBe(28);
   await pill.hover();
+  await page.waitForTimeout(300);
   await page.mouse.wheel(0, 100);
   await expect.poll(async () => (await lookOf(page)).idleShow).toBe('date');
 });

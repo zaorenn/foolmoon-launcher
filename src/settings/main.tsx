@@ -45,6 +45,8 @@ import { TEXT as VC_T } from '../i18n/settings/voicecmds';
 import { VoiceCmdsTab } from './voicecmds';
 import { AccountTab } from './account';
 import { GuideTab } from './guide';
+import { WinShellHub } from './winshell';
+import { T as WS_T } from '../i18n/settings/winshell';
 import { T as ACCT_T } from '../i18n/settings/account';
 import { T as GUIDE_T } from '../i18n/settings/guide';
 
@@ -157,7 +159,7 @@ const INDEX: Record<Tab, Key[]> = {
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
+  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['windows', WS_T[L], ['shellGuard', 'taskReplace', 'dockEnabled', 'dockPos', 'dockStyle', 'dockAutohide', 'dockHyper', 'dockRadius', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
 const text = (k: string) => word(T as Record<string, unknown>, k);
@@ -792,6 +794,7 @@ function App() {
           <More id="keys"><HookCard s={s} save={save} Field={Field} Toggle={Toggle} /></More>
         </>}
         {tab === 'windows' && s && <>
+          <WinShellHub look={look} updLook={upd} flash={flash} />
           <p className="lead">{T.wmLead}</p>
           <Field title={T.gap} sub={T.gapSub}>
             <span className="wmprev" style={{ '--g': `${Math.max(1, s.gap / 2)}px` } as React.CSSProperties} aria-hidden><i /><i /><i /></span>

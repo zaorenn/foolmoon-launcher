@@ -49,6 +49,18 @@ export const ANSWERS: Record<string, unknown> = {
   moon_history: [], shelf_add: [], shelf_clear: [], shelf_remove: [],
   focus_default_sites: [], youtube_search: [], browser_search: { running: false, tabs: [], visited: [] },
   cloud_status: { configured: false, projectUrl: '', signedIn: false, email: '', username: '', displayName: '', emailVerified: false, lastSyncMs: 0 },
+  winshell_status: {
+    moonfilesInstalled: false,
+    moontaskInstalled: false,
+    shellGuardAvailable: false,
+    shellGuardEnabled: false,
+    explorerIsShell: true,
+    hasShellAppRuntime: true,
+    taskMgrReplace: false,
+    dock: { enabled: false, position: 'bottom', autohide: true, backdropAlways: false, cornerRadius: 16, hyperisland: true, configExists: false },
+    tweaks: { classicContextMenu: false, disableBingSearch: false, cleanTaskbarBloat: false, showFileExtensions: false, fastAnimations: false },
+  },
+  family_page: { apps: [], checking: false, checked: 0, key: false, task: false },
   audio_sessions_list: [], active_space_now: null,
 };
 

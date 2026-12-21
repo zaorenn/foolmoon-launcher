@@ -12,7 +12,7 @@ import { TEXT } from '../i18n/settings/notchlab';
 
 type Words = (typeof TEXT)['tr'];
 type Mat = Look['notch'];
-const MATS: Mat[] = ['card', 'pill', 'glass', 'frost', 'paper', 'minimal'];
+const MATS: Mat[] = ['card', 'pill', 'glass', 'frost', 'paper', 'minimal', 'perch'];
 const PLACES: Look['place'][] = ['island', 'top', 'bottom'];
 const IDLE: Look['idleShow'][] = ['clock', 'date', 'moon'];
 const LOCKED: TabId[] = ['now', 'agent'];

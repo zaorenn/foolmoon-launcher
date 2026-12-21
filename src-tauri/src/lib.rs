@@ -37,6 +37,7 @@ mod snap;
 mod live;
 mod wm;
 mod shell;
+mod winshell;
 mod icons;
 mod intent;
 mod media;
@@ -563,7 +564,9 @@ pub fn run() {
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
             cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
-            notch::active_space_now, system::audio_sessions_list, system::audio_session_set
+            notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
+            winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_set_shell_guard,
+            winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows
         ])
         .build(tauri::generate_context!())
         .expect("error while running FoolMoon")

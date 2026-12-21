@@ -351,7 +351,7 @@ export type ThemePack = {
   base: string;
   colors: Record<string, string>;
   look: {
-    notch?: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal';
+    notch?: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal' | 'perch';
     grain?: boolean;
     blur?: boolean;
     opacity?: number;

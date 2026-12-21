@@ -653,6 +653,16 @@ button.pg:not(.on):hover{color:var(--ink2)}
 :root[data-notch=card] .shead b,:root[data-notch=card] .agent header b{font-weight:650;letter-spacing:-.01em}
 :root[data-notch=card] .szone{background:rgb(60 40 45 / .04);box-shadow:inset 0 0 0 1px var(--line)}
 
+/* ---- Perch: a dark liquid-glass island ---- */
+:root[data-notch=perch] .pill,:root[data-notch=perch] .side-pager{--ink:#f4f6fb;--ink2:#b4bcd0;--ink3:#7e879d;--line:rgb(255 255 255 / .11);--bump:rgb(255 255 255 / .1);--sunk:rgb(0 0 0 / .28);--raise-1:inset 0 1px 0 rgb(255 255 255 / .12);--raise-2:0 8px 20px -10px rgb(0 0 0 / .6);
+  color:var(--ink);background:linear-gradient(180deg,rgb(255 255 255 / .11),rgb(255 255 255 / .02) 44%,rgb(8 10 16 / .22)),rgb(14 16 24 / .82);
+  backdrop-filter:blur(28px) saturate(165%);
+  box-shadow:0 26px 56px -22px rgb(0 0 0 / .84),0 3px 10px -2px rgb(0 0 0 / .45),inset 0 1px 0 rgb(255 255 255 / .24),inset 0 0 0 1px rgb(255 255 255 / .11)}
+:root[data-notch=perch] .pill.tinted{background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 20%,rgb(255 255 255 / .1)),rgb(10 12 20 / .24) 55%),rgb(14 16 24 / .84)}
+:root[data-notch=perch]:not([data-place=top]) .pill.idle{border-radius:999px}
+:root[data-notch=perch] .clock{color:var(--ink)}
+:root[data-notch=perch] .side-pager .pg .hi{background:rgb(255 255 255 / .14);box-shadow:inset 0 1px 0 rgb(255 255 255 / .2)}
+
 /* MoonGet's downloads: the timers' ring, quieter; a finished file glows once */
 .tmr.dl{color:var(--ink2)}
 .tmr.dl .tfg{transition:stroke-dashoffset .6s var(--out)}

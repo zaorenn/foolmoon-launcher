@@ -40,7 +40,62 @@ const FAMILY: &[Member] = &[
     Member { id: "moonfiles", name: "MoonFiles", repo: "zaorenn/moonfiles", dir: "MoonFiles", exe: "moonfiles.exe", setup: "MoonFiles", license: "MIT", runs: &["moonfiles.exe", "peek.exe"] },
     Member { id: "moonbrowser", name: "MoonBrowser", repo: "zaorenn/moonbrowser", dir: "MoonBrowser", exe: "moonbrowser.exe", setup: "MoonBrowser", license: "MIT · MPL-2.0", runs: &["moonbrowser.exe", "firefox.exe"] },
     Member { id: "moontask", name: "MoonTask", repo: "zaorenn/moontask", dir: "MoonTask", exe: "moontask.exe", setup: "MoonTask", license: "AGPL-3.0", runs: &["moontask.exe"] },
+    Member { id: "moonget", name: "MoonGet", repo: "zaorenn/moonget", dir: "MoonGet", exe: "moonget.exe", setup: "MoonGet", license: "MIT", runs: &["moonget.exe"] },
+    Member { id: "moonterm", name: "MoonTerm", repo: "zaorenn/moonterm", dir: "MoonTerm", exe: "moonterm.exe", setup: "MoonTerm", license: "MIT", runs: &["moonterm.exe"] },
+    Member { id: "moonnotes", name: "MoonNotes", repo: "zaorenn/moonnotes", dir: "MoonNotes", exe: "moonnotes-app.exe", setup: "MoonNotes", license: "MIT", runs: &["moonnotes-app.exe"] },
 ];
+
+pub fn has_app(id: &str) -> bool {
+    member(id).is_some_and(|m| m.program().is_some())
+}
+
+fn local_pack_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("FOOLMOON_PACK_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(d);
+    }
+    PathBuf::from(r"D:\foolmoon-eco\pack\out")
+}
+
+/// Looks for a local installer `{setup}_<ver>_x64-setup.exe` in the verified pack cache.
+fn local_installer(m: &Member) -> Option<(PathBuf, String)> {
+    let dir = local_pack_dir();
+    let entries = std::fs::read_dir(dir).ok()?;
+    let prefix = format!("{}_", m.setup).to_ascii_lowercase();
+    let suffix = "_x64-setup.exe";
+    let mut best: Option<(PathBuf, String)> = None;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let low = name.to_ascii_lowercase();
+        if let Some(mid) = low.strip_prefix(&prefix).and_then(|s| s.strip_suffix(suffix)) {
+            let ver = name[prefix.len()..name.len() - suffix.len()].to_string();
+            if !mid.is_empty() && best.as_ref().is_none_or(|(_, bv)| updater::newer(&ver, bv)) {
+                best = Some((p, ver));
+            }
+        }
+    }
+    best
+}
+
+fn verify_local_sha(exe: &Path) -> Result<(), String> {
+    let sha_path = PathBuf::from(format!("{}.sha256", exe.display()));
+    if !sha_path.is_file() {
+        return Ok(());
+    }
+    let content = std::fs::read_to_string(&sha_path).map_err(|e| e.to_string())?;
+    let expected = content.split_whitespace().next().unwrap_or("").trim().to_ascii_lowercase();
+    if expected.len() != 64 {
+        return Err(t("Yerel kurulum doğrulama dosyası geçersiz.", "Local installer checksum file is invalid."));
+    }
+    let actual = updater::sha256_file(exe).map_err(|e| e.to_string())?.to_ascii_lowercase();
+    if actual != expected {
+        return Err(t("Yerel kurulum dosyası doğrulanamadı; çalıştırılmadı.", "Local installer checksum mismatch; aborted."));
+    }
+    Ok(())
+}
 
 /// What this page replaced; shown, while it is still here, only to be removed.
 const RETIRED: Member = Member { id: "moonhub", name: "MoonHub", repo: "", dir: "MoonHub", exe: "moonhub.exe", setup: "", license: "", runs: &["moonhub.exe"] };
@@ -245,19 +300,28 @@ pub fn page() -> Page {
         let version = if exe.is_some() { m.version() } else { String::new() };
         let pids = running(m, &all);
         let f = found.get(m.id).cloned().unwrap_or_default();
+        let local = local_installer(m);
+        let latest = f.release.clone().or_else(|| {
+            local.as_ref().map(|(p, ver)| Update {
+                version: ver.clone(),
+                name: p.file_name().unwrap_or_default().to_string_lossy().to_string(),
+                size: std::fs::metadata(p).map(|m| m.len()).unwrap_or(0),
+                ..Update::default()
+            })
+        });
         Card {
             id: m.id,
             name: m.name,
             repo: m.repo,
             license: m.license,
             installed: exe.is_some(),
-            newer: exe.is_some() && f.release.as_ref().is_some_and(|u| updater::newer(&u.version, &version)),
+            newer: exe.is_some() && latest.as_ref().is_some_and(|u| updater::newer(&u.version, &version)),
             exe: exe.map(|p| p.display().to_string()).unwrap_or_default(),
             version,
             running: !pids.is_empty(),
             memory: pids.iter().filter_map(|p| foolmoon_core::system::memory(*p)).sum(),
-            latest: f.release,
-            why: f.why,
+            latest,
+            why: if local.is_some() && f.release.is_none() { "" } else { f.why },
             error: failed.get(m.id).cloned().unwrap_or_default(),
             retired: m.id == RETIRED.id,
         }
@@ -341,15 +405,58 @@ fn failed(app: &AppHandle, id: &'static str, e: String) {
 pub fn install(app: AppHandle, id: &str) -> Result<(), String> {
     let m = member(id).filter(|m| m.id != RETIRED.id).ok_or("?")?;
     let f = FOUND.guard().as_ref().and_then(|f| f.get(m.id).cloned()).unwrap_or_default();
-    let u = f.release.clone().ok_or_else(|| t("Kurulacak bir sürüm yok.", "There is no version to install."))?;
-    let Some(job) = crate::jobs::start(&format!("app:{}", m.id), &format!("{} {}", m.name, u.version)) else { return Ok(()) };
+    if let Some(u) = f.release.clone() {
+        let Some(job) = crate::jobs::start(&format!("app:{}", m.id), &format!("{} {}", m.name, u.version)) else { return Ok(()) };
+        failed(&app, m.id, String::new());
+        std::thread::spawn(move || {
+            let r = put(m, &u, f.private, &job);
+            let cancelled = job.cancelled();
+            drop(job);
+            failed(&app, m.id, r.err().filter(|_| !cancelled).unwrap_or_default());
+        });
+        return Ok(());
+    }
+    let (local_exe, ver) = local_installer(m).ok_or_else(|| t("Kurulacak bir sürüm yok.", "There is no version to install."))?;
+    let Some(job) = crate::jobs::start(&format!("app:{}", m.id), &format!("{} {}", m.name, ver)) else { return Ok(()) };
     failed(&app, m.id, String::new());
     std::thread::spawn(move || {
-        let r = put(m, &u, f.private, &job);
+        let r = put_local(m, &local_exe, &ver, &job);
         let cancelled = job.cancelled();
         drop(job);
         failed(&app, m.id, r.err().filter(|_| !cancelled).unwrap_or_default());
     });
+    Ok(())
+}
+
+/// Installs an app from a verified local installer in the pack cache.
+fn put_local(m: &'static Member, src: &Path, ver: &str, job: &crate::jobs::Job) -> Result<(), String> {
+    job.note(&t("Doğrulanıyor…", "Checking…"));
+    let held = hold(src)?;
+    if let Err(e) = verify_local_sha(src) {
+        drop(held);
+        return Err(e);
+    }
+    if job.cancelled() {
+        drop(held);
+        return Err(String::new());
+    }
+    let was = !running(m, &crate::procs::processes()).is_empty();
+    if was {
+        job.note(&t("Kapatılıyor…", "Closing it…"));
+        close(m.id, false).map_err(|_| t(&format!("{} kapanmadı; işini kaydedip kapat, sonra yeniden dene.", m.name), &format!("{} didn't close; save your work, close it and try again.", m.name)))?;
+    }
+    job.note(&t("Kuruluyor…", "Installing…"));
+    let done = run(std::process::Command::new(src).arg("/S"), Duration::from_secs(300));
+    drop(held);
+    done?;
+    let exe = m.home().join(m.exe);
+    if !exe.is_file() {
+        return Err(t("Kurulum bitti ama program yerinde yok.", "The installer finished but the program isn't there."));
+    }
+    let _ = foolmoon_core::apps::put(m.id, foolmoon_core::apps::App { name: m.name.into(), exe: exe.display().to_string(), version: ver.to_string(), ..foolmoon_core::apps::find(m.id).unwrap_or_default() });
+    if was {
+        let _ = open(m.id);
+    }
     Ok(())
 }
 
