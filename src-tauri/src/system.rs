@@ -122,6 +122,65 @@ pub fn set_mute(mute: bool) -> Result<(), String> {
 /* ---------- per-app audio mixer ---------- */
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickControls {
+    pub volume: u32,
+    pub muted: bool,
+    pub dark_mode: bool,
+}
+
+fn quick_snapshot() -> QuickControls {
+    let (volume, muted) = self::volume().unwrap_or((50, false));
+    QuickControls {
+        volume,
+        muted,
+        dark_mode: dark_mode(),
+    }
+}
+
+#[tauri::command]
+pub fn quick_controls_get() -> QuickControls {
+    quick_snapshot()
+}
+
+#[tauri::command]
+pub fn quick_volume_set(percent: u32) -> Result<QuickControls, String> {
+    set_volume(percent)?;
+    Ok(quick_snapshot())
+}
+
+#[tauri::command]
+pub fn quick_mute_toggle() -> Result<QuickControls, String> {
+    let (_, muted) = volume().unwrap_or((50, false));
+    set_mute(!muted)?;
+    Ok(quick_snapshot())
+}
+
+#[tauri::command]
+pub fn quick_dark_toggle() -> Result<QuickControls, String> {
+    set_dark_mode(!dark_mode())?;
+    Ok(quick_snapshot())
+}
+
+#[tauri::command]
+pub fn quick_open_uri(kind: String) -> Result<(), String> {
+    let uri = match kind.as_str() {
+        "wifi" => "ms-settings:network-wifi",
+        "bluetooth" => "ms-settings:bluetooth",
+        "nightlight" => "ms-settings:nightlight",
+        "display" => "ms-settings:display",
+        "lock" => {
+            unsafe {
+                let _ = windows::Win32::System::Shutdown::LockWorkStation();
+            }
+            return Ok(());
+        }
+        _ => return Err("unknown quick action".into()),
+    };
+    crate::shell::open(uri, "open")
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct AudioSession {
     pub pid: u32,
     pub name: String,

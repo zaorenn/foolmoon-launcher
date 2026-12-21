@@ -57,9 +57,16 @@ export const ANSWERS: Record<string, unknown> = {
     explorerIsShell: true,
     hasShellAppRuntime: true,
     taskMgrReplace: false,
-    dock: { enabled: false, position: 'bottom', autohide: true, backdropAlways: false, cornerRadius: 16, hyperisland: true, configExists: false },
+    dock: {
+      enabled: false, position: 'bottom', size: 'small', autohide: true, autohideSlide: false,
+      backdropAlways: false, maximizedBackdrop: 'merge_bar', cornerRadius: 16, opaque: false, opacity: 66,
+      adaptiveTone: true, magnify: 'subtle', hyperisland: true, labels: false, windowTitles: false,
+      appsLeft: false, search: 'field', trayCompact: false, iconShadow: true, lively: true,
+      runningDivider: true, ownStart: true, ownControlCentre: true, ownCalendar: true, activeStyle: '', configExists: false,
+    },
     tweaks: { classicContextMenu: false, disableBingSearch: false, cleanTaskbarBloat: false, showFileExtensions: false, fastAnimations: false },
   },
+  quick_controls_get: { volume: 64, muted: false, darkMode: true },
   family_page: { apps: [], checking: false, checked: 0, key: false, task: false },
   audio_sessions_list: [], active_space_now: null,
 };

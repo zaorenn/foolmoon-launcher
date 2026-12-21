@@ -149,9 +149,9 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
         <div className="nl-field">
           <h4>{T.tabsPlaceTitle}</h4>
           <div className="seg">
-            {(['inside', 'side'] as const).map(v => (
+            {(['inside', 'top', 'side'] as const).map(v => (
               <button key={v} aria-pressed={(look.tabsPlace ?? 'inside') === v} className={(look.tabsPlace ?? 'inside') === v ? 'on' : ''} onClick={() => upd({ tabsPlace: v })}>
-                {v === 'inside' ? T.tabsInside : T.tabsSide}
+                {v === 'inside' ? T.tabsInside : v === 'top' ? T.tabsTop : T.tabsSide}
               </button>
             ))}
           </div>

@@ -82,8 +82,8 @@ export type Look = {
   keys: boolean;
   /** The open notch's tabs, in the order the wheel goes through them (MoonAgent is always one). */
   tabs: TabId[];
-  /** Where the open notch shows its category tabs: inside as a bottom row, or beside the notch as a labeled column. */
-  tabsPlace?: 'inside' | 'side';
+  /** Where the open notch shows its category tabs: inside as a bottom row, a top segmented bar, or beside the notch as a labeled column. */
+  tabsPlace?: 'inside' | 'top' | 'side';
   /** Which tab the notch opens on: the one that fits what is going on, the last one seen, or the first. */
   tabOpen: 'smart' | 'last' | 'first';
 };

@@ -1,16 +1,13 @@
-//! Native Windows shell replacement & customization hub (zero Windhawk, zero admin required).
+//! Native Windows shell replacement, 8-style Dock Styler & customization hub.
 //!
-//! Everything here reads/writes real system state:
-//! - MoonFiles Dock configuration (`%APPDATA%\MoonFiles\settings.toml`)
-//! - Optional Explorer shell replacement (`HKCU\...\Winlogon\Shell` -> `moonfiles-shellguard.exe`)
-//! - Native Windows 11 HKCU & Win32 tweaks (classic context menu, Bing search off, taskbar bloat,
-//!   file extensions, fast animations)
-//! - Task Manager replacement flag (`taskMgrReplace` -> `Ctrl+Shift+Esc` opens MoonTask)
-//!
-//! A running Explorer is never killed abruptly from here.
+//! Zero external patchers and zero admin rights required:
+//! - Writes real MoonFiles Dock settings (`%APPDATA%\MoonFiles\settings.toml`)
+//! - Optional Explorer replacement (`HKCU\...\Winlogon\Shell` -> `moonfiles-shellguard.exe`)
+//! - Task Manager replacement (`taskMgrReplace` -> `Ctrl+Shift+Esc` opens MoonTask)
+//! - Reversible HKCU & Win32 tweaks (classic context menu, Bing off, taskbar bloat, extensions, animations)
 
 use crate::{family, tools::t};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 const WINLOGON_KEY: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
@@ -21,16 +18,76 @@ const ADVANCED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\
 const SEARCH_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Search";
 const GUARD_FILE: &str = "moonfiles-shellguard.exe";
 
+#[cfg(test)]
+pub const DOCK_STYLE_IDS: &[&str] = &[
+    "floating_glass",
+    "center_dock",
+    "split_islands",
+    "translucent_bar",
+    "soft_pills",
+    "classic_compact",
+    "auto_minimal",
+    "vertical_right",
+];
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DockSettings {
     pub enabled: bool,
     pub position: String,
+    pub size: String,
     pub autohide: bool,
+    pub autohide_slide: bool,
     pub backdrop_always: bool,
+    pub maximized_backdrop: String,
     pub corner_radius: u32,
+    pub opaque: bool,
+    pub opacity: u32,
+    pub adaptive_tone: bool,
+    pub magnify: String,
     pub hyperisland: bool,
+    pub labels: bool,
+    pub window_titles: bool,
+    pub apps_left: bool,
+    pub search: String,
+    pub tray_compact: bool,
+    pub icon_shadow: bool,
+    pub lively: bool,
+    pub running_divider: bool,
+    pub own_start: bool,
+    pub own_control_centre: bool,
+    pub own_calendar: bool,
+    pub active_style: String,
     pub config_exists: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DockPatch {
+    pub enabled: Option<bool>,
+    pub position: Option<String>,
+    pub size: Option<String>,
+    pub autohide: Option<bool>,
+    pub autohide_slide: Option<bool>,
+    pub backdrop_always: Option<bool>,
+    pub maximized_backdrop: Option<String>,
+    pub corner_radius: Option<u32>,
+    pub opaque: Option<bool>,
+    pub opacity: Option<u32>,
+    pub adaptive_tone: Option<bool>,
+    pub magnify: Option<String>,
+    pub hyperisland: Option<bool>,
+    pub labels: Option<bool>,
+    pub window_titles: Option<bool>,
+    pub apps_left: Option<bool>,
+    pub search: Option<String>,
+    pub tray_compact: Option<bool>,
+    pub icon_shadow: Option<bool>,
+    pub lively: Option<bool>,
+    pub running_divider: Option<bool>,
+    pub own_start: Option<bool>,
+    pub own_control_centre: Option<bool>,
+    pub own_calendar: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -83,7 +140,6 @@ fn has_shell_app_runtime() -> bool {
     root.join("System32").join("ShellAppRuntime.exe").is_file()
 }
 
-/// Checks whether the given Winlogon `Shell` value points to `moonfiles-shellguard.exe`.
 pub fn is_our_shell_value(value: &str) -> bool {
     value.to_ascii_lowercase().contains(&GUARD_FILE.to_ascii_lowercase())
 }
@@ -149,17 +205,7 @@ fn write_reg_string(subkey: &str, name: Option<&str>, value: &str) -> Result<(),
     use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ};
     let mut hkey = HKEY::default();
     let open = unsafe {
-        RegCreateKeyExW(
-            HKEY_CURRENT_USER,
-            &HSTRING::from(subkey),
-            None,
-            None,
-            REG_OPTION_NON_VOLATILE,
-            KEY_WRITE,
-            None,
-            &mut hkey,
-            None,
-        )
+        RegCreateKeyExW(HKEY_CURRENT_USER, &HSTRING::from(subkey), None, None, REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut hkey, None)
     };
     if open.is_err() {
         return Err(t("Kayıt defteri anahtarı açılamadı.", "Could not open registry key."));
@@ -176,11 +222,7 @@ fn write_reg_string(subkey: &str, name: Option<&str>, value: &str) -> Result<(),
     unsafe {
         let _ = RegCloseKey(hkey);
     }
-    if set.is_err() {
-        Err(t("Ayar yazılamadı.", "Could not write setting."))
-    } else {
-        Ok(())
-    }
+    if set.is_err() { Err(t("Ayar yazılamadı.", "Could not write setting.")) } else { Ok(()) }
 }
 
 fn write_reg_dword(subkey: &str, name: &str, value: u32) -> Result<(), String> {
@@ -188,17 +230,7 @@ fn write_reg_dword(subkey: &str, name: &str, value: u32) -> Result<(), String> {
     use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE};
     let mut hkey = HKEY::default();
     let open = unsafe {
-        RegCreateKeyExW(
-            HKEY_CURRENT_USER,
-            &HSTRING::from(subkey),
-            None,
-            None,
-            REG_OPTION_NON_VOLATILE,
-            KEY_WRITE,
-            None,
-            &mut hkey,
-            None,
-        )
+        RegCreateKeyExW(HKEY_CURRENT_USER, &HSTRING::from(subkey), None, None, REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut hkey, None)
     };
     if open.is_err() {
         return Err(t("Kayıt defteri anahtarı açılamadı.", "Could not open registry key."));
@@ -208,11 +240,7 @@ fn write_reg_dword(subkey: &str, name: &str, value: u32) -> Result<(), String> {
     unsafe {
         let _ = RegCloseKey(hkey);
     }
-    if set.is_err() {
-        Err(t("Ayar yazılamadı.", "Could not write setting."))
-    } else {
-        Ok(())
-    }
+    if set.is_err() { Err(t("Ayar yazılamadı.", "Could not write setting.")) } else { Ok(()) }
 }
 
 fn delete_reg_value(subkey: &str, name: &str) {
@@ -265,14 +293,7 @@ fn get_client_animations() -> bool {
 fn set_client_animations(on: bool) -> Result<(), String> {
     use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETCLIENTAREAANIMATION};
     let val = usize::from(on);
-    let ok = unsafe {
-        SystemParametersInfoW(
-            SPI_SETCLIENTAREAANIMATION,
-            0,
-            Some(val as *mut _),
-            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
-        )
-    };
+    let ok = unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(val as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) };
     if ok.is_ok() { Ok(()) } else { Err(t("Animasyon ayarı uygulanamadı.", "Could not apply animation setting.")) }
 }
 
@@ -288,12 +309,11 @@ fn notify_shell_assoc() {
 pub fn parse_toml_value<'a>(content: &'a str, key: &str) -> Option<&'a str> {
     for line in content.lines() {
         let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('[') {
-            break_if_section(trimmed);
-            if trimmed.starts_with('[') {
-                return None;
-            }
+        if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
+        }
+        if trimmed.starts_with('[') {
+            return None;
         }
         if let Some((k, v)) = trimmed.split_once('=') {
             if k.trim() == key {
@@ -303,8 +323,6 @@ pub fn parse_toml_value<'a>(content: &'a str, key: &str) -> Option<&'a str> {
     }
     None
 }
-
-fn break_if_section(_s: &str) {}
 
 pub fn parse_toml_bool(content: &str, key: &str, default: bool) -> bool {
     match parse_toml_value(content, key) {
@@ -325,7 +343,6 @@ pub fn parse_toml_u32(content: &str, key: &str, default: u32) -> u32 {
     parse_toml_value(content, key).and_then(|v| v.parse::<u32>().ok()).unwrap_or(default)
 }
 
-/// Inserts or replaces a top-level key in a TOML document while preserving all other lines/comments.
 pub fn upsert_toml_value(content: &str, key: &str, value_literal: &str) -> String {
     let eol = if content.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = content.split('\n').map(|l| l.trim_end_matches('\r').to_string()).collect();
@@ -348,19 +365,205 @@ pub fn upsert_toml_value(content: &str, key: &str, value_literal: &str) -> Strin
     lines.join(eol)
 }
 
+/// Returns the TOML key/value pairs for one of the 8 built-in taskbar/dock presets.
+pub fn dock_style_pairs(style_id: &str) -> Option<Vec<(&'static str, &'static str)>> {
+    let pairs = match style_id {
+        "floating_glass" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"bottom\""),
+            ("dock_backdrop_always", "false"),
+            ("dock_corner_radius", "22"),
+            ("dock_opaque", "false"),
+            ("dock_opacity", "58"),
+            ("dock_magnify", "\"subtle\""),
+            ("dock_hyperisland", "true"),
+            ("dock_autohide", "false"),
+            ("dock_labels", "false"),
+            ("dock_window_titles", "false"),
+            ("dock_apps_left", "false"),
+            ("dock_search", "\"icon\""),
+            ("dock_icon_shadow", "true"),
+            ("dock_adaptive_tone", "true"),
+        ],
+        "center_dock" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"bottom\""),
+            ("dock_backdrop_always", "false"),
+            ("dock_corner_radius", "20"),
+            ("dock_opaque", "false"),
+            ("dock_opacity", "68"),
+            ("dock_magnify", "\"full\""),
+            ("dock_hyperisland", "true"),
+            ("dock_autohide", "false"),
+            ("dock_labels", "false"),
+            ("dock_window_titles", "false"),
+            ("dock_apps_left", "false"),
+            ("dock_search", "\"icon\""),
+            ("dock_icon_shadow", "true"),
+            ("dock_lively", "true"),
+            ("dock_minimize_flight", "true"),
+        ],
+        "split_islands" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"bottom\""),
+            ("dock_backdrop_always", "false"),
+            ("dock_corner_radius", "18"),
+            ("dock_opaque", "false"),
+            ("dock_opacity", "70"),
+            ("dock_magnify", "\"subtle\""),
+            ("dock_hyperisland", "true"),
+            ("dock_autohide", "false"),
+            ("dock_labels", "false"),
+            ("dock_apps_left", "false"),
+            ("dock_left_centre", "false"),
+            ("dock_running_divider", "true"),
+            ("dock_search", "\"field\""),
+        ],
+        "translucent_bar" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"bottom\""),
+            ("dock_backdrop_always", "true"),
+            ("dock_maximized_backdrop", "\"blur\""),
+            ("dock_corner_radius", "0"),
+            ("dock_opaque", "false"),
+            ("dock_opacity", "38"),
+            ("dock_magnify", "\"highlight\""),
+            ("dock_hyperisland", "false"),
+            ("dock_autohide", "false"),
+            ("dock_labels", "false"),
+            ("dock_apps_left", "false"),
+            ("dock_adaptive_tone", "true"),
+            ("dock_search", "\"icon\""),
+        ],
+        "soft_pills" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"bottom\""),
+            ("dock_backdrop_always", "false"),
+            ("dock_corner_radius", "26"),
+            ("dock_opaque", "false"),
+            ("dock_opacity", "78"),
+            ("dock_magnify", "\"subtle\""),
+            ("dock_hyperisland", "true"),
+            ("dock_autohide", "false"),
+            ("dock_labels", "false"),
+            ("dock_apps_left", "false"),
+            ("dock_lively", "true"),
+            ("dock_search", "\"icon\""),
+        ],
+        "classic_compact" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"bottom\""),
+            ("dock_size", "\"small\""),
+            ("dock_backdrop_always", "true"),
+            ("dock_maximized_backdrop", "\"solid\""),
+            ("dock_corner_radius", "8"),
+            ("dock_opaque", "true"),
+            ("dock_opacity", "100"),
+            ("dock_magnify", "\"highlight\""),
+            ("dock_hyperisland", "false"),
+            ("dock_autohide", "false"),
+            ("dock_labels", "true"),
+            ("dock_window_titles", "true"),
+            ("dock_apps_left", "true"),
+            ("dock_search", "\"field\""),
+        ],
+        "auto_minimal" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"bottom\""),
+            ("dock_size", "\"small\""),
+            ("dock_backdrop_always", "false"),
+            ("dock_corner_radius", "16"),
+            ("dock_opaque", "false"),
+            ("dock_opacity", "52"),
+            ("dock_magnify", "\"subtle\""),
+            ("dock_hyperisland", "true"),
+            ("dock_autohide", "true"),
+            ("dock_autohide_slide", "true"),
+            ("dock_thin_when_maximized", "true"),
+            ("dock_compact_when_thin", "true"),
+            ("dock_labels", "false"),
+            ("dock_search", "\"hidden\""),
+        ],
+        "vertical_right" => vec![
+            ("dock_enabled", "true"),
+            ("dock_position", "\"right\""),
+            ("dock_backdrop_always", "false"),
+            ("dock_corner_radius", "18"),
+            ("dock_opaque", "false"),
+            ("dock_opacity", "66"),
+            ("dock_magnify", "\"subtle\""),
+            ("dock_side_tall", "true"),
+            ("dock_autohide", "false"),
+            ("dock_labels", "false"),
+            ("dock_search", "\"icon\""),
+        ],
+        _ => return None,
+    };
+    Some(pairs)
+}
+
+fn detect_style(d: &DockSettings) -> String {
+    if d.position == "right" {
+        return "vertical_right".into();
+    }
+    if d.autohide && d.search == "hidden" && d.corner_radius == 16 {
+        return "auto_minimal".into();
+    }
+    if d.opaque && d.apps_left && d.labels {
+        return "classic_compact".into();
+    }
+    if d.backdrop_always && !d.opaque && d.corner_radius == 0 {
+        return "translucent_bar".into();
+    }
+    if !d.backdrop_always && d.corner_radius >= 25 {
+        return "soft_pills".into();
+    }
+    if !d.backdrop_always && d.magnify == "full" && d.corner_radius == 20 {
+        return "center_dock".into();
+    }
+    if !d.backdrop_always && d.search == "field" && d.running_divider {
+        return "split_islands".into();
+    }
+    if !d.backdrop_always && d.corner_radius == 22 && d.opacity <= 62 {
+        return "floating_glass".into();
+    }
+    String::new()
+}
+
 fn read_dock() -> DockSettings {
     let path = moonfiles_settings_path();
     let exists = path.as_ref().is_some_and(|p| p.is_file());
     let text = path.and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    DockSettings {
+    let mut d = DockSettings {
         enabled: parse_toml_bool(&text, "dock_enabled", false),
         position: parse_toml_str(&text, "dock_position", "bottom"),
+        size: parse_toml_str(&text, "dock_size", "small"),
         autohide: parse_toml_bool(&text, "dock_autohide", true),
+        autohide_slide: parse_toml_bool(&text, "dock_autohide_slide", false),
         backdrop_always: parse_toml_bool(&text, "dock_backdrop_always", false),
-        corner_radius: parse_toml_u32(&text, "dock_corner_radius", 16).clamp(8, 28),
+        maximized_backdrop: parse_toml_str(&text, "dock_maximized_backdrop", "merge_bar"),
+        corner_radius: parse_toml_u32(&text, "dock_corner_radius", 16).clamp(0, 28),
+        opaque: parse_toml_bool(&text, "dock_opaque", false),
+        opacity: parse_toml_u32(&text, "dock_opacity", 66).clamp(20, 100),
+        adaptive_tone: parse_toml_bool(&text, "dock_adaptive_tone", true),
+        magnify: parse_toml_str(&text, "dock_magnify", "subtle"),
         hyperisland: parse_toml_bool(&text, "dock_hyperisland", true),
+        labels: parse_toml_bool(&text, "dock_labels", false),
+        window_titles: parse_toml_bool(&text, "dock_window_titles", false),
+        apps_left: parse_toml_bool(&text, "dock_apps_left", false),
+        search: parse_toml_str(&text, "dock_search", "field"),
+        tray_compact: parse_toml_bool(&text, "dock_tray_compact", false),
+        icon_shadow: parse_toml_bool(&text, "dock_icon_shadow", true),
+        lively: parse_toml_bool(&text, "dock_lively", true),
+        running_divider: parse_toml_bool(&text, "dock_running_divider", true),
+        own_start: parse_toml_bool(&text, "dock_own_start", true),
+        own_control_centre: parse_toml_bool(&text, "dock_own_control_centre", true),
+        own_calendar: parse_toml_bool(&text, "dock_own_calendar", true),
+        active_style: String::new(),
         config_exists: exists,
-    }
+    };
+    d.active_style = detect_style(&d);
+    d
 }
 
 fn write_dock_pairs(pairs: &[(&str, String)]) -> Result<(), String> {
@@ -439,6 +642,10 @@ fn apply_tweak(name: &str, on: bool) -> Result<(), String> {
     }
 }
 
+fn bool_lit(v: bool) -> String {
+    if v { "true" } else { "false" }.into()
+}
+
 /* ---------- Tauri commands ---------- */
 
 #[tauri::command]
@@ -449,39 +656,69 @@ pub async fn winshell_status() -> Result<WinShellStatus, String> {
 }
 
 #[tauri::command]
-pub async fn winshell_set_dock(
-    enabled: Option<bool>,
-    position: Option<String>,
-    autohide: Option<bool>,
-    backdrop_always: Option<bool>,
-    corner_radius: Option<u32>,
-    hyperisland: Option<bool>,
-) -> Result<WinShellStatus, String> {
+pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut pairs: Vec<(&str, String)> = Vec::new();
-        if let Some(v) = enabled {
-            pairs.push(("dock_enabled", if v { "true" } else { "false" }.into()));
-        }
-        if let Some(pos) = position {
+        let launch = patch.enabled == Some(true);
+        if let Some(v) = patch.enabled { pairs.push(("dock_enabled", bool_lit(v))); }
+        if let Some(pos) = patch.position {
             let norm = if pos == "right" { "right" } else { "bottom" };
             pairs.push(("dock_position", format!("\"{norm}\"")));
         }
-        if let Some(v) = autohide {
-            pairs.push(("dock_autohide", if v { "true" } else { "false" }.into()));
+        if let Some(sz) = patch.size {
+            let norm = match sz.as_str() { "medium" => "medium", "large" => "large", _ => "small" };
+            pairs.push(("dock_size", format!("\"{norm}\"")));
         }
-        if let Some(v) = backdrop_always {
-            pairs.push(("dock_backdrop_always", if v { "true" } else { "false" }.into()));
+        if let Some(v) = patch.autohide { pairs.push(("dock_autohide", bool_lit(v))); }
+        if let Some(v) = patch.autohide_slide { pairs.push(("dock_autohide_slide", bool_lit(v))); }
+        if let Some(v) = patch.backdrop_always { pairs.push(("dock_backdrop_always", bool_lit(v))); }
+        if let Some(mb) = patch.maximized_backdrop {
+            let norm = match mb.as_str() { "off" => "off", "blur" => "blur", "solid" => "solid", _ => "merge_bar" };
+            pairs.push(("dock_maximized_backdrop", format!("\"{norm}\"")));
         }
-        if let Some(r) = corner_radius {
-            pairs.push(("dock_corner_radius", r.clamp(8, 28).to_string()));
+        if let Some(r) = patch.corner_radius { pairs.push(("dock_corner_radius", r.clamp(0, 28).to_string())); }
+        if let Some(v) = patch.opaque { pairs.push(("dock_opaque", bool_lit(v))); }
+        if let Some(o) = patch.opacity { pairs.push(("dock_opacity", o.clamp(20, 100).to_string())); }
+        if let Some(v) = patch.adaptive_tone { pairs.push(("dock_adaptive_tone", bool_lit(v))); }
+        if let Some(m) = patch.magnify {
+            let norm = match m.as_str() { "off" => "off", "highlight" => "highlight", "full" => "full", _ => "subtle" };
+            pairs.push(("dock_magnify", format!("\"{norm}\"")));
         }
-        if let Some(v) = hyperisland {
-            pairs.push(("dock_hyperisland", if v { "true" } else { "false" }.into()));
+        if let Some(v) = patch.hyperisland { pairs.push(("dock_hyperisland", bool_lit(v))); }
+        if let Some(v) = patch.labels { pairs.push(("dock_labels", bool_lit(v))); }
+        if let Some(v) = patch.window_titles { pairs.push(("dock_window_titles", bool_lit(v))); }
+        if let Some(v) = patch.apps_left { pairs.push(("dock_apps_left", bool_lit(v))); }
+        if let Some(s) = patch.search {
+            let norm = match s.as_str() { "icon" => "icon", "hidden" => "hidden", _ => "field" };
+            pairs.push(("dock_search", format!("\"{norm}\"")));
         }
+        if let Some(v) = patch.tray_compact { pairs.push(("dock_tray_compact", bool_lit(v))); }
+        if let Some(v) = patch.icon_shadow { pairs.push(("dock_icon_shadow", bool_lit(v))); }
+        if let Some(v) = patch.lively { pairs.push(("dock_lively", bool_lit(v))); }
+        if let Some(v) = patch.running_divider { pairs.push(("dock_running_divider", bool_lit(v))); }
+        if let Some(v) = patch.own_start { pairs.push(("dock_own_start", bool_lit(v))); }
+        if let Some(v) = patch.own_control_centre { pairs.push(("dock_own_control_centre", bool_lit(v))); }
+        if let Some(v) = patch.own_calendar { pairs.push(("dock_own_calendar", bool_lit(v))); }
         if !pairs.is_empty() {
             write_dock_pairs(&pairs)?;
         }
-        if enabled == Some(true) && family::has_app("moonfiles") {
+        if launch && family::has_app("moonfiles") {
+            let _ = family::open("moonfiles");
+        }
+        Ok(status())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn winshell_apply_dock_style(style_id: String) -> Result<WinShellStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let raw = dock_style_pairs(&style_id)
+            .ok_or_else(|| t("Bilinmeyen görev çubuğu tasarımı.", "Unknown taskbar style."))?;
+        let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
+        write_dock_pairs(&owned)?;
+        if family::has_app("moonfiles") {
             let _ = family::open("moonfiles");
         }
         Ok(status())
@@ -527,11 +764,9 @@ pub async fn winshell_apply_preset(preset: String) -> Result<WinShellStatus, Str
         match preset.as_str() {
             "full_eco" => {
                 if family::has_app("moonfiles") {
-                    write_dock_pairs(&[
-                        ("dock_enabled", "true".into()),
-                        ("dock_backdrop_always", "false".into()),
-                        ("dock_hyperisland", "true".into()),
-                    ])?;
+                    let raw = dock_style_pairs("split_islands").unwrap();
+                    let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
+                    write_dock_pairs(&owned)?;
                     let _ = family::open("moonfiles");
                 }
                 if family::has_app("moontask") {
@@ -541,15 +776,11 @@ pub async fn winshell_apply_preset(preset: String) -> Result<WinShellStatus, Str
                 let _ = apply_tweak("disableBingSearch", true);
                 let _ = apply_tweak("classicContextMenu", true);
             }
-            "perch_glass" => {
+            "floating_glass" | "perch_glass" => {
                 if family::has_app("moonfiles") {
-                    write_dock_pairs(&[
-                        ("dock_enabled", "true".into()),
-                        ("dock_backdrop_always", "false".into()),
-                        ("dock_corner_radius", "20".into()),
-                        ("dock_hyperisland", "true".into()),
-                        ("dock_autohide", "false".into()),
-                    ])?;
+                    let raw = dock_style_pairs("floating_glass").unwrap();
+                    let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
+                    write_dock_pairs(&owned)?;
                     let _ = family::open("moonfiles");
                 }
                 let _ = apply_tweak("cleanTaskbarBloat", true);
@@ -611,5 +842,21 @@ mod tests {
         assert!(is_our_shell_value(r#""C:\Users\a\AppData\Local\FoolMoon\MoonFiles\moonfiles-shellguard.exe""#));
         assert!(!is_our_shell_value("explorer.exe"));
         assert!(!is_our_shell_value("other-shell.exe"));
+    }
+
+    #[test]
+    fn all_eight_dock_style_presets_produce_valid_toml_keys() {
+        assert_eq!(DOCK_STYLE_IDS.len(), 8);
+        for id in DOCK_STYLE_IDS {
+            let pairs = dock_style_pairs(id).expect(id);
+            let mut text = String::new();
+            for (k, v) in &pairs {
+                assert!(k.starts_with("dock_"), "{id}: bad key {k}");
+                assert!(!v.is_empty(), "{id}: empty value for {k}");
+                text = upsert_toml_value(&text, k, v);
+            }
+            assert!(parse_toml_bool(&text, "dock_enabled", false), "{id} must enable dock");
+        }
+        assert!(dock_style_pairs("unknown_style").is_none());
     }
 }

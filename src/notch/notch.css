@@ -274,6 +274,24 @@
 
 /* Where the open notch is among its panels; the wheel turns from one to the next */
 .pager{display:flex;justify-content:center;align-items:center;gap:2px;padding-top:8px;user-select:none}
+.pager.top{justify-content:space-between;padding:3px 4px;margin-bottom:8px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);gap:2px;overflow:hidden}
+.pager.top .pg,.pager.top .pg.on{padding:0 5px;height:24px;gap:3.5px;font-size:10.5px;flex:1 1 auto;min-width:0}
+.pager.top .pg svg{width:11px;height:11px}
+:root[data-notch=card] .pager.top{border-top:0;margin-top:0;padding:3px 4px;margin-bottom:8px;gap:2px}
+:root[data-notch=card] .pager.top .pg .hi{inset:0;height:auto;border-radius:var(--r1);background:var(--bump);box-shadow:none}
+.qctrl{display:flex;flex-direction:column;gap:7px;padding:8px 10px;margin:6px 0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1)}
+.qctrl-h{font:600 var(--f1) var(--font);color:var(--ink3);letter-spacing:.03em}
+.qvol{display:flex;align-items:center;gap:7px}
+.qvol input[type=range]{flex:1;accent-color:var(--acc);height:16px}
+.qvol small{width:28px;text-align:right;font:500 var(--f1) var(--mono);color:var(--ink3);font-variant-numeric:tabular-nums}
+.qtiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.qtile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:38px;padding:0 4px;border:0;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:600 10px/1 var(--font);cursor:pointer;transition:background var(--d1),color var(--d1)}
+.qtile:hover{color:var(--ink)}
+.qtile.on{background:color-mix(in srgb,var(--acc) 18%,var(--bump));color:var(--acc2)}
+.qrem{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 4px}
+.qrem input{flex:1;min-width:140px;height:28px;padding:0 9px;border:0;border-radius:var(--r1);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);font:var(--f2) var(--font);outline:0}
+.qrem input::placeholder{color:var(--ink3)}
+.qrem-err{width:100%;font-size:var(--f1);color:var(--bad)}
 .side-pager{position:absolute;left:calc(100% + 8px);top:0;bottom:0;display:flex;align-items:center;pointer-events:auto;padding:6px;background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);overflow:hidden}
 .side-pager.s-row{padding:0 7px}
 .side-pager.s-grid{padding:4px 5px}

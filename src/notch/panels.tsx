@@ -10,6 +10,7 @@ import { Ic } from '../ui/icons';
 import { pref, type TabId } from '../ui/look';
 import { cue } from '../ui/sound';
 import * as i18n from '../i18n/notch/panels';
+import { parseReminder } from './reminder';
 
 const L = lang();
 const T = i18n.T[L];
@@ -34,13 +35,13 @@ export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; 
  * icon. Not buttons: the wheel turns from one to the next, and files dragged in open the shelf.
  * A dot on Moon says MoonAgent is still at work while another panel is in front.
  */
-export function Pager({ panel, list, music, count, busy, keys, side, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; side?: false | 'row' | 'grid' | 'col'; pick?: (p: Panel) => void }) {
+export function Pager({ panel, list, music, count, busy, keys, side, top, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; side?: false | 'row' | 'grid' | 'col'; top?: boolean; pick?: (p: Panel) => void }) {
   const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
   const label = { now: T.now, agent: T.agent, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
-  const showAllLabels = side === 'grid' || side === 'col';
+  const showAllLabels = side === 'grid' || side === 'col' || !!top;
   return (
-    <div className={'pager' + (side ? ' side side-' + side : '')} title={T.wheel}>
-      {keys && !side && <span className="kb pk">←</span>}
+    <div className={'pager' + (side ? ' side side-' + side : top ? ' top' : '')} title={T.wheel}>
+      {keys && !side && !top && <span className="kb pk">←</span>}
       {list.map(id => (
         <button key={id} type="button" tabIndex={-1} className={'pg' + (panel === id ? ' on' : '')} title={label[id]} aria-label={label[id]} aria-pressed={panel === id} onClick={e => { e.stopPropagation(); pick?.(id); }}>
           {panel === id && <motion.i className="hi" layoutId="pg-hi" transition={{ type: 'spring', stiffness: 600, damping: 40 }} />}
@@ -50,7 +51,7 @@ export function Pager({ panel, list, music, count, busy, keys, side, pick }: { p
           {id === 'agent' && busy && panel !== 'agent' && <i className="busy" />}
         </button>
       ))}
-      {keys && !side && <span className="kb pk">→</span>}
+      {keys && !side && !top && <span className="kb pk">→</span>}
     </div>
   );
 }
@@ -121,6 +122,78 @@ function Today({ d }: { d: DaySum | null }) {
 /** Akıllı Odak's kinds, in the order shown. */
 const KINDS = ['work', 'game', 'present'] as const;
 
+function QuickReminder({ onAdded }: { onAdded: () => void }) {
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseReminder(text);
+    if (!parsed) { setErr(T.remErr); return; }
+    setErr('');
+    timers.start(parsed.duration, parsed.label || T.focus).then(() => { setText(''); cue('done'); onAdded(); }, ex => setErr(String(ex)));
+  };
+  return (
+    <form className="qrem" onSubmit={submit}>
+      <input
+        value={text}
+        placeholder={T.remPh}
+        onFocus={() => api.notchFocus()}
+        onChange={e => { setText(e.target.value); if (err) setErr(''); }}
+      />
+      <button type="submit" className="sbtn">{T.remAdd}</button>
+      {err && <small className="qrem-err" role="alert">{err}</small>}
+    </form>
+  );
+}
+
+type QuickState = { volume: number; muted: boolean; darkMode: boolean };
+
+function QuickControls() {
+  const [q, setQ] = useState<QuickState | null>(null);
+  useEffect(() => {
+    invoke<QuickState>('quick_controls_get').then(setQ, () => {});
+  }, []);
+  const setVol = (percent: number) => {
+    setQ(cur => (cur ? { ...cur, volume: percent, muted: false } : cur));
+    invoke<QuickState>('quick_volume_set', { percent }).then(setQ, () => {});
+  };
+  const toggleMute = () => invoke<QuickState>('quick_mute_toggle').then(setQ, () => {});
+  const toggleDark = () => invoke<QuickState>('quick_dark_toggle').then(setQ, () => {});
+  const openUri = (kind: string) => invoke('quick_open_uri', { kind }).catch(() => {});
+  return (
+    <div className="qctrl">
+      <div className="qctrl-h"><span>{T.quickTitle}</span></div>
+      {q && (
+        <div className="qvol">
+          <button type="button" className="amute" aria-label={q.muted ? T.unmuteApp : T.muteApp} onClick={toggleMute}>
+            <Ic n={q.muted ? 'mute' : 'vol'} sw={2} size={13} />
+          </button>
+          <span className="aname">{T.qVol}</span>
+          <input type="range" min={0} max={100} value={q.muted ? 0 : q.volume} aria-label={T.qVol} onChange={e => setVol(+e.target.value)} />
+          <small>{q.muted ? '0%' : q.volume + '%'}</small>
+        </div>
+      )}
+      <div className="qtiles">
+        <button type="button" className={'qtile' + (q?.darkMode ? ' on' : '')} aria-pressed={!!q?.darkMode} onClick={toggleDark}>
+          <Ic n={q?.darkMode ? 'moon' : 'sun'} sw={2} size={12} /><span>{q?.darkMode ? T.qDark : T.qLight}</span>
+        </button>
+        <button type="button" className="qtile" onClick={() => openUri('wifi')}>
+          <Ic n="globe" sw={2} size={12} /><span>{T.qWifi}</span>
+        </button>
+        <button type="button" className="qtile" onClick={() => openUri('bluetooth')}>
+          <Ic n="link" sw={2} size={12} /><span>{T.qBt}</span>
+        </button>
+        <button type="button" className="qtile" onClick={() => openUri('nightlight')}>
+          <Ic n="drop" sw={2} size={12} /><span>{T.qNight}</span>
+        </button>
+        <button type="button" className="qtile" onClick={() => openUri('lock')}>
+          <Ic n="lock" sw={2} size={12} /><span>{T.qLock}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () => {} }: { list: Timer[]; now: number; day?: DaySum | null; kind?: string; setKind?: (k: string) => void }) {
   const [i, setI] = useState(() => Math.max(0, MINS.indexOf(+(pref.get('focusMin', '25')))));
   const [drag, setDrag] = useState(false);
@@ -182,6 +255,7 @@ export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () 
         {MINS.map((m, k) => <i key={m} className={k === i ? 'on' : k < i ? 'in' : ''}><em>{m}</em></i>)}
         <motion.span className="knob" animate={{ left: `${(i / (MINS.length - 1)) * 100}%` }} transition={{ type: 'spring', stiffness: 700, damping: 38 }} />
       </div>
+      <QuickReminder onAdded={() => {}} />
       {mine.length > 0 && (
         <ul className="fruns">
           {mine.slice(0, 2).map(t => {
@@ -322,6 +396,7 @@ export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: numb
         <span className="sp" />
         {s?.model && <button className="sbtn" onClick={unload} disabled={busy}>{busy ? T.unloading : T.unload}</button>}
       </div>
+      <QuickControls />
       <AudioMixer />
       <CleanCard hog={hog} />
     </motion.div>

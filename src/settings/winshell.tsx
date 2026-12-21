@@ -8,6 +8,48 @@ import { T as ALL_T } from '../i18n/settings/winshell';
 const L = lang();
 const T = ALL_T[L];
 
+const DOCK_STYLES = [
+  'floating_glass',
+  'center_dock',
+  'split_islands',
+  'translucent_bar',
+  'soft_pills',
+  'classic_compact',
+  'auto_minimal',
+  'vertical_right',
+] as const;
+
+type DockStyleId = (typeof DOCK_STYLES)[number];
+
+type DockSettings = {
+  enabled: boolean;
+  position: string;
+  size: string;
+  autohide: boolean;
+  autohideSlide: boolean;
+  backdropAlways: boolean;
+  maximizedBackdrop: string;
+  cornerRadius: number;
+  opaque: boolean;
+  opacity: number;
+  adaptiveTone: boolean;
+  magnify: string;
+  hyperisland: boolean;
+  labels: boolean;
+  windowTitles: boolean;
+  appsLeft: boolean;
+  search: string;
+  trayCompact: boolean;
+  iconShadow: boolean;
+  lively: boolean;
+  runningDivider: boolean;
+  ownStart: boolean;
+  ownControlCentre: boolean;
+  ownCalendar: boolean;
+  activeStyle: string;
+  configExists: boolean;
+};
+
 type WinShellStatus = {
   moonfilesInstalled: boolean;
   moontaskInstalled: boolean;
@@ -16,15 +58,7 @@ type WinShellStatus = {
   explorerIsShell: boolean;
   hasShellAppRuntime: boolean;
   taskMgrReplace: boolean;
-  dock: {
-    enabled: boolean;
-    position: string;
-    autohide: boolean;
-    backdropAlways: boolean;
-    cornerRadius: number;
-    hyperisland: boolean;
-    configExists: boolean;
-  };
+  dock: DockSettings;
   tweaks: {
     classicContextMenu: boolean;
     disableBingSearch: boolean;
@@ -39,6 +73,28 @@ type Props = {
   updLook: (patch: Partial<Look>) => void;
   flash: (text: string, bad?: boolean) => void;
 };
+
+function DockPreview({ id }: { id: DockStyleId }) {
+  if (id === 'split_islands') {
+    return (
+      <div className={`ws-prev st-${id}`} aria-hidden="true">
+        <div className="ws-islands">
+          <span className="ws-isl"><i /><i /></span>
+          <span className="ws-isl"><i /><i /><i /><i /></span>
+          <span className="ws-isl"><i /><i /></span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={`ws-prev st-${id}`} aria-hidden="true">
+      <div className="ws-bar">
+        <i /><i /><i /><i />
+        {id === 'classic_compact' && <span className="ws-lbl" />}
+      </div>
+    </div>
+  );
+}
 
 export function WinShellHub({ look: _look, updLook, flash }: Props) {
   const [ws, setWs] = useState<WinShellStatus | null>(null);
@@ -72,23 +128,19 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
     }
   };
 
-  const setDock = (patch: Partial<WinShellStatus['dock']>) =>
-    runWs(() => invoke<WinShellStatus>('winshell_set_dock', {
-      enabled: patch.enabled,
-      position: patch.position,
-      autohide: patch.autohide,
-      backdropAlways: patch.backdropAlways,
-      cornerRadius: patch.cornerRadius,
-      hyperisland: patch.hyperisland,
-    }));
+  const setDock = (patch: Partial<DockSettings>) =>
+    runWs(() => invoke<WinShellStatus>('winshell_set_dock', { patch }));
+
+  const applyStyle = (id: DockStyleId) =>
+    runWs(() => invoke<WinShellStatus>('winshell_apply_dock_style', { styleId: id }), T.styleApplied(T.styles[id].name));
 
   const setTweak = (name: string, onVal: boolean) =>
     runWs(() => invoke<WinShellStatus>('winshell_set_tweak', { name, on: onVal }));
 
-  const applyPreset = async (preset: 'full_eco' | 'perch_glass') => {
-    await runWs(() => invoke<WinShellStatus>('winshell_apply_preset', { preset }), preset === 'perch_glass' ? T.presetPerchOk : T.presetEcoOk);
-    if (preset === 'perch_glass') {
-      updLook({ notch: 'perch', place: 'island', tabsPlace: 'side' });
+  const applyPreset = async (preset: 'full_eco' | 'floating_glass') => {
+    await runWs(() => invoke<WinShellStatus>('winshell_apply_preset', { preset }), preset === 'floating_glass' ? T.presetGlassOk : T.presetEcoOk);
+    if (preset === 'floating_glass') {
+      updLook({ notch: 'perch', place: 'island', tabsPlace: 'top' });
     }
     refresh();
   };
@@ -124,7 +176,7 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
     <div className="field ws-row">
       <div className="ft">
         <span className="fth"><b>{title}</b></span>
-        <small>{sub}</small>
+        {sub && <small>{sub}</small>}
       </div>
       <div className="fc">
         <button
@@ -136,6 +188,21 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
           disabled={disabled || busy}
           onClick={() => onToggle(!onVal)}
         />
+      </div>
+    </div>
+  );
+
+  const segRow = (title: string, options: [string, string][], current: string, onPick: (v: string) => void) => (
+    <div className="field ws-row">
+      <div className="ft"><span className="fth"><b>{title}</b></span></div>
+      <div className="fc">
+        <div className="seg">
+          {options.map(([val, label]) => (
+            <button key={val} type="button" className={current === val ? 'on' : ''} aria-pressed={current === val} disabled={busy} onClick={() => onPick(val)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -159,12 +226,41 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
           <button type="button" className="btn sm" disabled={busy} onClick={() => applyPreset('full_eco')}>
             <Ic n="sparkle" size={13} sw={2} />{T.presetEco}
           </button>
-          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => applyPreset('perch_glass')}>
-            <Ic n="palette" size={13} sw={2} />{T.presetPerch}
+          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => applyPreset('floating_glass')}>
+            <Ic n="palette" size={13} sw={2} />{T.presetGlass}
           </button>
           <button type="button" className="btn ghost sm" disabled={busy} onClick={restoreDefaults}>
             <Ic n="refresh" size={13} sw={2} />{T.presetRestore}
           </button>
+        </div>
+      </div>
+
+      <div className="ws-card">
+        <div className="ws-head">
+          <div>
+            <h3>{T.stylesTitle}</h3>
+            <p>{T.stylesSub}</p>
+          </div>
+        </div>
+        <div className="ws-styles">
+          {DOCK_STYLES.map(id => {
+            const active = ws?.dock.activeStyle === id;
+            const info = T.styles[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                className={'ws-stcard' + (active ? ' on' : '')}
+                aria-pressed={active}
+                disabled={busy}
+                onClick={() => applyStyle(id)}
+              >
+                <DockPreview id={id} />
+                <b>{info.name}</b>
+                <small>{info.desc}</small>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -253,26 +349,38 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
               !ws.moonfilesInstalled && !ws.dock.enabled,
               v => setDock({ enabled: v }),
             )}
+          </div>
+
+          <div className="ws-card">
+            <div className="ws-head">
+              <div>
+                <h3>{T.dockTitle}</h3>
+                <p>{T.dockSub}</p>
+              </div>
+            </div>
+            {segRow(T.dockPos, [['bottom', T.dockBottom], ['right', T.dockRight]], ws.dock.position === 'right' ? 'right' : 'bottom', v => setDock({ position: v }))}
+            {segRow(T.dockStyle, [['island', T.dockIsland], ['bar', T.dockBar]], ws.dock.backdropAlways ? 'bar' : 'island', v => setDock({ backdropAlways: v === 'bar' }))}
+            {segRow(T.dockSize, [['small', T.sizeSmall], ['medium', T.sizeMedium], ['large', T.sizeLarge]], ws.dock.size || 'small', v => setDock({ size: v }))}
+            {segRow(T.dockSurface, [['glass', T.surfGlass], ['opaque', T.surfOpaque]], ws.dock.opaque ? 'opaque' : 'glass', v => setDock({ opaque: v === 'opaque' }))}
             <div className="field ws-row">
-              <div className="ft"><span className="fth"><b>{T.dockPos}</b></span></div>
+              <div className="ft"><span className="fth"><b>{T.dockOpacity}</b></span></div>
               <div className="fc">
-                <div className="seg">
-                  <button type="button" className={ws.dock.position !== 'right' ? 'on' : ''} aria-pressed={ws.dock.position !== 'right'} disabled={busy} onClick={() => setDock({ position: 'bottom' })}>{T.dockBottom}</button>
-                  <button type="button" className={ws.dock.position === 'right' ? 'on' : ''} aria-pressed={ws.dock.position === 'right'} disabled={busy} onClick={() => setDock({ position: 'right' })}>{T.dockRight}</button>
+                <div className="range">
+                  <input
+                    type="range"
+                    aria-label={T.dockOpacity}
+                    min={20}
+                    max={100}
+                    value={ws.dock.opacity}
+                    style={{ '--v': (ws.dock.opacity - 20) / 80 } as React.CSSProperties}
+                    onChange={e => setWs({ ...ws, dock: { ...ws.dock, opacity: Number(e.target.value) } })}
+                    onPointerUp={e => setDock({ opacity: Number((e.target as HTMLInputElement).value) })}
+                    onKeyUp={e => setDock({ opacity: Number((e.target as HTMLInputElement).value) })}
+                  />
+                  <span>{T.pct(ws.dock.opacity)}</span>
                 </div>
               </div>
             </div>
-            <div className="field ws-row">
-              <div className="ft"><span className="fth"><b>{T.dockStyle}</b></span></div>
-              <div className="fc">
-                <div className="seg">
-                  <button type="button" className={!ws.dock.backdropAlways ? 'on' : ''} aria-pressed={!ws.dock.backdropAlways} disabled={busy} onClick={() => setDock({ backdropAlways: false })}>{T.dockIsland}</button>
-                  <button type="button" className={ws.dock.backdropAlways ? 'on' : ''} aria-pressed={ws.dock.backdropAlways} disabled={busy} onClick={() => setDock({ backdropAlways: true })}>{T.dockBar}</button>
-                </div>
-              </div>
-            </div>
-            {toggleRow(T.dockAutohide, '', ws.dock.autohide, false, v => setDock({ autohide: v }))}
-            {toggleRow(T.dockHyper, '', ws.dock.hyperisland, false, v => setDock({ hyperisland: v }))}
             <div className="field ws-row">
               <div className="ft"><span className="fth"><b>{T.dockRadius}</b></span></div>
               <div className="fc">
@@ -280,10 +388,10 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
                   <input
                     type="range"
                     aria-label={T.dockRadius}
-                    min={8}
+                    min={0}
                     max={28}
                     value={ws.dock.cornerRadius}
-                    style={{ '--v': (ws.dock.cornerRadius - 8) / 20 } as React.CSSProperties}
+                    style={{ '--v': ws.dock.cornerRadius / 28 } as React.CSSProperties}
                     onChange={e => setWs({ ...ws, dock: { ...ws.dock, cornerRadius: Number(e.target.value) } })}
                     onPointerUp={e => setDock({ cornerRadius: Number((e.target as HTMLInputElement).value) })}
                     onKeyUp={e => setDock({ cornerRadius: Number((e.target as HTMLInputElement).value) })}
@@ -292,6 +400,18 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
                 </div>
               </div>
             </div>
+            {segRow(T.dockMagnify, [['off', T.magOff], ['highlight', T.magHighlight], ['subtle', T.magSubtle], ['full', T.magFull]], ws.dock.magnify || 'subtle', v => setDock({ magnify: v }))}
+            {segRow(T.dockAlign, [['center', T.alignCenter], ['left', T.alignLeft]], ws.dock.appsLeft ? 'left' : 'center', v => setDock({ appsLeft: v === 'left' }))}
+            {segRow(T.dockSearch, [['field', T.searchField], ['icon', T.searchIcon], ['hidden', T.searchHidden]], ws.dock.search || 'field', v => setDock({ search: v }))}
+            {toggleRow(T.dockAutohide, '', ws.dock.autohide, false, v => setDock({ autohide: v }))}
+            {toggleRow(T.dockHyper, '', ws.dock.hyperisland, false, v => setDock({ hyperisland: v }))}
+            {toggleRow(T.dockLabels, '', ws.dock.labels, false, v => setDock({ labels: v }))}
+            {toggleRow(T.dockTitles, '', ws.dock.windowTitles, false, v => setDock({ windowTitles: v }))}
+            {toggleRow(T.dockTrayCompact, '', ws.dock.trayCompact, false, v => setDock({ trayCompact: v }))}
+            {toggleRow(T.dockAdaptive, '', ws.dock.adaptiveTone, false, v => setDock({ adaptiveTone: v }))}
+            {toggleRow(T.dockOwnStart, '', ws.dock.ownStart, false, v => setDock({ ownStart: v }))}
+            {toggleRow(T.dockOwnCc, '', ws.dock.ownControlCentre, false, v => setDock({ ownControlCentre: v }))}
+            {toggleRow(T.dockOwnCal, '', ws.dock.ownCalendar, false, v => setDock({ ownCalendar: v }))}
           </div>
 
           <div className="ws-card">

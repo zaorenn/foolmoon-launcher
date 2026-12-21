@@ -565,8 +565,9 @@ pub fn run() {
             cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
-            winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_set_shell_guard,
-            winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows
+            winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
+            winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,
+            system::quick_controls_get, system::quick_volume_set, system::quick_mute_toggle, system::quick_dark_toggle, system::quick_open_uri
         ])
         .build(tauri::generate_context!())
         .expect("error while running FoolMoon")
