@@ -1,11 +1,11 @@
-//! Secure email-verified FoolMoon account & cloud backup sync backed by Supabase.
+//! Secure email-verified FoolMoon account & cloud backup sync.
 //!
 //! Security rules:
 //! - Only the **publishable** key is ever embedded in the desktop client. The secret/service_role
 //!   key must never be placed in client code or shipped binaries.
 //! - Access/refresh tokens are sealed at rest using Windows DPAPI (`crate::vault`).
-//! - Email confirmation is enforced: unverified accounts are told to confirm their email first.
-//! - Database access goes through Supabase PostgREST under strict RLS (`(select auth.uid()) = user_id`).
+//! - Email confirmation is enforced: unverified accounts must verify via 6-digit code or email link.
+//! - Database access runs under strict row-level ownership (`(select auth.uid()) = user_id`).
 
 use crate::{backup, store, tools, vault};
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,14 @@ use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// Public Supabase publishable key (safe for desktop clients; protected by RLS).
+/// Public client key (safe for desktop clients; protected by row-level access policies).
 pub const DEFAULT_PUBLISHABLE_KEY: &str = "sb_publishable_D6Cl-2i1ciEWPdMNAmquKA_q72RZdSr";
+
+/// Default cloud endpoint supplied at build time via `FOOLMOON_CLOUD_URL` (never exposed in UI).
+pub const DEFAULT_PROJECT_URL: &str = match option_env!("FOOLMOON_CLOUD_URL") {
+    Some(u) => u,
+    None => "",
+};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct CloudState {
@@ -31,6 +37,10 @@ struct CloudState {
     #[serde(default)]
     email: String,
     #[serde(default)]
+    username: String,
+    #[serde(default)]
+    display_name: String,
+    #[serde(default)]
     email_verified: bool,
     #[serde(default)]
     last_sync_ms: u64,
@@ -43,6 +53,8 @@ pub struct Status {
     pub project_url: String,
     pub signed_in: bool,
     pub email: String,
+    pub username: String,
+    pub display_name: String,
     pub email_verified: bool,
     pub last_sync_ms: u64,
 }
@@ -68,7 +80,15 @@ fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Validates and normalizes a Supabase project URL (`https://<ref>.supabase.co`).
+fn effective_url(st: &CloudState) -> String {
+    if !st.project_url.trim().is_empty() {
+        st.project_url.trim().trim_end_matches('/').to_string()
+    } else {
+        DEFAULT_PROJECT_URL.trim().trim_end_matches('/').to_string()
+    }
+}
+
+/// Validates and normalizes a cloud endpoint URL.
 pub fn normalize_project_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim().trim_end_matches('/');
     if trimmed.is_empty() {
@@ -77,20 +97,37 @@ pub fn normalize_project_url(raw: &str) -> Result<String, String> {
     let low = trimmed.to_ascii_lowercase();
     if !low.starts_with("https://") {
         return Err(if tools::tr() {
-            "Supabase adresi https:// ile başlamalı.".into()
+            "Bulut adresi https:// ile başlamalı.".into()
         } else {
-            "Supabase Project URL must start with https://.".into()
+            "Cloud endpoint must start with https://.".into()
         });
     }
     let host = low["https://".len()..].split('/').next().unwrap_or("");
     if host.is_empty() || host.contains(' ') || !host.contains('.') {
         return Err(if tools::tr() {
-            "Geçerli bir Supabase proje adresi gir (ör. https://xxxx.supabase.co).".into()
+            "Geçerli bir bulut adresi gir.".into()
         } else {
-            "Enter a valid Supabase Project URL (e.g. https://xxxx.supabase.co).".into()
+            "Enter a valid cloud endpoint.".into()
         });
     }
     Ok(trimmed.to_string())
+}
+
+/// Validates and normalizes a FoolMoon username (3–24 chars: a-z, 0-9, `.`, `_`, `-`).
+pub fn normalize_username(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_start_matches('@').to_ascii_lowercase();
+    let len = trimmed.len();
+    let valid_chars = trimmed
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_' || b == b'-');
+    if !(3..=24).contains(&len) || !valid_chars || trimmed.starts_with('.') || trimmed.ends_with('.') {
+        return Err(if tools::tr() {
+            "Kullanıcı adı 3–24 karakter olmalı ve yalnızca harf, rakam, nokta, alt çizgi veya tire içermeli.".into()
+        } else {
+            "Username must be 3–24 characters using letters, numbers, dots, underscores, or hyphens.".into()
+        });
+    }
+    Ok(trimmed)
 }
 
 fn agent() -> ureq::Agent {
@@ -101,7 +138,8 @@ fn agent() -> ureq::Agent {
         .new_agent()
 }
 
-/// Turns Supabase Auth/REST errors into clear Turkish/English messages.
+/// Turns authentication and storage errors into friendly Turkish/English messages
+/// without leaking backend provider names.
 pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
     let parsed: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let msg = parsed["msg"]
@@ -114,9 +152,9 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
     let low = msg.to_ascii_lowercase();
     if low.contains("email not confirmed") {
         return if tr {
-            "E-posta adresin henüz doğrulanmamış. Gelen kutunu (ve spam klasörünü) kontrol edip doğrulama bağlantısına tıkla.".into()
+            "E-posta adresin henüz doğrulanmamış. Gelen kutunu (ve spam klasörünü) kontrol edip kodu gir veya bağlantıya tıkla.".into()
         } else {
-            "Your email address is not verified yet. Check your inbox (and spam folder) and click the verification link.".into()
+            "Your email address is not verified yet. Check your inbox (and spam folder) and enter the code or click the link.".into()
         };
     }
     if low.contains("invalid login credentials") {
@@ -124,6 +162,13 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
             "E-posta veya şifre hatalı.".into()
         } else {
             "Invalid email or password.".into()
+        };
+    }
+    if low.contains("token has expired") || low.contains("otp") || (low.contains("invalid") && low.contains("token")) {
+        return if tr {
+            "Doğrulama kodu geçersiz veya süresi dolmuş. Yeni bir kod isteyebilirsin.".into()
+        } else {
+            "Verification code is invalid or expired. Request a new code and try again.".into()
         };
     }
     if low.contains("already registered") || low.contains("already exists") {
@@ -142,15 +187,17 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
     }
     if low.contains("user_backups") && (low.contains("does not exist") || low.contains("could not find")) {
         return if tr {
-            "Supabase tablosu henüz oluşturulmamış. SQL Editor'de supabase/schema.sql dosyasını çalıştır.".into()
+            "Bulut depolama alanı henüz hazır değil. Lütfen biraz sonra tekrar dene.".into()
         } else {
-            "Supabase table is not set up yet. Run supabase/schema.sql in the SQL Editor.".into()
+            "Cloud storage is not ready yet. Please try again shortly.".into()
         };
     }
-    if !msg.is_empty() {
+    if !msg.is_empty() && !low.contains("supabase") {
         msg
+    } else if tr {
+        format!("İşlem tamamlanamadı (hata {status}). Lütfen tekrar dene.")
     } else {
-        format!("HTTP {status}")
+        format!("Something went wrong (error {status}). Please try again.")
     }
 }
 
@@ -158,6 +205,17 @@ fn send_json(resp: &mut ureq::http::Response<ureq::Body>) -> Result<(u16, String
     let status = resp.status().as_u16();
     let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
     Ok((status, text))
+}
+
+fn clear_session(st: &mut CloudState) {
+    st.access_token.clear();
+    st.refresh_token.clear();
+    st.expires_at = 0;
+    st.user_id.clear();
+    st.email.clear();
+    st.username.clear();
+    st.display_name.clear();
+    st.email_verified = false;
 }
 
 fn apply_session(st: &mut CloudState, v: &Value) {
@@ -176,18 +234,26 @@ fn apply_session(st: &mut CloudState, v: &Value) {
     if let Some(email) = user["email"].as_str() {
         st.email = email.to_string();
     }
+    let meta = &user["user_metadata"];
+    if let Some(u) = meta["username"].as_str() {
+        st.username = u.to_string();
+    }
+    if let Some(d) = meta["display_name"].as_str() {
+        st.display_name = d.to_string();
+    }
     st.email_verified = user["email_confirmed_at"].is_string() || user["confirmed_at"].is_string();
 }
 
 fn require_url(st: &CloudState) -> Result<String, String> {
-    if st.project_url.is_empty() {
+    let u = effective_url(st);
+    if u.is_empty() {
         return Err(if tools::tr() {
-            "Önce Supabase Project URL adresini girip kaydet.".into()
+            "FoolMoon Bulut bağlantısı bu kurulumda henüz etkin değil.".into()
         } else {
-            "Enter and save your Supabase Project URL first.".into()
+            "FoolMoon Cloud is not active in this build yet.".into()
         });
     }
-    Ok(st.project_url.clone())
+    Ok(u)
 }
 
 fn ensure_fresh_token(st: &mut CloudState) -> Result<String, String> {
@@ -223,11 +289,14 @@ fn ensure_fresh_token(st: &mut CloudState) -> Result<String, String> {
 }
 
 fn status_of(st: &CloudState) -> Status {
+    let url = effective_url(st);
     Status {
-        configured: !st.project_url.is_empty(),
-        project_url: st.project_url.clone(),
+        configured: !url.is_empty(),
+        project_url: url,
         signed_in: !st.access_token.is_empty() && !st.user_id.is_empty(),
         email: st.email.clone(),
+        username: st.username.clone(),
+        display_name: st.display_name.clone(),
         email_verified: st.email_verified,
         last_sync_ms: st.last_sync_ms,
     }
@@ -244,22 +313,24 @@ pub fn cloud_set_url(url: String) -> Result<Status, String> {
     let mut st = load();
     if st.project_url != norm {
         st.project_url = norm;
-        st.access_token.clear();
-        st.refresh_token.clear();
-        st.expires_at = 0;
-        st.user_id.clear();
-        st.email.clear();
-        st.email_verified = false;
+        clear_session(&mut st);
     }
     save(&st)?;
     Ok(status_of(&st))
 }
 
 #[tauri::command]
-pub async fn cloud_signup(email: String, password: String) -> Result<Value, String> {
+pub async fn cloud_signup(
+    email: String,
+    password: String,
+    username: String,
+    display_name: String,
+) -> Result<Value, String> {
     let tr = tools::tr();
     tauri::async_runtime::spawn_blocking(move || {
         let e = email.trim();
+        let dname = display_name.trim();
+        let uname = normalize_username(&username)?;
         if !e.contains('@') || password.len() < 8 {
             return Err(if tr {
                 "Geçerli bir e-posta ve en az 8 karakterli bir şifre gir.".into()
@@ -269,11 +340,19 @@ pub async fn cloud_signup(email: String, password: String) -> Result<Value, Stri
         }
         let mut st = load();
         let url = format!("{}/auth/v1/signup", require_url(&st)?);
+        let payload = json!({
+            "email": e,
+            "password": password,
+            "data": {
+                "username": uname,
+                "display_name": dname,
+            }
+        });
         let mut resp = agent()
             .post(&url)
             .header("apikey", DEFAULT_PUBLISHABLE_KEY)
             .header("content-type", "application/json")
-            .send_json(&json!({ "email": e, "password": password }))
+            .send_json(&payload)
             .map_err(|err| err.to_string())?;
         let (status, text) = send_json(&mut resp)?;
         if status >= 400 {
@@ -283,12 +362,53 @@ pub async fn cloud_signup(email: String, password: String) -> Result<Value, Stri
         let has_session = v["access_token"].is_string();
         if has_session {
             apply_session(&mut st, &v);
+            if st.username.is_empty() {
+                st.username = uname;
+            }
+            if st.display_name.is_empty() {
+                st.display_name = dname.to_string();
+            }
             save(&st)?;
         }
         Ok(json!({
             "needsConfirm": !has_session || !st.email_verified,
             "status": status_of(&st),
         }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn cloud_verify_otp(email: String, token: String) -> Result<Status, String> {
+    let tr = tools::tr();
+    tauri::async_runtime::spawn_blocking(move || {
+        let e = email.trim();
+        let code: String = token.chars().filter(|c| c.is_ascii_digit()).collect();
+        if !e.contains('@') || code.len() < 6 {
+            return Err(if tr {
+                "Geçerli bir e-posta ve 6 haneli doğrulama kodunu gir.".into()
+            } else {
+                "Enter a valid email and the 6-digit verification code.".into()
+            });
+        }
+        let mut st = load();
+        let url = format!("{}/auth/v1/verify", require_url(&st)?);
+        let mut resp = agent()
+            .post(&url)
+            .header("apikey", DEFAULT_PUBLISHABLE_KEY)
+            .header("content-type", "application/json")
+            .send_json(&json!({ "type": "signup", "email": e, "token": code }))
+            .map_err(|err| err.to_string())?;
+        let (status, text) = send_json(&mut resp)?;
+        if status >= 400 {
+            return Err(friendly_error(status, &text, tr));
+        }
+        let v: Value = serde_json::from_str(&text).map_err(|err| err.to_string())?;
+        apply_session(&mut st, &v);
+        st.email_verified = true;
+        save(&st)?;
+        Ok(status_of(&st))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -374,20 +494,16 @@ pub async fn cloud_recover(email: String) -> Result<(), String> {
 pub async fn cloud_signout() -> Result<Status, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut st = load();
-        if !st.project_url.is_empty() && !st.access_token.is_empty() {
-            let url = format!("{}/auth/v1/logout", st.project_url);
+        let base = effective_url(&st);
+        if !base.is_empty() && !st.access_token.is_empty() {
+            let url = format!("{base}/auth/v1/logout");
             let _ = agent()
                 .post(&url)
                 .header("apikey", DEFAULT_PUBLISHABLE_KEY)
                 .header("authorization", &format!("Bearer {}", st.access_token))
                 .send_empty();
         }
-        st.access_token.clear();
-        st.refresh_token.clear();
-        st.expires_at = 0;
-        st.user_id.clear();
-        st.email.clear();
-        st.email_verified = false;
+        clear_session(&mut st);
         save(&st)?;
         Ok(status_of(&st))
     })
@@ -483,17 +599,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn validates_supabase_project_url() {
-        assert_eq!(normalize_project_url("https://abc123.supabase.co/").unwrap(), "https://abc123.supabase.co");
+    fn validates_project_url() {
+        assert_eq!(normalize_project_url("https://abc123.example.com/").unwrap(), "https://abc123.example.com");
         assert_eq!(normalize_project_url("  ").unwrap(), "");
-        assert!(normalize_project_url("http://abc123.supabase.co").is_err());
+        assert!(normalize_project_url("http://abc123.example.com").is_err());
         assert!(normalize_project_url("https://localhost").is_err());
     }
 
     #[test]
-    fn translates_supabase_auth_errors() {
+    fn validates_and_normalizes_usernames() {
+        assert_eq!(normalize_username("  @Moon_Dev ").unwrap(), "moon_dev");
+        assert_eq!(normalize_username("moon.user-01").unwrap(), "moon.user-01");
+        assert!(normalize_username("ab").is_err());
+        assert!(normalize_username("bad name!").is_err());
+        assert!(normalize_username(".leading").is_err());
+    }
+
+    #[test]
+    fn effective_url_uses_saved_or_default() {
+        let empty = CloudState::default();
+        assert_eq!(effective_url(&empty), DEFAULT_PROJECT_URL.trim().trim_end_matches('/'));
+        let custom = CloudState {
+            project_url: "https://cloud.example.com/".into(),
+            ..Default::default()
+        };
+        assert_eq!(effective_url(&custom), "https://cloud.example.com");
+    }
+
+    #[test]
+    fn translates_errors_without_leaking_provider_name() {
+        let cases = [
+            (400, r#"{"msg":"Email not confirmed"}"#),
+            (400, r#"{"error_description":"Invalid login credentials"}"#),
+            (400, r#"{"msg":"Token has expired or is invalid"}"#),
+            (404, r#"{"message":"Could not find the table public.user_backups"}"#),
+            (429, "{}"),
+            (500, r#"{"message":"Supabase internal error"}"#),
+        ];
+        for (status, body) in cases {
+            let tr_msg = friendly_error(status, body, true);
+            let en_msg = friendly_error(status, body, false);
+            assert!(!tr_msg.to_ascii_lowercase().contains("supabase"), "leaked in TR: {tr_msg}");
+            assert!(!en_msg.to_ascii_lowercase().contains("supabase"), "leaked in EN: {en_msg}");
+        }
         assert!(friendly_error(400, r#"{"msg":"Email not confirmed"}"#, true).contains("doğrulanmamış"));
-        assert!(friendly_error(400, r#"{"error_description":"Invalid login credentials"}"#, false).contains("Invalid email"));
+        assert!(friendly_error(400, r#"{"msg":"Token has expired or is invalid"}"#, true).contains("Doğrulama kodu"));
         assert!(friendly_error(429, "{}", true).contains("Çok sık"));
         assert!(DEFAULT_PUBLISHABLE_KEY.starts_with("sb_publishable_"));
     }

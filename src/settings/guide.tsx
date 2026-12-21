@@ -248,8 +248,8 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
         {show('cloud') && (
           <article className="gcard">
             <div className="gdemo gd-row">
-              <span className="gd-dlbadge"><Ic n="check" size={13} sw={2.2} />Supabase</span>
-              <span className="gd-dlbadge"><Ic n="upload" size={13} sw={2} />Sync</span>
+              <span className="gd-dlbadge"><Ic n="check" size={13} sw={2.2} />{T.badgeCloud}</span>
+              <span className="gd-dlbadge"><Ic n="upload" size={13} sw={2} />{T.badgeSync}</span>
             </div>
             <h3>{T.cloudAcctTitle}</h3>
             <p>{T.cloudAcctDesc}</p>
@@ -260,8 +260,8 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
         {show('cloud') && (
           <article className="gcard">
             <div className="gdemo gd-row">
-              <span className="gd-dlbadge"><Ic n="lock" size={13} sw={2} />DPAPI</span>
-              <span className="gd-dlbadge"><Ic n="shield" size={13} sw={2} />RLS</span>
+              <span className="gd-dlbadge"><Ic n="lock" size={13} sw={2} />{T.badgeLock}</span>
+              <span className="gd-dlbadge"><Ic n="shield" size={13} sw={2} />{T.badgeVault}</span>
             </div>
             <h3>{T.cloudSecTitle}</h3>
             <p>{T.cloudSecDesc}</p>

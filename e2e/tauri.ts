@@ -48,7 +48,7 @@ export const ANSWERS: Record<string, unknown> = {
   hotkeys_check: [], tts_voices: [], moon_detect: [], voice_clips: [], files_search: [], files_inside: [], agent_tool_groups: [],
   moon_history: [], shelf_add: [], shelf_clear: [], shelf_remove: [],
   focus_default_sites: [], youtube_search: [], browser_search: { running: false, tabs: [], visited: [] },
-  cloud_status: { configured: false, projectUrl: '', signedIn: false, email: '', emailVerified: false, lastSyncMs: 0 },
+  cloud_status: { configured: false, projectUrl: '', signedIn: false, email: '', username: '', displayName: '', emailVerified: false, lastSyncMs: 0 },
   audio_sessions_list: [], active_space_now: null,
 };
 

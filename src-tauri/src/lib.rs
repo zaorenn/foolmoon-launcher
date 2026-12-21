@@ -561,7 +561,7 @@ pub fn run() {
             cmd::app::winkey_enable,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
-            cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_resend,
+            cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set
         ])
