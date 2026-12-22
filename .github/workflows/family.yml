@@ -1,0 +1,98 @@
+name: family
+
+# The installers of the family's apps, signed with the key the launcher asks for before it installs anything. The key lives in this
+# repository only, so they are built here, from the app's own tag, and put into the app's release from the artifact. Started by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App
+        type: choice
+        required: true
+        options: [moonfiles, moonbrowser, moontask, moonget, moonnotes, moonterm]
+      tag:
+        description: Its tag, like v1.2.3
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      APP: ${{ inputs.app }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: zaorenn/${{ inputs.app }}
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      # the kit that signs is this repository's own: nothing of the app runs while the key is there
+      - uses: actions/checkout@v4
+        with:
+          path: .launcher
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ inputs.app }}
+
+      - name: The tag is the version
+        shell: bash
+        run: |
+          f=Cargo.toml; [ "$APP" = moonterm ] && f=crates/desktop_app/Cargo.toml
+          v=$(grep -m1 '^version' $f | sed 's/[^"]*"\([^"]*\)".*/\1/')
+          test "v$v" = "$TAG"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build and gather
+        shell: bash
+        run: |
+          mkdir -p dist/app dist/out
+          notes() { cp LICENSE dist/app/LICENSE.txt; cp NOTICE dist/app/NOTICE.txt; if [ -f THIRD_PARTY.md ]; then cp THIRD_PARTY.md dist/app/THIRD-PARTY.md; fi; }
+          case "$APP" in
+            moonfiles)
+              cargo build --release -p rf-door -p rf-body -p rf-dialog -p rf-shellguard -p rf-elevate
+              node scripts/payload.mjs target/release dist/app ;;
+            moonbrowser)
+              cargo build --release --workspace
+              node scripts/payload.mjs target/release dist/app ;;
+            moontask)
+              cargo build -p argus-service --release --bin argus-taskmgr-launcher --bin argus-taskmgr-recover
+              cargo build --manifest-path src-gpui/Cargo.toml --release --bin moontask
+              node scripts/payload.mjs target/release dist/app ;;
+            moonget)
+              cargo build --release -p moonget
+              cp target/release/moonget.exe dist/app/; notes ;;
+            moonnotes)
+              cargo build --release --bin moonnotes-app
+              cp target/release/moonnotes-app.exe dist/app/; notes ;;
+            moonterm)
+              cargo build --release -p moonterm
+              (cd target/release && cp moonterm.exe Microsoft.UI.Xaml.dll resources.pri moonterm.manifest ../../dist/app/); notes ;;
+          esac
+
+      - name: NSIS
+        shell: pwsh
+        run: if (-not (Test-Path 'C:/Program Files (x86)/NSIS/makensis.exe')) { winget install --id NSIS.NSIS -e --silent --accept-package-agreements --accept-source-agreements }
+
+      - name: Installer
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        shell: bash
+        run: |
+          node .launcher/crates/foolmoon-core/kit/pack.mjs dist/app dist/out --version "$VERSION"
+          test -s dist/out/*_x64-setup.exe.sig
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app }}
+          path: dist/out/Moon*
+          if-no-files-found: error
