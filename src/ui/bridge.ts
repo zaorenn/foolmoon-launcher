@@ -10,7 +10,8 @@ export const uiLog = (line: string) => { if (logLeft-- > 0) invoke('ui_log', { l
 const failure = (r: unknown) => (r instanceof Error ? `${r.name}: ${r.message}` : String(r));
 if (typeof window !== 'undefined') {
   window.addEventListener('unhandledrejection', e => uiLog(failure(e.reason)));
-  window.addEventListener('error', e => uiLog(`${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`));
+  // (the browser's note that a size observed again within a frame is told in the next one: no fault of anything)
+  window.addEventListener('error', e => /^ResizeObserver loop/.test(e.message) || uiLog(`${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`));
 }
 
 export type App = { name: string; id: string; uses: number };
