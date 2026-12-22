@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { choice, notchChoice, readTheme, type Look } from '../ui/look';
 import { cssVars, resolve } from '../ui/material';
 import type { DockLook } from '../ui/bridge';
+import { decoClass, dressVars, paleNotch } from '../ui/ndress';
+import { dockFill, lightText } from './docklooks';
 import './stage.css';
 
 /** The colours of a theme: a built-in one by name, or a pack's. */
@@ -33,7 +35,7 @@ export const DeskStage = memo(function DeskStage({ look, theme, dock, wallpaper 
   const right = dock.position === 'right', bar = !!dock.backdropAlways;
   const light = !!dock.opaque && !!dock.adaptiveTone;
   const a = dock.opaque ? 0.96 : Math.max(0.2, (dock.opacity ?? 66) / 100);
-  const surf: CSSProperties = { background: light ? 'rgb(238 233 226 / .97)' : `rgb(${dock.adaptiveTone ? '34 36 48' : '16 17 22'} / ${a.toFixed(2)})`, borderRadius: r(dock.cornerRadius ?? 16), color: light ? '#221d1e' : '#f3f4f8' };
+  const surf: CSSProperties = { background: dock.tint ? dockFill({ tint: dock.tint, opaque: !!dock.opaque, opacity: dock.opacity ?? 60, adaptiveTone: true }).background : light ? 'rgb(238 233 226 / .97)' : `rgb(${dock.adaptiveTone ? '34 36 48' : '16 17 22'} / ${a.toFixed(2)})`, borderRadius: r(dock.cornerRadius ?? 16), color: (dock.tint ? !lightText(dock.tint) : light) ? '#221d1e' : '#f3f4f8' };
   const rad = Math.min(32, Math.max(10, look.notchRadius || 18));
   const scale = Math.min(1.2, Math.max(0.85, look.notchScale || 1));
   const start = <i className="ds-start" />;
@@ -49,7 +51,8 @@ export const DeskStage = memo(function DeskStage({ look, theme, dock, wallpaper 
           <span className="ds-row"><i /><b /></span>
           <span className="ds-row"><i /><b /></span>
         </div>
-        <div className={'ds-notch p-' + look.place + ' n-' + look.notch + (right ? ' dr' : '')} style={{ ...n, borderRadius: look.place === 'top' ? `0 0 ${r(rad)} ${r(rad)}` : r(rad), scale: String(scale) }}>
+        <div className={'ds-notch p-' + look.place + ' n-' + look.notch + (right ? ' dr' : '')} style={{ ...n, ...dressVars(look, paleNotch(look)), borderRadius: look.place === 'top' ? `0 0 ${r(rad)} ${r(rad)}` : r(rad), scale: String(scale) }}>
+          {look.notch !== 'minimal' && <s className={decoClass(look)} />}
           {look.notch !== 'minimal' && <><i />{look.idleShow === 'date' && <em />}{look.idleShow !== 'moon' && <b />}</>}
         </div>
         <div className={['ds-dock', right ? 'right' : 'bottom', bar ? 'bar' : 'isl', dock.appsLeft ? 'left' : '', dock.autohide ? 'hide' : '', 's-' + (dock.size || 'small')].join(' ')} style={bar ? surf : { color: surf.color }}>

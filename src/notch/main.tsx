@@ -12,6 +12,7 @@ import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
 import { watchLook, motionMode, getLook, pref, type Look } from '../ui/look';
 import { cue } from '../ui/sound';
+import { CallChip, RingCard, useCalls } from './call';
 import { useMusic, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
 import { LiveWords } from './words';
 import { composing } from '../ui/text';
@@ -21,6 +22,8 @@ import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, W
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
+import { useFling } from './fling';
+import { DRESS_KEYS, SPRING as NSPRING, decoClass, dressVars, paleNotch, springOf } from '../ui/ndress';
 import * as i18n from '../i18n/notch/main';
 import { Md, plain } from '../chat/md';
 import { Cards, addBlock, type Block } from '../ui/cards';
@@ -38,7 +41,7 @@ type Said = { role: string; text: string; blocks?: Block[] };
 type PlanEntry = { content: string; status: string };
 type Dict = { state: 'listening' | 'transcribing' | 'done' | 'error' | 'idle'; agent: boolean; engine: string; text: string; action?: string };
 const BARS = 24;
-const APP_TINT: Record<string, string> = { WhatsApp: '#25d366', Discord: '#5865f2', Telegram: '#2aabee', Signal: '#3a76f0', Slack: '#e01e5a', Teams: '#6264a7', Messenger: '#a033ff', Instagram: '#e1306c' };
+const APP_TINT: Record<string, string> = { WhatsApp: '#25d366', Discord: '#5865f2', Telegram: '#2aabee', Signal: '#3a76f0', Slack: '#e01e5a', Teams: '#6264a7', Messenger: '#a033ff', Instagram: '#e1306c', MoonCall: '#7fd8a8' };
 const left = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
@@ -61,7 +64,7 @@ function NotchPet({ mood, size, pet }: { mood: Mood; size: number; pet: PetPack 
     return () => clearTimeout(t);
   }, []);
   if (pet) return <PackPet pet={pet} mood={mood} className={'npet m-' + mood} style={{ width: size, height: size }} />;
-  return <PetFace mood={mood} eye={eye} blink={blink} id="npet" step={2.4} className={'npet m-' + mood} style={{ width: size, height: size }} />;
+  return <PetFace mood={mood} eye={eye} blink={blink} id="npet" bare className={'npet m-' + mood} style={{ width: size, height: size }} />;
 }
 
 /** The docked pet can be pulled out of the notch: a short drag hands it back to the taskbar. */
@@ -177,7 +180,7 @@ function Wave({ levels }: { levels: number[] }) {
 type Phase = 'idle' | 'starting' | 'thinking' | 'working' | 'speaking' | 'done' | 'failed';
 
 const KIND_ICON: Record<string, string> = { read: 'doc', edit: 'pen', delete: 'trash', move: 'move', search: 'search', execute: 'term', think: 'bulb', fetch: 'globe', switch_mode: 'move', other: 'dot' };
-const SPRING = { type: 'spring', stiffness: 520, damping: 42, mass: 0.9 } as const;
+const SPRING = NSPRING.normal;
 /** A question comes down from the notch's edge; allowed, it goes on to the right, denied, back to the left. */
 const PERM = {
   in: { opacity: 0, y: -12, scale: 0.96 },
@@ -187,7 +190,7 @@ const PERM = {
 /** The pill's corner radius in each mode, in pixels, scaled from the user's resting notchRadius. */
 const cornerOf = (mode: string, base = 18) => {
   const r = Math.min(32, Math.max(10, Math.round(base || 18)));
-  return mode === 'agent' || mode === 'msg' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys'
+  return mode === 'agent' || mode === 'msg' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys'
     ? Math.min(32, r + 6)
     : mode === 'dict'
       ? Math.min(32, r + 3)
@@ -453,6 +456,7 @@ function Notch() {
   // the conversations window shows it too, and turns it on and off through talk-start / talk-end
   const setTalk = (v: boolean) => { if (talkRef.current !== v) emit('talk-state', v); talkRef.current = v; setTalkState(v); };
   /** Moon Live: MoonAgent sees the screen with every message; shown here, with a click to stop. */
+  const calls = useCalls();
   const [live, setLiveState] = useState(false);
   const liveRef = useRef(false);
   liveRef.current = live;
@@ -485,6 +489,7 @@ function Notch() {
   /** The pet is being carried over the notch: let go and it moves in. */
   const [petNear, setPetNear] = useState(false);
   const pulled = useRef(0);
+  const flingRef = useRef<{ back: () => void; atEdge: () => void }>({ back: () => {}, atEdge: () => {} });
   const hoverRef = useRef(false);
   hoverRef.current = hover;
 
@@ -591,10 +596,11 @@ function Notch() {
       on<{ progress: number | null; error: string }>('update-status', st => { setUpdProg(st.progress); setUpdErr(st.progress == null ? st.error : ''); }),
       on<{ agent: string; update: AcpUpdate }>('acp-update', p => onUpdate(p.update)),
       on<boolean>('notch-hover', h => { setHover(h); if (!h && held.current) { held.current = null; reportHit.current(); } }),
-      on('notch-keys', () => setKb(true)),
+      on('notch-keys', () => { flingRef.current.back(); setKb(true); }),
       on<boolean>('notch-fs', setFs),
       on<string>('notch-front', setFront),
       on('notch-peek', () => setPeekOn(true)),
+      on('notch-grip', () => flingRef.current.atEdge()),
       on<boolean>('pet-near', setPetNear),
       on('settings-changed', () => loadPet()),
       on<boolean>('moon-intro', v => { intro.current = v; }),
@@ -766,7 +772,13 @@ function Notch() {
   // With opening on hover turned off, turning the wheel over the notch opens it.
   const [rolled, setRolled] = useState(false);
   useEffect(() => { if (!hover) setRolled(false); }, [hover]);
-  const opens = (hover && (look.hoverOpen || rolled)) || kb;
+  // Thrown away with the slingshot (fling.tsx) it stays away, except for what the user waits for
+  const zoom = notchZoom(look.notchScale);
+  const spring = springOf(look), dress = dressVars(look, paleNotch(look));
+  const row = useRef<HTMLDivElement>(null), cords = useRef<SVGPathElement>(null);
+  const fling = useFling({ on: look.fling !== false, low: look.place === 'bottom', zoom, row, pill, cords, needed: !!perm || !!dict || !!calls.ring || live || kb || !!rang, pulled: () => { pulled.current = Date.now(); }, hover });
+  flingRef.current = fling;
+  const opens = (hover && !fling.flung && (look.hoverOpen || rolled)) || kb;
   const card = opens && musicSeen && look.music;
   const music = useMusic(look.music && look.lyrics);
   // The open notch has panels for MoonAgent, the shelf and the weather, reached with the wheel; it
@@ -799,7 +811,7 @@ function Notch() {
   // MoonAgent's card is one panel among the others while the notch is open, so the player, the
   // shelf and the weather stay a turn of the wheel away while it works; closed, it shows the work.
   const busy = active && (!opens || pan === 'agent');
-  const mode = dict ? 'dict' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
+  const mode = dict ? 'dict' : calls.ring ? 'callin' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
   // An empty message box closes again when the pointer leaves, instead of holding the card open.
   useEffect(() => {
     if (hover || kb || !typing || draft.trim() || ph !== 'idle') return;
@@ -818,7 +830,14 @@ function Notch() {
   // For ordinary apps (hideApps), the pointer at the screen edge calls it back for a moment.
   // While MoonAgent sees the screen the notch stays, so that it always shows so.
   const fsHidden = look.fsHide && fs;
-  const away = mode === 'idle' && !live && (fsHidden || (!peekOn && look.hideApps && front !== 'desk'));
+  const away = !fling.pulling && (fling.away || (mode === 'idle' && !live && (fsHidden || (!peekOn && look.hideApps && front !== 'desk'))));
+  // changing how it looks calls it back, or the change could not be seen
+  const wears = DRESS_KEYS.map(k => look[k]).join('|');
+  const wore = useRef(wears);
+  useEffect(() => { if (wore.current !== wears) { wore.current = wears; fling.back(); } }, [wears]);
+  // called back over an app, it stays a moment before it steps aside again
+  const wasFlung = useRef(fling.flung);
+  useEffect(() => { if (wasFlung.current && !fling.flung) setPeekOn(true); wasFlung.current = fling.flung; }, [fling.flung]);
   useEffect(() => {
     if (!fsHidden) return;
     setPeekOn(false);
@@ -974,7 +993,7 @@ function Notch() {
   const sendReply = async () => {
     if (!msg || !reply.trim()) return;
     setMsgState('sending');
-    try { await invoke('message_send', { app: msg.app, chat: msg.from, text: reply.trim() }); msgKeys.current = false; setMsgState('sent'); deliver.current = true; setTimeout(() => { setMsg(null); if (kbRef.current) leaveKeys(); }, 1400); }
+    try { await invoke('message_send', { app: msg.app, chat: msg.from, text: reply.trim(), conv: msg.conv ?? null }); msgKeys.current = false; setMsgState('sent'); deliver.current = true; setTimeout(() => { setMsg(null); if (kbRef.current) leaveKeys(); }, 1400); }
     catch (e) { setMsgState(String(e)); }
   };
 
@@ -986,8 +1005,10 @@ function Notch() {
     was.current = mode;
     const g = goo.current, el = pill.current;
     if (from === mode || reduce === 'always' || !g || !el) return;
-    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus';
-    const box = () => el.getBoundingClientRect();
+    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus';
+    // the notch's size setting zooms the page: what is measured is in the window's pixels, what is drawn in the page's
+    const z = notchZoom(look.notchScale);
+    const box = () => { const r = el.getBoundingClientRect(); return new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
     // Not el.style.borderRadius: while the pill springs, Motion rewrites it as percentages of the
     // new size, and read as pixels that drew the body with square corners poking out.
     const radius = cornerOf(mode, look.notchRadius);
@@ -1010,6 +1031,9 @@ function Notch() {
     const el = pill.current;
     if (!el) return;
     const report = () => {
+      // held by the slingshot the whole window is its own; thrown away only the grip at the edge is
+      if (fling.pulling) return api.notchHit(0, 0, innerWidth, innerHeight);
+      if (fling.grip) return api.notchHit(innerWidth / 2 - 56, look.place === 'bottom' ? innerHeight - 20 : 0, 112, 20);
       if (away) return api.notchHit(-1000, -1000, 0, 0);
       // (offsets are in the page's own pixels; the notch's size setting zooms the page, so they are scaled to the window's)
       const z = notchZoom(look.notchScale);
@@ -1038,7 +1062,7 @@ function Notch() {
     ro.observe(el);
     if (sideRef.current) ro.observe(sideRef.current);
     return () => ro.disconnect();
-  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens]);
+  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, fling.pulling, fling.grip]);
 
   // The size setting: the whole notch, resting and open, drawn larger or smaller.
   useLayoutEffect(() => {
@@ -1204,23 +1228,28 @@ function Notch() {
   const bare = mode === 'idle' && !playing && !rang && !next && look.idleShow === 'moon';
 
   return (
-    <MotionConfig reducedMotion={reduce}>
-    <div className={'stage' + (away ? ' away' : '') + (look.place === 'bottom' ? ' low' : '')}>
+    // Motion measures in the window's pixels and moves in the page's; unscaled, the notch jumped off its place while it opened
+    <MotionConfig reducedMotion={reduce} transformPagePoint={pt => ({ x: pt.x / zoom, y: pt.y / zoom })}>
+    <div className={'stage' + (away ? ' away' : '') + (fling.flung && !fling.pulling ? ' flung' : '') + (fling.pulling ? ' pulling' : '') + (look.place === 'bottom' ? ' low' : '')}>
       <svg className="goo" aria-hidden="true">
         <defs><filter id="goo" x="-30%" y="-60%" width="160%" height="260%"><feGaussianBlur stdDeviation="4" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" /></filter></defs>
         <g ref={goo} filter="url(#goo)" />
       </svg>
-      <div className="notch-row">
+      <svg className="cords" aria-hidden="true"><path ref={cords} /></svg>
+      {fling.grip && <button className="fgrip" onPointerDown={fling.gripDown} onClick={e => { if (e.detail === 0) fling.back(); }} title={T.flingBack} aria-label={T.flingBack}><i /></button>}
+      <div className="notch-row" ref={row}>
       <motion.div
         ref={pill}
         layout
-        transition={SPRING}
+        transition={spring}
         data-slide={slideDir.current}
         className={'pill ' + mode + (mode === 'agent' && ph !== 'idle' ? ' ' + ph : '') + (playing ? ' playing' : '') + (bare ? ' bare' : '') + (tint && (playing || mode === 'music') ? ' tinted' : '') + (mode === 'agent' && wide ? ' wide' : '') + (live ? ' seeing' : '') + (mode === 'music' && lyrBig && lyrFull ? ' lbig' : '') + (petNear ? ' petnear' : '')}
+        onPointerDown={fling.down}
         onClick={() => { if ((mode === 'idle' || mode === 'peek') && Date.now() - pulled.current > 600) openInput(); }}
         onWheel={wheel}
-        style={{ borderRadius: cornerOf(mode, look.notchRadius), ...(tint ? { ['--mc' as string]: tint } : spaceInfo?.stone ? { ['--mc' as string]: spaceInfo.stone } : {}) }}
+        style={{ borderRadius: cornerOf(mode, look.notchRadius), ...dress, ...(tint ? { ['--mc' as string]: tint } : spaceInfo?.stone ? { ['--mc' as string]: spaceInfo.stone } : {}) }}
       >
+        <i className={decoClass(look)} />
         {mode === 'dict' && dict && (
       <motion.div className={'dict ' + dict.state + (dict.agent ? ' toagent' : '') + (dictText || dict.state === 'error' ? ' has-text' : '')} key="dict" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }}>
             <div className="drow">
@@ -1240,6 +1269,7 @@ function Notch() {
             </AnimatePresence>
           </motion.div>
         )}
+        {mode === 'callin' && calls.ring && <RingCard key={'ring' + calls.ring.id} r={calls.ring} pet={petAt(22)} />}
         {mode === 'msg' && msg && (
       <motion.div className="msg" key={'msg' + msg.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdMsg(true)} onMouseLeave={() => holdMsg(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
@@ -1247,10 +1277,11 @@ function Notch() {
               <div className="who"><b>{msg.from || msg.app}</b><small>{heldMore > 0 ? T.heldMore(heldMore) : msg.app}</small></div>
               <span className="sp" />
               {petAt(22)}
+              {msg.conv && <button className="ib" onClick={() => { invoke('call_open', { conv: msg.conv }).catch(() => {}); setMsg(null); }} title={T.openChat} aria-label={T.openChat}><Ic n="ext" sw={2} /></button>}
               <button className="ib" onClick={() => setMsg(null)} title={T.close + ' · Esc'} aria-label={T.close}><Ic n="x" sw={2} /></button>
             </div>
             <p className="mtext">{msg.text}</p>
-            {(msg.app === 'WhatsApp' || msg.app === 'Discord') && msg.from && (
+            {(msg.app === 'WhatsApp' || msg.app === 'Discord' || msg.conv) && msg.from && (
               <form className={'ask mreply' + (msgState === 'sent' ? ' sent' : '')} onSubmit={e => { e.preventDefault(); sendReply(); }}>
                 <input ref={replyRef} value={reply} onChange={e => setReply(e.target.value)} placeholder={T.reply(msg.from)} onFocus={() => { holdMsg(true); msgKeys.current = true; api.notchFocus(); }} disabled={msgState === 'sending' || msgState === 'sent'} />
                 {msgState === 'sending' ? <span className="st">{T.sending}<i className="dots"><i /><i /><i /></i></span> : msgState === 'sent' ? <span className="st ok"><Ic n="check" sw={2.4} size={12} /> {T.sent}</span> : <span className="kb">↵</span>}
@@ -1295,12 +1326,13 @@ function Notch() {
                 <Ic n={ears ? 'ear' : 'earoff'} sw={2} size={13} />
               </button>
             )}
+            {!petNear && calls.call && <CallChip c={calls.call} now={nowMs} />}
             {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
             {mode === 'idle' && !petNear && dlChip}
             {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
             {mode === 'peek' && !petNear && (hogCard || flowCard)}
             {playing && !petNear && <MusicBar track={music.track!} cover={music.cover} line={sung} />}
-            {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && look.idleShow !== 'moon' && (
+            {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && !calls.call && look.idleShow !== 'moon' && (
               <span className="clock">
                 {look.weather && <WeatherChip w={weather} />}
                 {look.idleShow === 'date' && <em>{now.toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' })}</em>}
@@ -1317,7 +1349,7 @@ function Notch() {
           </motion.div>
         )}
 
-        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'upd' && pager}
+        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'callin' && mode !== 'upd' && pager}
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
         {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
@@ -1450,7 +1482,7 @@ function Notch() {
           layout
           initial={{ opacity: 0, x: -6, scale: 0.96 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
-          transition={SPRING}
+          transition={spring}
           style={{
             borderRadius: look.place === 'top'
               ? `0 0 ${Math.min(22, cornerOf(mode, look.notchRadius))}px ${Math.min(22, cornerOf(mode, look.notchRadius))}px`

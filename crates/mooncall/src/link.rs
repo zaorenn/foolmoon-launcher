@@ -1,0 +1,511 @@
+//! One connection to each friend who is online: who may have one, which of two is kept, and what
+//! goes over it.
+
+use super::*;
+use iroh::endpoint::{RecvStream, SendStream};
+use iroh::{EndpointAddr, TransportAddr};
+use std::net::SocketAddr;
+use wire::Hello;
+
+/// Closing words: nothing here tells a stranger why.
+pub(crate) const BYE: VarInt = VarInt::from_u32(0);
+const NOBODY: VarInt = VarInt::from_u32(1);
+const OTHER: VarInt = VarInt::from_u32(2);
+const NOISE: VarInt = VarInt::from_u32(3);
+/// How long the first words may take.
+const FIRST: Duration = Duration::from_secs(12);
+/// The longest first frame: a stranger may send this much and no more.
+const HELLO: usize = 4096;
+/// Messages sent without an answer yet.
+const FLYING: usize = 100;
+
+impl Engine {
+    pub(crate) async fn keep_accepting(self: Arc<Self>) {
+        // strangers can only keep a few places busy, and only for seconds
+        let room = Arc::new(tokio::sync::Semaphore::new(16));
+        loop {
+            let inc = tokio::select! { i = self.ep.accept() => i, _ = self.over() => return };
+            let Some(inc) = inc else { return };
+            let Ok(place) = room.clone().try_acquire_owned() else {
+                inc.refuse();
+                continue;
+            };
+            let e = self.clone();
+            tokio::spawn(async move {
+                let met = tokio::time::timeout(FIRST, async {
+                    let conn = inc.accept().ok()?.await.ok()?;
+                    e.let_in(conn).await
+                })
+                .await;
+                drop(place);
+                if let Ok(Some((conn, hello, tx, rx))) = met {
+                    e.live(conn, hello, tx, rx, false).await;
+                }
+            });
+        }
+    }
+
+    /// The first words with someone who came to us. None: they are nobody here.
+    async fn let_in(&self, conn: Connection) -> Option<(Connection, Hello, SendStream, RecvStream)> {
+        let peer = id_of(&conn.remote_id());
+        let (mut tx, mut rx) = conn.accept_bi().await.ok()?;
+        let hello = match wire::next(&mut rx, HELLO).await {
+            Ok(Frame::Hello(h)) if h.v == 1 => h,
+            _ => {
+                conn.close(NOBODY, b"");
+                return None;
+            }
+        };
+        if !self.welcome(&peer, &hello) {
+            conn.close(NOBODY, b"");
+            return None;
+        }
+        wire::send(&mut tx, &Frame::Hello(self.hello(None))).await.ok()?;
+        Some((conn, hello, tx, rx))
+    }
+
+    /// Whether this one may come in: someone in the book, or with a code that still opens.
+    fn welcome(&self, peer: &str, hello: &Hello) -> bool {
+        let mut st = self.st();
+        let t = now();
+        st.book.invites.retain(|i| i.until > t);
+        let blocked = st.book.friends.iter().any(|f| f.id == peer && f.blocked);
+        let invited = hello.invite.as_deref().filter(|_| !blocked).and_then(|s| st.book.invites.iter().position(|i| same(&i.secret, s)));
+        if let Some(at) = invited {
+            st.book.invites.remove(at);
+            if !st.friend(peer) && st.book.friends.len() < MOST {
+                Self::befriend(&mut st, peer, hello);
+                drop(st);
+                self.met(peer);
+                return true;
+            }
+        }
+        st.known(peer)
+    }
+
+    fn befriend(st: &mut State, peer: &str, hello: &Hello) {
+        st.book.waiting.retain(|w| w.id != peer);
+        st.book.friends.push(store::Friend { id: peer.into(), name: wire::name(&hello.name), hue: hello.hue % 360, added: now(), ..Default::default() });
+    }
+
+    fn met(&self, peer: &str) {
+        {
+            let mut st = self.st();
+            let chat = Chat::open(&self.disk, peer);
+            st.chats.insert(peer.into(), chat);
+        }
+        self.touch();
+        let name = self.st().name_of(peer);
+        self.tell(json!({"t": "friend", "id": peer, "name": name}));
+        self.changed();
+    }
+
+    fn hello(&self, invite: Option<String>) -> Hello {
+        let st = self.st();
+        Hello { v: 1, boot: self.boot, name: st.book.name.clone(), hue: st.book.hue, relay: st.relay.clone(), addrs: st.addrs.clone(), invite }
+    }
+
+    // ---- reaching out ----
+
+    /// Everyone this PC wants a connection to, and has none.
+    fn wanted(&self) -> Vec<String> {
+        let mut st = self.st();
+        let t = now();
+        st.book.waiting.retain(|w| w.until > t);
+        let mut all: Vec<String> = st.book.friends.iter().filter(|f| !f.blocked).map(|f| f.id.clone()).collect();
+        all.extend(st.book.waiting.iter().map(|w| w.id.clone()));
+        for r in st.book.rooms.iter().filter(|r| r.joined) {
+            all.extend(r.group.members.iter().filter(|m| m.joined && m.id != self.me && st.known(&m.id)).map(|m| m.id.clone()));
+        }
+        all.sort();
+        all.dedup();
+        all.retain(|p| !st.links.contains_key(p));
+        all
+    }
+
+    pub(crate) async fn keep_dialling(self: Arc<Self>) {
+        loop {
+            let t = Instant::now();
+            let mut sleep = Duration::from_secs(600);
+            for p in self.wanted() {
+                let due = {
+                    let mut st = self.st();
+                    let d = st.dial.entry(p.clone()).or_insert(Dial { next: t, wait: Duration::from_secs(4), busy: false });
+                    if d.busy {
+                        false
+                    } else if d.next <= t {
+                        d.busy = true;
+                        true
+                    } else {
+                        sleep = sleep.min(d.next - t);
+                        false
+                    }
+                };
+                if due {
+                    let e = self.clone();
+                    tokio::spawn(async move { e.dial(p).await });
+                }
+            }
+            tokio::select! { _ = tokio::time::sleep(sleep) => {}, _ = self.wake.notified() => {}, _ = self.over() => return }
+        }
+    }
+
+    /// Everywhere a friend may be found.
+    fn places(&self, peer: &str) -> Option<EndpointAddr> {
+        let id = endpoint_of(peer)?;
+        let st = self.st();
+        let (mut relays, mut addrs) = (vec![], vec![]);
+        for f in st.book.friends.iter().filter(|f| f.id == peer) {
+            relays.extend(f.relay.clone());
+            addrs.extend(f.addrs.clone());
+        }
+        for w in st.book.waiting.iter().filter(|w| w.id == peer) {
+            relays.extend(w.relay.clone());
+            addrs.extend(w.addrs.clone());
+        }
+        for m in st.book.rooms.iter().flat_map(|r| &r.group.members).filter(|m| m.id == peer) {
+            relays.extend(m.relay.clone());
+            addrs.extend(m.addrs.clone());
+        }
+        let mut to: Vec<TransportAddr> = vec![];
+        if !st.book.hide {
+            to.extend(addrs.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).map(TransportAddr::Ip));
+        }
+        if st.book.helpers != Helpers::Off {
+            to.extend(relays.iter().filter_map(|r| r.parse::<RelayUrl>().ok()).map(TransportAddr::Relay));
+            // a friend who moved is at one of the usual helpers; no list of who is where is asked
+            if st.book.helpers == Helpers::Free {
+                let map = RelayMode::Default.relay_map();
+                to.extend(map.urls::<Vec<_>>().into_iter().map(TransportAddr::Relay));
+            }
+        }
+        Some(EndpointAddr::from_parts(id, to))
+    }
+
+    async fn dial(self: Arc<Self>, peer: String) {
+        let ok = self.clone().reach(&peer).await;
+        {
+            let mut st = self.st();
+            let owed = st.book.owed.contains_key(&peer);
+            if let Some(d) = st.dial.get_mut(&peer) {
+                d.busy = false;
+                d.wait = if ok { Duration::from_secs(4) } else { (d.wait * 3).min(Duration::from_secs(if owed { 240 } else { 600 })) };
+                d.next = Instant::now() + d.wait;
+            }
+        }
+        self.wake.notify_one();
+    }
+
+    async fn reach(self: Arc<Self>, peer: &str) -> bool {
+        let Some(to) = self.places(peer) else { return false };
+        let secret = self.st().book.waiting.iter().find(|w| w.id == peer).map(|w| w.secret.clone());
+        let met = tokio::time::timeout(Duration::from_secs(25), async {
+            let conn = self.ep.connect(to, ALPN).await.ok()?;
+            let (mut tx, mut rx) = conn.open_bi().await.ok()?;
+            wire::send(&mut tx, &Frame::Hello(self.hello(secret.clone()))).await.ok()?;
+            match wire::next(&mut rx, HELLO).await {
+                Ok(Frame::Hello(h)) if h.v == 1 => Some((conn, h, tx, rx)),
+                _ => None,
+            }
+        })
+        .await;
+        let Ok(Some((conn, hello, tx, rx))) = met else { return false };
+        if secret.is_some() {
+            let new = {
+                let mut st = self.st();
+                let still = st.book.waiting.iter().any(|w| w.id == peer);
+                let new = still && !st.friend(peer);
+                if new {
+                    Self::befriend(&mut st, peer, &hello);
+                }
+                st.book.waiting.retain(|w| w.id != peer);
+                new
+            };
+            if new {
+                self.met(peer);
+            }
+        }
+        if !self.st().known(peer) {
+            conn.close(NOBODY, b"");
+            return false;
+        }
+        let e = self.clone();
+        tokio::spawn(async move { e.live(conn, hello, tx, rx, true).await });
+        true
+    }
+
+    // ---- while it lasts ----
+
+    async fn live(self: Arc<Self>, conn: Connection, hello: Hello, mut tx: SendStream, mut rx: RecvStream, dialled: bool) {
+        let peer = id_of(&conn.remote_id());
+        let low = dialled == (self.me < peer);
+        let (out, mut queue) = mpsc::channel::<Frame>(1024);
+        {
+            let mut st = self.st();
+            if let Some(old) = st.links.get(&peer) {
+                // two at once: both sides keep the same one, unless the old one is from before a restart
+                if old.boot == hello.boot && old.low && !low && old.conn.close_reason().is_none() {
+                    drop(st);
+                    conn.close(OTHER, b"");
+                    return;
+                }
+            }
+            let live = Live { conn: conn.clone(), tx: out, low, boot: hello.boot, flying: HashSet::new(), way: "", ms: 0 };
+            if let Some(old) = st.links.insert(peer.clone(), live) {
+                old.conn.close(OTHER, b"");
+            }
+            if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer) {
+                f.name = wire::name(&hello.name);
+                f.hue = hello.hue % 360;
+                f.seen = now();
+            }
+        }
+        self.placed(&peer, hello.relay, hello.addrs);
+        self.look(&peer, &conn);
+        self.touch();
+        self.changed();
+
+        let writer = tokio::spawn(async move {
+            while let Some(f) = queue.recv().await {
+                if wire::send(&mut tx, &f).await.is_err() {
+                    return;
+                }
+            }
+        });
+        self.arrived(&peer);
+
+        let words = async {
+            // a friend's PC that floods this one is slowed down, not obeyed
+            let (mut left, mut at) = (300f64, Instant::now());
+            loop {
+                let Ok(f) = wire::next(&mut rx, wire::LONGEST).await else { return };
+                left = (left + at.elapsed().as_secs_f64() * 60.).min(300.) - 1.;
+                at = Instant::now();
+                if left < 0. {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                self.heard(&peer, f);
+            }
+        };
+        let packets = async {
+            while let Ok(d) = conn.read_datagram().await {
+                let shim = self.media.lock().unwrap().get(&peer).cloned();
+                if let Some(s) = shim {
+                    if let Some(p) = s.unwrap(d) {
+                        s.to_page(&p).await;
+                    }
+                }
+            }
+        };
+        let streams = async {
+            while let Ok(s) = conn.accept_uni().await {
+                let (e, p) = (self.clone(), peer.clone());
+                tokio::spawn(async move { e.file_in(p, s).await });
+            }
+        };
+        let way = async {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                if self.look(&peer, &conn) {
+                    self.changed();
+                }
+            }
+        };
+        tokio::select! { _ = words => {}, _ = packets => {}, _ = streams => {}, _ = way => {}, _ = conn.closed() => {} }
+        writer.abort();
+        conn.close(NOISE, b"");
+
+        let mine = {
+            let mut st = self.st();
+            let mine = st.links.get(&peer).is_some_and(|l| l.conn.stable_id() == conn.stable_id());
+            if mine {
+                st.links.remove(&peer);
+                if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer) {
+                    f.seen = now();
+                }
+                st.dial.insert(peer.clone(), Dial { next: Instant::now() + Duration::from_millis(if low == dialled { 400 } else { 1500 }), wait: Duration::from_secs(4), busy: false });
+            }
+            mine
+        };
+        if mine {
+            self.lost(&peer, false);
+            self.touch();
+            self.wake.notify_one();
+            self.changed();
+        }
+    }
+
+    /// Remembers where a friend can be found next time.
+    fn placed(&self, peer: &str, relay: Option<String>, addrs: Vec<String>) {
+        let relay = relay.filter(|r| r.len() <= 200 && r.parse::<RelayUrl>().is_ok());
+        let addrs: Vec<String> = addrs.into_iter().filter(|a| a.parse::<SocketAddr>().is_ok()).take(8).collect();
+        let mut st = self.st();
+        for f in st.book.friends.iter_mut().filter(|f| f.id == peer) {
+            (f.relay, f.addrs) = (relay.clone(), addrs.clone());
+        }
+        for m in st.book.rooms.iter_mut().flat_map(|r| r.group.members.iter_mut()).filter(|m| m.id == peer) {
+            (m.relay, m.addrs) = (relay.clone(), addrs.clone());
+        }
+    }
+
+    /// Which way the connection takes now. True when that changed.
+    fn look(&self, peer: &str, conn: &Connection) -> bool {
+        let paths = conn.paths();
+        let Some(p) = paths.iter().find(|p| p.is_selected()) else { return false };
+        let near = |a: &SocketAddr| match a.ip() {
+            std::net::IpAddr::V4(i) => i.is_private() || i.is_loopback() || i.is_link_local(),
+            std::net::IpAddr::V6(i) => i.is_loopback() || (i.segments()[0] & 0xffc0) == 0xfe80 || (i.segments()[0] & 0xfe00) == 0xfc00,
+        };
+        let way = match p.remote_addr() {
+            TransportAddr::Ip(a) if near(a) => "home",
+            TransportAddr::Ip(_) => "direct",
+            _ => "helped",
+        };
+        let ms = p.rtt().as_millis() as u64;
+        let mut st = self.st();
+        let Some(l) = st.links.get_mut(peer) else { return false };
+        let new = l.way != way || l.ms.abs_diff(ms) > 15.max(l.ms / 3);
+        if new {
+            (l.way, l.ms) = (way, ms);
+        }
+        new
+    }
+
+    /// Someone came online: what waited for them goes out.
+    fn arrived(self: &Arc<Self>, peer: &str) {
+        let owed = {
+            let mut st = self.st();
+            st.book.owed.remove(peer).unwrap_or_default()
+        };
+        for f in owed.into_iter().filter_map(|v| serde_json::from_value(v).ok()) {
+            self.send(peer, f);
+        }
+        self.flush(peer);
+        self.files_resume(peer);
+        self.rooms_arrived(peer);
+        self.call_arrived(peer);
+    }
+
+    /// A connection ended, or was ended (`shut`).
+    pub(crate) fn lost(&self, peer: &str, shut: bool) {
+        self.files_lost(peer);
+        self.call_lost(peer, shut);
+    }
+
+    // ---- saying things ----
+
+    /// Sends a frame to someone online. False when they are not.
+    pub(crate) fn send(&self, peer: &str, f: Frame) -> bool {
+        let conn = {
+            let st = self.st();
+            let Some(l) = st.links.get(peer) else { return false };
+            match l.tx.try_send(f) {
+                Ok(()) => return true,
+                Err(_) => l.conn.clone(),
+            }
+        };
+        // a thousand frames nobody takes: the way is dead, a new one will be found
+        conn.close(NOISE, b"");
+        false
+    }
+
+    /// Sends it now, or when they are online again.
+    pub(crate) fn owe(&self, peer: &str, f: Frame) {
+        if self.send(peer, f.clone()) {
+            return;
+        }
+        let mut st = self.st();
+        let q = st.book.owed.entry(peer.into()).or_default();
+        if q.len() < 500 {
+            q.extend(serde_json::to_value(f).ok());
+        }
+        drop(st);
+        self.touch();
+    }
+
+    /// Sends the messages this friend does not have yet, oldest first, some at a time.
+    pub(crate) fn flush(&self, peer: &str) {
+        let mut st = self.st();
+        let Some(l) = st.links.get(peer) else { return };
+        let mut room = FLYING.saturating_sub(l.flying.len());
+        let flying = l.flying.clone();
+        let mut out = vec![];
+        for c in st.convs_with(&self.me, peer) {
+            let group = (c != peer).then(|| c.clone());
+            let Some(chat) = st.chats.get(&c) else { continue };
+            for m in chat.recent().filter(|m| m.from.is_empty() && !m.gone && m.to.iter().any(|t| t == peer) && !m.got.iter().any(|g| g == peer) && !flying.contains(&m.id)) {
+                if room == 0 {
+                    break;
+                }
+                room -= 1;
+                out.push(Frame::Say {
+                    id: m.id.clone(),
+                    group: group.clone(),
+                    at: m.at,
+                    text: m.text.clone(),
+                    re: m.re.clone(),
+                    file: m.file.as_ref().map(|f| wire::Offer { name: f.name.clone(), size: f.size }),
+                });
+            }
+        }
+        if let Some(l) = st.links.get_mut(peer) {
+            l.flying.extend(out.iter().filter_map(|f| if let Frame::Say { id, .. } = f { Some(id.clone()) } else { None }));
+        }
+        drop(st);
+        for f in out {
+            self.send(peer, f);
+        }
+    }
+
+    // ---- hearing things ----
+
+    fn heard(self: &Arc<Self>, peer: &str, f: Frame) {
+        // it may have been blocked or taken out while this was on its way
+        if !self.st().known(peer) && !matches!(f, Frame::GroupLeave { .. }) {
+            return;
+        }
+        match f {
+            Frame::Me { name, hue } => {
+                let mut st = self.st();
+                for f in st.book.friends.iter_mut().filter(|f| f.id == peer) {
+                    (f.name, f.hue) = (wire::name(&name), hue % 360);
+                }
+                drop(st);
+                self.touch();
+                self.changed();
+            }
+            Frame::Where { relay, addrs } => {
+                self.placed(peer, relay, addrs);
+                self.touch();
+            }
+            Frame::Say { id, group, at, text, re, file } => self.said(peer, id, group, at, text, re, file),
+            Frame::Got { id } => self.got(peer, &id),
+            Frame::Seen { id } => self.seen(peer, &id),
+            Frame::React { id, emoji } => self.reacted(peer, &id, &emoji),
+            Frame::Gone { id } => self.taken_back(peer, &id),
+            Frame::Typing { group } => {
+                let conv = self.st().conv(&self.me, peer, group.as_deref());
+                if let Some(conv) = conv {
+                    self.tell(json!({"t": "typing", "conv": conv, "from": peer}));
+                }
+            }
+            Frame::Take { id, from } => self.file_asked(peer, id, from),
+            Frame::Stop { id, why } => self.file_stopped(peer, &id, &why),
+            Frame::GroupInvite { group } => self.room_invited(peer, group),
+            Frame::GroupNow { group } => self.room_now(peer, group),
+            Frame::GroupJoin { id } => self.room_joined(peer, &id),
+            Frame::GroupLeave { id } => self.room_left(peer, &id),
+            Frame::Ring { call, group } => self.rung(peer, call, group),
+            Frame::Join { call, here } => self.call_joined(peer, &call, here),
+            Frame::Leave { call, why } => self.call_left(peer, &call, &why),
+            Frame::Going { call, group } => self.call_goes(peer, &call, &group),
+            Frame::Rtc { call, data } => {
+                let in_it = self.st().call.as_ref().is_some_and(|c| c.id == call && c.peers.contains(peer));
+                if in_it {
+                    self.tell(json!({"t": "rtc", "call": call, "from": peer, "data": wire::no_addresses(data)}));
+                }
+            }
+            Frame::Hello(_) | Frame::Unknown => {}
+        }
+    }
+}

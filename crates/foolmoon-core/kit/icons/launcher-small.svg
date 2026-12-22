@@ -1,21 +1,25 @@
-<svg viewBox="0 0 128 128" width="256" height="256" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="fms-cor" x1="22" y1="16" x2="98" y2="86" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FF8A78"/>
-      <stop offset="0.5" stop-color="#DB3036"/>
-      <stop offset="1" stop-color="#870F1C"/>
-    </linearGradient>
-    <clipPath id="fms-above">
-      <rect x="0" y="0" width="128" height="82"/>
-    </clipPath>
-  </defs>
-  <g clip-path="url(#fms-above)">
-    <circle cx="64" cy="59" r="39" fill="url(#fms-cor)"/>
-    <circle cx="57" cy="64" r="30.5" fill="#161114"/>
-    <rect x="43.25" y="52.25" width="6.5" height="13.5" rx="3.25" fill="#FFF3F0"/>
-    <rect x="62.25" y="52.25" width="6.5" height="13.5" rx="3.25" fill="#FFF3F0"/>
-  </g>
-  <path d="M98 12C100.2 22.8 103.2 25.8 114 28C103.2 30.2 100.2 33.2 98 44C95.8 33.2 92.8 30.2 82 28C92.8 25.8 95.8 22.8 98 12Z" fill="#FF5A52"/>
-  <rect x="14" y="77" width="100" height="30" rx="15" fill="#1A1417" stroke="#FF5A52" stroke-opacity="0.6" stroke-width="2"/>
-  <rect x="42" y="88.5" width="44" height="7" rx="3.5" fill="#E5343C"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="13 7 113 113" width="512" height="512" fill="none">
+<defs>
+<linearGradient id="cor" x1="88" y1="26" x2="42" y2="84" gradientUnits="userSpaceOnUse"><stop stop-color="#FF7A6B"/><stop offset=".45" stop-color="#E0343A"/><stop offset="1" stop-color="#8E1220"/></linearGradient>
+<linearGradient id="light" x1="44" y1="38" x2="84" y2="82" gradientUnits="userSpaceOnUse"><stop stop-color="#FFA092"/><stop offset=".55" stop-color="#FF6F63"/><stop offset="1" stop-color="#C2272F"/></linearGradient>
+<radialGradient id="face" cx="74" cy="42" r="46" gradientUnits="userSpaceOnUse"><stop stop-color="#2B1D21"/><stop offset=".55" stop-color="#171013"/><stop offset="1" stop-color="#0E090B"/></radialGradient>
+<linearGradient id="orb" x1="17" y1="0" x2="111" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#8E1220"/><stop offset=".5" stop-color="#DB3036"/><stop offset="1" stop-color="#FF6A5E"/></linearGradient>
+<linearGradient id="star" x1="0" y1="23.88" x2="0" y2="57.88" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8374"/><stop offset="1" stop-color="#F0444A"/></linearGradient>
+<linearGradient id="bar" x1="0" y1="78" x2="0" y2="106" gradientUnits="userSpaceOnUse"><stop stop-color="#261B1F"/><stop offset="1" stop-color="#130D10"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="78" x2="0" y2="106" gradientUnits="userSpaceOnUse"><stop stop-color="#F0605A"/><stop offset="1" stop-color="#8E1220"/></linearGradient>
+<mask id="moon" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0H128V128H0Z"/><g transform="rotate(-24 64 60)"><path fill="#000" fill-rule="evenodd" clip-path="url(#near)" d="M14.4 60A49.6 17.6 0 1 1 113.6 60A49.6 17.6 0 1 1 14.4 60ZM19.6 57.25A44.4 8.65 0 1 0 108.4 57.25A44.4 8.65 0 1 0 19.6 57.25Z"/></g><path fill="#000" stroke="#000" stroke-width="5.2" stroke-linejoin="round" d="M106.94 23.88C108.81 34.42 113.4 39.01 123.94 40.88C113.4 42.75 108.81 47.34 106.94 57.88C105.07 47.34 100.48 42.75 89.94 40.88C100.48 39.01 105.07 34.42 106.94 23.88Z"/><rect fill="#000" x="17.4" y="75.4" width="93.2" height="60" rx="16.6"/></mask>
+<mask id="far" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0H128V128H0Z"/><circle fill="#000" cx="67.4" cy="56.6" r="37.1"/><circle fill="#000" cx="64" cy="60" r="31.1"/></mask>
+<mask id="tip" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0H128V128H0Z"/><path fill="#000" stroke="#000" stroke-width="5.2" stroke-linejoin="round" d="M106.94 23.88C108.81 34.42 113.4 39.01 123.94 40.88C113.4 42.75 108.81 47.34 106.94 57.88C105.07 47.34 100.48 42.75 89.94 40.88C100.48 39.01 105.07 34.42 106.94 23.88Z"/><rect fill="#000" x="17.4" y="75.4" width="93.2" height="60" rx="16.6"/></mask>
+<clipPath id="near"><path d="M0 60H128V128H0Z"/></clipPath><clipPath id="back"><path d="M0 0H64V60H0Z"/></clipPath>
+</defs>
+
+<mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0H128V75.4H0Z"/></mask><circle mask="url(#under)" cx="64" cy="60" r="28.5" fill="url(#face)"/>
+<g id="moon-body" mask="url(#moon)">
+<path fill="url(#cor)" fill-rule="evenodd" d="M32.9 56.6A34.5 34.5 0 1 1 101.9 56.6A34.5 34.5 0 1 1 32.9 56.6ZM35.5 60A28.5 28.5 0 1 0 92.5 60A28.5 28.5 0 1 0 35.5 60Z"/>
+<circle cx="64" cy="60" r="27.8" stroke="url(#light)" stroke-width="2.2"/>
+<g id="eyes" fill="#FFF6F2"><rect x="50.75" y="45.5" width="7.5" height="14" rx="3.75"/><rect x="69.75" y="45.5" width="7.5" height="14" rx="3.75"/></g>
+</g>
+<g id="orbit-front" mask="url(#tip)"><g transform="rotate(-24 64 60)"><path clip-path="url(#near)" fill="url(#orb)" fill-rule="evenodd" d="M17 60A47 15 0 1 1 111 60A47 15 0 1 1 17 60ZM19.8 57.25A44.2 11.25 0 1 0 108.2 57.25A44.2 11.25 0 1 0 19.8 57.25Z"/></g></g>
+<path id="spark" fill="url(#star)" stroke="url(#star)" stroke-width="1.4" stroke-linejoin="round" d="M106.94 24.58C108.73 34.69 113.13 39.09 123.24 40.88C113.13 42.68 108.73 47.08 106.94 57.18C105.14 47.08 100.74 42.68 90.64 40.88C100.74 39.09 105.14 34.69 106.94 24.58Z"/>
+<g id="notch"><rect x="21" y="79" width="86" height="26" rx="13" fill="url(#bar)" stroke="url(#rim)" stroke-width="3"/><rect id="line" x="44" y="88" width="40" height="8" rx="4" fill="#F0444A"/></g>
 </svg>

@@ -8,7 +8,7 @@ const T = ALL_T[L];
 
 type Cat = 'all' | 'notch' | 'launcher' | 'browser' | 'family' | 'cloud';
 
-export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
+export function GuideTab({ goTab, account }: { goTab: (tab: string) => void; account: boolean }) {
   const [cat, setCat] = useState<Cat>('all');
   const [place, setPlace] = useState<'island' | 'top' | 'bottom'>('island');
   const [tabsMode, setTabsMode] = useState<'inside' | 'side'>('inside');
@@ -22,7 +22,7 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
     ['launcher', T.catLauncher],
     ['browser', T.catBrowser],
     ['family', T.catFamily],
-    ['cloud', T.catCloud],
+    ['cloud', account ? T.catCloud : T.catSafe],
   ];
 
   const show = (c: Exclude<Cat, 'all'>) => cat === 'all' || cat === c;
@@ -245,7 +245,20 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
           </article>
         )}
 
-        {show('cloud') && (
+        {show('family') && (
+          <article className="gcard">
+            <div className="gdemo gd-row">
+              <span className="gd-dlbadge"><Ic n="phone" size={13} sw={2} />MoonCall</span>
+              <span className="gd-dlbadge"><Ic n="cam" size={13} sw={2} /></span>
+              <span className="gd-dlbadge"><Ic n="screen" size={13} sw={2} /></span>
+            </div>
+            <h3>{T.famCallTitle}</h3>
+            <p>{T.famCallDesc}</p>
+            <button type="button" className="btn ghost sm" onClick={() => goTab('call')}>{T.openSetting}</button>
+          </article>
+        )}
+
+        {account && show('cloud') && (
           <article className="gcard">
             <div className="gdemo gd-row">
               <span className="gd-dlbadge"><Ic n="check" size={13} sw={2.2} />{T.badgeCloud}</span>

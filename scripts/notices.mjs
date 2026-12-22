@@ -1,0 +1,44 @@
+// Writes THIRD_PARTY.txt: everything the installed app is made of besides this repository's own code,
+// with its licence and the words that licence asks to be passed on. Run it after changing dependencies:
+// node scripts/notices.mjs
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const texts = new Map(); // the words of a licence → who comes with exactly these
+const list = [];
+const flat = t => t.replace(/\r/g, '').replace(/[ \t]+$/gm, '').trim();
+
+function add(name, version, licence, home, dir) {
+  list.push(`${name} ${version} | ${licence || 'see its page'}${home ? ` | ${home}` : ''}`);
+  if (!existsSync(dir)) return;
+  for (const f of readdirSync(dir).filter(f => /^(licen[cs]e|copying|notice|unlicense|copyright)/i.test(f) && !/\.(rs|js|ts|json|html)$/i.test(f)).sort()) {
+    // of two licences to choose from, the short one is enough
+    if (/apache/i.test(f) && /\bMIT\b|BSD|Zlib|ISC/i.test(licence ?? '')) continue;
+    let t;
+    try { t = flat(readFileSync(join(dir, f), 'utf8')); } catch { continue; }
+    if (t) texts.set(t, [...(texts.get(t) ?? []), `${name} ${version}`]);
+  }
+}
+
+const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', 'x86_64-pc-windows-msvc', '--manifest-path', 'src-tauri/Cargo.toml'], { maxBuffer: 1 << 28 }));
+// what is linked in: followed from the app over normal dependencies, not those of tests and build scripts
+const nodes = new Map(meta.resolve.nodes.map(n => [n.id, n])), used = new Set();
+const walk = id => { if (used.has(id)) return; used.add(id); for (const d of nodes.get(id).deps) if (d.dep_kinds.some(k => !k.kind)) walk(d.pkg); };
+walk(meta.resolve.root ?? meta.packages.find(p => p.name === 'foolmoon').id);
+for (const p of meta.packages.filter(p => used.has(p.id) && p.source).sort((a, b) => a.name.localeCompare(b.name))) add(p.name, p.version, p.license, p.repository, dirname(p.manifest_path));
+
+const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages;
+for (const [at, p] of Object.entries(lock).sort()) if (at && !p.dev && !p.optional && existsSync(join(at, 'package.json'))) {
+  const own = JSON.parse(readFileSync(join(at, 'package.json'), 'utf8')), home = typeof own.repository === 'string' ? own.repository : own.repository?.url;
+  add(own.name, own.version, own.license, home?.replace(/^git\+/, '').replace(/\.git$/, ''), at);
+}
+
+const line = '-'.repeat(100);
+writeFileSync('THIRD_PARTY.txt', [
+  'FoolMoon is made with the work of others. These are the parts inside the app, each with its licence;',
+  'below them are the words of those licences. FoolMoon\'s own code is under the MIT License (LICENSE).', '',
+  ...list, '',
+  ...[...texts].flatMap(([t, who]) => [line, who.join(', '), line, '', t, '']),
+].join('\n'));
+console.log(`${list.length} parts, ${texts.size} texts`);

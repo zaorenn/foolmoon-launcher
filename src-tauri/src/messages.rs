@@ -34,6 +34,9 @@ pub struct Message {
     pub text: String,
     /// Unix milliseconds.
     pub time: u64,
+    /// The MoonCall conversation it belongs to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conv: Option<String>,
 }
 
 /// Chat apps whose notifications are kept: (name shown, words that identify it).
@@ -95,7 +98,7 @@ fn file_at(app: &str, from: &str, text: &str, time: u64) -> Option<Message> {
         }
         seen.push_back((key, Instant::now()));
     }
-    let m = Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: app.into(), from: from.into(), text: text.into(), time };
+    let m = Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: app.into(), from: from.into(), text: text.into(), time, conv: None };
     let mut inbox = INBOX.guard();
     // in the order they arrived: what the record had from before comes in first, oldest first
     let at = inbox.iter().rposition(|x| x.time <= time).map_or(0, |i| i + 1);
@@ -200,6 +203,12 @@ fn is_chrome(l: &str) -> bool {
     let l = l.fold();
     ["dismiss", "close", "kapat", "reply", "yanıtla", "yanitla", "mark as read", "okundu", "settings", "ayarlar", "new notification", "yeni bildirim", "notification", "bildirim", "now", "şimdi", "simdi"].iter().any(|c| l == *c)
         || l.starts_with("notification settings")
+}
+
+/// A MoonCall message, for the notch. It is not filed with the others: what friends write there is
+/// not for MoonAgent.
+pub fn from_call(app: &tauri::AppHandle, from: &str, text: &str, conv: &str) {
+    notify(app, &Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: "MoonCall".into(), from: from.into(), text: text.into(), time: crate::notes::now(), conv: Some(conv.into()) });
 }
 
 fn notify(app: &tauri::AppHandle, m: &Message) {

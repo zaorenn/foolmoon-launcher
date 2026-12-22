@@ -1,0 +1,39 @@
+import { test, expect, open, SETTINGS } from './tauri';
+
+const first = { size: [1000, 680] as [number, number], answers: { settings_get: { ...SETTINGS, onboarded: false } } };
+
+test('the first run opens like the website: asleep without colour, the hit, then the colour', async ({ page }) => {
+  await open(page, 'onboarding', first);
+  const mark = page.locator('.marklayer');
+  await expect(mark).toHaveAttribute('data-tone', 'mono');
+  await expect(mark).toHaveAttribute('data-tone', '', { timeout: 4000 });
+  await expect(page.locator('.hero .btn.cta')).toBeVisible();
+  await expect(page.locator('.hero .ctawrap')).toHaveCSS('opacity', '1', { timeout: 6000 });
+});
+
+test('a key ends the opening at once and does not press anything', async ({ page }) => {
+  await open(page, 'onboarding', first);
+  await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', 'mono');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', '', { timeout: 400 });
+  await expect(page.locator('.hero')).toBeVisible();
+});
+
+test('the sleeping moon at the end is held to open FoolMoon; a short press does nothing', async ({ page }) => {
+  const w = await open(page, 'onboarding', first);
+  await page.locator('.hero .btn.cta').click();
+  for (let n = 0; n < 4; n++) { await page.locator('.obf .btn:not(.ghost)').last().click(); await page.waitForTimeout(450); }
+  const moon = page.locator('.wake');
+  await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', 'mono');
+  await page.waitForTimeout(1100);
+  const done = async () => (await w.calls()).filter(c => c.cmd === 'onboarding_done').length;
+  const b = (await moon.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down(); await page.waitForTimeout(200); await page.mouse.up();
+  await page.waitForTimeout(900);
+  expect(await done()).toBe(0);
+  await page.mouse.down();
+  await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', '', { timeout: 3000 });
+  await page.mouse.up();
+  await expect.poll(done).toBe(1);
+});

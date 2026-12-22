@@ -1,0 +1,24 @@
+/* The box of pieces under a workshop's stage (toybox.tsx): they are carried or thrown onto the notch or the dock. */
+.tb{position:relative;display:flex;flex-direction:column;gap:7px;padding:8px 10px 9px;background:rgb(0 0 0 / .34);box-shadow:inset 0 1px 0 rgb(255 255 255 / .07);color:#f3ecea}
+/* the notch's box lies on the workshop's own night; the dock's stands under its stage, on a ground of its own */
+.ws-stage+.tb{background:#1b181e}
+.tb-shelves{display:flex;gap:3px;flex-wrap:wrap}
+.tb-shelves button{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border:0;border-radius:8px;background:none;color:rgb(255 255 255 / .74);font:500 11px/1 var(--font);cursor:pointer}
+.tb-shelves button:hover{color:#fff}
+.tb-shelves button.on{background:rgb(255 255 255 / .13);color:#fff}
+.tb-toys{display:flex;gap:4px;height:58px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:rgb(255 255 255 / .2) transparent}
+.tb-toy{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:54px;padding:4px 4px 0;border:0;border-radius:10px;background:none;color:inherit;cursor:grab;touch-action:none;user-select:none}
+.tb-toy:hover .tb-face{transform:translateY(-2px) rotate(-3deg)}
+.tb-toy.away .tb-face{opacity:.22}
+.tb-toy small{max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 10px/1.2 var(--font);color:rgb(255 255 255 / .74)}
+.tb-toy.on small{color:#fff}
+.tb-face{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:rgb(255 255 255 / .11);box-shadow:inset 0 1px 0 rgb(255 255 255 / .16),0 6px 12px -7px #000;transition:transform var(--d2) var(--out)}
+.tb-toy.on .tb-face{outline:2px solid var(--acc2);outline-offset:2px}
+.tb-toy.near .tb-face{outline:2px dashed #fff;outline-offset:3px}
+.tb-face.paint{width:36px;height:36px;border-radius:52% 48% 50% 50% / 62% 60% 40% 38%}
+.tb-face b{font-size:14px;font-weight:600;line-height:1}
+.tb-fly{position:absolute;left:0;top:0;z-index:20;cursor:grabbing;will-change:transform;touch-action:none}
+.tb-spark{position:absolute;z-index:19;width:6px;height:6px;border-radius:50%;pointer-events:none}
+.tb-lamp{position:absolute;z-index:4;width:26px;height:26px;margin:-13px;display:grid;place-items:center;border:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--acc2) 45%,var(--acc) 90%);box-shadow:0 0 calc(8px + 22px * var(--lv)) calc(1px + 5px * var(--lv)) color-mix(in srgb,var(--acc) 60%,transparent);color:#fff;cursor:grab;touch-action:none}
+.tb-lamp.ice{background:radial-gradient(circle at 35% 30%,#fff,rgb(190 214 240 / calc(.35 + .6 * var(--lv))));box-shadow:inset 0 0 0 1px rgb(255 255 255 / .5);color:#223}
+.tb-lamp:active{cursor:grabbing}

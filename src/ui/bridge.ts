@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { Edge, Face, Pattern, SpringId } from './ndress';
 import { listen, emit, type UnlistenFn } from '@tauri-apps/api/event';
 
 // What fails in a window with nothing there to catch it leaves a line in ui.log instead of no
@@ -212,7 +213,7 @@ export type Snippet = { id: string; name: string; keyword: string; text: string;
 export type Quicklink = { id: string; name: string; keyword: string; url: string; uses: number };
 export type Note = { id: string; text: string; pinned: boolean; created: number; updated: number };
 export type Todo = { id: string; text: string; done: boolean; due?: number | null; created: number; done_at?: number | null };
-export type Message = { id: number; app: string; from: string; text: string; time: number };
+export type Message = { id: number; app: string; from: string; text: string; time: number; conv?: string };
 export const notes = {
   list: () => invoke<Note[]>('notes_list'),
   save: (note: Partial<Note> & { text: string }) => invoke<Note | null>('note_save', { note: { id: '', pinned: false, created: 0, updated: 0, ...note } }),
@@ -323,7 +324,7 @@ export type VoiceCmd = { say: string; kind: 'app' | 'open' | 'type' | 'cmd' | 'd
 /** What saying something does with no model: one of the user's commands by its place, one of FoolMoon's in words, or null. */
 export type VoiceMeaning = { own: number | null } | { what: string } | null;
 export type VoiceGroup = { title: string; items: { title: string; say: string[] }[] };
-export type Settings = { widgets?: boolean; hotkeys: Record<string, string>; win_keys?: Record<string, boolean>; snap_no_file?: boolean; snap_no_card?: boolean; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; dict_words?: string[]; dict_fillers_keep?: boolean; dict_history_off?: boolean; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; focus_sites?: string[] | null; plain_files?: boolean; engines_idle?: number; update_beta?: boolean; quiet_shell?: boolean };
+export type Settings = { widgets?: boolean; call?: boolean; hotkeys: Record<string, string>; win_keys?: Record<string, boolean>; snap_no_file?: boolean; snap_no_card?: boolean; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; dict_words?: string[]; dict_fillers_keep?: boolean; dict_history_off?: boolean; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; focus_sites?: string[] | null; plain_files?: boolean; engines_idle?: number; update_beta?: boolean; quiet_shell?: boolean };
 /** A shortcut's state: registered (and, after a test, delivered), owned by another app, not a valid combination, or pressed but not delivered. */
 export type KeyCheck = { cmd: string; combo: string; state: 'ok' | 'taken' | 'invalid' | 'silent' };
 /** Voice commands done with no model (intent.rs). */
@@ -368,6 +369,13 @@ export type ThemePack = {
     notchRadius?: number;
     notchScale?: number;
     tabsPlace?: 'inside' | 'top' | 'side';
+    /** What the notch wears (ui/ndress.ts). */
+    notchEdge?: Edge;
+    notchGlow?: number;
+    notchPattern?: Pattern;
+    notchSpring?: SpringId;
+    notchFace?: Face;
+    notchWidth?: number;
     hoverOpen?: boolean;
     wheel?: boolean;
     music?: boolean;
@@ -387,6 +395,7 @@ export type DockLook = {
   position?: string; size?: string; autohide?: boolean; backdropAlways?: boolean; maximizedBackdrop?: string; cornerRadius?: number;
   opaque?: boolean; opacity?: number; adaptiveTone?: boolean; magnify?: string; hyperisland?: boolean; labels?: boolean; windowTitles?: boolean;
   appsLeft?: boolean; search?: string; trayCompact?: boolean; iconShadow?: boolean; runningDivider?: boolean;
+  tint?: string;
 };
 export type Pack = { moonpack: number; name: string; author?: string; theme?: ThemePack; pet?: PetPack; dock?: DockLook };
 export const packs = {

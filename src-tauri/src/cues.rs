@@ -8,8 +8,8 @@ use windows::core::PCWSTR;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
 const RATE: f32 = 22_050.0;
-const CUES: [&str; 8] = ["start", "stop", "ask", "drop", "done", "got", "focus", "held"];
-static MADE: [OnceLock<Vec<u8>>; 8] = [const { OnceLock::new() }; 8];
+const CUES: [&str; 10] = ["start", "stop", "ask", "drop", "done", "got", "focus", "held", "ring", "calling"];
+static MADE: [OnceLock<Vec<u8>>; 10] = [const { OnceLock::new() }; 10];
 
 /// (frequency Hz, start s, length s)
 fn notes(i: usize) -> &'static [(f32, f32, f32)] {
@@ -24,6 +24,10 @@ fn notes(i: usize) -> &'static [(f32, f32, f32)] {
         6 => &[(784.0, 0.0, 0.12), (659.0, 0.1, 0.12), (523.0, 0.2, 0.24)],
         // they waited for you: two light steps up
         7 => &[(587.0, 0.0, 0.08), (880.0, 0.09, 0.16)],
+        // a friend calls: a small phrase that asks twice
+        8 => &[(659.0, 0.0, 0.2), (784.0, 0.13, 0.2), (988.0, 0.26, 0.42), (784.0, 0.62, 0.2), (988.0, 0.75, 0.5)],
+        // ringing at their end: one soft low note
+        9 => &[(440.0, 0.0, 0.7), (554.0, 0.0, 0.7)],
         _ => &[(523.0, 0.0, 0.09), (659.0, 0.07, 0.09), (784.0, 0.14, 0.2)],
     }
 }
@@ -63,7 +67,8 @@ mod tests {
     fn cues_are_short_and_quiet() {
         for (i, name) in CUES.iter().enumerate() {
             let s = samples(notes(i));
-            assert!(s.len() < (RATE * 0.5) as usize, "{name} is too long");
+            let long = if matches!(*name, "ring" | "calling") { 1.4 } else { 0.5 };
+            assert!(s.len() < (RATE * long) as usize, "{name} is too long");
             let peak = s.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0);
             assert!(peak > 1000 && peak <= (0.15 * i16::MAX as f32) as u16 + 1, "{name} peaks at {peak}");
             // it ends in silence, so it does not click

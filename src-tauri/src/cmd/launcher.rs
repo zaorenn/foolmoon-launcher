@@ -191,7 +191,7 @@ pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, captio
     }
     let effect = match window.label() {
         "launcher" => tauri::window::Effect::Acrylic,
-        "settings" | "chat" => backdrop(),
+        "settings" | "chat" | "call" => backdrop(),
         _ => return,
     };
     let _ = window.set_effects(clear.then(|| WindowEffectsConfig { effects: vec![effect], ..Default::default() }));

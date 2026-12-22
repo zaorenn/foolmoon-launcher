@@ -12,6 +12,6 @@ export default defineConfig({
   server: { port: 1420, strictPort: true },
   build: {
     target: 'es2022',
-    rollupOptions: { input: { launcher: at('launcher.html'), notch: at('notch.html'), settings: at('settings.html'), chat: at('chat.html'), onboarding: at('onboarding.html'), pet: at('pet.html'), lens: at('lens.html'), mark: at('mark.html'), widgets: at('widgets.html') } }
+    rollupOptions: { input: { launcher: at('launcher.html'), notch: at('notch.html'), settings: at('settings.html'), chat: at('chat.html'), call: at('call.html'), onboarding: at('onboarding.html'), pet: at('pet.html'), lens: at('lens.html'), mark: at('mark.html'), widgets: at('widgets.html') } }
   }
 });

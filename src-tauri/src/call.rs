@@ -1,0 +1,478 @@
+//! MoonCall in FoolMoon: holds the engine (crates/mooncall) while it is switched on, seals what it
+//! keeps for the signed-in user, rings, and passes what happens to the windows as `call` events.
+//! Off, which is how it starts, there is no engine, no thread and no connection.
+
+use crate::Lock;
+use crate::{messages, settings, vault};
+use mooncall::store::{Disk, Helpers};
+use mooncall::{Config, Engine};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::runtime::Runtime;
+
+const LABEL: &str = "call";
+
+struct On {
+    engine: Arc<Engine>,
+    rt: Runtime,
+}
+
+static ON: Mutex<Option<On>> = Mutex::new(None);
+static APP: OnceLock<AppHandle> = OnceLock::new();
+/// What the other pages said before this one was there to hear it; None once it listens.
+static EARLY: Mutex<Option<Vec<Value>>> = Mutex::new(Some(vec![]));
+/// Which ring is sounding; another number ends it.
+static RING: AtomicU64 = AtomicU64::new(0);
+/// The call that sounds now, so one ring is not started twice.
+static RINGS: Mutex<String> = Mutex::new(String::new());
+
+fn dir(app: &AppHandle) -> PathBuf {
+    app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FoolMoon")).join("call")
+}
+
+/// Where files from friends arrive.
+fn downloads() -> PathBuf {
+    let home = std::env::var("USERPROFILE").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
+    home.join("Downloads").join("MoonCall")
+}
+
+fn engine() -> Option<Arc<Engine>> {
+    ON.guard().as_ref().map(|o| o.engine.clone())
+}
+
+fn start(app: &AppHandle) -> Result<(), String> {
+    let mut on = ON.guard();
+    if on.is_some() {
+        return Ok(());
+    }
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("mooncall").enable_all().build().map_err(|e| e.to_string())?;
+    let name = Some(settings::stored().user_name).filter(|n| !n.trim().is_empty()).or_else(|| std::env::var("USERNAME").ok()).unwrap_or_else(|| "Moon".into());
+    let a = app.clone();
+    let cfg = Config { disk: Disk { dir: dir(app), read: |p| vault::read(p), write: vault::write }, downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
+    let engine = rt.block_on(Engine::start(cfg))?;
+    *on = Some(On { engine, rt });
+    Ok(())
+}
+
+/// Goes offline. Those in a call with this PC are told.
+pub fn stop() {
+    hush();
+    let Some(on) = ON.guard().take() else { return };
+    on.rt.block_on(async {
+        let _ = tokio::time::timeout(Duration::from_secs(4), on.engine.stop()).await;
+    });
+    on.rt.shutdown_timeout(Duration::from_millis(300));
+}
+
+/// Comes online when FoolMoon starts, if MoonCall is on; a little later than the rest.
+pub fn init(app: AppHandle) {
+    let _ = APP.set(app.clone());
+    if !settings::stored().call {
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(6));
+        if settings::stored().call {
+            if let Err(e) = start(&app) {
+                crate::logs::write("foolmoon", &format!("MoonCall: {e}"));
+            }
+            tell(&app, json!({"t": "state"}));
+        }
+    });
+}
+
+fn tell(app: &AppHandle, v: Value) {
+    let _ = app.emit("call", v);
+}
+
+/// What the engine says, on its way to the windows.
+fn heard(app: &AppHandle, v: Value) {
+    match v["t"].as_str().unwrap_or_default() {
+        // what two pages say to each other is for the call's page alone, and none of it may be lost
+        "rtc" => {
+            let mut early = EARLY.guard();
+            match early.as_mut() {
+                Some(q) if q.len() < 400 => q.push(v),
+                Some(_) => {}
+                None => {
+                    let _ = app.emit_to(LABEL, "call", v);
+                }
+            }
+            return;
+        }
+        "call" => ring_for(&v["ringing"], &v["call"]),
+        "call-over" => {
+            if let Some(q) = EARLY.guard().as_mut() {
+                q.clear();
+            }
+        }
+        "msg" => card(app, &v),
+        _ => {}
+    }
+    tell(app, v);
+}
+
+fn hush() {
+    RING.fetch_add(1, Ordering::SeqCst);
+    RINGS.guard().clear();
+}
+
+/// Rings for a call that comes in, and the quiet tone while this PC waits for an answer.
+fn ring_for(ringing: &Value, call: &Value) {
+    let quiet = ringing["muted"].as_bool().unwrap_or(false) || foolmoon_core::focus::mode().is_some();
+    let waits = call["since"].as_u64() == Some(0);
+    let (id, cue, every) = match (ringing["id"].as_str(), call["id"].as_str()) {
+        (Some(r), _) if !quiet => (r, "ring", 2400),
+        (_, Some(c)) if waits => (c, "calling", 3200),
+        _ => return hush(),
+    };
+    {
+        let mut now = RINGS.guard();
+        if *now == id {
+            return;
+        }
+        *now = id.into();
+    }
+    let turn = RING.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        // the engine ends a call nobody answers; this only makes sure a ring never outlives it
+        for _ in 0..20 {
+            if RING.load(Ordering::SeqCst) != turn {
+                return;
+            }
+            crate::cues::play(cue);
+            let t0 = std::time::Instant::now();
+            while t0.elapsed() < Duration::from_millis(every) {
+                if RING.load(Ordering::SeqCst) != turn {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(60));
+            }
+        }
+    });
+}
+
+/// A message nobody is looking at shows in the notch, like those of other chat apps.
+fn card(app: &AppHandle, v: &Value) {
+    let m = &v["msg"];
+    let looking = app.get_webview_window(LABEL).is_some_and(|w| w.is_focused().unwrap_or(false));
+    if looking || v["muted"].as_bool().unwrap_or(false) || m["from"].as_str().unwrap_or_default().is_empty() || !m["call"].is_null() {
+        return;
+    }
+    let tr = crate::tools::tr();
+    let name = v["name"].as_str().unwrap_or_default();
+    let text = match m["file"]["name"].as_str() {
+        Some(f) if tr => format!("Bir dosya gönderiyor: {f}"),
+        Some(f) => format!("Wants to send a file: {f}"),
+        None => m["text"].as_str().unwrap_or_default().chars().take(400).collect(),
+    };
+    let from = match v["room"].as_str() {
+        Some(r) => format!("{name} · {r}"),
+        None => name.to_string(),
+    };
+    messages::from_call(app, &from, &text, v["conv"].as_str().unwrap_or_default());
+}
+
+/// Sends what was written in the notch's card.
+pub fn reply(conv: &str, text: &str) -> Result<String, String> {
+    let e = engine().ok_or("off")?;
+    e.say(conv, text, None).map_err(|w| words(&w))?;
+    e.read(conv);
+    Ok(String::new())
+}
+
+fn words(why: &str) -> String {
+    let tr = crate::tools::tr();
+    match why {
+        "nobody" if tr => "Bu konuşmada artık kimse yok.".into(),
+        "nobody" => "Nobody is in this conversation any more.".into(),
+        w => w.into(),
+    }
+}
+
+/// The page may use the microphone and the camera, and only in this window; nothing else asks.
+fn let_it_hear(w: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::PermissionRequestedEventHandler;
+    use windows_core::Interface;
+    let _ = w.with_webview(|page| unsafe {
+        let Ok(v) = page.controller().CoreWebView2() else { return };
+        let mut token = 0;
+        let _ = v.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                args.PermissionKind(&mut kind)?;
+                if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE || kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA {
+                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                    // not remembered: every FoolMoon window shares one profile
+                    if let Ok(a) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
+                        a.SetSavesInProfile(false)?;
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
+    });
+}
+
+/// Opens MoonCall, on a conversation when given.
+pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
+    let conv = conv.filter(|c| mooncall::store::plain_id(c));
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        if let Some(c) = conv {
+            let _ = w.emit("call-show", c);
+        }
+        return Ok(());
+    }
+    use tauri::utils::config::WindowEffectsConfig;
+    let url = match &conv {
+        Some(c) => format!("call.html#{c}"),
+        None => "call.html".into(),
+    };
+    let w = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App(url.into()))
+        .title("MoonCall")
+        .inner_size(1040.0, 700.0)
+        .min_inner_size(640.0, 460.0)
+        .center()
+        .theme(Some(tauri::Theme::Dark))
+        .transparent(true)
+        .effects(WindowEffectsConfig { effects: vec![crate::backdrop()], ..Default::default() })
+        .build()
+        .map_err(|e| e.to_string())?;
+    crate::style_frame(&w, 0x0024_1d2a, 0x001a_1618);
+    let_it_hear(&w);
+    let w2 = w.clone();
+    w.on_window_event(move |e| match e {
+        // the call's sound lives in this page: closed during a call, the window only steps aside
+        tauri::WindowEvent::CloseRequested { api, .. } if in_call() => {
+            api.prevent_close();
+            let _ = w2.hide();
+        }
+        tauri::WindowEvent::Destroyed => *EARLY.guard() = Some(vec![]),
+        tauri::WindowEvent::DragDrop(d) => {
+            let v = match d {
+                tauri::DragDropEvent::Enter { paths, .. } => json!({"over": true, "n": paths.len()}),
+                tauri::DragDropEvent::Drop { paths, .. } => json!({"over": false, "paths": paths}),
+                tauri::DragDropEvent::Leave => json!({"over": false}),
+                _ => return,
+            };
+            let _ = w2.emit_to(LABEL, "call-drop", v);
+        }
+        _ => {}
+    });
+    Ok(())
+}
+
+fn in_call() -> bool {
+    engine().is_some_and(|e| !e.snapshot()["call"].is_null())
+}
+
+/* ---------- commands ---------- */
+
+/// What the pages ask of the engine.
+#[derive(Deserialize)]
+#[serde(tag = "do", rename_all = "kebab-case")]
+pub enum Do {
+    Me { name: String, hue: u16 },
+    Invite,
+    InviteCancel { code: String },
+    Join { code: String },
+    JoinCancel { id: String },
+    Nick { id: String, nick: String },
+    Block { id: String, on: bool },
+    Remove { id: String },
+    Mute { conv: String, on: bool },
+    Check { id: String },
+    Say { conv: String, text: String, re: Option<String> },
+    Offer { conv: String, path: String },
+    Take { conv: String, id: String },
+    Cancel { conv: String, id: String },
+    React { conv: String, id: String, emoji: String },
+    TakeBack { conv: String, id: String },
+    Page { conv: String, before: Option<String> },
+    Read { conv: String },
+    Typing { conv: String },
+    RoomNew { name: String, friends: Vec<String> },
+    RoomMember { id: String, who: String, add: bool },
+    RoomAnswer { id: String, yes: bool },
+    RoomLeave { id: String },
+    Start { conv: String },
+    Answer { yes: bool },
+    Leave,
+    Rtc { peer: String, data: Value },
+}
+
+/// Runs in the engine's own runtime: some of it starts work that goes on.
+fn does(what: Do) -> Result<Value, String> {
+    let (e, rt) = {
+        let on = ON.guard();
+        let on = on.as_ref().ok_or("off")?;
+        (on.engine.clone(), on.rt.handle().clone())
+    };
+    let _in = rt.enter();
+    let to = |v: Result<mooncall::store::Message, String>| v.map(|m| json!(m));
+    Ok(match what {
+        Do::Me { name, hue } => json!(e.set_me(&name, hue)),
+        Do::Invite => json!(e.invite()?),
+        Do::InviteCancel { code } => json!(e.invite_cancel(&code)),
+        Do::Join { code } => json!(e.join(&code)?),
+        Do::JoinCancel { id } => json!(e.join_cancel(&id)),
+        Do::Nick { id, nick } => json!(e.friend_nick(&id, &nick)),
+        Do::Block { id, on } => json!(e.friend_block(&id, on)),
+        Do::Remove { id } => json!(e.friend_remove(&id)),
+        Do::Mute { conv, on } => json!(e.mute(&conv, on)),
+        Do::Check { id } => json!(e.check_words(&id)),
+        Do::Say { conv, text, re } => to(e.say(&conv, &text, re))?,
+        Do::Offer { conv, path } => to(e.offer(&conv, &path))?,
+        Do::Take { conv, id } => json!(e.take(&conv, &id)?),
+        Do::Cancel { conv, id } => json!(e.file_cancel(&conv, &id)),
+        Do::React { conv, id, emoji } => json!(e.react(&conv, &id, &emoji)),
+        Do::TakeBack { conv, id } => json!(e.take_back(&conv, &id)),
+        Do::Page { conv, before } => json!(e.page(&conv, before.as_deref())),
+        Do::Read { conv } => json!(e.read(&conv)),
+        Do::Typing { conv } => json!(e.typing(&conv)),
+        Do::RoomNew { name, friends } => json!(e.room_new(&name, &friends)?),
+        Do::RoomMember { id, who, add } => json!(e.room_member(&id, &who, add)?),
+        Do::RoomAnswer { id, yes } => json!(e.room_answer(&id, yes)),
+        Do::RoomLeave { id } => json!(e.room_leave(&id)),
+        Do::Start { conv } => json!(e.call_start(&conv)?),
+        Do::Answer { yes } => json!(e.call_answer(yes)?),
+        Do::Leave => json!(e.call_leave()),
+        Do::Rtc { peer, data } => json!(e.rtc(&peer, data)?),
+    })
+}
+
+#[tauri::command]
+pub async fn call_do(what: Do) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || does(what)).await.map_err(|e| e.to_string())?
+}
+
+/// The overview, or how it is set up while it is off.
+#[tauri::command]
+pub async fn call_state() -> Value {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut v = engine().map(|e| e.snapshot()).unwrap_or_else(|| json!({}));
+        v["on"] = json!(settings::stored().call);
+        v["runs"] = json!(engine().is_some());
+        v["folder"] = json!(downloads());
+        v
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// The page listens from here on; what was said before is handed over.
+#[tauri::command]
+pub fn call_ready() -> Vec<Value> {
+    EARLY.guard().take().unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn call_switch(app: AppHandle, on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if on {
+            start(&app)?;
+        }
+        let mut s = settings::stored();
+        s.call = on;
+        settings::set(s);
+        if !on {
+            stop();
+        }
+        tell(&app, json!({"t": "state"}));
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// How PCs find each other; the engine starts again with it.
+#[tauri::command]
+pub async fn call_ways(app: AppHandle, helpers: Helpers, own: String, hide: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let e = engine().ok_or("off")?;
+        if in_call() {
+            return Err("busy".into());
+        }
+        e.set_ways(helpers, &own, hide)?;
+        drop(e);
+        stop();
+        let r = start(&app);
+        tell(&app, json!({"t": "state"}));
+        r
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Where the page sends this friend's sound and picture.
+#[tauri::command]
+pub async fn call_media(peer: String) -> Result<(String, u16), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (e, rt) = {
+            let on = ON.guard();
+            let on = on.as_ref().ok_or("off")?;
+            (on.engine.clone(), on.rt.handle().clone())
+        };
+        rt.block_on(e.media(&peer))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn call_open(app: AppHandle, conv: Option<String>) -> Result<(), String> {
+    open(&app, conv)
+}
+
+/// Lets the user choose a file to offer; it is offered only by what they pick here.
+#[tauri::command]
+pub async fn call_pick(app: AppHandle) -> Option<String> {
+    let owner = app.get_webview_window(LABEL).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    let tr = crate::tools::tr();
+    tauri::async_runtime::spawn_blocking(move || crate::dialog::pick_file(owner, if tr { "Gönderilecek dosya" } else { "File to send" }, if tr { "Bütün dosyalar" } else { "All files" }, "*"))
+        .await
+        .ok()?
+        .map(|p| p.display().to_string())
+}
+
+/// Writes MoonCall's own files again the way the setting now says, sealed or plain. The engine is
+/// away meanwhile, so nothing it saves is written over.
+pub fn resave() {
+    fn walk(d: &std::path::Path) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p);
+            } else if p.extension().is_some_and(|x| x == "json") {
+                if let Some(b) = vault::read(&p) {
+                    let _ = vault::write(&p, &b);
+                }
+            }
+        }
+    }
+    let Some(app) = APP.get() else { return };
+    // during a call the files are written the new way as they change
+    if in_call() {
+        return;
+    }
+    let ran = engine().is_some();
+    if ran {
+        stop();
+    }
+    walk(&dir(app));
+    if ran {
+        let _ = start(app);
+        tell(app, json!({"t": "state"}));
+    }
+}

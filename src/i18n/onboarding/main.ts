@@ -12,7 +12,7 @@ export const TEXT = {
     scanning: 'Yerel model sunucuları aranıyor…', none: 'Başka bir model programı yok, sorun değil: yukarıdaki önerilen modeli indir, gerisini FoolMoon halleder. LM Studio ya da Ollama kullanıyorsan onları da kendisi bulur. Model başka bir bilgisayarda çalışıyorsa ya da kendi API anahtarını kullanmak istersen, adresini Ayarlar ▸ MoonAgent’tan ekle.', startSrv: 'Sunucuyu başlat', running: 'Çalışıyor', ready: 'Hazır, gerekince açılır', stopped: 'Kapalı', noModels: 'Model indirilmemiş', pick: 'Varsayılan model', rescan: 'Yeniden tara', ownKey: 'Kendi API anahtarını kullan', ownKeyTip: 'OpenAI, Anthropic, Gemini, OpenRouter, Groq gibi bir servisi anahtarınla eklemek için Ayarlar ▸ MoonAgent’ı açar', get: 'İndir',
     voiceT: 'Bas, konuş, bırak', voiceS: 'Tuşu basılı tutarken konuş; bıraktığında yazı odaktaki uygulamaya yazılır. Shift ile birlikte tutarsan MoonAgent’a sorulur.',
     tryIt: 'Dene: buraya tıkla, tuşu basılı tut ve konuş', off: 'Kapalı', voiceNote: 'Whisper yoksa dikte Windows konuşma tanımayı kullanır; bunun için Gizlilik ▸ Konuşma ▸ Çevrimiçi konuşma tanıma açık olmalı.',
-    doneT: 'Hazırsın.', doneS: 'FoolMoon artık arka planda, bir tuş uzağında. Bilmen gereken kısayollar bunlar.', autostart: 'Oturum açınca başlat',
+    wake: 'Uyuyan aya basılı tut: uyansın ve FoolMoon açılsın.', doneT: 'Hazırsın.', doneS: 'FoolMoon artık arka planda, bir tuş uzağında. Bilmen gereken kısayollar bunlar.', autostart: 'Oturum açınca başlat',
     k1: 'Launcher', k2: 'MoonAgent’a sor', k3: 'Dikte', k4: 'MoonAgent’a sesle sor', k5: 'Eylemler', k6: 'Pano geçmişi',
   },
   en: {
@@ -26,7 +26,7 @@ export const TEXT = {
     scanning: 'Looking for local model servers…', none: 'No other model app is needed: download the suggested model above and FoolMoon does the rest. If you use LM Studio or Ollama, it finds them too. If your model runs on another computer, or you want to use your own API key, add its endpoint in Settings ▸ MoonAgent.', startSrv: 'Start server', running: 'Running', ready: 'Ready, starts when needed', stopped: 'Stopped', noModels: 'No models downloaded', pick: 'Default model', rescan: 'Scan again', ownKey: 'Use your own API key', ownKeyTip: 'Opens Settings ▸ MoonAgent to add a service such as OpenAI, Anthropic, Gemini, OpenRouter or Groq with your key', get: 'Get',
     voiceT: 'Hold, speak, release', voiceS: 'Speak while holding the key; when you let go, the text is typed into the focused app. Hold Shift too and it goes to MoonAgent.',
     tryIt: 'Try it: click here, hold the key and speak', off: 'Off', voiceNote: 'Without Whisper, dictation uses Windows speech recognition, which needs Privacy ▸ Speech ▸ Online speech recognition turned on.',
-    doneT: 'You’re set.', doneS: 'FoolMoon now waits in the background, one key away. These are the keys worth knowing.', autostart: 'Launch at login',
+    wake: 'Hold the sleeping moon: it wakes, and FoolMoon opens.', doneT: 'You’re set.', doneS: 'FoolMoon now waits in the background, one key away. These are the keys worth knowing.', autostart: 'Launch at login',
     k1: 'Launcher', k2: 'Ask MoonAgent', k3: 'Dictate', k4: 'Ask MoonAgent by voice', k5: 'Actions', k6: 'Clipboard history',
   },
 };

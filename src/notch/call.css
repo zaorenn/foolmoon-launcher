@@ -1,0 +1,13 @@
+/* MoonCall's card and time in the notch */
+.pill.callin{width:380px;padding:12px 14px}
+.ringc{flex-direction:row;align-items:center;gap:13px;min-height:46px}
+.ringc .sp{flex:1}
+.ringc .who{gap:3px}
+.rcb{width:42px;height:42px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;color:#fff;box-shadow:var(--raise-2);transition:box-shadow var(--d1),filter var(--d1)}
+.rcb:hover{filter:brightness(1.1);box-shadow:var(--raise-3)}
+.rcb:active{box-shadow:var(--sink-1)}
+.rcb.no{background:#c8323a}
+.rcb.yes{background:#1f8f5a}
+.rcb:focus-visible,.callc:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.callc{border:0;background:none;color:var(--ok);font:inherit;font-size:var(--f2);font-variant-numeric:tabular-nums}
+:root[data-place=top] .pill.callin{--rb:22px}

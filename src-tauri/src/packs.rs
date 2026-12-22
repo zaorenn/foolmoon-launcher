@@ -93,6 +93,14 @@ pub struct Dock {
     pub icon_shadow: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running_divider: Option<bool>,
+    /// The dock's own colour as #rrggbb; empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<String>,
+}
+
+/// #rrggbb and nothing else.
+fn is_hex6(v: &str) -> bool {
+    v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
 fn clean_dock(d: &mut Dock) {
@@ -106,6 +114,9 @@ fn clean_dock(d: &mut Dock) {
     one(&mut d.maximized_backdrop, &["off", "blur", "solid", "merge_bar"]);
     one(&mut d.magnify, &["off", "highlight", "subtle", "full"]);
     one(&mut d.search, &["field", "icon", "hidden"]);
+    if d.tint.as_deref().is_some_and(|t| !t.is_empty() && !is_hex6(t)) {
+        d.tint = None;
+    }
     d.corner_radius = d.corner_radius.map(|v| v.min(28));
     d.opacity = d.opacity.map(|v| v.clamp(20, 100));
 }
@@ -162,6 +173,19 @@ pub struct Look {
     /// Where the open notch shows its tabs: "inside", "top" or "side".
     #[serde(default, rename = "tabsPlace", skip_serializing_if = "Option::is_none")]
     pub tabs_place: Option<String>,
+    /// What the notch wears over its material (src/ui/ndress.ts): edge, glow (0–1), pattern, motion, typeface, least width at rest.
+    #[serde(default, rename = "notchEdge", skip_serializing_if = "Option::is_none")]
+    pub notch_edge: Option<String>,
+    #[serde(default, rename = "notchGlow", skip_serializing_if = "Option::is_none")]
+    pub notch_glow: Option<f64>,
+    #[serde(default, rename = "notchPattern", skip_serializing_if = "Option::is_none")]
+    pub notch_pattern: Option<String>,
+    #[serde(default, rename = "notchSpring", skip_serializing_if = "Option::is_none")]
+    pub notch_spring: Option<String>,
+    #[serde(default, rename = "notchFace", skip_serializing_if = "Option::is_none")]
+    pub notch_face: Option<String>,
+    #[serde(default, rename = "notchWidth", skip_serializing_if = "Option::is_none")]
+    pub notch_width: Option<f64>,
     #[serde(default, rename = "hoverOpen", skip_serializing_if = "Option::is_none")]
     pub hover_open: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -370,7 +394,7 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
             }
         }
         // the look takes these as plain #rrggbb, nothing a stylesheet could be talked into
-        let hex6 = |v: &Option<String>| v.as_deref().is_some_and(|v| v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit()));
+        let hex6 = |v: &Option<String>| v.as_deref().is_some_and(is_hex6);
         if !hex6(&t.look.paper) {
             t.look.paper = None;
         }
@@ -393,6 +417,17 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
         if !matches!(t.look.tabs_place.as_deref(), None | Some("inside" | "top" | "side")) {
             t.look.tabs_place = None;
         }
+        let one = |v: &mut Option<String>, of: &[&str]| {
+            if v.as_deref().is_some_and(|x| !of.contains(&x)) {
+                *v = None;
+            }
+        };
+        one(&mut t.look.notch_edge, &["line", "accent", "duo", "double", "under"]);
+        one(&mut t.look.notch_pattern, &["none", "stars", "aurora", "dawn", "waves", "dots", "grid", "carbon", "scan"]);
+        one(&mut t.look.notch_spring, &["normal", "calm", "springy", "snap"]);
+        one(&mut t.look.notch_face, &["", "mono", "serif", "tech", "soft"]);
+        t.look.notch_glow = t.look.notch_glow.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
+        t.look.notch_width = t.look.notch_width.filter(|v| v.is_finite()).map(|v| if v < 90.0 { 0.0 } else { v.min(360.0).round() });
         t.look.notch_scale = t.look.notch_scale.filter(|v| v.is_finite()).map(|v| v.clamp(0.85, 1.2));
         t.look.notch_radius = t.look.notch_radius.filter(|v| v.is_finite()).map(|v| v.clamp(10.0, 32.0).round());
         t.look.width = t.look.width.filter(|v| v.is_finite()).map(|v| v.clamp(600.0, 1000.0).round());
@@ -726,6 +761,9 @@ mod tests {
                     place: Some("island".into()),
                     idle_show: Some("clock".into()),
                     notch_radius: Some(26.0),
+                    notch_pattern: Some("aurora".into()),
+                    notch_edge: Some("url(x)".into()),
+                    notch_glow: Some(9.0),
                     material: Some("frost".into()),
                     opacity: Some(0.82),
                     music: Some(true),
@@ -744,6 +782,7 @@ mod tests {
         assert_eq!(t.base, "new");
         assert_eq!(t.colors.len(), 1);
         assert_eq!(t.look.notch_radius, Some(26.0));
+        assert_eq!((t.look.notch_pattern.as_deref(), t.look.notch_edge.as_deref(), t.look.notch_glow), (Some("aurora"), None, Some(1.0)));
         assert_eq!(t.look.place.as_deref(), Some("island"));
         assert!(decode_share("foolmoon://pack/not-valid-json").is_err());
     }

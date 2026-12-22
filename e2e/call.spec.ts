@@ -1,0 +1,215 @@
+// MoonCall's window: the first time, a conversation, files, codes, groups; and a whole call between
+// two windows, with a made-up microphone, camera and screen, over a stand-in for the engine's way.
+import { chromium, type Page } from '@playwright/test';
+import { createSocket, type RemoteInfo } from 'node:dgram';
+import { networkInterfaces } from 'node:os';
+import { expect, open, test } from './tauri';
+import { DO, ELIF, friend, GOING, ME, ROOM, SNAP, t0 } from './callers';
+
+const did = async (o: { calls: () => Promise<{ cmd: string; args: unknown }[]> }, what: string) => (await o.calls()).filter(c => c.cmd === 'call_do' && (c.args as { what: { do: string } }).what.do === what).map(c => (c.args as { what: Record<string, unknown> }).what);
+
+test('off, it says what turning it on means and connects to nobody', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: { on: false, runs: false, folder: '' } }, size: [1040, 700] });
+  await expect(page.getByRole('heading', { name: 'Talk to your friends directly' })).toBeVisible();
+  await expect(page.locator('.know')).toContainText('Helpers see your internet addresses, never what you write or say');
+  expect((await o.calls()).some(c => c.cmd === 'call_switch')).toBe(false);
+  await page.getByLabel('The name your friends see').fill('Serra');
+  await o.answer('call_state', SNAP);
+  await page.getByRole('button', { name: 'Turn MoonCall on' }).click();
+  await expect(page.getByText('Who shall we talk to?')).toBeVisible();
+  expect((await did(o, 'me'))[0].name).toBe('Serra');
+});
+
+test('a conversation: writing, answering, reacting, and links that open in the browser', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO }, size: [1040, 700] });
+  await page.getByRole('button', { name: /Elif/ }).first().click();
+  await expect(page.locator('.bub')).toHaveCount(3);
+  await expect(page.locator('.rcpt')).toHaveText('read');
+  await page.getByRole('button', { name: 'https://github.com/zaorenn', exact: true }).click();
+  expect((await o.calls()).find(c => c.cmd === 'open_link')?.args).toEqual({ target: 'https://github.com/zaorenn' });
+  await page.locator('#m-3').hover();
+  await page.locator('#m-3').getByRole('button', { name: 'Reply' }).click();
+  await expect(page.locator('.reb')).toContainText('Akşam konuşalım mı?');
+  const box = page.getByRole('textbox', { name: 'Write to Elif…' });
+  await expect(box).toBeFocused();
+  await box.fill('Olur!');
+  await box.press('Enter');
+  expect((await did(o, 'say'))[0]).toMatchObject({ conv: ELIF, text: 'Olur!', re: '3' });
+  await expect(box).toHaveValue('');
+  // it comes back as an event, once
+  await o.emit('call', { t: 'msg', conv: ELIF, msg: { id: '9', at: t0 + 300_000, text: 'Olur!', to: [ELIF] }, muted: false });
+  await o.emit('call', { t: 'msg', conv: ELIF, msg: { id: '9', at: t0 + 300_000, text: 'Olur!', to: [ELIF] }, muted: false });
+  await expect(page.locator('.bub', { hasText: 'Olur!' })).toHaveCount(1);
+  await o.emit('call', { t: 'typing', conv: ELIF, from: ELIF });
+  await expect(page.locator('main header')).toContainText('Elif is writing');
+  // the page keeps what was being written for each friend
+  await box.fill('yarım');
+  await page.getByRole('button', { name: /Can/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Write to Can…' })).toHaveValue('');
+  await page.getByRole('button', { name: /Elif/ }).first().click();
+  await expect(box).toHaveValue('yarım');
+});
+
+test('a file is taken only by holding the button down; letting go early takes nothing', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO }, size: [1040, 700] });
+  await page.getByRole('button', { name: /Elif/ }).first().click();
+  const file = page.locator('.file');
+  await expect(file).toContainText('This file is a program');
+  const hold = file.getByRole('button', { name: 'Hold to accept' });
+  await hold.click();
+  await hold.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  await page.mouse.up();
+  await page.waitForTimeout(900);
+  expect(await did(o, 'take')).toHaveLength(0);
+  // by hand
+  await page.mouse.down();
+  await expect.poll(async () => (await did(o, 'take')).length).toBe(1);
+  await page.mouse.up();
+  // and by key
+  await hold.focus();
+  await page.keyboard.down('Space');
+  await expect.poll(async () => (await did(o, 'take')).length).toBe(2);
+  await page.keyboard.up('Space');
+  // on its way it has a bar, and done a place
+  await o.emit('call', { t: 'moved', id: '2', peer: ELIF, at: 6_200_000, size: 12_400_000 });
+  await expect(file.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+});
+
+test('codes, details and a group that asks', async ({ page }) => {
+  const o = await open(page, 'call', { lang: 'tr', answers: { call_state: SNAP, call_do: DO }, size: [1040, 700] });
+  await page.getByRole('button', { name: 'Yeni', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Arkadaş davet et' }).click();
+  await expect(page.locator('output.code')).toHaveText('MOON-AAAA-BBBB-CCCC');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Yeni', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Davet kodum var' }).click();
+  await page.getByRole('textbox', { name: 'Arkadaşının kodu' }).fill('MOON-XYZ');
+  await page.getByRole('button', { name: 'Ekle' }).click();
+  expect((await did(o, 'join'))[0].code).toBe('MOON-XYZ');
+  await expect(page.getByRole('dialog')).toContainText('Eklendi');
+  await page.getByRole('dialog').getByRole('button', { name: 'Kapat' }).last().click();
+  // nobody is in a group before they said yes
+  await page.getByRole('button', { name: /Film gecesi/ }).click();
+  await expect(page.locator('main')).toContainText('Katılırsan gruptakilerin bilgisayarları da seninkine bağlanır');
+  await page.getByRole('button', { name: 'Katıl', exact: true }).click();
+  expect((await did(o, 'room-answer'))[0]).toMatchObject({ id: ROOM, yes: true });
+  await page.getByRole('button', { name: /Elif/ }).first().click();
+  await page.locator('.ttl2').click();
+  await expect(page.locator('.num')).toHaveText('12345 67890 12345 67890 12345 67890');
+  await page.getByRole('button', { name: 'Arkadaşlıktan çıkar' }).click();
+  expect(await did(o, 'remove')).toHaveLength(0);
+  await page.getByRole('button', { name: 'Evet' }).click();
+  expect(await did(o, 'remove')).toHaveLength(1);
+});
+
+/** This PC's own address, as the engine picks it. */
+const lan = () => Object.values(networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
+
+test('two windows in a call hear and see each other, and find each other again', async () => {
+  test.setTimeout(60_000);
+  const ip = lan();
+  test.skip(!ip, 'no network here');
+  const browser = await chromium.launch({ channel: 'msedge', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen'] });
+  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const socks: ReturnType<typeof createSocket>[] = [];
+  const who = [{ me: ME, other: ELIF }, { me: ELIF, other: ME }].map(w => ({ ...w, page: null as unknown as Page, sock: null as ReturnType<typeof createSocket> | null, at: null as RemoteInfo | null }));
+  const call = { id: 'call1', conv: '', peers: [] as string[], asked: [], since: Date.now() };
+  const o = await Promise.all(who.map(async (w, i) => {
+    w.page = await context.newPage();
+    // the engine's part: a way for the packets, and the pages' words carried over
+    await w.page.exposeFunction('__node', async (cmd: string, args: { peer?: string; what?: { do: string; data: unknown } }) => {
+      const them = who[1 - i];
+      if (cmd === 'call_media') {
+        w.sock?.close();
+        w.at = null;
+        const s = w.sock = createSocket('udp4');
+        await new Promise<void>(r => s.bind(0, ip, r));
+        s.on('message', (m, from) => { w.at = from; if (them.sock && them.at) them.sock.send(m, them.at.port, them.at.address); });
+        socks.push(s);
+        return [ip, s.address().port];
+      }
+      if (args.what?.do === 'rtc') setTimeout(() => them.page.evaluate(d => (window as unknown as { __fm: { emit: (e: string, p: unknown) => void } }).__fm.emit('call', d), { t: 'rtc', call: 'call1', from: w.me, data: args.what!.data }).catch(() => {}), 5);
+      return args.what?.do === 'page' ? [] : null;
+    });
+    const snap = { ...SNAP, groups: [], me: { id: w.me, name: i ? 'Elif' : 'Serra', hue: i ? 350 : 224 }, friends: [friend(w.other, i ? 'Serra' : 'Elif', i ? 224 : 350)], call: { ...call, conv: w.other, peers: [w.other] } };
+    return open(w.page, 'call', { answers: { call_state: snap, call_do: { __node: true }, call_media: { __node: true } }, size: [1040, 700] });
+  }));
+  void o;
+  const [a, b] = who.map(w => w.page);
+  for (const p of [a, b]) await expect(p.locator('.tile').first().locator('.face')).toHaveClass(/on/, { timeout: 15_000 });
+  // the made-up microphone beeps: the other side hears it
+  await expect.poll(() => b.locator('.tile.talk').count(), { timeout: 10_000, intervals: [60] }).toBeGreaterThan(0);
+  // muted, the other window says so
+  await a.getByRole('button', { name: 'Turn the microphone off' }).click();
+  await expect(b.locator('.tile').first()).toContainText('microphone is off');
+  // a camera switched on shows on the other side, moving
+  await a.getByRole('button', { name: 'Turn the camera on' }).click();
+  const v = b.locator('.tile').first().locator('video');
+  await expect(v).toBeVisible();
+  const frames = () => v.evaluate((x: HTMLVideoElement) => x.getVideoPlaybackQuality().totalVideoFrames);
+  await expect.poll(frames, { timeout: 10_000 }).toBeGreaterThan(10);
+  // so does a shared screen
+  await b.getByRole('button', { name: 'Share your screen' }).click();
+  await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
+  await expect.poll(() => a.locator('.scr video').evaluate((x: HTMLVideoElement) => x.videoWidth), { timeout: 10_000 }).toBeGreaterThan(100);
+  await a.screenshot({ path: test.info().outputPath('call.png') });
+  // one of them starts over (the window was opened anew): the call goes on by itself
+  await a.reload();
+  await expect(b.locator('.tile').first()).not.toContainText('Connecting', { timeout: 20_000 });
+  await expect(a.locator('.tile').first().locator('.face')).toHaveClass(/on/, { timeout: 20_000 });
+  await expect.poll(() => a.locator('.scr video').evaluate((x: HTMLVideoElement) => x.videoWidth), { timeout: 15_000 }).toBeGreaterThan(100);
+  await browser.close();
+  socks.forEach(s => { try { s.close(); } catch { /* closed already */ } });
+});
+
+test('a call rings in the notch and is answered there; a message is too', async ({ page }) => {
+  const o = await open(page, 'notch', { lang: 'tr', answers: { call_state: { on: true, runs: true, folder: '' } }, size: [760, 480] });
+  await o.emit('call', { t: 'call', call: null, ringing: { id: 'r1', conv: ELIF, from: ELIF, name: 'Elif', hue: 350, room: null, muted: false } });
+  const card = page.locator('.pill.callin');
+  await expect(card).toContainText('seni arıyor');
+  await page.waitForTimeout(500);
+  // everything of the card is inside it
+  const [box, btn] = [await card.boundingBox(), await card.getByRole('button', { name: 'Yanıtla' }).boundingBox()];
+  expect(btn!.x + btn!.width).toBeLessThanOrEqual(box!.x + box!.width - 8);
+  await page.screenshot({ path: test.info().outputPath('ring.png') });
+  await card.getByRole('button', { name: 'Yanıtla' }).click();
+  expect((await did(o, 'answer'))[0]).toMatchObject({ yes: true });
+  await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'call_open')?.args).toEqual({ conv: ELIF });
+  // the call goes on: its time stays at the clock's place and leads back
+  await o.emit('call', { t: 'call', call: { id: 'r1', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() - 65_000 }, ringing: null });
+  await expect(page.locator('.callc')).toHaveText(/1:0\d/);
+  await expect(page.locator('.pill.callin')).toHaveCount(0);
+  await o.emit('call', { t: 'call', call: null, ringing: null });
+  await expect(page.locator('.callc')).toHaveCount(0);
+  await o.emit('message', { id: 1, app: 'MoonCall', from: 'Elif', text: 'Geldin mi?', time: Date.now(), conv: ELIF });
+  await page.getByPlaceholder(/Elif/).fill('Geldim');
+  await page.getByPlaceholder(/Elif/).press('Enter');
+  await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'message_send')?.args).toMatchObject({ app: 'MoonCall', text: 'Geldim', conv: ELIF });
+});
+
+test('Settings has all of it: on and off, the name, and how PCs find each other', async ({ page }) => {
+  const o = await open(page, 'settings', { answers: { call_state: { ...SNAP, on: false, runs: false, me: undefined, ways: undefined } }, size: [960, 720] });
+  await page.getByRole('button', { name: 'MoonCall', exact: true }).click();
+  await expect(page.locator('main')).toContainText('there is no connection at all');
+  await o.answer('call_state', SNAP);
+  await page.getByRole('switch', { name: 'MoonCall is on' }).or(page.getByRole('checkbox', { name: 'MoonCall is on' })).or(page.getByRole('button', { name: 'MoonCall is on' })).first().click();
+  await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'call_switch')?.args).toEqual({ on: true });
+  await expect(page.getByRole('radio', { name: /Free helpers/ })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: /No helper/ }).click();
+  await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'call_ways')?.args).toEqual({ helpers: 'off', own: '', hide: false });
+  await page.screenshot({ path: test.info().outputPath('settings.png') });
+});
+
+test('a group call that goes on is there to join', async ({ page }) => {
+  const o = await open(page, 'call', { lang: 'tr', answers: { call_state: GOING, call_do: DO }, size: [1040, 700] });
+  const row = page.getByRole('button', { name: /Film gecesi/ }).first();
+  await expect(row).toContainText('arama sürüyor · 2 kişi');
+  await row.click();
+  await expect(page.getByRole('button', { name: 'Ara', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Aramaya katıl' }).click();
+  expect((await did(o, 'start'))[0]).toMatchObject({ conv: ROOM });
+  await page.screenshot({ path: test.info().outputPath('going.png') });
+});

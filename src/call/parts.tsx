@@ -1,0 +1,77 @@
+// The small pieces MoonCall's window, its card in the notch and its page in Settings share.
+import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { lang } from '../ui/bridge';
+import { litPath } from '../ui/moon';
+import * as i18n from '../i18n/call/main';
+import './faces.css';
+
+export const L = lang();
+export const T = i18n.T[L];
+const loc = L === 'tr' ? 'tr-TR' : 'en-US';
+
+export type Live = { way: 'home' | 'direct' | 'helped'; ms: number } | null;
+export type FileInfo = { name: string; size: number; path?: string; way: 'offered' | 'asked' | 'done' | 'refused' | 'stopped' | 'failed'; danger: boolean; taken?: string[] };
+export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; gone?: boolean };
+export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number };
+export type Member = { id: string; name: string; hue: number; joined: boolean; live: Live };
+export type Group = { id: string; name: string; owner: string; joined: boolean; muted: boolean; members: Member[]; last: Msg | null; unread: number; going?: number };
+export type CallNow = { id: string; conv: string; peers: string[]; asked: string[]; since: number };
+export type Ring = { id: string; conv: string; from: string; name: string; hue?: number | null; room?: string | null; muted?: boolean };
+export type Snap = {
+  on: boolean; runs: boolean; folder: string;
+  me?: { id: string; name: string; hue: number }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
+  friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
+  call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean }[];
+};
+
+export const ask = <R = null,>(what: { do: string } & Record<string, unknown>) => invoke<R>('call_do', { what });
+export const say = (why: unknown) => T.e[String(why)] ?? T.e.other;
+
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString(loc, { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' });
+export const dayName = (ms: number) => new Date(ms).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
+export const shortDay = (ms: number) => new Date(ms).toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+export const size = (b: number) => (b < 1000 ? `${b} B` : b < 1e6 ? `${Math.round(b / 1000)} KB` : b < 1e9 ? `${(b / 1e6).toLocaleString(loc, { maximumFractionDigits: 1 })} MB` : `${(b / 1e9).toLocaleString(loc, { maximumFractionDigits: 2 })} GB`);
+export const span = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s) % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+
+/** Somebody as a moon in their colour: nearly full while they are here, a thin crescent while away. */
+export function Face({ hue, on, size = 34, talk = false }: { hue: number; on: boolean; size?: number; talk?: boolean }) {
+  return (
+    <span className={'face' + (on ? ' on' : '') + (talk ? ' talk' : '')} style={{ width: size, height: size, ['--hue' as string]: hue }} aria-hidden="true">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" className="fd" /><path d={litPath(on ? 0.42 : 0.1, 12, 12, 11)} className="fl" /></svg>
+    </span>
+  );
+}
+/** A group: the moons of its people, one behind the other. */
+export function Faces({ list, size = 34 }: { list: { hue: number; live: Live }[]; size?: number }) {
+  const two = list.slice(0, 2), s = two.length > 1 ? Math.round(size * 0.72) : size;
+  return <span className="faces" style={{ width: size, height: size }}>{two.map((m, i) => <Face key={i} hue={m.hue} on={!!m.live} size={s} />)}</span>;
+}
+
+const HOLD = 900;
+/** Something that is not done by a stray click: it wants to be held down, by hand or by key. */
+export function Hold({ label, holding, onDone, className = '' }: { label: string; holding: string; onDone: () => void; className?: string }) {
+  const [down, setDown] = useState(false);
+  const t = useRef(0);
+  const start = () => { if (t.current) return; setDown(true); t.current = window.setTimeout(() => { t.current = 0; setDown(false); onDone(); }, HOLD); };
+  const stop = () => { clearTimeout(t.current); t.current = 0; setDown(false); };
+  useEffect(() => stop, []);
+  return (
+    <button type="button" className={'hold ' + className + (down ? ' held' : '')} style={{ ['--hold' as string]: HOLD + 'ms' }}
+      onPointerDown={e => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); start(); } }} onPointerUp={stop} onPointerCancel={stop} onBlur={stop}
+      onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) stop(); }}
+      onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); } }} onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); stop(); } }}>
+      <i aria-hidden="true" /><span>{down ? holding : label}</span>
+    </button>
+  );
+}
+
+export const HUES = [350, 18, 42, 95, 160, 196, 224, 262, 300, 328];
+/** The moon's colour, picked from moons. */
+export function Hue({ value, onChange }: { value: number; onChange: (h: number) => void }) {
+  return (
+    <span className="hues" role="radiogroup" aria-label={T.hiColour}>
+      {HUES.map(h => <button key={h} type="button" role="radio" aria-checked={value === h} aria-label={`${h}°`} className={value === h ? 'on' : ''} onClick={() => onChange(h)}><Face hue={h} on size={24} /></button>)}
+    </span>
+  );
+}

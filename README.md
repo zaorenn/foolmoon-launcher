@@ -16,8 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/tour.mp4"><img src="docs/tour.webp" width="880" alt="A two-minute tour: setup, the launcher, clipboard history, MoonAgent with Gmail and GitHub connected, Hey Moon, dictation, the notch, the Moon Pet and Settings"></a><br>
-  <sub>Every feature in two minutes · <a href="docs/tour.mp4">watch it in full quality</a></sub>
+  <img src="docs/first-run.webp" width="880" alt="The first start: the FoolMoon mark over a dark sea, and a button to begin">
 </p>
 
 FoolMoon puts a search box on the Windows key and a small notch at the top of the screen. The
@@ -25,13 +24,17 @@ search box opens apps, files, settings and commands, works out sums and conversi
 your clipboard. The notch shows timers, dictation, the song that is playing and what MoonAgent,
 the agent that comes with it, is doing for you.
 
+Around them it dresses the whole desktop: a dock in place of the taskbar, widgets you can make
+yourself, screenshots you can draw on, and six more apps that wear the same look and are installed
+from inside FoolMoon. Every part of the look is set in one place, on a preview you play with.
+
 MoonAgent runs on the model you choose: one on this PC, one on another computer at home, or an
 online service with your own key. Ask it by typing or by voice, and it opens apps, sorts files,
 plays music, sets timers, answers messages and, when a task needs it, works the mouse and
 keyboard itself.
 
 It is written in Rust and TypeScript on [Tauri](https://tauri.app), so it stays light on older
-laptops. There is no account and no telemetry.
+laptops. There is no account to open and no telemetry.
 
 ## Free to use
 
@@ -45,6 +48,7 @@ app. No payment page or paid entitlement is active in this beta.
 - [Install](#install)
 - [A quick tour](#a-quick-tour)
 - [Choosing a model](#choosing-a-model)
+- [The apps](#the-apps)
 - [What it does](#what-it-does)
 - [Keys](#keys)
 - [Packs](#packs)
@@ -54,15 +58,13 @@ app. No payment page or paid entitlement is active in this beta.
 
 ## Install
 
-This repository starts a separate beta line at **0.9.0-beta.1**. It does not update installations
-from the old 1.8.0 repository. To switch, uninstall the old FoolMoon from Windows Settings ▸ Apps,
-keep its settings if you want to carry them over, then download the 0.9.0-beta.1 setup from
-[Releases](https://github.com/zaorenn/foolmoon-launcher/releases). This installation only checks for
-updates from this repository.
+Download the newest setup from [Releases](https://github.com/zaorenn/foolmoon-launcher/releases) and
+run it. It is for the current Windows account and does not need administrator rights. Each release
+must pass the Windows install and update checks and be signed before it is published here. Do not
+install a build from an unofficial mirror.
 
-The beta setup is intended for the current Windows account and does not need administrator
-rights. Each release must pass the Windows install and update checks and be signed before it is
-published here. Do not install a build from an unofficial mirror.
+The 0.9 beta does not update installations from the old 1.8.0 repository. To switch, uninstall the
+old FoolMoon from Windows Settings ▸ Apps and keep its settings if you want to carry them over.
 
 - Windows 10 (1809 or later) or Windows 11, 64-bit.
 - Nothing else to install first. WebView2 is part of Windows 11, and the setup fetches it on
@@ -82,7 +84,7 @@ installed only after you choose Update. An existing settings file keeps its save
 
 On the first start a short setup picks the look, offers to take over the Windows key (Win+X
 combinations stay with Windows), connects MoonAgent to a model and sets up dictation. Any step
-can be skipped and changed later in Settings.
+can be skipped and changed later in Settings, and Settings ▸ General plays it again.
 
 ## A quick tour
 
@@ -92,7 +94,7 @@ Apps, files, settings and commands come up as you type, ranked by what you use. 
 time zones are answered in the list itself, and `timer 10m tea` starts a countdown in the notch.
 
 <p align="center">
-  <img src="docs/launcher.webp" width="760" alt="Finding an app, converting units and time zones, and starting a timer from the launcher">
+  <img src="docs/launcher.webp" width="760" alt="5 km to mi, answered in the launcher itself">
 </p>
 
 ### Ask MoonAgent
@@ -102,17 +104,13 @@ while it happens, the answer is read out with captions, and the conversation car
 there. Closing apps, deleting files and sending messages always wait for your OK.
 
 <p align="center">
-  <img src="docs/agent.webp" width="760" alt="A spoken question about memory, the answer, and a permission prompt before an app is closed">
+  <img src="docs/agent.webp" width="760" alt="MoonAgent in the notch: the steps of a task, and a question before a file is deleted">
 </p>
 
 ### Hover the notch
 
 The song that is playing opens into a player with synced lyrics. Turn the wheel to move on to
-MoonAgent, the file shelf and the weather.
-
-<p align="center">
-  <img src="docs/notch.webp" width="760" alt="The notch opening into a player with lyrics, then MoonAgent, the shelf and the weather">
-</p>
+MoonAgent, the file shelf and the weather. A download MoonGet runs shows as a ring.
 
 ### Talk instead of typing
 
@@ -121,8 +119,63 @@ cursor is when you let go. Messages from WhatsApp, Discord, Telegram and the lik
 notch too, and WhatsApp and Discord ones can be answered right there.
 
 <p align="center">
-  <img src="docs/voice.webp" width="760" alt="Dictation with live text in the notch, then a WhatsApp message answered from the notch">
+  <img src="docs/voice.webp" width="760" alt="Dictation in the notch: the waveform, the time and the words as they are spoken">
 </p>
+
+### Dress the desktop by playing with it
+
+The notch and the dock each have a workshop in Settings: a small desktop where the real thing is
+taken in hand. Pull the notch's sides and corner, throw a material, a pattern or a typeface at it,
+drop one paint on another to mix a third, or shake everything off. Carry the dock to another edge,
+push its islands together into a bar and pull them apart again. There are 24 ready looks for each,
+and whatever you make can be kept beside them. All of it is also there as ordinary settings.
+
+<p align="center">
+  <img src="docs/notch.webp" width="760" alt="The notch's workshop: the notch on a small desktop, the box of materials under it, and 24 ready looks">
+</p>
+<p align="center">
+  <img src="docs/dock.webp" width="760" alt="The dock's workshop: its islands on a small desktop, paints to throw at it, and ready looks">
+</p>
+
+The notch is in the way? Pull it down and let go: it flies off like a stone from a sling, and every
+click goes to what was under it. Rest the pointer at the top middle and pull the grip to have it back.
+
+### Widgets of your own
+
+Clocks, dates, weather, what the PC is doing, music, tasks and the moon, as cards on the desktop:
+30 ready ones, 15 themes and 8 whole layouts, and a workshop to make your own from parts you drag.
+They stay under your windows, let clicks between them through, and rest while they are covered.
+
+<p align="center">
+  <img src="docs/widgets.webp" width="760" alt="Settings ▸ Widgets: a layout of widgets on a small copy of the desktop">
+</p>
+
+### Friends, without a service between you
+
+MoonCall is messages, files, voice and video calls and screen sharing that go straight from your PC to a
+friend's. There is no account: you send a code that works once, they paste it, and you are in each other's
+list. A call rings in the notch and is answered there. A file is taken by holding its button down, so nothing
+arrives by a stray click. Off until you turn it on in Settings ▸ MoonCall.
+
+<p align="center">
+  <img src="docs/mooncall.webp" width="760" alt="MoonCall: friends on the left as moons, a conversation with a file and an answer on the right">
+</p>
+
+### A whole look at once
+
+Settings ▸ Discover shows whole desktops, ready-made or shared by others, over your own wallpaper
+before anything changes. Windows, notch and dock change together or one by one.
+
+<p align="center">
+  <img src="docs/discover.webp" width="760" alt="Settings ▸ Discover: a look tried on a small desktop, and the list to pick from">
+</p>
+
+### Take things from the screen
+
+`Win+Shift+S` freezes the screens at once. Drag a part or click a window, then draw on the picture,
+cover what is private, copy its text, pin it over everything or drag it into an app.
+`Win+Shift+T` selects text that cannot be selected, in pictures, videos and locked windows, and
+`Win+Shift+C` picks a colour. Windows reads the words, on this PC.
 
 ### Everything you copied
 
@@ -131,7 +184,7 @@ preview, and the ones you pin stay at the top. Copies from password managers are
 `Ctrl+Shift+H` pauses it for 15 minutes, and `Ctrl+T` reads the text in a copied picture.
 
 <p align="center">
-  <img src="docs/clipboard.webp" width="640" alt="Clipboard history with a copied picture in the preview">
+  <img src="docs/clipboard.webp" width="640" alt="Clipboard history: pinned and older copies, and the details of the one picked">
 </p>
 
 ### Ask about the screen
@@ -199,6 +252,24 @@ address it was saved with.
 While an online model is in use, what you ask, what its tools read for it (files and pages
 included) and the screenshots taken for computer use go to that service, under its terms.
 
+## The apps
+
+Type `apps` in the launcher, or use the tray menu. Each app below is installed, updated, opened and
+removed from that page, which also shows what each really uses in memory. An installer runs only
+when its size, its SHA-256 and its signature all check out. Every one of them also works alone.
+
+| App | What it is |
+| --- | --- |
+| [MoonFiles](https://github.com/zaorenn/moonfiles) | A file manager that never waits, with Peek previews (Space on a file) and the dock |
+| [MoonBrowser](https://github.com/zaorenn/moonbrowser) | The Firefox engine as Mozilla builds it, in a window of its own, with spaces |
+| [MoonTerm](https://github.com/zaorenn/moonterm) | A terminal with tabs, splits, screen effects and a picture of yours behind the text |
+| [MoonNotes](https://github.com/zaorenn/moonnotes) | Quiet notes in your own folders, with a whiteboard inside |
+| [MoonTask](https://github.com/zaorenn/moontask) | A task manager that keeps answering while the PC is busy |
+| [MoonGet](https://github.com/zaorenn/moonget) | Downloads over many connections, torrents, and video you watch before it is finished |
+
+They share one look (a material, a stone, where the light falls), one search, one clipboard history
+and one focus session, straight from one another on this PC, with no server between them.
+
 ## What it does
 
 ### Launcher
@@ -219,6 +290,8 @@ included) and the screenshots taken for computer use go to that service, under i
   `20% of 150`, and `port 3000` to see (and end) the program holding a port.
 - Screenshots the moment the keys are pressed, text copied from anything on the screen, and a list
   that finds a screenshot by the words on it. Windows reads the words, on this PC; no model does.
+- Previews beside the results: folders, archives, documents, PDF pages, pictures, code and 3D models
+  that turn under the pointer.
 - Clipboard history for text, links and images, with pinning, and an emoji picker in Turkish and
   English.
 - Snippets that expand as you type in any app, and quicklinks that open a URL with whatever you
@@ -249,7 +322,35 @@ included) and the screenshots taken for computer use go to that service, under i
 - Turn the wheel over it to move between now playing, MoonAgent, the shelf and the weather. It
   steps aside for full-screen games and videos.
 - A floating island, attached flush to the top of the screen, or above the taskbar opening
-  upwards. Pill, glass, frosted, paper or minimal, in a colour of your own.
+  upwards. Its material, colour, pattern, edge, glow, typeface, motion, size and corners are yours,
+  and so is what it shows at rest and which tabs it has.
+- Pulled down and let go, it flies off and stays away until you pull it back; clicks go through
+  where it was.
+
+### Dock
+
+- Takes the taskbar's place (it comes with MoonFiles) and gives it back when you turn it off.
+- Three islands, one bar or a dock in the middle, at the bottom, the top or a side; it can hide by
+  itself, grow under the pointer and carry its own colour.
+- Start menu, search, tray icons, notifications, the clock and quick settings are drawn by FoolMoon
+  too, in the same look.
+
+### Widgets
+
+- 30 ready ones, 15 themes, 8 layouts, and a workshop. A widget is a line of text to share, and holds
+  only words, numbers and colours, so one from somebody else cannot run anything.
+
+### MoonCall
+
+- Messages with replies, reactions and taking back; files up to 500 MB; voice, video and screen sharing; groups of up to eight.
+- Two PCs connect to each other directly and everything between them is encrypted from end to end. When there is no direct way (two
+  strict home networks), a helper server passes on what is already encrypted; then files are limited to 25 MB.
+- What you write to a friend who is away waits on your PC and goes out when you are both on.
+- A friend's file shows its name, size and kind first and is taken by holding the button. Programs carry a warning, nothing opens by
+  itself, and Windows is told that the file came from outside.
+- A safety number both of you can read out; mute, block, a name of your own for each friend.
+- In Settings ▸ MoonCall: the free helper servers of the [iroh](https://iroh.computer) project, one of your own, or none; and hiding
+  your internet address from friends.
 
 ### MoonAgent
 
@@ -339,8 +440,8 @@ It is careful by default:
 
 ### Moon Pet
 
-- The FoolMoon mark come to life: a small red halftone moon with two black eyes that floats above
-  the taskbar, drawn and animated entirely in code. Its dots are lit as far as tonight's moon is.
+- The FoolMoon mark come to life: a new moon with two bright eyes, the ring and star around it, and a
+  bar whose line is its voice. It floats above the taskbar, drawn and animated entirely in code.
 - It wanders, rests, hops and naps, follows the cursor with its eyes and says something when you
   click it. It listens while you dictate, thinks while MoonAgent works, talks while an answer is
   read out and jumps when a timer rings.
@@ -349,9 +450,11 @@ It is careful by default:
 
 ### Look and feel
 
-- Two themes, Blood Moon and New Moon, with accent colour, tint, blur, text size, compact rows,
-  launcher width, animation level and film grain.
-- Tinted glass, frosted glass or paper in any colour for the launcher and Settings.
+- Every window is cut from one material: moonstone, glass, frosted glass, obsidian, ceramic, titanium,
+  paper or crystal. Pick it, tint it, choose where the light falls and how deep it goes; whatever is
+  picked, words stay readable, because FoolMoon moves the ink until they are.
+- Two bases, Blood Moon and New Moon, with accent colour, text size, compact rows, launcher width,
+  animation level and film grain. The other FoolMoon apps follow a change at once.
 - Themes and pets come in `.moonpack` files. Drop one on Settings to use it, or save your own look
   as one to pass on.
 - Turkish and English throughout.
@@ -467,8 +570,9 @@ the foot of each page; searching Settings finds them too.
 
 ## Privacy
 
-FoolMoon has no account, no telemetry and no server of its own. It goes online only for something
-you ask for:
+FoolMoon has no account, no telemetry and no server of its own. (An optional account that backs up
+your settings is planned for a later version; nothing will need it.) It goes online only for
+something you ask for:
 
 - **MoonAgent** with a model on this PC sends nothing out. With a model on another computer, your
   requests go over your network to it. With an online service, they go to that service (see
@@ -478,8 +582,13 @@ you ask for:
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which is given the city's name only.
   **Lyrics** come from [LRCLIB](https://lrclib.net), which is given the song's name only. Both can
   be turned off in Settings ▸ Appearance.
+- **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see
+  internet addresses, never what is written or said. Friends see your internet address unless you hide it. Conversations are kept on
+  the PCs of those in them only, sealed for your Windows account, and MoonAgent does not read them.
 - **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those
   tools for you.
+- **Updates** of FoolMoon and its apps, and the list of shared looks in Settings ▸ Discover, are read from
+  this project's own pages on GitHub.
 - **Downloads** of models (Hugging Face, the Ollama library, llama.cpp's server from GitHub), voice
   engines (GitHub, PyPI, Hugging Face) and whisper.cpp happen only when you press the button for
   them. Speech is generated on your PC.
@@ -560,8 +669,12 @@ the pet and the first run.
 $env:SHOTS=1; npm run test:ui -- shots
 ```
 
-That one takes pictures instead: every window and Settings page, in Turkish and English, filled with
-made-up apps, notes, chats and so on, into `test-results/shots/` for looking it all over by eye.
+```powershell
+node docs/pictures.mjs
+```
+
+The first takes pictures instead: every window and Settings page, in Turkish and English, filled with
+made-up apps, notes, chats and so on, into `test-results/shots/` for looking it all over by eye. The second makes the pictures of this page from them.
 
 ```powershell
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -586,13 +699,19 @@ src/                  React front end, one folder per window
   launcher/           search, conversions, clipboard, emoji, files, notes, forms
   notch/              agent steps and chat, dictation, timers, messages, player, shelf
   chat/               the MoonAgent chat window
+  call/               MoonCall: friends, conversations and calls
   pet/                Moon Pet
+  widgets/            the widgets on the desktop, their themes and ready ones
+  lens/, mark/        asking about the screen, drawing on a picture
   settings/           settings window
   onboarding/         first-run setup
   ui/                 shared tokens, icons, theme and the bridge to Rust
   i18n/               every window's words, Turkish and English side by side
 tests/                checks without a window (npm test)
+market/               the looks on Settings ▸ Discover ▸ Community
 e2e/                  the windows in Edge (npm run test:ui)
+crates/foolmoon-core/ what every FoolMoon app shares: the look, search, the clipboard, the setup kit
+crates/mooncall/      MoonCall's engine: codes, messages, files and the way for a call's sound and picture
 src-tauri/src/        Rust back end
   lib.rs              start-up, the windows and the hotkey commands
   cmd/                the commands the windows call, one file per area
@@ -613,6 +732,11 @@ src-tauri/src/        Rust back end
   player.rs           the background music player
   notch.rs, shelf.rs  the notch and its file shelf
   pet.rs, packs.rs    the Moon Pet window, theme and pet packs
+  family.rs           the Apps page: installing, updating and removing the other apps
+  winshell.rs         the dock and the other parts of Windows FoolMoon can stand in for
+  widgets.rs, market.rs  the widgets' window, the shared looks
+  call.rs             holds MoonCall's engine while it is on, rings, passes its events to the windows
+  snap/               screenshots, text and colours from the screen
   vcrt.rs             the Visual C++ runtime shipped for the engines
   system.rs           power, volume, dark mode, timers
   apps.rs, files.rs   app and file indexes
@@ -626,4 +750,7 @@ This project is licensed under the [MIT License](LICENSE). It permits commercial
 the software, provided the license and copyright notice are retained. The same permission means
 others may fork or redistribute the released app. Any future paid FoolMoon ecosystem services or
 early-access benefits will be separate from the free desktop app and described before purchase.
+
+The work of others inside the app, with its licences, is listed in [THIRD_PARTY.txt](THIRD_PARTY.txt), which is
+installed beside FoolMoon too (`node scripts/notices.mjs` writes it).
 

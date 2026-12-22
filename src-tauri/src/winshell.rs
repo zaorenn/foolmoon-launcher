@@ -27,6 +27,29 @@ pub const DOCK_STYLE_IDS: &[&str] = &[
     "vertical_right",
 ];
 
+/// The dock's plain switches: what Settings calls each, its key in MoonFiles' settings, and MoonFiles' own default.
+const DOCK_SWITCHES: &[(&str, &str, bool)] = &[
+    ("clockSeconds", "dock_clock_seconds", false),
+    ("batteryLevel", "dock_battery_level", false),
+    ("appBadges", "dock_app_badges", false),
+    ("hoverPreviews", "dock_hover_previews", true),
+    ("scrollVolume", "dock_scroll_volume", true),
+    ("trayAllIcons", "dock_tray_all_icons", false),
+    ("trayTwoRows", "dock_tray_two_rows", false),
+    ("showDesktop", "dock_show_desktop", false),
+    ("hidePlaces", "dock_hide_places", false),
+    ("hideRecycleBin", "dock_hide_recycle_bin", false),
+    ("hideDownloads", "dock_hide_downloads", false),
+    ("allMonitors", "dock_all_monitors", true),
+    ("pinsLeft", "dock_pins_left", false),
+    ("thinWhenMaximized", "dock_thin_when_maximized", true),
+    ("sideTall", "dock_side_tall", false),
+    ("minimizeFlight", "dock_minimize_flight", false),
+    ("lockIcons", "dock_lock_icons", false),
+    ("startGrow", "dock_start_grow", true),
+    ("performance", "dock_performance", false),
+];
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DockSettings {
@@ -56,6 +79,13 @@ pub struct DockSettings {
     pub own_calendar: bool,
     pub active_style: String,
     pub config_exists: bool,
+    /// Its size in percent (50–150); `size` is the old name of the same setting.
+    pub size_pct: u32,
+    /// Its own colour as #rrggbb, or empty.
+    pub tint: String,
+    /// `DOCK_SWITCHES`, by the name Settings calls them.
+    #[serde(flatten)]
+    pub switches: std::collections::BTreeMap<String, bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -85,6 +115,11 @@ pub struct DockPatch {
     pub own_start: Option<bool>,
     pub own_control_centre: Option<bool>,
     pub own_calendar: Option<bool>,
+    pub size_pct: Option<u32>,
+    pub tint: Option<String>,
+    /// The plain switches (`DOCK_SWITCHES`); a name it does not know is left alone.
+    #[serde(flatten)]
+    pub rest: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -342,6 +377,11 @@ pub fn parse_toml_value<'a>(content: &'a str, key: &str) -> Option<&'a str> {
         }
         if let Some((k, v)) = trimmed.split_once('=') {
             if k.trim() == key {
+                let v = v.trim();
+                // a # inside quotes is a colour, not a comment
+                if let Some(end) = v.strip_prefix('"').and_then(|r| r.find('"')) {
+                    return Some(&v[..end + 2]);
+                }
                 return Some(v.split('#').next().unwrap_or(v).trim());
             }
         }
@@ -555,6 +595,25 @@ fn detect_style(d: &DockSettings) -> String {
     String::new()
 }
 
+/// `dock_size` as MoonFiles writes it: one of four names, or a number (1.25 is 125 %).
+fn size_pct(text: &str) -> u32 {
+    let v = parse_toml_str(text, "dock_size", "small");
+    let pct = match v.as_str() {
+        "small" => 85.0,
+        "medium" => 100.0,
+        "large" => 120.0,
+        "xlarge" => 140.0,
+        n => n.parse::<f64>().map_or(85.0, |f| f * 100.0),
+    };
+    pct.clamp(50.0, 150.0).round() as u32
+}
+
+/// A colour as #rrggbb, or nothing for anything else.
+fn tint_hex(v: &str) -> String {
+    let t = v.trim().trim_start_matches('#').to_ascii_lowercase();
+    if t.len() == 6 && t.bytes().all(|b| b.is_ascii_hexdigit()) { format!("#{t}") } else { String::new() }
+}
+
 fn read_dock() -> DockSettings {
     let path = moonfiles_settings_path();
     let exists = path.as_ref().is_some_and(|p| p.is_file());
@@ -563,29 +622,32 @@ fn read_dock() -> DockSettings {
         enabled: parse_toml_bool(&text, "dock_enabled", false),
         position: parse_toml_str(&text, "dock_position", "bottom"),
         size: parse_toml_str(&text, "dock_size", "small"),
-        autohide: parse_toml_bool(&text, "dock_autohide", true),
+        autohide: parse_toml_bool(&text, "dock_autohide", false),
         autohide_slide: parse_toml_bool(&text, "dock_autohide_slide", false),
         backdrop_always: parse_toml_bool(&text, "dock_backdrop_always", false),
-        maximized_backdrop: parse_toml_str(&text, "dock_maximized_backdrop", "merge_bar"),
-        corner_radius: parse_toml_u32(&text, "dock_corner_radius", 16).clamp(0, 28),
+        maximized_backdrop: parse_toml_str(&text, "dock_maximized_backdrop", "off"),
+        corner_radius: parse_toml_u32(&text, "dock_corner_radius", 24).clamp(0, 28),
         opaque: parse_toml_bool(&text, "dock_opaque", false),
-        opacity: parse_toml_u32(&text, "dock_opacity", 66).clamp(20, 100),
+        opacity: parse_toml_u32(&text, "dock_opacity", 50).clamp(20, 100),
         adaptive_tone: parse_toml_bool(&text, "dock_adaptive_tone", true),
-        magnify: parse_toml_str(&text, "dock_magnify", "subtle"),
-        hyperisland: parse_toml_bool(&text, "dock_hyperisland", true),
+        magnify: parse_toml_str(&text, "dock_magnify", "full"),
+        hyperisland: parse_toml_bool(&text, "dock_hyperisland", false),
         labels: parse_toml_bool(&text, "dock_labels", false),
         window_titles: parse_toml_bool(&text, "dock_window_titles", false),
         apps_left: parse_toml_bool(&text, "dock_apps_left", false),
         search: parse_toml_str(&text, "dock_search", "field"),
         tray_compact: parse_toml_bool(&text, "dock_tray_compact", false),
-        icon_shadow: parse_toml_bool(&text, "dock_icon_shadow", true),
-        lively: parse_toml_bool(&text, "dock_lively", true),
-        running_divider: parse_toml_bool(&text, "dock_running_divider", true),
+        icon_shadow: parse_toml_bool(&text, "dock_icon_shadow", false),
+        lively: parse_toml_bool(&text, "dock_lively", false),
+        running_divider: parse_toml_bool(&text, "dock_running_divider", false),
         own_start: parse_toml_bool(&text, "dock_own_start", true),
         own_control_centre: parse_toml_bool(&text, "dock_own_control_centre", true),
         own_calendar: parse_toml_bool(&text, "dock_own_calendar", true),
         active_style: String::new(),
         config_exists: exists,
+        size_pct: size_pct(&text),
+        tint: tint_hex(&parse_toml_str(&text, "dock_tint", "")),
+        switches: DOCK_SWITCHES.iter().map(|&(name, key, default)| (name.to_string(), parse_toml_bool(&text, key, default))).collect(),
     };
     d.active_style = detect_style(&d);
     d
@@ -710,6 +772,17 @@ pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, Strin
         if let Some(v) = patch.own_start { pairs.push(("dock_own_start", bool_lit(v))); }
         if let Some(v) = patch.own_control_centre { pairs.push(("dock_own_control_centre", bool_lit(v))); }
         if let Some(v) = patch.own_calendar { pairs.push(("dock_own_calendar", bool_lit(v))); }
+        if let Some(p) = patch.size_pct {
+            pairs.push(("dock_size", format!("{:.2}", f64::from(p.clamp(50, 150)) / 100.0)));
+        }
+        if let Some(t) = patch.tint {
+            pairs.push(("dock_tint", format!("\"{}\"", tint_hex(&t))));
+        }
+        for &(name, key, _) in DOCK_SWITCHES {
+            if let Some(v) = patch.rest.get(name).and_then(|v| v.as_bool()) {
+                pairs.push((key, bool_lit(v)));
+            }
+        }
         if !pairs.is_empty() {
             write_dock_pairs(&pairs)?;
         }
@@ -870,6 +943,27 @@ mod tests {
             assert!(parse_toml_bool(&text, "dock_enabled", false), "{id} must enable dock");
         }
         assert!(dock_style_pairs("unknown_style").is_none());
+    }
+
+    #[test]
+    fn reads_the_size_as_a_name_or_a_number_and_only_a_whole_colour() {
+        assert_eq!(size_pct("dock_size = \"large\"\n"), 120);
+        assert_eq!(size_pct("dock_size = 1.05\n"), 105);
+        assert_eq!(size_pct("dock_size = 9.0\n"), 150);
+        assert_eq!(size_pct(""), 85);
+        assert_eq!(parse_toml_str("dock_tint = \"#1a2b3c\" # mine\n", "dock_tint", ""), "#1a2b3c");
+        assert_eq!(tint_hex("#1A2b3C"), "#1a2b3c");
+        assert_eq!(tint_hex("red\"\ndock_enabled = true"), "");
+    }
+
+    #[test]
+    fn a_patch_takes_the_plain_switches_by_name() {
+        let p: DockPatch = serde_json::from_value(serde_json::json!({ "tint": "#102030", "clockSeconds": true, "unknown": 1 })).unwrap();
+        assert_eq!(p.rest.get("clockSeconds").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(p.tint.as_deref(), Some("#102030"));
+        let mut names: Vec<_> = DOCK_SWITCHES.iter().map(|s| s.1).collect();
+        names.dedup();
+        assert_eq!(names.len(), DOCK_SWITCHES.len());
     }
 
     #[test]

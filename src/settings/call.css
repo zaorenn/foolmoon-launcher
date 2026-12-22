@@ -1,0 +1,20 @@
+/* Settings ▸ MoonCall */
+.cw-me{display:flex;align-items:center;gap:18px;margin:14px 0 6px;padding:18px 20px;border-radius:var(--r4);background:var(--raise);box-shadow:var(--raise-1)}
+.cw-me label{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;font-size:var(--f2);color:var(--ink2)}
+.cw-me small{color:var(--ink3)}
+:is(.cw-me,.cw-own) input{height:36px;padding:0 12px;border:0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);font:var(--f3) var(--font);outline:0;min-width:0}
+:is(.cw-me,.cw-own) input:focus{box-shadow:var(--sink-1),0 0 0 1.5px var(--acc2)}
+.cw-sub{margin:4px 0 12px;font-size:var(--f2);line-height:1.6;color:var(--ink2)}
+.cw-ways{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.cw-way{display:flex;align-items:center;gap:14px;padding:12px 16px;border:0;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);text-align:left;font:var(--f3) var(--font)}
+.cw-way.on{background:var(--bump);box-shadow:var(--raise-2)}
+.cw-way:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.cw-way i{width:16px;height:16px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink3)}
+.cw-way.on i{box-shadow:inset 0 0 0 5px var(--acc)}
+.cw-way span{display:flex;flex-direction:column;gap:2px}
+.cw-way b{font-weight:500}
+.cw-way small{font-size:var(--f2);color:var(--ink2)}
+.cw-own{display:flex;gap:9px;padding-left:46px}
+.cw-own input{flex:1}
+.cw-know{margin:12px 0;padding:14px 18px 14px 34px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1);display:flex;flex-direction:column;gap:8px;font-size:var(--f2);line-height:1.6;color:var(--ink2)}
+.cw-know li::marker{color:var(--acc2)}

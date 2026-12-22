@@ -25,6 +25,7 @@ pub fn news(file: &Value, since: u64) -> Vec<Message> {
                 from: n.get("title").and_then(Value::as_str).unwrap_or_default().to_string(),
                 text: n.get("body").and_then(Value::as_str).unwrap_or_default().to_string(),
                 time: at,
+                conv: None,
             })
         })
         .collect();

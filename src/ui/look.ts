@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emit, on, settings } from './bridge';
+import type { Edge, Face, Pattern, SpringId } from './ndress';
 import { MATERIALS, cssVars, finishOf, hexRgb, resolve, type Choice, type Finish, type MaterialId, type Resolved } from './material';
 
 /**
@@ -48,6 +49,13 @@ export type Look = {
   notchRadius: number;
   /** The whole notch drawn larger or smaller, resting and open alike (0.85–1.2, default 1). */
   notchScale?: number;
+  /** What the notch wears over its material (ndress.ts): its edge, a glow under it (0–1), a pattern, how it springs, its typeface, and its least width at rest (0: as wide as what it shows). */
+  notchEdge?: Edge;
+  notchGlow?: number;
+  notchPattern?: Pattern;
+  notchSpring?: SpringId;
+  notchFace?: Face;
+  notchWidth?: number;
   anim: 'full' | 'reduced' | 'off';
   /** The notch shows the song that is playing, and opens into a player on hover. */
   music: boolean;
@@ -84,6 +92,8 @@ export type Look = {
   tabs: TabId[];
   /** Where the open notch shows its category tabs: inside as a bottom row, a top segmented bar, or beside the notch as a labeled column. */
   tabsPlace?: 'inside' | 'top' | 'side';
+  /** Pulled away from its edge and let go, the notch flies off the screen until it is pulled back. */
+  fling?: boolean;
   /** Which tab the notch opens on: the one that fits what is going on, the last one seen, or the first. */
   tabOpen: 'smart' | 'last' | 'first';
 };
@@ -131,7 +141,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabsPlace', 'tabOpen'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};

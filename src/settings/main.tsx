@@ -36,6 +36,8 @@ import { TEXT as PACKS_T } from '../i18n/settings/packs';
 import { TEXT as MARKET_T } from '../i18n/settings/market';
 import { MarketTab } from './market';
 import { WidgetsTab } from './widgets';
+import { CallTab } from './call';
+import { T as CALL_T } from '../i18n/call/main';
 import { TEXT as WIDGETS_T } from '../i18n/settings/widgets';
 import { TEXT as STUDIO_T } from '../i18n/settings/studio';
 import { T as PERMS_T } from '../i18n/settings/perms';
@@ -57,14 +59,17 @@ import { T as GUIDE_T } from '../i18n/settings/guide';
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
-const TABS: { id: Tab; icon: string; part?: boolean }[] = [
+type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'call' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
+const PAGES: { id: Tab; icon: string; part?: boolean }[] = [
   { id: 'general', icon: 'moon' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'widgets', icon: 'app' }, { id: 'windows', icon: 'win' },
   // `part`: a little room above it, where another kind of page begins
-  { id: 'moon', icon: 'chip', part: true }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'links', icon: 'link' },
+  { id: 'moon', icon: 'chip', part: true }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'links', icon: 'link' }, { id: 'call', icon: 'phone' },
   { id: 'keys', icon: 'keyb', part: true }, { id: 'search', icon: 'search' }, { id: 'comps', icon: 'box' },
   { id: 'account', icon: 'shield', part: true }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
 ];
+// Accounts open in a later version: until a build has the service behind it, or somebody is signed in, there is
+// no Account page, and nothing in Settings speaks of one.
+let TABS = PAGES.filter(p => p.id !== 'account').map(p => p.id === 'guide' ? { ...p, part: true } : p);
 
 watchLook();
 
@@ -160,7 +165,7 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
   general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
-  market: [], dock: [], widgets: [], notch: ['notchColor', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
+  market: [], dock: [], widgets: [], call: [], notch: ['notchColor', 'hoverOpen', 'fling', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
@@ -169,11 +174,13 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['dock', WS_T[L], ['stylesTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
+  ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'sWays', 'sHide', 'sFolder']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
+  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
+  fling: 'hide gizle sapan click through tıklama', dockTint: 'colour color renk', looksTitle: 'preset hazır', looks: 'preset hazır',
+  call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
   widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
   accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', autostart: 'startup başlangıç açılış', winkey: 'start menu başlat windows tuşu',
@@ -206,6 +213,15 @@ const RISKY = ['sys:sleep', 'sys:restart', 'sys:shutdown', 'sys:sign-out', 'sys:
 
 function App() {
   const [tab, setTab] = useState<Tab>(() => asTab(location.hash.slice(1)) ?? 'general');
+  const [account, setAccount] = useState(false);
+  useEffect(() => {
+    invoke<{ configured: boolean; signedIn: boolean } | null>('cloud_status').then(c => {
+      if (!c?.configured && !c?.signedIn) return;
+      TABS = PAGES;
+      setAccount(true);
+      if (location.hash === '#account') setTab('account');
+    }, () => {});
+  }, []);
   const nav = useRef<HTMLElement>(null);
   const [q, setQ] = useState('');
   const findBox = useRef<HTMLInputElement>(null);
@@ -428,7 +444,7 @@ function App() {
     if (!s.roots.includes(p)) save({ ...s, roots: [...s.roots, p] });
   };
 
-  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
+  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'call', title: 'MoonCall', icon: 'phone' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
   const sysCmds = [['lock', T.lock, 'lock'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
   const cmdTitle = (id: string) => [...launcherCmds, ...sysCmds].find(c => c.id === id)?.title
     ?? WM.find(w => 'wm:' + w.id === id)?.title ?? ({ notch: T.notchKeys, lens: T.lensKey, live: T.liveKey } as Record<string, string>)[id] ?? id;
@@ -610,9 +626,10 @@ function App() {
         </>}
         {tab === 'market' && <MarketTab L={L} look={look} theme={theme} list={packList} pickTheme={pickTheme} setLook={(l, t) => { setLookState(l); setLook(l); if (t) setTheme(t); }} flash={flash} />}
         {tab === 'widgets' && s && <WidgetsTab L={L} s={s} onShown={v => setS({ ...s, widgets: v })} flash={flash} />}
+        {tab === 'call' && s && <CallTab Field={Field} Toggle={Toggle} onSwitch={v => setS({ ...s, call: v })} flash={flash} />}
         {tab === 'notch' && <>
           <NotchLab look={look} upd={upd} L={L} />
-          {look.notch === 'pill' && (
+          {(look.notch === 'pill' || look.notch === 'perch') && (
             <Field title={T.notchColor} sub={T.notchColorSub}>
               <div className="swatches">
                 <button aria-pressed={!look.notchColor} className={'swc theme nc' + (!look.notchColor ? ' on' : '')} onClick={() => upd({ notchColor: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
@@ -622,6 +639,7 @@ function App() {
             </Field>
           )}
           <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
+          <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
           <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
           <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
           <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
@@ -845,7 +863,7 @@ function App() {
           <button className="btn ghost" onClick={() => files.reindex()}><Ic n="refresh" sw={1.8} size={14} />{T.reindex}</button>
         </>}
         {tab === 'account' && <AccountTab onRestored={() => S.get().then(got)} />}
-        {tab === 'guide' && <GuideTab goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
+        {tab === 'guide' && <GuideTab account={account} goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
         {tab === 'about' && <>
           <div className="about"><Logo size={64} /><div><b>FoolMoon {__APP_VERSION__}</b><p>{T.aboutText}</p></div></div>
           {s && <UpdateCard s={s} save={save} Field={Field} Toggle={Toggle} />}

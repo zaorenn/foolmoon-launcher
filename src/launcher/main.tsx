@@ -419,6 +419,7 @@ function Launcher() {
       cmd('c-notes', T.notesCmd, 'pen', '#9c1d2a', () => setView({ k: 'notes', tab: 'notes' }), 'notes'),
       cmd('c-todo', T.todoCmd, 'check', '#9c1d2a', () => setView({ k: 'notes', tab: 'todo' }), 'todo'),
       cmd('c-apps', T.familyCmd, 'moon', '#9c1d2a', () => setView({ k: 'apps' }), 'apps'),
+      cmd('c-call', T.callCmd, 'phone', '#1f8f5a', () => { hide(); invoke('call_open', { conv: null }).catch(() => {}); }, 'call'),
       cmd('c-help', T.helpCmd, 'keyb', '#4b5563', () => setView({ k: 'help' }), 'help'),
     ];
     const sys = [

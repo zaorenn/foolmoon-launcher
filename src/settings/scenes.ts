@@ -1,5 +1,6 @@
 // Whole desktops to start from: what the windows are made of, the notch and the dock, chosen together.
 import type { Look } from '../ui/look';
+import { DRESS_KEYS } from '../ui/ndress';
 import type { DockLook } from '../ui/bridge';
 
 export type Tag = 'dark' | 'light' | 'glass' | 'calm' | 'colour' | 'work';
@@ -7,9 +8,9 @@ export const TAGS: Tag[] = ['dark', 'light', 'glass', 'calm', 'colour', 'work'];
 export type Scene = { id: string; name: string; base: 'blood' | 'new'; tags: Tag[]; look: Partial<Look>; dock: DockLook };
 
 /** Every scene says all of these, so nothing of the one tried before it stays behind. */
-const notch = (n: Look['notch'], place: Look['place'], notchRadius: number, more: Partial<Look> = {}): Partial<Look> => ({ notch: n, place, notchRadius, notchColor: '', notchScale: 1, tabsPlace: 'inside', idleShow: 'clock', ...more });
+const notch = (n: Look['notch'], place: Look['place'], notchRadius: number, more: Partial<Look> = {}): Partial<Look> => ({ notch: n, place, notchRadius, notchColor: '', notchScale: 1, tabsPlace: 'inside', idleShow: 'clock', notchEdge: 'line', notchGlow: 0, notchPattern: 'none', notchSpring: 'normal', notchFace: '', notchWidth: 0, ...more });
 const win = (material: Look['material'], accent = '', stone = '', finish: Look['finish'] = {}): Partial<Look> => ({ material, accent, stone, finish });
-const dock = (d: DockLook): DockLook => ({ position: 'bottom', size: 'small', autohide: false, backdropAlways: false, cornerRadius: 18, opaque: false, opacity: 62, adaptiveTone: true, magnify: 'subtle', hyperisland: true, labels: false, windowTitles: false, appsLeft: false, search: 'icon', trayCompact: false, iconShadow: true, runningDivider: true, ...d });
+const dock = (d: DockLook): DockLook => ({ position: 'bottom', tint: '', size: 'small', autohide: false, backdropAlways: false, cornerRadius: 18, opaque: false, opacity: 62, adaptiveTone: true, magnify: 'subtle', hyperisland: true, labels: false, windowTitles: false, appsLeft: false, search: 'icon', trayCompact: false, iconShadow: true, runningDivider: true, ...d });
 
 export const SCENES: Scene[] = [
   { id: 'eclipse', name: 'Eclipse', base: 'blood', tags: ['dark', 'calm'], look: { ...win('moonstone'), ...notch('pill', 'top', 18) }, dock: dock({}) },
@@ -34,5 +35,5 @@ export const SCENES: Scene[] = [
 
 /** What of a look belongs to the windows, and what to the notch: each can be taken without the other. */
 export const WINDOW_KEYS = ['material', 'accent', 'stone', 'finish'] as const;
-export const NOTCH_KEYS = ['notch', 'notchColor', 'notchRadius', 'notchScale', 'place', 'tabsPlace', 'idleShow'] as const;
+export const NOTCH_KEYS = DRESS_KEYS;
 export const only = (l: Partial<Look>, keys: readonly (keyof Look)[]) => Object.fromEntries(keys.filter(k => l[k] !== undefined).map(k => [k, l[k]])) as Partial<Look>;

@@ -16,7 +16,7 @@ type Status = { moonfilesInstalled: boolean; dock: DockLook & { enabled: boolean
 type Part = 'win' | 'notch' | 'dock';
 type Before = { theme: string; pack: PackColors | null; look: Look; dock: DockLook | null };
 
-const DOCK_KEYS: (keyof DockLook)[] = ['position', 'size', 'autohide', 'backdropAlways', 'maximizedBackdrop', 'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland', 'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'runningDivider'];
+const DOCK_KEYS: (keyof DockLook)[] = ['tint', 'position', 'size', 'autohide', 'backdropAlways', 'maximizedBackdrop', 'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland', 'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'runningDivider'];
 const dockOf = (d: DockLook): DockLook => Object.fromEntries(DOCK_KEYS.filter(k => d[k] !== undefined).map(k => [k, d[k]]));
 const packTheme = (p: Pack): StageTheme => ({ base: p.theme?.base === 'new' ? 'new' : 'blood', colors: p.theme?.colors ?? {} });
 const ofPack = (key: string, p: Pack, about = '', tags: string[] = []): Entry => ({ key, name: p.name, author: p.author ?? '', about, tags, look: { accent: '', stone: '', finish: {}, ...upgrade(p.theme?.look) }, theme: packTheme(p), dock: p.dock ?? null, pack: p });

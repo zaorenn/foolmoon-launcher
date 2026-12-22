@@ -1,7 +1,7 @@
 import { test, expect, open, SETTINGS } from './tauri';
 
 const SIZE: [number, number] = [960, 680];
-const TABS = ['General', 'Discover', 'Appearance', 'Notch', 'Taskbar', 'Widgets', 'Windows', 'MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections', 'Shortcuts', 'File Search', 'Components', 'Account', 'Guide', 'About'];
+const TABS = ['General', 'Discover', 'Appearance', 'Notch', 'Taskbar', 'Widgets', 'Windows', 'MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections', 'MoonCall', 'Shortcuts', 'File Search', 'Components', 'Account', 'Guide', 'About'];
 
 test('every page opens', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
@@ -676,11 +676,14 @@ test('Voice commands: one being edited keeps its place when another is removed, 
   await expect.poll(saved).toEqual([{ say: 'second', kind: 'open', arg: 'example.net', off: true }]);
 });
 
-test('with no account service behind it, the Account page says so and asks for no password', async ({ page }) => {
+test('with no account service behind it, Settings has no Account page and never speaks of one', async ({ page }) => {
   await open(page, 'settings', { size: SIZE, answers: { cloud_status: { configured: false, signedIn: false } } });
-  await page.locator('nav > button', { hasText: 'Account' }).click();
-  await expect(page.locator('main [role=status]')).toContainText('not open yet');
-  await expect(page.locator('main input[type=password]')).toHaveCount(0);
+  await page.locator('nav > button', { hasText: 'Guide' }).click();
+  await expect(page.locator('.guide-chip')).toHaveText(['All', 'Notch', 'Launcher', 'MoonBrowser', 'Apps', 'Security']);
+  await expect(page.locator('nav > button', { hasText: 'Account' })).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('FoolMoon Account');
+  await page.locator('nav input').fill('account');
+  await expect(page.locator('.fhit', { hasText: 'FoolMoon Account' })).toHaveCount(0);
 });
 
 test('a forgotten password: the code from the email and a new password sign in', async ({ page }) => {

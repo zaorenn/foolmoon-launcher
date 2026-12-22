@@ -8,7 +8,8 @@
 .wg-l{position:absolute;display:flex;align-items:center;min-width:0}
 .wg-l.text,.wg-l.todos,.wg-l.month,.wg-l.days{align-items:flex-start}
 .wg-l.mark{outline:1.5px solid var(--wa);outline-offset:2px;border-radius:3px}
-.wg-text{max-width:100%;max-height:100%;overflow:hidden;text-overflow:ellipsis;white-space:pre-wrap;font-variant-numeric:tabular-nums;display:-webkit-box;-webkit-box-orient:vertical}
+/* room under the line for the tails of g, y and ğ, which the clipping would cut */
+.wg-text{max-width:100%;max-height:calc(100% + .2em);padding-bottom:.2em;margin-bottom:-.2em;overflow:hidden;text-overflow:ellipsis;white-space:pre-wrap;font-variant-numeric:tabular-nums;display:-webkit-box;-webkit-box-orient:vertical}
 .wg-bar{flex:1;height:100%;border-radius:99px;background:var(--wt);overflow:hidden}
 .wg-bar i{display:block;height:100%;border-radius:inherit;background:currentColor}
 .wg-l.cover{border-radius:10px;overflow:hidden}

@@ -1,6 +1,6 @@
 html,body{margin:0;background:transparent!important;overflow:hidden;user-select:none}
 body.pet{width:220px;height:220px;font-family:var(--font)}
-.stage{position:relative;width:220px;height:220px;--red:#ff2a3b}
+.stage{position:relative;width:220px;height:220px;--red:#f0444a}
 /* a pet from a pack takes its sparks and z-s from the theme instead of the Moon Pet's red */
 .stage.pack{--red:var(--acc)}
 .petwrap{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);cursor:grab}
@@ -14,9 +14,16 @@ body.pet{width:220px;height:220px;font-family:var(--font)}
 /* landing: flattened on the ground, then the spring above lets it gather back up */
 .moon.squash{transform:scale(calc(1 + var(--sq) * .18),calc(1 - var(--sq) * .18))}
 .ground{position:absolute;left:24%;right:24%;bottom:-4px;height:8px;border-radius:50%;background:radial-gradient(closest-side,rgb(255 30 50 / .22),rgb(0 0 0 / .35) 55%,transparent)}
-.glow{transform-origin:60px 62px;opacity:.7}
+.glow{transform-origin:64px 60px;opacity:.7}
 .rim{opacity:.95}
 .face{transition:transform .25s ease-out}
+.voice{transition:x .3s cubic-bezier(.3,1.5,.5,1),width .3s cubic-bezier(.3,1.5,.5,1)}
+.star{transform-origin:108.76px 40.07px;transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
+.m-happy .star{transform:rotate(45deg) scale(1.18)}
+.m-sleep .star{transform:scale(.55);opacity:.5}
+.m-listen .star{transform:scale(1.2)}
+.m-think .star{animation:star 1.4s var(--beat) infinite}
+@keyframes star{from{transform:scale(.8)}to{transform:rotate(90deg) scale(1.2)}}
 
 @keyframes glow{from{opacity:.55;transform:scale(.98)}to{opacity:.9;transform:scale(1.03)}}
 @keyframes rim{from{opacity:.8}to{opacity:1}}

@@ -26,6 +26,8 @@ function sheets(entry: string): string[] {
     for (const m of found) {
       const p = resolve(dirname(f), m[1]);
       if (p.endsWith('.css')) {
+        // what a sheet brings in comes before it
+        for (const i of readFileSync(p, 'utf8').matchAll(/^@import\s+'(\.{1,2}\/[^']+\.css)'/gm)) if (!css.includes(resolve(dirname(p), i[1]))) css.push(resolve(dirname(p), i[1]));
         if (!css.includes(p)) css.push(p);
         continue;
       }

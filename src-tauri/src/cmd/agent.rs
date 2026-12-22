@@ -304,7 +304,10 @@ pub async fn chat_window(app: AppHandle) -> Result<(), String> {
 
 /// Sends a reply the user typed themselves in the notch's message card.
 #[tauri::command]
-pub async fn message_send(app: String, chat: String, text: String) -> Result<String, String> {
+pub async fn message_send(app: String, chat: String, text: String, conv: Option<String>) -> Result<String, String> {
+    if let Some(c) = conv {
+        return tauri::async_runtime::spawn_blocking(move || crate::call::reply(&c, &text)).await.map_err(|e| e.to_string())?;
+    }
     tauri::async_runtime::spawn_blocking(move || messages::send(&app, &chat, &text, tools::tr())).await.map_err(|e| e.to_string())?
 }
 

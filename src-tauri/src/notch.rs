@@ -279,6 +279,9 @@ pub fn start(app: AppHandle) {
         let mut full: Option<bool> = None;
         let mut front: &str = "";
         let mut at_edge = false;
+        // since when the cursor rests at the middle of the edge; the grip of a notch thrown away comes out for it (fling.tsx)
+        let mut resting: Option<std::time::Instant> = None;
+        let mut gripped = false;
         let mut checks: u32 = 0;
         // looks in a row that found the cursor outside while the notch still took it
         let mut out_for: u32 = 0;
@@ -359,6 +362,17 @@ pub fn start(app: AppHandle) {
                 if edge {
                     let _ = app.emit_to("notch", "notch-peek", ());
                 }
+            }
+            // Only a rest there, not a click on a tab of a window that fills the screen.
+            if edge && (cx - W / 2.0).abs() <= 110.0 {
+                let since = *resting.get_or_insert_with(std::time::Instant::now);
+                if !gripped && since.elapsed() >= Duration::from_millis(260) {
+                    gripped = true;
+                    let _ = app.emit_to("notch", "notch-grip", ());
+                }
+            } else {
+                resting = None;
+                gripped = false;
             }
             let near = near || (!is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
             wait = if near { 33 } else { 110 };

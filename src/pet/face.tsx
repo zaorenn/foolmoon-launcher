@@ -1,107 +1,59 @@
 // The Moon Pet's body and face, drawn the same on the taskbar and docked in the notch.
 
 import { useEffect, useMemo, useState } from 'react';
-import { litPath, phase } from '../ui/moon';
-import { C, R, moonDots } from '../ui/halftone';
+import { EYE, LINE, pieces } from '../ui/mark';
 
 export type Mood = 'idle' | 'walk' | 'sit' | 'hop' | 'yawn' | 'look' | 'sleep' | 'happy' | 'drag' | 'dizzy' | 'think' | 'talk' | 'listen' | 'alarm';
 
-/** The colour of the eyes: the dark of the body, so they read as holes in the dots. */
-const INK = '#0a0708';
-
-/** The halftone screen of the mark, as a whole round moon (no reflection) in the pet's box. */
-function petDots(step: number) {
-  const k = 40 / R;
-  return moonDots(step).map(d => ({ x: +(60 + (d.x - C) * k).toFixed(1), y: +(62 + (d.y - C) * k).toFixed(1), r: +(d.r * k).toFixed(2), c: d.colour, core: d.core }));
-}
-
-type Layers = { base: string; rim: string; top: string };
-const LAYERS = new Map<string, Layers>();
-/** canvas pixels per unit of the 120-unit box: sharp up to a 240 px pet on a 2x screen */
-const PX = 4;
-
 /**
- * The moon's body and dots painted once into three pictures (under the rim, the lit rim, the
- * hot cores over it) instead of ~1,200 SVG circles under two blur filters, which the browser
- * repainted every time the pet breathed. Only the eyes and the mouth stay live SVG.
+ * The FoolMoon mark come to life. Its still parts are pictures cut from the logo's own drawing; the eyes, the star
+ * and the line in the bar are live: the eyes look toward `eye` (each axis -1…1), and the line is its voice.
+ * `bare` leaves the bar out, for a pet docked in the notch, which is that bar. `id` keeps two pets on one page apart.
  */
-function moonLayers(step: number, pp: number): Layers | null {
-  const key = step + '|' + pp.toFixed(3);
-  const hit = LAYERS.get(key);
-  if (hit) return hit;
-  const make = () => { const c = document.createElement('canvas'); c.width = c.height = 120 * PX; const g = c.getContext('2d'); if (g) g.scale(PX, PX); return [c, g] as const; };
-  const [dotsC, d] = make(), [bloomC, b] = make(), [baseC, base] = make(), [rimC, rim] = make(), [topC, top] = make();
-  if (!d || !b || !base || !rim || !top) return null;
-  const dots = petDots(step);
-  for (const x of dots) { d.fillStyle = x.c; d.beginPath(); d.arc(x.x, x.y, x.r, 0, 6.2832); d.fill(); }
-  // feGaussianBlur 1.4 merged under the sharp dots
-  b.save(); b.setTransform(1, 0, 0, 1, 0, 0); b.filter = `blur(${1.4 * PX}px)`; b.drawImage(dotsC, 0, 0); b.filter = 'none'; b.drawImage(dotsC, 0, 0); b.restore();
-  const body = base.createRadialGradient(48.8, 44.4, 0, 48.8, 44.4, 64);
-  body.addColorStop(0, '#1c1517'); body.addColorStop(0.5, '#0d0a0b'); body.addColorStop(1, '#040303');
-  base.fillStyle = body; base.beginPath(); base.arc(60, 62, 40, 0, 6.2832); base.fill();
-  base.save(); base.setTransform(1, 0, 0, 1, 0, 0); base.globalAlpha = 0.62; base.drawImage(bloomC, 0, 0); base.restore();
-  // the lit part: the bloomed dots cut to today's phase
-  rim.save(); rim.setTransform(1, 0, 0, 1, 0, 0); rim.drawImage(bloomC, 0, 0); rim.restore();
-  rim.globalCompositeOperation = 'destination-in'; rim.fillStyle = '#fff'; rim.fill(new Path2D(litPath(pp, 60, 62, 40)));
-  top.fillStyle = '#FFD0C4';
-  for (const x of dots) { top.globalAlpha = +(Math.max(0.06, x.core) * 0.5).toFixed(2); top.beginPath(); top.arc(x.x, x.y, x.r * 0.42, 0, 6.2832); top.fill(); }
-  top.globalAlpha = 0.06; top.strokeStyle = '#fff'; top.lineWidth = 1; top.beginPath(); top.arc(60, 62, 40, 0, 6.2832); top.stroke();
-  const out = { base: baseC.toDataURL(), rim: rimC.toDataURL(), top: topC.toDataURL() };
-  LAYERS.set(key, out);
-  return out;
-}
-
-/**
- * The FoolMoon mark come to life: a red halftone moon on a dark body, lit as far as today's real
- * moon is, with two black eyes cut out of the dots that look toward `eye` (each axis -1…1).
- * `step` is the pitch of the dots; a small pet takes a coarser one. `id` keeps the gradients of
- * two pets on one page apart.
- */
-export function PetFace({ mood, eye = [0, 0], blink = false, dir = 1, happy = false, id = 'pet', step = 1.25, className, style }: {
-  mood: Mood; eye?: [number, number]; blink?: boolean; dir?: number; happy?: boolean; id?: string; step?: number; className?: string; style?: React.CSSProperties;
+export function PetFace({ mood, eye = [0, 0], blink = false, dir = 1, happy = false, id = 'pet', bare = false, className, style }: {
+  mood: Mood; eye?: [number, number]; blink?: boolean; dir?: number; happy?: boolean; id?: string; bare?: boolean; className?: string; style?: React.CSSProperties;
 }) {
-  const [p] = useState(phase);
   const look = mood === 'think' ? [0.25, -0.9] : mood === 'look' ? [0, -0.2] : eye;
-  const ex = look[0] * 3.4 + (mood === 'walk' ? dir * 2 : 0);
-  const ey = look[1] * 2.8;
+  const ex = look[0] * 4.4 + (mood === 'walk' ? dir * 2.4 : 0);
+  const ey = look[1] * 3.6;
   const closed = mood === 'sleep' || blink;
   const happyEyes = mood === 'happy' || happy;
   const wide = mood === 'listen' || mood === 'alarm' || mood === 'drag';
-  const pp = p < 0.03 || p > 0.97 ? 0.03 : p;
-  const u = (k: string) => `${id}-${k}`;
-  const layers = useMemo(() => moonLayers(step, pp), [step, pp]);
+  const p = useMemo(() => pieces(bare), [bare]);
+  // the small drawing has bigger eyes, so they still read at 20 pixels
+  const w = bare ? 8.5 : EYE.w, y = EYE.y;
+  const stroke = { stroke: EYE.fill, strokeWidth: bare ? 5 : 3.6, strokeLinecap: 'round' as const, fill: 'none' };
 
-  // the eyes and the mouth are drawn in the body's dark with a wide edge, so the dots they touch go too
-  const eyeShape = (cx: number) => {
-    if (closed) return <path d={`M${cx - 5} 62 h10`} stroke={INK} strokeWidth="3.6" strokeLinecap="round" />;
-    if (happyEyes) return <path d={`M${cx - 5} 63 q5 -7 10 0`} stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" />;
-    if (mood === 'dizzy') return <path className="spiral" d={`M${cx - 4} 57 l8 8 M${cx + 4} 57 l-8 8`} stroke={INK} strokeWidth="3.6" strokeLinecap="round" />;
-    const h = wide ? 14 : mood === 'yawn' ? 4 : 11;
-    return <rect x={cx - 3 + ex} y={61 - h / 2 + ey} width="6" height={h} rx="3" fill={INK} stroke={INK} strokeWidth="2.6" />;
+  const eyeShape = (cx: number, n: number) => {
+    if (closed) return <path key={n} d={`M${cx - 4.5} ${y + 2} h9`} {...stroke} />;
+    if (happyEyes) return <path key={n} d={`M${cx - 5} ${y + 3} q5 -8 10 0`} {...stroke} />;
+    if (mood === 'dizzy') return <path key={n} className="spiral" d={`M${cx - 4} ${y - 4} l8 8 M${cx + 4} ${y - 4} l-8 8`} {...stroke} />;
+    const h = (wide ? 16 : mood === 'yawn' ? 5 : EYE.h) + (bare ? 2 : 0);
+    return <rect key={n} x={cx - w / 2 + ex} y={y - h / 2 + ey} width={w} height={h} rx={Math.min(w, h) / 2} fill={EYE.fill} />;
   };
-  const mouth = mood === 'talk' ? <rect className="mouth-talk" x="56" y="74" width="8" height="3" rx="1.5" fill={INK} stroke={INK} strokeWidth="2.2" />
-    : mood === 'yawn' ? <ellipse className="mouth-yawn" cx="60" cy="76" rx="3.5" ry="4" fill={INK} stroke={INK} strokeWidth="2.6" />
-    : null;
+  // asleep the line is a dot, listening it is long, talking it moves
+  const line = mood === 'sleep' ? 6 : mood === 'listen' ? 58 : happyEyes ? 44 : LINE.w;
 
   return (
-    <svg viewBox="0 0 120 120" className={className} style={style}>
+    <svg viewBox={bare ? '12 4 114 114' : '0 0 128 128'} className={className} style={style}>
       <defs>
-        <radialGradient id={u('halo')} cx="50%" cy="50%" r="50%">
-          <stop offset=".62" stopColor="#ff1f33" stopOpacity=".32" />
-          <stop offset="1" stopColor="#ff1f33" stopOpacity="0" />
+        <radialGradient id={`${id}-halo`} cx="50%" cy="50%" r="50%">
+          <stop offset=".55" stopColor="#ff3a3f" stopOpacity=".3" />
+          <stop offset="1" stopColor="#ff3a3f" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <circle className="glow" cx="60" cy="62" r="54" fill={`url(#${u('halo')})`} />
-      {/* the body and the dots: faint on the shadowed side, full where today's moon is lit */}
-      {layers ? <>
-        <image href={layers.base} x="0" y="0" width="120" height="120" />
-        <image className="rim" href={layers.rim} x="0" y="0" width="120" height="120" />
-        <image href={layers.top} x="0" y="0" width="120" height="120" />
-      </> : <circle cx="60" cy="62" r="40" fill="#0d0a0b" />}
-      <g className="face" transform={`translate(${mood === 'walk' ? dir * 3 : ex * 0.4} ${ey * 0.3})`}>
-        {eyeShape(50)}{eyeShape(70)}
-        {mouth}
+      <circle className="glow" cx="64" cy="60" r="56" fill={`url(#${id}-halo)`} />
+      <image href={p.back} width="128" height="128" />
+      <image className="rim" href={p.moon} width="128" height="128" />
+      <g className="face" transform={`translate(${mood === 'walk' ? dir * 2 : 0} 0)`}>
+        {EYE.x.map(eyeShape)}
+        {mood === 'yawn' && <ellipse className="mouth-yawn" cx="64" cy="70" rx="4" ry="4.6" fill={EYE.fill} />}
+        {bare && mood === 'talk' && <rect className="mouth-talk" x="58" y="68" width="12" height="5" rx="2.5" fill={LINE.fill} />}
       </g>
+      <image href={p.front} width="128" height="128" />
+      {!bare && <image href={p.bar} width="128" height="128" />}
+      {!bare && <rect className={'voice' + (mood === 'talk' ? ' mouth-talk' : '')} x={LINE.x - line / 2} y={LINE.y - LINE.h / 2} width={line} height={LINE.h} rx={LINE.h / 2} fill={LINE.fill} />}
+      <image className="star" href={p.star} width="128" height="128" />
     </svg>
   );
 }

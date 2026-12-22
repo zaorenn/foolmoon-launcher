@@ -1,3 +1,36 @@
+; the same dark pages as the other apps' installer (crates/foolmoon-core/kit/setup.nsi)
+!include "${__FILEDIR__}\..\crates\foolmoon-core\kit\dark.nsh"
+!define MUI_BGCOLOR ${DARK_GROUND}
+!define MUI_TEXTCOLOR ${DARK_INK}
+!define MUI_CUSTOMFUNCTION_GUIINIT DarkFrame
+!insertmacro DARK_WINDOW ""
+
+; The template gives its pages no function to run when they show, so theirs is set here.
+!macroundef MUI_PAGE_DIRECTORY
+!macro MUI_PAGE_DIRECTORY
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW DarkPage
+  !insertmacro MUI_PAGE_INIT
+  !insertmacro MUI_PAGEDECLARATION_DIRECTORY
+!macroend
+!macroundef MUI_PAGE_INSTFILES
+!macro MUI_PAGE_INSTFILES
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW DarkPage
+  !insertmacro MUI_PAGE_INIT
+  !insertmacro MUI_PAGEDECLARATION_INSTFILES
+!macroend
+; the page about an earlier install ends by giving its first choice the focus
+!undef NSD_SetFocus
+!macro FOOLMOON_FOCUS HANDLE
+  Call DarkPage
+  SendMessage $HWNDPARENT 0x28 ${HANDLE} 1
+!macroend
+!define NSD_SetFocus "!insertmacro FOOLMOON_FOCUS"
+!macro NSIS_HOOK_PREFINISHPAGE
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW DarkPage
+!macroend
+!define MUI_INSTFILESPAGE_COLORS "F5EEEE 151110"
+!define MUI_HEADERIMAGE_RIGHT
+
 ; Close a running FoolMoon before files are replaced or removed, so an update or uninstall never
 ; fails on a file that is in use. It is asked first (the Local\FoolMoon.quit event), so it can
 ; stop its engines and finish writing its files; if it still runs a few seconds later it is ended.

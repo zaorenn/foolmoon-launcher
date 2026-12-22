@@ -1,6 +1,7 @@
 // Pictures of every window and page with believable content, in both languages, for looking the
 // app over by eye: `$env:SHOTS=1; npm run test:ui -- shots` writes them to test-results/shots.
 import { test, expect, open, SETTINGS } from './tauri';
+import { CAN, DO, ELIF, friend, SNAP, t0 } from './callers';
 import type { Page } from '@playwright/test';
 
 test.skip(!process.env.SHOTS, 'only when asked for (SHOTS=1)');
@@ -201,4 +202,103 @@ test('empty', async ({ page }) => {
   await open(page, 'chat', { size: [900, 640], lang: 'tr' });
   await page.waitForTimeout(800);
   await shot(page, 'empty-chat');
+});
+
+// The README's pictures, twice as sharp: `-g readme`, then docs/pictures.mjs makes them into docs/*.webp.
+test.describe('readme', () => {
+  test.use({ deviceScaleFactor: 2 });
+  const WALL = 'radial-gradient(90% 120% at 78% 100%,#5a1f2b,transparent 60%),radial-gradient(90% 100% at 15% 0,#26304f,transparent 60%),#100d14';
+  const backed = (page: Page) => page.addStyleTag({ content: `html{background:${WALL}!important}` });
+  const NONE = { cloud_status: { configured: false, signedIn: false } };
+
+  test('launcher', async ({ page }) => {
+    const w = await open(page, 'launcher', { size: [750, 474], answers: RICH });
+    await backed(page);
+    await page.locator('.sbar input').fill('5 km to mi');
+    await shot(page, 'readme-launcher');
+    await page.locator('.sbar input').fill('');
+    await expect(async () => {
+      await w.emit('launcher-open', 'clip');
+      await expect(page.locator('.lch:not(.help) .sbar input')).not.toHaveAttribute('placeholder', /Search for apps/, { timeout: 300 });
+    }).toPass();
+    await shot(page, 'readme-clipboard');
+  });
+
+  test('keyboard mode', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ keys: true })));
+    await open(page, 'launcher', { size: [750, 474], answers: RICH });
+    await backed(page);
+    await page.locator('.sbar input').fill('s');
+    await shot(page, 'readme-keyboard');
+  });
+
+  test('server', async ({ page }) => {
+    await open(page, 'settings', { size: [1100, 820], answers: { ...RICH, ...NONE, server_probe: { ok: true, models: ['qwen3.5-9b', 'gemma-4-e4b'], error: '' } } });
+    await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+    await page.getByRole('button', { name: 'Add a server' }).click();
+    const form = page.locator('.srvform');
+    await form.locator('select').first().selectOption('lms');
+    await form.locator('input.mono').first().fill('192.168.1.20');
+    await form.getByRole('button', { name: 'Test connection' }).click();
+    await form.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await shot(page, 'readme-settings-server');
+  });
+
+  test('notch', async ({ page }) => {
+    const w = await open(page, 'notch', { size: [760, 300], answers: { ...RICH, agent_prompt: { __wait: 'turn-end' } } });
+    await backed(page);
+    await w.emit('dict-state', { state: 'listening', agent: false, engine: 'whisper', text: '' });
+    for (const l of [0.2, 0.5, 0.8, 0.4, 0.6, 0.3, 0.7, 0.5]) await w.emit('dict-level', l);
+    await w.emit('dict-text', { text: 'The meeting moved to Friday' });
+    await shot(page, 'readme-voice');
+    await w.emit('dict-state', { state: 'idle', agent: false, engine: '', text: '' });
+    await w.emit('agent-ask', { agent: 'moon', text: 'Delete the old report on the desktop' });
+    await w.emit('acp-update', { agent: 'moon', update: { sessionUpdate: 'tool_call', toolCallId: 'f1', title: 'Looking for files', kind: 'search', status: 'completed' } });
+    await w.emit('acp-update', { agent: 'moon', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Delete report.pdf', kind: 'delete', status: 'pending' } });
+    await w.emit('acp-permission', { agent: 'moon', id: 7, toolCall: { toolCallId: 't1', title: 'Delete report.pdf', kind: 'delete', detail: 'C:\\Users\\someone\\Desktop\\report.pdf' }, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }] });
+    await page.waitForTimeout(900);
+    await shot(page, 'readme-agent');
+  });
+
+  test('settings', async ({ page }) => {
+    await open(page, 'settings', { size: [1100, 820], answers: { ...RICH, ...NONE, winshell_set_dock: null, family_list: [] } });
+    for (const [tab, name] of [['Notch', 'notch'], ['Taskbar', 'dock'], ['MoonAgent', 'settings-models'], ['Discover', 'discover']]) {
+      await page.locator('nav > button', { hasText: tab }).first().click();
+      await page.waitForTimeout(700);
+      await shot(page, `readme-${name}`);
+    }
+  });
+
+  test('widgets', async ({ page }) => {
+    const weather = { place: 'Istanbul', temp: 14.2, feels: 13, humidity: 55, wind: 9, code: 2, text: 'Partly cloudy', day: true, days: [{ date: '2026-12-22', code: 2, text: '', max: 15, min: 8, rain: 10 }, { date: '2026-12-23', code: 61, text: '', max: 13, min: 7, rain: 80 }] };
+    const track = { app: 'Spotify.exe', title: 'Clair de Lune', artist: 'Debussy', album: '', playing: true, pos: 60_000, dur: 300_000, at: Date.now() };
+    await open(page, 'settings', { size: [1100, 820], answers: { ...RICH, ...NONE, weather_now: weather, media_now: { track, cover: null }, settings_get: { ...SETTINGS, widgets: true } } });
+    await page.locator('nav > button', { hasText: 'Widgets' }).click();
+    await page.locator('.wp-set').nth(2).click();
+    await page.waitForTimeout(700);
+    await page.locator('main').evaluate(m => m.scrollTo(0, 0));
+    await shot(page, 'readme-widgets');
+  });
+
+  test('MoonCall', async ({ page }) => {
+    const talk = [
+      { id: '1', from: ELIF, at: t0, text: 'The pictures from the lake are ready.', to: [] },
+      { id: '2', from: ELIF, at: t0 + 60_000, file: { name: 'lake.zip', size: 184_000_000, way: 'offered' } },
+      { id: '3', at: t0 + 120_000, text: 'Taking them now. Shall we look at them together tonight?', to: [ELIF], got: [ELIF], seen: [ELIF], react: { [ELIF]: '👍' } },
+      { id: '4', from: ELIF, at: t0 + 180_000, text: 'Yes! I will share my screen at nine.', re: '3' },
+    ];
+    const friends = [friend(ELIF, 'Elif', 350, { last: talk[3] }), friend(CAN, 'Can', 95, { live: null }), friend('e'.repeat(64), 'Deniz', 190)];
+    const groups = [{ ...SNAP.groups[0], name: 'Film night', joined: true }];
+    await open(page, 'call', { size: [1000, 640], answers: { call_state: { ...SNAP, friends, groups }, call_do: { ...DO, map: { ...DO.map, page: talk } } } });
+    await page.getByRole('button', { name: /Elif/ }).first().click();
+    await page.waitForTimeout(700);
+    await shot(page, 'readme-mooncall');
+  });
+
+  test('first run', async ({ page }) => {
+    await open(page, 'onboarding', { size: [1000, 625], answers: { ...RICH, settings_get: { ...SETTINGS, onboarded: false } } });
+    await page.waitForTimeout(6000);
+    await shot(page, 'readme-first-run');
+  });
 });

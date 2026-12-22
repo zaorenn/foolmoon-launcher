@@ -1,0 +1,285 @@
+//! Groups of up to eight. Whoever makes one decides who is in it and tells everyone; each member
+//! says yes for themselves, and messages go from each PC straight to every other.
+
+use super::*;
+use wire::{Group, Member};
+
+/// The most people in a group: everyone's PC sends to everyone's.
+const ROOM: usize = 8;
+
+fn fits(g: &Group) -> bool {
+    g.id.starts_with("g-") && g.id.len() == 34 && store::plain_id(&g.id) && (1..=ROOM).contains(&g.members.len()) && g.members.iter().all(|m| endpoint_of(&m.id).is_some())
+}
+
+fn tidy(mut g: Group) -> Group {
+    g.name = wire::name(&g.name);
+    for m in &mut g.members {
+        m.name = wire::name(&m.name);
+        m.hue %= 360;
+        m.addrs.truncate(8);
+    }
+    g
+}
+
+impl Engine {
+    fn as_member(&self, st: &State) -> Member {
+        Member { id: self.me.clone(), name: st.book.name.clone(), hue: st.book.hue, relay: st.relay.clone(), addrs: st.addrs.clone(), joined: true }
+    }
+
+    pub fn room_new(&self, name: &str, friends: &[String]) -> Result<String, String> {
+        let group = {
+            let mut st = self.st();
+            let mut members = vec![self.as_member(&st)];
+            for id in friends {
+                if let Some(f) = st.book.friends.iter().find(|f| f.id == *id && !f.blocked) {
+                    if !members.iter().any(|m| m.id == f.id) {
+                        members.push(Member { id: f.id.clone(), name: f.name.clone(), hue: f.hue, relay: f.relay.clone(), addrs: f.addrs.clone(), joined: false });
+                    }
+                }
+            }
+            if members.len() < 2 {
+                return Err("nobody".into());
+            }
+            if members.len() > ROOM || st.book.rooms.len() >= 50 {
+                return Err("many".into());
+            }
+            let group = Group { id: format!("g-{}", hex(&random::<16>())), name: wire::name(name), owner: self.me.clone(), members };
+            st.book.rooms.push(store::Room { group: group.clone(), joined: true, muted: false });
+            let chat = Chat::open(&self.disk, &group.id);
+            st.chats.insert(group.id.clone(), chat);
+            group
+        };
+        for m in &group.members[1..] {
+            self.owe(&m.id, Frame::GroupInvite { group: shared(&group) });
+        }
+        self.touch();
+        self.changed();
+        Ok(group.id)
+    }
+
+    /// Its maker adds a friend, or takes someone out.
+    pub fn room_member(&self, id: &str, who: &str, add: bool) -> Result<(), String> {
+        let (group, out) = {
+            let mut st = self.st();
+            let friend = st.book.friends.iter().find(|f| f.id == who && !f.blocked).cloned();
+            let me = self.me.clone();
+            let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == id && r.group.owner == me) else { return Err("owner".into()) };
+            if add {
+                let f = friend.ok_or("nobody")?;
+                if r.group.members.len() >= ROOM {
+                    return Err("many".into());
+                }
+                if !r.group.members.iter().any(|m| m.id == who) {
+                    r.group.members.push(Member { id: f.id, name: f.name, hue: f.hue, relay: f.relay, addrs: f.addrs, joined: false });
+                }
+            } else if who != me {
+                r.group.members.retain(|m| m.id != who);
+            }
+            (r.group.clone(), !add)
+        };
+        if out {
+            self.owe(who, Frame::GroupLeave { id: id.into() });
+            self.drop_stranger(who);
+        } else {
+            self.owe(who, Frame::GroupInvite { group: shared(&group) });
+        }
+        self.room_tell(&group);
+        Ok(())
+    }
+
+    fn room_tell(&self, group: &Group) {
+        for m in group.members.iter().filter(|m| m.joined && m.id != self.me) {
+            self.owe(&m.id, Frame::GroupNow { group: shared(group) });
+        }
+        self.touch();
+        self.wake.notify_one();
+        self.changed();
+    }
+
+    pub fn room_answer(&self, id: &str, yes: bool) {
+        let owner = {
+            let mut st = self.st();
+            let me = self.as_member(&st);
+            let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == id) else { return };
+            let owner = r.group.owner.clone();
+            if yes {
+                r.joined = true;
+                for m in r.group.members.iter_mut().filter(|m| m.id == me.id) {
+                    *m = me.clone();
+                }
+                let chat = Chat::open(&self.disk, id);
+                st.chats.insert(id.into(), chat);
+            } else {
+                st.book.rooms.retain(|r| r.group.id != id);
+            }
+            owner
+        };
+        self.owe(&owner, if yes { Frame::GroupJoin { id: id.into() } } else { Frame::GroupLeave { id: id.into() } });
+        self.touch();
+        self.wake.notify_one();
+        self.changed();
+    }
+
+    /// Leaves a group. Its maker leaving ends it.
+    pub fn room_leave(&self, id: &str) {
+        if self.st().call.as_ref().is_some_and(|c| c.conv == id) {
+            self.call_leave();
+        }
+        let members = {
+            let mut st = self.st();
+            let Some(at) = st.book.rooms.iter().position(|r| r.group.id == id) else { return };
+            let r = st.book.rooms.remove(at);
+            st.chats.remove(id);
+            st.book.read.remove(id);
+            r.group.members
+        };
+        for m in members.iter().filter(|m| m.id != self.me) {
+            self.owe(&m.id, Frame::GroupLeave { id: id.into() });
+        }
+        for m in members {
+            self.drop_stranger(&m.id);
+        }
+        self.forget(id);
+        self.touch();
+        self.changed();
+    }
+
+    /// Ends the connection to someone who was only here because of a group, once they were told.
+    fn drop_stranger(&self, who: &str) {
+        let link = {
+            let mut st = self.st();
+            if st.known(who) { None } else { st.links.remove(who) }
+        };
+        if let Some(l) = link {
+            self.lost(who, true);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(800)).await;
+                l.conn.close(link::BYE, b"");
+            });
+        }
+    }
+
+    pub(crate) fn room_invited(&self, peer: &str, group: Group) {
+        if group.owner != peer || !fits(&group) || !group.members.iter().any(|m| m.id == self.me) {
+            return;
+        }
+        let group = tidy(group);
+        let (new, name, room) = {
+            let mut st = self.st();
+            // only a friend may ask
+            if !st.friend(peer) {
+                return;
+            }
+            let name = st.name_of(peer);
+            let room = group.name.clone();
+            if let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == group.id) {
+                if r.group.owner == peer {
+                    r.group = group;
+                }
+                (false, name, room)
+            } else if st.book.rooms.len() < 50 {
+                st.book.rooms.push(store::Room { group, joined: false, muted: false });
+                (true, name, room)
+            } else {
+                return;
+            }
+        };
+        self.touch();
+        if new {
+            self.tell(json!({"t": "room", "from": peer, "name": name, "room": room}));
+        }
+        self.changed();
+    }
+
+    pub(crate) fn room_now(&self, peer: &str, group: Group) {
+        if group.owner != peer || !fits(&group) {
+            return;
+        }
+        let group = tidy(group);
+        let gone: Vec<String> = {
+            let mut st = self.st();
+            let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == group.id && r.group.owner == peer) else { return };
+            let gone = r.group.members.iter().filter(|m| !group.members.iter().any(|n| n.id == m.id)).map(|m| m.id.clone()).collect();
+            r.group = group;
+            gone
+        };
+        for g in gone {
+            self.drop_stranger(&g);
+        }
+        self.touch();
+        self.wake.notify_one();
+        self.changed();
+    }
+
+    pub(crate) fn room_joined(&self, peer: &str, id: &str) {
+        let group = {
+            let mut st = self.st();
+            let me = self.me.clone();
+            let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == id && r.group.owner == me) else { return };
+            let Some(m) = r.group.members.iter_mut().find(|m| m.id == peer) else { return };
+            m.joined = true;
+            r.group.clone()
+        };
+        self.room_tell(&group);
+    }
+
+    pub(crate) fn room_left(&self, peer: &str, id: &str) {
+        let mut tell = None;
+        {
+            let mut st = self.st();
+            let me = self.me.clone();
+            let Some(at) = st.book.rooms.iter().position(|r| r.group.id == id) else { return };
+            let r = &mut st.book.rooms[at];
+            if r.group.owner == peer {
+                // its maker ended it, or took this PC out: what was written stays readable
+                if r.joined {
+                    r.group.members.iter_mut().filter(|m| m.id != me).for_each(|m| m.joined = false);
+                    r.group.members.retain(|m| m.id == me);
+                } else {
+                    st.book.rooms.remove(at);
+                }
+            } else {
+                r.group.members.retain(|m| m.id != peer);
+                if r.group.owner == me {
+                    tell = Some(r.group.clone());
+                }
+            }
+        }
+        self.drop_stranger(peer);
+        match tell {
+            Some(g) => self.room_tell(&g),
+            None => {
+                self.touch();
+                self.changed();
+            }
+        }
+    }
+
+    /// A friend is online: the groups this PC looks after are told again, in case they missed it.
+    pub(crate) fn rooms_arrived(&self, peer: &str) {
+        let frames: Vec<Frame> = {
+            let st = self.st();
+            st.book
+                .rooms
+                .iter()
+                .filter(|r| r.group.owner == self.me)
+                .filter_map(|r| {
+                    let m = r.group.members.iter().find(|m| m.id == peer)?;
+                    Some(if m.joined { Frame::GroupNow { group: shared(&r.group) } } else { Frame::GroupInvite { group: shared(&r.group) } })
+                })
+                .collect()
+        };
+        for f in frames {
+            self.send(peer, f);
+        }
+    }
+}
+
+/// The group as others are told of it: where someone can be reached only when they said yes.
+fn shared(g: &Group) -> Group {
+    let mut g = g.clone();
+    for m in g.members.iter_mut().filter(|m| !m.joined) {
+        (m.relay, m.addrs) = (None, vec![]);
+    }
+    g
+}

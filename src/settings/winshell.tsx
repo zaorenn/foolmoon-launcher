@@ -4,22 +4,20 @@ import { Ic, AppIcon } from '../ui/icons';
 import { family, lang, on, type FamilyApp, type FamilyPage } from '../ui/bridge';
 import type { Look } from '../ui/look';
 import { T as ALL_T } from '../i18n/settings/winshell';
+import { DOCK_LOOKS, DOCK_LOOK_KEYS, TINTS, dockFill, dockWearing, type DockLooksOf } from './docklooks';
+import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
 
 const L = lang();
 const T = ALL_T[L];
 
-const DOCK_STYLES = [
-  'floating_glass',
-  'center_dock',
-  'split_islands',
-  'translucent_bar',
-  'soft_pills',
-  'classic_compact',
-  'auto_minimal',
-  'vertical_right',
-] as const;
-
-type DockStyleId = (typeof DOCK_STYLES)[number];
+/** The dock's plain switches (src-tauri/src/winshell.rs `DOCK_SWITCHES`). */
+const SWITCHES = {
+  look: ['showDesktop', 'clockSeconds', 'batteryLevel', 'appBadges', 'sideTall', 'thinWhenMaximized', 'minimizeFlight'],
+  items: ['hidePlaces', 'hideDownloads', 'hideRecycleBin', 'pinsLeft', 'lockIcons', 'trayAllIcons', 'trayTwoRows'],
+  use: ['hoverPreviews', 'scrollVolume', 'startGrow', 'allMonitors', 'performance'],
+} as const;
+type SwitchId = (typeof SWITCHES)[keyof typeof SWITCHES][number];
+const SWITCH_IDS = Object.values(SWITCHES).flat() as SwitchId[];
 
 type DockSettings = {
   enabled: boolean;
@@ -48,55 +46,15 @@ type DockSettings = {
   ownCalendar: boolean;
   activeStyle: string;
   configExists: boolean;
-};
-
-const DOCK_STYLE_PRESETS: Record<DockStyleId, Partial<DockSettings>> = {
-  floating_glass: {
-    position: 'bottom', backdropAlways: false, cornerRadius: 22, opaque: false, opacity: 58,
-    magnify: 'subtle', hyperisland: true, autohide: false, labels: false, windowTitles: false,
-    appsLeft: false, search: 'icon', iconShadow: true, adaptiveTone: true,
-  },
-  center_dock: {
-    position: 'bottom', backdropAlways: false, cornerRadius: 20, opaque: false, opacity: 68,
-    magnify: 'full', hyperisland: true, autohide: false, labels: false, windowTitles: false,
-    appsLeft: false, search: 'icon', iconShadow: true, lively: true,
-  },
-  split_islands: {
-    position: 'bottom', backdropAlways: false, cornerRadius: 18, opaque: false, opacity: 70,
-    magnify: 'subtle', hyperisland: true, autohide: false, labels: false, windowTitles: false,
-    appsLeft: false, runningDivider: true, search: 'field',
-  },
-  translucent_bar: {
-    position: 'bottom', backdropAlways: true, maximizedBackdrop: 'blur', cornerRadius: 0,
-    opaque: false, opacity: 38, magnify: 'highlight', hyperisland: false, autohide: false,
-    labels: false, appsLeft: false, adaptiveTone: true, search: 'icon',
-  },
-  soft_pills: {
-    position: 'bottom', backdropAlways: false, cornerRadius: 26, opaque: false, opacity: 78,
-    magnify: 'subtle', hyperisland: true, autohide: false, labels: false, appsLeft: false,
-    lively: true, search: 'icon',
-  },
-  classic_compact: {
-    position: 'bottom', size: 'small', backdropAlways: true, maximizedBackdrop: 'solid',
-    cornerRadius: 8, opaque: true, opacity: 100, magnify: 'highlight', hyperisland: false,
-    autohide: false, labels: true, windowTitles: true, appsLeft: true, search: 'field',
-  },
-  auto_minimal: {
-    position: 'bottom', size: 'small', backdropAlways: false, cornerRadius: 16,
-    opaque: false, opacity: 52, magnify: 'subtle', hyperisland: true, autohide: true,
-    autohideSlide: true, labels: false, search: 'hidden',
-  },
-  vertical_right: {
-    position: 'right', backdropAlways: false, cornerRadius: 18, opaque: false, opacity: 66,
-    magnify: 'subtle', autohide: false, labels: false, search: 'icon',
-  },
-};
+  sizePct: number;
+  tint: string;
+} & Record<SwitchId, boolean>;
 
 const EDIT_KEYS = [
-  'position', 'size', 'autohide', 'autohideSlide', 'backdropAlways', 'maximizedBackdrop',
+  'position', 'sizePct', 'tint', 'autohide', 'autohideSlide', 'backdropAlways', 'maximizedBackdrop',
   'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland',
   'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'lively',
-  'runningDivider', 'ownStart', 'ownControlCentre', 'ownCalendar',
+  'runningDivider', 'ownStart', 'ownControlCentre', 'ownCalendar', ...SWITCH_IDS,
 ] as const;
 
 type WinShellStatus = {
@@ -127,60 +85,109 @@ type Props = {
   flash: (text: string, bad?: boolean) => void;
 };
 
-function detectDraftStyle(d: DockSettings): string {
-  if (d.position === 'right') return 'vertical_right';
-  if (d.autohide && d.search === 'hidden' && d.cornerRadius === 16) return 'auto_minimal';
-  if (d.opaque && d.appsLeft && d.labels) return 'classic_compact';
-  if (d.backdropAlways && !d.opaque && d.cornerRadius === 0) return 'translucent_bar';
-  if (!d.backdropAlways && d.cornerRadius >= 25) return 'soft_pills';
-  if (!d.backdropAlways && d.magnify === 'full' && d.cornerRadius === 20) return 'center_dock';
-  if (!d.backdropAlways && d.search === 'field' && d.runningDivider) return 'split_islands';
-  if (!d.backdropAlways && d.cornerRadius === 22 && d.opacity <= 62) return 'floating_glass';
-  return '';
-}
-
-function DockPreview({ id }: { id: DockStyleId }) {
-  if (id === 'split_islands') {
-    return (
-      <div className={`ws-prev st-${id}`} aria-hidden="true">
-        <div className="ws-islands">
-          <span className="ws-isl"><i /><i /></span>
-          <span className="ws-isl"><i /><i /><i /><i /></span>
-          <span className="ws-isl"><i /><i /></span>
-        </div>
-      </div>
-    );
-  }
+/** A ready look in small, drawn from its own settings. */
+function DockPreview({ d }: { d: (typeof DOCK_LOOKS)[number]['look'] }) {
+  const right = d.position === 'right', k = d.sizePct / 85;
+  const fill = { ...dockFill(d), borderRadius: Math.min(12, d.cornerRadius * 0.42) };
+  const group = (key: string, body: React.ReactNode) => <span key={key} className="dkp-isl" style={d.backdropAlways ? undefined : fill}>{body}</span>;
   return (
-    <div className={`ws-prev st-${id}`} aria-hidden="true">
-      <div className="ws-bar">
-        <i /><i /><i /><i />
-        {id === 'classic_compact' && <span className="ws-lbl" />}
-      </div>
-    </div>
+    <span className="ws-prev" aria-hidden="true">
+      <span
+        className={'dkp' + (right ? ' right' : '') + (d.backdropAlways ? ' full' : '') + (d.appsLeft ? ' left' : '') + (d.autohide ? ' tuck' : '') + (d.sideTall ? ' tall' : '')}
+        style={{ ...(d.backdropAlways ? fill : { color: fill.color }), ['--wk' as string]: k }}
+      >
+        {group('a', <><i className="r" />{d.search === 'field' && !right ? <i className="f" /> : d.search === 'icon' ? <i className="r" /> : null}</>)}
+        {group('b', [0, 1, 2, 3].map(i => <i key={i} className={d.magnify === 'full' && i === 1 ? 'up' : d.labels && !right ? 'l' : ''} />))}
+        {group('c', <><i className="r" />{!d.trayCompact && <i className="r" />}</>)}
+      </span>
+    </span>
   );
 }
 
 const PREVIEW_ICONS = ['folder', 'globe', 'pen', 'term'] as const;
 
-function LiveDockStage({ d }: { d: DockSettings }) {
+type Part = 'start' | 'apps' | 'tray';
+type Pull = { part: Part; x: number; y: number; does: keyof typeof T.pulls | '' };
+
+/**
+ * The dock on a small desk, set by hand: carried to an edge, its islands pushed together or pulled apart, pushed
+ * under the edge to hide, its grip and corner pulled, pieces thrown on it. The star sends what was made to the real one.
+ */
+function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Partial<DockSettings>) => void; dirty: boolean; apply: () => void }) {
+  const stage = useRef<HTMLDivElement>(null), air = useRef<HTMLDivElement>(null), surf = useRef<HTMLDivElement>(null);
+  const [pull, setPull] = useState<Pull | null>(null);
+  const [over, setOver] = useState(false);
+  const [hint, setHint] = useState('');
+  const [paints, setPaints] = useState<string[]>([]);
+  const [star, setStar] = useState(0);
+  const target = () => surf.current?.getBoundingClientRect();
+  /** What letting go here would do. */
+  const doing = (part: Part, dx: number, dy: number, ev: PointerEvent): Pull['does'] => {
+    const b = air.current!.getBoundingClientRect(), right = d.position === 'right';
+    if (!right && b.right - ev.clientX < 74 && dy < -34) return 'right';
+    if (right && b.bottom - ev.clientY < 40 && dx < -60) return 'bottom';
+    const inwards = right ? -dx : -dy; // away from its edge
+    if (inwards < -20 && !d.autohide) return 'hide';
+    if (inwards > 26 && d.autohide) return 'show';
+    if (d.backdropAlways) return inwards > 40 ? 'split' : part === 'apps' && !right && dx < -60 && !d.appsLeft ? 'left' : part === 'apps' && !right && dx > 60 && d.appsLeft ? 'centre' : '';
+    const along = right ? dy : dx;
+    if ((part === 'start' && along > 60) || (part === 'tray' && along < -60)) return 'join';
+    return part === 'apps' && !right && dx < -60 && !d.appsLeft ? 'left' : part === 'apps' && !right && dx > 60 && d.appsLeft ? 'centre' : '';
+  };
+  const DOES: Record<Exclude<Pull['does'], ''>, Partial<DockSettings>> = {
+    right: { position: 'right' }, bottom: { position: 'bottom' }, hide: { autohide: true }, show: { autohide: false },
+    split: { backdropAlways: false }, join: { backdropAlways: true }, left: { appsLeft: true }, centre: { appsLeft: false },
+  };
+  const grab = (part: Part) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    follow(e, (dx, dy, ev) => setPull({ part, x: dx * 0.7, y: dy * 0.7, does: doing(part, dx, dy, ev) }), (dx, dy, ev) => {
+      const does = Math.hypot(dx, dy) > 8 ? doing(part, dx, dy, ev) : '';
+      setPull(null);
+      if (!does) return;
+      const b = air.current!.getBoundingClientRect();
+      sparks(stage.current, ev.clientX - b.left, ev.clientY - b.top, ['#fff', 'var(--acc2)']);
+      set(DOES[does]);
+    });
+  };
+  const pulled = (part: Part): React.CSSProperties => (pull && (pull.part === part || d.backdropAlways) ? { transform: `translate(${pull.x}px,${pull.y}px)`, transition: 'none', zIndex: 3 } : {});
+  const sized = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); const v0 = d.sizePct; follow(e, (dx, dy) => { const v = Math.round(Math.min(150, Math.max(50, v0 + (d.position === 'right' ? -dx : -dy) * 0.7)) / 5) * 5; set({ sizePct: v }); setHint(`${v} %`); }, () => setHint('')); };
+  const cornered = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); const v0 = d.cornerRadius; follow(e, dx => { const v = Math.round(Math.min(28, Math.max(0, v0 + dx / 3))); set({ cornerRadius: v }); setHint(`${v} px`); }, () => setHint('')); };
+  const starred = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); follow(e, (_dx, dy) => setStar(Math.min(64, Math.max(0, dy * 0.7))), (_dx, dy) => { setStar(0); if (dy * 0.7 > 34) { sparks(stage.current, air.current!.clientWidth / 2, 20, ['var(--acc2)', '#fff']); apply(); } }); };
+  const grips = <><i className="ws-st-size" onPointerDown={sized} title={T.pullSize} /><i className="ws-st-corner" onPointerDown={cornered} title={T.pullCorner} /></>;
+
+  const ic = (n: string) => <Ic n={n} size={15} sw={1.9} />;
+  const toy = (id: string, name: string, on: boolean, face: React.ReactNode, p: Partial<DockSettings>, color?: string): Toy => ({ id, name, on, face, color, use: () => set(p) });
+  const flip = (k: SwitchId | 'hyperisland' | 'labels' | 'windowTitles' | 'runningDivider' | 'trayCompact' | 'adaptiveTone' | 'iconShadow' | 'lively' | 'ownStart' | 'ownControlCentre' | 'ownCalendar' | 'autohideSlide', name: string, n: string) => toy(k, name, !!d[k], ic(n), { [k]: !d[k] });
+  const sw = (k: SwitchId, n: string) => flip(k, T.sw[k][0], n);
+  const one = <K extends 'maximizedBackdrop' | 'magnify' | 'search'>(k: K, v: string, name: string, n: string) => toy(`${k}-${v}`, name, d[k] === v, ic(n), { [k]: v });
+  const shelves: Shelf[] = [
+    { id: 'paint', name: T.dockTint, icon: 'drop', paint: true, mix: (a, b) => { const c = mixed(a, b); setPaints(l => (l.includes(c) ? l : [c, ...l].slice(0, 12))); },
+      toys: [...paints, ...TINTS].map(c => toy(c, c, d.tint === c, null, { tint: c }, c)) },
+    { id: 'surface', name: T.dockSurface, icon: 'square', toys: [toy('glass', T.surfGlass, !d.opaque, ic('drop'), { opaque: false }), toy('opaque', T.surfOpaque, d.opaque, ic('square'), { opaque: true }), toy('clean', T.tintNone, !d.tint, ic('x'), { tint: '' }),
+      flip('adaptiveTone', T.dockAdaptive, 'eye'), one('maximizedBackdrop', 'off', `${T.dockBand}: ${T.bandOff}`, 'hide'), one('maximizedBackdrop', 'merge_bar', T.bandGlass, 'dock'), one('maximizedBackdrop', 'blur', T.bandBlur, 'dock'), one('maximizedBackdrop', 'solid', T.bandSolid, 'dock')] },
+    { id: 'motion', name: T.dockMagnify, icon: 'grow', toys: [one('magnify', 'off', T.magOff, 'x'), one('magnify', 'highlight', T.magHighlight, 'sun'), one('magnify', 'subtle', T.magSubtle, 'search'), one('magnify', 'full', T.magFull, 'grow'),
+      flip('lively', T.dockLively, 'pulse'), flip('iconShadow', T.dockShadow, 'moon'), flip('hyperisland', T.dockHyper, 'sparkle'), sw('minimizeFlight', 'send'), sw('thinWhenMaximized', 'shrink'), flip('autohideSlide', T.slideHide, 'down')] },
+    { id: 'items', name: T.itemsTitle, icon: 'app', toys: [one('search', 'field', `${T.dockSearch}: ${T.searchField}`, 'search'), one('search', 'icon', `${T.dockSearch}: ${T.searchIcon}`, 'search'), one('search', 'hidden', `${T.dockSearch}: ${T.searchHidden}`, 'hide'),
+      flip('labels', T.dockLabels, 'type'), flip('windowTitles', T.dockTitles, 'list'), flip('runningDivider', T.dockDivider, 'pause'), sw('appBadges', 'dot'), sw('hidePlaces', 'folder'), sw('hideDownloads', 'down'), sw('hideRecycleBin', 'trash'), sw('pinsLeft', 'pin'), sw('lockIcons', 'lock')] },
+    { id: 'tray', name: T.trayTitle, icon: 'timer', toys: [flip('trayCompact', T.dockTrayCompact, 'shrink'), sw('clockSeconds', 'timer'), sw('batteryLevel', 'power'), sw('showDesktop', 'win'), sw('trayAllIcons', 'box'), sw('trayTwoRows', 'list'), sw('sideTall', 'up')] },
+    { id: 'use', name: T.useTitle, icon: 'tune', toys: [sw('hoverPreviews', 'image'), sw('scrollVolume', 'vol'), sw('startGrow', 'grow'), sw('allMonitors', 'copy'), sw('performance', 'chip'), flip('ownStart', T.dockOwnStart, 'moon'), flip('ownControlCentre', T.dockOwnCc, 'tune'), flip('ownCalendar', T.dockOwnCal, 'timer')] },
+    { id: 'luck', name: T.luck, icon: 'star', toys: [{ id: 'luck', name: T.luckAny, face: <b>?</b>, use: () => {
+      const any = <V,>(l: readonly V[]) => l[Math.floor(Math.random() * l.length)];
+      set({ ...any(DOCK_LOOKS).look, tint: any(['', ...TINTS, ...paints]), cornerRadius: Math.floor(Math.random() * 29), sizePct: any([65, 75, 85, 85, 100, 115]), magnify: any(['highlight', 'subtle', 'full']), position: d.position });
+    } }] },
+  ];
+
   const isRight = d.position === 'right';
   // hiding is shown when it is switched on, not each time the page opens
   const hid = useRef(d.autohide), turned = useRef(false);
   if (hid.current !== d.autohide) { hid.current = d.autohide; turned.current = true; }
   const isBar = d.backdropAlways;
-  const alpha = d.opaque ? 0.96 : Math.max(0.18, Math.min(0.95, d.opacity / 100));
-  const rad = `${Math.max(0, Math.min(28, d.cornerRadius))}px`;
-  const surfStyle: React.CSSProperties = {
-    borderRadius: isBar && d.cornerRadius === 0 ? 0 : rad,
-    background: d.opaque
-      ? (d.adaptiveTone ? 'rgba(235, 229, 221, 0.96)' : 'rgba(24, 26, 34, 0.96)')
-      : `rgba(${d.adaptiveTone ? '26, 28, 38' : '18, 20, 28'}, ${alpha.toFixed(2)})`,
-    color: d.opaque && d.adaptiveTone ? '#1f1b1d' : '#f4f6fb',
-  };
-  const icSz = d.size === 'large' ? 22 : d.size === 'medium' ? 19 : 16;
+  const fill = dockFill(d), pale = fill.color !== '#f4f6fb';
+  const surfStyle: React.CSSProperties = { ...fill, borderRadius: Math.max(0, Math.min(28, d.cornerRadius)) };
+  const icSz = Math.round(18.8 * d.sizePct / 100);
   const showLabels = !isRight && (d.labels || d.windowTitles);
-  const clock = new Date().toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit' });
+  const clock = new Date().toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit', ...(d.clockSeconds ? { second: '2-digit' } : {}) });
 
   const appItems = PREVIEW_ICONS.map((ic, idx) => (
     <span
@@ -193,6 +200,7 @@ function LiveDockStage({ d }: { d: DockSettings }) {
       </span>
       {showLabels && <em className="ws-st-lbl">{d.windowTitles && idx === 1 ? `${T.previewApps[idx]} — Home` : T.previewApps[idx]}</em>}
       {idx === 1 && <i className="ws-st-dot" />}
+      {d.appBadges && idx === 2 && <i className="ws-st-badge">3</i>}
     </span>
   ));
 
@@ -217,14 +225,20 @@ function LiveDockStage({ d }: { d: DockSettings }) {
     <span className={'ws-st-tray' + (d.trayCompact ? ' compact' : '')}>
       {d.ownControlCentre && <Ic n="tune" size={12} sw={2} />}
       {!d.trayCompact && <Ic n="vol" size={12} sw={2} />}
+      {d.batteryLevel && <span>84%</span>}
       {d.ownCalendar && <span className="ws-st-clock">{clock}</span>}
+      {d.showDesktop && <i className="ws-st-desk" />}
     </span>
   );
 
   return (
+    <div className="ws-play" ref={stage}>
     <div
+      ref={air}
       className={[
         'ws-stage',
+        pull ? 'held' : '',
+        over ? 'over' : '',
         isRight ? 'pos-right' : 'pos-bottom',
         isBar ? 'mode-bar' : 'mode-island',
         d.appsLeft ? 'align-left' : 'align-center',
@@ -232,7 +246,8 @@ function LiveDockStage({ d }: { d: DockSettings }) {
         d.autohide && turned.current ? 'slips' : '',
         d.hyperisland ? 'is-hyper' : '',
         d.iconShadow ? 'is-shadow' : '',
-        d.opaque && d.adaptiveTone ? 'is-light' : '',
+        d.lively ? 'is-lively' : '',
+        pale ? 'is-light' : '',
       ].filter(Boolean).join(' ')}
       data-testid="ws-live-stage"
     >
@@ -240,32 +255,39 @@ function LiveDockStage({ d }: { d: DockSettings }) {
         <div className="ws-stage-win" aria-hidden="true">
           <span className="ws-stage-dots"><i /><i /><i /></span>
         </div>
-        {d.autohide && <span className="ws-stage-hint">{T.previewAutohide}</span>}
+        <span className="ws-stage-hint">{pull ? (pull.does ? T.pulls[pull.does] : T.pullHelp) : hint || (d.autohide ? T.previewAutohide : T.pullHelp)}</span>
       </div>
+      {pull && <i className={'ws-edge ' + (d.position === 'right' ? 'bottom' : 'right') + (pull.does === 'right' || pull.does === 'bottom' ? ' near' : '')} />}
 
       {isBar ? (
-        <div className="ws-st-bar" style={surfStyle}>
-          <div className="ws-st-grp start">{startEl}{searchEl}</div>
-          <div className="ws-st-grp apps">
+        <div className="ws-st-bar" ref={surf} style={{ ...surfStyle, ...pulled('apps') }}>
+          {grips}
+          <div className="ws-st-grp start" onPointerDown={grab('start')}>{startEl}{searchEl}</div>
+          <div className="ws-st-grp apps" onPointerDown={grab('apps')}>
             {appItems.slice(0, 2)}
             {d.runningDivider && <span className="ws-st-div" />}
             {appItems.slice(2)}
           </div>
-          <div className="ws-st-grp tray">{trayEl}</div>
+          <div className="ws-st-grp tray" onPointerDown={grab('tray')}>{trayEl}</div>
         </div>
       ) : (
-        <div className="ws-st-islands">
+        <div className="ws-st-islands" ref={surf}>
           {(startEl || searchEl) && (
-            <div className="ws-st-isl" style={surfStyle}>{startEl}{searchEl}</div>
+            <div className="ws-st-isl" style={{ ...surfStyle, ...pulled('start') }} onPointerDown={grab('start')}>{startEl}{searchEl}</div>
           )}
-          <div className="ws-st-isl apps" style={surfStyle}>
+          <div className="ws-st-isl apps" style={{ ...surfStyle, ...pulled('apps') }} onPointerDown={grab('apps')}>
+            {grips}
             {appItems.slice(0, 2)}
             {d.runningDivider && <span className="ws-st-div" />}
             {appItems.slice(2)}
           </div>
-          <div className="ws-st-isl" style={surfStyle}>{trayEl}</div>
+          <div className="ws-st-isl" style={{ ...surfStyle, ...pulled('tray') }} onPointerDown={grab('tray')}>{trayEl}</div>
         </div>
       )}
+      <Lamp ice value={(d.opacity - 20) / 80} set={v => set({ opacity: Math.round(20 + v * 80) })} stage={air} target={target} min={34} reach={d.position === 'right' ? 90 : 120} name={T.dockOpacity} words={T.pct(d.opacity)} />
+      {dirty && <button type="button" className="ws-star" style={{ transform: `translate(-50%,${star}px)`, ['--sy' as string]: `${star}px`, transition: star ? 'none' : undefined }} onPointerDown={starred} onKeyDown={e => { if (e.key === 'Enter') apply(); }} title={T.starSend} aria-label={T.starSend}><i /><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 1.5C13 8.6 15.4 11 22.5 12 15.4 13 13 15.4 12 22.5 11 15.4 8.6 13 1.5 12 8.6 11 11 8.6 12 1.5Z" fill="currentColor" /></svg><small>{star > 34 ? T.starLet : T.starSend}</small></button>}
+    </div>
+    <Toybox shelves={shelves} stage={stage} target={target} onOver={setOver} label={T.box} />
     </div>
   );
 }
@@ -277,6 +299,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string>('');
   const [err, setErr] = useState('');
+  const mine = useKept<Partial<DockLooksOf>>('fm.myDock');
 
   const syncWs = (next: WinShellStatus) => {
     setWs(next);
@@ -317,16 +340,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
   };
 
   const patchDraft = (patch: Partial<DockSettings>) => {
-    setDraft(prev => {
-      if (!prev) return prev;
-      const next = { ...prev, ...patch };
-      next.activeStyle = detectDraftStyle(next);
-      return next;
-    });
-  };
-
-  const previewStyle = (id: DockStyleId) => {
-    patchDraft({ ...DOCK_STYLE_PRESETS[id], activeStyle: id });
+    setDraft(prev => prev && { ...prev, ...patch });
   };
 
   const applyDraft = () => {
@@ -420,6 +434,17 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
   );
 
   const view = draft ?? ws?.dock ?? null;
+  const wearing = view ? dockWearing(view) : '';
+  const switches = (ids: readonly SwitchId[]) => ids.map(k => <Fragment key={k}>{toggleRow(T.sw[k][0], T.sw[k][1], !!view?.[k], false, v => patchDraft({ [k]: v }))}</Fragment>);
+  const slide = (title: string, min: number, max: number, step: number, value: number, words: string, set: (v: number) => void) => (
+    <div className="field ws-row">
+      <div className="ft"><span className="fth"><b>{title}</b></span></div>
+      <div className="fc"><div className="range">
+        <input type="range" aria-label={title} min={min} max={max} step={step} value={value} style={{ '--v': (value - min) / (max - min) } as React.CSSProperties} onChange={e => set(Number(e.target.value))} />
+        <span>{words}</span>
+      </div></div>
+    </div>
+  );
 
   return (
     <div className="ws-wrap">
@@ -436,11 +461,11 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
               v => setDockEnabled(v),
             )}
             <div className="ws-sticky">
-            <LiveDockStage d={view} />
+            <LiveDockStage d={view} set={patchDraft} dirty={dirty} apply={applyDraft} />
 
-            {dirty && (
-              <div className="ws-applybar" role="region" aria-label={T.unsavedChanges}>
-                <span><Ic n="sparkle" size={13} sw={2} />{T.unsavedChanges}</span>
+            {(
+              <div className={'ws-applybar' + (dirty ? '' : ' idle')} inert={!dirty} role="region" aria-label={T.unsavedChanges}>
+                <span>{dirty && <Ic n="sparkle" size={13} sw={2} />}{dirty ? T.unsavedChanges : T.asSaved}</span>
                 <div className="ws-apply-acts">
                   <button type="button" className="btn ghost sm" disabled={busy} onClick={discardDraft}>{T.discardChanges}</button>
                   <button type="button" className="btn sm" disabled={busy} onClick={applyDraft}>{T.applyChanges}</button>
@@ -449,77 +474,65 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
             )}
 
             </div>
-        <div className="ws-styles">
-          {DOCK_STYLES.map(id => {
-            const active = view?.activeStyle === id;
-            const info = T.styles[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                className={'ws-stcard' + (active ? ' on' : '')}
-                aria-pressed={active}
-                disabled={busy || !view}
-                onClick={() => previewStyle(id)}
-              >
-                <DockPreview id={id} />
-                <b>{info.name}</b>
-                <small>{info.desc}</small>
-              </button>
-            );
-          })}
-        </div>
+            <div className="ws-head"><div><h3>{T.looks}</h3><p>{T.looksSub(DOCK_LOOKS.length)}</p></div></div>
+            <div className="ws-styles">
+              {mine.list.map(p => (
+                <span key={p.id} className="nl-mine">
+                  <button type="button" className={'ws-stcard' + (DOCK_LOOK_KEYS.every(k => view[k] === p.look[k]) ? ' on' : '')} disabled={busy} onClick={() => patchDraft(p.look)}>
+                    <DockPreview d={{ ...DOCK_LOOKS[0].look, ...p.look }} />
+                    <b>{p.name}</b>
+                  </button>
+                  <button type="button" className="nl-minex" title={T.dropMine} aria-label={`${T.dropMine}: ${p.name}`} onClick={() => mine.drop(p.id)}><Ic n="x" sw={2.4} size={10} /></button>
+                </span>
+              ))}
+              {DOCK_LOOKS.map(p => (
+                <button key={p.id} type="button" className={'ws-stcard' + (wearing === p.id ? ' on' : '')} aria-pressed={wearing === p.id} title={T.styles[p.id]?.desc} disabled={busy} onClick={() => patchDraft(p.look)}>
+                  <DockPreview d={p.look} />
+                  <b>{T.styles[p.id]?.name ?? p.name}</b>
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn ghost sm nl-undo" onClick={() => mine.add(T.mineName, Object.fromEntries(DOCK_LOOK_KEYS.map(k => [k, view[k]])) as Partial<DockLooksOf>)}><Ic n="plus" sw={2} size={12} />{T.keepMine}</button>
           </div>
           <div className="ws-card">
             <div className="ws-head"><h3>{T.fine}</h3></div>
             {segRow(T.dockPos, [['bottom', T.dockBottom], ['right', T.dockRight]], view.position === 'right' ? 'right' : 'bottom', v => patchDraft({ position: v }))}
             {segRow(T.dockStyle, [['island', T.dockIsland], ['bar', T.dockBar]], view.backdropAlways ? 'bar' : 'island', v => patchDraft({ backdropAlways: v === 'bar' }))}
-            {segRow(T.dockSize, [['small', T.sizeSmall], ['medium', T.sizeMedium], ['large', T.sizeLarge]], view.size || 'small', v => patchDraft({ size: v }))}
+            {slide(T.dockSize, 50, 150, 5, view.sizePct ?? 85, T.pct(view.sizePct ?? 85), v => patchDraft({ sizePct: v }))}
             {segRow(T.dockSurface, [['glass', T.surfGlass], ['opaque', T.surfOpaque]], view.opaque ? 'opaque' : 'glass', v => patchDraft({ opaque: v === 'opaque' }))}
             <div className="field ws-row">
-              <div className="ft"><span className="fth"><b>{T.dockOpacity}</b></span></div>
-              <div className="fc">
-                <div className="range">
-                  <input
-                    type="range"
-                    aria-label={T.dockOpacity}
-                    min={20}
-                    max={100}
-                    value={view.opacity}
-                    style={{ '--v': (view.opacity - 20) / 80 } as React.CSSProperties}
-                    onChange={e => patchDraft({ opacity: Number(e.target.value) })}
-                  />
-                  <span>{T.pct(view.opacity)}</span>
-                </div>
-              </div>
+              <div className="ft"><span className="fth"><b>{T.dockTint}</b></span><small>{T.dockTintSub}</small></div>
+              <div className="fc"><div className="swatches">
+                <button type="button" aria-pressed={!view.tint} className={'swc theme nc' + (!view.tint ? ' on' : '')} title={T.tintNone} aria-label={T.tintNone} onClick={() => patchDraft({ tint: '' })} />
+                {TINTS.map(c => <button key={c} type="button" title={c} aria-label={c} aria-pressed={view.tint === c} className={'swc' + (view.tint === c ? ' on' : '')} style={{ background: c }} onClick={() => patchDraft({ tint: c })} />)}
+                <label className="swc pick" title={T.tintOwn}><input type="color" aria-label={T.tintOwn} value={view.tint || '#22262d'} onChange={e => patchDraft({ tint: e.target.value })} /></label>
+              </div></div>
             </div>
-            <div className="field ws-row">
-              <div className="ft"><span className="fth"><b>{T.dockRadius}</b></span></div>
-              <div className="fc">
-                <div className="range">
-                  <input
-                    type="range"
-                    aria-label={T.dockRadius}
-                    min={0}
-                    max={28}
-                    value={view.cornerRadius}
-                    style={{ '--v': view.cornerRadius / 28 } as React.CSSProperties}
-                    onChange={e => patchDraft({ cornerRadius: Number(e.target.value) })}
-                  />
-                  <span>{T.px(view.cornerRadius)}</span>
-                </div>
-              </div>
-            </div>
+            {slide(T.dockOpacity, 20, 100, 1, view.opacity, T.pct(view.opacity), v => patchDraft({ opacity: v }))}
+            {slide(T.dockRadius, 0, 28, 1, view.cornerRadius, T.px(view.cornerRadius), v => patchDraft({ cornerRadius: v }))}
             {segRow(T.dockMagnify, [['off', T.magOff], ['highlight', T.magHighlight], ['subtle', T.magSubtle], ['full', T.magFull]], view.magnify || 'subtle', v => patchDraft({ magnify: v }))}
             {segRow(T.dockAlign, [['center', T.alignCenter], ['left', T.alignLeft]], view.appsLeft ? 'left' : 'center', v => patchDraft({ appsLeft: v === 'left' }))}
             {segRow(T.dockSearch, [['field', T.searchField], ['icon', T.searchIcon], ['hidden', T.searchHidden]], view.search || 'field', v => patchDraft({ search: v }))}
             {toggleRow(T.dockAutohide, '', view.autohide, false, v => patchDraft({ autohide: v }))}
+            {toggleRow(T.slideHide, '', view.autohideSlide, false, v => patchDraft({ autohideSlide: v }))}
             {toggleRow(T.dockHyper, '', view.hyperisland, false, v => patchDraft({ hyperisland: v }))}
             {toggleRow(T.dockLabels, '', view.labels, false, v => patchDraft({ labels: v }))}
             {toggleRow(T.dockTitles, '', view.windowTitles, false, v => patchDraft({ windowTitles: v }))}
             {toggleRow(T.dockDivider, '', view.runningDivider, false, v => patchDraft({ runningDivider: v }))}
             {toggleRow(T.dockTrayCompact, '', view.trayCompact, false, v => patchDraft({ trayCompact: v }))}
-            {toggleRow(T.dockAdaptive, '', view.adaptiveTone, false, v => patchDraft({ adaptiveTone: v }))}
+            {toggleRow(T.dockAdaptive, '', view.adaptiveTone, !!view.tint, v => patchDraft({ adaptiveTone: v }))}
+            {toggleRow(T.dockShadow, '', view.iconShadow, false, v => patchDraft({ iconShadow: v }))}
+            {toggleRow(T.dockLively, T.dockLivelySub, view.lively, false, v => patchDraft({ lively: v }))}
+            {segRow(T.dockBand, [['off', T.bandOff], ['merge_bar', T.bandGlass], ['blur', T.bandBlur], ['solid', T.bandSolid]], view.maximizedBackdrop, v => patchDraft({ maximizedBackdrop: v }))}
+            {switches(SWITCHES.look)}
+          </div>
+          <div className="ws-card">
+            <div className="ws-head"><h3>{T.itemsTitle}</h3></div>
+            {switches(SWITCHES.items)}
+          </div>
+          <div className="ws-card">
+            <div className="ws-head"><h3>{T.useTitle}</h3></div>
+            {switches(SWITCHES.use)}
           </div>
           <div className="ws-card">
             <div className="ws-head"><h3>{T.parts}</h3></div>

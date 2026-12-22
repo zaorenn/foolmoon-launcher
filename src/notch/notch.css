@@ -1,7 +1,7 @@
 .stage{position:fixed;inset:0;display:flex;justify-content:center;align-items:flex-start;pointer-events:none}
-.notch-row{position:relative;display:flex;justify-content:center;align-items:flex-start;margin-top:6px;pointer-events:none}
-.pill{position:relative;pointer-events:auto;transition:opacity var(--d3) var(--out),translate var(--d4) var(--out);background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);overflow:hidden;box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi)}
-.pill.idle{min-width:150px;height:32px}
+.notch-row{position:relative;transform-origin:50% 0;display:flex;justify-content:center;align-items:flex-start;margin-top:6px;pointer-events:none}
+.pill{position:relative;isolation:isolate;font-family:var(--font);pointer-events:auto;transition:opacity var(--d3) var(--out),translate var(--d4) var(--out);background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);overflow:hidden;box-shadow:var(--n-glow,0 0 #0000),0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi)}
+.pill.idle{min-width:var(--n-w,150px);height:32px}
 .pill.peek{min-width:330px;height:44px}
 .pill.peek:has(.pager){height:auto;padding-bottom:7px}
 .pill.peek:has(.pager) .bar{height:44px}
@@ -9,11 +9,11 @@
 .pill.dict:has(.has-text){width:440px}
 .pill.msg,.pill.upd{width:420px;padding:12px 14px}
 .pill.agent{width:600px;max-height:360px;padding:12px 14px 12px}
-.pill.agent.working,.pill.agent.thinking{box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi),0 0 0 1px color-mix(in srgb,var(--acc) 40%,transparent)}
+.pill.agent.working,.pill.agent.thinking{box-shadow:var(--n-glow,0 0 #0000),0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi),0 0 0 1px color-mix(in srgb,var(--acc) 40%,transparent)}
 .bar{height:100%;display:flex;align-items:center;gap:10px;padding:0 14px;white-space:nowrap}
 .clock{margin-left:auto;font:500 var(--f3) var(--font);color:var(--ink2);font-variant-numeric:tabular-nums}
 .clock em{font-style:normal;color:var(--ink3);margin-right:8px}
-.pill.idle.bare{min-width:0}
+.pill.idle.bare{min-width:var(--n-w,0)}
 .pill.bare .bar{justify-content:center;padding:0 12px}
 /* away while a game or a video fills the screen */
 .stage.away .pill,.stage.away .side-pager{opacity:0;translate:0 -150%;pointer-events:none}
@@ -213,7 +213,7 @@
 .goo{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 
 /* Now playing: the line being sung in the idle pill, a player on hover */
-.pill.idle.playing{min-width:250px;max-width:440px}
+.pill.idle.playing{min-width:max(250px,var(--n-w,0px));max-width:440px}
 .mbar{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;max-width:360px;overflow:hidden}
 .mart{width:18px;height:18px;flex:none;border-radius:var(--r1);object-fit:cover;box-shadow:0 0 0 1px rgb(var(--fill) / .08)}
 .mart.none{display:grid;place-items:center;background:rgb(var(--fill) / .07);color:var(--ink2)}
@@ -251,7 +251,7 @@
 .ml.tap{cursor:pointer}
 .ml.now{font-size:var(--f4);font-weight:600;letter-spacing:-.01em}
 /* the cover's colour: a faint rim and glow */
-.pill.tinted{box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px color-mix(in srgb,var(--mc) 24%,var(--line)),inset 0 1px 0 var(--rim-hi)}
+.pill.tinted{box-shadow:var(--n-glow,0 0 #0000),0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px color-mix(in srgb,var(--mc) 24%,var(--line)),inset 0 1px 0 var(--rim-hi)}
 .eq{display:inline-flex;align-items:flex-end;gap:2px;height:11px;flex:none;margin-left:2px}
 .eq i{width:2px;border-radius:1px;transform-origin:bottom;background:var(--mc,var(--acc2));animation:eq 1s var(--beat) infinite;will-change:transform}
 .eq i:nth-child(1){height:45%;animation-delay:-.2s}.eq i:nth-child(2){height:100%;animation-delay:-.55s}.eq i:nth-child(3){height:65%;animation-delay:-.85s}
@@ -659,7 +659,7 @@ button.pg:not(.on):hover{color:var(--ink2)}
 /* ---- Card: the notch as a sheet of warm paper, set like a note in MoonNotes ---- */
 :root[data-notch=card] .pill{--ink:#2a2326;--ink2:#6f6368;--ink3:#a0949a;--line:rgb(60 40 45 / .1);--bump:rgb(60 40 45 / .06);--sunk:rgb(60 40 45 / .08);--raise-1:none;--raise-2:none;
   color:var(--ink);background:linear-gradient(#fbf9f7f2,#f3efecf2);
-  box-shadow:0 30px 60px -28px rgb(0 0 0 / .75),0 2px 6px -2px rgb(0 0 0 / .25),0 0 0 1px rgb(255 255 255 / .25),inset 0 1px 0 #fff}
+  box-shadow:var(--n-glow,0 0 #0000),0 30px 60px -28px rgb(0 0 0 / .75),0 2px 6px -2px rgb(0 0 0 / .25),0 0 0 1px rgb(255 255 255 / .25),inset 0 1px 0 #fff}
 :root[data-notch=card] .pill.tinted{background:linear-gradient(color-mix(in srgb,var(--mc) 7%,#fbf9f7),#f3efec)}
 :root[data-notch=card] .clock{color:var(--ink)}
 /* the open clock is a card's head: the day small and spaced above, the time large below */
@@ -679,9 +679,9 @@ button.pg:not(.on):hover{color:var(--ink2)}
 
 /* ---- Perch: a dark liquid-glass island ---- */
 :root[data-notch=perch] .pill,:root[data-notch=perch] .side-pager{--ink:#f4f6fb;--ink2:#b4bcd0;--ink3:#7e879d;--line:rgb(255 255 255 / .11);--bump:rgb(255 255 255 / .1);--sunk:rgb(0 0 0 / .28);--raise-1:inset 0 1px 0 rgb(255 255 255 / .12);--raise-2:0 8px 20px -10px rgb(0 0 0 / .6);
-  color:var(--ink);background:linear-gradient(180deg,rgb(255 255 255 / .11),rgb(255 255 255 / .02) 44%,rgb(8 10 16 / .22)),rgb(14 16 24 / .82);
+  color:var(--ink);background:linear-gradient(180deg,rgb(255 255 255 / .11),rgb(255 255 255 / .02) 44%,rgb(8 10 16 / .22)),color-mix(in srgb,var(--n-own,#0e1018) 82%,transparent);
   backdrop-filter:blur(28px) saturate(165%);
-  box-shadow:0 26px 56px -22px rgb(0 0 0 / .84),0 3px 10px -2px rgb(0 0 0 / .45),inset 0 1px 0 rgb(255 255 255 / .24),inset 0 0 0 1px rgb(255 255 255 / .11)}
+  box-shadow:var(--n-glow,0 0 #0000),0 26px 56px -22px rgb(0 0 0 / .84),0 3px 10px -2px rgb(0 0 0 / .45),inset 0 1px 0 rgb(255 255 255 / .24),inset 0 0 0 1px rgb(255 255 255 / .11)}
 :root[data-notch=perch] .pill.tinted{background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 20%,rgb(255 255 255 / .1)),rgb(10 12 20 / .24) 55%),rgb(14 16 24 / .84)}
 :root[data-notch=perch]:not([data-place=top]) .pill.idle{border-radius:999px}
 :root[data-notch=perch] .clock{color:var(--ink)}
@@ -741,3 +741,22 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .focus .today svg{opacity:.7}
 @keyframes today-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.focus .today{animation:none}}
+
+/* ---- The slingshot (fling.tsx): bands from the edge to the notch while it is pulled, and the grip that brings it back ---- */
+
+.stage.low .notch-row{transform-origin:50% 100%}
+.stage.pulling{cursor:grabbing}
+.stage.pulling .pill,.stage.pulling .side-pager{transition:none}
+.stage.flung.away .pill,.stage.flung.away .side-pager{visibility:hidden;transition:none}
+.cords{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.cords path{fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linecap:round;opacity:.55}
+.cords path[data-armed="1"]{stroke-width:3.5;opacity:1}
+.fgrip{position:absolute;left:50%;top:0;translate:-50% 0;width:112px;height:20px;padding:0;border:0;background:none;pointer-events:auto;cursor:grab;touch-action:none;animation:fgrip var(--d3) var(--out)}
+.fgrip i{display:block;width:64px;height:9px;margin:0 auto;border-radius:0 0 9px 9px;background:var(--acc);box-shadow:0 4px 14px rgb(0 0 0 / .4);transition:height var(--d2) var(--spring)}
+.fgrip:hover i,.fgrip:focus-visible i{height:14px}
+.stage.low .fgrip{top:auto;bottom:0;display:flex;align-items:flex-end;animation-name:fgrip-low}
+.stage.low .fgrip i{border-radius:9px 9px 0 0}
+@keyframes fgrip{from{transform:translateY(-100%)}}
+@keyframes fgrip-low{from{transform:translateY(100%)}}
+:root:is([data-anim=off],[data-anim=reduced]) :is(.fgrip,.fgrip i){animation:none;transition:none}
+:root[data-notch=minimal] .pill.idle .ndeco{display:none}

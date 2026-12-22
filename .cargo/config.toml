@@ -1,0 +1,4 @@
+# iroh is built as a .dll as well, which nobody uses. With no function marked for the outside, the GNU
+# linker would put every one of them in its list, more than a .dll can hold.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-arg=-Wl,--exclude-all-symbols"]

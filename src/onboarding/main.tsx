@@ -1,8 +1,10 @@
 import { mount } from '../ui/safe';
 import { useEffect, useRef, useState } from 'react';
-import { HalftoneMark, Logo } from '../ui/logo';
+import { Logo } from '../ui/logo';
+import { flushSync } from 'react-dom';
 import { startScene, type Scene } from './sky';
-import { C, R, moonDots, paintMoon } from '../ui/halftone';
+import { GO, HIT, blow, spread, strike, type Tone } from './strike';
+import { markPics, paintMark, type MarkPics } from '../ui/mark';
 import { ModelAdvice } from '../settings/models';
 import { OfflineDictation } from '../settings/dictation';
 import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'motion/react';
@@ -67,8 +69,8 @@ function Keycap({ k, on }: { k: string; on?: boolean }) {
 
 export type MoonAt = { x: number; y: number; s: number };
 const MARK = 300;
-/** The pitch of the moon's screen, in the mark's 32-unit box. */
-const STEP = 0.72;
+/** The moon's centre and the radius of its disc, in 32nds of the mark. */
+const C = 16, R = 9;
 const inOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
 /** Where the sea begins, as a share of the window's height: under the button on the intro, lower behind the steps. */
 const SEA_INTRO = 0.87, SEA_STEPS = 0.91;
@@ -77,27 +79,33 @@ const UI = 'button, a, input, textarea, select, label, .drag';
 const onUi = (t: EventTarget | null) => !!(t as Element | null)?.closest?.(UI);
 
 /**
- * The scene: stars behind, the moon, and the sea in front of it. The moon is the only halftone
- * here and one object through the whole setup: it rises with its dots coming up from the centre,
- * the cuts of its reflection open, it opens its eyes and sheds a few drops into the sea. Later it
- * rests large and faint behind the steps, lit as far as the steps have come, and drops a little
- * into the water at each step. It watches the pointer, blinks now and then, its dots swell under
- * the pointer, a click on it makes it blink and drip, and while models are looked for it looks
- * around. A click in the sky sends a falling star, a click on the water splashes it.
+ * The scene: stars behind, the FoolMoon mark, and the sea in front of it. The mark is one object
+ * through the whole setup: it sleeps without colour in the dark until the scratch of the website's
+ * opening hits it (strike.ts); then it is all there and goes to its place over the sea. Later it rests large and faint behind the
+ * steps, the line in its bar as long as the steps have come, and drops a little into the water at
+ * each step. It watches the pointer, blinks now and then, a click on it makes it blink and drip,
+ * and while models are looked for it looks around. A click in the sky sends a falling star, a click on the water splashes it.
  * `at` places it (pixels from the centre of the window, and a scale); its canvas is drawn as large
  * as `big`, the largest scale it takes, so it stays sharp. It only draws while something on it moves.
  */
-function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMade }: { still: boolean; step: Step; at: MoonAt; big: number; phase: number; ripple: number; theme: string; scanning: boolean; level: number; onMade: () => void }) {
+function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, sleep, wakeName, onGo, onMade, onWake }: { still: boolean; step: Step; at: MoonAt; big: number; phase: number; ripple: number; theme: string; scanning: boolean; level: number; sleep: boolean; wakeName: string; onGo: () => void; onMade: () => void; onWake: () => void }) {
   const stars = useRef<HTMLCanvasElement>(null);
   const sea = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const fx = useRef<HTMLCanvasElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const scene = useRef<Scene | null>(null);
   const kick = useRef(() => {});
-  const st = useRef({ t0: 0, from: phase, to: phase, at: -1e9, rip: -1e9, blink: -1e9, look: [0, 0], want: [0, 0], made: false, lens: { x: C, y: C, k: 0, to: 0 }, scan: false });
+  const st = useRef({ t0: 0, from: phase, to: phase, at: -1e9, rip: -1e9, blink: -1e9, look: [0, 0], want: [0, 0], made: false, lens: { x: C, y: C, k: 0, to: 0 }, scan: false, hit: still ? 1 : 0, sleep: false, held: 0 });
   const made = useRef(onMade);
   made.current = onMade;
-  const first = useRef(!still);
+  const go = useRef(onGo);
+  go.current = onGo;
+  const woke = useRef(onWake);
+  woke.current = onWake;
+  /** the first scene: the mark is large in the middle and has not gone to its place yet */
+  const [asleep, setAsleep] = useState(!still);
+  const tone = (t: Tone) => { if (box.current) box.current.dataset.tone = t; };
   const intro = step === 'intro';
 
   /** A drop leaves the moon's lower rim, `dx` units from its middle, and falls into the sea. */
@@ -114,10 +122,20 @@ function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMa
     scene.current = sc;
     sc.follow(box.current);
     sc.horizon(intro ? SEA_INTRO : SEA_STEPS);
-    // it comes up out of the sea still wet: a few drops fall back as it rises
-    const ts = still ? [] : ([[760, 2.4, -2], [1180, 3.2, 1], [1700, 2, 3.4]] as const).map(([ms, r, dx]) => setTimeout(() => drip(r, dx), ms));
-    const done = setTimeout(() => { first.current = false; }, 2100);
-    return () => { ts.forEach(clearTimeout); clearTimeout(done); sc.stop(); scene.current = null; };
+    if (still) { st.current.hit = 1; tone(''); setAsleep(false); made.current(); return () => { sc.stop(); scene.current = null; }; }
+    // once, at the start: the website's opening. A key, a click or the wheel ends it at once.
+    let left = false;
+    const leave = () => { if (left) return; left = true; setAsleep(false); go.current(); };
+    const timers = [setTimeout(leave, GO), setTimeout(() => made.current(), GO + 260)];
+    const end = strike({ fx: fx.current!, mark: cv.current!, tone }, () => { st.current.hit = performance.now(); kick.current(); }, () => {});
+    const skip = (e: Event) => {
+      if (left || onUi(e.target) && e.type === 'pointerdown') return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      timers.forEach(clearTimeout); end(); leave(); made.current();
+    };
+    const on = ['pointerdown', 'keydown', 'wheel'] as const;
+    on.forEach(n => addEventListener(n, skip, { capture: true, passive: false }));
+    return () => { on.forEach(n => removeEventListener(n, skip, true)); timers.forEach(clearTimeout); end(); sc.stop(); scene.current = null; };
   }, [still]);
   // a frame later: on the first one the theme (and so the accent colour) is not applied yet
   useEffect(() => { const r = requestAnimationFrame(() => scene.current?.accent()); return () => cancelAnimationFrame(r); }, [theme]);
@@ -129,19 +147,24 @@ function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMa
   useEffect(() => {
     const c = cv.current, g = c?.getContext('2d');
     if (!c || !g) return;
-    const dots = moonDots(STEP);
+    let pics: MarkPics | null = null, gone = false;
+    markPics().then(p => { if (gone) return; pics = p; if (!s.t0) s.t0 = performance.now(); draw(performance.now()); });
     const s = st.current;
     const size = Math.round(MARK * Math.max(1, big) * Math.min(2, devicePixelRatio || 1));
     c.width = c.height = size;
     let raf = 0;
     const draw = (now: number) => {
       raf = 0;
-      const t = still ? Infinity : now - s.t0;
+      if (!pics) return;
+      // before the hit there is only the moon and its bar, whose light flickers like a bad lamp
+      const t = still ? Infinity : s.hit ? 760 + now - s.hit : Math.min(700, (now - s.t0) * 1.4);
+      const lamp = now - s.t0, bar = s.hit ? undefined : lamp < 400 ? 0 : lamp < 520 ? 0.9 : lamp < 640 ? 0.15 : 1;
       const pk = Math.min(1, (now - s.at) / 900);
       const lit = s.from + (s.to - s.from) * inOut(pk);
       const bk = (now - s.blink) / 170;
       const shut = bk >= 0 && bk < 1 ? 1 - Math.abs(1 - 2 * bk) : 0;
-      const open = still ? 1 : inOut(Math.min(1, Math.max(0, (t - 1850) / 320)));
+      s.held += ((s.sleep ? 0 : 1) - s.held) * (still ? 1 : 0.22);
+      const open = (still ? 1 : s.hit ? inOut(Math.min(1, Math.max(0, (now - s.hit - 60) / 220))) : 0) * s.held;
       const ease = still ? 1 : 0.08;
       // looking for something: the eyes go slowly from side to side, a little up
       if (s.scan) s.want = [Math.sin(now / 520) * 0.85, -0.55];
@@ -150,23 +173,13 @@ function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMa
       L.k += (L.to - L.k) * (still ? 1 : 0.14);
       const rk = (now - s.rip) / 950;
       g.clearRect(0, 0, size, size);
-      paintMoon(g, dots, size / 32, 0, 0, {
-        form: t > 1700 ? Infinity : t,
-        split: still ? 1 : inOut(Math.min(1, Math.max(0, (t - 1100) / 720))),
-        eyes: t < 1850 ? null : { open: open * (1 - shut), lx: s.look[0], ly: s.look[1] },
-        phase: lit,
-        ripple: rk >= 0 && rk <= 1 ? rk : -1,
-        lens: L.k > 0.01 ? L : undefined,
-      });
-      if (!s.made && t >= 1500) { s.made = true; made.current(); }
-      const moving = t < 2300 || pk < 1 || shut > 0 || s.scan || (rk >= 0 && rk <= 1) || Math.abs(L.to - L.k) > 0.01
+      paintMark(g, pics, size, { t, open: open * (1 - shut), lx: s.look[0], ly: s.look[1], line: lit, wave: rk >= 0 && rk <= 1 ? rk : -1, near: L.k, bar });
+      const moving = (s.hit ? t < 2300 : lamp < 800) || Math.abs((s.sleep ? 0 : 1) - s.held) > 0.01 || pk < 1 || shut > 0 || s.scan || (rk >= 0 && rk <= 1) || Math.abs(L.to - L.k) > 0.01
         || Math.abs(s.want[0] - s.look[0]) + Math.abs(s.want[1] - s.look[1]) > 0.004;
       if (moving && !still) raf = requestAnimationFrame(draw);
     };
     kick.current = () => { if (!raf) raf = requestAnimationFrame(draw); };
-    if (!s.t0) s.t0 = performance.now();
-    draw(performance.now());
-    if (still) return () => cancelAnimationFrame(raf);
+    if (still) return () => { gone = true; cancelAnimationFrame(raf); };
     /** where a pointer is in the mark's units, and whether it is on the disc */
     const local = (e: PointerEvent) => {
       const r = c.getBoundingClientRect(), u = r.width / 32;
@@ -184,6 +197,7 @@ function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMa
     };
     const down = (e: PointerEvent) => {
       const sc = scene.current;
+      if (s.sleep || !s.hit) return;
       if (e.button !== 0 || !sc || onUi(e.target)) return;
       const p = local(e);
       if (p.on) { s.rip = s.blink = performance.now(); kick.current(); drip(3.4, p.x - C); }
@@ -197,7 +211,7 @@ function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMa
     addEventListener('pointermove', move);
     addEventListener('pointerdown', down);
     document.addEventListener('pointerleave', leave);
-    return () => { cancelAnimationFrame(raf); clearTimeout(timer); removeEventListener('pointermove', move); removeEventListener('pointerdown', down); document.removeEventListener('pointerleave', leave); };
+    return () => { gone = true; cancelAnimationFrame(raf); clearTimeout(timer); removeEventListener('pointermove', move); removeEventListener('pointerdown', down); document.removeEventListener('pointerleave', leave); };
   }, [still, big]);
 
   // the lit part follows the step, sweeping from one phase to the next
@@ -217,6 +231,31 @@ function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMa
     if (!s.scan) s.want = [0, 0];
     kick.current();
   }, [scanning]);
+
+  // the last step: it sleeps again, without its colour. Held for a moment it wakes with a hit, and FoolMoon opens.
+  const hold = useRef<{ end: () => void } | null>(null);
+  useEffect(() => {
+    if (asleep) return;
+    const s = st.current;
+    if (!s.hit) return;
+    s.sleep = sleep; tone(sleep ? 'mono' : ''); kick.current();
+  }, [sleep, asleep]);
+  const press = (from: 'pointer' | 'key') => {
+    if (hold.current || !st.current.sleep) return;
+    const b = box.current!, t = setTimeout(() => {
+      off(); hold.current = null;
+      const wake = () => { st.current.sleep = false; st.current.rip = performance.now(); kick.current(); scene.current?.cheer(); };
+      if (still) { tone(''); wake(); woke.current(); return; }
+      blow({ fx: fx.current!, mark: cv.current!, tone }, false, wake, () => woke.current());
+    }, still ? 350 : 900);
+    b.dataset.held = '1';
+    const up = () => { clearTimeout(t); off(); hold.current = null; };
+    const names = from === 'key' ? ['keyup', 'blur'] : ['pointerup', 'pointercancel', 'blur'];
+    const off = () => { delete b.dataset.held; names.forEach(n => removeEventListener(n, up)); };
+    names.forEach(n => addEventListener(n, up));
+    hold.current = { end: up };
+  };
+  useEffect(() => () => hold.current?.end(), []);
 
   // leaving the intro: a blink, a wave through the dots and one large drop into the sea
   useEffect(() => {
@@ -240,14 +279,16 @@ function Sky({ still, step, at, big, phase, ripple, theme, scanning, level, onMa
   }, [step]);
 
   return (
-    <div className="sky" aria-hidden="true">
+    <div className="sky" aria-hidden={!sleep}>
       <motion.canvas ref={stars} className="stars" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 2.4, ease: 'easeOut' }} />
-      <motion.div ref={box} className="marklayer" initial={still ? false : { x: at.x, y: at.y + 46, scale: at.s * 0.94 }} animate={{ x: at.x, y: at.y, scale: at.s, opacity: intro ? 1 : 0.5 }}
-        transition={first.current ? { duration: 2, ease: [0.16, 0.84, 0.24, 1] } : { duration: 1.1, ease: [0.65, 0, 0.2, 1] }}>
+      <canvas ref={fx} className="fx" width={1} height={1} />
+      <motion.div ref={box} className="marklayer" data-tone={still ? '' : 'mono'} initial={still ? false : { x: 0, y: 0, scale: at.s * 0.86 }} animate={{ x: at.x, y: at.y, scale: at.s, opacity: intro || sleep ? 1 : 0.2 }}
+        transition={asleep ? { duration: HIT / 1000, ease: 'linear' } : { duration: 0.95, ease: [0.65, 0, 0.1, 1] }}>
         <i className="halo" />
         <canvas ref={cv} className="moon" />
+        {sleep && <button className="wake" aria-label={wakeName} onPointerDown={e => { if (e.button === 0) press('pointer'); }} onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); press('key'); } }}><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength={1} /></svg></button>}
       </motion.div>
-      <motion.canvas ref={sea} className="sea" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.6, ease: 'easeOut' }} />
+      <motion.canvas ref={sea} className="sea" initial={still ? false : { opacity: 0 }} animate={{ opacity: asleep ? 0 : 1 }} transition={{ duration: 1.6, ease: 'easeOut' }} />
     </div>
   );
 }
@@ -328,6 +369,11 @@ function Title({ state, onDone }: { state: WordState; onDone: () => void }) {
   );
 }
 
+/** Words that come up out of their line, one after the other, as the website's headings do. */
+function Rise({ text }: { text: string }) {
+  return <h2 className="rise" aria-label={text}>{text.split(' ').map((w, n) => <span key={n + w} aria-hidden="true">{n ? ' ' : ''}<span className="w"><i style={{ '--i': n } as React.CSSProperties}>{w}</i></span></span>)}</h2>;
+}
+
 function Onboarding() {
   const [L, setL] = useState<'tr' | 'en'>(lang());
   const [langPick, setLangPick] = useState(pref.get('lang', ''));
@@ -398,20 +444,22 @@ function Onboarding() {
 
   // The moon: above the title on the intro, then large and faint in the middle, behind the steps.
   const busy = useRef(false);
-  const [moonAt, setMoonAt] = useState<MoonAt>({ x: 0, y: MOON_Y, s: MOON_S });
+  const [moonAt, setMoonAt] = useState<MoonAt>(still ? { x: 0, y: MOON_Y, s: MOON_S } : { x: 0, y: 0, s: 1.3 });
   const [reveal, setReveal] = useState(false);
   const [word, setWord] = useState<WordState>('hidden');
   const [leaving, setLeaving] = useState(false);
   const [ripple, setRipple] = useState(0);
   const center: MoonAt = { x: 0, y: MOON_Y, s: MOON_S };
-  const behind = (): MoonAt => ({ x: 0, y: 0, s: Math.min(innerWidth, innerHeight) * 0.78 / MARK });
-  const [big, setBig] = useState(() => behind().s);
+  /** on the last step it stands beside the words, asleep */
+  const beside = (): MoonAt => ({ x: innerWidth * 0.29, y: -innerHeight * 0.03, s: Math.min(1.15, innerWidth * 0.36 / MARK) });
+  const behind = (n = i): MoonAt => STEPS[n] === 'done' ? beside() : ({ x: innerWidth * 0.37, y: innerHeight * 0.04, s: Math.min(innerWidth, innerHeight) * 1.05 / MARK });
+  const [big, setBig] = useState(() => behind(1).s);
   // once the mark has formed, the title comes up under it
   const onMade = () => setWord(still ? 'shown' : 'in');
   const onWord = () => { if (word === 'in') setReveal(true); };
   useEffect(() => { if (still && word === 'shown') setReveal(true); }, [word]);
   useEffect(() => {
-    const fit = () => { setMoonAt(i === 0 ? center : behind()); setBig(behind().s); };
+    const fit = () => { setMoonAt(i === 0 ? center : behind()); setBig(behind(1).s); };
     addEventListener('resize', fit);
     return () => removeEventListener('resize', fit);
   }, [i]);
@@ -428,19 +476,24 @@ function Onboarding() {
       setLeaving(true);
       setWord('out');
       setRipple(k => k + 1);
-      setTimeout(() => setMoonAt(behind()), 240);
+      setTimeout(() => setMoonAt(behind(n)), 240);
       setTimeout(() => { setI(n); setLeaving(false); busy.current = false; }, 560);
       return;
     }
     setI(n);
-    if (n === 0) { setWord(still ? 'shown' : 'in'); setMoonAt(center); } else setMoonAt(behind());
+    if (n === 0) { setWord(still ? 'shown' : 'in'); setMoonAt(center); } else setMoonAt(behind(n));
   };
   const chooseLang = (v: string) => {
     setLangPick(v);
     pref.set('lang', v);
     setL(v === 'tr' || v === 'en' ? v : navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en');
   };
-  const chooseTheme = (t: string) => { setTheme(t); applyTheme(t); pref.set('theme', t); };
+  const chooseTheme = (t: string, e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    if (t !== theme) spread(at, () => { flushSync(() => setTheme(t)); applyTheme(t); }, still);
+    pref.set('theme', t);
+  };
   const chooseWin = (v: boolean) => { setWinkey(v); api.winkey(v); pref.set('winkey', v ? '1' : '0'); };
   const chooseKey = (k: string) => {
     setDictKey(k);
@@ -479,13 +532,13 @@ function Onboarding() {
     switch (step) {
       case 'look': return (
         <>
-          <h2>{T.lookT}</h2><p className="sub">{T.lookS}</p>
+          <Rise text={T.lookT} /><p className="sub">{T.lookS}</p>
           <div className="seg big">
             {[['', T.langSys], ['tr', 'Türkçe'], ['en', 'English']].map(([v, l]) => <button key={v} aria-pressed={langPick === v} className={langPick === v ? 'on' : ''} onClick={() => chooseLang(v)}>{l}</button>)}
           </div>
           <div className="themes">
             {[['blood', 'Blood Moon', T.blood], ['new', 'New Moon', T.newm]].map(([v, name, d]) => (
-              <button key={v} className={'theme ' + v + (theme === v ? ' on' : '')} onClick={() => chooseTheme(v)}>
+              <button key={v} className={'theme ' + v + (theme === v ? ' on' : '')} onClick={e => chooseTheme(v, e)}>
                 <span className="tm" aria-hidden="true">
                   <span className="tmbar"><Logo size={14} /><i /></span>
                   <span className="tmrow on"><em /><i /></span>
@@ -501,14 +554,14 @@ function Onboarding() {
       );
       case 'winkey': return (
         <>
-          <h2>{T.winT}</h2><p className="sub">{T.winS}</p>
+          <Rise text={T.winT} /><p className="sub">{T.winS}</p>
           <WinDemo on={winkey} q={T.demoQ} app={T.demoApp} settings={T.demoSettings} />
           <label className="row-t"><span><b>{T.winOn}</b><small>{winkey ? T.hookNote : T.winOff}</small></span><button className={'sw' + (winkey ? ' on' : '')} role="switch" aria-checked={winkey} onClick={e => { e.currentTarget.dataset.moved = '1'; chooseWin(!winkey); }} /></label>
         </>
       );
       case 'agent': return (
         <>
-          <h2>{T.agentT}</h2><p className="sub">{T.agentS}</p>
+          <Rise text={T.agentT} /><p className="sub">{T.agentS}</p>
           <ModelAdvice L={L} compact current={model?.name ?? ''} vision={s?.vision_model ?? ''} onUse={(id, role, source) => {
             if (role === 'agent') setModel({ kind: source, name: id });
             else change({ vision_model: id });
@@ -546,7 +599,7 @@ function Onboarding() {
       );
       case 'voice': return (
         <>
-          <h2>{T.voiceT}</h2><p className="sub">{T.voiceS}</p>
+          <Rise text={T.voiceT} /><p className="sub">{T.voiceS}</p>
           <div className="keychoice">
             {DICT_KEYS.map(k => <button key={k} aria-pressed={dictKey === k} className={dictKey === k ? 'on' : ''} onClick={() => chooseKey(k)}>{keyName(k)}</button>)}
           </div>
@@ -562,7 +615,7 @@ function Onboarding() {
       );
       case 'done': return (
         <div className="finale">
-          <h2>{T.doneT}</h2><p className="sub">{T.doneS}</p>
+          <Rise text={T.doneT} /><p className="sub">{T.doneS}</p>
           <motion.ul className="cheat" initial="a" animate="b" variants={{ b: { transition: { staggerChildren: 0.07, delayChildren: 0.15 } } }}>
             <motion.li variants={ITEM}><Keycap k={winkey ? '⊞' : 'Alt + Space'} /><span>{T.k1}</span></motion.li>
             <motion.li variants={ITEM}><Keycap k="Tab" /><span>{T.k2}</span></motion.li>
@@ -571,6 +624,7 @@ function Onboarding() {
             <motion.li variants={ITEM}><Keycap k="Ctrl + K" /><span>{T.k5}</span></motion.li>
             {s?.hotkeys.clip && <motion.li variants={ITEM}><Keycap k={s.hotkeys.clip.split('+').join(' + ')} /><span>{T.k6}</span></motion.li>}
           </motion.ul>
+          <p className="wakehint"><Ic n="hand" sw={1.8} size={15} />{T.wake}</p>
           <label className="row-t"><span><b>{T.autostart}</b></span><button className={'sw' + (autostart ? ' on' : '')} role="switch" aria-checked={autostart} onClick={e => { e.currentTarget.dataset.moved = '1'; setAutostart(!autostart); }} /></label>
         </div>
       );
@@ -583,7 +637,8 @@ function Onboarding() {
     <MotionConfig reducedMotion={still ? 'always' : 'user'}>
       <div className={'ob ' + step + (still ? ' still' : '')}>
         <Sky still={still} step={step} at={moonAt} big={big} phase={i === 0 ? 1 : i / (STEPS.length - 1)} ripple={ripple} theme={theme}
-          scanning={step === 'agent' && (scanning || !prov)} level={levels[levels.length - 1]} onMade={onMade} />
+          scanning={step === 'agent' && (scanning || !prov)} level={levels[levels.length - 1]} sleep={step === 'done'} wakeName={T.wake}
+          onGo={() => setMoonAt(c => (i === 0 ? center : c))} onMade={onMade} onWake={finish} />
         <div className="drag" data-tauri-drag-region />
         <button className="close" aria-label={T.close} title={T.close} onClick={() => getCurrentWindow().close()}><Ic n="x" sw={2} size={13} /></button>
 
@@ -600,7 +655,7 @@ function Onboarding() {
             ) : (
               <motion.div key="stage" className="stage" initial={{ opacity: 1 }} animate={{ opacity: 1 }}>
                 <header className="obh" data-tauri-drag-region>
-                  <motion.span className="mark sm" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.4, duration: 0.6, ease: EASE }}><HalftoneMark size={26} step={1.8} /></motion.span>
+                  <motion.span className="mark sm" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.4, duration: 0.6, ease: EASE }}><Logo size={28} /></motion.span>
                   <motion.b className="brandword" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5, duration: 0.6, ease: EASE }}>FoolMoon</motion.b>
                   <span className="sp" />
                   <AnimatePresence mode="wait" initial={false}>

@@ -62,7 +62,8 @@ export const ANSWERS: Record<string, unknown> = {
       backdropAlways: false, maximizedBackdrop: 'merge_bar', cornerRadius: 16, opaque: false, opacity: 66,
       adaptiveTone: true, magnify: 'subtle', hyperisland: true, labels: false, windowTitles: false,
       appsLeft: false, search: 'field', trayCompact: false, iconShadow: true, lively: true,
-      runningDivider: true, ownStart: true, ownControlCentre: true, ownCalendar: true, activeStyle: '', configExists: false,
+      runningDivider: true, ownStart: true, ownControlCentre: true, ownCalendar: true, activeStyle: '', configExists: false, sizePct: 85, tint: '',
+      hoverPreviews: true, scrollVolume: true, allMonitors: true, thinWhenMaximized: true, startGrow: true,
     },
     tweaks: { classicContextMenu: false, disableBingSearch: false, cleanTaskbarBloat: false, showFileExtensions: false, fastAnimations: false },
   },
@@ -112,7 +113,7 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
       // an answer of { __wait: 'name' } holds the call until emit('name', result), like a long agent turn;
       // { __err: 'text' } fails it the way a Rust command's Err does; { __by: 'arg', map } answers by
       // what one of its arguments says, null for anything else; { __rgba: [r, g, b, a] } is a picture;
-      // { __file: 'base64' } is a file's bytes
+      // { __file: 'base64' } is a file's bytes; { __node: true } asks the test itself, through __node
       const waiting = new Map<string, ((x: unknown) => void)[]>();
       let next = 1;
       const w = window as unknown as Record<string, unknown>;
@@ -154,9 +155,10 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
             if (/scale_factor/.test(cmd)) return 1;
             return null;
           }
-          const a = answers[cmd] as { __wait?: string; __err?: string; __by?: string; __rgba?: number[]; __file?: string; map?: Record<string, unknown> } | undefined;
+          const a = answers[cmd] as { __wait?: string; __err?: string; __by?: string; __rgba?: number[]; __file?: string; __node?: boolean; map?: Record<string, unknown> } | undefined;
           if (a && typeof a === 'object' && a.__err) throw a.__err;
-          if (a && typeof a === 'object' && a.__by) return structuredClone(a.map?.[String(args[a.__by])] ?? null);
+          if (a && typeof a === 'object' && a.__node) return (w.__node as (c: string, a: unknown) => Promise<unknown>)(cmd, args);
+          if (a && typeof a === 'object' && a.__by) return structuredClone(a.map?.[String(a.__by.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | null)?.[k], args))] ?? null);
           if (a && typeof a === 'object' && a.__wait) { const name = a.__wait; return new Promise(r => waiting.set(name, [...(waiting.get(name) ?? []), r])); }
           if (a && typeof a === 'object' && a.__file) return Uint8Array.from(atob(a.__file), c => c.charCodeAt(0)).buffer;
           // a picture of plain pixels, as large as was asked for

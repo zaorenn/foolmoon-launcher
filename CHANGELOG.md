@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+### MoonCall
+- Friends, in a window of their own: messages, files, voice and video calls and screen sharing, straight from your PC to theirs.
+  No account and no phone number: a friend is added with a code that works once, for one person, within a day.
+- Everything between two PCs is encrypted from end to end. A message to somebody who is away waits on your PC and goes out when you are both on.
+- A file is taken by holding its button down, so nothing arrives by a stray click. Programs are pointed out, nothing opens by itself,
+  and one that broke off goes on where it stopped.
+- Calls ring in the notch and are answered there. Groups of up to eight. Friends can be muted and blocked, and a number both read out
+  shows that nobody stands between them.
+- Off until you turn it on in Settings ▸ MoonCall; until then it connects to nothing. How two PCs find each other is yours to choose there.
+
+### Notch and Dock workshops
+- The previews are places to play: pull the notch's sides, corner and grip, carry the light nearer for more glow, throw materials, paints,
+  patterns, edges, typefaces and habits at it from the box of pieces. A paint dropped on another mixes a new one; a good shake takes it all off.
+- The dock's preview the same way: carry it to the right edge, push its islands together into a bar, pull the bar apart, push it under the
+  edge to hide by itself, then pull the star to send it to the desktop.
+- 24 ready looks for the notch and 24 for the dock, and any look made by hand can be kept beside them. All of it is also in the plain settings below.
+- New for the notch: patterns, edges, glow, typeface, motion, width at rest. New for the dock: its own colour, any size, and nineteen more switches.
+
+### Slingshot
+- The notch in the way? Pull it down and let go: it flies off and every click goes to what was under it. Rest the pointer at the top middle
+  and pull the grip that comes out to have it back.
+
+### One character
+- The Moon Pet, the first run and the logo are the same new moon. The line in its bar is its voice, and in the first run how far you have come.
+- The installers have the site's look, from the first page to the last.
+
+### First run
+- It opens with a strike: the mark is hammered out of the dark, and the colour of the theme you pick runs over the window from under the pointer.
+- On the last page the moon sleeps; hold it and it wakes, and FoolMoon opens. The button beside it does the same.
+
+### Icons
+- Every app of the family, and every installer, wears the new marks. `scripts/kit.mjs` paints them from the drawings in the shared core.
+
+### Fixed
+- The notch no longer shifts or leaves a drop beside it while opening at a size other than 100 %.
+- Settings at its narrowest: nothing hangs over an edge or lies on something else.
+- The tail of a g or y is no longer cut on widgets.
+
 ### Screenshots
 - **Hide private info** in the drawing window (or S): passwords, card and account numbers, identity and phone numbers, e-mail addresses and
   keys are found on the picture and covered for good. Worked out on this PC; each part can be taken back.
@@ -15,9 +53,7 @@
   and seconds wait.
 
 ### Account
-- A forgotten password is set anew inside FoolMoon, with a code from the email.
-- A code pasted with a space in it is read whole.
-- Widgets are part of the backup; an address that already has an account is told so.
+- Accounts open in a later version. Until then Settings has no Account page, and FoolMoon needs none for anything.
 
 ### Community shelf
 - The list of shared looks lives in this repository (`market/`).
@@ -27,7 +63,7 @@
   velvet or glass), a stone and where the light falls are worked out into all the colours and shadows, and whatever is picked,
   words stay readable: the engine moves the ink until they are.
 - **New icons**: a white shape in black stone that says what the app does, and one red part in it. The icons inside the
-  windows follow the same rule. All of them are drawn by `scripts/icons.mjs`.
+  windows follow the same rule.
 - The other FoolMoon apps get the finished colours and shadows, not a guess at them, and follow a change at once.
 
 ### Apps page

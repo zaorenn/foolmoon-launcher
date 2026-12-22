@@ -113,6 +113,8 @@ pub struct Settings {
     pub tts_speed: f64,
     /// MoonWidgets are shown on the desktop.
     pub widgets: bool,
+    /// MoonCall is on: this PC can be reached by friends.
+    pub call: bool,
     /// The Moon Pet was turned off.
     pub pet_off: bool,
     /// Where the pet lives: "" on the taskbar, "notch" docked in the notch.

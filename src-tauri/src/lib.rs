@@ -12,6 +12,7 @@ mod cloud;
 mod backup;
 mod com;
 mod focus;
+mod call;
 mod cues;
 mod code;
 mod logs;
@@ -508,6 +509,7 @@ pub fn run() {
             system::restore_timers(&handle);
             wake::start();
             messages::start();
+            call::init(handle.clone());
             // On the first run the setup window gets the machine to itself; the pet comes after it.
             if !settings::stored().onboarded {
                 open_onboarding(&handle);
@@ -569,6 +571,7 @@ pub fn run() {
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
             cmd::app::winkey_enable,
+            call::call_do, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_open, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
             cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
@@ -589,6 +592,7 @@ pub fn run() {
                 let _ = foolmoon_core::shared::set_flag("launcherNotch", false);
                 let _ = foolmoon_core::focus::set(None, &[]);
                 let _ = foolmoon_core::shared::set_flag("launcherTaskKey", false);
+                call::stop();
                 engine::stop();
                 whisper::stop();
                 voice::stop_worker();
@@ -639,6 +643,14 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
             if family::open(&id).is_err() && id == "moonfiles" {
                 let _ = shell::open("explorer.exe", "open");
             }
+        });
+        return;
+    }
+    if cmd == "call" {
+        let a = app.clone();
+        // building a window here would hold the thread that has to build it
+        tauri::async_runtime::spawn(async move {
+            let _ = call::open(&a, None);
         });
         return;
     }

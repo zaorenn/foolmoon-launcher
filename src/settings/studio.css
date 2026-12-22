@@ -47,3 +47,8 @@
 .st-share{display:flex;flex-direction:column;gap:9px;margin-top:22px}
 .st-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .st-line .inp{flex:1;min-width:170px}
+@media (max-width:880px){
+  .st-mats{margin-inline:0}
+  .st-chip{width:46px;height:46px}
+  .st-chip i{width:18px;height:18px}
+}
