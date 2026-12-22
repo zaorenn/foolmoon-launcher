@@ -3,7 +3,7 @@
 //! which apps they use in sequence, and what they reach for while another app is in front.
 //!
 //! Everything stays on this PC in `%APPDATA%\FoolMoon\shared\habits.json`, sealed with Windows
-//! DPAPI (`vault`). Zero telemetry, zero network calls, and <1 ms snapshot generation so launcher
+//! data protection (`vault`). Zero telemetry, zero network calls, and <1 ms snapshot generation so launcher
 //! keystrokes never wait on disk or IPC.
 
 use crate::text::{loose, Fold};

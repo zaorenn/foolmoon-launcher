@@ -128,36 +128,6 @@ pub fn schema_for_prompt(prompt: &str, model: &str) -> Value {
     }
 }
 
-#[cfg(test)]
-mod router_tests {
-    use super::*;
-
-    #[test]
-    fn detects_compact_local_models() {
-        assert!(is_compact_model("qwen3.5-4b"));
-        assert!(is_compact_model("llama-3.1-8b-instruct"));
-        assert!(is_compact_model("gemma3:9b"));
-        assert!(!is_compact_model("qwen3.5-32b"));
-        assert!(!is_compact_model("gpt-4o"));
-    }
-
-    #[test]
-    fn narrows_tools_for_4b_model_by_intent() {
-        let full_len = schema().as_array().unwrap().len();
-        let music = schema_for_prompt("Tarkan çal", "qwen3.5-4b");
-        let music_len = music.as_array().unwrap().len();
-        assert!(music_len < full_len, "expected fewer tools ({music_len} < {full_len})");
-        assert!(music.as_array().unwrap().iter().any(|t| t["function"]["name"] == "play_music"));
-
-        let win = schema_for_prompt("pencereyi sol yarıya al", "qwen3.5-4b");
-        assert!(win.as_array().unwrap().iter().any(|t| t["function"]["name"] == "window_layout"));
-        assert!(win.as_array().unwrap().len() < full_len);
-
-        // Large models always receive the full schema
-        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b").as_array().unwrap().len(), full_len);
-    }
-}
-
 /// Tools that reach past this PC's own tools: connections, skills and other agents. Skills and
 /// agents are offered only when some are installed.
 pub(super) fn reach_schema() -> Vec<Value> {
@@ -367,4 +337,34 @@ pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
         _ => (name.to_string(), name.to_string(), "other"),
     };
     (if tr() { tr_t } else { en_t }, kind)
+}
+
+#[cfg(test)]
+mod router_tests {
+    use super::*;
+
+    #[test]
+    fn detects_compact_local_models() {
+        assert!(is_compact_model("qwen3.5-4b"));
+        assert!(is_compact_model("llama-3.1-8b-instruct"));
+        assert!(is_compact_model("gemma3:9b"));
+        assert!(!is_compact_model("qwen3.5-32b"));
+        assert!(!is_compact_model("gpt-4o"));
+    }
+
+    #[test]
+    fn narrows_tools_for_4b_model_by_intent() {
+        let full_len = schema().as_array().unwrap().len();
+        let music = schema_for_prompt("Tarkan çal", "qwen3.5-4b");
+        let music_len = music.as_array().unwrap().len();
+        assert!(music_len < full_len, "expected fewer tools ({music_len} < {full_len})");
+        assert!(music.as_array().unwrap().iter().any(|t| t["function"]["name"] == "play_music"));
+
+        let win = schema_for_prompt("pencereyi sol yarıya al", "qwen3.5-4b");
+        assert!(win.as_array().unwrap().iter().any(|t| t["function"]["name"] == "window_layout"));
+        assert!(win.as_array().unwrap().len() < full_len);
+
+        // Large models always receive the full schema
+        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b").as_array().unwrap().len(), full_len);
+    }
 }

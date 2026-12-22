@@ -499,7 +499,7 @@ you ask for:
 
 MoonAgent's chats and memory, the clipboard history with its pictures, notes and to-dos, and the
 list of what MoonAgent can undo are sealed on disk for your Windows account with Windows' own data
-protection (DPAPI): another account on the PC, or the disk read in another machine, sees only noise,
+protection: another account on the PC, or the disk read in another machine, sees only noise,
 and there is no password to remember. Older plain files are read and sealed on the next save;
 Settings ▸ About ▸ Advanced can keep them plain instead, which is worth doing before going back to a
 version older than 1.6: those cannot read sealed files. A sealed file Windows will not open (say, a

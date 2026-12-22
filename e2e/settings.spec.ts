@@ -682,3 +682,17 @@ test('with no account service behind it, the Account page says so and asks for n
   await expect(page.locator('main [role=status]')).toContainText('not open yet');
   await expect(page.locator('main input[type=password]')).toHaveCount(0);
 });
+
+test('a forgotten password: the code from the email and a new password sign in', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_reset: { configured: true, signedIn: true, email: 'a@b.co', username: 'ay', displayName: 'Ay', emailVerified: true, lastSyncMs: 0 } } });
+  await page.locator('nav > button', { hasText: 'Account' }).click();
+  await page.locator('main .acct-seg').getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Forgot password' }).click();
+  await page.locator('main input[type=email]').fill('a@b.co');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.locator('main .acct-code').fill('12a34-56');
+  await page.locator('main input[type=password]').fill('new-pass-9');
+  await page.getByRole('button', { name: 'Change password and sign in' }).click();
+  await expect(page.locator('main [role=status]')).toContainText('signed in');
+  expect((await w.calls()).find(c => c.cmd === 'cloud_reset')?.args).toEqual({ email: 'a@b.co', token: '123456', password: 'new-pass-9' });
+});

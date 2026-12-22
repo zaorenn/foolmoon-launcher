@@ -110,6 +110,8 @@ jobs:
         env:
           # FoolMoon itself then needs no runtime at all
           RUSTFLAGS: -C target-feature=+crt-static
+        env:
+          FOOLMOON_CLOUD_URL: ${{ vars.FOOLMOON_CLOUD_URL }}
         run: npx tauri build --config src-tauri/vcrt.conf.json
 
       # Release tags must be signed for the in-app updater. Branch builds stay unsigned so normal

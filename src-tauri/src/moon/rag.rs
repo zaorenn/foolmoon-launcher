@@ -83,7 +83,7 @@ mod tests {
     #[test]
     fn matches_turkish_folded_notes_and_respects_budget() {
         let entries = vec![
-            ("Note".into(), "Pazartesi API anahtarı yenilenecek ve Supabase tablosu kontrol edilecek.".into()),
+            ("Note".into(), "Pazartesi API anahtarı yenilenecek ve veritabanı tablosu kontrol edilecek.".into()),
             ("Memory".into(), "Toplantı notları genelde kısa maddeler halinde tutulur.".into()),
             ("Note".into(), "Alışveriş listesi: süt, kahve, ekmek.".into()),
         ];

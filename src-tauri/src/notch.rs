@@ -288,7 +288,7 @@ pub fn start(app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_millis(wait));
             let Some(win) = app.get_webview_window("notch") else { continue };
-            if checks % 60 == 0 {
+            if checks.is_multiple_of(60) {
                 tell_shown(win.is_visible().unwrap_or(false));
             }
             // Show Desktop (Win+D) and fullscreen apps can minimize the notch; bring it back.

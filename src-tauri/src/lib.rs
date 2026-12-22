@@ -433,8 +433,9 @@ pub fn run() {
             let data = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FoolMoon"));
             settings::apply_basic(&settings::get());
             clipboard::start(handle.clone(), data.join("clipboard"));
-            #[cfg(not(debug_assertions))]
-            std::thread::spawn(clipboard::serve);
+            if !cfg!(debug_assertions) {
+                std::thread::spawn(clipboard::serve);
+            }
             files::start();
             // search inside files: a small program of its own, low in the queue, gone when FoolMoon goes
             find::start();
@@ -571,7 +572,7 @@ pub fn run() {
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
             cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
-            cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
+            cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_reset, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
             widgets::widgets_show, widgets::widgets_shape, widgets::widgets_covered, market::market_list, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
             winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,

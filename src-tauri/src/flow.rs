@@ -66,10 +66,8 @@ pub fn flow_open(app: String) -> Result<(), String> {
     if !safe(&app, &item.args) {
         return Err("refused".into());
     }
-    if app == "moonfiles" || app == "moonterm" {
-        if !std::path::Path::new(&item.args[0]).is_dir() {
-            return Err("gone".into());
-        }
+    if (app == "moonfiles" || app == "moonterm") && !std::path::Path::new(&item.args[0]).is_dir() {
+        return Err("gone".into());
     }
     let exe = foolmoon_core::apps::find(&app).map(|a| a.exe).filter(|e| std::path::Path::new(e).is_file()).ok_or("missing")?;
     std::process::Command::new(exe).args(&item.args).spawn().map(drop).map_err(|e| e.to_string())

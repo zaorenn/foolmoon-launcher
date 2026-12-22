@@ -3,7 +3,7 @@
 //! Security rules:
 //! - Only the **publishable** key is ever embedded in the desktop client. The secret/service_role
 //!   key must never be placed in client code or shipped binaries.
-//! - Access/refresh tokens are sealed at rest using Windows DPAPI (`crate::vault`).
+//! - Access/refresh tokens are sealed at rest with Windows' data protection (`crate::vault`).
 //! - Email confirmation is enforced: unverified accounts must verify via 6-digit code or email link.
 //! - Database access runs under strict row-level ownership (`(select auth.uid()) = user_id`).
 
@@ -140,6 +140,9 @@ fn agent() -> ureq::Agent {
 
 /// Turns authentication and storage errors into friendly Turkish/English messages
 /// without leaking backend provider names.
+/// Words of the service's inside; a message with one of them is about the server, not the person.
+const NOT_FOR_PEOPLE: [&str; 4] = ["postgrest", "gotrue", "schema", "database"];
+
 pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
     let parsed: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let msg = parsed["msg"]
@@ -171,6 +174,20 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
             "Verification code is invalid or expired. Request a new code and try again.".into()
         };
     }
+    if low.contains("not authorized") && low.contains("email") {
+        return if tr {
+            "Bu adrese henüz e-posta gönderemiyoruz. Lütfen daha sonra tekrar dene.".into()
+        } else {
+            "We cannot send email to this address yet. Please try again later.".into()
+        };
+    }
+    if low.contains("different from the old password") {
+        return if tr {
+            "Yeni şifre eskisinden farklı olmalı.".into()
+        } else {
+            "The new password has to differ from the old one.".into()
+        };
+    }
     if low.contains("already registered") || low.contains("already exists") {
         return if tr {
             "Bu e-posta adresiyle zaten bir hesap var. Giriş yapabilir veya şifreni sıfırlayabilirsin.".into()
@@ -192,7 +209,7 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
             "Cloud storage is not ready yet. Please try again shortly.".into()
         };
     }
-    if !msg.is_empty() && !low.contains("supabase") {
+    if !msg.is_empty() && !NOT_FOR_PEOPLE.iter().any(|w| low.contains(w)) {
         msg
     } else if tr {
         format!("İşlem tamamlanamadı (hata {status}). Lütfen tekrar dene.")
@@ -276,7 +293,7 @@ fn ensure_fresh_token(st: &mut CloudState) -> Result<String, String> {
         .post(&url)
         .header("apikey", DEFAULT_PUBLISHABLE_KEY)
         .header("content-type", "application/json")
-        .send_json(&body)
+        .send_json(body)
         .map_err(|e| e.to_string())?;
     let (status, text) = send_json(&mut resp)?;
     if status >= 400 {
@@ -359,6 +376,10 @@ pub async fn cloud_signup(
             return Err(friendly_error(status, &text, tr));
         }
         let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        // an address that already has an account is answered like a new one, with no way to sign in listed
+        if v["identities"].as_array().is_some_and(|a| a.is_empty()) {
+            return Err(friendly_error(422, r#"{"msg":"User already registered"}"#, tr));
+        }
         let has_session = v["access_token"].is_string();
         if has_session {
             apply_session(&mut st, &v);
@@ -398,7 +419,7 @@ pub async fn cloud_verify_otp(email: String, token: String) -> Result<Status, St
             .post(&url)
             .header("apikey", DEFAULT_PUBLISHABLE_KEY)
             .header("content-type", "application/json")
-            .send_json(&json!({ "type": "signup", "email": e, "token": code }))
+            .send_json(json!({ "type": "signup", "email": e, "token": code }))
             .map_err(|err| err.to_string())?;
         let (status, text) = send_json(&mut resp)?;
         if status >= 400 {
@@ -424,7 +445,7 @@ pub async fn cloud_resend(email: String) -> Result<(), String> {
             .post(&url)
             .header("apikey", DEFAULT_PUBLISHABLE_KEY)
             .header("content-type", "application/json")
-            .send_json(&json!({ "type": "signup", "email": email.trim() }))
+            .send_json(json!({ "type": "signup", "email": email.trim() }))
             .map_err(|e| e.to_string())?;
         let (status, text) = send_json(&mut resp)?;
         if status >= 400 {
@@ -446,7 +467,7 @@ pub async fn cloud_signin(email: String, password: String) -> Result<Status, Str
             .post(&url)
             .header("apikey", DEFAULT_PUBLISHABLE_KEY)
             .header("content-type", "application/json")
-            .send_json(&json!({ "email": email.trim(), "password": password }))
+            .send_json(json!({ "email": email.trim(), "password": password }))
             .map_err(|e| e.to_string())?;
         let (status, text) = send_json(&mut resp)?;
         if status >= 400 {
@@ -478,13 +499,61 @@ pub async fn cloud_recover(email: String) -> Result<(), String> {
             .post(&url)
             .header("apikey", DEFAULT_PUBLISHABLE_KEY)
             .header("content-type", "application/json")
-            .send_json(&json!({ "email": email.trim() }))
+            .send_json(json!({ "email": email.trim() }))
             .map_err(|e| e.to_string())?;
         let (status, text) = send_json(&mut resp)?;
         if status >= 400 {
             return Err(friendly_error(status, &text, tr));
         }
         Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Sets a new password with the code that was emailed, and signs in with it.
+#[tauri::command]
+pub async fn cloud_reset(email: String, token: String, password: String) -> Result<Status, String> {
+    let tr = tools::tr();
+    tauri::async_runtime::spawn_blocking(move || {
+        let e = email.trim();
+        let code: String = token.chars().filter(|c| c.is_ascii_digit()).collect();
+        // looked at before the code is used up: it works once
+        if !e.contains('@') || code.len() < 6 || password.len() < 8 {
+            return Err(if tr {
+                "E-postana gelen kodu ve en az 8 karakterli yeni bir şifre gir.".into()
+            } else {
+                "Enter the code from the email and a new password of at least 8 characters.".into()
+            });
+        }
+        let mut st = load();
+        let base = require_url(&st)?;
+        let mut resp = agent()
+            .post(&format!("{base}/auth/v1/verify"))
+            .header("apikey", DEFAULT_PUBLISHABLE_KEY)
+            .header("content-type", "application/json")
+            .send_json(json!({ "type": "recovery", "email": e, "token": code }))
+            .map_err(|err| err.to_string())?;
+        let (status, text) = send_json(&mut resp)?;
+        if status >= 400 {
+            return Err(friendly_error(status, &text, tr));
+        }
+        let v: Value = serde_json::from_str(&text).map_err(|err| err.to_string())?;
+        let access = v["access_token"].as_str().unwrap_or_default();
+        let mut resp = agent()
+            .put(&format!("{base}/auth/v1/user"))
+            .header("apikey", DEFAULT_PUBLISHABLE_KEY)
+            .header("authorization", &format!("Bearer {access}"))
+            .header("content-type", "application/json")
+            .send_json(json!({ "password": password }))
+            .map_err(|err| err.to_string())?;
+        let (status, text) = send_json(&mut resp)?;
+        if status >= 400 {
+            return Err(friendly_error(status, &text, tr));
+        }
+        apply_session(&mut st, &v);
+        save(&st)?;
+        Ok(status_of(&st))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -634,13 +703,13 @@ mod tests {
             (400, r#"{"msg":"Token has expired or is invalid"}"#),
             (404, r#"{"message":"Could not find the table public.user_backups"}"#),
             (429, "{}"),
-            (500, r#"{"message":"Supabase internal error"}"#),
+            (500, r#"{"message":"PostgREST internal error"}"#),
         ];
         for (status, body) in cases {
             let tr_msg = friendly_error(status, body, true);
             let en_msg = friendly_error(status, body, false);
-            assert!(!tr_msg.to_ascii_lowercase().contains("supabase"), "leaked in TR: {tr_msg}");
-            assert!(!en_msg.to_ascii_lowercase().contains("supabase"), "leaked in EN: {en_msg}");
+            assert!(!tr_msg.to_ascii_lowercase().contains("postgrest"), "leaked in TR: {tr_msg}");
+            assert!(!en_msg.to_ascii_lowercase().contains("postgrest"), "leaked in EN: {en_msg}");
         }
         assert!(friendly_error(400, r#"{"msg":"Email not confirmed"}"#, true).contains("doğrulanmamış"));
         assert!(friendly_error(400, r#"{"msg":"Token has expired or is invalid"}"#, true).contains("Doğrulama kodu"));

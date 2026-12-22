@@ -171,7 +171,8 @@ pub(crate) fn youtube_search_list(query: &str, limit: usize) -> Result<Vec<YtVid
     }
     let lim = limit.clamp(1, 10);
     let cache_key = format!("{}|{lim}|{}", q.fold(), if tr() { "tr" } else { "en" });
-    static CACHE: OnceLock<Mutex<HashMap<String, (Instant, Vec<YtVideo>)>>> = OnceLock::new();
+    type Found = HashMap<String, (Instant, Vec<YtVideo>)>;
+    static CACHE: OnceLock<Mutex<Found>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some((at, list)) = cache.guard().get(&cache_key) {
         if at.elapsed() < Duration::from_secs(300) {

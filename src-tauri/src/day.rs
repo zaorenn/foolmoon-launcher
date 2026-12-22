@@ -104,7 +104,7 @@ pub fn count(list: &mut Vec<(String, u32)>, name: &str) {
         Some((_, c)) => *c += 1,
         None => list.push((name.to_string(), 1)),
     }
-    list.sort_by(|a, b| b.1.cmp(&a.1));
+    list.sort_by_key(|e| std::cmp::Reverse(e.1));
     list.truncate(5);
 }
 

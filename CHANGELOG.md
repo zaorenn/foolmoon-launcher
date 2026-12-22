@@ -10,6 +10,11 @@
 - Under every window and cut to the cards' outlines, so clicks between them reach the desktop. While a window covers them, meters
   and seconds wait.
 
+### Account
+- A forgotten password is set anew inside FoolMoon, with a code from the email.
+- A code pasted with a space in it is read whole.
+- Widgets are part of the backup; an address that already has an account is told so.
+
 ### Community shelf
 - The list of shared looks lives in this repository (`market/`).
 
@@ -57,7 +62,7 @@
 - One-key **Peek** (`Ctrl+P`) integration launching MoonFiles' universal instant previewer when installed.
 - Named Pipe search bridge (`\\.\pipe\FoolMoon.Files.Search`) for instant queries when MoonFiles is installed.
 - Live shared ecosystem theme sync (`%APPDATA%\FoolMoon\shared\theme.json`), Live Notch & Theme Studio, `.moonpack v2` (`foolmoon://pack/...`) sharing, and PNG showcase card export.
-- Local DPAPI-sealed Adaptive Engine (`habits`) for frecency, time-of-day, typo/abbreviation memory, and foreground context.
+- Local, sealed Adaptive Engine (`habits`) for frecency, time-of-day, typo/abbreviation memory, and foreground context.
 
 ### Windows Key & Fullscreen Games
 - Hardened standalone `Win` key tap guard: preserves all `Win+*` combos (`Win+Tab`, `Win+D`, `Win+E`, `Win+L`, `Win+Shift+S`, `Win+V`, etc.) and ignores `Win+mouse` drags, long holds (> 650 ms), and fullscreen games.
@@ -701,7 +706,7 @@
 
 ### Privacy
 - Chats, memory, the clipboard history with its pictures, notes and to-dos are sealed on disk for
-  your Windows account with Windows' data protection (DPAPI). Plain files from before are sealed on
+  your Windows account with Windows' data protection. Plain files from before are sealed on
   the next save; Settings ▸ About ▸ Advanced keeps them plain instead.
 - **Going back to 1.5 or older:** turn off Settings ▸ About ▸ Advanced ▸ Encrypt private files
   first. Older versions cannot read sealed files.

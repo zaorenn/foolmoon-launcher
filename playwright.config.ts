@@ -14,6 +14,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     channel: 'msedge',
     colorScheme: 'dark',
+    // the weather's place is guessed from it, and a build machine's is UTC
+    timezoneId: 'Europe/Istanbul',
     trace: 'retain-on-failure',
   },
   webServer: {

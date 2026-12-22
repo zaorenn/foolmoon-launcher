@@ -24,7 +24,7 @@ pub fn make(prefs: &Map<String, Value>) -> Value {
 }
 
 fn only_prefs(p: &Map<String, Value>) -> Map<String, Value> {
-    p.iter().filter(|(k, v)| k.starts_with("fm.") && k.len() < 40 && v.as_str().is_some_and(|s| s.len() < 20_000)).map(|(k, v)| (k.clone(), v.clone())).collect()
+    p.iter().filter(|(k, v)| k.starts_with("fm.") && k.len() < 40 && v.as_str().is_some_and(|s| s.len() < 300_000)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 /// `cur` with the backup's settings laid over it, leaving out what stays on this PC and anything

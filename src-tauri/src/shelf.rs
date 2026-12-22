@@ -108,7 +108,7 @@ pub fn move_old() {
     let old = crate::store::dir().join("shelf.json");
     let Some(items) = crate::store::read::<Vec<Old>>(&old) else { return };
     let mut new: Vec<family::Item> = items.iter().filter_map(|o| family::Item::new("file", &o.path, "foolmoon").map(|i| family::Item { at: o.added.max(1), ..i })).collect();
-    new.sort_by(|a, b| b.at.cmp(&a.at));
+    new.sort_by_key(|i| std::cmp::Reverse(i.at));
     let now: Vec<family::Item> = family::all();
     // what is there now stays first; the old ones under it, in their order
     let mut all = now.clone();

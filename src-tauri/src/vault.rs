@@ -1,5 +1,5 @@
 //! FoolMoon's private files on disk: MoonAgent's chats and memory, the clipboard history and its
-//! pictures, notes, and the undo journal. They are sealed with Windows' data protection (DPAPI) for
+//! pictures, notes, and the undo journal. They are sealed with Windows' data protection for
 //! the signed-in user, so another account on this PC, or the disk read from another machine, sees
 //! only noise.
 //! There is no password to remember: Windows ties the key to the user's own sign-in.
@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn sealed_files_open_and_plain_ones_still_read() {
         let text = br#"{"facts":[{"text":"my sister is Elif"}]}"#;
-        let sealed = seal(text).expect("DPAPI seals for the signed-in user");
+        let sealed = seal(text).expect("Windows seals for the signed-in user");
         assert!(is_sealed(&sealed));
         assert!(!sealed.windows(4).any(|w| w == b"Elif"), "nothing readable is left");
         assert_eq!(unseal(&sealed).unwrap(), text);

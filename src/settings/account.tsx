@@ -19,7 +19,7 @@ type CloudStatus = {
   lastSyncMs: number;
 };
 
-type Mode = 'in' | 'up' | 'verify' | 'forgot';
+type Mode = 'in' | 'up' | 'verify' | 'forgot' | 'reset';
 
 function collectPrefs(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -150,7 +150,24 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
     setBusy(true);
     try {
       await invoke('cloud_recover', { email });
+      setPw(''); setCode('');
+      setMode('reset');
       setMsg(T.resetSent);
+    } catch (ex) {
+      setErr(String(ex));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitReset = async (e: React.FormEvent) => {
+    e.preventDefault(); clear();
+    if (code.length < 6) { setErr(T.needCode); return; }
+    setBusy(true);
+    try {
+      setSt(await invoke<CloudStatus>('cloud_reset', { email, token: code, password: pw }));
+      setPw(''); setCode('');
+      setMsg(T.resetDone);
     } catch (ex) {
       setErr(String(ex));
     } finally {
@@ -305,10 +322,10 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
             </div>
           </label>
 
-          <label className="acct-field">
+          <div className="acct-field">
             <span className="acct-lbl">{T.password}</span>
             <div className="acct-input">
-              <input type={showPw ? 'text' : 'password'} required minLength={8} value={pw} placeholder={T.passwordPh} autoComplete="new-password" onChange={e => setPw(e.target.value)} />
+              <input aria-label={T.password} type={showPw ? 'text' : 'password'} required minLength={8} value={pw} placeholder={T.passwordPh} autoComplete="new-password" onChange={e => setPw(e.target.value)} />
               <button type="button" className={'acct-eye' + (showPw ? ' on' : '')} aria-label={showPw ? T.hidePw : T.showPw} onClick={() => setShowPw(v => !v)}>
                 <Ic n="eye" size={15} sw={1.9} />
               </button>
@@ -324,7 +341,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
                 <span className="acct-meter-lbl">{T.strength[score - 1]}</span>
               </div>
             )}
-          </label>
+          </div>
 
           <label className="acct-field">
             <span className="acct-lbl">{T.passwordConfirm}</span>
@@ -354,18 +371,18 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
             </div>
           </label>
 
-          <label className="acct-field">
+          <div className="acct-field">
             <span className="acct-lbl-row">
               <span className="acct-lbl">{T.password}</span>
               <button type="button" className="acct-link" disabled={busy} onClick={() => switchMode('forgot')}>{T.forgot}</button>
             </span>
             <div className="acct-input">
-              <input type={showPw ? 'text' : 'password'} required minLength={8} value={pw} placeholder={T.passwordPh} autoComplete="current-password" onChange={e => setPw(e.target.value)} />
+              <input aria-label={T.password} type={showPw ? 'text' : 'password'} required minLength={8} value={pw} placeholder={T.passwordPh} autoComplete="current-password" onChange={e => setPw(e.target.value)} />
               <button type="button" className={'acct-eye' + (showPw ? ' on' : '')} aria-label={showPw ? T.hidePw : T.showPw} onClick={() => setShowPw(v => !v)}>
                 <Ic n="eye" size={15} sw={1.9} />
               </button>
             </div>
-          </label>
+          </div>
 
           <button type="submit" className="btn acct-submit" disabled={busy}>{T.signInSubmit}</button>
           <div className="acct-foot">
@@ -397,7 +414,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
               className="acct-code"
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={6}
+             
               required
               value={code}
               placeholder={T.codePh}
@@ -432,6 +449,39 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
 
           <button type="submit" className="btn acct-submit" disabled={busy}>{T.forgotSubmit}</button>
           <div className="acct-foot">
+            <button type="button" className="acct-link" disabled={busy} onClick={() => switchMode('in')}>{T.backToSignIn}</button>
+          </div>
+        </form>
+      )}
+
+      {!shut && mode === 'reset' && (
+        <form className="acct-card" onSubmit={submitReset}>
+          <div className="acct-vhead">
+            <div className="acct-vicon" aria-hidden="true"><Ic n="lock" size={20} sw={1.9} /></div>
+            <div>
+              <h3>{T.resetTitle}</h3>
+              <p>{T.resetSub(email.trim())}</p>
+            </div>
+          </div>
+
+          <label className="acct-field">
+            <span className="acct-lbl">{T.codeLabel}</span>
+            <input className="acct-code" inputMode="numeric" autoComplete="one-time-code" required value={code} placeholder={T.codePh} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          </label>
+
+          <div className="acct-field">
+            <span className="acct-lbl">{T.newPassword}</span>
+            <div className="acct-input">
+              <input aria-label={T.newPassword} type={showPw ? 'text' : 'password'} required minLength={8} value={pw} placeholder={T.passwordPh} autoComplete="new-password" onChange={e => setPw(e.target.value)} />
+              <button type="button" className={'acct-eye' + (showPw ? ' on' : '')} aria-label={showPw ? T.hidePw : T.showPw} onClick={() => setShowPw(v => !v)}>
+                <Ic n="eye" size={15} sw={1.9} />
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" className="btn acct-submit" disabled={busy}>{T.resetSubmit}</button>
+          <div className="acct-foot">
+            <button type="button" className="acct-link" disabled={busy} onClick={() => switchMode('forgot')}>{T.resend}</button>
             <button type="button" className="acct-link" disabled={busy} onClick={() => switchMode('in')}>{T.backToSignIn}</button>
           </div>
         </form>

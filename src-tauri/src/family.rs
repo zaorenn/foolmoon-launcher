@@ -49,16 +49,14 @@ pub fn has_app(id: &str) -> bool {
     member(id).is_some_and(|m| m.program().is_some())
 }
 
-fn local_pack_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("FOOLMOON_PACK_DIR").filter(|v| !v.is_empty()) {
-        return PathBuf::from(d);
-    }
-    PathBuf::from(r"D:\foolmoon-eco\pack\out")
+/// A folder of installers built on this PC; only looked at when whoever builds them names it.
+fn local_pack_dir() -> Option<PathBuf> {
+    std::env::var_os("FOOLMOON_PACK_DIR").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
 /// Looks for a local installer `{setup}_<ver>_x64-setup.exe` in the verified pack cache.
 fn local_installer(m: &Member) -> Option<(PathBuf, String)> {
-    let dir = local_pack_dir();
+    let dir = local_pack_dir()?;
     let entries = std::fs::read_dir(dir).ok()?;
     let prefix = format!("{}_", m.setup).to_ascii_lowercase();
     let suffix = "_x64-setup.exe";
@@ -83,7 +81,7 @@ fn local_installer(m: &Member) -> Option<(PathBuf, String)> {
 fn verify_local_sha(exe: &Path) -> Result<(), String> {
     let sha_path = PathBuf::from(format!("{}.sha256", exe.display()));
     if !sha_path.is_file() {
-        return Ok(());
+        return Err(t("Yerel kurulumun doğrulama dosyası yok; çalıştırılmadı.", "The local installer has no checksum file; it was not run."));
     }
     let content = std::fs::read_to_string(&sha_path).map_err(|e| e.to_string())?;
     let expected = content.split_whitespace().next().unwrap_or("").trim().to_ascii_lowercase();
