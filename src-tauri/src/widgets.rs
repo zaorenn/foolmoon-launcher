@@ -142,6 +142,8 @@ pub fn widgets_shape(window: WebviewWindow, rects: Vec<Rect>, whole: Option<bool
     if !window.is_visible().unwrap_or(true) {
         let _ = window.show();
         let _ = window.set_always_on_bottom(true);
+        // it is looked at more than used: caches and spare pictures are not worth keeping
+        crate::spare_memory(&window, true);
     }
 }
 

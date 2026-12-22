@@ -75,7 +75,7 @@ function word(k: string, d: Date, spec: Spec, zone?: string): string {
     case 'min': return deg(w?.days[0]?.min);
     case 'rain': return w?.days[0]?.rain == null ? '–' : pct(Math.round(w.days[0].rain));
     case 'sky': return w ? w.text : live.weatherErr ? T.noWeather : '';
-    case 'place': return w?.place ?? '';
+    case 'place': return w?.place.split(',')[0] ?? '';
     case 'cpu': case 'ram': case 'gpu': return share(value(k, d));
     case 'battery': return live.battery === null ? T.noBattery : share(live.battery);
     case 'track': return live.track?.title || T.nothing;
@@ -157,7 +157,8 @@ function Year({ now, w, h }: { now: Date; w: number; h: number }) {
 
 function Piece({ l, spec, now, on }: { l: Layer; spec: Spec; now: Date; on: boolean }): ReactNode {
   switch (l.k) {
-    case 'text': return <span className="wg-text">{(l.t ?? '').replace(/\{(\w+)\}/g, (_, k: string) => word(k, now, spec, l.zone))}</span>;
+    // whole lines only: half of a second one under the first reads as a fault
+    case 'text': return <span className="wg-text" style={{ WebkitLineClamp: Math.max(1, Math.floor(l.h / ((l.size ?? 14) * 1.15))) }}>{(l.t ?? '').replace(/\{(\w+)\}/g, (_, k: string) => word(k, now, spec, l.zone))}</span>;
     case 'ring': {
       const v = value(l.v ?? 'day', now), w = Math.min(l.size ?? 9, l.w / 2), r = (l.w - w) / 2, len = 2 * Math.PI * r;
       return <svg viewBox={`0 0 ${l.w} ${l.w}`} width="100%" height="100%" aria-hidden="true"><g fill="none" strokeWidth={w} transform={`rotate(-90 ${l.w / 2} ${l.w / 2})`}><circle cx={l.w / 2} cy={l.w / 2} r={r} stroke="var(--wt)" />{!!v && <circle cx={l.w / 2} cy={l.w / 2} r={r} stroke="currentColor" strokeLinecap="round" strokeDasharray={`${(len * Math.min(100, v)) / 100} ${len}`} />}</g></svg>;

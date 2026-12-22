@@ -2,7 +2,7 @@
 // and the desktop window that draws them.
 import { expect, open, test, SETTINGS } from './tauri';
 
-const weather = { place: 'İzmir', temp: 21.4, feels: 20, humidity: 55, wind: 9, code: 2, text: 'Parçalı bulutlu', day: true, days: [{ date: '2026-12-22', code: 2, text: '', max: 23, min: 14, rain: 10 }, { date: '2026-12-23', code: 61, text: '', max: 17, min: 11, rain: 80 }] };
+const weather = { place: 'İzmir, Republic of Türkiye', temp: 21.4, feels: 20, humidity: 55, wind: 9, code: 2, text: 'Parçalı bulutlu', day: true, days: [{ date: '2026-12-22', code: 2, text: '', max: 23, min: 14, rain: 10 }, { date: '2026-12-23', code: 61, text: '', max: 17, min: 11, rain: 80 }] };
 const track = { app: 'Spotify.exe', title: 'Clair de Lune', artist: 'Debussy', album: '', playing: true, pos: 60_000, dur: 300_000, at: Date.now() };
 const todo = { id: 't1', text: 'Buy milk', done: false, due: null, created: 1, done_at: null };
 const answers = { weather_now: weather, media_now: { track, cover: null }, todos_list: [todo], settings_get: { ...SETTINGS, widgets: true } };
@@ -28,7 +28,7 @@ test('a ready-made widget goes on the desktop with one press, dressed in the the
   expect(k).toHaveLength(1);
   expect(k[0].spec).toMatchObject({ name: 'Weather', skin: 'neon' });
   const at = k[0].x;
-  await expect(page.locator('.wp-stage .wp-w')).toHaveText(/İzmir/);
+  await expect(page.locator('.wp-stage .wp-w')).toHaveText(/İzmir21°/);
   await page.locator('.wp-stage .wp-w').focus();
   await page.keyboard.press('ArrowLeft');
   k = await kept(page);
