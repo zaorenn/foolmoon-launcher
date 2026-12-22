@@ -303,6 +303,8 @@ and one focus session, straight from one another on this PC, with no server betw
   sessions (`focus 25`) with soft brown noise if you want it.
 - Notes and a to-do list (`notes`, `todo`), shared with MoonAgent. `todo buy milk` adds the item
   right away, and `note …` starts a note.
+- Nothing typed is one plain bar; ↓ shows what you probably want.
+- Where the sound comes out: type `headphones`, `speakers` or the device's name and press Enter.
 - Aliases and global hotkeys for any command, and `Ctrl+K` for more actions on the selected row.
 
 ### Notch
@@ -317,8 +319,11 @@ and one focus session, straight from one another on this PC, with no server betw
 - A weather tab with the weather now and the days ahead, and the temperature next to the clock
   when nothing is playing.
 - Incoming chat messages with a reply box right under them.
+- Back after ten minutes or more, one card says who called and wrote, what MoonAgent finished, which
+  timers rang and what was downloaded meanwhile.
 - A system panel, if you want it: processor, memory, graphics load and memory, the loaded model,
-  and a button to free the graphics card before a game.
+  a button to free the graphics card before a game, the volume of each app, and where the sound
+  comes out.
 - Turn the wheel over it to move between now playing, MoonAgent, the shelf and the weather. It
   steps aside for full-screen games and videos.
 - A floating island, attached flush to the top of the screen, or above the taskbar opening
@@ -455,6 +460,9 @@ It is careful by default:
   picked, words stay readable, because FoolMoon moves the ink until they are.
 - Two bases, Blood Moon and New Moon, with accent colour, text size, compact rows, launcher width,
   animation level and film grain. The other FoolMoon apps follow a change at once.
+- One look by day and another by night, if you like: they change over with the sun or by the clock,
+  and Windows' light and dark can go along.
+- Ctrl+Z in Settings takes back whatever was changed there, step by step; Ctrl+Y does it again.
 - Themes and pets come in `.moonpack` files. Drop one on Settings to use it, or save your own look
   as one to pass on.
 - Turkish and English throughout.
@@ -579,7 +587,8 @@ something you ask for:
   [Your own API key](#your-own-api-key)).
 - **Currency** rates come from [Frankfurter](https://frankfurter.dev) (European Central Bank data),
   or from [open.er-api.com](https://open.er-api.com) when it is down, at most once a day.
-- **Weather** comes from [Open-Meteo](https://open-meteo.com), which is given the city's name only.
+- **Weather**, and the sun's times for the day and night looks, come from
+  [Open-Meteo](https://open-meteo.com), which is given the city's name only.
   **Lyrics** come from [LRCLIB](https://lrclib.net), which is given the song's name only. Both can
   be turned off in Settings ▸ Appearance.
 - **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see

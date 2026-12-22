@@ -78,6 +78,7 @@ pub fn downloaded(name: &str, at: u64) {
     if name.is_empty() {
         return;
     }
+    crate::away::note(crate::away::Kind::Download, &name, "MoonGet", "", None);
     change(|d| {
         d.downloads.insert(0, name);
         d.downloads.truncate(20);

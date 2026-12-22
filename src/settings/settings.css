@@ -26,6 +26,12 @@ nav button.part{margin-top:11px}
 nav button.on{color:var(--ink);font-weight:600}
 nav button.on svg{--ic2:var(--acc2)}
 nav .sp{flex:1}
+.steps{display:flex;gap:2px;margin-left:auto}
+nav .steps button{width:26px;height:26px;padding:0;justify-content:center;border-radius:var(--r1)}
+nav .steps button:hover:not(:disabled){background:var(--bump);box-shadow:var(--raise-1)}
+nav .steps button:disabled{opacity:.3}
+/* a lower window: every page still in view, down to the last */
+@media (max-height:760px){.brand{padding-bottom:11px}.find{margin-bottom:8px}nav button{height:28px}nav button.part{margin-top:7px}}
 .fth{display:flex;align-items:center;gap:8px;min-width:0}
 .more{margin-top:14px}
 .moreb{display:inline-flex;align-items:center;gap:7px;background:none;border:0;padding:6px 2px;font:500 var(--f2) var(--font);color:var(--ink3);border-radius:var(--r1)}

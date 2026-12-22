@@ -4,7 +4,9 @@ mod cmd;
 mod apps;
 mod barge;
 mod moonnotes;
+mod away;
 mod day;
+mod outputs;
 mod flow;
 mod chats;
 mod clipboard;
@@ -448,13 +450,9 @@ pub fn run() {
             app.manage(Arc::new(acp::Acp::new(handle.clone())));
             moon::init(handle.clone());
             dictation::start(handle.clone());
-            std::thread::spawn(|| {
-                voice::clean_temp();
-                // Loading a neural voice is heavy (a Python process and its model); at login it
-                // would compete with everything else starting, so it waits until things settle.
-                std::thread::sleep(std::time::Duration::from_secs(45));
-                voice::warm(&settings::stored().speech().0);
-            });
+            // (a neural voice is not loaded here: its gigabytes were read at every start and let go
+            // unused minutes later. It loads when somebody starts to talk or write to MoonAgent.)
+            std::thread::spawn(voice::clean_temp);
             res::start();
 
             if let Some(n) = app.get_webview_window("notch") {
@@ -536,7 +534,7 @@ pub fn run() {
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
-            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, day::day_today, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, day::day_today, away::away_agent, away::away_again, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
             snap::snap_start, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_private, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
             cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
             cmd::finder::file_preview, cmd::finder::file_model, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,
@@ -579,7 +577,7 @@ pub fn run() {
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
             widgets::widgets_show, widgets::widgets_shape, widgets::widgets_covered, market::market_list, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
             winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,
-            system::quick_controls_get, system::quick_volume_set, system::quick_mute_toggle, system::quick_dark_toggle, system::quick_open_uri
+            system::quick_controls_get, system::quick_volume_set, system::quick_mute_toggle, system::quick_dark_toggle, system::system_dark, system::quick_open_uri
         ])
         .build(tauri::generate_context!())
         .expect("error while running FoolMoon")

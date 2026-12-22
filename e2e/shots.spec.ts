@@ -149,6 +149,14 @@ for (const lang of ['en', 'tr'] as const) {
     await shot(page, `notch-${lang}-5-message`);
     await page.reload();
     await page.waitForTimeout(1200);
+    const tr = lang === 'tr', t = now - 3 * 3_600_000;
+    await w.emit('away', { since: t, until: t + 78 * 60_000, more: 2, things: [
+      { kind: 'call', at: t + 9e5, n: 2, who: 'Can', app: 'MoonCall', text: '', conv: 'c1' }, { kind: 'message', at: t + 1e6, n: 3, who: 'Deniz', app: 'WhatsApp', text: tr ? 'Akşam yemeğe geliyor musun?' : 'Are you coming to dinner?', conv: null },
+      { kind: 'agent', at: t + 2e6, n: 1, who: tr ? 'indirilenleri düzenle' : 'tidy up my downloads', app: 'MoonAgent', text: '', conv: null }, { kind: 'timer', at: t + 3e6, n: 1, who: tr ? 'çay' : 'tea', app: '', text: '', conv: null },
+      { kind: 'download', at: t + 4e6, n: 2, who: 'ubuntu.iso', app: 'MoonGet', text: 'film.mkv, ubuntu.iso', conv: null }] });
+    await shot(page, `notch-${lang}-9-away`);
+    await page.reload();
+    await page.waitForTimeout(1200);
     await w.emit('update-available', { version: '1.6.1' });
     await shot(page, `notch-${lang}-6-update`);
     await page.reload();

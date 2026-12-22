@@ -319,6 +319,9 @@ pub fn start(app: AppHandle) {
                     }
                 }
                 let fs = fullscreen_in_front();
+                if checks.is_multiple_of(3) {
+                    crate::away::look(&app, fs);
+                }
                 if full != Some(fs) || again {
                     full = Some(fs);
                     let _ = app.emit_to("notch", "notch-fs", fs);

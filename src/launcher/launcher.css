@@ -17,6 +17,8 @@ body{background:transparent}
 .sbar input{flex:1;min-width:0;background:none;border:0;outline:0;padding:0;color:var(--ink);font:400 var(--f5)/1.2 var(--font-display);letter-spacing:-.005em;caret-color:var(--acc2)}
 .sbar input::placeholder{color:var(--ink3)}
 .qa{display:flex;align-items:center;gap:8px;color:var(--ink3);font-size:var(--f2);white-space:nowrap}
+.qa.show{border:0;background:none;padding:6px 8px;margin-right:-4px;border-radius:var(--r2);font:var(--f2) var(--font)}
+.qa.show:hover{color:var(--ink);background:var(--bump)}
 .chip{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-1);font-size:var(--f2);font-weight:500;color:var(--ink);white-space:nowrap}
 .chip svg{width:13px;height:13px}
 .chip.ai svg{color:var(--acc2)}

@@ -211,8 +211,9 @@ pub fn from_call(app: &tauri::AppHandle, from: &str, text: &str, conv: &str) {
     notify(app, &Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: "MoonCall".into(), from: from.into(), text: text.into(), time: crate::notes::now(), conv: Some(conv.into()) });
 }
 
-fn notify(app: &tauri::AppHandle, m: &Message) {
+pub fn notify(app: &tauri::AppHandle, m: &Message) {
     use tauri::Emitter;
+    crate::away::note(crate::away::Kind::Message, &m.from, &m.app, &m.text, m.conv.clone());
     let _ = app.emit("message", m);
 }
 

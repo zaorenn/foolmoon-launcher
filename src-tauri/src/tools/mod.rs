@@ -371,6 +371,8 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         }
         "convert_file" => convert(call_id, &path(s(a, "path"))?, s(a, "format"), s(a, "output")),
         "download_media" => download(call_id, s(a, "url"), s(a, "kind") == "audio", s(a, "folder")),
+        "media" if s(a, "action") == "set-output" => outputs(Some(s(a, "device"))),
+        "media" if s(a, "action") == "list-outputs" => outputs(None),
         "media" => media(s(a, "action"), n(a, "percent")),
         "system_power" => {
             let act = s(a, "action");

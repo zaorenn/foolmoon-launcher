@@ -188,6 +188,9 @@ export const focus = {
   playing: () => invoke<boolean>('focus_playing'),
 };
 
+/** A place the sound can come out of (src-tauri/src/outputs.rs). */
+export type Output = { id: string; name: string; kind: 'speakers' | 'headphones' | 'screen' | 'other'; on: boolean };
+
 export const timers = {
   list: () => invoke<Timer[]>('timers_list'),
   start: (duration: string, label = '') => invoke<Timer>('timer_start', { duration, label }),

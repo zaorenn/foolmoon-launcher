@@ -176,6 +176,8 @@ test('a launcher just opened starts below its timers, and cancelling one asks on
   await expect(page.locator('.row').first()).toContainText('Tea');
   await expect(page.locator('.row.s')).toContainText('Spotify');
   const cancelled = () => w.calls().then(c => c.filter(x => x.cmd === 'timer_cancel').length);
+  // the first arrow shows the list, the next one moves in it
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.row.s')).toContainText('Tea');
   await page.keyboard.press('Enter');
@@ -578,7 +580,7 @@ test('asking MoonAgent from the launcher starts its model and the read-ahead whi
 });
 
 test('MoonAgent is not among the results, whatever is typed: the bar says Tab, and Tab asks', async ({ page }) => {
-  const w = await open(page, 'launcher', { size: SIZE, answers: { agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }] } });
+  const w = await open(page, 'launcher', { size: SIZE, answers: { agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }], links_list: [{ id: 'google', name: 'Google', keyword: 'g', url: 'https://www.google.com/search?q={query}', uses: 0 }] } });
   const q = page.locator('.sbar input');
   for (const words of ['weather', 'why is the sky blue?', 'write a short mail to Deniz']) {
     await q.fill(words);

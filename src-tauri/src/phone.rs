@@ -5,7 +5,7 @@
 use crate::messages::Message;
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 /// The notifications newer than `since`, oldest first, as the notch's messages. Pure.
 pub fn news(file: &Value, since: u64) -> Vec<Message> {
@@ -51,7 +51,7 @@ pub fn watch(app: AppHandle) {
             SEEN.store(last.time, Ordering::Relaxed);
         }
         for m in list {
-            let _ = app.emit("message", m);
+            crate::messages::notify(&app, &m);
         }
     }) {
         Ok(w) => std::mem::forget(w),

@@ -23,6 +23,8 @@ import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
 import { useFling } from './fling';
+import { RecapCard, useRecap } from './recap';
+import { useDayNight } from './daynight';
 import { DRESS_KEYS, SPRING as NSPRING, decoClass, dressVars, paleNotch, springOf } from '../ui/ndress';
 import * as i18n from '../i18n/notch/main';
 import { Md, plain } from '../chat/md';
@@ -190,7 +192,7 @@ const PERM = {
 /** The pill's corner radius in each mode, in pixels, scaled from the user's resting notchRadius. */
 const cornerOf = (mode: string, base = 18) => {
   const r = Math.min(32, Math.max(10, Math.round(base || 18)));
-  return mode === 'agent' || mode === 'msg' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys'
+  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys'
     ? Math.min(32, r + 6)
     : mode === 'dict'
       ? Math.min(32, r + 3)
@@ -733,7 +735,7 @@ function Notch() {
       if (answerRef.current.trim()) log?.push({ role: 'assistant', text: answerRef.current.trim() });
       sp.current!.feed(answerRef.current, true);
       if (stop === 'cancelled') { setPh('done'); setErr(T.stopped); }
-      else { deliver.current = true; cue('done'); if (!sp.current!.speaking) setPh('done'); }
+      else { invoke('away_agent', { text: text.trim() }).catch(() => {}); deliver.current = true; cue('done'); if (!sp.current!.speaking) setPh('done'); }
       if (!sp.current!.speaking) scheduleCollapse();
     } catch (e) {
       if (seq !== runSeq.current) return;
@@ -811,7 +813,8 @@ function Notch() {
   // MoonAgent's card is one panel among the others while the notch is open, so the player, the
   // shelf and the weather stay a turn of the wheel away while it works; closed, it shows the work.
   const busy = active && (!opens || pan === 'agent');
-  const mode = dict ? 'dict' : calls.ring ? 'callin' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
+  const recap = useRecap(look.recap !== false, focusOn);
+  const mode = dict ? 'dict' : calls.ring ? 'callin' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
   // An empty message box closes again when the pointer leaves, instead of holding the card open.
   useEffect(() => {
     if (hover || kb || !typing || draft.trim() || ph !== 'idle') return;
@@ -819,6 +822,7 @@ function Notch() {
     return () => clearTimeout(t);
   }, [hover, kb, typing, draft, ph]);
   const weather = useWeather(look.weather && (mode === 'weather' || mode === 'peek' || mode === 'idle'));
+  useDayNight(look.weather);
   const stats = useStats(mode === 'sys');
   const petMood: Mood = rang ? 'alarm' : dict?.state === 'listening' || dict?.state === 'transcribing' ? 'listen' : ph === 'speaking' ? 'talk' : ph === 'thinking' || ph === 'working' || ph === 'starting' ? 'think' : hover ? 'happy' : 'idle';
   // the line being sung, for the resting pill; it wakes the notch only when a new line is due
@@ -1005,7 +1009,7 @@ function Notch() {
     was.current = mode;
     const g = goo.current, el = pill.current;
     if (from === mode || reduce === 'always' || !g || !el) return;
-    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus';
+    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus';
     // the notch's size setting zooms the page: what is measured is in the window's pixels, what is drawn in the page's
     const z = notchZoom(look.notchScale);
     const box = () => { const r = el.getBoundingClientRect(); return new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
@@ -1089,6 +1093,7 @@ function Notch() {
     if (e.key === 'Escape') {
       e.preventDefault();
       if (msg && mode === 'msg') setMsg(null);
+      if (mode === 'recap') recap.close();
       if (!draft.trim()) setTyping(false);
       leaveKeys();
       return;
@@ -1290,6 +1295,7 @@ function Notch() {
             {msgState && msgState !== 'sending' && msgState !== 'sent' && <p className="err" role="alert">{msgState}</p>}
           </motion.div>
         )}
+        {mode === 'recap' && recap.r && <RecapCard key="recap" r={recap.r} pet={petAt(22)} close={recap.close} hold={recap.hold} />}
         {mode === 'upd' && upd && (
       <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
@@ -1349,7 +1355,7 @@ function Notch() {
           </motion.div>
         )}
 
-        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'callin' && mode !== 'upd' && pager}
+        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'callin' && mode !== 'upd' && pager}
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
         {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
@@ -1436,7 +1442,8 @@ function Notch() {
               </div>
             )}
 
-            {wide ? answer && <div className="bub assistant md tight"><Md text={answer} /></div> : muted && answer && !lines.length && <div className="ans md tight"><Md text={answer} /></div>}
+            {/* before the voice has its first sentence ready (a neural one takes seconds) the answer is there to read */}
+            {wide ? answer && <div className="bub assistant md tight"><Md text={answer} /></div> : !atPet && answer && !lines.length && <div className="ans md tight"><Md text={answer} /></div>}
             {ph !== 'idle' && <Cards blocks={cards} onAsk={ask} />}
             {err && <p className="err" role="alert">{err}</p>}
             <AnimatePresence>

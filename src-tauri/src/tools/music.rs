@@ -295,6 +295,18 @@ pub(super) fn youtube(query: &str, browser: &str, private: bool) -> Result<Strin
     }
 }
 
+/// Lists where the sound can come out, or moves it to the one asked for.
+pub(super) fn outputs(want: Option<&str>) -> Result<String, String> {
+    let all = crate::outputs::list()?;
+    let names = all.iter().map(|o| if o.on { format!("- {} {}", o.name, t("(şu an buradan)", "(in use now)")) } else { format!("- {}", o.name) }).collect::<Vec<_>>().join("\n");
+    let Some(want) = want else { return Ok(format!("{}\n{names}", t("Ses çıkışları:", "Sound outputs:"))) };
+    let Some(o) = crate::outputs::meant(&all, want) else {
+        return Err(format!("{}\n{names}", t(&format!("“{want}” diye bir ses çıkışı yok. Olanlar:"), &format!("There is no sound output called “{want}”. These are here:"))));
+    };
+    crate::outputs::choose(&o.id)?;
+    Ok(t(&format!("Ses artık buradan geliyor: {}.", o.name), &format!("The sound now comes from {}.", o.name)))
+}
+
 pub(crate) fn media(action: &str, percent: Option<f64>) -> Result<String, String> {
     match action {
         "set-volume" => {

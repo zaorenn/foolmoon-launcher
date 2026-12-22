@@ -220,7 +220,7 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
           </div>
         </div>
       ) : tab === 'notes' ? (
-        <div className="sbody has-detail">
+        <div className={'sbody' + (shownNotes.length || draft ? ' has-detail' : '')}>
           <div className="list nlist" ref={listEl}>
             {shownNotes.map((x, i) => (
               <div key={x.id} data-n={i} className={'nrow' + (i === sel ? ' s' : '')} onMouseDown={() => setSel(i)} onDoubleClick={() => editor.current?.focus()}>
@@ -228,7 +228,7 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
                 <div className="ns"><span>{ago(x.updated)}</span>{restOf(x) && <em>{restOf(x)}</em>}</div>
               </div>
             ))}
-            {!shownNotes.length && <div className="empty pad">{q.trim() ? <span>↵ {T.newNote}: “{q.trim().slice(0, 40)}”</span> : T.empty}</div>}
+            {!shownNotes.length && <div className="empty pad">{q.trim() ? <span>↵ {T.newNote}: “{q.trim().slice(0, 40)}”</span> : <span><Ic n="pen" sw={1.5} size={26} /><br />{T.empty}</span>}</div>}
           </div>
           {draft && (
             <div className="detail neditor">
@@ -242,7 +242,7 @@ export function NotesView({ onBack, initial }: { onBack: () => void; initial?: '
           {openTodos.map(todoRow)}
           {doneTodos.length > 0 && <div className="sec">{T.finished}</div>}
           {doneTodos.map(todoRow)}
-          {!todos.length && <div className="empty pad">{T.emptyTodo}</div>}
+          {!todos.length && <div className="empty pad"><span><Ic n="check" sw={1.5} size={26} /><br />{T.emptyTodo}</span></div>}
         </div>
       )}
 

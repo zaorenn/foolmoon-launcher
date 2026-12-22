@@ -162,6 +162,12 @@ pub fn quick_dark_toggle() -> Result<QuickControls, String> {
     Ok(quick_snapshot())
 }
 
+/// Light or dark, said outright: the look for the day and the one for the night take Windows along (ui/daynight.ts).
+#[tauri::command]
+pub fn system_dark(dark: bool) -> Result<(), String> {
+    if dark_mode() == dark { Ok(()) } else { set_dark_mode(dark) }
+}
+
 #[tauri::command]
 pub fn quick_open_uri(kind: String) -> Result<(), String> {
     let uri = match kind.as_str() {
@@ -506,6 +512,7 @@ fn watch(app: &AppHandle, t: Timer) {
             list.retain(|x| x.id != timer.id);
         }
         broadcast(&a);
+        crate::away::note(crate::away::Kind::Timer, &timer.label, "", if timer.alarm { "alarm" } else { "" }, None);
         // The PC slept through it (a closed lid): as after a restart, a moment more than an hour
         // gone is let go, where it rang and spoke hours late the moment the PC woke.
         if gone(&timer, now_ms()) {

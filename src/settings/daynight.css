@@ -1,0 +1,21 @@
+/* Settings ▸ Appearance ▸ Day and night */
+.dn{margin-top:6px}
+.dn-slots{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:14px;margin:6px 0 0}
+.dn-slot{display:flex;flex-direction:column;gap:9px;padding:8px 8px 10px;border:0;border-radius:var(--r3);background:none;color:var(--ink);font:inherit;text-align:left;transition:box-shadow var(--d2) var(--out)}
+.dn-slot:hover{background:var(--bump);box-shadow:var(--raise-1)}
+.dn-slot.on{background:var(--bump);box-shadow:var(--raise-2)}
+.dn-win{position:relative;display:flex;flex-direction:column;gap:6px;height:92px;padding:11px;border-radius:var(--r2);box-shadow:inset 0 0 0 1px rgb(var(--fill) / .08);overflow:hidden}
+.dn-win i{display:flex;align-items:center;gap:7px;border-radius:6px}
+.dn-bar{height:18px;width:68%}
+.dn-row{height:20px;padding:0 7px}
+.dn-row b{width:9px;height:9px;border-radius:3px}
+.dn-row u{height:4px;width:52%;border-radius:2px;opacity:.75}
+.dn-row.off{opacity:.55}
+.dn-row.off u{width:38%}
+.dn-ic{position:absolute;right:10px;top:12px;display:grid}
+.dn-name{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px;font-size:var(--f3)}
+.dn-name b{font-weight:600}
+.dn-name small{color:var(--ink3);font-size:var(--f2)}
+.dn-slot.on .dn-name small{color:var(--acc2)}
+.dn-hint{margin:10px 2px 4px}
+.dn-t{width:112px}

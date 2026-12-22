@@ -255,7 +255,7 @@ pub(super) fn forecast(place: &str) -> Result<(String, Value), String> {
     let (lat, lon) = (r["latitude"].as_f64().unwrap_or(0.0), r["longitude"].as_f64().unwrap_or(0.0));
     let name = format!("{}{}", r["name"].as_str().unwrap_or(place), r["country"].as_str().map(|c| format!(", {c}")).unwrap_or_default());
     let w = get_json(&format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4"
+        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=4"
     ))?;
     *CACHE.guard() = Some((key, std::time::Instant::now(), name.clone(), w.clone()));
     Ok((name, w))
@@ -338,6 +338,8 @@ pub fn weather_card(place: &str) -> Result<Value, String> {
         "text": weather_text(code),
         "day": c["is_day"].as_i64().unwrap_or(1) == 1,
         "days": days,
+        // today's, in the place's own time: the look for the day changes over then
+        "sun": [d["sunrise"][0], d["sunset"][0]],
     }))
 }
 

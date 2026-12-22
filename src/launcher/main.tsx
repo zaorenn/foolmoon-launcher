@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -152,6 +152,10 @@ function Launcher() {
   /** Dictation key held while the launcher is open: what it has heard so far. */
   const [dict, setDict] = useState<{ state: string; heard: string } | null>(null);
   const [onlySnips, setOnlySnips] = useState(false);
+  /** The list was asked for with nothing typed (↓, Enter or the button at the end of the bar). */
+  const [opened, setOpened] = useState(false);
+  /** Where the sound can come out; asked for once each time the launcher opens, when something is typed. */
+  const [outs, setOuts] = useState<Output[]>([]);
   const [ai, setAi] = useState(false);
   const [menu, setMenu] = useState<'' | 'acts' | 'main'>('');
   const [at, setAt] = useState<{ x: number; y: number } | undefined>(undefined);
@@ -185,7 +189,7 @@ function Launcher() {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  const reset = () => { freshDev(); setQ(''); setSel(0); setView({ k: 'root' }); setOnlySnips(false); setAi(false); setMenu(''); list.current?.scrollTo(0, 0); };
+  const reset = () => { freshDev(); setQ(''); setSel(0); setView({ k: 'root' }); setOnlySnips(false); setAi(false); setOpened(false); setMenu(''); list.current?.scrollTo(0, 0); };
   const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => { setAliases(s.aliases ?? {}); setMusicPlayerBg(!!s.music_player); }); Tm.list().then(setTmr); api.habitsSnapshot().then(setHabits, () => {}); };
   // Back to root keeps the search text but selects it, so typing starts a fresh search.
   const back = () => { setView({ k: 'root' }); load(); requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); }); };
@@ -420,6 +424,7 @@ function Launcher() {
       cmd('c-todo', T.todoCmd, 'check', '#9c1d2a', () => setView({ k: 'notes', tab: 'todo' }), 'todo'),
       cmd('c-apps', T.familyCmd, 'moon', '#9c1d2a', () => setView({ k: 'apps' }), 'apps'),
       cmd('c-call', T.callCmd, 'phone', '#1f8f5a', () => { hide(); invoke('call_open', { conv: null }).catch(() => {}); }, 'call'),
+      cmd('c-away', T.awayCmd, 'timer', '#4b5563', () => { invoke<boolean>('away_again').then(ok => (ok ? hide() : say(T.awayNone)), () => say(T.awayNone)); }, 'away'),
       cmd('c-help', T.helpCmd, 'keyb', '#4b5563', () => setView({ k: 'help' }), 'help'),
     ];
     const sys = [
@@ -607,6 +612,10 @@ function Launcher() {
     cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key), sure: true }); });
     sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key), sure: true }); });
     WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id), sure: true }); });
+    if (outs.length > 1) outs.forEach(o => {
+      const s = Math.max(match(keyed(o.name), qq)?.s ?? 0, aka(keyed(T.outWords), qq));
+      if (s >= 2) ranked.push({ r: { key: 'out-' + o.id, sec: T.results, title: T.outTo(o.name), sub: o.on ? T.outOn : '', tag: T.outTag, icon: o.on ? 'check' : 'vol', color: '#4b5563', acts: [{ id: 'run', title: T.outAct, icon: 'enter', keys: ['↵'], run: () => { invoke<Output[]>('output_choose', { id: o.id }).then(l => { setOuts(l); say(T.outDone(o.name)); setTimeout(hide, 500); }, () => say(T.outBad)); } }] }, s: s - (o.on ? 0.3 : 0), sure: true });
+    });
     // Surface learned typo / personal abbreviation targets even when literal matching scored 0.
     for (const [k, b] of qHits) {
       if (b >= 2.0 && !ranked.some(x => x.r.key === k) && !out.some(x => x.key === k)) {
@@ -689,10 +698,10 @@ function Launcher() {
     const engine = links.find(x => x.id === 'google') ?? links.find(x => x.url.includes('{query}'));
     // The agent is not among the results: it is asked with Tab, which the search bar says at its right end.
     if (engine) out.push({ ...linkRow(engine, raw, sec), key: 'fb-' + engine.id, title: T.searchIn(engine.name), sub: T.web, icon: 'globe', color: '#2a9bcf' });
-    out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
+    if (snips.length) out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {
@@ -716,7 +725,11 @@ function Launcher() {
   useEffect(() => { if (q === '?' && !ai && view.k === 'root') { setQ(''); setView({ k: 'help' }); } }, [q, ai, view.k]);
   // One plain search bar until something is typed: no suggestions under it. Results open below with the first letter; the window
   // grows first and shrinks after the list has folded away, so nothing is cut off on the way.
-  const bare = view.k === 'root' && !q && !ai && !dict && !onlySnips && !menu;
+  const bare = view.k === 'root' && !q && !ai && !dict && !onlySnips && !menu && !opened;
+  // the list asked for goes away with the first letter: emptied again, the bar is plain again
+  useEffect(() => { if (q) setOpened(false); }, [q]);
+  const typed = q.trim().length > 1;
+  useEffect(() => { if (typed) invoke<Output[] | null>('outputs_list').then(l => setOuts(l ?? []), () => {}); }, [typed, rev]);
   useEffect(() => {
     if (!bare) { api.launcherFit(true).catch(() => {}); return; }
     const t = setTimeout(() => api.launcherFit(false).catch(() => {}), 150);
@@ -771,15 +784,17 @@ function Launcher() {
     const c = comboOf(e);
     // Alt+1…9 runs the first nine rows in view, without moving the selection there first.
     const d = altDigit(e);
-    if (d && !ai) { e.preventDefault(); pick(top + d - 1); return; }
+    if (d && !ai && !bare) { e.preventDefault(); pick(top + d - 1); return; }
     if (c === 'Ctrl+K') { e.preventDefault(); if (acts.length) { setAt(undefined); setMenu('acts'); } return; }
     if (c === 'Ctrl+M') { e.preventDefault(); setAt(undefined); setMenu('main'); return; }
     if (c === 'Ctrl+Q') { e.preventDefault(); api.quit(); return; }
     if (c === 'Ctrl+,') { e.preventDefault(); settings.open(); return; }
     if (e.key === 'F1') { e.preventDefault(); setView({ k: 'help' }); return; }
+    // nothing out of sight is run or picked: the first ↓ or Enter on the plain bar shows the list
+    if (bare && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || c === '↵')) { e.preventDefault(); setOpened(true); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); moved.current = true; setSel(s => (s + 1) % Math.max(1, total)); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); moved.current = true; setSel(s => (s - 1 + total) % Math.max(1, total)); return; }
-    if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else if (ai) setAi(false); else if (onlySnips) setOnlySnips(false); else hide(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else if (ai) setAi(false); else if (onlySnips) setOnlySnips(false); else if (opened) setOpened(false); else hide(); return; }
     if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
       if (!agent) { say(T.noAgent); return; }
@@ -788,7 +803,7 @@ function Launcher() {
     }
     if (ai) { if (c === '↵') { e.preventDefault(); askAgent(q); } return; }
     if (e.key === 'Backspace' && !q && onlySnips) { setOnlySnips(false); return; }
-    const hit = acts.find(a => matches(a, c));
+    const hit = bare ? undefined : acts.find(a => matches(a, c));
     if (hit) { e.preventDefault(); hit.run(); }
   };
 
@@ -828,7 +843,8 @@ function Launcher() {
       <div className="sbar">
         {dict ? <span className="dict"><Ic n="mic" sw={2} /></span> : ai ? <span className="chip ai"><Ic n="sparkle" sw={2} />{agent?.name}</span> : onlySnips ? <span className="chip">{T.snips}</span> : <Logo size={22} />}
         <input ref={input} autoFocus value={q} placeholder={dict ? dict.heard || (dict.state === 'listening' ? T.listening : T.writing) : ai ? T.aiPh(agent?.name ?? '') : T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={onKey}
-          role="combobox" aria-autocomplete="list" aria-controls="lres" aria-expanded={!ai && total > 0} aria-activedescendant={!ai && total > 0 ? 'lr' + sel : undefined} />
+          role="combobox" aria-autocomplete="list" aria-controls="lres" aria-expanded={!ai && !bare && total > 0} aria-activedescendant={!ai && !bare && total > 0 ? 'lr' + sel : undefined} />
+        {bare && total > 0 && <button className="qa show" onClick={() => { setOpened(true); input.current?.focus(); }}>{T.sugg} <span className="kb">↓</span></button>}
         {agent && !ai && <span className="qa">{T.ask(agent.name)} <span className="kb">Tab</span></span>}
       </div>
       {/* how many were found, read out by a screen reader as the words are typed */}

@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Timer } from '../ui/bridge';
+import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Output, type Timer } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { pref, type TabId } from '../ui/look';
 import { cue } from '../ui/sound';
@@ -378,6 +378,35 @@ function AudioMixer() {
   );
 }
 
+/** Where the sound comes out: one line that names it, and unfolds to move it somewhere else. Nothing with only one place. */
+function Outputs() {
+  const [l, setL] = useState<Output[]>([]);
+  const [open, setOpen] = useState(false);
+  const [bad, setBad] = useState(false);
+  const load = () => invoke<Output[] | null>('outputs_list').then(v => setL(v ?? []), () => {});
+  useEffect(() => { load(); }, []);
+  if (l.length < 2) return null;
+  const icon = (o: Output) => (o.kind === 'headphones' ? 'ear' : o.kind === 'screen' ? 'screen' : 'vol');
+  const now = l.find(o => o.on) ?? l[0];
+  const go = (o: Output) => { setBad(false); setOpen(false); setL(c => c.map(x => ({ ...x, on: x.id === o.id }))); invoke<Output[]>('output_choose', { id: o.id }).then(setL, () => { setBad(true); load(); }); };
+  return (
+    <div className="outs">
+      <button type="button" className="qout now" aria-expanded={open} title={T.outs} onClick={() => { if (!open) load(); setOpen(v => !v); }}>
+        <Ic n={icon(now)} sw={2} size={12} /><small>{bad ? T.outBad : T.outs}</small><span>{now.name}</span><Ic n={open ? 'up' : 'chevd'} sw={2} size={11} />
+      </button>
+      {open && (
+        <div className="olist" role="radiogroup" aria-label={T.outs}>
+          {l.slice(0, 6).map(o => (
+            <button type="button" role="radio" aria-checked={o.on} className={'qout' + (o.on ? ' on' : '')} key={o.id} title={o.name} onClick={() => go(o)}>
+              <Ic n={icon(o)} sw={2} size={12} /><span>{o.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: number; name: string; cpu: number } | null }) {
   const [busy, setBusy] = useState(false);
   const unload = () => { setBusy(true); invoke('model_unload').finally(() => setBusy(false)); };
@@ -397,6 +426,7 @@ export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: numb
         {s?.model && <button className="sbtn" onClick={unload} disabled={busy}>{busy ? T.unloading : T.unload}</button>}
       </div>
       <QuickControls />
+      <Outputs />
       <AudioMixer />
       <CleanCard hog={hog} />
     </motion.div>

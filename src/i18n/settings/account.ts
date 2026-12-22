@@ -2,11 +2,11 @@
 
 export const T = {
   tr: {
-    title: 'FoolMoon Hesabı',
+    title: 'FoolMoon hesabı',
     sub: 'Görünümün, notch düzenin, kısayolların ve hızlı bağlantıların tek bir yerde güvende. Yeni bir cihaza geçtiğinde giriş yapman yeterli.',
     perkLook: 'Görünüm ve notch',
     perkLinks: 'Hızlı bağlantılar ve widget’lar',
-    perkSafe: 'E-posta Doğrulamalı',
+    perkSafe: 'E-posta doğrulamalı',
     signIn: 'Giriş yap',
     signUp: 'Hesap oluştur',
     displayName: 'Ad soyad',
@@ -46,7 +46,7 @@ export const T = {
     needCode: 'Lütfen 6 haneli doğrulama kodunu eksiksiz gir.',
     verified: 'Doğrulandı',
     unverified: 'Doğrulama bekleniyor',
-    syncTitle: 'Bulut Yedekleme',
+    syncTitle: 'Bulut yedekleme',
     lastSync: (s: string) => `Son eşitleme: ${s}`,
     neverSynced: 'Henüz buluta yedeklenmedi',
     syncLook: 'Görünüm ve notch',

@@ -21,7 +21,8 @@ test('choosing a desktop only shows it; applying sets it, and undo brings the ol
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect.poll(async () => (await lookOf(page)).notch).toBe('perch');
   expect((await w.calls()).filter(c => c.cmd === 'winshell_set_dock')).toHaveLength(1);
-  await page.getByRole('button', { name: /undo|take it back/i }).click();
+  // the page's own button, not the step back at the top of the window
+  await page.locator('main').getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(async () => (await lookOf(page)).notch).not.toBe('perch');
   expect((await w.calls()).filter(c => c.cmd === 'winshell_set_dock')).toHaveLength(2);
 });

@@ -1,5 +1,5 @@
 import { mount } from '../ui/safe';
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import '../ui/native';
 import '../ui/tokens.css';
 import './settings.css';
@@ -21,6 +21,10 @@ import { StudioCard } from './studio';
 import { NotchLab } from './notchlab';
 import { TEXT as NOTCHLAB_T } from '../i18n/settings/notchlab';
 import { AppLooks } from './applooks';
+import { DayNightCard } from './daynight';
+import { T as DN_T } from '../i18n/settings/daynight';
+import { Field, FieldName, Toggle } from './field';
+import { past, type Put } from './undo';
 import { TEXT as APPLOOK_T } from '../i18n/settings/applooks';
 import { LinksTab } from './connections';
 import { UpdateCard } from './update';
@@ -29,7 +33,7 @@ import { PermsCard } from './perms';
 import { HookCard } from './hook';
 import { WinKeysCard } from './winkeys';
 import { ResCard, EnginesIdle } from './res';
-import { ACCENTS, NOTCHES, PALE_STONES, STONES, LOOK, applyTheme, choosePackTheme, getLook, pref, setLook, setKeyboardMode, readLook, watchLook, type Look } from '../ui/look';
+import { ACCENTS, NOTCHES, PALE_STONES, STONES, LOOK, applyTheme, choosePackTheme, getLook, pref, setLook, setKeyboardMode, readLook, watchChoices, watchLook, type Look } from '../ui/look';
 import { composing, loose } from '../ui/text';
 import * as i18n from '../i18n/settings/main';
 import { TEXT as PACKS_T } from '../i18n/settings/packs';
@@ -81,18 +85,6 @@ const keyLabel = (k: string) => ({ RightAlt: T.rightAlt, RightCtrl: T.rightCtrl,
 // Download progress in the same decimal megabytes as the sizes shown next to each component.
 const mb = (n: number) => dec(n / 1e6, n > 1e8 ? 0 : 1) + ' MB';
 const MODS = ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight'];
-
-// A setting's title names the switch and the controls next to it, for a screen reader too.
-const FieldName = createContext<string | undefined>(undefined);
-
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
-  const name = useContext(FieldName);
-  return <button className={'sw' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={label} aria-labelledby={label ? undefined : name} onClick={e => { e.currentTarget.dataset.moved = '1'; onChange(!on); }} />;
-}
-function Field({ title, sub, warn, children }: { title: string; sub?: string; warn?: string; children: React.ReactNode }) {
-  const id = useId();
-  return <div className="field"><div className="ft"><span className="fth"><b id={id}>{title}</b></span>{sub && <small>{sub}</small>}{warn && <small className="warn" role="status">{warn}</small>}</div><div className="fc" role="group" aria-labelledby={id}><FieldName.Provider value={id}>{children}</FieldName.Provider></div></div>;
-}
 
 /** A slider with its number; the filled part of its groove follows the thumb. */
 function Range({ min, max, step, value, show, onChange }: { min: number; max: number; step?: number; value: number; show: (v: number) => string; onChange: (v: number) => void }) {
@@ -165,7 +157,7 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
   general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
-  market: [], dock: [], widgets: [], call: [], notch: ['notchColor', 'hoverOpen', 'fling', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
+  market: [], dock: [], widgets: [], call: [], notch: ['notchColor', 'hoverOpen', 'fling', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
@@ -174,12 +166,12 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'sWays', 'sHide', 'sFolder']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
+  ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
-  fling: 'hide gizle sapan click through tıklama', dockTint: 'colour color renk', looksTitle: 'preset hazır', looks: 'preset hazır',
+  fling: 'hide gizle sapan click through tıklama', recap: 'away yokken özet summary missed kaçırdıklarım', dockTint: 'colour color renk', looksTitle: 'preset hazır', looks: 'preset hazır',
   call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
   widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
@@ -281,7 +273,8 @@ function App() {
   const [petPref, setPetPref] = useState<{ size: 'S' | 'M' | 'L'; wander: boolean; night: boolean }>(() => { try { return { size: 'M', wander: true, night: true, ...JSON.parse(localStorage.getItem('fm.pet') || '{}') }; } catch { return { size: 'M', wander: true, night: true }; } });
   const updPet = (p: Partial<typeof petPref>) => { const n = { ...petPref, ...p }; setPetPref(n); pref.set('pet', JSON.stringify(n)); };
   const upd = (p: Partial<Look>) => { const n = { ...look, ...p }; setLookState(n); setLook(n); };
-  useEffect(() => { const un = watchLook(setLookState); return () => { un.then(f => f()); }; }, []);
+  // the theme too: the notch changes it at sunset (Day and night)
+  useEffect(() => { const un = watchLook(setLookState), th = on<{ k: string; v: string }>('fm-pref', p => { if (p.k === 'theme') setTheme(p.v); }); return () => { un.then(f => f()); th.then(f => f()); }; }, []);
   const packList = usePacks();
   /** A built-in theme, or "pack:<id>" for the theme of an added pack (its look comes with it). */
   const pickTheme = async (v: string) => {
@@ -311,6 +304,8 @@ function App() {
       const field = !!el && (el.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select') || el.isContentEditable);
       if (e.key === 'Escape' && !e.defaultPrevented && !el?.classList.contains('rec')) { if (field) el.blur(); else window.close(); }
       if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); findBox.current?.focus(); findBox.current?.select(); return; }
+      const k = e.key.toLowerCase();
+      if (e.ctrlKey && !e.altKey && !field && !e.defaultPrevented && (k === 'z' || k === 'y')) { e.preventDefault(); undoRef.current(k === 'z' && !e.shiftKey); return; }
       const dir = e.ctrlKey && (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp') ? (e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1) : 0;
       if (dir) { e.preventDefault(); setTab(cur => TABS[(TABS.findIndex(x => x.id === cur) + dir + TABS.length) % TABS.length].id); }
     };
@@ -409,10 +404,43 @@ function App() {
   // MoonAgent) is not written back over.
   const saved = useRef<Settings | null>(null);
   function got(v: Settings) { saved.current = v; setS(v); }
+  const putSettings: Put = async v => {
+    const m = { ...(await S.get()), ...(v as Partial<Settings>) };
+    got(m);
+    setFailed(await S.set(m));
+    if (tab === 'keys') loadChecks();
+  };
+  // What is changed here can be taken back (undo.ts). The windows' own choices each say how they are put back.
+  past.page = tab;
+  const [, stepped] = useState(0);
+  useEffect(() => {
+    const puts: Record<string, (v: string | null) => unknown> = {
+      themepack: v => { if (v === null) localStorage.removeItem('fm.themepack'); else localStorage.setItem('fm.themepack', v); },
+      theme: v => { applyTheme(v ?? 'blood'); pref.set('theme', v ?? 'blood'); setTheme(v ?? 'blood'); },
+      look: v => { const l = readLook(v ?? '{}'); setLook(l); setLookState(l); },
+      winkey: v => { const w = v !== '0'; setWinkey(w); pref.set('winkey', w ? '1' : '0'); return api.winkey(w); },
+      agent: v => { setAgentId(v ?? 'moon'); pref.set('agent', v ?? 'moon'); },
+      pet: v => { setPetPref({ size: 'M', wander: true, night: true, ...JSON.parse(v ?? '{}') }); pref.set('pet', v ?? '{}'); },
+      daynight: v => pref.set('daynight', v ?? '{}'),
+    };
+    watchChoices((k, before, after) => { const put = puts[k]; if (put) past.record(k, before, after, v => put(v as string | null)); });
+    past.onChange = () => stepped(n => n + 1);
+    return () => { watchChoices(() => {}); past.onChange = () => {}; };
+  }, []);
+  const undo = (back: boolean) => past.go(back).then(st => {
+    if (!st) return;
+    const p = asTab(st.page);
+    if (p) { setQ(''); setTab(p); }
+    flash((back ? T.undone : T.redone)(p ? T[p] : ''));
+  }, e => flash(String(e), true));
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
   const save = (n: Settings) => {
     setS(n);
     const base = saved.current as Record<string, unknown> | null;
     const diff = Object.fromEntries(Object.entries(n).filter(([k, v]) => !base || JSON.stringify(v) !== JSON.stringify(base[k])));
+    // (a new language reloads every window, this one with its steps)
+    if (base && !('lang' in diff)) past.record('s:' + Object.keys(diff).sort().join(), Object.fromEntries(Object.keys(diff).map(k => [k, base[k]])), diff, putSettings);
     return S.get()
       .then(cur => ({ ...cur, ...diff }) as Settings, () => n)
       .then(m => { saved.current = m; setS(m); return S.set(m); })
@@ -479,7 +507,12 @@ function App() {
     <div className="set slab">
       <nav ref={nav}>
         <LiquidSelect host={nav} dep={tab + (hits ? ':find' : '')} find={() => nav.current?.querySelector<HTMLElement>('button.on') ?? null} still={getLook().anim !== 'full'} />
-        <div className="brand"><Logo size={24} /><b>FoolMoon</b></div>
+        <div className="brand"><Logo size={24} /><b>FoolMoon</b>
+          <span className="steps">
+            <button onClick={() => undo(true)} disabled={!past.canUndo} title={T.undoIt + ' · Ctrl+Z'} aria-label={T.undoIt}><Ic n="undo" sw={2} size={14} /></button>
+            <button onClick={() => undo(false)} disabled={!past.canRedo} title={T.redoIt + ' · Ctrl+Y'} aria-label={T.redoIt}><Ic n="redo" sw={2} size={14} /></button>
+          </span>
+        </div>
         <label className="find">
           <Ic n="search" sw={1.8} size={13} />
           <input ref={findBox} value={q} placeholder={T.find} aria-label={T.find} spellCheck={false}
@@ -577,6 +610,7 @@ function App() {
         </>}
         {tab === 'look' && <>
           <StudioCard L={L} theme={theme} look={look} onLook={upd} pickTheme={pickTheme} flash={flash} />
+          <DayNightCard L={L} look={look} worn={() => { setLookState(getLook()); setTheme(pref.get('theme', 'blood')); }} />
           <Field title={T.accent} sub={T.accentSub}>
             <div className="swatches">
               <button aria-pressed={!look.accent} className={'swc theme' + (!look.accent ? ' on' : '')} onClick={() => upd({ accent: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
@@ -640,6 +674,7 @@ function App() {
           )}
           <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
           <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
+          <Field title={T.recap} sub={T.recapSub}><Toggle on={look.recap !== false} onChange={v => upd({ recap: v })} /></Field>
           <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
           <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
           <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>

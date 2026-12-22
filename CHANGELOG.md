@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### While you were away
+- Back at the PC after ten minutes or more, the notch says in one card who called and wrote, what MoonAgent finished, which timers rang and
+  what was downloaded. It is kept in memory only, waits for the end of a focus session, and comes back with "What Happened While I Was Away?"
+  in the launcher. Settings ▸ Notch switches it off.
+
+### Day and night
+- One look by day and another by night, changing over with the sun or by the clock (Settings ▸ Appearance). What you change belongs to the one
+  that is on. Windows' own light and dark can go along.
+
+### Undo in Settings
+- Ctrl+Z takes back what was changed: the look, the theme, any switch, the dock. Ctrl+Y does it again. A slider pulled along is one step, and
+  undoing goes to the page it was changed on.
+
+### Where the sound comes out
+- Moved from the notch's System tab, from the launcher (type the device's name, or "headphones") or by asking MoonAgent.
+
+### Easier
+- ↓ on the empty launcher shows what you probably want. Enter there used to run the first of those out of sight; now it shows them first.
+- An answer can be read from its first words, while the voice still gets ready.
+- Every page of Settings is in view in a low window, down to the last.
+- "Search Snippets" is offered only to those who have some.
+- Lighter: the neural voice is no longer loaded at every start just to be let go again; it loads when you turn to MoonAgent.
+
 ### MoonCall
 - Friends, in a window of their own: messages, files, voice and video calls and screen sharing, straight from your PC to theirs.
   No account and no phone number: a friend is added with a code that works once, for one person, within a day.

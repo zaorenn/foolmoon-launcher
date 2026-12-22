@@ -160,6 +160,10 @@ fn ring_for(ringing: &Value, call: &Value) {
 /// A message nobody is looking at shows in the notch, like those of other chat apps.
 fn card(app: &AppHandle, v: &Value) {
     let m = &v["msg"];
+    if m["call"]["kind"] == "missed" && !m["from"].as_str().unwrap_or_default().is_empty() {
+        let who = v["room"].as_str().or(v["name"].as_str()).unwrap_or_default();
+        crate::away::note(crate::away::Kind::Call, who, "MoonCall", "", v["conv"].as_str().map(String::from));
+    }
     let looking = app.get_webview_window(LABEL).is_some_and(|w| w.is_focused().unwrap_or(false));
     if looking || v["muted"].as_bool().unwrap_or(false) || m["from"].as_str().unwrap_or_default().is_empty() || !m["call"].is_null() {
         return;

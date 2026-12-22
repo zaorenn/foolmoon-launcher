@@ -4,6 +4,7 @@ import { Ic, AppIcon } from '../ui/icons';
 import { family, lang, on, type FamilyApp, type FamilyPage } from '../ui/bridge';
 import type { Look } from '../ui/look';
 import { T as ALL_T } from '../i18n/settings/winshell';
+import { past } from './undo';
 import { DOCK_LOOKS, DOCK_LOOK_KEYS, TINTS, dockFill, dockWearing, type DockLooksOf } from './docklooks';
 import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
 
@@ -292,6 +293,9 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
   );
 }
 
+/** The page that shows the dock, if it is open, is told how things stand after a step was taken back. */
+const shownAgain = (r: WinShellStatus) => { window.dispatchEvent(new CustomEvent('fm-winshell', { detail: r })); };
+
 export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash }: Props) {
   const [ws, setWs] = useState<WinShellStatus | null>(null);
   const [draft, setDraft] = useState<DockSettings | null>(null);
@@ -339,6 +343,19 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
     }
   };
 
+  /** Changes the dock, and lets Ctrl+Z take it back. */
+  const setDock = async (patch: Record<string, unknown>) => {
+    const was = Object.fromEntries(Object.keys(patch).map(k => [k, ws?.dock[k as keyof DockSettings]]));
+    const r = await invoke<WinShellStatus>('winshell_set_dock', { patch });
+    if (ws) past.record('dock:' + Object.keys(patch).sort().join(), was, patch, v => invoke<WinShellStatus>('winshell_set_dock', { patch: v }).then(shownAgain));
+    return r;
+  };
+  useEffect(() => {
+    const f = (e: Event) => syncWs((e as CustomEvent<WinShellStatus>).detail);
+    window.addEventListener('fm-winshell', f);
+    return () => window.removeEventListener('fm-winshell', f);
+  }, []);
+
   const patchDraft = (patch: Partial<DockSettings>) => {
     setDraft(prev => prev && { ...prev, ...patch });
   };
@@ -350,7 +367,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
       if (draft[k] !== ws.dock[k]) patch[k] = draft[k];
     }
     if (!Object.keys(patch).length) return;
-    runWs(() => invoke<WinShellStatus>('winshell_set_dock', { patch }), T.appliedOk);
+    runWs(() => setDock(patch), T.appliedOk);
   };
 
   const discardDraft = () => {
@@ -358,10 +375,14 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
   };
 
   const setDockEnabled = (enabled: boolean) =>
-    runWs(() => invoke<WinShellStatus>('winshell_set_dock', { patch: { enabled } }));
+    runWs(() => setDock({ enabled }));
 
   const setTweak = (name: string, onVal: boolean) =>
-    runWs(() => invoke<WinShellStatus>('winshell_set_tweak', { name, on: onVal }));
+    runWs(async () => {
+      const r = await invoke<WinShellStatus>('winshell_set_tweak', { name, on: onVal });
+      past.record('tweak:' + name, !onVal, onVal, v => invoke<WinShellStatus>('winshell_set_tweak', { name, on: v }).then(shownAgain));
+      return r;
+    });
 
   const applyPreset = async (preset: 'full_eco' | 'floating_glass') => {
     await runWs(() => invoke<WinShellStatus>('winshell_apply_preset', { preset }), preset === 'floating_glass' ? T.presetGlassOk : T.presetEcoOk);

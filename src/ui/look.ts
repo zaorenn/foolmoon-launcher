@@ -8,10 +8,19 @@ import { MATERIALS, cssVars, finishOf, hexRgb, resolve, type Choice, type Finish
  * open windows follow a change at once. Theme and appearance end up as attributes and CSS
  * variables on <html>; the stylesheets read nothing else.
  */
+/** Told of every choice this window makes, with what it was before (Settings keeps them to be undone). */
+let told: (k: string, before: string | null, after: string) => void = () => {};
+export const watchChoices = (f: typeof told) => { told = f; };
+const keep = (k: string, v: string) => {
+  const was = localStorage.getItem('fm.' + k);
+  localStorage.setItem('fm.' + k, v);
+  if (was !== v) told(k, was, v);
+};
+
 export const pref = {
   get: (k: string, d: string) => localStorage.getItem('fm.' + k) ?? d,
   set: (k: string, v: string) => {
-    localStorage.setItem('fm.' + k, v);
+    keep(k, v);
     emit('fm-pref', { k, v });
     // what is spoken (wake word, held key, conversation) goes to the chosen agent as well
     if (k === 'agent') invoke('agent_choose', { id: v }).catch(() => {});
@@ -26,6 +35,8 @@ export type PackColors = { id: string; name: string; base: string; colors: Recor
 export const themePack = (): PackColors | null => {
   try { return JSON.parse(localStorage.getItem('fm.themepack') || 'null'); } catch { return null; }
 };
+
+export const keepPack = (p: PackColors) => keep('themepack', JSON.stringify(p));
 
 /** A prompt of the user's own that runs from one word in the launcher ("mail …"). */
 export type AiCmd = { id: string; key: string; name: string; prompt: string };
@@ -94,6 +105,8 @@ export type Look = {
   tabsPlace?: 'inside' | 'top' | 'side';
   /** Pulled away from its edge and let go, the notch flies off the screen until it is pulled back. */
   fling?: boolean;
+  /** Somebody back at the PC is told what happened meanwhile (notch/recap.tsx). */
+  recap?: boolean;
   /** Which tab the notch opens on: the one that fits what is going on, the last one seen, or the first. */
   tabOpen: 'smart' | 'last' | 'first';
 };
@@ -141,7 +154,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -174,8 +187,8 @@ const opaque = (v: string | undefined): string => {
   const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v.trim());
   return m ? '#' + m.slice(1, 4).map(x => Math.min(255, Math.round(Number(x))).toString(16).padStart(2, '0')).join('') : '';
 };
-export const readTheme = (t: string | null): Theme => {
-  const p = t?.startsWith('pack:') ? themePack() : null;
+export const readTheme = (t: string | null, pack = themePack()): Theme => {
+  const p = t?.startsWith('pack:') ? pack : null;
   const colors = Object.fromEntries(Object.entries(p?.colors ?? {}).map(([k, v]) => [k, typeof v === 'string' ? opaque(v) : '']).filter(([, v]) => v));
   return { base: (p ? p.base : t) === 'new' ? 'new' : 'blood', colors };
 };
@@ -255,7 +268,7 @@ export function themePayload(l: Look = getLook()) {
 
 export function setLook(l: Look) {
   const v = JSON.stringify({ ...l, v: 2 });
-  localStorage.setItem('fm.look', v);
+  keep('look', v);
   applyLook(l);
   emit('fm-pref', { k: 'look', v });
   syncSharedTheme(l);
@@ -297,7 +310,7 @@ export const motionMode = (l: Look) => (l.anim === 'full' ? 'user' : 'always') a
 
 /** Uses the theme from a pack: its colours, and the appearance settings it brings along. */
 export function choosePackTheme(id: string, name: string, t: { base: string; colors: Record<string, string>; look: unknown }) {
-  localStorage.setItem('fm.themepack', JSON.stringify({ id, name, base: t.base, colors: t.colors } satisfies PackColors));
+  keep('themepack', JSON.stringify({ id, name, base: t.base, colors: t.colors } satisfies PackColors));
   applyTheme('pack:' + id);
   pref.set('theme', 'pack:' + id);
   // the pack's own accent, stone and finish show instead of ones picked for another theme
