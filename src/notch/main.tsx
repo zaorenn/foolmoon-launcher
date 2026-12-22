@@ -18,13 +18,14 @@ import { LiveWords } from './words';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { isGoodbye } from './bye';
-import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, useShelf, useStats, useWeather, type Panel } from './panels';
+import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
 import { useFling } from './fling';
 import { RecapCard, useRecap } from './recap';
 import { useDayNight } from './daynight';
+import { Grow } from './grow';
 import { DRESS_KEYS, SPRING as NSPRING, decoClass, dressVars, paleNotch, springOf } from '../ui/ndress';
 import * as i18n from '../i18n/notch/main';
 import { Md, plain } from '../chat/md';
@@ -413,7 +414,8 @@ function Notch() {
   useLayoutEffect(() => { const el = dtextRef.current; if (!el) return; el.scrollLeft = el.scrollWidth; setLong(el.scrollWidth > el.clientWidth + 2); }, [dictText]);
   const dictTimer = useRef<number>(0);
   const rangTimer = useRef<number>(0);
-  const pill = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLDivElement>(null), pin = useRef<HTMLDivElement>(null);
+  const grow = useRef<Grow | null>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   const [pillH, setPillH] = useState(44);
   /**
@@ -597,7 +599,7 @@ function Notch() {
       }),
       on<{ progress: number | null; error: string }>('update-status', st => { setUpdProg(st.progress); setUpdErr(st.progress == null ? st.error : ''); }),
       on<{ agent: string; update: AcpUpdate }>('acp-update', p => onUpdate(p.update)),
-      on<boolean>('notch-hover', h => { setHover(h); if (!h && held.current) { held.current = null; reportHit.current(); } }),
+      on<boolean>('notch-hover', h => { setHover(h); if (h) requestAnimationFrame(() => requestAnimationFrame(() => invoke('notch_opened').catch(() => {}))); if (!h && held.current) { held.current = null; reportHit.current(); } }),
       on('notch-keys', () => { flingRef.current.back(); setKb(true); }),
       on<boolean>('notch-fs', setFs),
       on<string>('notch-front', setFront),
@@ -803,6 +805,8 @@ function Notch() {
   };
   useEffect(() => { if (opens) return; const t = setTimeout(() => setPanel(p => openOn.current(p)), 700); return () => clearTimeout(t); }, [opens, active]);
   const pan = panel !== 'now' && list.includes(panel) ? panel : null;
+  // (after it has opened, not while it moves)
+  useEffect(() => { if (!opens) return; const t = setTimeout(() => warmTabs(list), 260); return () => clearTimeout(t); }, [opens]);
   // Which way the panels last moved: a new panel comes in from that side, so the wheel and the
   // arrow keys feel like moving along a row. 0 while closed: an opening notch lets its content down.
   const panIdx = list.indexOf(pan ?? 'now');
@@ -1026,10 +1030,28 @@ function Notch() {
     if (!big(from) && big(mode)) return gather(g, box, fill, radius);
   }, [mode]);
 
-  // Tell Rust where the pill is, so clicks elsewhere fall through to the desktop. The layout box
-  // is used, not getBoundingClientRect: while the pill springs to a new size it is drawn with a
-  // transform, and the first frame would report the old, smaller size and leave its buttons
-  // unclickable.
+  // The size setting: the whole notch, resting and open, drawn larger or smaller.
+  useLayoutEffect(() => {
+    document.documentElement.style.zoom = String(notchZoom(look.notchScale));
+  }, [look.notchScale]);
+
+  // Its size follows what it shows, in real pixels (grow.ts).
+  useLayoutEffect(() => {
+    if (!pill.current || !pin.current) return;
+    const g = (grow.current = new Grow(pill.current, pin.current));
+    g.told = () => reportHit.current();
+    return g.follow();
+  }, []);
+  useLayoutEffect(() => {
+    const g = grow.current;
+    if (!g) return;
+    g.set = { spring, still: reduce === 'always', px: 1 / (zoom * (devicePixelRatio || 1)), low: look.place === 'bottom', topTabs: look.tabsPlace === 'top' };
+    g.go();
+  }, [mode, wide, lyrBig, reduce, zoom, look.place, look.tabsPlace, look.notchSpring, look.notch]);
+
+  // Tell Rust where the pill is, so clicks elsewhere fall through to the desktop. The size it is
+  // going to is used, not the one it is drawn at: while it grows, the first frame would report the
+  // old, smaller size and leave its buttons unclickable.
   // While the notch is away nothing of it takes clicks.
   useLayoutEffect(() => {
     const el = pill.current;
@@ -1046,14 +1068,19 @@ function Notch() {
         for (let n: HTMLElement | null = e; n; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
         return [x * z, y * z, (x + e.offsetWidth) * z, (y + e.offsetHeight) * z];
       };
-      const [pl, pt, pr, pb] = box(el);
-      const h = el.offsetHeight;
+      let [pl, pt, pr, pb] = box(el);
+      const aim = grow.current?.aim, low = look.place === 'bottom';
+      // (it stays where its middle and its edge at the screen are)
+      const dw = aim ? ((aim.w - el.offsetWidth) / 2) * z : 0, dh = aim ? (aim.h - el.offsetHeight) * z : 0;
+      pl -= dw; pr += dw;
+      if (low) pt -= dh; else pb += dh;
+      const h = aim?.h ?? el.offsetHeight;
       if (h > 0) setPillH(prev => (Math.abs(prev - h) > 2 ? h : prev));
       const sd = sideRef.current;
       let l = pl, t = pt, r = pr, b = pb;
       if (sd) {
         const [sl, st, sr, sb] = box(sd);
-        l = Math.min(l, sl); t = Math.min(t, st); r = Math.max(r, sr); b = Math.max(b, sb);
+        l = Math.min(l, sl + dw); t = Math.min(t, low ? st - dh : st); r = Math.max(r, sr + dw); b = Math.max(b, low ? sb : sb + dh);
       }
       lastBox.current = [l, t, r, b];
       const k = held.current;
@@ -1062,16 +1089,11 @@ function Notch() {
     };
     reportHit.current = report;
     report();
+    if (!sideRef.current) return;
     const ro = new ResizeObserver(report);
-    ro.observe(el);
-    if (sideRef.current) ro.observe(sideRef.current);
+    ro.observe(sideRef.current);
     return () => ro.disconnect();
   }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, fling.pulling, fling.grip]);
-
-  // The size setting: the whole notch, resting and open, drawn larger or smaller.
-  useLayoutEffect(() => {
-    document.documentElement.style.zoom = String(notchZoom(look.notchScale));
-  }, [look.notchScale]);
 
   /** The keyboard goes back to the window that had it; the notch closes as when the pointer leaves. */
   const leaveKeys = () => {
@@ -1243,10 +1265,8 @@ function Notch() {
       <svg className="cords" aria-hidden="true"><path ref={cords} /></svg>
       {fling.grip && <button className="fgrip" onPointerDown={fling.gripDown} onClick={e => { if (e.detail === 0) fling.back(); }} title={T.flingBack} aria-label={T.flingBack}><i /></button>}
       <div className="notch-row" ref={row}>
-      <motion.div
+      <div
         ref={pill}
-        layout
-        transition={spring}
         data-slide={slideDir.current}
         className={'pill ' + mode + (mode === 'agent' && ph !== 'idle' ? ' ' + ph : '') + (playing ? ' playing' : '') + (bare ? ' bare' : '') + (tint && (playing || mode === 'music') ? ' tinted' : '') + (mode === 'agent' && wide ? ' wide' : '') + (live ? ' seeing' : '') + (mode === 'music' && lyrBig && lyrFull ? ' lbig' : '') + (petNear ? ' petnear' : '')}
         onPointerDown={fling.down}
@@ -1255,6 +1275,7 @@ function Notch() {
         style={{ borderRadius: cornerOf(mode, look.notchRadius), ...dress, ...(tint ? { ['--mc' as string]: tint } : spaceInfo?.stone ? { ['--mc' as string]: spaceInfo.stone } : {}) }}
       >
         <i className={decoClass(look)} />
+        <div className="pin" ref={pin}>
         {mode === 'dict' && dict && (
       <motion.div className={'dict ' + dict.state + (dict.agent ? ' toagent' : '') + (dictText || dict.state === 'error' ? ' has-text' : '')} key="dict" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }}>
             <div className="drow">
@@ -1276,7 +1297,7 @@ function Notch() {
         )}
         {mode === 'callin' && calls.ring && <RingCard key={'ring' + calls.ring.id} r={calls.ring} pet={petAt(22)} />}
         {mode === 'msg' && msg && (
-      <motion.div className="msg" key={'msg' + msg.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdMsg(true)} onMouseLeave={() => holdMsg(false)} onClick={e => e.stopPropagation()}>
+      <motion.div className="msg" key={'msg' + msg.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => holdMsg(true)} onMouseLeave={() => holdMsg(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
               <span className="app" style={{ ['--tint' as string]: (Object.hasOwn(APP_TINT, msg.app) ? APP_TINT[msg.app] : 'var(--acc2)') }}>{msg.app[0]}</span>
               <div className="who"><b>{msg.from || msg.app}</b><small>{heldMore > 0 ? T.heldMore(heldMore) : msg.app}</small></div>
@@ -1297,7 +1318,7 @@ function Notch() {
         )}
         {mode === 'recap' && recap.r && <RecapCard key="recap" r={recap.r} pet={petAt(22)} close={recap.close} hold={recap.hold} />}
         {mode === 'upd' && upd && (
-      <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
+      <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
               <span className="app" style={{ ['--tint' as string]: 'var(--acc2)' }}><Moon p={0.3} size={17} /></span>
               <div className="who"><b>{T.updTitle(upd.version)}</b><small>{T.updSub}</small></div>
@@ -1310,6 +1331,8 @@ function Notch() {
             {updErr && <p className="err" role="alert">{updErr}</p>}
           </motion.div>
         )}
+        {/* over the panel on every tab, the clock's too: the row is always the same one */}
+        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'callin' && mode !== 'upd' && pager}
         {(mode === 'idle' || mode === 'peek') && (
       <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
@@ -1319,7 +1342,7 @@ function Notch() {
               : <button className="livedot" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveSees + ' · ' + T.liveOff} aria-label={T.liveOff}><i /></button>)}
             <AnimatePresence initial={false}>
               {mode === 'peek' && !petNear && (
-      <motion.div className="peek" initial={{ opacity: 0, filter: 'blur(4px)' }} animate={{ opacity: 1, filter: 'blur(0px)' }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+      <motion.div className="peek" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
                   <b>{now.toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' })}</b>
                   <span>{now.toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' })} · {phaseName(L, p)}</span>
                   {look.weather && <WeatherChip w={weather} />}
@@ -1355,17 +1378,14 @@ function Notch() {
           </motion.div>
         )}
 
-        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'callin' && mode !== 'upd' && pager}
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
         {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
-        {mode !== 'agent' && !sideTabs && !topTabs && pager}
-
         {mode === 'agent' && (
-      <motion.div className="agent" key="agent" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: 0.06 }}>
+      <motion.div className="agent" key="agent" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
             {/* the conversation's mark beside the eye or the green mark leaves little room: it shrinks to its dot */}
             <header className={talk && (live || agent === 'moon') ? 'crowd' : undefined}>
               <span className={'orb ' + ph + (docked ? ' haspet' : '')}>{docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={26} pet={packPet} /></Grab> : <Moon p={ph === 'done' ? 0.5 : p} size={22} />}</span>
@@ -1478,15 +1498,15 @@ function Notch() {
                 <span className="kb">↵</span>
               </form>
             )}
-            {!sideTabs && !topTabs && pager}
           </motion.div>
         )}
-      </motion.div>
+        {!sideTabs && !topTabs && pager}
+        </div>
+      </div>
       {sideTabs && pagerOn && (
         <motion.div
           className={'side-pager s-' + sideShape}
           ref={sideRef}
-          layout
           initial={{ opacity: 0, x: -6, scale: 0.96 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           transition={spring}

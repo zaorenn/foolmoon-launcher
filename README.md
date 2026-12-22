@@ -154,11 +154,12 @@ They stay under your windows, let clicks between them through, and rest while th
 
 MoonCall is messages, files, voice and video calls and screen sharing that go straight from your PC to a
 friend's. There is no account: you send a code that works once, they paste it, and you are in each other's
-list. A call rings in the notch and is answered there. A file is taken by holding its button down, so nothing
+list. Groups stand down the left edge, each with a place to write and a voice room to walk into. A call rings
+in the notch and is answered there. A file is taken by holding its button down, so nothing
 arrives by a stray click. Off until you turn it on in Settings ▸ MoonCall.
 
 <p align="center">
-  <img src="docs/mooncall.webp" width="760" alt="MoonCall: friends on the left as moons, a conversation with a file and an answer on the right">
+  <img src="docs/mooncall.webp" width="760" alt="MoonCall: groups down the edge, friends as moons, a conversation with a file and an answer, and the friend's card on the right">
 </p>
 
 ### A whole look at once
@@ -521,8 +522,11 @@ The Win key on its own, the hold-to-talk keys and keyboard mode need a low-level
 It only looks at the keys FoolMoon uses, never writes down what you type, and keeps an eye on
 itself:
 
-- If Windows quietly drops it (which happens after a long freeze), FoolMoon notices that keys
-  are arriving without passing through it, puts it back and notes it in the log.
+- Windows quietly drops such a hook when the PC freezes for a moment. A second one stands behind it
+  and takes the very key the first one missed, so not even that press of Win opens the Start menu;
+  the first is put back at once and it is noted in the log.
+- While a program that runs as administrator is in front, Windows shows its keys to nobody else.
+  Win opens the Start menu there.
 - Ctrl+Alt+Shift+F12 switches it off, and on again, from anywhere. So do the tray menu and
   Settings ▸ Shortcuts, which also show how it has been doing. Alt+Space and the other ordinary
   shortcuts keep working while it is off. `--no-hook` starts FoolMoon without it.

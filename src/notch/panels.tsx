@@ -56,11 +56,34 @@ export function Pager({ panel, list, music, count, busy, keys, side, top, pick }
   );
 }
 
+// ---- What a tab knew last ----
+
+const kept = new Map<string, unknown>();
+/** State a tab still has when it is opened again. It opens at its full size with what it knew and brings that up to date; empty at
+ *  first, it opened small and changed its size a moment later. */
+function useKept<V>(key: string, first: V) {
+  const [v, set] = useState<V>(() => (kept.has(key) ? (kept.get(key) as V) : first));
+  const keep = useRef((next: V | ((was: V) => V)) => set(was => { const n = typeof next === 'function' ? (next as (was: V) => V)(was) : next; kept.set(key, n); return n; }));
+  return [v, keep.current] as const;
+}
+const FIRST: Record<string, () => Promise<unknown>> = {
+  clips: () => clips.list().then(l => l.slice(0, 5)),
+  stats: () => invoke('sys_stats'),
+  quick: () => invoke('quick_controls_get'),
+  outputs: () => invoke('outputs_list').then(v => v ?? []),
+  audio: () => invoke('audio_sessions_list').then(v => (Array.isArray(v) ? v.slice(0, 4) : [])),
+};
+/** The notch has just opened: what its other tabs show is asked for once, before anybody turns to them. */
+export function warmTabs(list: Panel[]) {
+  const want = [...(list.includes('clip') ? ['clips'] : []), ...(list.includes('sys') ? ['stats', 'quick', 'outputs', 'audio'] : [])];
+  for (const k of want) if (!kept.has(k)) FIRST[k]().then(v => { if (!kept.has(k) && v) kept.set(k, v); }, () => {});
+}
+
 // ---- Clipboard ----
 
 /** The last things copied, a click away from being pasted where the cursor is. */
 export function ClipPanel({ on }: { on: boolean }) {
-  const [list, setList] = useState<Clip[] | null>(null);
+  const [list, setList] = useKept<Clip[] | null>('clips', null);
   const [done, setDone] = useState('');
   useEffect(() => {
     if (!on) return;
@@ -72,7 +95,7 @@ export function ClipPanel({ on }: { on: boolean }) {
   const copy = (e: React.MouseEvent, c: Clip) => { e.stopPropagation(); clips.copy(c.id).then(() => { setDone(c.id); setTimeout(() => setDone(''), 1200); }, () => {}); };
   const what = (c: Clip) => (c.kind === 'image' ? T.clipImage(c.w, c.h) : c.kind === 'files' ? T.clipFiles(c.files.length) : c.text.replace(/\s+/g, ' ').trim());
   return (
-    <motion.div className="clipp" key="clip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+    <motion.div className="clipp" key="clip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="ncap"><span>{T.clip}</span><span>{T.clipHint}</span></div>
       {list === null ? null : list.length === 0 ? <p className="cempty">{T.clipNone}</p> : (
         <ol>
@@ -149,7 +172,7 @@ function QuickReminder({ onAdded }: { onAdded: () => void }) {
 type QuickState = { volume: number; muted: boolean; darkMode: boolean };
 
 function QuickControls() {
-  const [q, setQ] = useState<QuickState | null>(null);
+  const [q, setQ] = useKept<QuickState | null>('quick', null);
   useEffect(() => {
     invoke<QuickState>('quick_controls_get').then(setQ, () => {});
   }, []);
@@ -221,7 +244,7 @@ export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () 
     else go();
   };
   return (
-    <motion.div className="focus" key="focus" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+    <motion.div className="focus" key="focus" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="ncap"><span>{T.focus}</span><span>{drag ? T.focusLet : T.focusDrag}</span></div>
       <div className="fkinds" role="radiogroup" aria-label={T.focusKind}>
         {KINDS.map(k => (
@@ -275,7 +298,7 @@ export type Stats = { cpu: number; ram_used_mb: number; ram_total_mb: number; gp
 
 /** The PC's readings, every second and a half while the panel shows (and not otherwise). */
 export function useStats(on: boolean) {
-  const [s, setS] = useState<Stats | null>(null);
+  const [s, setS] = useKept<Stats | null>('stats', null);
   useEffect(() => {
     if (!on) return;
     let live = true, id = 0;
@@ -306,7 +329,7 @@ const size = (b: number) => b >= 1 << 30 ? (b / (1 << 30)).toLocaleString(LOCALE
 
 /** One card: the waste the family can free, a busy program beside it, and one press for all that is chosen. */
 export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; cpu: number } | null }) {
-  const [scan, setScan] = useState<CleanScan | null>(null);
+  const [scan, setScan] = useKept<CleanScan | null>('scan', null);
   const [off, setOff] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [freed, setFreed] = useState<number | null>(null);
@@ -345,7 +368,7 @@ export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; c
 type AudioApp = { pid: number; name: string; volume: number; muted: boolean; active: boolean };
 
 function AudioMixer() {
-  const [apps, setApps] = useState<AudioApp[]>([]);
+  const [apps, setApps] = useKept<AudioApp[]>('audio', []);
   useEffect(() => {
     let live = true, id = 0;
     const poll = () => invoke<AudioApp[]>('audio_sessions_list').then(list => {
@@ -380,7 +403,7 @@ function AudioMixer() {
 
 /** Where the sound comes out: one line that names it, and unfolds to move it somewhere else. Nothing with only one place. */
 function Outputs() {
-  const [l, setL] = useState<Output[]>([]);
+  const [l, setL] = useKept<Output[]>('outputs', []);
   const [open, setOpen] = useState(false);
   const [bad, setBad] = useState(false);
   const load = () => invoke<Output[] | null>('outputs_list').then(v => setL(v ?? []), () => {});
@@ -412,7 +435,7 @@ export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: numb
   const unload = () => { setBusy(true); invoke('model_unload').finally(() => setBusy(false)); };
   const vramPct = s && s.vram_used_mb !== null && s.vram_total_mb ? (s.vram_used_mb / s.vram_total_mb) * 100 : null;
   return (
-    <motion.div className="sys" key="sys" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+    <motion.div className="sys" key="sys" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="meters">
         <Meter label={T.cpu} value={s ? s.cpu : null} sub="" />
         <Meter label={T.ram} value={s && s.ram_total_mb ? (s.ram_used_mb / s.ram_total_mb) * 100 : null} sub={s ? `${gb(s.ram_used_mb)} / ${gb(s.ram_total_mb)} GB` : ''} />
@@ -552,7 +575,7 @@ export function Shelf({ items, over, remove, clear, pet, onAskFiles }: ReturnTyp
     invoke('shelf_copy', { paths: liveFiles }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
   };
   return (
-    <motion.div className={'shelf' + (over !== null ? ' over' : '')} key="shelf" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+    <motion.div className={'shelf' + (over !== null ? ' over' : '')} key="shelf" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="shead">
         {pet ?? <Ic n="box" sw={2} size={14} />}
         <b>{T.shelf}</b>
@@ -694,7 +717,7 @@ export function Weather({ w, pet }: { w: ReturnType<typeof useWeather>; pet?: Re
   const d = w.data;
   const save = () => { const p = draft.trim(); if (p) { w.setPlace(p); setEdit(false); } };
   return (
-    <motion.div className="weather" key="weather" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.04 }} onClick={e => e.stopPropagation()}>
+    <motion.div className="weather" key="weather" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       {edit ? (
         <form className="wedit" onSubmit={e => { e.preventDefault(); save(); }}>
           <Ic n="globe" sw={2} size={14} />

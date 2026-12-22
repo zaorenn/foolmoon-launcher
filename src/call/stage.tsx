@@ -2,9 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../ui/icons';
 import { type Call, devices, LINE } from './rtc';
-import { type CallNow, Face, type Live, span, T } from './parts';
-
-type People = Map<string, { name: string; hue: number; live: Live }>;
+import { type CallNow, Face, type People, span, T } from './parts';
 
 /** A stream's picture; its sound is played on its own (`Sound`), so a tile that goes away takes nothing with it. */
 function Video({ s, mirror = false }: { s: MediaStream; mirror?: boolean }) {
@@ -30,7 +28,7 @@ function Sound({ s, vol, out }: { s: MediaStream; vol: number; out: string }) {
 
 const vols = () => { try { return JSON.parse(localStorage.getItem('call.vol') ?? '{}') as Record<string, number>; } catch { return {}; } };
 
-export function Stage({ call, c, me, people, gone, big, name, onBig, onLeave }: { call: Call; c: CallNow; me: { id: string; name: string; hue: number }; people: People; gone: string[]; big: boolean; name: string; onBig: () => void; onLeave: () => void }) {
+export function Stage({ call, c, me, people, gone, big, deaf, mic, name, onMic, onBig, onLeave }: { call: Call; c: CallNow; me: { id: string; name: string; hue: number }; people: People; gone: string[]; big: boolean; deaf: boolean; mic: boolean; name: string; onMic: (on: boolean) => void; onBig: () => void; onLeave: () => void }) {
   const [t, setT] = useState(Date.now());
   const [talks, setTalks] = useState<string>('');
   const [menu, setMenu] = useState(false);
@@ -63,7 +61,6 @@ export function Stage({ call, c, me, people, gone, big, name, onBig, onLeave }: 
 
   const peers = [...call.peers.values()];
   const shown = peers.find(p => p.shows.screen);
-  const mic = !call.muted && !!call.mine[LINE.VOICE];
   const trouble = { '': '', mic: T.noMic, cam: T.noCam, screen: T.noScreen }[call.trouble];
   const say = !peers.length ? T.calling : c.since ? span(Math.max(0, (t - c.since) / 1000)) : T.connecting;
   return (
@@ -74,21 +71,21 @@ export function Stage({ call, c, me, people, gone, big, name, onBig, onLeave }: 
         {peers.map(p => {
           const w = people.get(p.id), talk = talks.split(' ').includes(p.id);
           return (
-            <div key={p.id} className={'tile' + (talk ? ' talk' : '')}>
+            <div key={p.id} className={'tile' + (talk ? ' talk' : '')} style={{ ['--hue' as string]: w?.hue ?? 0 }}>
               {p.shows.cam && p.state === 'on' ? <Video s={p.streams[LINE.CAM]} /> : <Face hue={w?.hue ?? 0} on={p.state === 'on'} size={72} talk={talk} />}
               <span className="tn">{!p.shows.mic && <Ic n="micoff" size={12} />}<b>{w?.name ?? '?'}</b>{(p.state !== 'on' || gone.includes(p.id)) && <small>{gone.includes(p.id) ? T.wait : p.state === 'broken' ? T.broken : T.connecting}</small>}</span>
               {!p.shows.mic && <span className="vh">{T.theirMic}</span>}
               <input type="range" className="tvol" min={0} max={1} step={0.05} value={vol[p.id] ?? 1} onChange={e => loud(p.id, Number(e.target.value))} aria-label={`${T.vol}: ${w?.name ?? ''}`} title={T.vol} />
-              <Sound s={p.streams[LINE.VOICE]} vol={vol[p.id] ?? 1} out={dev.out} /><Sound s={p.streams[LINE.SOUND]} vol={vol[p.id] ?? 1} out={dev.out} />
+              <Sound s={p.streams[LINE.VOICE]} vol={deaf ? 0 : vol[p.id] ?? 1} out={dev.out} /><Sound s={p.streams[LINE.SOUND]} vol={deaf ? 0 : vol[p.id] ?? 1} out={dev.out} />
             </div>
           );
         })}
-        {c.asked.map(id => <div key={id} className="tile asked"><Face hue={people.get(id)?.hue ?? 0} on={false} size={72} /><span className="tn"><b>{people.get(id)?.name ?? '?'}</b><small>{T.calling}</small></span></div>)}
-        <div className="tile own">{mine.cam ? <Video s={mine.cam} mirror /> : <Face hue={me.hue} on size={72} />}<span className="tn">{!mic && <Ic n="micoff" size={12} />}<b>{T.you}</b></span></div>
+        {c.asked.map(id => <div key={id} className="tile asked" style={{ ['--hue' as string]: people.get(id)?.hue ?? 0 }}><Face hue={people.get(id)?.hue ?? 0} on={false} size={72} /><span className="tn"><b>{people.get(id)?.name ?? '?'}</b><small>{T.calling}</small></span></div>)}
+        <div className="tile own" style={{ ['--hue' as string]: me.hue }}>{mine.cam ? <Video s={mine.cam} mirror /> : <Face hue={me.hue} on size={72} />}<span className="tn">{!mic && <Ic n="micoff" size={12} />}<b>{T.you}</b></span></div>
       </div>
       {trouble && <p className="bad" role="alert">{trouble}</p>}
       <div className="ctl">
-        <button className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => call.mute(mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
+        <button className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => onMic(!mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
         <button className={'cbtn' + (cam ? ' on' : '')} aria-pressed={!!cam} title={cam ? T.camOff : T.camOn} aria-label={cam ? T.camOff : T.camOn} onClick={() => call.cam(!cam)}><Ic n="cam" size={18} /></button>
         <button className={'cbtn' + (scr ? ' on' : '')} aria-pressed={!!scr} title={scr ? T.scrOff : T.scrOn} aria-label={scr ? T.scrOff : T.scrOn} onClick={() => call.screen(!scr)}><Ic n="screen" size={18} /></button>
         <span className="devw" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); }} onKeyDown={e => { if (e.key === 'Escape') setMenu(false); }}>

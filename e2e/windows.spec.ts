@@ -1,5 +1,12 @@
 // The smaller windows: each opens and does its first thing.
 import { test, expect, open, SETTINGS } from './tauri';
+import { clear } from './clear';
+
+for (const at of ['settings', 'chat', 'onboarding']) test(`the desktop does not show through: ${at}`, async ({ page }) => {
+  await open(page, at, { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: at !== 'onboarding' } } });
+  await expect(page.locator('button').first()).toBeVisible();
+  expect(await clear(page)).toEqual([]);
+});
 
 test('the notch sits idle at the top', async ({ page }) => {
   await open(page, 'notch', { size: [680, 320] });
@@ -47,7 +54,7 @@ test('a timer that rings while another one shows in the notch keeps its full eig
 
 test('dictation in the notch: the words come as they are said, the typed text stays a moment, and an error offers its fix', async ({ page }) => {
   const w = await open(page, 'notch', { size: [680, 320] });
-  const d = page.locator('.pill > .dict');
+  const d = page.locator('.pin > .dict');
   await w.emit('dict-state', { state: 'listening', agent: false, engine: 'whisper', text: '' });
   await expect(d).toHaveClass(/listening/);
   await w.emit('dict-text', { text: 'see you at' });
@@ -253,7 +260,7 @@ test('the player shows all the lyrics larger, follows the song there, and goes b
   const w = await open(page, 'notch', { size: [680, 520], answers: { media_now: { track, cover: null }, media_lyrics: { key: 'the band\u001fnight drive', lyrics } } });
   await expect(async () => {
     await w.emit('notch-keys');
-    await expect(page.locator('.pill > .music')).toBeVisible({ timeout: 500 });
+    await expect(page.locator('.pin > .music')).toBeVisible({ timeout: 500 });
   }).toPass();
   // three lines: the one being sung and the two around it
   await expect(page.locator('.mlyr .ml')).toHaveCount(3);

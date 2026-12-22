@@ -164,7 +164,7 @@ pub fn launcher_look(app: AppHandle, width: f64) {
     let Some(w) = app.get_webview_window("launcher") else { return };
     let width = width.clamp(600.0, 1000.0);
     if LAUNCHER_W.swap(width as u32, Ordering::Relaxed) != width as u32 {
-        let _ = w.set_size(tauri::LogicalSize::new(width, launcher_h()));
+        size_launcher(&w);
     }
 }
 
@@ -174,27 +174,32 @@ pub fn launcher_look(app: AppHandle, width: f64) {
 pub fn launcher_fit(app: AppHandle, open: bool) {
     let Some(w) = app.get_webview_window("launcher") else { return };
     if LAUNCHER_OPEN.swap(open, Ordering::Relaxed) != open {
-        let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_W.load(Ordering::Relaxed) as f64, launcher_h()));
+        size_launcher(&w);
     }
 }
 
 /// The frame of the window that asks follows what it is made of: its edge, its title bar, dark or
 /// light, and whether Windows blurs the desktop behind it. Stone that is not clear needs no blur,
-/// and Windows then has nothing to work out for it.
+/// and Windows then has nothing to work out for it. Gives back the clear room the page has to leave
+/// around what it draws, for its shadow (only the launcher does: style_launcher).
 #[tauri::command]
-pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, caption: String, border: String) {
+pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, caption: String, border: String) -> u32 {
     use tauri::utils::config::WindowEffectsConfig;
     let color = |s: &str| foolmoon_core::Color::parse(s).map(|c| c.colorref());
     let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
-    if let (Some(b), Some(c)) = (color(&border), color(&caption)) {
+    let mut room = 0;
+    if window.label() == "launcher" {
+        room = style_launcher(&window, clear);
+    } else if let (Some(b), Some(c)) = (color(&border), color(&caption)) {
         style_frame(&window, b, c);
     }
     let effect = match window.label() {
         "launcher" => tauri::window::Effect::Acrylic,
         "settings" | "chat" | "call" => backdrop(),
-        _ => return,
+        _ => return room,
     };
     let _ = window.set_effects(clear.then(|| WindowEffectsConfig { effects: vec![effect], ..Default::default() }));
+    room
 }
 
 /// Whether the battery is being saved; a change later comes as the "power" event.

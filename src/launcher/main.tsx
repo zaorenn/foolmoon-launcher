@@ -203,6 +203,9 @@ function Launcher() {
     const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'time') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
     const unPref = on<{ k: string; v: string }>('fm-pref', ({ k, v }) => { if (k === 'theme') { setTheme(v); applyTheme(v); } if (k === 'winkey') setWinkey(v === '1'); if (k === 'agent') setAgentId(v); });
     const unTm = on<Timer[]>('timers', setTmr);
+    // the clear room around it (launcher.css) looks like the desktop: a click there is a click beside the launcher
+    const beside = (e: MouseEvent) => { if (e.target === document.body || e.target === document.documentElement) api.hideLauncher(); };
+    addEventListener('mousedown', beside);
     const unLook = watchLook(l => { api.launcherLook(l.width); setKeysOn(l.keys); });
     // Letters typed while the window was still opening were held back by the keyboard hook; they
     // go in front of whatever has been typed into the box since.
@@ -223,7 +226,7 @@ function Launcher() {
     const unDictState = on<{ state: string; agent: boolean }>('dict-state', p => setDict(d => (!p.agent && (p.state === 'listening' || p.state === 'transcribing') ? { state: p.state, heard: d?.heard ?? '' } : null)));
     const unDictText = on<{ text: string }>('dict-text', p => setDict(d => (d ? { ...d, heard: p.text } : d)));
     const un = on('launcher-show', () => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { input.current?.focus(); invoke<string>('launcher_typed').then(t => { if (t) setQ(q => t + q); }, () => {}); }); });
-    return () => { clearInterval(retry); [un, unType, unDict, unDictState, unDictText, unHide, unOpen, unPref, unLook, unTm].forEach(p => p.then(f => f())); };
+    return () => { clearInterval(retry); removeEventListener('mousedown', beside); [un, unType, unDict, unDictState, unDictText, unHide, unOpen, unPref, unLook, unTm].forEach(p => p.then(f => f())); };
   }, []);
 
   const agent = agents.find(a => a.id === agentId) ?? agents[0];

@@ -25,6 +25,14 @@ export type Snap = {
   call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean }[];
 };
 
+/** One conversation of the list: a friend, or a group. */
+export type Conv = { id: string; name: string; group?: Group; friend?: Friend; live: boolean; last: Msg | null; unread: number; muted: boolean };
+export type People = Map<string, { name: string; hue: number; live: Live }>;
+export const nameOf = (f: Friend) => f.nick || f.name;
+export const wayName = (l: Live) => (l ? T[l.way] : T.away);
+/** Why a call came to nothing. */
+export const CALLS: Record<string, string> = { missed: T.nMissed, declined: T.nDeclined, busy: T.nBusy, 'no-answer': T.nNo };
+
 export const ask = <R = null,>(what: { do: string } & Record<string, unknown>) => invoke<R>('call_do', { what });
 export const say = (why: unknown) => T.e[String(why)] ?? T.e.other;
 
@@ -41,6 +49,16 @@ export function Face({ hue, on, size = 34, talk = false }: { hue: number; on: bo
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" className="fd" /><path d={litPath(on ? 0.42 : 0.1, 12, 12, 11)} className="fl" /></svg>
     </span>
   );
+}
+/** Somebody with a dot that says whether they are there, as in every list of people. */
+export function Avatar({ hue, on, size = 32, talk = false }: { hue: number; on: boolean; size?: number; talk?: boolean }) {
+  return <span className={'av2' + (on ? ' on' : '')} style={{ width: size, height: size }}><Face hue={hue} on={on} size={size} talk={talk} /><i /></span>;
+}
+/** A group's own button: its first letters on a colour that stays the same. */
+export function RoomIcon({ name, size = 48 }: { name: string; size?: number }) {
+  const hue = HUES[[...name].reduce((n, c) => n + c.codePointAt(0)!, 0) % HUES.length];
+  const two = name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] ?? '').join('').toLocaleUpperCase(loc);
+  return <span className="room" style={{ width: size, height: size, fontSize: Math.round(size * 0.36), ['--hue' as string]: hue }} aria-hidden="true">{two || '?'}</span>;
 }
 /** A group: the moons of its people, one behind the other. */
 export function Faces({ list, size = 34 }: { list: { hue: number; live: Live }[]; size?: number }) {

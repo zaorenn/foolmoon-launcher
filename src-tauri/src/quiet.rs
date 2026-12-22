@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Threading::{
-    OpenProcess, ProcessMemoryPriority, ProcessPowerThrottling, SetProcessInformation, MEMORY_PRIORITY, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_LOW, MEMORY_PRIORITY_NORMAL,
-    PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE, PROCESS_SET_INFORMATION,
+    GetCurrentProcess, OpenProcess, ProcessMemoryPriority, ProcessPowerThrottling, SetProcessInformation, MEMORY_PRIORITY, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_LOW, MEMORY_PRIORITY_NORMAL,
+    PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE, PROCESS_SET_INFORMATION,
 };
 
 /// What only waits in the background once the launcher answers the Win key.
@@ -45,6 +45,17 @@ fn ease(pid: u32, on: bool) -> bool {
         let _ = CloseHandle(h);
     }
     ok
+}
+
+/// FoolMoon itself never runs in efficiency mode. Windows puts programs without a window in front into it by itself, and then the
+/// notch answered the pointer late, now and then, and the keyboard hook a key.
+pub fn stay_quick() {
+    let quick = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        StateMask: 0,
+    };
+    set_info(unsafe { GetCurrentProcess() }, ProcessPowerThrottling, &quick);
 }
 
 fn all(on: bool, dock: bool) -> usize {

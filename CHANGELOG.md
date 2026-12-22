@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-beta.13
+
+### The Windows key
+- Win no longer opens the Start menu while the launcher, Settings or another window of FoolMoon is in front. Windows was not showing FoolMoon
+  its keys there.
+- When Windows drops the keyboard hook after a freeze, a second one takes that very press. Before, Start opened until something else was typed.
+- Nothing looks at the keyboard a hundred times a second any more to find that out.
+
+### The launcher's edge
+- One edge instead of two: the bar has the corners of your look, and a soft shadow. Windows drew another, tighter corner behind it, and what was
+  in between showed through as a bright gap. Clear stone keeps Windows' own corners, inside and out.
+
+### The notch
+- Opens as soon as the pointer is on it. It was looked for only nine times a second, and each look waited for whatever else FoolMoon was doing.
+  A pointer that only passes by no longer opens it.
+- From tab to tab nothing is stretched any more. The notch grows and shrinks around what is in it, and the row of tabs rides on its edge;
+  before, everything in it was pulled along and shoved back into shape at the end.
+- A tab opens at its full size with what it knew last, and brings itself up to date. It used to open empty and grow a moment later.
+- With the tabs on top, they are on top on every tab.
 
 ### While you were away
 - Back at the PC after ten minutes or more, the notch says in one card who called and wrote, what MoonAgent finished, which timers rang and
@@ -26,6 +44,11 @@
 - Lighter: the neural voice is no longer loaded at every start just to be let go again; it loads when you turn to MoonAgent.
 
 ### MoonCall
+- Laid out the way you know from other places to talk: groups down the edge, friends and rooms beside them, the conversation, and who is in it.
+  A group has a place to write and a voice room to walk into. The call that goes on, your microphone and what you hear are at the foot of the list.
+- Adding a friend is a page of its own, and the first one you see: make a code, or paste one.
+- The window is no longer see-through. Its page was never painted, so whatever lay behind it showed.
+- A call no longer keeps the processor busy redrawing the window.
 - Friends, in a window of their own: messages, files, voice and video calls and screen sharing, straight from your PC to theirs.
   No account and no phone number: a friend is added with a code that works once, for one person, within a day.
 - Everything between two PCs is encrypted from end to end. A message to somebody who is away waits on your PC and goes out when you are both on.

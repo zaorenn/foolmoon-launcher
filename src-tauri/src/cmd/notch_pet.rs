@@ -182,6 +182,12 @@ pub fn notch_hit(x: f64, y: f64, w: f64, h: f64) {
     *notch::HIT.guard() = (x, y, w, h);
 }
 
+/// The notch has drawn itself open for the pointer that came to it.
+#[tauri::command]
+pub fn notch_opened() {
+    notch::opened();
+}
+
 #[tauri::command]
 pub fn notch_focus(app: AppHandle) {
     fg::remember(0);

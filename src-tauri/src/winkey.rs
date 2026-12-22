@@ -16,13 +16,16 @@
 //! Alt+Space with Space kept down dictates into the launcher it opened: what is said goes into
 //! its search box when Space comes up. A quick Alt+Space only opens it, as before.
 //!
-//! The hook watches itself. Raw Input sees every key too, even when Windows has dropped the hook
-//! for answering slowly; keys that reach Raw Input but not the hook mean it was dropped, which is
-//! logged and repaired at once. Ctrl+Alt+Shift+F12, the tray menu or Settings ▸ Keys turn the hook
+//! Windows takes a hook away without a word when it answers too slowly. A second hook on a thread of
+//! its own stands behind the first for that: a key the first was not called for is handled there and
+//! then in its place, so not even the press that finds it gone reaches Windows' own Start, and the
+//! first is put back. (Raw Input told of a dropped hook before. It must not be used for the keyboard
+//! anywhere in this process: Windows then no longer calls our hooks while a window of ours is in
+//! front, and a press of Win with the launcher open opened Start.) Ctrl+Alt+Shift+F12, the tray menu or Settings ▸ Keys turn the hook
 //! off entirely (a kill switch, kept across restarts; `--no-hook` starts without it), and it steps
 //! aside by itself while a game's anti-cheat runs, so no key of that game passes through FoolMoon.
 
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU16, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU16, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use serde_json::json;
 use std::sync::OnceLock;
 use tauri::AppHandle;
@@ -73,7 +76,7 @@ pub(crate) fn is_pure_win_tap(held_ms: u32, mouse_used: bool, fullscreen: bool, 
 }
 /// Debug builds treat synthetic key events carrying this mark as typed, so the hook can be
 /// exercised from a script.
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, test))]
 const TEST_MARK: usize = 0x464D_4B59;
 /// Dictation key (virtual key, 0 = off), set from the settings.
 pub static DICT_VK: AtomicU16 = AtomicU16::new(0xA5);
@@ -87,9 +90,9 @@ static DICT_HELD: AtomicBool = AtomicBool::new(false);
 static DICT_REPLAYED: AtomicBool = AtomicBool::new(false);
 /// Shift was down at some point while it was held: send the text to MoonAgent.
 static DICT_AGENT: AtomicBool = AtomicBool::new(false);
-/// Raw Input saw the talk key come up before the hook did and ended the take: the hook's key-up
-/// is still held back, as Windows never saw the key go down.
-static RAW_STOPPED: AtomicBool = AtomicBool::new(false);
+/// The talk key came up while the hook was away and its take has ended: the key-up is still held
+/// back, as Windows never saw the key go down.
+static STOPPED_EARLY: AtomicBool = AtomicBool::new(false);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
 /// The launcher is open (set where it is shown and hidden), so Alt+Space can tell an open from a close.
@@ -120,7 +123,7 @@ fn space_down() -> bool {
     TEST_SPACE.load(Ordering::Acquire)
 }
 
-/// Space came up (seen by the hook, by Raw Input or by the watch): a take that talks into the
+/// Space came up (seen by the hook or by the watch): a take that talks into the
 /// launcher ends, and what was said goes into its search box.
 fn release_talk() {
     SPACE_PHYS.store(false, Ordering::Release);
@@ -272,7 +275,7 @@ unsafe fn hold_for_launcher(vk: u16, down: bool, up: bool, kb: &KBDLLHOOKSTRUCT)
                 // launcher in menu mode, which eats the next key. A press of an unassigned key
                 // first makes it a combination as far as Windows can tell.
                 let ext = if kb.flags.0 & LLKHF_EXTENDED.0 != 0 { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
-                send(&[key(0xE8, 0, KEYBD_EVENT_FLAGS(0)), key(0xE8, 0, KEYEVENTF_KEYUP), key(vk, kb.scanCode as u16, KEYEVENTF_KEYUP | ext)]);
+                send(&[key(MASK, 0, KEYBD_EVENT_FLAGS(0)), key(MASK, 0, KEYEVENTF_KEYUP), key(vk, kb.scanCode as u16, KEYEVENTF_KEYUP | ext)]);
                 return true;
             }
             return false;
@@ -298,8 +301,14 @@ unsafe fn hold_for_launcher(vk: u16, down: bool, up: bool, kb: &KBDLLHOOKSTRUCT)
     true
 }
 
+/// On every key FoolMoon sends itself, to tell its own mask key (0xE8) from another program's.
+pub(crate) const OURS: usize = 0x464D_4F4E;
+/// A key nothing uses. Pressed while Win or Alt is down, letting that go is no lone tap any more:
+/// it opens neither Start nor a menu.
+const MASK: u16 = 0xE8;
+
 fn key(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: OURS } } }
 }
 
 fn send(v: &[INPUT]) {
@@ -331,8 +340,8 @@ pub fn press_combo(mods: u32, vk: u16) {
     seq.push(key(vk, 0, ext));
     seq.push(key(vk, 0, ext | KEYEVENTF_KEYUP));
     if mods & (MOD_ALT.0 | MOD_WIN.0) != 0 {
-        seq.push(key(0xE8, 0, none));
-        seq.push(key(0xE8, 0, KEYEVENTF_KEYUP));
+        seq.push(key(MASK, 0, none));
+        seq.push(key(MASK, 0, KEYEVENTF_KEYUP));
     }
     seq.extend(held.iter().rev().map(|&(k, f)| key(k, 0, f | KEYEVENTF_KEYUP)));
     send(&seq);
@@ -346,6 +355,8 @@ fn toggle() {
     if TOGGLE_PENDING.swap(true, Ordering::AcqRel) {
         return;
     }
+    #[cfg(test)]
+    TOGGLES.fetch_add(1, Ordering::AcqRel);
     begin_opening();
     if let Some(app) = APP.get() {
         let a = app.clone();
@@ -363,19 +374,15 @@ fn toggle() {
     }
 }
 
-/// Windows drops a low-level hook without a word when it answers too slowly (a busy first run, a
-/// machine under load). Raw Input tells us the keyboard is still active when the hook has stopped
-/// answering. Check that signal often, and only replace the hook after a drop: periodically
-/// removing a healthy hook created avoidable gaps in which Windows could see a lone Win press.
-const REHOOK_TIMER: usize = 0xF00D;
-const REHOOK_CHECK_MS: u32 = 10;
-const DROP_GRACE_MS: u32 = 25;
+#[cfg(test)]
+static TOGGLES: AtomicU32 = AtomicU32::new(0);
+
+/// How often a slow hook is looked for, to be written down.
+const LOOK_TIMER: usize = 0xF00D;
+const LOOK_MS: u32 = 5000;
 
 /* ---------- health and the kill switch ---------- */
 
-/// When the hook last saw a key from a real keyboard, and when Raw Input last did (tick counts).
-static HOOK_AT: AtomicU32 = AtomicU32::new(0);
-static RAW_AT: AtomicU32 = AtomicU32::new(0);
 /// Times Windows dropped the hook (and it was put back), answers slower than SLOW_MS, the slowest.
 static DROPS: AtomicU32 = AtomicU32::new(0);
 static SLOW: AtomicU32 = AtomicU32::new(0);
@@ -391,6 +398,7 @@ const WM_HOOK_STATE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 8;
 /// The kill switch's own shortcut: Ctrl+Alt+Shift+F12, registered on the hook thread.
 const KILL_ID: i32 = 2;
 
+#[cfg(test)]
 fn now_tick() -> u32 {
     unsafe { windows::Win32::System::SystemInformation::GetTickCount() }
 }
@@ -438,8 +446,8 @@ pub fn health() -> serde_json::Value {
 
 /// Lets go of everything held back, for when the hook goes away (dropped, or switched off) in the
 /// middle of a press: no Win or talk key may stay half pressed.
-/// A take that is talking goes on until its key really comes up, which Raw Input (raw_up) and
-/// the watch on Space (arm_talk) still see: forgetting it here left it listening until Esc.
+/// A take that is talking goes on until its key really comes up, which the hook or the watch on
+/// Space (arm_talk) still sees: forgetting it here left it listening until Esc.
 unsafe fn forget_held() {
     HELD.store(false, Ordering::Relaxed);
     PASSED.store(false, Ordering::Relaxed);
@@ -448,57 +456,19 @@ unsafe fn forget_held() {
     // a talk key already let go meanwhile ends its take now
     let dk = DOWN_VK.load(Ordering::Relaxed);
     if DICT_HELD.load(Ordering::Relaxed) && GetAsyncKeyState(dk as i32) as u16 & 0x8000 == 0 {
-        raw_up(dk);
+        talk_key_up(dk);
     }
     release_win();
 }
 
-/// The specific key Raw Input means: it says Alt, Ctrl and Shift without the side, which the
-/// hook's own key codes have.
-fn raw_vk(vkey: u16, flags: u16, make: u16) -> u16 {
-    let e0 = flags & 2 != 0;
-    match vkey {
-        0x10 => if make == 0x36 { 0xA1 } else { 0xA0 },
-        0x11 => if e0 { 0xA3 } else { 0xA2 },
-        0x12 => if e0 { 0xA5 } else { 0xA4 },
-        v => v,
-    }
-}
-
-/// A key came up as Raw Input saw it, which it does even while Windows has dropped the hook: a
-/// talk key let go then still ends its take, and what was said is written, instead of the take
-/// listening on until Esc.
-fn raw_up(vk: u16) {
-    if vk == VK_SPACE.0 {
-        if TALK_ON.load(Ordering::Acquire) || SPACE_PHYS.load(Ordering::Acquire) {
-            release_talk();
-        }
-        return;
-    }
+/// The talk key is up although the hook was not there to see it: its take ends and what was said is
+/// written, instead of the take listening on until Esc.
+fn talk_key_up(vk: u16) {
     if vk != 0 && vk == DOWN_VK.load(Ordering::Relaxed) && !DICT_REPLAYED.load(Ordering::Relaxed) && DICT_HELD.swap(false, Ordering::AcqRel) {
-        RAW_STOPPED.store(true, Ordering::Relaxed);
+        STOPPED_EARLY.store(true, Ordering::Relaxed);
         let shift = unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000 != 0 };
         crate::dictation::send(crate::dictation::Ev::Stop { agent: DICT_AGENT.load(Ordering::Relaxed) || shift });
     }
-}
-
-/// Keys typed into a window of a program that runs as administrator never reach the hook of a
-/// program that doesn't (Windows keeps them apart), while Raw Input still sees them: that read as
-/// the hook having been dropped, and it was put back a dozen times an evening for nothing.
-fn front_is_admin() -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-    static LAST: std::sync::Mutex<(isize, bool)> = std::sync::Mutex::new((0, false));
-    let h = unsafe { GetForegroundWindow() };
-    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    if last.0 != h.0 as isize {
-        *last = (h.0 as isize, !h.is_invalid() && crate::computer::admin_window(h));
-    }
-    last.1
-}
-
-/// Keys reached Raw Input for a while after the hook last saw one: Windows dropped the hook.
-fn dropped(raw: u32, hook: u32, now: u32) -> bool {
-    raw != 0 && now.wrapping_sub(raw) < 10_000 && (raw.wrapping_sub(hook) as i32) > DROP_GRACE_MS as i32
 }
 
 fn shared_keys() {
@@ -542,46 +512,187 @@ fn watch_games() {
     });
 }
 
-/// Keeps Raw Input of the keyboard coming to a hidden window on the hook thread, whatever window
-/// is in front, so a dropped hook can be noticed.
-unsafe fn watch_raw_keys() {
-    use windows::core::w;
-    use windows::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_INPUTSINK};
-    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE};
-    let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None) else { return };
-    let dev = [RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_INPUTSINK, hwndTarget: hwnd }];
-    if RegisterRawInputDevices(&dev, std::mem::size_of::<RAWINPUTDEVICE>() as u32).is_err() {
-        crate::logs::write("keyboard", "raw input unavailable: dropped hooks cannot be noticed");
+/* ---------- the second hook ---------- */
+
+/// The key events the first hook was called for, the newest over the oldest. (More than one: keys
+/// it sends itself come by while it is still busy with the one that made it send them.)
+static SEEN: [AtomicU64; 32] = [const { AtomicU64::new(0) }; 32];
+static SEEN_AT: AtomicUsize = AtomicUsize::new(0);
+/// The event the second hook handled in the first one's place. Windows may still hand it to the
+/// first when its thread comes to, and one press must not count twice.
+static STOOD_IN: AtomicU64 = AtomicU64::new(0);
+/// The first hook is known to be gone and is being put back.
+static LOST: AtomicBool = AtomicBool::new(false);
+/// Events the second hook was called for, and how many in a row the first passed on without the
+/// second hearing of them: it was dropped as well.
+static HEARD: AtomicU32 = AtomicU32::new(0);
+static UNHEARD: AtomicU32 = AtomicU32::new(0);
+const UNHEARD_MAX: u32 = 24;
+static SECOND_UP: AtomicBool = AtomicBool::new(false);
+/// To the hook thread: the first hook, or the second, is gone.
+const WM_LOST: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 9;
+/// To the second hook's thread: on (1) or off (0).
+const WM_SECOND: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 10;
+
+fn event_id(kb: &KBDLLHOOKSTRUCT, msg: u32) -> u64 {
+    (kb.time as u64) << 32 | (kb.vkCode as u64 & 0xFF) << 24 | (kb.flags.0 as u64 & 0xFF) << 16 | (msg as u64 & 0xFFFF)
+}
+
+fn note_seen(id: u64) {
+    SEEN[SEEN_AT.fetch_add(1, Ordering::AcqRel) % SEEN.len()].store(id, Ordering::Release);
+}
+
+fn was_seen(id: u64) -> bool {
+    SEEN.iter().any(|s| s.load(Ordering::Acquire) == id)
+}
+
+fn tell_hook_thread(msg: u32) {
+    let tid = crate::settings::HOOK_THREAD.load(Ordering::Relaxed);
+    if tid != 0 {
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW(tid, msg, WPARAM(0), LPARAM(0));
+        }
     }
 }
 
-/// A key from a real keyboard (not one sent by a program) went down: Raw Input saw it.
-unsafe fn on_raw(msg: &MSG) {
-    use windows::Win32::UI::Input::{GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RID_INPUT, RIM_TYPEKEYBOARD};
-    let mut ri = RAWINPUT::default();
-    let mut size = std::mem::size_of::<RAWINPUT>() as u32;
-    let got = GetRawInputData(HRAWINPUT(msg.lParam.0 as _), RID_INPUT, Some(&mut ri as *mut _ as _), &mut size, std::mem::size_of::<RAWINPUTHEADER>() as u32);
-    if got == u32::MAX || ri.header.dwType != RIM_TYPEKEYBOARD.0 || ri.header.hDevice.is_invalid() {
-        return;
+/// Behind the first hook: what that one holds back never comes here, what it passes on is let by,
+/// and what it was not called for is handled as it would have been.
+unsafe extern "system" fn second(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        HEARD.fetch_add(1, Ordering::AcqRel);
+        let id = event_id(&*(lparam.0 as *const KBDLLHOOKSTRUCT), wparam.0 as u32);
+        if !was_seen(id) {
+            STOOD_IN.store(id, Ordering::Release);
+            if !LOST.swap(true, Ordering::AcqRel) {
+                tell_hook_thread(WM_LOST);
+            }
+            return hook_inner(code, wparam, lparam);
+        }
     }
-    let k = ri.data.keyboard;
-    if k.VKey == 0xFF {
-        return;
+    CallNextHookEx(None, code, wparam, lparam)
+}
+
+/// The second hook's thread. It does nothing else, so it always answers in time.
+struct Second {
+    tid: u32,
+    done: std::sync::mpsc::Receiver<bool>,
+}
+
+impl Second {
+    fn start() -> Option<Second> {
+        use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+        use windows::Win32::UI::WindowsAndMessaging::{PeekMessageW, UnhookWindowsHookEx, PM_NOREMOVE};
+        let (id_tx, id_rx) = std::sync::mpsc::channel();
+        let (tx, done) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("foolmoon-winkey-2".into())
+            .spawn(move || unsafe {
+                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+                let mut msg = MSG::default();
+                // (makes the thread's message queue before anyone posts to it)
+                let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+                let _ = id_tx.send(GetCurrentThreadId());
+                let mut h = None;
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    if msg.message == WM_SECOND {
+                        if let Some(old) = h.take() {
+                            let _ = UnhookWindowsHookEx(old);
+                        }
+                        if msg.wParam.0 == 1 {
+                            h = SetWindowsHookExW(WH_KEYBOARD_LL, Some(second), GetModuleHandleW(None).ok().map(|m| m.into()), 0).ok();
+                        }
+                        let _ = tx.send(h.is_some());
+                    }
+                }
+            })
+            .ok()?;
+        Some(Second { tid: id_rx.recv_timeout(std::time::Duration::from_secs(2)).ok()?, done })
     }
-    if k.Flags & 1 != 0 {
-        raw_up(raw_vk(k.VKey, k.Flags, k.MakeCode));
-    } else if !front_is_admin() && !someone_elses_chord() {
-        RAW_AT.store(msg.time, Ordering::Relaxed);
+
+    /// Puts it up (again) or takes it down. It has to be up before the first hook is set: Windows
+    /// asks the newest one first.
+    fn set(&self, on: bool) -> bool {
+        while self.done.try_recv().is_ok() {}
+        unsafe { windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW(self.tid, WM_SECOND, WPARAM(on as usize), LPARAM(0)) }.is_ok()
+            && self.done.recv_timeout(std::time::Duration::from_millis(500)).unwrap_or(false)
     }
 }
 
-/// A key pressed with Alt, Ctrl or Win held is part of a chord that another program's hook may keep to itself (MoonFiles' Alt+Tab
-/// switcher takes the Tab, its dock Win+E's E, MoonTask Ctrl+Shift+Esc). That key reaches Raw Input and not this hook while the
-/// hook is perfectly well: it says nothing about Windows having dropped it. Counting it put the hook back again and again, and a
-/// Win pressed right then went to Windows and opened Start.
-fn someone_elses_chord() -> bool {
-    let down = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) as u16 & 0x8000 != 0 };
-    WIN_PHYS.load(Ordering::Relaxed) || HELD.load(Ordering::Relaxed) || down(VK_MENU.0) || down(VK_CONTROL.0) || down(VK_LWIN.0) || down(VK_RWIN.0)
+/// Both hooks, the second one first. A hook that is up already is replaced, never missing in between.
+unsafe fn put_hooks(second: &Option<Second>, h: &mut Option<windows::Win32::UI::WindowsAndMessaging::HHOOK>) {
+    use windows::Win32::UI::WindowsAndMessaging::UnhookWindowsHookEx;
+    no_raw_keys();
+    if let Some(s) = second {
+        let up = s.set(true);
+        SECOND_UP.store(up, Ordering::Relaxed);
+        if !up {
+            crate::logs::write("keyboard", "the second hook could not be set");
+        }
+    }
+    if let Some(new) = set_hook() {
+        if let Some(old) = h.replace(new) {
+            let _ = UnhookWindowsHookEx(old);
+        }
+    }
+    UNHEARD.store(0, Ordering::Relaxed);
+    LOST.store(false, Ordering::Release);
+}
+
+/// What the hook thread is told about its hooks: to take them off or put them back (the kill switch, a
+/// game's anti-cheat), or that Windows has dropped one.
+unsafe fn mind_hooks(msg: u32, second: &Option<Second>, h: &mut Option<windows::Win32::UI::WindowsAndMessaging::HHOOK>) -> bool {
+    if msg == WM_HOOK_STATE {
+        if PAUSE.load(Ordering::Relaxed) != 0 {
+            if let Some(old) = h.take() {
+                let _ = windows::Win32::UI::WindowsAndMessaging::UnhookWindowsHookEx(old);
+            }
+            if let Some(s) = second {
+                s.set(false);
+            }
+            // nothing may stay held back while the hook is away
+            forget_held();
+        } else if h.is_none() {
+            put_hooks(second, h);
+        }
+        tell_owner(owner_now(h.is_some()));
+        return true;
+    }
+    if msg != WM_LOST {
+        return false;
+    }
+    if h.is_none() || PAUSE.load(Ordering::Relaxed) != 0 {
+        LOST.store(false, Ordering::Release);
+        return true;
+    }
+    if LOST.load(Ordering::Acquire) {
+        // nothing the first one held is lost: the second goes on with it
+        let n = DROPS.fetch_add(1, Ordering::Relaxed) + 1;
+        crate::logs::write("keyboard", &format!("Windows dropped the hook; the second one stood in and it is back, {n} so far"));
+    } else {
+        crate::logs::write("keyboard", "the second hook no longer heard anything: put back");
+    }
+    put_hooks(second, h);
+    crate::moon::emit("keyboard-health", health());
+    true
+}
+
+/// Takes back raw keyboard input, whoever in this process asked for it (the window library does by
+/// itself): see the top of this file for what it does to the hooks.
+unsafe fn no_raw_keys() -> bool {
+    use windows::Win32::UI::Input::{GetRegisteredRawInputDevices, RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_REMOVE};
+    let size = std::mem::size_of::<RAWINPUTDEVICE>() as u32;
+    let mut n = 0u32;
+    GetRegisteredRawInputDevices(None, &mut n, size);
+    if n == 0 {
+        return false;
+    }
+    let mut all = vec![RAWINPUTDEVICE::default(); n as usize];
+    let got = GetRegisteredRawInputDevices(Some(all.as_mut_ptr()), &mut n, size);
+    if got == u32::MAX || !all.iter().take(got as usize).any(|d| d.usUsagePage == 1 && d.usUsage == 6) {
+        return false;
+    }
+    let off = [RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_REMOVE, hwndTarget: Default::default() }];
+    RegisterRawInputDevices(&off, size).is_ok()
 }
 
 /// Tells the other FoolMoon apps whether a tap of the Windows key is the launcher's now (the shared `system.json`, flag
@@ -612,7 +723,8 @@ unsafe fn set_hook() -> Option<windows::Win32::UI::WindowsAndMessaging::HHOOK> {
 unsafe fn release_win() {
     for w in [VK_LWIN, VK_RWIN] {
         if GetAsyncKeyState(w.0 as i32) as u16 & 0x8000 != 0 {
-            send(&[key(w.0, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)]);
+            // (with nothing pressed in between, this would be the lone tap that opens Start)
+            send(&[key(MASK, 0, KEYBD_EVENT_FLAGS(0)), key(MASK, 0, KEYEVENTF_KEYUP), key(w.0, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)]);
         }
     }
 }
@@ -639,7 +751,7 @@ unsafe fn dictation(vk: u16, down: bool, up: bool, kb: &KBDLLHOOKSTRUCT) -> Opti
                 return None; // auto-repeat after it became a normal key
             }
             if !DICT_HELD.swap(true, Ordering::Relaxed) {
-                RAW_STOPPED.store(false, Ordering::Relaxed);
+                STOPPED_EARLY.store(false, Ordering::Relaxed);
                 DOWN_VK.store(vk, Ordering::Relaxed);
                 let agent = vk == cmd;
                 DICT_AGENT.store(agent || pressed(VK_SHIFT), Ordering::Relaxed);
@@ -660,7 +772,7 @@ unsafe fn dictation(vk: u16, down: bool, up: bool, kb: &KBDLLHOOKSTRUCT) -> Opti
                 crate::dictation::send(crate::dictation::Ev::Stop { agent });
                 return Some(LRESULT(1));
             }
-            if RAW_STOPPED.swap(false, Ordering::Relaxed) {
+            if STOPPED_EARLY.swap(false, Ordering::Relaxed) {
                 return Some(LRESULT(1));
             }
         }
@@ -716,7 +828,7 @@ unsafe fn combo(vk: u16, down: bool) -> bool {
         } else if win {
             // Windows knows Win is down (Shift came after it, or Win is Windows' own): a key nothing
             // uses goes in, so that Start does not open when Win comes up
-            send(&[key(0xE8, 0, KEYBD_EVENT_FLAGS(0)), key(0xE8, 0, KEYEVENTF_KEYUP)]);
+            send(&[key(MASK, 0, KEYBD_EVENT_FLAGS(0)), key(MASK, 0, KEYEVENTF_KEYUP)]);
         }
         if let Some(app) = APP.get() {
             let a = app.clone();
@@ -754,13 +866,23 @@ unsafe fn task_key(down: bool) -> bool {
 /// The hook, timed: an answer that takes too long is how Windows comes to drop a hook.
 unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let t0 = std::time::Instant::now();
+    let heard = HEARD.load(Ordering::Acquire);
     if code >= 0 {
-        let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-        if kb.flags.0 & LLKHF_INJECTED.0 == 0 {
-            HOOK_AT.store(kb.time, Ordering::Relaxed);
+        let id = event_id(&*(lparam.0 as *const KBDLLHOOKSTRUCT), wparam.0 as u32);
+        note_seen(id);
+        if STOOD_IN.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            return LRESULT(0); // too late: the second hook has dealt with it, and Windows no longer waits
         }
     }
     let r = hook_inner(code, wparam, lparam);
+    if r.0 == 0 && code >= 0 {
+        // passed on, so the second hook heard of it (unless another program between the two kept it)
+        if HEARD.load(Ordering::Acquire) != heard {
+            UNHEARD.store(0, Ordering::Relaxed);
+        } else if SECOND_UP.load(Ordering::Relaxed) && UNHEARD.fetch_add(1, Ordering::Relaxed) + 1 == UNHEARD_MAX {
+            tell_hook_thread(WM_LOST);
+        }
+    }
     let ms = t0.elapsed().as_millis() as u32;
     if ms >= SLOW_MS {
         SLOW.fetch_add(1, Ordering::Relaxed);
@@ -774,7 +896,7 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         #[allow(unused_mut)]
         let mut injected = kb.flags.0 & LLKHF_INJECTED.0 != 0;
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, test))]
         if injected && kb.dwExtraInfo == TEST_MARK {
             injected = false;
         }
@@ -794,6 +916,11 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
             }
         }
         let any_win = vk == VK_LWIN.0 || vk == VK_RWIN.0;
+        // Another program took the key of a Win combination and says so with the mask key (MoonFiles'
+        // Win+E, AutoHotkey): letting Win go now is no lone tap of it.
+        if injected && down && vk == MASK && kb.dwExtraInfo != OURS && HELD.load(Ordering::Relaxed) {
+            WIN_USED.store(true, Ordering::Relaxed);
+        }
         // A new press of Win, as opposed to its auto-repeat.
         let mut fresh = false;
         if !injected && any_win {
@@ -990,16 +1117,23 @@ pub fn install(app: AppHandle) {
         .name("foolmoon-winkey".into())
         .spawn(|| unsafe {
             use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
-            use windows::Win32::UI::WindowsAndMessaging::{SetTimer, UnhookWindowsHookEx, WM_TIMER};
+            use windows::Win32::UI::WindowsAndMessaging::{PeekMessageW, SetTimer, PM_NOREMOVE, WM_TIMER};
             // The hook runs on this thread, so it must never wait behind the webviews.
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-            let mut h = if PAUSE.load(Ordering::Relaxed) == 0 { set_hook() } else { None };
+            // (the message queue first: what is posted to a thread without one is lost)
+            let mut msg = MSG::default();
+            let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+            crate::settings::HOOK_THREAD.store(windows::Win32::System::Threading::GetCurrentThreadId(), Ordering::Relaxed);
+            let second = Second::start();
+            let mut h = None;
+            if PAUSE.load(Ordering::Relaxed) == 0 {
+                put_hooks(&second, &mut h);
+            }
             tell_owner(owner_now(h.is_some()));
             if h.is_none() && PAUSE.load(Ordering::Relaxed) == 0 {
                 crate::logs::write("keyboard", "the hook could not be set");
             }
-            watch_raw_keys();
-            SetTimer(None, REHOOK_TIMER, REHOOK_CHECK_MS, None);
+            SetTimer(None, LOOK_TIMER, LOOK_MS, None);
             let mut slow_told = 0;
             // the kill switch's own shortcut works through RegisterHotKey, so it reaches FoolMoon
             // even when the hook is the problem
@@ -1013,29 +1147,10 @@ pub fn install(app: AppHandle) {
                 crate::logs::write("foolmoon", "winkey: Alt+Space is taken by another app");
             }
             // Command hotkeys from the settings live on this thread too.
-            crate::settings::HOOK_THREAD.store(windows::Win32::System::Threading::GetCurrentThreadId(), std::sync::atomic::Ordering::Relaxed);
             crate::settings::register_all();
             // A low-level hook needs a message loop on the thread that installed it.
-            let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                if msg.message == windows::Win32::UI::WindowsAndMessaging::WM_INPUT {
-                    on_raw(&msg);
-                    let _ = TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
-                    continue;
-                }
-                if msg.message == WM_HOOK_STATE {
-                    let off = PAUSE.load(Ordering::Relaxed) != 0;
-                    if off {
-                        if let Some(old) = h.take() {
-                            let _ = UnhookWindowsHookEx(old);
-                        }
-                        // nothing may stay held back while the hook is away
-                        forget_held();
-                    } else if h.is_none() {
-                        h = set_hook();
-                    }
-                    tell_owner(owner_now(h.is_some()));
+                if mind_hooks(msg.message, &second, &mut h) {
                     continue;
                 }
                 if msg.message == WM_TIMER && msg.hwnd.is_invalid() {
@@ -1044,20 +1159,8 @@ pub fn install(app: AppHandle) {
                         slow_told = slow;
                         crate::logs::write("keyboard", &format!("slow hook answers so far: {slow} (slowest {} ms)", WORST_MS.load(Ordering::Relaxed)));
                     }
-                    let Some(cur) = h else { continue };
-                    let now = now_tick();
-                    if dropped(RAW_AT.load(Ordering::Relaxed), HOOK_AT.load(Ordering::Relaxed), now) {
-                        // Windows took the hook away: whatever it held is lost with it
-                        let n = DROPS.fetch_add(1, Ordering::Relaxed) + 1;
-                        crate::logs::write("keyboard", &format!("Windows dropped the hook (keys reached raw input but not the hook); put back, {n} so far"));
-                        HOOK_AT.store(now, Ordering::Relaxed);
-                        forget_held();
-                        if let Some(n) = set_hook() {
-                            let _ = UnhookWindowsHookEx(cur);
-                            h = Some(n);
-                        }
-                        crate::moon::emit("keyboard-health", health());
-                        continue;
+                    if no_raw_keys() {
+                        crate::logs::write("keyboard", "raw keyboard input was on in this program and is taken back: it keeps the hook from being called");
                     }
                     continue;
                 }
@@ -1114,18 +1217,20 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn a_dropped_hook_is_told_from_a_quiet_keyboard() {
-        // Keys reached Raw Input long after the hook stopped answering.
-        assert!(dropped(10_000, 8_000, 11_000));
-        // the hook saw the last key as well (it comes first)
-        assert!(!dropped(10_000, 10_000, 11_000));
-        assert!(!dropped(10_000, 9_980, 10_000), "a 20 ms scheduling difference is not a drop");
-        assert!(dropped(10_000, 9_970, 10_000), "a 30 ms gap is recovered promptly");
-        // nothing typed for a long while
-        assert!(!dropped(10_000, 1_000, 40_000));
-        assert!(!dropped(0, 0, 5_000));
-        // the tick count wraps after 49 days
-        assert!(dropped(1_000, u32::MAX - 1_000, 2_000));
+    fn a_key_the_first_hook_was_not_called_for_is_told_from_one_it_was() {
+        let ev = |vk: u32, time: u32| KBDLLHOOKSTRUCT { vkCode: vk, time, ..Default::default() };
+        let (down, up) = (event_id(&ev(0x5B, 90_000), WM_KEYDOWN), event_id(&ev(0x5B, 90_000), WM_KEYUP));
+        assert_ne!(down, up, "the press and the release of a quick tap can carry the same time");
+        assert!(!was_seen(down));
+        note_seen(down);
+        assert!(was_seen(down));
+        assert!(!was_seen(up));
+        assert!(!was_seen(event_id(&ev(0x5B, 90_016), WM_KEYDOWN)), "its next repeat is another event");
+        // keys it sends itself come by while it is still busy with this one
+        for i in 0..6 {
+            note_seen(event_id(&ev(0xE8, 90_001 + i), WM_KEYDOWN));
+        }
+        assert!(was_seen(down));
     }
 
     #[test]
@@ -1197,13 +1302,6 @@ mod tests {
         wait();
         assert!(!TALK_ON.load(Ordering::Acquire), "a key-up the hook missed must not start a take");
         assert!(!SPACE_PHYS.load(Ordering::Acquire));
-        // Raw Input's key-up ends a take as well
-        space(true, true);
-        arm_talk();
-        wait();
-        assert!(TALK_ON.load(Ordering::Acquire));
-        raw_up(VK_SPACE.0);
-        assert!(!TALK_ON.load(Ordering::Acquire));
         // a program run as administrator was in front: the hook saw neither the press nor the
         // release, and holding Space still talks until it comes up
         space(true, false);
@@ -1217,31 +1315,21 @@ mod tests {
     }
 
     #[test]
-    fn a_talk_key_let_go_ends_its_take_even_when_only_raw_input_saw_it() {
+    fn a_talk_key_let_go_while_the_hook_was_away_ends_its_take() {
         let k = DICT_VK.load(Ordering::Relaxed);
         let kb = KBDLLHOOKSTRUCT { vkCode: k as u32, ..Default::default() };
         unsafe {
             assert_eq!(dictation(k, true, false, &kb), Some(LRESULT(1)), "held back: a take starts");
             assert!(DICT_HELD.load(Ordering::Relaxed));
-            raw_up(k);
-            assert!(!DICT_HELD.load(Ordering::Relaxed), "Raw Input's key-up ended the take");
+            talk_key_up(k);
+            assert!(!DICT_HELD.load(Ordering::Relaxed), "the take ended");
             assert_eq!(dictation(k, false, true, &kb), Some(LRESULT(1)), "Windows never saw it go down");
             // the next press is an ordinary take again
             assert_eq!(dictation(k, true, false, &kb), Some(LRESULT(1)));
             assert_eq!(dictation(k, false, true, &kb), Some(LRESULT(1)));
             assert!(!DICT_HELD.load(Ordering::Relaxed));
-            assert!(!RAW_STOPPED.load(Ordering::Relaxed));
+            assert!(!STOPPED_EARLY.load(Ordering::Relaxed));
         }
-    }
-
-    #[test]
-    fn raw_input_keys_are_told_by_their_side() {
-        assert_eq!(raw_vk(0x12, 2, 0x38), 0xA5, "Right Alt");
-        assert_eq!(raw_vk(0x12, 0, 0x38), 0xA4);
-        assert_eq!(raw_vk(0x11, 2, 0x1D), 0xA3);
-        assert_eq!(raw_vk(0x10, 0, 0x36), 0xA1, "Right Shift");
-        assert_eq!(raw_vk(0x10, 0, 0x2A), 0xA0);
-        assert_eq!(raw_vk(0x20, 0, 0x39), 0x20);
     }
 
     #[test]
@@ -1252,5 +1340,110 @@ mod tests {
         assert!(!is_pure_win_tap(120, true, false, false), "Win+mouse drag");
         assert!(!is_pure_win_tap(100, false, true, false), "fullscreen game");
         assert!(is_pure_win_tap(100, false, true, true), "explicitly allowed in games");
+    }
+
+    /// On the real desktop: `cargo test --lib win_never_reaches_start -- --ignored --nocapture`.
+    /// Waits for a quiet moment, then takes the front for about three seconds.
+    #[test]
+    #[ignore = "presses keys on the real desktop"]
+    fn win_never_reaches_start() {
+        use windows::core::w;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+        use windows::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_INPUTSINK};
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let ms = |n| std::thread::sleep(Duration::from_millis(n));
+        let press = |vk: u16, up: bool| {
+            let f = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) } | if vk == VK_LWIN.0 { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
+            let mut k = key(vk, 0, f);
+            k.Anonymous.ki.dwExtraInfo = TEST_MARK;
+            send(&[k]);
+        };
+        // (whether Windows saw Win go down, looked at while it is held)
+        let tap = || {
+            press(VK_LWIN.0, false);
+            std::thread::sleep(Duration::from_millis(70));
+            let leaked = unsafe { GetAsyncKeyState(VK_LWIN.0 as i32) } as u16 & 0x8000 != 0;
+            press(VK_LWIN.0, true);
+            std::thread::sleep(Duration::from_millis(500));
+            leaked
+        };
+        unsafe {
+            for _ in 0..600 {
+                let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+                let _ = GetLastInputInfo(&mut li);
+                if now_tick().wrapping_sub(li.dwTime) > 4000 {
+                    break;
+                }
+                ms(200);
+            }
+            // the hooks on a thread of their own, as in the app; the message WM_APP drops the first one as Windows does
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut msg = MSG::default();
+                let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+                crate::settings::HOOK_THREAD.store(windows::Win32::System::Threading::GetCurrentThreadId(), Ordering::Relaxed);
+                let second = Second::start();
+                let mut h = None;
+                put_hooks(&second, &mut h);
+                let _ = tx.send(h.is_some() && second.is_some());
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    if msg.message == WM_APP {
+                        let _ = UnhookWindowsHookEx(h.unwrap());
+                    } else {
+                        mind_hooks(msg.message, &second, &mut h);
+                    }
+                }
+            });
+            assert!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), "both hooks are up");
+            let before = GetForegroundWindow();
+            let win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("STATIC"), w!("FoolMoon key test"), WS_POPUP | WS_VISIBLE, 40, 40, 160, 40, None, None, None, None).unwrap();
+            crate::fg::activate(win);
+            let pump = || {
+                let mut m = MSG::default();
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
+                }
+            };
+            ms(150);
+            pump();
+            let front = GetForegroundWindow() == win;
+
+            let raw = |flags| RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: flags, hwndTarget: win }], std::mem::size_of::<RAWINPUTDEVICE>() as u32).is_ok();
+            let called = || {
+                let n = SEEN_AT.load(Ordering::Acquire);
+                press(MASK, false);
+                press(MASK, true);
+                std::thread::sleep(Duration::from_millis(80));
+                SEEN_AT.load(Ordering::Acquire) - n
+            };
+            let plain = called();
+            let was_raw = raw(RIDEV_INPUTSINK);
+            let with_raw = called();
+            let taken_back = no_raw_keys();
+            let again = called();
+
+            let t = TOGGLES.load(Ordering::Acquire);
+            let leak1 = tap();
+            let (t1, front1) = (TOGGLES.load(Ordering::Acquire) - t, GetForegroundWindow() == win);
+            tell_hook_thread(WM_APP);
+            ms(80);
+            let drops = DROPS.load(Ordering::Relaxed);
+            let leak2 = tap();
+            let (t2, front2) = (TOGGLES.load(Ordering::Acquire) - t, GetForegroundWindow() == win);
+            let drops = DROPS.load(Ordering::Relaxed) - drops;
+            let n = SEEN_AT.load(Ordering::Acquire);
+            let leak3 = tap();
+            let (t3, back) = (TOGGLES.load(Ordering::Acquire) - t, SEEN_AT.load(Ordering::Acquire) - n);
+
+            let _ = DestroyWindow(win);
+            crate::fg::activate(before);
+            println!("own window in front: {front}\nhook called for a key: {plain}; with raw keyboard input on ({was_raw}): {with_raw}; taken back ({taken_back}): {again}");
+            println!("Win, hook up: toggles {t1}, reached Windows {leak1}, still in front {front1}\nWin, hook dropped: toggles {t2}, reached Windows {leak2}, still in front {front2}, found {drops}\nWin after that: toggles {t3}, reached Windows {leak3}, first hook called {back}");
+            assert!(front, "the test window got the front");
+            assert_eq!((plain, again), (2, 2));
+            assert_eq!((leak1, t1, front1), (false, 1, true));
+            assert_eq!((leak2, t2, front2, drops), (false, 2, true, 1), "the second hook stood in");
+            assert_eq!((leak3, t3, back), (false, 3, 2), "and the first is back");
+        }
     }
 }

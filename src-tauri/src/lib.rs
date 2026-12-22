@@ -111,10 +111,19 @@ static LAUNCHER_W: AtomicU32 = AtomicU32::new(750);
 static LAUNCHER_OPEN: AtomicBool = AtomicBool::new(true);
 /// The search bar alone: what the launcher is until something is typed.
 const LAUNCHER_BAR_H: f64 = 72.0;
+/// Clear room on every side of it, inside its window, for the shadow it casts and its own corners
+/// (0 while it is made of clear stone: Windows then blurs the whole window and rounds it itself).
+static LAUNCHER_ROOM: AtomicU32 = AtomicU32::new(0);
+pub(crate) const LAUNCHER_SHADOW: u32 = 30;
 
 /// The launcher's height now: the bar alone, or the bar with its results.
 fn launcher_h() -> f64 {
     if LAUNCHER_OPEN.load(Ordering::Relaxed) { LAUNCHER_H } else { LAUNCHER_BAR_H }
+}
+/// The launcher's window as large as it has to be now.
+fn size_launcher(w: &tauri::WebviewWindow) {
+    let room = 2.0 * LAUNCHER_ROOM.load(Ordering::Relaxed) as f64;
+    let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_W.load(Ordering::Relaxed) as f64 + room, launcher_h() + room));
 }
 /// The launcher stepped aside to copy the selection of the app behind it; it is coming back.
 static GRABBING: AtomicBool = AtomicBool::new(false);
@@ -127,7 +136,7 @@ fn hide_launcher(w: &tauri::WebviewWindow) {
     let _ = w.hide();
     // it opens as the bar alone next time, with nothing typed
     if LAUNCHER_OPEN.swap(false, Ordering::Relaxed) {
-        let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_W.load(Ordering::Relaxed) as f64, LAUNCHER_BAR_H));
+        size_launcher(w);
     }
     let _ = w.emit("launcher-hide", ());
     preview::forget();
@@ -163,8 +172,9 @@ pub fn toggle_launcher(app: &AppHandle) {
         let s = m.scale_factor();
         let (mw, mh) = (m.size().width as f64, m.size().height as f64);
         let (mx, my) = (m.position().x as f64, m.position().y as f64);
-        let lw = LAUNCHER_W.load(Ordering::Relaxed) as f64 * s;
-        let _ = w.set_position(tauri::PhysicalPosition::new((mx + (mw - lw) / 2.0).round() as i32, (my + mh * 0.2).round() as i32));
+        let room = LAUNCHER_ROOM.load(Ordering::Relaxed) as f64;
+        let lw = (LAUNCHER_W.load(Ordering::Relaxed) as f64 + 2.0 * room) * s;
+        let _ = w.set_position(tauri::PhysicalPosition::new((mx + (mw - lw) / 2.0).round() as i32, (my + mh * 0.2 - room * s).round() as i32));
     }
     if let Ok(h) = w.hwnd() {
         fg::remember(h.0 as isize);
@@ -218,7 +228,7 @@ fn force_foreground(w: &tauri::WebviewWindow) {
             // Still refused: a key event of our own makes this process the last one with input,
             // which is all Windows asks for. 0xE8 is an unassigned key, so nothing reacts to it.
             use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYBD_EVENT_FLAGS, VIRTUAL_KEY};
-            let k = |f: KEYBD_EVENT_FLAGS| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), wScan: 0, dwFlags: f, time: 0, dwExtraInfo: 0 } } };
+            let k = |f: KEYBD_EVENT_FLAGS| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), wScan: 0, dwFlags: f, time: 0, dwExtraInfo: winkey::OURS } } };
             SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
             let _ = SetForegroundWindow(h);
         }
@@ -232,11 +242,17 @@ fn force_foreground(w: &tauri::WebviewWindow) {
 /// bars" is on, which shows up as a bright line along the top of the window.
 /// Colours are COLORREF, 0x00BBGGRR.
 fn style_frame(w: &tauri::WebviewWindow, border: u32, caption: u32) {
+    frame_as(w, border, caption, true);
+}
+
+/// The same, with the corners Windows rounds or without: a window that draws its own must not get
+/// them, as Windows' edge and shadow then follow another curve than what is drawn inside.
+fn frame_as(w: &tauri::WebviewWindow, border: u32, caption: u32, round: bool) {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND};
     let Ok(h) = w.hwnd() else { return };
     let h = HWND(h.0 as _);
-    let corner = DWMWCP_ROUND;
+    let corner = if round { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
     unsafe {
         let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &corner as *const _ as _, 4);
         let _ = DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
@@ -244,8 +260,16 @@ fn style_frame(w: &tauri::WebviewWindow, border: u32, caption: u32) {
     }
 }
 
-fn style_launcher(w: &tauri::WebviewWindow) {
-    style_frame(w, 0xFFFF_FFFE, 0x0018_1416); // DWMWA_COLOR_NONE border (no 1px white corner bleed), #161418 caption
+/// The launcher draws its own edge, so Windows draws none (DWMWA_COLOR_NONE). Of clear stone it fills
+/// its window, which Windows blurs and rounds; of any other it stands free in a clear window, with
+/// the corners of the look and a shadow of its own.
+pub(crate) fn style_launcher(w: &tauri::WebviewWindow, clear: bool) -> u32 {
+    frame_as(w, 0xFFFF_FFFE, 0x0018_1416, clear);
+    let room = if clear { 0 } else { LAUNCHER_SHADOW };
+    if LAUNCHER_ROOM.swap(room, Ordering::Relaxed) != room {
+        size_launcher(w);
+    }
+    room
 }
 
 /// Puts the calling thread into background mode: low CPU, disk and memory priority. Chores that
@@ -425,6 +449,8 @@ pub fn run() {
     }
     vcrt::provide();
     tauri::Builder::default()
+        // no raw keyboard input for its windows: Windows would not call our keyboard hook while one of them is in front (winkey.rs)
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .setup(|app| {
             let handle = app.handle().clone();
             #[cfg(not(debug_assertions))]
@@ -461,7 +487,7 @@ pub fn run() {
                 let _ = n.show();
             }
             if let Some(l) = app.get_webview_window("launcher") {
-                style_launcher(&l);
+                style_launcher(&l, true);
                 let l2 = l.clone();
                 l.on_window_event(move |e| {
                     // Focus bounces between the window and its webview while it opens, so a single
@@ -496,6 +522,7 @@ pub fn run() {
             flow::watch(handle.clone());
             phone::watch(handle.clone());
             std::thread::spawn(shelf::move_old);
+            quiet::stay_quick();
             quiet::refresh();
             shelf::watch(handle.clone());
             notch::watch_downloads(handle.clone());
@@ -564,7 +591,7 @@ pub fn run() {
             cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
             cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
-            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
+            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,

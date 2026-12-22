@@ -245,8 +245,8 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
     };
     let w = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App(url.into()))
         .title("MoonCall")
-        .inner_size(1040.0, 700.0)
-        .min_inner_size(640.0, 460.0)
+        .inner_size(1180.0, 760.0)
+        .min_inner_size(720.0, 480.0)
         .center()
         .theme(Some(tauri::Theme::Dark))
         .transparent(true)

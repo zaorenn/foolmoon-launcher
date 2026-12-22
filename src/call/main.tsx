@@ -1,30 +1,31 @@
-// MoonCall: friends on the left, the conversation on the right, the call above it. Everything it
-// shows comes from the engine on this PC (src-tauri/src/call.rs); the window itself connects to
-// nobody. The sound and picture of a call are in rtc.ts.
+// MoonCall: the groups down the left edge, friends and rooms beside them, the conversation with the
+// call above it, and who one is talking to on the right. Everything it shows comes from the engine
+// on this PC (src-tauri/src/call.rs); the window itself connects to nobody. The sound and picture of
+// a call are in rtc.ts.
 import { mount } from '../ui/safe';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './call.css';
-import { api, on } from '../ui/bridge';
+import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { Moon } from '../ui/moon';
 import { watchLook } from '../ui/look';
 import { composing, loose } from '../ui/text';
 import { daysAgo } from '../ui/time';
+import { Friends, type Tab } from './friends';
+import { Message } from './message';
+import { Info, Invite, Join, NewRoom } from './sheets';
+import { Home, Me, Rail, Room, Voice } from './side';
 import { Stage } from './stage';
+import { Who } from './who';
 import { Call } from './rtc';
-import { ask, clock, dayName, Face, Faces, Hold, Hue, HUES, L, say, shortDay, size, span, T, type FileInfo, type Friend, type Group, type Live, type Msg, type Ring, type Snap } from './parts';
+import { ask, Avatar, CALLS, clock, type Conv, dayName, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
 
 document.documentElement.lang = L;
 watchLook();
 
-type Conv = { id: string; name: string; group?: Group; friend?: Friend; live: boolean; last: Msg | null; unread: number; muted: boolean };
 type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | null;
-
-const nameOf = (f: Friend) => f.nick || f.name;
-const wayName = (l: Live) => (l ? T[l.way] : T.away);
 
 /* ── the first time ───────────────────────────────────────────────────────── */
 function Hello({ onDone }: { onDone: () => void }) {
@@ -45,7 +46,7 @@ function Hello({ onDone }: { onDone: () => void }) {
   return (
     <main className="first">
       <form onSubmit={go}>
-        <div className="orb"><Face hue={hue} on size={64} /></div>
+        <div className="hiface"><Face hue={hue} on size={84} /></div>
         <h1>{T.hiTitle}</h1>
         <p className="lead">{T.hiSub}</p>
         <label className="fld"><span>{T.hiName}</span><input autoFocus value={name} maxLength={32} onChange={e => setName(e.target.value)} spellCheck={false} /></label>
@@ -58,202 +59,11 @@ function Hello({ onDone }: { onDone: () => void }) {
   );
 }
 
-/* ── a message ────────────────────────────────────────────────────────────── */
-const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-/** Addresses in a message open in the browser, whole and as they were written. */
-function Words({ text }: { text: string }) {
-  return <>{text.split(/(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/g).map((p, i) => (i % 2 ? <button key={i} type="button" className="lnk" onClick={() => invoke('open_link', { target: p }).catch(() => {})}>{p}</button> : p))}</>;
-}
-
-function FileCard({ m, conv, mine, moving }: { m: Msg; conv: string; mine: boolean; moving?: { at: number; size: number } }) {
-  const f = m.file as FileInfo;
-  const [bad, setBad] = useState('');
-  const take = () => { setBad(''); ask({ do: 'take', conv, id: m.id }).catch(e => setBad(say(e))); };
-  const stop = () => ask({ do: 'cancel', conv, id: m.id }).catch(() => {});
-  const everyone = mine && !!m.to?.length && f.taken?.length === m.to.length;
-  const st = moving ? T.left(size(Math.max(0, moving.size - moving.at))) : mine ? (everyone ? T.fSent : f.way === 'refused' ? T.fRefused : T.fOffered) : { offered: '', asked: T.fAsked, done: T.fDone, refused: T.fRefused, stopped: T.fStopped, failed: T.fFailed }[f.way];
-  return (
-    <div className={'file' + (f.danger ? ' danger' : '')}>
-      <span className="fi"><Ic n={f.danger ? 'alert' : 'doc'} size={18} /></span>
-      <div className="ft"><b title={f.name}>{f.name}</b><small>{size(f.size)}{st && ' · ' + st}</small></div>
-      {!mine && f.danger && f.way !== 'done' && <p className="warn">{T.fDanger}</p>}
-      {moving && <div className="prog" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((moving.at / moving.size) * 100)}><i style={{ transform: `scaleX(${moving.at / moving.size})` }} /></div>}
-      <div className="fa">
-        {!mine && !moving && f.way === 'offered' && <Hold label={T.fHold} holding={T.fHolding} onDone={take} />}
-        {!mine && !moving && (f.way === 'stopped' || f.way === 'failed') && <button className="act" onClick={take}>{T.fGo}</button>}
-        {(moving || (!mine && f.way === 'asked')) && <button className="act" onClick={stop}>{T.fCancel}</button>}
-        {f.path && (mine || f.way === 'done') && <button className="act" onClick={() => api.reveal(f.path!).catch(() => {})}>{T.fShow}</button>}
-      </div>
-      {bad && <p className="bad" role="alert">{bad}</p>}
-    </div>
-  );
-}
-
-const CALLS: Record<string, string> = { missed: T.nMissed, declined: T.nDeclined, busy: T.nBusy, 'no-answer': T.nNo };
-
-const Bubble = memo(function Bubble({ m, conv, who, head, reTo, moving, me, name, onReply }: { m: Msg; conv: string; who?: { name: string; hue: number; on: boolean }; head: boolean; reTo?: { who: string; text: string }; moving?: { at: number; size: number }; me: string; name: (id: string) => string; onReply: (m: Msg) => void }) {
-  const mine = !m.from;
-  const [pick, setPick] = useState(false);
-  if (m.call) return <div className="line-note"><Ic n={m.call.kind === 'talked' ? 'phone' : 'hang'} size={13} />{m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed}<time>{clock(m.at)}</time></div>;
-  const did = Object.entries(m.react ?? {});
-  const count = did.reduce<Record<string, string[]>>((a, [id, e]) => { (a[e] ??= []).push(id); return a; }, {});
-  const react = (e: string) => { setPick(false); ask({ do: 'react', conv, id: m.id, emoji: m.react?.[me] === e ? '' : e }).catch(() => {}); };
-  return (
-    <div className={'m' + (mine ? ' mine' : '') + (head ? ' head' : '')} id={'m-' + m.id}>
-      {!mine && who && <span className="mf">{head && <Face hue={who.hue} on={who.on} size={26} />}</span>}
-      <div className="mb">
-        {!mine && who && head && <small className="mw">{who.name}</small>}
-        <div className="mr">
-          <div className={'bub' + (m.gone ? ' gone' : '')} title={clock(m.at)}>
-            {reTo && <button type="button" className="quote" onClick={() => document.getElementById('m-' + m.re)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}><b>{reTo.who}</b><span>{reTo.text}</span></button>}
-            {m.gone ? T.gone : m.file ? <FileCard m={m} conv={conv} mine={mine} moving={moving} /> : <Words text={m.text ?? ''} />}
-          </div>
-          {!m.gone && (
-            <span className={'mt' + (pick ? ' open' : '')} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPick(false); }}>
-              <button title={T.react} aria-label={T.react} aria-expanded={pick} onClick={() => setPick(p => !p)}><Ic n="smile" size={14} /></button>
-              <button title={T.reply} aria-label={T.reply} onClick={() => onReply(m)}><Ic n="answer" size={14} /></button>
-              {m.text && <button title={T.copy} aria-label={T.copy} onClick={() => navigator.clipboard.writeText(m.text!).catch(() => {})}><Ic n="copy" size={14} /></button>}
-              <button title={mine ? T.takeBack : T.hide} aria-label={mine ? T.takeBack : T.hide} onClick={() => ask({ do: 'take-back', conv, id: m.id }).catch(() => {})}><Ic n="trash" size={14} /></button>
-              {pick && <span className="emo" role="group" aria-label={T.react}>{EMOJI.map(e => <button key={e} className={m.react?.[me] === e ? 'on' : ''} onClick={() => react(e)}>{e}</button>)}</span>}
-            </span>
-          )}
-        </div>
-        {did.length > 0 && <div className="did">{Object.entries(count).map(([e, ids]) => <button key={e} className={ids.includes(me) ? 'on' : ''} title={ids.map(i => (i === me ? T.you : name(i))).join(', ')} onClick={() => react(e)}>{e}{ids.length > 1 && <b>{ids.length}</b>}</button>)}</div>}
-      </div>
-    </div>
-  );
-});
-
-/* ── the sheets ───────────────────────────────────────────────────────────── */
-function SheetBox({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const back = useRef<Element | null>(null);
-  useEffect(() => {
-    back.current = document.activeElement;
-    if (!ref.current?.contains(document.activeElement)) ref.current?.querySelector<HTMLElement>('input,textarea,button:not(.sx)')?.focus();
-    return () => (back.current as HTMLElement | null)?.focus?.();
-  }, []);
-  const key = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-    if (e.key !== 'Tab') return;
-    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input,textarea')], at = all.indexOf(document.activeElement as HTMLElement);
-    if (e.shiftKey ? at <= 0 : at === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0]?.focus(); }
-  };
-  return (
-    <div className="veil" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-label={title} onKeyDown={key}>
-        <header><h2>{title}</h2><button className="ib sx" onClick={onClose} aria-label={T.close} title={T.close}><Ic n="x" sw={2} size={14} /></button></header>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Invite({ snap, onClose }: { snap: Snap; onClose: () => void }) {
-  const [code, setCode] = useState('');
-  const [bad, setBad] = useState('');
-  const [did, setDid] = useState(false);
-  const make = useCallback(() => ask<string>({ do: 'invite' }).then(c => { setCode(c); setDid(false); }, e => setBad(say(e))), []);
-  // a code nobody has used yet is as good as a new one
-  useEffect(() => { const open = snap.invites?.at(-1); if (open) setCode(open.code); else make(); }, []);
-  const until = snap.invites?.find(i => i.code === code)?.until;
-  return (
-    <SheetBox title={T.inviteTitle} onClose={onClose}>
-      <p>{T.inviteSub}</p>
-      <output className="code">{code || '…'}</output>
-      {until && <small className="hint">{T.until(`${shortDay(until)} ${clock(until)}`)}</small>}
-      {bad && <p className="bad" role="alert">{bad}</p>}
-      <footer>
-        <button className="act" onClick={make}>{T.another}</button>
-        <button className="act" disabled={!code} onClick={() => { ask({ do: 'invite-cancel', code }).catch(() => {}); onClose(); }}>{T.drop}</button>
-        <span className="grow" />
-        <button className="act main" disabled={!code} onClick={() => navigator.clipboard.writeText(code).then(() => setDid(true), () => {})}>{did ? T.copied : T.copy}</button>
-      </footer>
-    </SheetBox>
-  );
-}
-
-function Join({ onClose }: { onClose: () => void }) {
-  const [code, setCode] = useState('');
-  const [bad, setBad] = useState('');
-  const [done, setDone] = useState(false);
-  const go = (e: React.FormEvent) => { e.preventDefault(); setBad(''); ask({ do: 'join', code }).then(() => setDone(true), x => setBad(say(x))); };
-  return (
-    <SheetBox title={T.joinTitle} onClose={onClose}>
-      <form onSubmit={go}>
-        <p>{done ? T.joined : T.joinSub}</p>
-        {!done && <textarea className="code" value={code} rows={4} spellCheck={false} placeholder="MOON-…" onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) { e.preventDefault(); go(e); } }} aria-label={T.joinTitle} />}
-        {bad && <p className="bad" role="alert">{bad}</p>}
-        <footer><span className="grow" />{done ? <button type="button" className="act main" onClick={onClose}>{T.close}</button> : <button className="act main" disabled={!code.trim()}>{T.join}</button>}</footer>
-      </form>
-    </SheetBox>
-  );
-}
-
-function NewRoom({ friends, onClose, onMade }: { friends: Friend[]; onClose: () => void; onMade: (id: string) => void }) {
-  const [name, setName] = useState('');
-  const [who, setWho] = useState<string[]>([]);
-  const [bad, setBad] = useState('');
-  const go = (e: React.FormEvent) => { e.preventDefault(); ask<string>({ do: 'room-new', name, friends: who }).then(onMade, x => setBad(say(x))); };
-  return (
-    <SheetBox title={T.newRoom} onClose={onClose}>
-      <form onSubmit={go}>
-        <label className="fld"><span>{T.roomName}</span><input value={name} maxLength={32} onChange={e => setName(e.target.value)} /></label>
-        <div className="fld"><span>{T.roomWho}</span></div>
-        <div className="pickl">{friends.map(f => (
-          <button key={f.id} type="button" role="checkbox" aria-checked={who.includes(f.id)} className={who.includes(f.id) ? 'on' : ''} disabled={!who.includes(f.id) && who.length >= 7} onClick={() => setWho(w => (w.includes(f.id) ? w.filter(x => x !== f.id) : [...w, f.id]))}>
-            <Face hue={f.hue} on={!!f.live} size={26} /><span>{nameOf(f)}</span>{who.includes(f.id) && <Ic n="check" sw={2.4} size={14} />}
-          </button>
-        ))}</div>
-        {bad && <p className="bad" role="alert">{bad}</p>}
-        <footer><span className="grow" /><button className="act main" disabled={!name.trim() || !who.length}>{T.roomMake}</button></footer>
-      </form>
-    </SheetBox>
-  );
-}
-
-function Info({ c, me, friends, onClose, onGone }: { c: Conv; me: string; friends: Friend[]; onClose: () => void; onGone: () => void }) {
-  const f = c.friend, g = c.group;
-  const [nick, setNick] = useState(f?.nick ?? '');
-  const [num, setNum] = useState('');
-  const [sure, setSure] = useState(false);
-  const [bad, setBad] = useState('');
-  useEffect(() => { if (f) ask<string>({ do: 'check', id: f.id }).then(setNum, () => {}); }, [f?.id]);
-  const keep = () => { if (f && nick.trim() !== f.nick) ask({ do: 'nick', id: f.id, nick }).catch(() => {}); };
-  const who = (id: string, add: boolean) => ask({ do: 'room-member', id: c.id, who: id, add }).catch(e => setBad(say(e)));
-  const out = () => { (f ? ask({ do: 'remove', id: f.id }) : ask({ do: 'room-leave', id: c.id })).then(onGone, e => setBad(say(e))); };
-  const others = friends.filter(x => !x.blocked && !g?.members.some(m => m.id === x.id));
-  return (
-    <SheetBox title={c.name} onClose={() => { keep(); onClose(); }}>
-      {f && <>
-        <label className="fld"><span>{T.nick}</span><input value={nick} maxLength={32} placeholder={f.name} onChange={e => setNick(e.target.value)} onBlur={keep} /><small>{T.nickSub}</small></label>
-        <div className="fld"><span>{T.check}</span><output className="num">{num || '…'}</output><small>{T.checkSub}</small></div>
-      </>}
-      {g && <div className="pickl">
-        {g.members.map(m => (
-          <div key={m.id} className="mem"><Face hue={m.hue} on={m.id === me || !!m.live} size={26} /><span>{m.id === me ? T.you : m.name}</span><small>{m.id === g.owner ? T.owner : m.joined ? '' : T.invited}</small>
-            {g.owner === me && m.id !== me && <button className="ib" title={T.roomOut} aria-label={`${T.roomOut}: ${m.name}`} onClick={() => who(m.id, false)}><Ic n="x" sw={2} size={12} /></button>}
-          </div>
-        ))}
-        {g.owner === me && g.members.length < 8 && others.map(x => <button key={x.id} type="button" onClick={() => who(x.id, true)}><Face hue={x.hue} on={!!x.live} size={26} /><span>{nameOf(x)}</span><small>{T.roomAdd}</small><Ic n="plus" size={14} /></button>)}
-      </div>}
-      {bad && <p className="bad" role="alert">{bad}</p>}
-      {sure ? (
-        <div className="really" role="alert"><p>{f ? T.removeSure : T.roomLeaveSure}</p><button className="act" onClick={() => setSure(false)}>{T.no}</button><button className="act bad" onClick={out}>{T.yes}</button></div>
-      ) : (
-        <footer>
-          <button className="act" onClick={() => ask({ do: 'mute', conv: c.id, on: !c.muted }).catch(() => {})}>{c.muted ? T.unmute : T.mute}</button>
-          {f && <button className="act" title={T.blockSub} onClick={() => ask({ do: 'block', id: f.id, on: !f.blocked }).catch(() => {})}>{f.blocked ? T.unblock : T.block}</button>}
-          <span className="grow" />
-          <button className="act bad" onClick={() => setSure(true)}>{f ? T.remove : T.roomLeave}</button>
-        </footer>
-      )}
-    </SheetBox>
-  );
-}
-
 /* ── the window ───────────────────────────────────────────────────────────── */
 const DRAFTS = new Map<string, string>();
+/** What the composer offers beside the keyboard's own (Win + . has all of them). */
+const EMO = '😀 😁 😂 🤣 😊 😍 😘 😎 🤔 🙄 😴 😭 😡 🥳 🤯 🥺 👍 👎 👏 🙌 🙏 💪 👋 🤝 ❤️ 🔥 ✨ 🎉 🎮 🎵 🌙 ⭐ 💀 👀 💯 ✅'.split(' ');
+const kept = (k: string, or: boolean) => { const v = localStorage.getItem(k); return v === null ? or : v === '1'; };
 
 function Window() {
   const [snap, setSnap] = useState<Snap | null>(null);
@@ -271,12 +81,20 @@ function Window() {
   const [bad, setBad] = useState('');
   const [big, setBig] = useState(false);
   const [gone, setGone] = useState<string[]>([]);
+  const [tab, setTab] = useState<Tab | ''>('');
+  const [emo, setEmo] = useState(false);
+  // the people on the right: there when there is room, and as it was left
+  const [side, setSide] = useState(() => kept('call.people', true) && innerWidth >= 1000);
+  // the microphone and what is heard, as they were left; they hold for the next call as well
+  const [mic, setMic] = useState(() => kept('call.micon', true));
+  const [deaf, setDeaf] = useState(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const call = useRef<Call | null>(null);
   const now = useRef({ open, snap });
   now.current = { open, snap };
   const scroll = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
+  const find = useRef<HTMLInputElement>(null);
   const stick = useRef(true);
   const [low, setLow] = useState(false);
 
@@ -322,11 +140,10 @@ function Window() {
     if (!c) { call.current?.end(); if (call.current) { call.current = null; setBig(false); redraw(); } return; }
     if (!early.current || !snap?.me) return;
     if (!now.current.open) setOpen(c.conv);
-    if (!call.current) { call.current = new Call(snap.me.id, redraw); if (want.current) { want.current = false; call.current.cam(true); } }
+    if (!call.current) { call.current = new Call(snap.me.id, redraw); if (!mic || deaf) call.current.mute(true); if (want.current) { want.current = false; call.current.cam(true); } }
     call.current.sync(c.peers, id => wayOf(id) === 'helped');
-    const q = early.current; early.current = [];
-    q.forEach(e => call.current!.heard(e.from, e.data));
-  }, [snap, early.current]);
+    early.current.splice(0).forEach(e => call.current!.heard(e.from, e.data));
+  }, [snap, !!early.current]);
   useEffect(() => () => call.current?.end(), []);
   const want = useRef(false);
 
@@ -396,19 +213,31 @@ function Window() {
     stick.current = true; setBad('');
     paths.slice(0, 20).reduce((p, path) => p.then(() => ask({ do: 'offer', conv, path }).then(() => {}, e => setBad(say(e)))), Promise.resolve());
   };
-  const ring = (video: boolean) => { if (!here) return; setBad(''); want.current = video; ask({ do: 'start', conv: here.id }).catch(e => { want.current = false; setBad(say(e)); }); };
+  const ring = (video: boolean, conv = here?.id) => { if (!conv) return; setBad(''); want.current = video; ask({ do: 'start', conv }).catch(e => { want.current = false; setBad(say(e)); }); };
   const answer = (yes: boolean) => { const r = snap?.ringing; if (r && yes) setOpen(r.conv); ask({ do: 'answer', yes }).catch(() => {}); };
 
+  const go = (id: string) => { setOpen(id); setEmo(false); };
+  const micTo = (yes: boolean) => { setMic(yes); localStorage.setItem('call.micon', yes ? '1' : '0'); if (yes) setDeaf(false); call.current?.mute(!yes); };
+  const deafTo = (yes: boolean) => { setDeaf(yes); call.current?.mute(yes || !mic); };
+  const sideTo = (yes: boolean) => { setSide(yes); localStorage.setItem('call.people', yes ? '1' : '0'); };
+  const put = (e: string) => {
+    const a = area.current; if (!a) return;
+    const at = a.selectionStart ?? text.length, to = a.selectionEnd ?? at;
+    write(text.slice(0, at) + e + text.slice(to));
+    requestAnimationFrame(() => { a.focus(); a.setSelectionRange(at + e.length, at + e.length); });
+  };
+
   const key = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { if (menu) setMenu(false); else if (re) setRe(null); }
+    if (e.key === 'Escape') { if (menu) setMenu(false); else if (emo) { setEmo(false); area.current?.focus(); } else if (re) setRe(null); }
+    if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (here?.group) setOpen(''); requestAnimationFrame(() => find.current?.focus()); }
     if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); setSheet({ k: 'invite' }); }
   };
 
-  if (!snap) return <div className="cw" />;
-  if (!snap.on || !snap.runs) return <div className="cw"><Hello onDone={load} /></div>;
+  if (!snap) return <div className="cw slab" />;
+  if (!snap.on || !snap.runs) return <div className="cw slab"><Hello onDone={load} /></div>;
 
   const me = snap.me!;
-  const f = loose(q.trim()), shown = convs.filter(x => !f || loose(x.name).includes(f));
+  const f = loose(q.trim()), dms = convs.filter(x => (f ? loose(x.name).includes(f) : !!x.friend));
   const friends = snap.friends ?? [];
   const last = [...msgs].reverse().find(m => !m.from && !m.call && !m.gone);
   const receipt = (m: Msg) => { const n = m.to?.length ?? 0; return !n ? '' : (m.seen?.length ?? 0) >= n ? T.read : (m.got?.length ?? 0) >= n ? T.got : m.to!.some(t => !m.got?.includes(t) && people.get(t)?.live) ? T.going : T.waits; };
@@ -424,104 +253,99 @@ function Window() {
     return m.call || m.gone ? t : !m.from ? `${T.you}: ${t}` : x.group ? `${names(m.from)}: ${t}` : t;
   };
   const when = (ms: number) => (daysAgo(ms, Date.now()) === 0 ? clock(ms) : shortDay(ms));
+  const stamp = (ms: number) => `${[T.today, T.yesterday][daysAgo(ms, Date.now())] ?? shortDay(ms)} ${clock(ms)}`;
+  // whoever has nobody yet is shown how somebody gets in; after that, who is there
+  const at: Tab = tab || (!friends.length ? (snap.waiting?.length || snap.invites?.length ? 'wait' : 'add') : friends.some(x => x.live) ? 'on' : 'all');
+  const waits = (snap.waiting?.length ?? 0) + (snap.groups ?? []).filter(g => !g.joined).length;
+  const micOn = mic && !deaf && call.current?.trouble !== 'mic';
+  const callName = convs.find(x => x.id === c?.conv)?.name ?? '';
+  const leave = () => ask({ do: 'leave' }).catch(() => {});
 
   return (
-    <div className="cw" onKeyDown={key}>
-      <aside className="side">
-        <div className="side-head">
-          <label className="find"><Ic n="search" size={14} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={T.search} aria-label={T.search} spellCheck={false} /></label>
-          <span className="addw" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); }}>
-            <button className="ib" aria-label={T.add} title={T.add} aria-expanded={menu} onClick={() => setMenu(m => !m)}><Ic n="plus" sw={2} size={15} /></button>
-            {menu && <span className="menu" role="menu">
-              <button role="menuitem" autoFocus onClick={() => { setMenu(false); setSheet({ k: 'invite' }); }}><Ic n="send" size={14} />{T.addFriend}</button>
-              <button role="menuitem" onClick={() => { setMenu(false); setSheet({ k: 'join' }); }}><Ic n="key" size={14} />{T.useCode}</button>
-              <button role="menuitem" disabled={!friends.some(x => !x.blocked)} onClick={() => { setMenu(false); setSheet({ k: 'room' }); }}><Ic n="people" size={14} />{T.newRoom}</button>
-            </span>}
-          </span>
-        </div>
-        <div className="list pl">
-          {shown.map(x => (
-            <button key={x.id} className={'who' + (x.id === open ? ' on' : '') + (x.unread && !x.muted ? ' new' : '')} aria-current={x.id === open} onClick={() => setOpen(x.id)}>
-              {x.group ? <Faces list={x.group.members.filter(m => m.id !== me.id)} /> : <Face hue={x.friend!.hue} on={x.live} />}
-              <span className="wt"><b>{x.name}{x.muted && <Ic n="mute" size={11} />}</b><small>{line(x)}</small></span>
-              <span className="wr">{c?.conv === x.id || x.group?.going ? <i className="inc"><Ic n="phone" size={12} /></i> : x.last && <time>{when(x.last.at)}</time>}{x.unread > 0 && <em>{x.unread > 99 ? '99+' : x.unread}</em>}</span>
-            </button>
-          ))}
-          {!shown.length && <p className="none">{f ? T.noMatch : T.noFriends}</p>}
-          {!f && snap.waiting?.map(w => <div className="wait" key={w.id}><Face hue={0} on={false} size={26} /><span>{T.waiting}</span><button className="ib" title={T.stopWaiting} aria-label={T.stopWaiting} onClick={() => ask({ do: 'join-cancel', id: w.id }).catch(() => {})}><Ic n="x" sw={2} size={12} /></button></div>)}
-        </div>
-        <div className="side-foot"><button className="meb" onClick={() => invoke('settings_open', { page: 'call' }).catch(() => {})} title={T.settings}><Face hue={me.hue} on size={26} /><span>{me.name}</span><Ic n="tune" size={14} /></button></div>
-      </aside>
+    <div className="cw slab" onKeyDown={key}>
+      <Rail convs={convs} open={open} home={!here?.group} c={c} onHome={() => go('')} onOpen={go} menu={menu} setMenu={setMenu} canRoom={friends.some(x => !x.blocked)}
+        onInvite={() => setSheet({ k: 'invite' })} onJoin={() => setSheet({ k: 'join' })} onRoom={() => setSheet({ k: 'room' })} />
+      <div className="side">
+        {here?.group && joined
+          ? <Room x={here} c={c} me={me.id} people={people} onTop={() => setSheet({ k: 'info', id: here.id })} onVoice={() => ring(false)} />
+          : <Home convs={dms} open={here ? open : ''} q={q} setQ={setQ} find={find} waits={waits} line={line} onOpen={go} onFriends={() => go('')} />}
+        {c && call.current && <Voice call={call.current} name={callName} waits={!c.since} onShow={() => go(c.conv)} onLeave={leave} />}
+        <Me me={me} online={snap.online !== false} mic={micOn} deaf={deaf} onMic={() => micTo(!micOn)} onDeaf={() => deafTo(!deaf)} />
+      </div>
 
       <main className={(c ? 'incall' : '') + (big ? ' big' : '')}>
         {ringing && (
           <div className="ringbar" role="alert">
-            <Face hue={people.get(ringing.from)?.hue ?? 0} on size={34} talk />
-            <b>{ringText(ringing, snap)}</b><span className="grow" />
-            <button className="act bad" onClick={() => answer(false)}>{T.decline}</button><button className="act ok" onClick={() => answer(true)}>{T.answer}</button>
+            <Face hue={people.get(ringing.from)?.hue ?? 0} on size={80} talk />
+            <b>{ringing.name}</b><small>{ringText(ringing, snap)}</small>
+            <span><button className="cbtn leave" title={T.decline} aria-label={T.decline} onClick={() => answer(false)}><Ic n="hang" size={22} /></button><button className="cbtn yes" title={T.answer} aria-label={T.answer} onClick={() => answer(true)}><Ic n="phone" size={20} /></button></span>
           </div>
         )}
-        {c && call.current && <Stage call={call.current} c={c} me={me} people={people} gone={gone} big={big} onBig={() => setBig(b => !b)} name={convs.find(x => x.id === c.conv)?.name ?? ''} onLeave={() => ask({ do: 'leave' }).catch(() => {})} />}
         {!here ? (
-          <div className="msgs"><div className="col blank"><div className="hello">
-            <div className="orb"><Moon p={0.3} size={56} /></div>
-            <h1>{T.helloTitle}</h1><p>{T.helloSub}</p>
-            <div className="tries"><button onClick={() => setSheet({ k: 'invite' })}>{T.addFriend}</button><button onClick={() => setSheet({ k: 'join' })}>{T.useCode}</button></div>
-          </div></div></div>
+          <Friends snap={snap} convs={convs} tab={at} setTab={setTab} when={when} onOpen={go} onCall={id => { go(id); ring(false, id); }} onInfo={id => setSheet({ k: 'info', id })} />
         ) : !joined ? (
-          <div className="msgs"><div className="col blank"><div className="hello">
-            <Faces list={here.group!.members.filter(m => m.id !== me.id)} size={72} /><h1>{here.name}</h1><p>{T.roomAsk(names(here.group!.owner), here.name)}</p>
-            <div className="tries"><button onClick={() => { ask({ do: 'room-answer', id: here.id, yes: false }).catch(() => {}); setOpen(''); }}>{T.roomNo}</button><button onClick={() => ask({ do: 'room-answer', id: here.id, yes: true }).catch(() => {})}>{T.roomJoin}</button></div>
-          </div></div></div>
+          <div className="asked">
+            <RoomIcon name={here.name} size={80} /><h1>{here.name}</h1><p>{T.roomAsk(names(here.group!.owner), here.name)}</p>
+            <span><button className="act" onClick={() => { ask({ do: 'room-answer', id: here.id, yes: false }).catch(() => {}); setOpen(''); }}>{T.roomNo}</button><button className="act ok" onClick={() => ask({ do: 'room-answer', id: here.id, yes: true }).catch(() => {})}>{T.roomJoin}</button></span>
+          </div>
         ) : <>
           <header>
             <button className="ttl2" onClick={() => setSheet({ k: 'info', id: here.id })} title={T.details}>
-              {here.group ? <Faces list={here.group.members.filter(m => m.id !== me.id)} size={32} /> : <Face hue={here.friend!.hue} on={here.live} size={32} />}
-              <span><b>{here.name}</b><small>{typing?.conv === here.id ? <i className="shim">{T.typing(names(typing.from))}</i> : here.friend ? (here.friend.blocked ? T.blocked : here.live ? wayName(here.friend.live) : here.friend.seen ? T.seen(when(here.friend.seen)) : T.never) : here.group!.members.filter(m => m.id !== me.id).map(m => m.name).join(', ')}</small></span>
+              {here.group ? <Ic n="hash" size={20} /> : <Avatar hue={here.friend!.hue} on={here.live} size={26} />}
+              <b>{here.group ? T.general : here.name}</b><i className="vl" />
+              <small>{here.friend ? (here.friend.blocked ? T.blocked : here.live ? wayName(here.friend.live) : here.friend.seen ? T.seen(when(here.friend.seen)) : T.never) : here.group!.members.filter(m => m.id !== me.id).map(m => m.name).join(', ')}</small>
             </button>
-            {!c && !ringing && (here.group?.going ? <button className="act ok" onClick={() => ring(false)}><Ic n="phone" size={14} />{T.comeIn}</button> : <><button className="ib" disabled={!here.live || here.friend?.blocked} title={here.live ? T.call : T.e.offline} aria-label={T.call} onClick={() => ring(false)}><Ic n="phone" size={16} /></button><button className="ib" disabled={!here.live || here.friend?.blocked} title={here.live ? T.video : T.e.offline} aria-label={T.video} onClick={() => ring(true)}><Ic n="cam" size={16} /></button></>)}
+            {!c && !ringing && (here.group?.going ? <button className="act ok" onClick={() => ring(false)}><Ic n="phone" size={15} />{T.comeIn}</button> : <><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.call : T.e.offline} aria-label={T.call} onClick={() => ring(false)}><Ic n="phone" size={20} /></button><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.video : T.e.offline} aria-label={T.video} onClick={() => ring(true)}><Ic n="cam" size={20} /></button></>)}
+            <button className={'hb' + (side ? ' on' : '')} aria-pressed={side} title={T.people} aria-label={T.people} onClick={() => sideTo(!side)}><Ic n="people" size={20} /></button>
           </header>
-          <div className="line" />
-          <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
-            <div className="col mc" role="log" aria-live="polite">
-              {top && msgs.length > 0 && <small className="began">{T.start}</small>}
-              {!msgs.length && <p className="began">{T.empty(here.name)}</p>}
-              {msgs.map((m, i) => {
-                const p = msgs[i - 1], day = !p || daysAgo(p.at, m.at) !== 0;
-                const head = day || !!p?.call || p?.from !== m.from || m.at - p.at > 300_000;
-                const r = m.re ? msgs.find(x => x.id === m.re) : undefined;
-                const w = m.from ? people.get(m.from) : undefined;
-                return (
-                  <div key={m.id} className="mday">
-                    {day && <div className="dayl"><span>{[T.today, T.yesterday][daysAgo(m.at, Date.now())] ?? dayName(m.at)}</span></div>}
-                    <Bubble m={m} conv={here.id} me={me.id} name={names} head={head} who={here.group && m.from ? { name: w?.name ?? '?', hue: w?.hue ?? 0, on: !!w?.live } : undefined}
-                      reTo={r ? { who: r.from ? names(r.from) : T.you, text: r.gone ? T.gone : r.text || r.file?.name || '' } : undefined} moving={moving[m.id] ?? snap.moving?.find(x => x.id === m.id)} onReply={x => { setRe(x); area.current?.focus(); }} />
-                    {m === last && <small className="rcpt">{receipt(m)}</small>}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="dock">
-            <button className={'down' + (low ? ' on' : '')} tabIndex={low ? 0 : -1} aria-hidden={!low} title={T.down} aria-label={T.down} onClick={() => { stick.current = true; scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' }); }}><Ic n="chevd" sw={2} size={16} /></button>
-            <form className="composer" onSubmit={e => { e.preventDefault(); post(); }}>
-              {re && <div className="reb"><Ic n="answer" size={13} /><b>{re.from ? names(re.from) : T.you}</b><span>{re.text || re.file?.name}</span><button type="button" onClick={() => setRe(null)} aria-label={T.no} title={T.no}><Ic n="x" sw={2} size={12} /></button></div>}
-              <div className="cb">
-                <button type="button" className="rb" title={T.attach} aria-label={T.attach} disabled={here.friend?.blocked} onClick={() => invoke<string | null>('call_pick').then(p => { if (p) send([p]); }, () => {})}><Ic n="attach" size={17} /></button>
-                <textarea ref={area} rows={1} value={text} maxLength={8000} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } }} />
-                <button className="rb go" title={T.send} aria-label={T.send} disabled={!text.trim()}><Ic n="send" sw={2} size={16} /></button>
+          {c && c.conv === here.id && call.current && <Stage call={call.current} c={c} me={me} people={people} gone={gone} big={big} deaf={deaf} mic={micOn} onMic={micTo} onBig={() => setBig(b => !b)} name={callName} onLeave={leave} />}
+          <div className="under">
+            <div className="convo">
+              <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
+                <div className="col" role="log" aria-live="polite">
+                  {(top || !msgs.length) && <div className="began">{here.group ? <Faces list={here.group.members.filter(m => m.id !== me.id)} size={72} /> : <Face hue={here.friend!.hue} on={here.live} size={72} />}<h1>{here.name}</h1><p>{msgs.length ? T.begin(here.name) : T.empty(here.name)}</p></div>}
+                  {msgs.map((m, i) => {
+                    const p = msgs[i - 1], day = !p || daysAgo(p.at, m.at) !== 0;
+                    const r = m.re ? msgs.find(x => x.id === m.re) : undefined;
+                    const head = day || !!r || !!p?.call || p?.from !== m.from || m.at - p.at > 300_000;
+                    const w = people.get(m.from || me.id);
+                    return (
+                      <div key={m.id} className="mday">
+                        {day && <div className="dayl"><span>{[T.today, T.yesterday][daysAgo(m.at, Date.now())] ?? dayName(m.at)}</span></div>}
+                        <Message m={m} conv={here.id} me={me.id} name={names} head={head} when={stamp(m.at)} who={{ name: w?.name ?? '?', hue: w?.hue ?? 0, on: !!w?.live }} note={m === last ? receipt(m) : ''}
+                          reTo={r ? { who: names(r.from || me.id), hue: people.get(r.from || me.id)?.hue ?? 0, text: r.gone ? T.gone : r.text || r.file?.name || '' } : undefined} moving={moving[m.id] ?? snap.moving?.find(x => x.id === m.id)} onReply={x => { setRe(x); area.current?.focus(); }} />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </form>
-            <div className={'note' + (bad ? ' on' : '')} role="status">{bad || '\u00a0'}</div>
+              <div className="dock">
+                <button className={'down' + (low ? ' on' : '')} tabIndex={low ? 0 : -1} aria-hidden={!low} title={T.down} aria-label={T.down} onClick={() => { stick.current = true; scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' }); }}><Ic n="chevd" sw={2} size={16} /></button>
+                <form className="composer" onSubmit={e => { e.preventDefault(); post(); }}>
+                  {re && <div className="reb"><Ic n="answer" size={14} /><b>{re.from ? names(re.from) : T.you}</b><span>{re.text || re.file?.name}</span><button type="button" onClick={() => setRe(null)} aria-label={T.no} title={T.no}><Ic n="x" sw={2} size={13} /></button></div>}
+                  <div className="cb">
+                    <button type="button" className="rb plus" title={T.attach} aria-label={T.attach} disabled={here.friend?.blocked} onClick={() => invoke<string | null>('call_pick').then(p => { if (p) send([p]); }, () => {})}><Ic n="plus" sw={2.4} size={15} /></button>
+                    <textarea ref={area} rows={1} value={text} maxLength={8000} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } }} />
+                    <span className="emow" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setEmo(false); }}>
+                      <button type="button" className={'rb' + (emo ? ' on' : '')} title={T.emoji} aria-label={T.emoji} aria-expanded={emo} disabled={here.friend?.blocked} onClick={() => setEmo(x => !x)}><Ic n="smile" size={21} /></button>
+                      {emo && <span className="emos" role="group" aria-label={T.emoji}>{EMO.map(e => <button key={e} type="button" onClick={() => put(e)}>{e}</button>)}</span>}
+                    </span>
+                    <button className="rb go" title={T.send} aria-label={T.send} disabled={!text.trim()}><Ic n="send" sw={2} size={18} /></button>
+                  </div>
+                </form>
+                <div className={'note' + (bad ? ' on' : '')} role="status">{bad || (typing?.conv === here.id ? <span className="typ"><i /><i /><i /><b>{T.typing(names(typing.from))}</b></span> : '\u00a0')}</div>
+              </div>
+            </div>
+            {side && <Who x={here} me={me.id} when={when} onInfo={() => setSheet({ k: 'info', id: here.id })} />}
           </div>
         </>}
-        {over && here && joined && <div className="dropv"><span>{T.dropHere}</span></div>}
+        {over && here && joined && <div className="dropv"><span><Ic n="upload" size={34} />{T.dropHere}</span></div>}
       </main>
 
       {sheet?.k === 'invite' && <Invite snap={snap} onClose={() => setSheet(null)} />}
       {sheet?.k === 'join' && <Join onClose={() => setSheet(null)} />}
-      {sheet?.k === 'room' && <NewRoom friends={friends.filter(x => !x.blocked)} onClose={() => setSheet(null)} onMade={id => { setSheet(null); setOpen(id); }} />}
-      {sheet?.k === 'info' && convs.some(x => x.id === sheet.id) && <Info c={convs.find(x => x.id === sheet.id)!} me={me.id} friends={friends} onClose={() => setSheet(null)} onGone={() => { setSheet(null); setOpen(''); }} />}
+      {sheet?.k === 'room' && <NewRoom friends={friends.filter(x => !x.blocked)} onClose={() => setSheet(null)} onMade={id => { setSheet(null); go(id); }} />}
+      {sheet?.k === 'info' && convs.some(x => x.id === sheet.id) && <Info c={convs.find(x => x.id === sheet.id)!} me={me.id} friends={friends} onClose={() => setSheet(null)} onGone={() => { setSheet(null); go(''); }} />}
     </div>
   );
 }

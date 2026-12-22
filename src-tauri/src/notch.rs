@@ -4,11 +4,12 @@
 
 use crate::Lock;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
-use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION};
 
 /// Pill rectangle in CSS pixels relative to the notch window: x, y, w, h.
 pub static HIT: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
@@ -272,32 +273,67 @@ fn tell_shown(on: bool) {
     let _ = foolmoon_core::shared::set_flag("launcherNotch", on);
 }
 
+/// When the pointer came to the notch, until the notch says it has drawn itself open.
+static CAME: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The notch is open on the screen. One that took its time is written down: it says how long, and that it was seen.
+pub fn opened() {
+    let Some(t) = CAME.guard().take() else { return };
+    let ms = t.elapsed().as_millis();
+    if ms > 150 {
+        crate::logs::write("foolmoon", &format!("the notch opened {ms} ms after the pointer came to it"));
+    }
+}
+
+/// How long until the next look at the pointer. While it moves, at every frame of the screen: a quick hand is at the notch long
+/// before a tenth of a second is over. Lying still it can go nowhere, and a look now and then is enough. Pure.
+fn next_look(still: Duration, near: bool) -> Duration {
+    Duration::from_millis(if still < Duration::from_millis(400) { 12 } else if near { 45 } else { 100 })
+}
+
+/// Whether the cursor over the notch has come to it: it slows down there, or it stays. One that shoots across on its way to a tab of
+/// the browser does not open it. `step`: how far it went since the last look. Pure.
+fn comes(step: f64, over: Duration) -> bool {
+    step < 6.0 || over >= Duration::from_millis(45)
+}
+
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
+        // asked for once: every question to the window itself waits until the main thread has time for it
+        let mut hwnd = HWND::default();
+        let mut was_at = POINT::default();
+        let mut moved = Instant::now();
         let mut through: Option<bool> = None;
-        let mut last_check = std::time::Instant::now();
+        let mut last_check = Instant::now();
         let mut full: Option<bool> = None;
         let mut front: &str = "";
         let mut at_edge = false;
         // since when the cursor rests at the middle of the edge; the grip of a notch thrown away comes out for it (fling.tsx)
-        let mut resting: Option<std::time::Instant> = None;
+        let mut resting: Option<Instant> = None;
         let mut gripped = false;
         let mut checks: u32 = 0;
-        // looks in a row that found the cursor outside while the notch still took it
-        let mut out_for: u32 = 0;
-        // A quick look while the cursor is near the pill, a slow one while it is elsewhere: the
-        // margin is wide enough that the cursor cannot cross it between two slow looks.
-        let mut wait = 33;
+        // since when the cursor is over the notch, and since when it is not
+        let mut over: Option<Instant> = None;
+        let mut out: Option<Instant> = None;
+        let mut wait = Duration::from_millis(33);
         loop {
-            std::thread::sleep(Duration::from_millis(wait));
-            let Some(win) = app.get_webview_window("notch") else { continue };
-            if checks.is_multiple_of(60) {
-                tell_shown(win.is_visible().unwrap_or(false));
+            std::thread::sleep(wait);
+            let Some(win) = app.get_webview_window("notch") else {
+                hwnd = HWND::default();
+                wait = Duration::from_millis(100);
+                continue;
+            };
+            if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+                let Ok(h) = win.hwnd() else { continue };
+                hwnd = HWND(h.0);
             }
             // Show Desktop (Win+D) and fullscreen apps can minimize the notch; bring it back.
             if last_check.elapsed() > Duration::from_millis(500) {
-                last_check = std::time::Instant::now();
-                if win.is_minimized().unwrap_or(false) {
+                last_check = Instant::now();
+                if checks.is_multiple_of(4) {
+                    tell_shown(unsafe { IsWindowVisible(hwnd) }.as_bool());
+                }
+                if unsafe { IsIconic(hwnd) }.as_bool() {
                     let _ = win.unminimize();
                     place(&win);
                     let _ = win.set_always_on_top(true);
@@ -333,18 +369,22 @@ pub fn start(app: AppHandle) {
                     }
                 }
             }
-            let (Ok(pos), Ok(scale)) = (win.outer_position(), win.scale_factor()) else { continue };
-            let mut p = POINT::default();
-            if unsafe { GetCursorPos(&mut p) }.is_err() {
+            let (mut p, mut pos) = (POINT::default(), RECT::default());
+            if unsafe { GetCursorPos(&mut p).is_err() || GetWindowRect(hwnd, &mut pos).is_err() } {
                 continue;
             }
+            let scale = unsafe { GetDpiForWindow(hwnd) }.max(96) as f64 / 96.0;
+            let step = (p.x - was_at.x).abs().max((p.y - was_at.y).abs()) as f64 / scale;
+            if p != was_at {
+                (was_at, moved) = (p, Instant::now());
+            }
             let (x, y, w, h) = *HIT.guard();
-            let cx = (p.x - pos.x) as f64 / scale;
-            let cy = (p.y - pos.y) as f64 / scale;
+            let cx = (p.x - pos.left) as f64 / scale;
+            let cy = (p.y - pos.top) as f64 / scale;
             let away = x < -500.0;
             let is_fs = full == Some(true);
-            // Two edges, not one: the cursor comes in at the pill's own edge and goes out only a little way past it, after two
-            // looks in a row. With one edge a cursor resting on the pill's border (or the pill drawing itself a pixel smaller
+            // Two edges, not one: the cursor comes in at the pill's own edge and goes out only a little way past it, after
+            // a moment there. With one edge a cursor resting on the pill's border (or the pill drawing itself a pixel smaller
             // while it springs) went in and out many times a second, and each time click-through flipped: the cursor flickered,
             // and the notch's hover state with it.
             let took = through == Some(false);
@@ -352,8 +392,9 @@ pub fn start(app: AppHandle) {
             let top_flush = PLACE.guard().as_str() == "top";
             let y_min = if top_flush { 0.0 } else { y - m };
             let within = !away && w > 0.0 && h > 0.0 && cx >= x - m && cx <= x + w + m && cy >= y_min && cy <= y + h + m + 2.0;
-            out_for = if within { 0 } else { out_for + 1 };
-            let inside = within || (took && !away && out_for < 2);
+            over = if within { over.or_else(|| Some(Instant::now())) } else { None };
+            out = if within { None } else { out.or_else(|| Some(Instant::now())) };
+            let inside = if took { within || (!away && out.is_some_and(|t| t.elapsed() < Duration::from_millis(60))) } else { over.is_some_and(|t| comes(step, t.elapsed())) };
             let near = !away && cx >= x - 160.0 && cx <= x + w + 160.0 && cy >= y - 160.0 && cy <= y + h + 160.0;
             // While the notch has stepped aside for an ordinary app, the pointer at the screen's
             // edge brings it back. Never peek during a fullscreen game or video, so moving the
@@ -368,7 +409,7 @@ pub fn start(app: AppHandle) {
             }
             // Only a rest there, not a click on a tab of a window that fills the screen.
             if edge && (cx - W / 2.0).abs() <= 110.0 {
-                let since = *resting.get_or_insert_with(std::time::Instant::now);
+                let since = *resting.get_or_insert_with(Instant::now);
                 if !gripped && since.elapsed() >= Duration::from_millis(260) {
                     gripped = true;
                     let _ = app.emit_to("notch", "notch-grip", ());
@@ -378,12 +419,37 @@ pub fn start(app: AppHandle) {
                 gripped = false;
             }
             let near = near || (!is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
-            wait = if near { 33 } else { 110 };
+            wait = next_look(moved.elapsed(), near);
+            // (on its way in or out: the next look decides)
+            if within != inside {
+                wait = Duration::from_millis(12);
+            }
             if through != Some(!inside) {
                 through = Some(!inside);
+                *CAME.guard() = inside.then(Instant::now);
                 let _ = win.set_ignore_cursor_events(!inside);
                 let _ = app.emit_to("notch", "notch-hover", inside);
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_moving_pointer_is_looked_at_on_every_frame_and_a_still_one_now_and_then() {
+        let ms = Duration::from_millis;
+        assert!(next_look(ms(0), false) <= ms(16) && next_look(ms(300), true) <= ms(16));
+        assert!(next_look(ms(2000), false) >= ms(90) && next_look(ms(2000), true) >= ms(40));
+    }
+
+    #[test]
+    fn a_pointer_on_its_way_past_does_not_open_the_notch() {
+        let ms = Duration::from_millis;
+        assert!(comes(0.0, ms(0)) && comes(4.0, ms(0))); // it stops there
+        assert!(!comes(60.0, ms(0)) && !comes(40.0, ms(24))); // straight across
+        assert!(comes(40.0, ms(50))); // moving about on it
+    }
 }

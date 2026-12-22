@@ -90,6 +90,10 @@ const P: Record<string, string> = {
   attach: '<path d="M19.5 11.5l-7.8 7.8a4.6 4.6 0 0 1-6.5-6.5l8.2-8.2a3.1 3.1 0 0 1 4.4 4.4l-8 8a1.5 1.5 0 0 1-2.2-2.2l7.3-7.2"/>',
   answer: '<path d="M9 7L4 12l5 5"/><path d="M4.5 12H14a6 6 0 0 1 6 6v.5"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><g class="i2"><circle cx="12" cy="12" r="2.8" class="f"/></g>',
+  phones: '<path d="M4 15.5V12a8 8 0 0 1 16 0v3.5"/><g class="i2"><rect x="3.5" y="13.5" width="4.5" height="7" rx="2"/><rect x="16" y="13.5" width="4.5" height="7" rx="2"/></g>',
+  phonesoff: '<path d="M4 15.5V12c0-1.7.5-3.2 1.4-4.5M8.6 4.8A8 8 0 0 1 20 12v3.5"/><path d="M8 15.5v3a2 2 0 0 1-4.5 0v-3a2 2 0 0 1 2-2M20.5 15v-1.5H18a2 2 0 0 0-2 2"/><path d="M4 4l16 16"/>',
+  hash: '<path d="M9.5 4L7.5 20M16.5 4l-2 16M4.5 9h15.5M4 15h15.5"/>',
+  crown: '<path d="M4 17.5L3 7.5l5 3.5 4-6 4 6 5-3.5-1 10z"/>',
 };
 export function Ic({ n, sw = 1.7, size }: { n: string; sw?: number; size?: number }) {
   return (

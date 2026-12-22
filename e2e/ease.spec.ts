@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 
 const APPS = [{ name: 'Spotify', id: 'spotify', uses: 31 }, { name: 'Notepad', id: 'notepad', uses: 4 }];
 const OUTS = [{ id: 'a', name: 'Realtek(R) Audio', kind: 'speakers', on: true }, { id: 'b', name: 'WH-1000XM4', kind: 'headphones', on: false }];
+const CLIPS = [1, 2, 3].map(i => ({ id: 'c' + i, kind: 'text', text: 'Copied ' + i, files: [], w: 0, h: 0, app: 'Notepad', time: i, pinned: false, copies: 1 }));
 const T0 = new Date(2026, 11, 22, 13, 20).getTime();
 const RECAP = {
   since: T0, until: T0 + 45 * 60_000, more: 0,
@@ -174,4 +175,50 @@ test('the notch changes the look over when the sun goes down', async ({ page }) 
   await page.clock.runFor(10 * 60_000);
   await expect.poll(async () => (await look(page)).material).toBe('moonstone');
   await expect.poll(() => called(w, 'system_dark')).toEqual([{ dark: true }]);
+});
+
+test('the bar stands free in its window: its own corners and shadow, and a click beside it closes it', async ({ page }) => {
+  // what the app answers for stone that is not clear: the room to leave around it
+  await page.addInitScript(() => { localStorage.setItem('fm.theme', 'new'); localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'ceramic', finish: { radius: 12 } })); });
+  const w = await open(page, 'launcher', { size: [810, 534], answers: { apps_list: APPS, frame_look: 30, clip_list: CLIPS } });
+  const lch = page.locator('.lch');
+  await expect.poll(() => lch.evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom]; })).toEqual([30, 30, 30, 30]);
+  expect(await lch.evaluate(e => getComputedStyle(e).borderTopLeftRadius)).toBe('18px');
+  // nothing but its shadow outside that curve: the corner of its box is as good as clear
+  await page.evaluate(() => { document.documentElement.style.background = 'none'; });
+  const shot = await page.screenshot({ omitBackground: true, animations: 'disabled' });
+  const alpha = await page.evaluate(async b64 => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => g.getImageData(x, y, 1, 1).data[3];
+    return { corner: at(31, 31), edge: at(300, 31), inside: at(300, 60), far: at(1, 1), below: at(400, innerHeight - 24) };
+  }, shot.toString('base64'));
+  expect(alpha.inside).toBe(255);
+  expect(alpha.edge).toBe(255);
+  expect(alpha.corner).toBeLessThan(90);
+  expect(alpha.far).toBeLessThan(3);
+  expect(alpha.below).toBeGreaterThan(20);
+  // a right-click menu stays inside the launcher, not only inside the window
+  await w.emit('launcher-open', 'clip');
+  const last = page.locator('.row').last();
+  await last.waitFor();
+  const box = (await last.boundingBox())!;
+  await page.mouse.click(box.x + box.width - 6, box.y + box.height / 2, { button: 'right' });
+  const menu = page.locator('.menu.at');
+  await expect(menu).toBeVisible();
+  const [m, l] = await page.evaluate(() => ['.menu.at', '.lch'].map(q => { const r = document.querySelector(q)!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+  expect(m[0] >= l[0] && m[1] >= l[1] && m[2] <= l[2] && m[3] <= l[3], JSON.stringify([m, l])).toBe(true);
+  await page.screenshot({ path: 'test-results/bar-menu.png' });
+  await page.keyboard.press('Escape');
+  expect(await called(w, 'launcher_hide')).toEqual([]);
+  await page.mouse.click(8, 300);
+  expect((await called(w, 'launcher_hide')).length).toBe(1);
+});
+
+test('clear stone fills its window, with the corners Windows gives it', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'glass' })); });
+  await open(page, 'launcher', { size: [750, 72], answers: { apps_list: APPS, frame_look: 0 } });
+  const lch = page.locator('.lch');
+  await expect.poll(() => lch.evaluate(e => [e.getBoundingClientRect().left, getComputedStyle(e).borderTopLeftRadius])).toEqual([0, '8px']);
 });

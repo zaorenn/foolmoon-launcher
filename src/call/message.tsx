@@ -1,0 +1,76 @@
+// One message: whose it is on the left, what it says beside it, and what can be done with it over
+// its right corner. Messages of one person that follow each other stand under one name.
+import { memo, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { api } from '../ui/bridge';
+import { Ic } from '../ui/icons';
+import { ask, CALLS, clock, Face, type FileInfo, Hold, type Msg, say, size, span, T } from './parts';
+
+const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+/** Addresses in a message open in the browser, whole and as they were written. */
+function Words({ text }: { text: string }) {
+  return <>{text.split(/(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/g).map((p, i) => (i % 2 ? <button key={i} type="button" className="lnk" onClick={() => invoke('open_link', { target: p }).catch(() => {})}>{p}</button> : p))}</>;
+}
+/** A message that is nothing but a few emoji is set large. */
+const onlyEmoji = (t: string) => t.length <= 24 && /^(?:[\p{Extended_Pictographic}\u200d\ufe0f\u{1f3fb}-\u{1f3ff}]|\s)+$/u.test(t);
+
+function FileCard({ m, conv, mine, moving }: { m: Msg; conv: string; mine: boolean; moving?: { at: number; size: number } }) {
+  const f = m.file as FileInfo;
+  const [bad, setBad] = useState('');
+  const take = () => { setBad(''); ask({ do: 'take', conv, id: m.id }).catch(e => setBad(say(e))); };
+  const stop = () => ask({ do: 'cancel', conv, id: m.id }).catch(() => {});
+  const everyone = mine && !!m.to?.length && f.taken?.length === m.to.length;
+  const st = moving ? T.left(size(Math.max(0, moving.size - moving.at))) : mine ? (everyone ? T.fSent : f.way === 'refused' ? T.fRefused : T.fOffered) : { offered: '', asked: T.fAsked, done: T.fDone, refused: T.fRefused, stopped: T.fStopped, failed: T.fFailed }[f.way];
+  return (
+    <div className={'file' + (f.danger ? ' danger' : '')}>
+      <span className="fi"><Ic n={f.danger ? 'alert' : 'doc'} size={20} /></span>
+      <div className="ft"><b title={f.name}>{f.name}</b><small>{size(f.size)}{st && ' · ' + st}</small></div>
+      {!mine && f.danger && f.way !== 'done' && <p className="warn">{T.fDanger}</p>}
+      {moving && <div className="prog" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((moving.at / moving.size) * 100)}><i style={{ transform: `scaleX(${moving.at / moving.size})` }} /></div>}
+      <div className="fa">
+        {!mine && !moving && f.way === 'offered' && <Hold label={T.fHold} holding={T.fHolding} onDone={take} />}
+        {!mine && !moving && (f.way === 'stopped' || f.way === 'failed') && <button className="act" onClick={take}>{T.fGo}</button>}
+        {(moving || (!mine && f.way === 'asked')) && <button className="act" onClick={stop}>{T.fCancel}</button>}
+        {f.path && (mine || f.way === 'done') && <button className="act" onClick={() => api.reveal(f.path!).catch(() => {})}>{T.fShow}</button>}
+      </div>
+      {bad && <p className="bad" role="alert">{bad}</p>}
+    </div>
+  );
+}
+
+export type Shown = { m: Msg; conv: string; who: { name: string; hue: number; on: boolean }; head: boolean; when: string; reTo?: { who: string; hue: number; text: string }; moving?: { at: number; size: number }; me: string; note?: string; name: (id: string) => string; onReply: (m: Msg) => void };
+
+export const Message = memo(function Message({ m, conv, who, head, when, reTo, moving, me, note, name, onReply }: Shown) {
+  const mine = !m.from;
+  const [pick, setPick] = useState(false);
+  if (m.call) {
+    const talked = m.call.kind === 'talked';
+    return <div className={'line-note' + (talked ? ' ok' : '')}><i><Ic n={talked ? 'phone' : 'hang'} size={15} /></i><span>{talked ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed}</span><time>{clock(m.at)}</time></div>;
+  }
+  const did = Object.entries(m.react ?? {});
+  const count = did.reduce<Record<string, string[]>>((a, [id, e]) => { (a[e] ??= []).push(id); return a; }, {});
+  const react = (e: string) => { setPick(false); ask({ do: 'react', conv, id: m.id, emoji: m.react?.[me] === e ? '' : e }).catch(() => {}); };
+  return (
+    <div className={'m' + (mine ? ' mine' : '') + (head ? ' head' : '') + (pick ? ' open' : '')} id={'m-' + m.id}>
+      {reTo && <button type="button" className="quote" onClick={() => document.getElementById('m-' + m.re)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}><b style={{ ['--hue' as string]: reTo.hue }}>{reTo.who}</b><span>{reTo.text}</span></button>}
+      <span className="mav">{head ? <Face hue={who.hue} on={who.on} size={40} /> : <time>{clock(m.at)}</time>}</span>
+      <div className="mb">
+        {head && <div className="mh"><b style={{ ['--hue' as string]: who.hue }}>{who.name}</b><time>{when}</time></div>}
+        <div className={'bub' + (m.gone ? ' gone' : '') + (m.text && !m.gone && onlyEmoji(m.text) ? ' jumbo' : '')}>
+          {m.gone ? T.gone : m.file ? <FileCard m={m} conv={conv} mine={mine} moving={moving} /> : <Words text={m.text ?? ''} />}
+        </div>
+        {did.length > 0 && <div className="did">{Object.entries(count).map(([e, ids]) => <button key={e} className={ids.includes(me) ? 'on' : ''} title={ids.map(i => (i === me ? T.you : name(i))).join(', ')} onClick={() => react(e)}>{e}<b>{ids.length}</b></button>)}</div>}
+        {note && <small className="rcpt">{note}</small>}
+      </div>
+      {!m.gone && (
+        <span className="mt" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPick(false); }}>
+          <button title={T.react} aria-label={T.react} aria-expanded={pick} onClick={() => setPick(p => !p)}><Ic n="smile" size={17} /></button>
+          <button title={T.reply} aria-label={T.reply} onClick={() => onReply(m)}><Ic n="answer" size={17} /></button>
+          {m.text && <button title={T.copy} aria-label={T.copy} onClick={() => navigator.clipboard.writeText(m.text!).catch(() => {})}><Ic n="copy" size={16} /></button>}
+          <button className="del" title={mine ? T.takeBack : T.hide} aria-label={mine ? T.takeBack : T.hide} onClick={() => ask({ do: 'take-back', conv, id: m.id }).catch(() => {})}><Ic n="trash" size={16} /></button>
+          {pick && <span className="emo" role="group" aria-label={T.react}>{EMOJI.map(e => <button key={e} className={m.react?.[me] === e ? 'on' : ''} onClick={() => react(e)}>{e}</button>)}</span>}
+        </span>
+      )}
+    </div>
+  );
+});

@@ -240,7 +240,12 @@ function frameLook(x: Resolved) {
   const key = JSON.stringify(f);
   if (key === frame) return;
   frame = key;
-  invoke('frame_look', f).catch(() => {});
+  // the launcher stands free in its window when its stone is not clear: room is left around it for its shadow
+  invoke<number | null>('frame_look', f).then(room => {
+    const r = document.documentElement;
+    if (room) { r.dataset.frame = 'own'; r.style.setProperty('--room', room + 'px'); }
+    else { delete r.dataset.frame; r.style.removeProperty('--room'); }
+  }, () => {});
 }
 
 /** On a battery that is being saved the windows move less, as if that had been chosen. */

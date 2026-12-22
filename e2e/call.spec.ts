@@ -4,6 +4,7 @@ import { chromium, type Page } from '@playwright/test';
 import { createSocket, type RemoteInfo } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
 import { expect, open, test } from './tauri';
+import { clear } from './clear';
 import { DO, ELIF, friend, GOING, ME, ROOM, SNAP, t0 } from './callers';
 
 const did = async (o: { calls: () => Promise<{ cmd: string; args: unknown }[]> }, what: string) => (await o.calls()).filter(c => c.cmd === 'call_do' && (c.args as { what: { do: string } }).what.do === what).map(c => (c.args as { what: Record<string, unknown> }).what);
@@ -13,10 +14,12 @@ test('off, it says what turning it on means and connects to nobody', async ({ pa
   await expect(page.getByRole('heading', { name: 'Talk to your friends directly' })).toBeVisible();
   await expect(page.locator('.know')).toContainText('Helpers see your internet addresses, never what you write or say');
   expect((await o.calls()).some(c => c.cmd === 'call_switch')).toBe(false);
+  expect(await clear(page)).toEqual([]);
   await page.getByLabel('The name your friends see').fill('Serra');
   await o.answer('call_state', SNAP);
   await page.getByRole('button', { name: 'Turn MoonCall on' }).click();
-  await expect(page.getByText('Who shall we talk to?')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Online' })).toHaveAttribute('aria-selected', 'true');
+  expect(await clear(page)).toEqual([]);
   expect((await did(o, 'me'))[0].name).toBe('Serra');
 });
 
@@ -41,10 +44,11 @@ test('a conversation: writing, answering, reacting, and links that open in the b
   await o.emit('call', { t: 'msg', conv: ELIF, msg: { id: '9', at: t0 + 300_000, text: 'Olur!', to: [ELIF] }, muted: false });
   await expect(page.locator('.bub', { hasText: 'Olur!' })).toHaveCount(1);
   await o.emit('call', { t: 'typing', conv: ELIF, from: ELIF });
-  await expect(page.locator('main header')).toContainText('Elif is writing');
+  await expect(page.locator('.note')).toContainText('Elif is writing');
+  expect(await clear(page)).toEqual([]);
   // the page keeps what was being written for each friend
   await box.fill('yarım');
-  await page.getByRole('button', { name: /Can/ }).click();
+  await page.locator('.who', { hasText: 'Can' }).click();
   await expect(page.getByRole('textbox', { name: 'Write to Can…' })).toHaveValue('');
   await page.getByRole('button', { name: /Elif/ }).first().click();
   await expect(box).toHaveValue('yarım');
@@ -79,24 +83,24 @@ test('a file is taken only by holding the button down; letting go early takes no
 
 test('codes, details and a group that asks', async ({ page }) => {
   const o = await open(page, 'call', { lang: 'tr', answers: { call_state: SNAP, call_do: DO }, size: [1040, 700] });
-  await page.getByRole('button', { name: 'Yeni', exact: true }).click();
+  await page.locator('.rail').getByRole('button', { name: 'Yeni', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Arkadaş davet et' }).click();
   await expect(page.locator('output.code')).toHaveText('MOON-AAAA-BBBB-CCCC');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Yeni', exact: true }).click();
+  await page.locator('.rail').getByRole('button', { name: 'Yeni', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Davet kodum var' }).click();
   await page.getByRole('textbox', { name: 'Arkadaşının kodu' }).fill('MOON-XYZ');
-  await page.getByRole('button', { name: 'Ekle' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Ekle' }).click();
   expect((await did(o, 'join'))[0].code).toBe('MOON-XYZ');
   await expect(page.getByRole('dialog')).toContainText('Eklendi');
   await page.getByRole('dialog').getByRole('button', { name: 'Kapat' }).last().click();
   // nobody is in a group before they said yes
-  await page.getByRole('button', { name: /Film gecesi/ }).click();
+  await page.locator('.rail').getByRole('button', { name: 'Film gecesi' }).click();
   await expect(page.locator('main')).toContainText('Katılırsan gruptakilerin bilgisayarları da seninkine bağlanır');
   await page.getByRole('button', { name: 'Katıl', exact: true }).click();
   expect((await did(o, 'room-answer'))[0]).toMatchObject({ id: ROOM, yes: true });
-  await page.getByRole('button', { name: /Elif/ }).first().click();
+  await page.locator('.who', { hasText: 'Elif' }).click();
   await page.locator('.ttl2').click();
   await expect(page.locator('.num')).toHaveText('12345 67890 12345 67890 12345 67890');
   await page.getByRole('button', { name: 'Arkadaşlıktan çıkar' }).click();
@@ -143,16 +147,16 @@ test('two windows in a call hear and see each other, and find each other again',
   // the made-up microphone beeps: the other side hears it
   await expect.poll(() => b.locator('.tile.talk').count(), { timeout: 10_000, intervals: [60] }).toBeGreaterThan(0);
   // muted, the other window says so
-  await a.getByRole('button', { name: 'Turn the microphone off' }).click();
+  await a.locator('.stage').getByRole('button', { name: 'Turn the microphone off' }).click();
   await expect(b.locator('.tile').first()).toContainText('microphone is off');
   // a camera switched on shows on the other side, moving
-  await a.getByRole('button', { name: 'Turn the camera on' }).click();
+  await a.locator('.stage').getByRole('button', { name: 'Turn the camera on' }).click();
   const v = b.locator('.tile').first().locator('video');
   await expect(v).toBeVisible();
   const frames = () => v.evaluate((x: HTMLVideoElement) => x.getVideoPlaybackQuality().totalVideoFrames);
   await expect.poll(frames, { timeout: 10_000 }).toBeGreaterThan(10);
   // so does a shared screen
-  await b.getByRole('button', { name: 'Share your screen' }).click();
+  await b.locator('.voice').getByRole('button', { name: 'Share your screen' }).click();
   await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
   await expect.poll(() => a.locator('.scr video').evaluate((x: HTMLVideoElement) => x.videoWidth), { timeout: 10_000 }).toBeGreaterThan(100);
   await a.screenshot({ path: test.info().outputPath('call.png') });
@@ -205,11 +209,47 @@ test('Settings has all of it: on and off, the name, and how PCs find each other'
 
 test('a group call that goes on is there to join', async ({ page }) => {
   const o = await open(page, 'call', { lang: 'tr', answers: { call_state: GOING, call_do: DO }, size: [1040, 700] });
-  const row = page.getByRole('button', { name: /Film gecesi/ }).first();
-  await expect(row).toContainText('arama sürüyor · 2 kişi');
-  await row.click();
+  await page.locator('.rail').getByRole('button', { name: 'Film gecesi' }).click();
+  await expect(page.locator('.side')).toContainText('2 kişi içeride');
   await expect(page.getByRole('button', { name: 'Ara', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Aramaya katıl' }).click();
+  await page.locator('main').getByRole('button', { name: 'Aramaya katıl' }).click();
   expect((await did(o, 'start'))[0]).toMatchObject({ conv: ROOM });
   await page.screenshot({ path: test.info().outputPath('going.png') });
+});
+
+test('the ways in are on the page for whoever has nobody yet, and a friend is called from the list', async ({ page }) => {
+  let o = await open(page, 'call', { answers: { call_state: { ...SNAP, friends: [], groups: [] }, call_do: DO }, size: [1180, 760] });
+  await expect(page.getByRole('tab', { name: 'Add a friend' })).toHaveAttribute('aria-selected', 'true');
+  // looking at the page makes no code; asking for one does
+  expect(await did(o, 'invite')).toHaveLength(0);
+  await page.getByRole('button', { name: 'Make a code' }).click();
+  await expect(page.locator('.big-in output')).toHaveText('MOON-AAAA-BBBB-CCCC');
+  await page.getByRole('textbox', { name: 'Your friend’s code' }).fill('MOON-XYZ');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  expect((await did(o, 'join'))[0].code).toBe('MOON-XYZ');
+  o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO }, size: [1180, 760] });
+  await expect(page.locator('.fr')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'All' }).click();
+  await expect(page.locator('.fr')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Call: Can' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Call: Elif' }).click();
+  expect((await did(o, 'start'))[0]).toMatchObject({ conv: ELIF });
+  await expect(page.locator('.ttl2')).toContainText('Elif');
+});
+
+test('a call is drawn when something happens in it, not over and over; the microphone and the sound go off for all of it', async ({ page }) => {
+  await page.addInitScript(() => { const w = window as unknown as { __n: number }; w.__n = 0; new MutationObserver(l => { w.__n += l.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); });
+  await open(page, 'call', { answers: { call_state: { ...SNAP, call: { id: 'c', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() } }, call_do: DO, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
+  await expect(page.locator('.voice')).toContainText('Voice connected');
+  await expect(page.locator('.stage')).toBeVisible();
+  const n = () => page.evaluate(() => (window as unknown as { __n: number }).__n);
+  await page.waitForTimeout(600);
+  const was = await n();
+  await page.waitForTimeout(1500);
+  expect(await n() - was).toBeLessThan(40);
+  await page.locator('.meb').getByRole('button', { name: 'Silence what you hear' }).click();
+  await expect(page.locator('.meb .sb.off')).toHaveCount(2);
+  expect(await page.locator('audio').evaluateAll(l => l.map(a => (a as HTMLAudioElement).volume))).toEqual([0, 0]);
+  await page.locator('.meb').getByRole('button', { name: 'Hear again' }).click();
+  expect(await page.locator('audio').evaluateAll(l => l.map(a => (a as HTMLAudioElement).volume))).toEqual([1, 1]);
 });

@@ -58,9 +58,11 @@ export function Menu({ title, acts, side, onClose, search, at }: { title: string
   useLayoutEffect(() => {
     if (!at || !box.current) return;
     const r = box.current.getBoundingClientRect();
-    const W = window.innerWidth, H = window.innerHeight, m = 8;
-    const left = Math.min(Math.max(m, at.x), W - r.width - m);
-    const top = at.y + r.height + m > H ? Math.max(m, at.y - r.height) : at.y;
+    // (within the launcher itself: its window can be larger, see launcher.css)
+    const own = document.getElementById('root')!.getBoundingClientRect();
+    const W = own.width, H = own.height, m = 8, x = at.x - own.left, y = at.y - own.top;
+    const left = Math.min(Math.max(m, x), W - r.width - m);
+    const top = y + r.height + m > H ? Math.max(m, y - r.height) : y;
     setPos({ left, top, right: 'auto', bottom: 'auto', transformOrigin: 'top left', visibility: 'visible' });
   }, [at]);
   useEffect(() => { setSel(0); }, [f]);
