@@ -1,0 +1,132 @@
+// MoonWidgets: the page in Settings that puts them on the desktop, the workshop that makes them,
+// and the desktop window that draws them.
+import { expect, open, test, SETTINGS } from './tauri';
+
+const weather = { place: 'İzmir', temp: 21.4, feels: 20, humidity: 55, wind: 9, code: 2, text: 'Parçalı bulutlu', day: true, days: [{ date: '2026-12-22', code: 2, text: '', max: 23, min: 14, rain: 10 }, { date: '2026-12-23', code: 61, text: '', max: 17, min: 11, rain: 80 }] };
+const track = { app: 'Spotify.exe', title: 'Clair de Lune', artist: 'Debussy', album: '', playing: true, pos: 60_000, dur: 300_000, at: Date.now() };
+const todo = { id: 't1', text: 'Buy milk', done: false, due: null, created: 1, done_at: null };
+const answers = { weather_now: weather, media_now: { track, cover: null }, todos_list: [todo], settings_get: { ...SETTINGS, widgets: true } };
+const text = (t: string, more = {}) => ({ k: 'text', x: 10, y: 10, w: 140, h: 30, t, size: 14, ...more });
+const item = (key: string, layers: unknown[], more = {}) => ({ key, x: 40, y: 40, z: 1, spec: { v: 1, id: key, name: key, size: 's', skin: 'night', layers }, ...more });
+const desk = (...items: unknown[]) => JSON.stringify({ v: 1, items });
+
+async function settings(page: import('@playwright/test').Page, stored?: string, lang: 'tr' | 'en' = 'en') {
+  if (stored) await page.addInitScript(v => { if (!localStorage.getItem('fm.widgets')) localStorage.setItem('fm.widgets', v); }, stored);
+  await page.addInitScript(() => { location.hash ||= '#widgets'; });
+  const w = await open(page, 'settings', { lang, answers, size: [1000, 760] });
+  await page.locator('nav').getByRole('button', { name: lang === 'tr' ? 'Widget’lar' : 'Widgets' }).click();
+  await expect(page.locator('.wpage')).toBeVisible();
+  return w;
+}
+const kept = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.widgets') || '{"items":[]}').items as { key: string; x: number; y: number; z: number; spec: { name: string; skin: string; layers: { t?: string; x: number }[] } }[]);
+
+test('a ready-made widget goes on the desktop with one press, dressed in the theme picked, and can be moved, resized and removed', async ({ page }) => {
+  const w = await settings(page);
+  await page.locator('.wp-skins').getByRole('button', { name: 'Neon' }).click();
+  await page.getByRole('button', { name: 'Add Weather', exact: true }).click();
+  let k = await kept(page);
+  expect(k).toHaveLength(1);
+  expect(k[0].spec).toMatchObject({ name: 'Weather', skin: 'neon' });
+  const at = k[0].x;
+  await expect(page.locator('.wp-stage .wp-w')).toHaveText(/İzmir/);
+  await page.locator('.wp-stage .wp-w').focus();
+  await page.keyboard.press('ArrowLeft');
+  k = await kept(page);
+  expect(k[0].x).toBe(at - 8);
+  const b = (await page.locator('.wp-stage .wp-w').boundingBox())!;
+  await page.mouse.move(b.x + 10, b.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(b.x - 150, b.y + 90, { steps: 4 });
+  await page.mouse.up();
+  k = await kept(page);
+  expect(k[0].x).toBeLessThan(at - 150);
+  expect(k[0].y % 8).toBe(0);
+  await page.getByRole('slider', { name: 'Size' }).fill('150');
+  expect((await kept(page))[0].z).toBe(1.5);
+  await page.getByRole('button', { name: 'Remove' }).click();
+  expect(await kept(page)).toHaveLength(0);
+  expect((await w.calls()).some(c => c.cmd === 'widgets_show')).toBe(false);
+});
+
+test('a layout replaces what is there and one press brings it back', async ({ page }) => {
+  await settings(page, desk(item('mine', [text('keep me')])));
+  await page.getByRole('button', { name: 'Orchard' }).click();
+  expect((await kept(page)).length).toBeGreaterThan(3);
+  await page.locator('.wp-bar').getByRole('button', { name: 'Undo' }).click();
+  expect((await kept(page)).map(k => k.key)).toEqual(['mine']);
+});
+
+test('the workshop: a new widget gets parts and live text, is undone a step, saved, shared as a code and opened from one', async ({ page }) => {
+  const w = await settings(page);
+  await page.getByRole('button', { name: 'New widget' }).click();
+  await page.getByLabel('Name').fill('Harbour');
+  await page.getByLabel('Add a part').selectOption('ring');
+  await expect(page.locator('.wk-list button')).toHaveCount(2);
+  await page.getByLabel('What it shows').selectOption('battery');
+  await page.locator('.wk-head').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByLabel('What it shows')).toHaveValue('day');
+  await page.locator('.wk-list button').first().click();
+  await page.getByLabel('Text', { exact: true }).fill('Now: ');
+  await page.getByLabel('Insert live text').selectOption('temp');
+  await expect(page.locator('.wk-card .wg-text')).toHaveText('Now: 21°');
+  await page.locator('.wk-head').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.wp-item')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Harbour: Copy its code' }).click();
+  const code = JSON.stringify((await w.calls()).map(c => c.args)).match(/foolmoon:\/\/widget\/[\w-]+/)![0];
+  await page.getByLabel('A widget code you were sent').fill('hello');
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('This is not a widget code.');
+  await page.getByLabel('A widget code you were sent').fill(code);
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByLabel('Name')).toHaveValue('Harbour');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.locator('.mk-tags').getByRole('button', { name: 'Mine' }).click();
+  await page.getByRole('button', { name: 'Harbour: Delete' }).click();
+  await page.getByRole('button', { name: 'Harbour: Delete it?' }).click();
+  await expect(page.locator('.wp-item')).toHaveCount(0);
+});
+
+test('nothing on the page is wider than it, in both languages and in the workshop', async ({ page }) => {
+  await settings(page, desk(item('a', [text('{time}')])), 'tr');
+  const over = () => page.evaluate(() => { const m = document.querySelector('main')!; return m.scrollWidth - m.clientWidth; });
+  expect(await over()).toBeLessThanOrEqual(0);
+  await page.locator('.wp-stage .wp-w').focus();
+  await page.getByRole('button', { name: 'Düzenle', exact: true }).click();
+  await expect(page.locator('.wk-canvas')).toBeVisible();
+  expect(await over()).toBeLessThanOrEqual(0);
+});
+
+test('the desktop: cut to its widgets, whole while one is carried, and following Settings', async ({ page }) => {
+  await page.addInitScript(v => { if (!localStorage.getItem('fm.widgets')) localStorage.setItem('fm.widgets', v); }, desk(item('a', [text('{track}')]), item('b', [{ k: 'todos', x: 10, y: 10, w: 140, h: 100 }], { x: 400 })));
+  const w = await open(page, 'widgets', { lang: 'en', answers, size: [1280, 720] });
+  await expect(page.locator('.wd').first()).toHaveText('Clair de Lune');
+  const shapes = async () => (await w.calls()).filter(c => c.cmd === 'widgets_shape').map(c => c.args as { rects: { x: number }[]; whole?: boolean });
+  await expect.poll(async () => (await shapes()).at(-1)?.rects.map(r => r.x)).toEqual([40, 400]);
+  await page.mouse.move(80, 150);
+  await page.mouse.down();
+  await page.mouse.move(180, 250, { steps: 4 });
+  expect((await shapes()).at(-1)).toMatchObject({ whole: true });
+  await page.mouse.up();
+  await expect.poll(async () => (await shapes()).at(-1)?.rects.map(r => r.x)).toEqual([144, 400]);
+  await page.getByRole('button', { name: 'Buy milk: done' }).click();
+  await expect.poll(async () => (await w.calls()).find(c => c.cmd === 'todo_save')?.args).toMatchObject({ todo: { id: 't1', done: true } });
+  await w.emit('fm-pref', { k: 'widgets', v: desk(item('c', [text('only me')])) });
+  await expect(page.locator('.wd')).toHaveText(['only me']);
+});
+
+test('covered by a window, the meters stop asking; seen again, they ask at once', async ({ page }) => {
+  await page.addInitScript(v => localStorage.setItem('fm.widgets', v), desk(item('a', [{ k: 'ring', x: 10, y: 10, w: 100, h: 100, v: 'cpu' }])));
+  await page.clock.install();
+  const w = await open(page, 'widgets', { lang: 'en', answers, size: [1280, 720] });
+  const asked = async () => (await w.calls()).filter(c => c.cmd === 'sys_stats').length;
+  await expect.poll(asked).toBeGreaterThan(0);
+  await page.clock.runFor(7000);
+  const n = await asked();
+  expect(n).toBeGreaterThan(2);
+  await w.emit('widgets-rest', true);
+  await page.clock.runFor(30_000);
+  expect(await asked()).toBeLessThanOrEqual(n + 1);
+  const m = await asked();
+  await w.emit('widgets-rest', false);
+  await expect.poll(asked).toBeGreaterThan(m);
+});

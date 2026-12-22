@@ -1,0 +1,44 @@
+/* A widget's card. Lengths are in the widget's own pixels; its colours come from the skin (skins.ts). */
+.wg{position:relative;flex:none}
+.wg-card{position:relative;overflow:hidden;isolation:isolate;transform-origin:0 0;color:var(--wi);font-family:var(--font);line-height:1.15}
+.wg-card.bare{overflow:visible;text-shadow:0 1px 3px rgb(0 0 0 / .55),0 0 14px rgb(0 0 0 / .35)}
+.wg-card.bare svg{filter:drop-shadow(0 1px 3px rgb(0 0 0 / .45))}
+.wg-bg,.wg-glass{position:absolute;inset:0;border-radius:inherit;z-index:-1}
+.wg-glass{inset:-40px;z-index:-2;border-radius:0;background:linear-gradient(150deg,#56608a,#8a5470);filter:blur(22px) saturate(1.5)}
+.wg-l{position:absolute;display:flex;align-items:center;min-width:0}
+.wg-l.text,.wg-l.todos,.wg-l.month,.wg-l.days{align-items:flex-start}
+.wg-l.mark{outline:1.5px solid var(--wa);outline-offset:2px;border-radius:3px}
+.wg-text{max-width:100%;max-height:100%;overflow:hidden;text-overflow:ellipsis;white-space:pre-wrap;font-variant-numeric:tabular-nums;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6}
+.wg-bar{flex:1;height:100%;border-radius:99px;background:var(--wt);overflow:hidden}
+.wg-bar i{display:block;height:100%;border-radius:inherit;background:currentColor}
+.wg-l.cover{border-radius:10px;overflow:hidden}
+.wg-l.cover img{width:100%;height:100%;object-fit:cover}
+.wg-nocover{display:grid;place-items:center;width:100%;height:100%;background:var(--wt);color:var(--ws)}
+.wg-keys{display:flex;justify-content:space-between;align-items:center;flex:1}
+.wg-keys :is(button,i){display:grid;place-items:center;width:40px;height:36px;padding:0;border:0;border-radius:12px;background:none;color:inherit}
+.wg-keys button:hover{background:var(--wt)}
+.wg-keys button:active{scale:.94}
+.wg-month{width:100%;height:100%;display:flex;flex-direction:column;gap:3px;font-size:9.5px}
+.wg-month>b{padding-left:4px;font-size:11px;font-weight:700;color:var(--wa)}
+.wg-month>div{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;text-align:center}
+.wg-month :is(i,span){display:grid;place-items:center;font-style:normal;font-variant-numeric:tabular-nums}
+.wg-month :is(i,.off){color:var(--ws)}
+.wg-month .on{justify-self:center;align-self:center;width:16px;height:16px;border-radius:50%;background:var(--wi);color:#fff;color:contrast-color(var(--wi));font-weight:700}
+.wg-todos{list-style:none;margin:0;padding:0;width:100%;font-size:12.5px}
+.wg-todos li{display:flex;align-items:center;gap:8px;height:24px}
+.wg-todos :is(button,i){flex:none;width:15px;height:15px;padding:0;border:1.5px solid var(--ws);border-radius:50%;background:none}
+.wg-todos button{position:relative}
+.wg-todos button::before{content:"";position:absolute;inset:-6px}
+.wg-todos button:hover{border-color:var(--wa);background:var(--wa)}
+.wg-todos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wg-none{margin:2px 0;font-size:12px;color:var(--ws)}
+.wg-days{display:flex;width:100%;height:100%;font-size:11px;text-align:center}
+.wg-days>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.wg-days span{width:20px;height:20px}
+.wg-days small{font-size:10.5px;color:var(--ws)}
+.wg-days b{font-weight:600}
+
+/* On the desktop */
+body.widgets{overflow:hidden;background:transparent}
+.wd{position:absolute;left:0;top:0;touch-action:none}
+.wd.held{z-index:5;filter:drop-shadow(0 14px 22px rgb(0 0 0 / .35))}

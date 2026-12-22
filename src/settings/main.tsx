@@ -35,6 +35,8 @@ import * as i18n from '../i18n/settings/main';
 import { TEXT as PACKS_T } from '../i18n/settings/packs';
 import { TEXT as MARKET_T } from '../i18n/settings/market';
 import { MarketTab } from './market';
+import { WidgetsTab } from './widgets';
+import { TEXT as WIDGETS_T } from '../i18n/settings/widgets';
 import { TEXT as STUDIO_T } from '../i18n/settings/studio';
 import { T as PERMS_T } from '../i18n/settings/perms';
 import { TX as SPEECH_T } from '../i18n/settings/speech';
@@ -55,9 +57,9 @@ import { T as GUIDE_T } from '../i18n/settings/guide';
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'market' | 'notch' | 'dock' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
+type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
 const TABS: { id: Tab; icon: string; part?: boolean }[] = [
-  { id: 'general', icon: 'moon' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'windows', icon: 'win' },
+  { id: 'general', icon: 'moon' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'widgets', icon: 'app' }, { id: 'windows', icon: 'win' },
   // `part`: a little room above it, where another kind of page begins
   { id: 'moon', icon: 'chip', part: true }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'links', icon: 'link' },
   { id: 'keys', icon: 'keyb', part: true }, { id: 'search', icon: 'search' }, { id: 'comps', icon: 'box' },
@@ -158,7 +160,7 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
   general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
-  market: [], dock: [], notch: ['notchColor', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
+  market: [], dock: [], widgets: [], notch: ['notchColor', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
@@ -167,11 +169,12 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
+  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['dock', WS_T[L], ['stylesTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
+  widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
   accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', autostart: 'startup başlangıç açılış', winkey: 'start menu başlat windows tuşu',
   quiet: 'ram cpu memory bellek performance performans explorer uyku sleep background arka plan', shellGuard: 'explorer shell kabuk', taskReplace: 'task manager görev yöneticisi', noAds: 'ads reklam öneri', dockAutohide: 'gizle hide', dockOpacity: 'saydam transparent',
@@ -606,6 +609,7 @@ function App() {
           <button className="btn ghost" onClick={() => upd({ ...LOOK })}><Ic n="refresh" sw={1.8} size={14} />{T.resetLook}</button>
         </>}
         {tab === 'market' && <MarketTab L={L} look={look} theme={theme} list={packList} pickTheme={pickTheme} setLook={(l, t) => { setLookState(l); setLook(l); if (t) setTheme(t); }} flash={flash} />}
+        {tab === 'widgets' && s && <WidgetsTab L={L} s={s} onShown={v => setS({ ...s, widgets: v })} flash={flash} />}
         {tab === 'notch' && <>
           <NotchLab look={look} upd={upd} L={L} />
           {look.notch === 'pill' && (

@@ -68,6 +68,7 @@ export const ANSWERS: Record<string, unknown> = {
   },
   quick_controls_get: { volume: 64, muted: false, darkMode: true },
   family_page: { apps: [], checking: false, checked: 0, key: false, task: false },
+  widgets_covered: false,
   audio_sessions_list: [], active_space_now: null,
 };
 

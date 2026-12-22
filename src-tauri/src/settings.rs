@@ -111,6 +111,8 @@ pub struct Settings {
     pub tts_voice: BTreeMap<String, String>,
     /// Speaking speed, 0.5–2; 0 = normal.
     pub tts_speed: f64,
+    /// MoonWidgets are shown on the desktop.
+    pub widgets: bool,
     /// The Moon Pet was turned off.
     pub pet_off: bool,
     /// Where the pet lives: "" on the taskbar, "notch" docked in the notch.

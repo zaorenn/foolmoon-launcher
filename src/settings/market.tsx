@@ -104,7 +104,7 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
   const keep = () => doing(async () => { const i = await packs.saveLocal(own()); setFrom('mine'); flash(T.kept(i.name)); });
   const send = () => doing(async () => {
     const p = own(), c = await packs.encodeShare(p);
-    api.open('https://github.com/zaorenn/foolmoon-market/issues/new?' + new URLSearchParams({ title: p.name, body: c }));
+    api.open('https://github.com/zaorenn/foolmoon-launcher/issues/new?' + new URLSearchParams({ title: '[market] ' + p.name, body: c }));
   });
   const peek = () => doing(async () => { const p = await invoke<Pack>('market_peek', { code: code.trim() }); setCode(''); choose({ ...ofPack('code', p), about: T.fromCode }); });
 

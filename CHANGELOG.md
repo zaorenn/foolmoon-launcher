@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### MoonWidgets
+- Clocks, dates, weather, what the PC is doing, music, tasks and the moon as cards on the desktop: 30 ready-made ones, 15 themes,
+  8 whole layouts. Settings > Widgets shows the desktop in small; whatever is moved there moves on the real one.
+- A workshop to make one: put parts on a card, drag them, choose what they show. A widget is a line of text to share, and holds
+  only words, numbers and colours, so one from somebody else cannot run anything.
+- Under every window and cut to the cards' outlines, so clicks between them reach the desktop. While a window covers them, meters
+  and seconds wait.
+
+### Community shelf
+- The list of shared looks lives in this repository (`market/`).
+
 ### One look
 - **Moonstone**: every window is drawn from one engine. A material (moonstone, ceramic, paper, titanium, obsidian,
   velvet or glass), a stone and where the light falls are worked out into all the colours and shadows, and whatever is picked,

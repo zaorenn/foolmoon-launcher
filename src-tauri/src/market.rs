@@ -1,13 +1,13 @@
 //! The market: looks people made, in one public list anyone can add to.
 //!
-//! The list is a plain file in a public repository; each entry carries a share code, the same one that is
+//! The list is a plain file (market/index.json in this repository); each entry carries a share code, the same one that is
 //! pasted by hand (packs.rs). A code is only colours, numbers and choices from fixed lists, and is checked
 //! here like any other pack, so nothing from the market can run or point anywhere.
 
 use crate::packs::{self, Pack};
 use serde::{Deserialize, Serialize};
 
-const LIST: &str = "https://raw.githubusercontent.com/zaorenn/foolmoon-market/main/index.json";
+const LIST: &str = "https://raw.githubusercontent.com/zaorenn/foolmoon-launcher/main/market/index.json";
 const MAX: u64 = 4 << 20;
 const MAX_ITEMS: usize = 1000;
 
