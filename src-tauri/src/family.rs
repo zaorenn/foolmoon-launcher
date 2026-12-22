@@ -705,4 +705,19 @@ mod tests {
             assert!(FAMILY[..i].iter().all(|o| o.id != m.id && o.dir != m.dir && o.setup != m.setup));
         }
     }
+
+    /// Asks GitHub itself, without a key, as a fresh install does.
+    #[test]
+    #[ignore = "needs the network"]
+    fn every_app_can_be_installed_from_its_page() {
+        let mut missing = Vec::new();
+        for m in FAMILY.iter() {
+            let f = ask(m, None, false);
+            println!("{}: {:?} {}", m.id, f.release.as_ref().map(|u| (&u.version, u.size)), f.why);
+            if f.release.is_none() {
+                missing.push(m.id);
+            }
+        }
+        assert!(missing.is_empty(), "nothing to install for {missing:?}");
+    }
 }
