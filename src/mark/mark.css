@@ -2,7 +2,7 @@
 html,body,#root{margin:0;width:100%;height:100%;overflow:hidden}
 body.mark{font:var(--f3) var(--font);color:var(--ink);background:var(--sheen),var(--grain-img),var(--canvas);user-select:none}
 .mk{height:100%;display:flex;flex-direction:column}
-.mkbar{flex:none;display:flex;align-items:center;gap:14px;padding:12px 14px}
+.mkbar{position:relative;z-index:1;flex:none;display:flex;align-items:center;gap:14px;padding:12px 14px}
 .mktools,.mkinks{display:flex;align-items:center;gap:2px;padding:4px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1);transition:opacity var(--d2)}
 .mkinks.off{opacity:.4}
 .mkt,.mkink{display:grid;place-items:center;width:36px;height:34px;padding:0;border:0;border-radius:var(--r2);background:none;color:var(--ink2);transition:color var(--d1),box-shadow var(--d1)}
@@ -17,9 +17,13 @@ body.mark{font:var(--f3) var(--font);color:var(--ink);background:var(--sheen),va
 .mkink.on b{background:var(--ink)}
 .mksep{width:1px;height:18px;margin:0 5px;background:var(--line)}
 .mkgap{flex:1}
-.mknote{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ok);animation:mk-in var(--d2) var(--out)}
+.mknote{position:absolute;top:calc(100% + 10px);left:50%;translate:-50% 0;box-sizing:border-box;max-width:calc(100% - 48px);padding:9px 15px;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-2);color:var(--ok);pointer-events:none;animation:mk-in var(--d2) var(--out)}
 .mknote.bad{color:var(--bad)}
 .mkbar>.mkt+.mkt{margin-left:-12px}
+.mkhush{flex:none;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 13px;border:0;border-radius:var(--r2);--ic2:var(--acc2);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:600 var(--f3) var(--font);transition:box-shadow var(--d1)}
+.mkhush:hover:not(:disabled){box-shadow:var(--raise-2)}
+.mkhush:active:not(:disabled){box-shadow:var(--sink-1)}
+.mkhush:disabled{opacity:.5}
 .mksave{flex:none;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border:0;border-radius:var(--r2);background:var(--acc);box-shadow:var(--raise-1);color:var(--on-acc);font:600 var(--f3) var(--font);transition:box-shadow var(--d1)}
 .mksave:hover:not(:disabled){box-shadow:var(--raise-2)}
 .mksave:active:not(:disabled){box-shadow:inset 0 1px 3px rgb(0 0 0 / .4)}
@@ -31,9 +35,10 @@ body.mark{font:var(--f3) var(--font);color:var(--ink);background:var(--sheen),va
 .mkstage.text canvas{cursor:text}
 .mkpic textarea{position:absolute;box-sizing:content-box;margin:0;padding:0;border:0;outline:1.5px dashed var(--acc2);outline-offset:4px;background:none;resize:none;overflow:hidden;white-space:pre;font-family:var(--font-display);font-weight:650;line-height:1.25;text-shadow:0 0 2px rgb(255 255 255 / .8)}
 
-.mk :is(.mkt,.mkink,.mksave):focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+.mk :is(.mkt,.mkink,.mkhush,.mksave):focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+@media (max-width:960px){.mkhush span{display:none}.mkhush{padding:0 9px}.mkbar{gap:7px;padding:12px 10px}}
 @keyframes mk-in{from{opacity:0}}
 @media (forced-colors:active){
   .mkt.on,.mkink.on{outline:2px solid Highlight}
-  .mktools,.mkinks,.mkstage,.mksave{border:1px solid CanvasText}
+  .mktools,.mkinks,.mkstage,.mkhush,.mksave{border:1px solid CanvasText}
 }

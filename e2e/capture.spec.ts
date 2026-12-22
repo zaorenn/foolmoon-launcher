@@ -74,9 +74,9 @@ test('only one app’s, as a wall of pictures, and the one just taken comes firs
   await expect(page.locator('.row')).toHaveCount(3);
 });
 
-async function mark(page: Page) {
+async function mark(page: Page, answers: Record<string, unknown> = {}) {
   const file = { __file: await picture(page) };
-  const w = await open(page, 'mark', { size: [760, 460], answers: { mark_path: 'C:\\Shots\\Görüntü 1.png', shot_image: file, shot_save: 'C:\\Shots\\Görüntü 1 - marked.png' } });
+  const w = await open(page, 'mark', { size: [760, 460], answers: { mark_path: 'C:\\Shots\\Görüntü 1.png', shot_image: file, shot_save: 'C:\\Shots\\Görüntü 1 - marked.png', ...answers } });
   const c = page.locator('.mkpic canvas');
   await expect(c).toBeVisible();
   const b = (await c.boundingBox())!;
@@ -149,4 +149,20 @@ test('each Windows shortcut has its switch, and what happens to a picture is cho
   await expect.poll(async () => ((await ran(w, 'settings_set')).at(-1)?.args as { value?: { win_keys?: unknown } })?.value?.win_keys).toEqual({ clip: false });
   await page.locator('.field', { hasText: 'Keep the pictures' }).locator('.sw').click();
   await expect.poll(async () => ((await ran(w, 'settings_set')).at(-1)?.args as { value?: { snap_no_file?: boolean } })?.value?.snap_no_file).toBe(true);
+});
+
+test('private parts of a picture are found and covered with one press, and can be taken back one by one', async ({ page }) => {
+  const { w, px } = await mark(page, { shot_private: [[210, 20, 60, 40], [300, 100, 60, 40]] });
+  const [a, b] = [await px(230, 40), await px(320, 120)];
+  await page.getByRole('button', { name: 'Hide private info' }).click();
+  await expect(page.locator('.mknote')).toContainText('2 parts covered');
+  expect((await ran(w, 'shot_private'))[0].args).toEqual({ path: 'C:\\Shots\\Görüntü 1.png' });
+  expect(await px(230, 40)).not.toEqual(a);
+  expect(await px(320, 120)).not.toEqual(b);
+  // again finds nothing that is not covered already
+  await page.keyboard.press('s');
+  await expect(page.locator('.mknote')).toContainText('Nothing private found');
+  await page.keyboard.press('Control+z');
+  expect(await px(320, 120)).toEqual(b);
+  expect(await px(230, 40)).not.toEqual(a);
 });

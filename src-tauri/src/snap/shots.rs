@@ -253,7 +253,8 @@ mod tests {
         let s = l.iter().find(|s| s.name == "Chrome 1").unwrap();
         assert_eq!((s.w, s.h, s.read), (64, 40, false));
         assert!(!l.iter().any(|s| s.name == "notes"));
-        assert_eq!(key(&ours(&s.path).unwrap()), key(&p));
+        // the folder may be known by its short name (RUNNER~1)
+        assert_eq!(std::fs::canonicalize(ours(&s.path).unwrap()).unwrap(), std::fs::canonicalize(&p).unwrap());
         assert!(ours(&dir.join("notes.txt").to_string_lossy()).is_err());
         assert!(ours(&dir.join(r"..\..\x.png").to_string_lossy()).is_err());
         assert!(ours(r"C:\Windows\win.ini").is_err());

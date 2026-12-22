@@ -7,10 +7,12 @@
 //! | `over.rs` | the window over every screen, and the copy of the screens on it |
 //! | `scene.rs` | what the pointer and the keys do there, and how it is painted |
 //! | `read.rs` | words in the order they are read, and picking them |
+//! | `hush.rs` | what on a picture had better not be shared |
 //! | `card.rs` | what stays afterwards: the card, a pinned picture, a word that it was copied |
 //! | `shots.rs` | the screenshots on this PC, found by what is written on them |
 
 mod card;
+mod hush;
 mod letters;
 mod over;
 pub mod read;
@@ -305,6 +307,16 @@ pub async fn shot_words(path: String) -> Result<usize, String> {
             return Ok(0);
         }
         crate::snippets::set_clipboard(&s).then(|| s.lines().filter(|l| !l.trim().is_empty()).count()).ok_or_else(busy)
+    })
+    .await
+}
+/// Where something private is written on it: [x, y, w, h] in its own pixels.
+#[tauri::command]
+pub async fn shot_private(path: String) -> Result<Vec<[f32; 4]>, String> {
+    off(move || {
+        let _com = crate::com::Com::mta();
+        let page = read::read(&pic_at(&path)?, || true, |_| ())?;
+        Ok(hush::find(&page).iter().map(|r| [r.x, r.y, r.w, r.h]).collect())
     })
     .await
 }

@@ -37,6 +37,8 @@ function Mark() {
   // everything that is settled, so that only the shape being drawn is painted while the pointer moves
   const settled = useRef<HTMLCanvasElement | null>(null);
   const live = useRef<Shape | null>(null);
+  const now = useRef('');
+  now.current = path;
 
   useEffect(() => {
     const load = () => {
@@ -59,7 +61,7 @@ function Mark() {
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  useEffect(() => { if (!note || note.bad) return; const id = window.setTimeout(() => setNote(null), 2600); return () => clearTimeout(id); }, [note]);
+  useEffect(() => { if (!note || note.bad) return; const id = window.setTimeout(() => setNote(null), busy ? 60_000 : 5000); return () => clearTimeout(id); }, [note, busy]);
 
   const [w, h] = [pic?.width ?? 1, pic?.height ?? 1];
   const cut = cropOf(shapes, w, h);
@@ -146,6 +148,24 @@ function Mark() {
     el.addEventListener('pointercancel', up);
   };
 
+  /** Covers what is private on it, each part a step of its own that can be taken back. */
+  const hush = async () => {
+    if (!pic || busy) return;
+    settle();
+    setBusy(true);
+    setNote({ s: T.looking });
+    const from = path;
+    try {
+      const found = await shots.private(path);
+      if (from !== now.current) return;
+      const has = (r: Box) => shapes.some(s => s.t === 'hide' && s.r.x <= r.x + 1 && s.r.y <= r.y + 1 && s.r.x + s.r.w >= r.x + r.w - 1 && s.r.y + s.r.h >= r.y + r.h - 1);
+      const more = found.map(([x, y, w, h]) => ({ x, y, w, h })).filter(r => !has(r)).map(r => ({ t: 'hide', r }) as Shape);
+      if (more.length) { setShapes(a => [...a, ...more]); setUndone([]); }
+      setNote({ s: more.length ? T.hushed(more.length) : T.nothing });
+    } catch (e) { setNote({ s: String(e), bad: true }); }
+    finally { setBusy(false); }
+  };
+
   const save = async () => {
     if (!pic || busy) return;
     setBusy(true);
@@ -179,6 +199,7 @@ function Mark() {
       if (c && (is('y') || (is('z') && e.shiftKey))) { e.preventDefault(); redo(); return; }
       if (c && (is('0') || is('+') || is('=') || is('-'))) { e.preventDefault(); setZoom(z => (is('0') ? 1 : Math.min(8, Math.max(1, z * (is('-') ? 0.8 : 1.25))))); return; }
       if (c || e.altKey) return;
+      if (is('s')) { hush(); return; }
       const t = TOOLS.find(t => is(t.key));
       if (t) { setTool(t.id); return; }
       if (is('1') || is('2') || is('3')) setInk((['red', 'black', 'white'] as Ink[])[Number(e.key) - 1]);
@@ -208,6 +229,7 @@ function Mark() {
           <span className="mksep" />
           {SIZES.map((s, i) => <button key={s} role="radio" aria-checked={size === i} aria-label={T.sizes[i]} title={T.sizes[i]} disabled={plain} className={'mkink' + (size === i ? ' on' : '')} onClick={() => setSize(i)}><b style={{ width: 4 + i * 4, height: 4 + i * 4 }} /></button>)}
         </div>
+        <button className="mkhush" aria-label={T.hush} disabled={!pic || busy} title={tip(T.hushTip, 'S')} onClick={hush}><Ic n="shield" sw={1.8} size={16} /><span>{T.hush}</span></button>
         <span className="mkgap" />
         {note && <span className={'mknote' + (note.bad ? ' bad' : '')} role="status">{note.s}</span>}
         <button className="mkt" aria-label={T.undo} title={tip(T.undo, 'Ctrl+Z')} disabled={!shapes.length} onClick={undo}><Ic n="undo" sw={1.8} size={18} /></button>

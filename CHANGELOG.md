@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Screenshots
+- **Hide private info** in the drawing window (or S): passwords, card and account numbers, identity and phone numbers, e-mail addresses and
+  keys are found on the picture and covered for good. Worked out on this PC; each part can be taken back.
+
 ### MoonWidgets
 - Clocks, dates, weather, what the PC is doing, music, tasks and the moon as cards on the desktop: 30 ready-made ones, 15 themes,
   8 whole layouts. Settings > Widgets shows the desktop in small; whatever is moved there moves on the real one.

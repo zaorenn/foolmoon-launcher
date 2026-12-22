@@ -118,6 +118,8 @@ export const shots = {
   copy: (path: string) => invoke<void>('shot_copy', { path }),
   paste: (path: string) => invoke<void>('shot_paste', { path }),
   words: (path: string) => invoke<number>('shot_words', { path }),
+  /** Where something private is written on it, in its own pixels. */
+  private: (path: string) => invoke<[number, number, number, number][]>('shot_private', { path }),
   pin: (path: string) => invoke<void>('shot_pin', { path }),
   remove: (path: string) => invoke<void>('shot_delete', { path }),
   /** Opens the window for drawing on it. */

@@ -3,6 +3,8 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = 4317;
+// the tests work out the same times the pages show
+process.env.TZ = 'Europe/Istanbul';
 
 export default defineConfig({
   testDir: 'e2e',
