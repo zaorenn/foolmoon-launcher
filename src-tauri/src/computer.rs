@@ -1068,14 +1068,23 @@ mod tests {
             std::thread::sleep(Duration::from_millis(150));
             (unsafe { GetForegroundWindow() } == h).then_some(h)
         });
-        if notepad.is_some() {
-            crate::snippets::type_plain("FoolMoon screen reading test 12345");
-            std::thread::sleep(Duration::from_millis(400));
+        let ahead = || notepad.is_some_and(|h| unsafe { GetForegroundWindow() } == h);
+        let mut shot = None;
+        // a window just opened can miss what is typed into it, and a slow runner draws it late
+        for _ in 0..5 {
+            if ahead() {
+                crate::snippets::type_plain("FoolMoon screen reading test 12345\n");
+            }
+            std::thread::sleep(Duration::from_millis(600));
+            let s = shot.insert(capture_task().expect("capture"));
+            if !ahead() || ocr(s).map_or(true, |l| find_text(&l, "12345", 1).is_some()) {
+                break;
+            }
         }
-        let shot = capture_task().expect("capture");
+        let shot = shot.unwrap();
         // A runner's own windows sometimes come up over Notepad meanwhile, and the picture then
         // shows them: the words are read back only when Notepad was still in front for it.
-        let front = notepad.is_some_and(|h| unsafe { GetForegroundWindow() } == h);
+        let front = ahead();
         assert!(shot.w > 100 && shot.h > 100);
         let url = jpeg_url(&shot, 1280).unwrap();
         assert!(url.starts_with("data:image/jpeg;base64,") && url.len() > 2000);
