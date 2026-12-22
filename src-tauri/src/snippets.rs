@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use windows::Win32::Foundation::{HANDLE, HGLOBAL};
-use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, SetClipboardData};
+use windows::Win32::System::DataExchange::{EmptyClipboard, GetClipboardData, SetClipboardData};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -149,29 +149,23 @@ fn bump(id: &str) {
 /* ---------- placeholders ---------- */
 
 pub fn clipboard_text() -> Option<String> {
-    if !crate::clipboard::open() {
-        return None;
-    }
+    let _held = crate::clipboard::open()?;
     unsafe {
-        let out = (|| {
-            let h = GetClipboardData(CF_UNICODETEXT).ok()?;
-            let g = HGLOBAL(h.0);
-            let p = GlobalLock(g) as *const u16;
-            if p.is_null() {
-                return None;
-            }
-            // Text another app put there without its closing zero must not be read past its end.
-            let max = GlobalSize(g) / 2;
-            let mut n = 0;
-            while n < max && *p.add(n) != 0 {
-                n += 1;
-            }
-            let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
-            let _ = GlobalUnlock(g);
-            Some(s)
-        })();
-        let _ = CloseClipboard();
-        out
+        let h = GetClipboardData(CF_UNICODETEXT).ok()?;
+        let g = HGLOBAL(h.0);
+        let p = GlobalLock(g) as *const u16;
+        if p.is_null() {
+            return None;
+        }
+        // Text another app put there without its closing zero must not be read past its end.
+        let max = GlobalSize(g) / 2;
+        let mut n = 0;
+        while n < max && *p.add(n) != 0 {
+            n += 1;
+        }
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+        let _ = GlobalUnlock(g);
+        Some(s)
     }
 }
 
@@ -185,9 +179,7 @@ pub fn set_clipboard_passing(text: &str) -> bool {
 }
 
 fn put_text(text: &str, passing: bool) -> bool {
-    if !crate::clipboard::open() {
-        return false;
-    }
+    let Some(_held) = crate::clipboard::open() else { return false };
     unsafe {
         let _ = EmptyClipboard();
         let w: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
@@ -211,7 +203,6 @@ fn put_text(text: &str, passing: bool) -> bool {
         if ok && passing {
             crate::clipboard::mark_passing();
         }
-        let _ = CloseClipboard();
         ok
     }
 }

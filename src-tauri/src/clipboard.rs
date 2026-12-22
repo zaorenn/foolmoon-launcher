@@ -7,7 +7,8 @@
 use crate::Lock;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
@@ -175,18 +176,52 @@ fn png_eq(h: &History, id: &str, png: Option<&[u8]>) -> bool {
 
 /* ---------- reading the clipboard ---------- */
 
-/// Opens the clipboard, waiting a moment while another program has it open: most hold it for a
-/// few milliseconds, and giving up at once made a copy or paste fail for no reason anyone could see.
-pub fn open() -> bool {
-    for i in 0..10 {
-        if unsafe { OpenClipboard(None) }.is_ok() {
-            return true;
-        }
-        if i < 9 {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+/// The clipboard, open for this thread alone; closed when it goes out of scope.
+#[must_use = "the clipboard closes again as soon as this is dropped"]
+pub struct Held(#[allow(dead_code)] MutexGuard<'static, ()>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // before the turn is given up, which happens after this
+        unsafe {
+            let _ = CloseClipboard();
         }
     }
-    false
+}
+
+static TURN: Mutex<()> = Mutex::new(());
+
+/// This thread's turn at the clipboard, or None when another thread kept it for all of `wait`.
+fn turn(wait: Duration) -> Option<MutexGuard<'static, ()>> {
+    let end = Instant::now() + wait;
+    loop {
+        match TURN.try_lock() {
+            Ok(g) => return Some(g),
+            Err(TryLockError::Poisoned(g)) => return Some(g.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() >= end => return None,
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+}
+
+/// Opens the clipboard, waiting a moment while another program has it open: most hold it for a
+/// few milliseconds, and giving up at once made a copy or paste fail for no reason anyone could see.
+///
+/// Windows keeps other programs out while it is open, but not the other threads of this one: a
+/// second one opens it too, and the first to close it frees the memory the other is still reading.
+/// Two copies in quick succession, one of them a picture, took FoolMoon down that way. So the
+/// threads take turns.
+pub fn open() -> Option<Held> {
+    let turn = turn(Duration::from_secs(2))?;
+    for i in 0..10 {
+        if unsafe { OpenClipboard(None) }.is_ok() {
+            return Some(Held(turn));
+        }
+        if i < 9 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    None
 }
 
 /// Everything that was on the clipboard, format by format, to put back after borrowing it (to copy
@@ -215,9 +250,7 @@ impl Saved {
     pub fn take() -> Option<Saved> {
         use windows::Win32::Graphics::Gdi::{GetEnhMetaFileBits, HENHMETAFILE};
         use windows::Win32::System::DataExchange::EnumClipboardFormats;
-        if !open() {
-            return None;
-        }
+        let held = open()?;
         let mut out = Vec::new();
         let mut total = 0usize;
         unsafe {
@@ -267,17 +300,15 @@ impl Saved {
                 let _ = GlobalUnlock(g);
                 total += n;
             }
-            let _ = CloseClipboard();
         }
+        drop(held);
         Some(Saved(out))
     }
 
     /// Puts it all back, in the order the app that copied it chose.
     pub fn put_back(&self) -> bool {
         use windows::Win32::Graphics::Gdi::{DeleteEnhMetaFile, SetEnhMetaFileBits};
-        if !open() {
-            return false;
-        }
+        let Some(_held) = open() else { return false };
         unsafe {
             let _ = EmptyClipboard();
             for (f, k) in &self.0 {
@@ -308,7 +339,6 @@ impl Saved {
             if !self.0.is_empty() {
                 mark_passing();
             }
-            let _ = CloseClipboard();
         }
         true
     }
@@ -498,9 +528,7 @@ fn capture() {
         return;
     }
     unsafe {
-        if !open() {
-            return;
-        }
+        let Some(held) = open() else { return };
         let private = IsClipboardFormatAvailable(fmt(w!("ExcludeClipboardContentFromMonitorProcessing"))).is_ok()
             || IsClipboardFormatAvailable(fmt(w!("Clipboard Viewer Ignore"))).is_ok()
             || {
@@ -527,7 +555,7 @@ fn capture() {
                 dib = read_dib().map(|b| (b, base("image")));
             }
         }
-        let _ = CloseClipboard();
+        drop(held);
         // Turned into PNG with the clipboard closed again: a large screenshot takes a good part of
         // a second to encode, and while FoolMoon held the clipboard that long, the app it was
         // pasted into right after copying could not open it and pasted nothing.
@@ -618,13 +646,11 @@ pub fn set_pic(p: &foolmoon_core::paint::Pic) -> bool {
     for row in p.px.chunks_exact(p.w as usize).rev() {
         b.extend(row.iter().flat_map(|c| (c | 0xFF00_0000).to_le_bytes()));
     }
-    if !open() {
-        return false;
-    }
+    let Some(held) = open() else { return false };
     unsafe {
         let _ = EmptyClipboard();
         let ok = put(CF_DIB, &b);
-        let _ = CloseClipboard();
+        drop(held);
         OWN.store(windows::Win32::System::DataExchange::GetClipboardSequenceNumber(), std::sync::atomic::Ordering::Release);
         ok
     }
@@ -644,26 +670,20 @@ pub fn add_picture(png: Vec<u8>, w: u32, h: u32, app: &str) {
 /// Puts a PNG picture on the clipboard, as apps paste pictures.
 pub fn set_png(png: &[u8]) -> bool {
     let Some(dib) = png_to_dib(png) else { return false };
-    if !open() {
-        return false;
-    }
+    let Some(_held) = open() else { return false };
     unsafe {
         let _ = EmptyClipboard();
-        let ok = put(CF_DIB, &dib);
-        let _ = CloseClipboard();
-        ok
+        put(CF_DIB, &dib)
     }
 }
 
 /// Puts an entry back on the clipboard in its original form (text, files or image).
 pub fn set(c: &Clip) -> bool {
     let Some(hist) = HIST.get() else { return false };
-    if !open() {
-        return false;
-    }
+    let Some(_held) = open() else { return false };
     unsafe {
         let _ = EmptyClipboard();
-        let ok = match c.kind.as_str() {
+        match c.kind.as_str() {
             "files" => {
                 // DROPFILES header (20 bytes, wide chars) + double-NUL-terminated path list.
                 let mut b: Vec<u8> = Vec::new();
@@ -686,9 +706,7 @@ pub fn set(c: &Clip) -> bool {
                 let b: Vec<u8> = c.text.encode_utf16().chain(Some(0)).flat_map(|u| u.to_le_bytes()).collect();
                 put(CF_UNICODETEXT, &b)
             }
-        };
-        let _ = CloseClipboard();
-        ok
+        }
     }
 }
 
@@ -761,6 +779,24 @@ pub fn resave() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The clipboard itself is not touched: only the turns the threads take at it.
+    #[test]
+    fn one_thread_at_a_time_has_the_clipboard() {
+        let mine = turn(Duration::from_secs(5)).unwrap();
+        assert!(std::thread::spawn(|| turn(Duration::from_millis(30)).is_none()).join().unwrap());
+        let waits = std::thread::spawn(|| turn(Duration::from_secs(5)).is_some());
+        std::thread::sleep(Duration::from_millis(20));
+        drop(mine);
+        assert!(waits.join().unwrap());
+        // a thread that panicked with it does not keep it for good
+        let _ = std::thread::spawn(|| {
+            let _g = turn(Duration::from_secs(5));
+            panic!("on purpose");
+        })
+        .join();
+        assert!(turn(Duration::from_secs(5)).is_some());
+    }
 
     #[test]
     fn a_copied_picture_becomes_a_png_the_right_way_up() {
