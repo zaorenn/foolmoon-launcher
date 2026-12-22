@@ -124,13 +124,13 @@ fn set_regs(regs: &[Reg], on: bool) -> Result<(), String> {
     let name = |x: &Reg| format!("{}\\{}", x.key, x.name);
     if on {
         // written down first: a crash half way still leaves the way back
-        for x in regs {
-            let now = read(x).unwrap_or(Value::Null);
-            if now != as_json(x.on) {
-                was.entry(name(x)).or_insert(now);
+        // all of them, also one that already reads as wanted: off must leave that one alone too
+        if !is_on(regs) {
+            for x in regs {
+                was.entry(name(x)).or_insert_with(|| read(x).unwrap_or(Value::Null));
             }
+            keep(&was)?;
         }
-        keep(&was)?;
     }
     let mut failed = None;
     for x in regs {
@@ -176,11 +176,14 @@ fn announce() {
     if cfg!(test) {
         return;
     }
-    for area in [w!("TraySettings"), w!("ImmersiveColorSet"), w!("Policy")] {
-        unsafe {
-            SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(area.as_ptr() as isize), SMTO_ABORTIFHUNG, 120, None);
+    // on a thread of its own: a window slow to answer must not hold up the switch in Settings
+    std::thread::spawn(|| {
+        for area in [w!("TraySettings"), w!("ImmersiveColorSet"), w!("Policy")] {
+            unsafe {
+                SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(area.as_ptr() as isize), SMTO_ABORTIFHUNG, 120, None);
+            }
         }
-    }
+    });
 }
 
 #[cfg(test)]
@@ -191,11 +194,12 @@ mod tests {
 
     #[test]
     fn turning_one_off_gives_back_what_was_there() {
-        let regs = [r(K, "had", D(1), Some(D(9))), r(K, "missing", D(1), None), r(K, "word", S("60"), Some(S("400")))];
+        let regs = [r(K, "had", D(1), Some(D(9))), r(K, "missing", D(1), None), r(K, "word", S("60"), Some(S("400"))), r(K, "already", D(0), Some(D(1)))];
         for x in &regs {
             delete_reg_value(x.key, x.name);
         }
         write_reg_dword(K, "had", 7).unwrap();
+        write_reg_dword(K, "already", 0).unwrap();
         write_reg_string(K, Some("word"), "250").unwrap();
         assert!(!is_on(&regs));
         set_regs(&regs, true).unwrap();
@@ -204,6 +208,7 @@ mod tests {
         set_regs(&regs, true).unwrap();
         set_regs(&regs, false).unwrap();
         assert_eq!(read_reg_dword(K, "had"), Some(7));
+        assert_eq!(read_reg_dword(K, "already"), Some(0), "it was so before, so it stays so");
         assert_eq!(read_reg_dword(K, "missing"), None);
         assert_eq!(read_reg_string(K, "word").as_deref(), Some("250"));
         for x in &regs {

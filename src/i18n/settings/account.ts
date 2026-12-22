@@ -58,6 +58,7 @@ export const T = {
     signOut: 'Çıkış yap',
     pushed: 'Tüm ayarların ve bağlantıların güvenle yedeklendi.',
     pulled: (n: number) => `Yedeğin başarıyla geri yüklendi · ${n} öğe`,
+    shut: 'FoolMoon hesapları henüz açılmadı. Ayarların bu bilgisayarda kalır ve eskisi gibi çalışır.',
     signedOut: 'Hesabından çıkış yapıldı.',
   },
   en: {
@@ -117,6 +118,7 @@ export const T = {
     signOut: 'Sign out',
     pushed: 'Your settings and quick links are safely backed up.',
     pulled: (n: number) => `Your backup has been restored · ${n} items`,
+    shut: 'FoolMoon accounts are not open yet. Your settings stay on this PC and work as before.',
     signedOut: 'You have been signed out.',
   },
 };

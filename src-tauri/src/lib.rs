@@ -683,7 +683,7 @@ pub(crate) fn open_settings(app: &AppHandle, page: Option<String>) -> Result<(),
     };
     tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App(url.into()))
         .title("FoolMoon")
-        .inner_size(900.0, 620.0)
+        .inner_size(960.0, 720.0)
         .min_inner_size(760.0, 520.0)
         .center()
         .theme(Some(tauri::Theme::Dark))

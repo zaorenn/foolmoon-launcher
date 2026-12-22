@@ -675,3 +675,10 @@ test('Voice commands: one being edited keeps its place when another is removed, 
   await page.getByRole('button', { name: 'Save' }).click();
   await expect.poll(saved).toEqual([{ say: 'second', kind: 'open', arg: 'example.net', off: true }]);
 });
+
+test('with no account service behind it, the Account page says so and asks for no password', async ({ page }) => {
+  await open(page, 'settings', { size: SIZE, answers: { cloud_status: { configured: false, signedIn: false } } });
+  await page.locator('nav > button', { hasText: 'Account' }).click();
+  await expect(page.locator('main [role=status]')).toContainText('not open yet');
+  await expect(page.locator('main input[type=password]')).toHaveCount(0);
+});

@@ -753,7 +753,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .ws-stage-win{position:absolute;left:22px;top:16px;width:180px;height:66px;border-radius:10px;background:rgb(255 255 255 / .06);backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgb(255 255 255 / .14),0 10px 24px -14px #000}
 .ws-stage-dots{display:flex;gap:5px;padding:9px 10px}
 .ws-stage-dots i{width:7px;height:7px;border-radius:50%;background:rgb(255 255 255 / .24)}
-.ws-stage-hint{position:absolute;left:calc(50% + 32px);top:14px;translate:-50% 0;padding:4px 10px;border-radius:999px;background:rgb(0 0 0 / .45);color:rgb(255 255 255 / .78);font:500 10.5px/1.2 var(--font);white-space:nowrap;backdrop-filter:blur(8px)}
+.ws-stage-hint{position:absolute;right:14px;top:14px;max-width:calc(100% - 236px);overflow:hidden;text-overflow:ellipsis;padding:4px 10px;border-radius:999px;background:rgb(0 0 0 / .45);color:rgb(255 255 255 / .78);font:500 10.5px/1.2 var(--font);white-space:nowrap;backdrop-filter:blur(8px)}
 .ws-stage-sub{margin:-2px 0 2px;font-size:var(--f1);color:var(--ink3);line-height:1.4}
 .ws-applybar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:var(--r2);background:color-mix(in srgb,var(--acc) 12%,var(--sunk));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 32%,transparent);font:600 var(--f2) var(--font);color:var(--ink)}
 .ws-applybar>span{display:inline-flex;align-items:center;gap:6px}
@@ -777,6 +777,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .ws-stage.slips.pos-right :is(.ws-st-bar,.ws-st-islands){animation:slipright 2.4s var(--out) 1}
 @keyframes slipdown{0%,100%{transform:none}25%,65%{transform:translateY(130%)}}
 @keyframes slipright{0%,100%{transform:none}25%,65%{transform:translateX(130%)}}
+.ws-stage.pos-right .ws-stage-hint{right:76px;max-width:calc(100% - 298px)}
 .ws-sticky{position:sticky;top:-18px;z-index:4;display:flex;flex-direction:column;gap:9px;margin:-6px -8px 0;padding:8px;border-radius:calc(14px + 8px);background:var(--bump)}
 .ws-st-btn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgb(255 255 255 / .12)}
 .ws-stage.is-light .ws-st-btn{background:rgb(30 24 20 / .08)}

@@ -70,6 +70,8 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
     }, () => {});
   }, []);
 
+  // a build without the service behind it says so, rather than taking a password it cannot use
+  const shut = !!st && !st.configured && !st.signedIn;
   const clear = () => { setMsg(''); setErr(''); };
   const switchMode = (m: Mode) => { setMode(m); clear(); };
 
@@ -271,7 +273,8 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
         </div>
       </div>
 
-      {mode === 'up' && (
+      {shut && <p className="acct-card muted" role="status">{T.shut}</p>}
+      {!shut && mode === 'up' && (
         <form className="acct-card" onSubmit={submitSignUp}>
           <div className="seg acct-seg">
             <button type="button" className="on" aria-pressed="true" onClick={() => switchMode('up')}>{T.signUp}</button>
@@ -337,7 +340,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
         </form>
       )}
 
-      {mode === 'in' && (
+      {!shut && mode === 'in' && (
         <form className="acct-card" onSubmit={submitSignIn}>
           <div className="seg acct-seg">
             <button type="button" aria-pressed="false" onClick={() => switchMode('up')}>{T.signUp}</button>
@@ -371,7 +374,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
         </form>
       )}
 
-      {mode === 'verify' && (
+      {!shut && mode === 'verify' && (
         <form className="acct-card" onSubmit={submitVerify}>
           <div className="acct-vhead">
             <div className="acct-vicon" aria-hidden="true"><Ic n="shield" size={20} sw={1.9} /></div>
@@ -410,7 +413,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
         </form>
       )}
 
-      {mode === 'forgot' && (
+      {!shut && mode === 'forgot' && (
         <form className="acct-card" onSubmit={submitForgot}>
           <div className="acct-vhead">
             <div className="acct-vicon" aria-hidden="true"><Ic n="lock" size={20} sw={1.9} /></div>
