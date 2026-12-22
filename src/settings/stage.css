@@ -1,0 +1,61 @@
+/* A desktop in small; every length is a share of its width (1em is 1/50 of it). */
+.dstage{container-type:inline-size;width:100%;border-radius:var(--r3);overflow:hidden}
+.ds{position:relative;aspect-ratio:16/9;font-size:2cqw;overflow:hidden;background:#171923 center/cover no-repeat;background-image:radial-gradient(60% 90% at 82% 100%,#7a3b4d,transparent 65%),radial-gradient(60% 80% at 12% 8%,#31406e,transparent 68%),linear-gradient(160deg,#151824,#221b2b)}
+.ds i,.ds b,.ds em,.ds u{display:block;font-style:normal;flex:none}
+.ds-win{position:absolute;left:14em;top:6.4em;width:22em;padding:.9em;display:flex;flex-direction:column;gap:.5em;background:var(--sheen),var(--grain-img),var(--pane);box-shadow:0 .1em .3em rgb(0 0 0 / .3),0 1.4em 3em -.6em rgb(0 0 0 / .55),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi)}
+.ds-q{display:flex;align-items:center;height:2.1em;padding:0 .8em;border-radius:.5em;background:var(--sunk)}
+.ds-q i{width:7em;height:.42em;border-radius:1em;background:var(--ink3)}
+.ds-row{display:flex;align-items:center;gap:.7em;height:2.1em;padding:0 .6em;border-radius:.5em}
+.ds-row.on{background:var(--bump);box-shadow:0 .1em .3em rgb(0 0 0 / .18),inset 0 1px 0 var(--rim-hi)}
+.ds-row i{width:1.1em;height:1.1em;border-radius:.32em;background:var(--sunk)}
+.ds-row.on i{background:var(--acc)}
+.ds-row b{width:6.4em;height:.44em;border-radius:1em;background:var(--ink2)}
+.ds-row.on b{width:8em;background:var(--ink)}
+.ds-row em{margin-left:auto;width:2.2em;height:.44em;border-radius:1em;background:var(--ink3)}
+.ds-notch{position:absolute;left:50%;top:.6em;translate:-50% 0;transform-origin:50% 0;display:flex;align-items:center;gap:.5em;height:1.9em;min-width:8.6em;padding:0 .8em;background:var(--sheen),var(--grain-img),var(--pane);box-shadow:0 .2em .8em rgb(0 0 0 / .35),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi)}
+.ds-notch.p-top{top:0}
+.ds-notch.p-bottom{top:auto;bottom:4.2em;transform-origin:50% 100%}
+.ds-notch.p-bottom.dr{bottom:.6em}
+.ds-notch i{width:.7em;height:.7em;border-radius:50%;background:var(--acc)}
+.ds-notch em{width:3em;height:.36em;border-radius:1em;background:var(--ink3)}
+.ds-notch b{margin-left:auto;width:1.9em;height:.42em;border-radius:1em;background:var(--ink)}
+.ds-notch.n-minimal{min-width:5em;height:.3em;padding:0;gap:0}
+.ds-dock{position:absolute;display:flex;align-items:center;justify-content:space-between;--k:1.6em}
+.ds-dock.s-medium{--k:1.85em}
+.ds-dock.s-large{--k:2.1em}
+.ds-dock.bottom{left:.8em;right:.8em;bottom:.6em}
+.ds-dock.bar.bottom{left:0;right:0;bottom:0;padding:.15em .5em}
+.ds-dock.right{top:.8em;bottom:.8em;right:.6em;flex-direction:column}
+.ds-dock.bar.right{top:0;bottom:0;right:0;padding:.5em .15em}
+.ds-g{display:flex;align-items:center;gap:.4em;padding:.4em .5em}
+.ds-dock.right .ds-g{flex-direction:column;padding:.5em .4em}
+.ds-dock.isl .ds-g{box-shadow:0 .5em 1.2em -.4em rgb(0 0 0 / .55),inset 0 0 0 1px rgb(255 255 255 / .12),inset 0 1px 0 rgb(255 255 255 / .2)}
+.ds-dock.bar{box-shadow:inset 0 1px 0 rgb(255 255 255 / .14)}
+/* apps in the middle of the screen, however wide what stands beside them is */
+.ds-dock.bottom>.ds-g:first-child,.ds-dock.bottom>.ds-g:last-child{min-width:0}
+.ds-dock.bottom:not(.left) .mid{position:absolute;left:50%;translate:-50% 0}
+.ds-dock.right .mid{position:absolute;top:50%;translate:0 -50%}
+.ds-dock.bottom.left .mid{margin:0 auto 0 .5em}
+.ds-start{width:calc(var(--k)*.62);height:calc(var(--k)*.62);margin:calc(var(--k)*.19);border-radius:50%;box-shadow:inset -.22em -.06em 0 0 currentColor}
+.ds-find{width:calc(var(--k)*.5);height:calc(var(--k)*.5);margin:calc(var(--k)*.25);border-radius:50%;box-shadow:inset 0 0 0 .13em currentColor;opacity:.75}
+.ds-find.wide{width:5.4em;height:calc(var(--k)*.76);margin:0;border-radius:1em;box-shadow:none;background:currentColor;opacity:.14}
+.ds-app{position:relative;width:var(--k);height:var(--k);border-radius:28%;background:var(--c)}
+.a0{--c:linear-gradient(160deg,#ffcf6b,#ef9d2f)}
+.a1{--c:linear-gradient(160deg,#78b6ff,#3a6fe0)}
+.a2{--c:linear-gradient(160deg,#f4f2ee,#cfcac2)}
+.a3{--c:linear-gradient(160deg,#454a58,#23262f)}
+.a4{--c:linear-gradient(160deg,#ff8b8b,#d43a46)}
+.ds-app u{position:absolute;left:30%;right:30%;bottom:-.28em;height:.14em;border-radius:1em;background:currentColor}
+.ds-dock.right .ds-app u{left:auto;right:-.28em;top:30%;bottom:30%;width:.14em;height:auto}
+.ds-app.lbl{margin-right:3.4em}
+.ds-app.lbl::after{content:"";position:absolute;left:calc(100% + .4em);top:50%;width:2.6em;height:.36em;margin-top:-.18em;border-radius:1em;background:currentColor;opacity:.7}
+.ds-tray{display:flex;align-items:center;gap:.45em;height:var(--k)}
+.ds-dock.right .ds-tray{flex-direction:column;height:auto;padding:.3em 0}
+.ds-tray i{width:.62em;height:.62em;border-radius:.2em;background:currentColor;opacity:.7}
+.ds-tray b{width:2em;height:.44em;border-radius:1em;background:currentColor}
+.ds-dock.right .ds-tray b{width:1.3em}
+.ds-tray.c i:first-child{display:none}
+/* it hides on the real desktop; here it is drawn whole, with the edge it slips behind marked */
+.ds-dock.hide.bottom::after,.ds-dock.hide.right::after{content:"";position:absolute;border-radius:1em;background:#fff;opacity:.55}
+.ds-dock.hide.bottom::after{left:50%;bottom:-.42em;width:5em;height:.18em;translate:-50% 0}
+.ds-dock.hide.right::after{top:50%;right:-.42em;height:5em;width:.18em;translate:0 -50%}

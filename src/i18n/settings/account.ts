@@ -3,8 +3,8 @@
 export const T = {
   tr: {
     title: 'FoolMoon Hesabı',
-    sub: 'Görünümün, çentik düzenin, kısayolların ve hızlı bağlantıların tek bir yerde güvende. Yeni bir cihaza geçtiğinde giriş yapman yeterli.',
-    perkLook: 'Görünüm ve Çentik',
+    sub: 'Görünümün, notch düzenin, kısayolların ve hızlı bağlantıların tek bir yerde güvende. Yeni bir cihaza geçtiğinde giriş yapman yeterli.',
+    perkLook: 'Görünüm ve notch',
     perkLinks: 'Hızlı Bağlantılar ve Notlar',
     perkSafe: 'E-posta Doğrulamalı',
     signIn: 'Giriş yap',
@@ -49,7 +49,7 @@ export const T = {
     syncTitle: 'Bulut Yedekleme',
     lastSync: (s: string) => `Son eşitleme: ${s}`,
     neverSynced: 'Henüz buluta yedeklenmedi',
-    syncLook: 'Görünüm & Çentik',
+    syncLook: 'Görünüm ve notch',
     syncKeys: 'Kısayol düzeni',
     syncLinks: 'Hızlı bağlantılar',
     syncPrefs: 'Snippet & ayarlar',

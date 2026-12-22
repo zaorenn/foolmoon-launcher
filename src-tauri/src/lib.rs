@@ -38,6 +38,9 @@ mod live;
 mod wm;
 mod shell;
 mod winshell;
+mod market;
+mod quiet;
+mod tweaks;
 mod icons;
 mod intent;
 mod media;
@@ -238,7 +241,7 @@ fn style_frame(w: &tauri::WebviewWindow, border: u32, caption: u32) {
 }
 
 fn style_launcher(w: &tauri::WebviewWindow) {
-    style_frame(w, 0x0024_1d2a, 0x0018_1416); // #2a1d24 border, #161418 caption
+    style_frame(w, 0xFFFF_FFFE, 0x0018_1416); // DWMWA_COLOR_NONE border (no 1px white corner bleed), #161418 caption
 }
 
 /// Puts the calling thread into background mode: low CPU, disk and memory priority. Chores that
@@ -492,6 +495,7 @@ pub fn run() {
             flow::watch(handle.clone());
             phone::watch(handle.clone());
             std::thread::spawn(shelf::move_old);
+            quiet::refresh();
             shelf::watch(handle.clone());
             notch::watch_downloads(handle.clone());
             notch::watch_spaces(handle.clone());
@@ -565,7 +569,7 @@ pub fn run() {
             cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
-            winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
+            market::market_list, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
             winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,
             system::quick_controls_get, system::quick_volume_set, system::quick_mute_toggle, system::quick_dark_toggle, system::quick_open_uri
         ])

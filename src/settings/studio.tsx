@@ -28,7 +28,7 @@ export function buildMoonpackV2(name: string, theme: string, look: Look, author 
   if (look.accent) { colors.acc = look.accent; delete colors.acc2; delete colors.sel; }
   if (look.stone) colors.tint = look.stone;
   if (look.notchColor) colors.notch = look.notchColor;
-  const { notch, notchColor, notchRadius, place, idleShow, hoverOpen, wheel, music, lyrics, musicTint, shelf, weather, sys, compact, width, font, anim, material, stone, finish } = look;
+  const { notch, notchColor, notchRadius, notchScale, tabsPlace, place, idleShow, hoverOpen, wheel, music, lyrics, musicTint, shelf, weather, sys, compact, width, font, anim, material, stone, finish } = look;
   return {
     moonpack: 2,
     name: name.trim() || tp?.name || (theme === 'new' ? 'New Moon' : 'Blood Moon'),
@@ -36,7 +36,7 @@ export function buildMoonpackV2(name: string, theme: string, look: Look, author 
     theme: {
       base: tp ? tp.base : theme === 'new' ? 'new' : 'blood',
       colors,
-      look: { material, ...(stone ? { stone } : {}), finish, notch, ...(notchColor ? { notchColor } : {}), notchRadius, place, idleShow, hoverOpen, wheel, music, lyrics, musicTint, shelf, weather, sys, compact, width, font, anim },
+      look: { material, ...(stone ? { stone } : {}), finish, notch, ...(notchColor ? { notchColor } : {}), notchRadius, notchScale, tabsPlace, place, idleShow, hoverOpen, wheel, music, lyrics, musicTint, shelf, weather, sys, compact, width, font, anim },
     },
   };
 }

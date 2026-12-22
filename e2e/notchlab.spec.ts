@@ -6,7 +6,7 @@ const lookOf = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getIt
 
 async function workshop(page: Page) {
   await open(page, 'settings', { size: [960, 900] });
-  await page.locator('nav > button', { hasText: 'Appearance' }).click();
+  await page.locator('nav > button', { hasText: 'Notch' }).click();
   const lab = page.locator('.nlab');
   await lab.scrollIntoViewIfNeeded();
   return lab;

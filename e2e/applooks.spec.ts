@@ -7,7 +7,7 @@ test('one app can wear a look of its own, then go back to the shared one', async
   const files = page.locator('.al-row[data-app="moonfiles"]'), term = page.locator('.al-row[data-app="moonterm"]');
   await expect(files).toContainText('Shared look');
   await expect(term).toContainText('Its own look');
-  await files.getByRole('button', { name: 'Give this' }).click();
+  await files.getByRole('button', { name: 'Copy launcher look' }).click();
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'theme_app_write').map(c => (c.args as { app: string }).app)).toEqual(['moonfiles']);
   const sent = (await w.calls()).find(c => c.cmd === 'theme_app_write')!.args as { theme: { choice: unknown } };
   expect(sent.theme.choice).toBeTruthy();

@@ -211,6 +211,8 @@ pub struct Settings {
     pub snap_no_card: bool,
     /// Pre-releases are offered too (the beta channel).
     pub update_beta: bool,
+    /// The parts of Windows behind the launcher and the dock run in efficiency mode (quiet.rs).
+    pub quiet_shell: bool,
 }
 
 impl Settings {
@@ -317,6 +319,7 @@ pub fn set(mut s: Settings) -> Vec<String> {
     let channel = old.update_beta != s.update_beta;
     *CUR.guard() = Some(s);
     crate::combos::refresh();
+    crate::quiet::refresh();
     if rewrite {
         std::thread::spawn(crate::vault::rewrite_all);
     }

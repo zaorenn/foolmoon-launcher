@@ -343,7 +343,9 @@ pub fn start(app: AppHandle) {
             // and the notch's hover state with it.
             let took = through == Some(false);
             let m = if took { 14.0 } else { 3.0 };
-            let within = !away && w > 0.0 && h > 0.0 && cx >= x - m && cx <= x + w + m && cy >= y - m && cy <= y + h + m + 2.0;
+            let top_flush = PLACE.guard().as_str() == "top";
+            let y_min = if top_flush { 0.0 } else { y - m };
+            let within = !away && w > 0.0 && h > 0.0 && cx >= x - m && cx <= x + w + m && cy >= y_min && cy <= y + h + m + 2.0;
             out_for = if within { 0 } else { out_for + 1 };
             let inside = within || (took && !away && out_for < 2);
             let near = !away && cx >= x - 160.0 && cx <= x + w + 160.0 && cy >= y - 160.0 && cy <= y + h + 160.0;

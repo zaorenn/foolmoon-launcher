@@ -49,6 +49,65 @@ pub struct Pack {
     pub theme: Option<Theme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pet: Option<Pet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dock: Option<Dock>,
+}
+
+/// The dock a look goes with. How it looks and sits, never whether it is on: that stays the user's own.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Dock {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autohide: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop_always: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maximized_backdrop: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_radius: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opaque: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adaptive_tone: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magnify: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hyperisland: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_titles: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apps_left: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tray_compact: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_shadow: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_divider: Option<bool>,
+}
+
+fn clean_dock(d: &mut Dock) {
+    let one = |v: &mut Option<String>, of: &[&str]| {
+        if v.as_deref().is_some_and(|x| !of.contains(&x)) {
+            *v = None;
+        }
+    };
+    one(&mut d.position, &["bottom", "right"]);
+    one(&mut d.size, &["small", "medium", "large"]);
+    one(&mut d.maximized_backdrop, &["off", "blur", "solid", "merge_bar"]);
+    one(&mut d.magnify, &["off", "highlight", "subtle", "full"]);
+    one(&mut d.search, &["field", "icon", "hidden"]);
+    d.corner_radius = d.corner_radius.map(|v| v.min(28));
+    d.opacity = d.opacity.map(|v| v.clamp(20, 100));
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -97,6 +156,12 @@ pub struct Look {
     /// Custom corner radius for the notch pill in CSS px (10–32).
     #[serde(default, rename = "notchRadius", skip_serializing_if = "Option::is_none")]
     pub notch_radius: Option<f64>,
+    /// The whole notch drawn larger or smaller (0.85–1.2).
+    #[serde(default, rename = "notchScale", skip_serializing_if = "Option::is_none")]
+    pub notch_scale: Option<f64>,
+    /// Where the open notch shows its tabs: "inside", "top" or "side".
+    #[serde(default, rename = "tabsPlace", skip_serializing_if = "Option::is_none")]
+    pub tabs_place: Option<String>,
     #[serde(default, rename = "hoverOpen", skip_serializing_if = "Option::is_none")]
     pub hover_open: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -292,7 +357,7 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
         for v in t.colors.values_mut() {
             *v = v.trim().to_string();
         }
-        if !matches!(t.look.notch.as_deref(), None | Some("card" | "pill" | "glass" | "frost" | "paper" | "minimal")) {
+        if !matches!(t.look.notch.as_deref(), None | Some("card" | "pill" | "glass" | "frost" | "paper" | "minimal" | "perch")) {
             t.look.notch = None;
         }
         t.look.material = t.look.material.take().filter(|m| foolmoon_core::Material::of(m).is_some());
@@ -325,6 +390,10 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
         if !matches!(t.look.anim.as_deref(), None | Some("full" | "reduced" | "off")) {
             t.look.anim = None;
         }
+        if !matches!(t.look.tabs_place.as_deref(), None | Some("inside" | "top" | "side")) {
+            t.look.tabs_place = None;
+        }
+        t.look.notch_scale = t.look.notch_scale.filter(|v| v.is_finite()).map(|v| v.clamp(0.85, 1.2));
         t.look.notch_radius = t.look.notch_radius.filter(|v| v.is_finite()).map(|v| v.clamp(10.0, 32.0).round());
         t.look.width = t.look.width.filter(|v| v.is_finite()).map(|v| v.clamp(600.0, 1000.0).round());
         t.look.font = t.look.font.filter(|v| v.is_finite()).map(|v| v.clamp(85.0, 125.0).round());
@@ -344,6 +413,9 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
         if !pet.moods.contains_key("idle") {
             return Err(if tr { "Petin bekleme (idle) çizimi yok ya da resimleri okunamadı." } else { "The pet has no idle drawing, or its images couldn't be read." }.into());
         }
+    }
+    if let Some(d) = &mut p.dock {
+        clean_dock(d);
     }
     if p.theme.is_none() && p.pet.is_none() {
         return Err(if tr { "Pakette ne tema ne de pet var." } else { "The pack has neither a theme nor a pet." }.into());
@@ -662,6 +734,7 @@ mod tests {
                 },
             }),
             pet: None,
+            dock: None,
         };
         let code = encode_share(p).unwrap();
         assert!(code.starts_with("foolmoon://pack/"));

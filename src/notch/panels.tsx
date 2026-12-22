@@ -169,7 +169,7 @@ function QuickControls() {
             <Ic n={q.muted ? 'mute' : 'vol'} sw={2} size={13} />
           </button>
           <span className="aname">{T.qVol}</span>
-          <input type="range" min={0} max={100} value={q.muted ? 0 : q.volume} aria-label={T.qVol} onChange={e => setVol(+e.target.value)} />
+          <input type="range" min={0} max={100} value={q.muted ? 0 : q.volume} style={{ '--v': (q.muted ? 0 : q.volume) / 100 } as React.CSSProperties} aria-label={T.qVol} onChange={e => setVol(+e.target.value)} />
           <small>{q.muted ? '0%' : q.volume + '%'}</small>
         </div>
       )}
@@ -370,7 +370,7 @@ function AudioMixer() {
             <Ic n={a.muted ? 'mute' : 'vol'} sw={2} size={12} />
           </button>
           <span className="aname">{a.name}</span>
-          <input type="range" min={0} max={100} value={a.muted ? 0 : a.volume} aria-label={a.name} onChange={e => set(a.pid, +e.target.value, false)} />
+          <input type="range" min={0} max={100} value={a.muted ? 0 : a.volume} style={{ '--v': (a.muted ? 0 : a.volume) / 100 } as React.CSSProperties} aria-label={a.name} onChange={e => set(a.pid, +e.target.value, false)} />
           <small>{a.muted ? '0%' : a.volume + '%'}</small>
         </div>
       ))}

@@ -1,0 +1,36 @@
+// The words of src/settings/market.tsx, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+
+export const TEXT = {
+  tr: {
+    lead: 'Bir masaüstü seç, kendi duvar kâğıdının üstünde gör, beğenirsen uygula. Pencereler, notch ve dock birlikte ya da ayrı ayrı değişir.',
+    ready: 'Hazır', people: 'Topluluk', mine: 'Benim', all: 'Hepsi',
+    tags: { dark: 'Koyu', light: 'Açık', glass: 'Cam', calm: 'Sakin', colour: 'Renkli', work: 'Çalışma' } as Record<string, string>,
+    now: 'Şu anki masaüstün', nowSub: 'Aşağıdan birini seç; uygulamadan önce burada görürsün.', by: (n: string) => `${n} yaptı`,
+    parts: 'Neler değişsin', win: 'Pencereler', notch: 'Notch', dock: 'Dock',
+    dockNeeds: 'Dock için MoonFiles gerekli', dockOff: 'Dock kapalı; stil kaydedilir, açınca görünür',
+    apply: 'Uygula', undo: 'Geri al', applied: (n: string) => `${n} uygulandı`, undone: 'Önceki görünümün geri geldi', nothing: 'En az birini seç',
+    find: 'Görünüm ara', none: 'Buna uyan bir görünüm yok.',
+    loading: 'Topluluk rafı yükleniyor…', closed: 'Topluluk rafı henüz açılmadı. Bu arada görünümünü kod olarak gönderebilir, sana gelen kodu aşağıya yapıştırabilirsin.',
+    offline: 'İnternete ulaşılamadı; en son görülenler listeleniyor.', empty: 'Rafta henüz bir şey yok. İlk görünümü sen gönderebilirsin.',
+    mineEmpty: 'Kaydettiğin görünümler burada durur.', again: 'Yeniden dene',
+    shareTitle: 'Kendi masaüstünü paylaş', shareSub: 'Şu anki pencereler, notch ve dock tek bir koda sığar. Kodda yalnızca renkler ve seçimler var; hiçbir şey çalıştırmaz.',
+    name: 'Görünümün adı', author: 'Adın (isteğe bağlı)', copy: 'Kodu kopyala', copied: 'Kod kopyalandı', keep: 'Sakla', kept: (n: string) => `${n} saklandı`, send: 'Rafa gönder',
+    codeTitle: 'Sana gelen kodu dene', codeSub: 'Önce yukarıda görünür; sen Uygula demeden hiçbir şey değişmez.', codePh: 'foolmoon://pack/…', show: 'Göster', fromCode: 'Gelen görünüm',
+  },
+  en: {
+    lead: 'Pick a desktop, see it over your own wallpaper, apply it if you like it. Windows, notch and dock change together or one by one.',
+    ready: 'Ready-made', people: 'Community', mine: 'Mine', all: 'All',
+    tags: { dark: 'Dark', light: 'Light', glass: 'Glass', calm: 'Calm', colour: 'Colourful', work: 'Work' } as Record<string, string>,
+    now: 'Your desktop now', nowSub: 'Pick one below; it shows here before anything changes.', by: (n: string) => `Made by ${n}`,
+    parts: 'What changes', win: 'Windows', notch: 'Notch', dock: 'Dock',
+    dockNeeds: 'The dock needs MoonFiles', dockOff: 'The dock is off; its style is kept for when you turn it on',
+    apply: 'Apply', undo: 'Undo', applied: (n: string) => `${n} applied`, undone: 'Your previous look is back', nothing: 'Pick at least one',
+    find: 'Search looks', none: 'No look matches that.',
+    loading: 'Loading the community shelf…', closed: 'The community shelf is not open yet. Until then you can send your look as a code, or paste one you were given below.',
+    offline: 'No connection; these are the ones seen last.', empty: 'Nothing on the shelf yet. Yours can be the first.',
+    mineEmpty: 'Looks you keep are listed here.', again: 'Try again',
+    shareTitle: 'Share your desktop', shareSub: 'Your windows, notch and dock as they are now fit in one code. It holds only colours and choices; it cannot run anything.',
+    name: 'Name of your look', author: 'Your name (optional)', copy: 'Copy the code', copied: 'Code copied', keep: 'Keep', kept: (n: string) => `${n} kept`, send: 'Send to the shelf',
+    codeTitle: 'Try a code you were given', codeSub: 'It shows above first; nothing changes until you apply it.', codePh: 'foolmoon://pack/…', show: 'Show', fromCode: 'A look you were given',
+  },
+};

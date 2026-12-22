@@ -61,7 +61,7 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
             </div>
             <h3>{T.notchShapeTitle}</h3>
             <p>{T.notchShapeDesc}</p>
-            <button type="button" className="btn ghost sm" onClick={() => goTab('look')}>{T.openSetting}</button>
+            <button type="button" className="btn ghost sm" onClick={() => goTab('notch')}>{T.openSetting}</button>
           </article>
         )}
 
@@ -85,7 +85,7 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
             </div>
             <h3>{T.notchTabsTitle}</h3>
             <p>{T.notchTabsDesc}</p>
-            <button type="button" className="btn ghost sm" onClick={() => goTab('look')}>{T.openSetting}</button>
+            <button type="button" className="btn ghost sm" onClick={() => goTab('notch')}>{T.openSetting}</button>
           </article>
         )}
 
@@ -100,7 +100,7 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
             </div>
             <h3>{T.notchMusicTitle}</h3>
             <p>{T.notchMusicDesc}</p>
-            <button type="button" className="btn ghost sm" onClick={() => goTab('look')}>{T.openSetting}</button>
+            <button type="button" className="btn ghost sm" onClick={() => goTab('notch')}>{T.openSetting}</button>
           </article>
         )}
 
@@ -112,7 +112,7 @@ export function GuideTab({ goTab }: { goTab: (tab: string) => void }) {
             </div>
             <h3>{T.notchShelfTitle}</h3>
             <p>{T.notchShelfDesc}</p>
-            <button type="button" className="btn ghost sm" onClick={() => goTab('look')}>{T.openSetting}</button>
+            <button type="button" className="btn ghost sm" onClick={() => goTab('notch')}>{T.openSetting}</button>
           </article>
         )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic, AppIcon } from '../ui/icons';
 import { family, lang, on, type FamilyApp, type FamilyPage } from '../ui/bridge';
@@ -50,6 +50,55 @@ type DockSettings = {
   configExists: boolean;
 };
 
+const DOCK_STYLE_PRESETS: Record<DockStyleId, Partial<DockSettings>> = {
+  floating_glass: {
+    position: 'bottom', backdropAlways: false, cornerRadius: 22, opaque: false, opacity: 58,
+    magnify: 'subtle', hyperisland: true, autohide: false, labels: false, windowTitles: false,
+    appsLeft: false, search: 'icon', iconShadow: true, adaptiveTone: true,
+  },
+  center_dock: {
+    position: 'bottom', backdropAlways: false, cornerRadius: 20, opaque: false, opacity: 68,
+    magnify: 'full', hyperisland: true, autohide: false, labels: false, windowTitles: false,
+    appsLeft: false, search: 'icon', iconShadow: true, lively: true,
+  },
+  split_islands: {
+    position: 'bottom', backdropAlways: false, cornerRadius: 18, opaque: false, opacity: 70,
+    magnify: 'subtle', hyperisland: true, autohide: false, labels: false, windowTitles: false,
+    appsLeft: false, runningDivider: true, search: 'field',
+  },
+  translucent_bar: {
+    position: 'bottom', backdropAlways: true, maximizedBackdrop: 'blur', cornerRadius: 0,
+    opaque: false, opacity: 38, magnify: 'highlight', hyperisland: false, autohide: false,
+    labels: false, appsLeft: false, adaptiveTone: true, search: 'icon',
+  },
+  soft_pills: {
+    position: 'bottom', backdropAlways: false, cornerRadius: 26, opaque: false, opacity: 78,
+    magnify: 'subtle', hyperisland: true, autohide: false, labels: false, appsLeft: false,
+    lively: true, search: 'icon',
+  },
+  classic_compact: {
+    position: 'bottom', size: 'small', backdropAlways: true, maximizedBackdrop: 'solid',
+    cornerRadius: 8, opaque: true, opacity: 100, magnify: 'highlight', hyperisland: false,
+    autohide: false, labels: true, windowTitles: true, appsLeft: true, search: 'field',
+  },
+  auto_minimal: {
+    position: 'bottom', size: 'small', backdropAlways: false, cornerRadius: 16,
+    opaque: false, opacity: 52, magnify: 'subtle', hyperisland: true, autohide: true,
+    autohideSlide: true, labels: false, search: 'hidden',
+  },
+  vertical_right: {
+    position: 'right', backdropAlways: false, cornerRadius: 18, opaque: false, opacity: 66,
+    magnify: 'subtle', autohide: false, labels: false, search: 'icon',
+  },
+};
+
+const EDIT_KEYS = [
+  'position', 'size', 'autohide', 'autohideSlide', 'backdropAlways', 'maximizedBackdrop',
+  'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland',
+  'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'lively',
+  'runningDivider', 'ownStart', 'ownControlCentre', 'ownCalendar',
+] as const;
+
 type WinShellStatus = {
   moonfilesInstalled: boolean;
   moontaskInstalled: boolean;
@@ -59,20 +108,36 @@ type WinShellStatus = {
   hasShellAppRuntime: boolean;
   taskMgrReplace: boolean;
   dock: DockSettings;
-  tweaks: {
-    classicContextMenu: boolean;
-    disableBingSearch: boolean;
-    cleanTaskbarBloat: boolean;
-    showFileExtensions: boolean;
-    fastAnimations: boolean;
-  };
+  tweaks: Record<string, boolean>;
 };
 
+/** The tweaks, by what they are about: the name Windows' side knows, and its words. */
+const TWEAKS: [keyof typeof T, [string, keyof typeof T][]][] = [
+  ['twTaskbar', [['cleanTaskbarBloat', 'cleanBar'], ['taskbarLeft', 'taskbarLeft'], ['clockSeconds', 'clockSeconds'], ['endTask', 'endTask'], ['disableBingSearch', 'noBing'], ['noAds', 'noAds'], ['noRecent', 'noRecent']]],
+  ['twSpeed', [['fastAnimations', 'fastAnim'], ['fastMenus', 'fastMenus'], ['fastStartup', 'fastStartup'], ['noTransparency', 'noTransparency'], ['noShake', 'noShake'], ['noSnapBar', 'noSnapBar']]],
+  ['twFiles', [['classicContextMenu', 'classicMenu'], ['showFileExtensions', 'showExt'], ['showHidden', 'showHidden'], ['openThisPc', 'openThisPc'], ['compactExplorer', 'compactExplorer']]],
+];
+
 type Props = {
+  page: 'dock' | 'windows';
+  quiet?: boolean;
+  setQuiet?: (on: boolean) => void;
   look: Look;
   updLook: (patch: Partial<Look>) => void;
   flash: (text: string, bad?: boolean) => void;
 };
+
+function detectDraftStyle(d: DockSettings): string {
+  if (d.position === 'right') return 'vertical_right';
+  if (d.autohide && d.search === 'hidden' && d.cornerRadius === 16) return 'auto_minimal';
+  if (d.opaque && d.appsLeft && d.labels) return 'classic_compact';
+  if (d.backdropAlways && !d.opaque && d.cornerRadius === 0) return 'translucent_bar';
+  if (!d.backdropAlways && d.cornerRadius >= 25) return 'soft_pills';
+  if (!d.backdropAlways && d.magnify === 'full' && d.cornerRadius === 20) return 'center_dock';
+  if (!d.backdropAlways && d.search === 'field' && d.runningDivider) return 'split_islands';
+  if (!d.backdropAlways && d.cornerRadius === 22 && d.opacity <= 62) return 'floating_glass';
+  return '';
+}
 
 function DockPreview({ id }: { id: DockStyleId }) {
   if (id === 'split_islands') {
@@ -96,30 +161,153 @@ function DockPreview({ id }: { id: DockStyleId }) {
   );
 }
 
-export function WinShellHub({ look: _look, updLook, flash }: Props) {
+const PREVIEW_ICONS = ['folder', 'globe', 'pen', 'term'] as const;
+
+function LiveDockStage({ d }: { d: DockSettings }) {
+  const isRight = d.position === 'right';
+  // hiding is shown when it is switched on, not each time the page opens
+  const hid = useRef(d.autohide), turned = useRef(false);
+  if (hid.current !== d.autohide) { hid.current = d.autohide; turned.current = true; }
+  const isBar = d.backdropAlways;
+  const alpha = d.opaque ? 0.96 : Math.max(0.18, Math.min(0.95, d.opacity / 100));
+  const rad = `${Math.max(0, Math.min(28, d.cornerRadius))}px`;
+  const surfStyle: React.CSSProperties = {
+    borderRadius: isBar && d.cornerRadius === 0 ? 0 : rad,
+    background: d.opaque
+      ? (d.adaptiveTone ? 'rgba(235, 229, 221, 0.96)' : 'rgba(24, 26, 34, 0.96)')
+      : `rgba(${d.adaptiveTone ? '26, 28, 38' : '18, 20, 28'}, ${alpha.toFixed(2)})`,
+    color: d.opaque && d.adaptiveTone ? '#1f1b1d' : '#f4f6fb',
+  };
+  const icSz = d.size === 'large' ? 22 : d.size === 'medium' ? 19 : 16;
+  const showLabels = !isRight && (d.labels || d.windowTitles);
+  const clock = new Date().toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit' });
+
+  const appItems = PREVIEW_ICONS.map((ic, idx) => (
+    <span
+      key={ic}
+      className={'ws-st-app' + (idx === 1 ? ' active' : '') + (showLabels ? ' labeled' : '')}
+      title={T.previewApps[idx]}
+    >
+      <span className="ws-st-ic" style={{ width: icSz + 10, height: icSz + 10 }}>
+        <Ic n={ic} size={icSz - 2} sw={1.9} />
+      </span>
+      {showLabels && <em className="ws-st-lbl">{d.windowTitles && idx === 1 ? `${T.previewApps[idx]} — Home` : T.previewApps[idx]}</em>}
+      {idx === 1 && <i className="ws-st-dot" />}
+    </span>
+  ));
+
+  const startEl = d.ownStart ? (
+    <span className="ws-st-btn" title={T.dockOwnStart}>
+      <Ic n="moon" size={icSz - 3} sw={2} />
+    </span>
+  ) : null;
+
+  const searchEl = d.search === 'field' && !isRight ? (
+    <span className="ws-st-search">
+      <Ic n="search" size={11} sw={2} />
+      <span>{T.previewSearch}</span>
+    </span>
+  ) : d.search === 'icon' ? (
+    <span className="ws-st-btn" title={T.dockSearch}>
+      <Ic n="search" size={icSz - 4} sw={2} />
+    </span>
+  ) : null;
+
+  const trayEl = (
+    <span className={'ws-st-tray' + (d.trayCompact ? ' compact' : '')}>
+      {d.ownControlCentre && <Ic n="tune" size={12} sw={2} />}
+      {!d.trayCompact && <Ic n="vol" size={12} sw={2} />}
+      {d.ownCalendar && <span className="ws-st-clock">{clock}</span>}
+    </span>
+  );
+
+  return (
+    <div
+      className={[
+        'ws-stage',
+        isRight ? 'pos-right' : 'pos-bottom',
+        isBar ? 'mode-bar' : 'mode-island',
+        d.appsLeft ? 'align-left' : 'align-center',
+        `mag-${d.magnify || 'subtle'}`,
+        d.autohide && turned.current ? 'slips' : '',
+        d.hyperisland ? 'is-hyper' : '',
+        d.iconShadow ? 'is-shadow' : '',
+        d.opaque && d.adaptiveTone ? 'is-light' : '',
+      ].filter(Boolean).join(' ')}
+      data-testid="ws-live-stage"
+    >
+      <div className="ws-stage-desk">
+        <div className="ws-stage-win" aria-hidden="true">
+          <span className="ws-stage-dots"><i /><i /><i /></span>
+        </div>
+        {d.autohide && <span className="ws-stage-hint">{T.previewAutohide}</span>}
+      </div>
+
+      {isBar ? (
+        <div className="ws-st-bar" style={surfStyle}>
+          <div className="ws-st-grp start">{startEl}{searchEl}</div>
+          <div className="ws-st-grp apps">
+            {appItems.slice(0, 2)}
+            {d.runningDivider && <span className="ws-st-div" />}
+            {appItems.slice(2)}
+          </div>
+          <div className="ws-st-grp tray">{trayEl}</div>
+        </div>
+      ) : (
+        <div className="ws-st-islands">
+          {(startEl || searchEl) && (
+            <div className="ws-st-isl" style={surfStyle}>{startEl}{searchEl}</div>
+          )}
+          <div className="ws-st-isl apps" style={surfStyle}>
+            {appItems.slice(0, 2)}
+            {d.runningDivider && <span className="ws-st-div" />}
+            {appItems.slice(2)}
+          </div>
+          <div className="ws-st-isl" style={surfStyle}>{trayEl}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash }: Props) {
   const [ws, setWs] = useState<WinShellStatus | null>(null);
+  const [draft, setDraft] = useState<DockSettings | null>(null);
   const [fp, setFp] = useState<FamilyPage | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string>('');
   const [err, setErr] = useState('');
 
-  const refresh = () => {
-    invoke<WinShellStatus>('winshell_status').then(setWs, () => {});
+  const syncWs = (next: WinShellStatus) => {
+    setWs(next);
+    setDraft(next.dock);
+  };
+
+  const refresh = (resetDraft = false) => {
+    invoke<WinShellStatus>('winshell_status').then(next => {
+      setWs(next);
+      setDraft(prev => (prev && !resetDraft ? prev : next.dock));
+    }, () => {});
     family.page().then(setFp, () => {});
   };
 
   useEffect(() => {
-    refresh();
+    refresh(true);
     let stop: (() => void) | undefined;
-    on('family', () => refresh()).then(u => { stop = u; }, () => {});
+    on('family', () => refresh(false)).then(u => { stop = u; }, () => {});
     return () => { stop?.(); };
   }, []);
+
+  const dirty = useMemo(() => {
+    if (!ws || !draft) return false;
+    return EDIT_KEYS.some(k => draft[k] !== ws.dock[k]);
+  }, [ws, draft]);
 
   const runWs = async <R,>(fn: () => Promise<R>, okMsg?: string) => {
     setErr(''); setBusy(true);
     try {
       const r = await fn();
-      if (r && typeof r === 'object' && 'dock' in (r as object)) setWs(r as unknown as WinShellStatus);
+      if (r && typeof r === 'object' && 'dock' in (r as object)) syncWs(r as unknown as WinShellStatus);
       if (okMsg) flash(okMsg);
     } catch (ex) {
       setErr(String(ex));
@@ -128,11 +316,35 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
     }
   };
 
-  const setDock = (patch: Partial<DockSettings>) =>
-    runWs(() => invoke<WinShellStatus>('winshell_set_dock', { patch }));
+  const patchDraft = (patch: Partial<DockSettings>) => {
+    setDraft(prev => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      next.activeStyle = detectDraftStyle(next);
+      return next;
+    });
+  };
 
-  const applyStyle = (id: DockStyleId) =>
-    runWs(() => invoke<WinShellStatus>('winshell_apply_dock_style', { styleId: id }), T.styleApplied(T.styles[id].name));
+  const previewStyle = (id: DockStyleId) => {
+    patchDraft({ ...DOCK_STYLE_PRESETS[id], activeStyle: id });
+  };
+
+  const applyDraft = () => {
+    if (!ws || !draft) return;
+    const patch: Record<string, unknown> = {};
+    for (const k of EDIT_KEYS) {
+      if (draft[k] !== ws.dock[k]) patch[k] = draft[k];
+    }
+    if (!Object.keys(patch).length) return;
+    runWs(() => invoke<WinShellStatus>('winshell_set_dock', { patch }), T.appliedOk);
+  };
+
+  const discardDraft = () => {
+    if (ws) setDraft(ws.dock);
+  };
+
+  const setDockEnabled = (enabled: boolean) =>
+    runWs(() => invoke<WinShellStatus>('winshell_set_dock', { patch: { enabled } }));
 
   const setTweak = (name: string, onVal: boolean) =>
     runWs(() => invoke<WinShellStatus>('winshell_set_tweak', { name, on: onVal }));
@@ -142,19 +354,19 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
     if (preset === 'floating_glass') {
       updLook({ notch: 'perch', place: 'island', tabsPlace: 'top' });
     }
-    refresh();
+    refresh(true);
   };
 
   const restoreDefaults = async () => {
     await runWs(() => invoke<WinShellStatus>('winshell_restore_windows'), T.presetRestoreOk);
-    refresh();
+    refresh(true);
   };
 
   const appAction = async (fn: () => Promise<unknown>) => {
     setErr(''); setBusy(true);
     try {
       await fn();
-      refresh();
+      refresh(false);
     } catch (ex) {
       setErr(String(ex));
     } finally {
@@ -165,7 +377,7 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
   const appStatus = (a: FamilyApp) => {
     if (a.running) {
       const mb = (a.memory / 1_048_576).toFixed(a.memory >= 100 * 1_048_576 ? 0 : 1);
-      return `${T.running} · ${T.ramMb(mb)}`;
+      return a.newer ? T.running : `${T.running} · ${T.ramMb(mb)}`; // with three buttons in the row there is no room for more
     }
     if (a.installed) return `${T.installed}${a.version ? ` · v${a.version}` : ''}`;
     if (a.latest?.version) return `${T.notInstalled} · v${a.latest.version}`;
@@ -207,8 +419,118 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
     </div>
   );
 
+  const view = draft ?? ws?.dock ?? null;
+
   return (
     <div className="ws-wrap">
+      {page === 'dock' && ws && view && (
+        <>
+          <p className="lead">{T.lead}</p>
+          {!ws.moonfilesInstalled && <p className="muted">{T.noDock}</p>}
+          <div className="ws-card">
+            {toggleRow(
+              T.dockEnabled,
+              T.dockEnabledSub,
+              ws.dock.enabled,
+              !ws.moonfilesInstalled && !ws.dock.enabled,
+              v => setDockEnabled(v),
+            )}
+            <div className="ws-sticky">
+            <LiveDockStage d={view} />
+
+            {dirty && (
+              <div className="ws-applybar" role="region" aria-label={T.unsavedChanges}>
+                <span><Ic n="sparkle" size={13} sw={2} />{T.unsavedChanges}</span>
+                <div className="ws-apply-acts">
+                  <button type="button" className="btn ghost sm" disabled={busy} onClick={discardDraft}>{T.discardChanges}</button>
+                  <button type="button" className="btn sm" disabled={busy} onClick={applyDraft}>{T.applyChanges}</button>
+                </div>
+              </div>
+            )}
+
+            </div>
+        <div className="ws-styles">
+          {DOCK_STYLES.map(id => {
+            const active = view?.activeStyle === id;
+            const info = T.styles[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                className={'ws-stcard' + (active ? ' on' : '')}
+                aria-pressed={active}
+                disabled={busy || !view}
+                onClick={() => previewStyle(id)}
+              >
+                <DockPreview id={id} />
+                <b>{info.name}</b>
+                <small>{info.desc}</small>
+              </button>
+            );
+          })}
+        </div>
+          </div>
+          <div className="ws-card">
+            <div className="ws-head"><h3>{T.fine}</h3></div>
+            {segRow(T.dockPos, [['bottom', T.dockBottom], ['right', T.dockRight]], view.position === 'right' ? 'right' : 'bottom', v => patchDraft({ position: v }))}
+            {segRow(T.dockStyle, [['island', T.dockIsland], ['bar', T.dockBar]], view.backdropAlways ? 'bar' : 'island', v => patchDraft({ backdropAlways: v === 'bar' }))}
+            {segRow(T.dockSize, [['small', T.sizeSmall], ['medium', T.sizeMedium], ['large', T.sizeLarge]], view.size || 'small', v => patchDraft({ size: v }))}
+            {segRow(T.dockSurface, [['glass', T.surfGlass], ['opaque', T.surfOpaque]], view.opaque ? 'opaque' : 'glass', v => patchDraft({ opaque: v === 'opaque' }))}
+            <div className="field ws-row">
+              <div className="ft"><span className="fth"><b>{T.dockOpacity}</b></span></div>
+              <div className="fc">
+                <div className="range">
+                  <input
+                    type="range"
+                    aria-label={T.dockOpacity}
+                    min={20}
+                    max={100}
+                    value={view.opacity}
+                    style={{ '--v': (view.opacity - 20) / 80 } as React.CSSProperties}
+                    onChange={e => patchDraft({ opacity: Number(e.target.value) })}
+                  />
+                  <span>{T.pct(view.opacity)}</span>
+                </div>
+              </div>
+            </div>
+            <div className="field ws-row">
+              <div className="ft"><span className="fth"><b>{T.dockRadius}</b></span></div>
+              <div className="fc">
+                <div className="range">
+                  <input
+                    type="range"
+                    aria-label={T.dockRadius}
+                    min={0}
+                    max={28}
+                    value={view.cornerRadius}
+                    style={{ '--v': view.cornerRadius / 28 } as React.CSSProperties}
+                    onChange={e => patchDraft({ cornerRadius: Number(e.target.value) })}
+                  />
+                  <span>{T.px(view.cornerRadius)}</span>
+                </div>
+              </div>
+            </div>
+            {segRow(T.dockMagnify, [['off', T.magOff], ['highlight', T.magHighlight], ['subtle', T.magSubtle], ['full', T.magFull]], view.magnify || 'subtle', v => patchDraft({ magnify: v }))}
+            {segRow(T.dockAlign, [['center', T.alignCenter], ['left', T.alignLeft]], view.appsLeft ? 'left' : 'center', v => patchDraft({ appsLeft: v === 'left' }))}
+            {segRow(T.dockSearch, [['field', T.searchField], ['icon', T.searchIcon], ['hidden', T.searchHidden]], view.search || 'field', v => patchDraft({ search: v }))}
+            {toggleRow(T.dockAutohide, '', view.autohide, false, v => patchDraft({ autohide: v }))}
+            {toggleRow(T.dockHyper, '', view.hyperisland, false, v => patchDraft({ hyperisland: v }))}
+            {toggleRow(T.dockLabels, '', view.labels, false, v => patchDraft({ labels: v }))}
+            {toggleRow(T.dockTitles, '', view.windowTitles, false, v => patchDraft({ windowTitles: v }))}
+            {toggleRow(T.dockDivider, '', view.runningDivider, false, v => patchDraft({ runningDivider: v }))}
+            {toggleRow(T.dockTrayCompact, '', view.trayCompact, false, v => patchDraft({ trayCompact: v }))}
+            {toggleRow(T.dockAdaptive, '', view.adaptiveTone, false, v => patchDraft({ adaptiveTone: v }))}
+          </div>
+          <div className="ws-card">
+            <div className="ws-head"><h3>{T.parts}</h3></div>
+            {toggleRow(T.dockOwnStart, '', view.ownStart, false, v => patchDraft({ ownStart: v }))}
+            {toggleRow(T.dockOwnCc, '', view.ownControlCentre, false, v => patchDraft({ ownControlCentre: v }))}
+            {toggleRow(T.dockOwnCal, '', view.ownCalendar, false, v => patchDraft({ ownCalendar: v }))}
+          </div>
+        </>
+      )}
+      {page === 'windows' && (
+        <>
       <div className="ws-card">
         <div className="ws-head">
           <div>
@@ -232,35 +554,6 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
           <button type="button" className="btn ghost sm" disabled={busy} onClick={restoreDefaults}>
             <Ic n="refresh" size={13} sw={2} />{T.presetRestore}
           </button>
-        </div>
-      </div>
-
-      <div className="ws-card">
-        <div className="ws-head">
-          <div>
-            <h3>{T.stylesTitle}</h3>
-            <p>{T.stylesSub}</p>
-          </div>
-        </div>
-        <div className="ws-styles">
-          {DOCK_STYLES.map(id => {
-            const active = ws?.dock.activeStyle === id;
-            const info = T.styles[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                className={'ws-stcard' + (active ? ' on' : '')}
-                aria-pressed={active}
-                disabled={busy}
-                onClick={() => applyStyle(id)}
-              >
-                <DockPreview id={id} />
-                <b>{info.name}</b>
-                <small>{info.desc}</small>
-              </button>
-            );
-          })}
         </div>
       </div>
 
@@ -299,7 +592,9 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
                 {a.installed && (
                   <button
                     type="button"
-                    className={'btn ghost sm' + (confirmRemove === a.id ? ' danger' : '')}
+                    className={'btn ghost sm' + (confirmRemove === a.id ? ' danger' : ' ico')}
+                    title={T.remove}
+                    aria-label={confirmRemove === a.id ? T.removeConfirm : T.remove}
                     disabled={busy}
                     onClick={() => {
                       if (confirmRemove !== a.id) { setConfirmRemove(a.id); return; }
@@ -307,7 +602,7 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
                       appAction(() => family.remove(a.id));
                     }}
                   >
-                    {confirmRemove === a.id ? T.removeConfirm : T.remove}
+                    {confirmRemove === a.id ? T.removeConfirm : <Ic n="trash" size={13} sw={1.9} />}
                   </button>
                 )}
               </div>
@@ -316,7 +611,7 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
         </div>
       </div>
 
-      {ws && (
+          {ws && view && (
         <>
           <div className="ws-card">
             <div className="ws-head">
@@ -342,78 +637,8 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
                 return invoke<WinShellStatus>('winshell_status');
               }),
             )}
-            {toggleRow(
-              T.dockEnabled,
-              T.dockEnabledSub,
-              ws.dock.enabled,
-              !ws.moonfilesInstalled && !ws.dock.enabled,
-              v => setDock({ enabled: v }),
-            )}
+            {setQuiet && toggleRow(T.quiet, T.quietSub, !!quiet, false, setQuiet)}
           </div>
-
-          <div className="ws-card">
-            <div className="ws-head">
-              <div>
-                <h3>{T.dockTitle}</h3>
-                <p>{T.dockSub}</p>
-              </div>
-            </div>
-            {segRow(T.dockPos, [['bottom', T.dockBottom], ['right', T.dockRight]], ws.dock.position === 'right' ? 'right' : 'bottom', v => setDock({ position: v }))}
-            {segRow(T.dockStyle, [['island', T.dockIsland], ['bar', T.dockBar]], ws.dock.backdropAlways ? 'bar' : 'island', v => setDock({ backdropAlways: v === 'bar' }))}
-            {segRow(T.dockSize, [['small', T.sizeSmall], ['medium', T.sizeMedium], ['large', T.sizeLarge]], ws.dock.size || 'small', v => setDock({ size: v }))}
-            {segRow(T.dockSurface, [['glass', T.surfGlass], ['opaque', T.surfOpaque]], ws.dock.opaque ? 'opaque' : 'glass', v => setDock({ opaque: v === 'opaque' }))}
-            <div className="field ws-row">
-              <div className="ft"><span className="fth"><b>{T.dockOpacity}</b></span></div>
-              <div className="fc">
-                <div className="range">
-                  <input
-                    type="range"
-                    aria-label={T.dockOpacity}
-                    min={20}
-                    max={100}
-                    value={ws.dock.opacity}
-                    style={{ '--v': (ws.dock.opacity - 20) / 80 } as React.CSSProperties}
-                    onChange={e => setWs({ ...ws, dock: { ...ws.dock, opacity: Number(e.target.value) } })}
-                    onPointerUp={e => setDock({ opacity: Number((e.target as HTMLInputElement).value) })}
-                    onKeyUp={e => setDock({ opacity: Number((e.target as HTMLInputElement).value) })}
-                  />
-                  <span>{T.pct(ws.dock.opacity)}</span>
-                </div>
-              </div>
-            </div>
-            <div className="field ws-row">
-              <div className="ft"><span className="fth"><b>{T.dockRadius}</b></span></div>
-              <div className="fc">
-                <div className="range">
-                  <input
-                    type="range"
-                    aria-label={T.dockRadius}
-                    min={0}
-                    max={28}
-                    value={ws.dock.cornerRadius}
-                    style={{ '--v': ws.dock.cornerRadius / 28 } as React.CSSProperties}
-                    onChange={e => setWs({ ...ws, dock: { ...ws.dock, cornerRadius: Number(e.target.value) } })}
-                    onPointerUp={e => setDock({ cornerRadius: Number((e.target as HTMLInputElement).value) })}
-                    onKeyUp={e => setDock({ cornerRadius: Number((e.target as HTMLInputElement).value) })}
-                  />
-                  <span>{T.px(ws.dock.cornerRadius)}</span>
-                </div>
-              </div>
-            </div>
-            {segRow(T.dockMagnify, [['off', T.magOff], ['highlight', T.magHighlight], ['subtle', T.magSubtle], ['full', T.magFull]], ws.dock.magnify || 'subtle', v => setDock({ magnify: v }))}
-            {segRow(T.dockAlign, [['center', T.alignCenter], ['left', T.alignLeft]], ws.dock.appsLeft ? 'left' : 'center', v => setDock({ appsLeft: v === 'left' }))}
-            {segRow(T.dockSearch, [['field', T.searchField], ['icon', T.searchIcon], ['hidden', T.searchHidden]], ws.dock.search || 'field', v => setDock({ search: v }))}
-            {toggleRow(T.dockAutohide, '', ws.dock.autohide, false, v => setDock({ autohide: v }))}
-            {toggleRow(T.dockHyper, '', ws.dock.hyperisland, false, v => setDock({ hyperisland: v }))}
-            {toggleRow(T.dockLabels, '', ws.dock.labels, false, v => setDock({ labels: v }))}
-            {toggleRow(T.dockTitles, '', ws.dock.windowTitles, false, v => setDock({ windowTitles: v }))}
-            {toggleRow(T.dockTrayCompact, '', ws.dock.trayCompact, false, v => setDock({ trayCompact: v }))}
-            {toggleRow(T.dockAdaptive, '', ws.dock.adaptiveTone, false, v => setDock({ adaptiveTone: v }))}
-            {toggleRow(T.dockOwnStart, '', ws.dock.ownStart, false, v => setDock({ ownStart: v }))}
-            {toggleRow(T.dockOwnCc, '', ws.dock.ownControlCentre, false, v => setDock({ ownControlCentre: v }))}
-            {toggleRow(T.dockOwnCal, '', ws.dock.ownCalendar, false, v => setDock({ ownCalendar: v }))}
-          </div>
-
           <div className="ws-card">
             <div className="ws-head">
               <div>
@@ -421,12 +646,15 @@ export function WinShellHub({ look: _look, updLook, flash }: Props) {
                 <p>{T.tweaksSub}</p>
               </div>
             </div>
-            {toggleRow(T.classicMenu, T.classicMenuSub, ws.tweaks.classicContextMenu, false, v => setTweak('classicContextMenu', v))}
-            {toggleRow(T.noBing, T.noBingSub, ws.tweaks.disableBingSearch, false, v => setTweak('disableBingSearch', v))}
-            {toggleRow(T.cleanBar, T.cleanBarSub, ws.tweaks.cleanTaskbarBloat, false, v => setTweak('cleanTaskbarBloat', v))}
-            {toggleRow(T.showExt, T.showExtSub, ws.tweaks.showFileExtensions, false, v => setTweak('showFileExtensions', v))}
-            {toggleRow(T.fastAnim, T.fastAnimSub, ws.tweaks.fastAnimations, false, v => setTweak('fastAnimations', v))}
+            {TWEAKS.map(([grp, rows]) => (
+              <section key={grp} className="ws-tw">
+                <h4>{T[grp] as string}</h4>
+                {rows.map(([id, k]) => <Fragment key={id}>{toggleRow(T[k] as string, T[(k + 'Sub') as keyof typeof T] as string, !!ws.tweaks[id], false, v => setTweak(id, v))}</Fragment>)}
+              </section>
+            ))}
           </div>
+        </>
+      )}
         </>
       )}
 

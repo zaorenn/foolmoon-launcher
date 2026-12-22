@@ -13,9 +13,6 @@ use std::path::{Path, PathBuf};
 const WINLOGON_KEY: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 const CLASSIC_MENU_KEY: &str = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32";
 const CLASSIC_MENU_PARENT: &str = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
-const EXPLORER_POLICY_KEY: &str = r"Software\Policies\Microsoft\Windows\Explorer";
-const ADVANCED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
-const SEARCH_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Search";
 const GUARD_FILE: &str = "moonfiles-shellguard.exe";
 
 #[cfg(test)]
@@ -92,16 +89,6 @@ pub struct DockPatch {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Tweaks {
-    pub classic_context_menu: bool,
-    pub disable_bing_search: bool,
-    pub clean_taskbar_bloat: bool,
-    pub show_file_extensions: bool,
-    pub fast_animations: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct WinShellStatus {
     pub moonfiles_installed: bool,
     pub moontask_installed: bool,
@@ -111,7 +98,7 @@ pub struct WinShellStatus {
     pub has_shell_app_runtime: bool,
     pub task_mgr_replace: bool,
     pub dock: DockSettings,
-    pub tweaks: Tweaks,
+    pub tweaks: std::collections::BTreeMap<String, bool>,
 }
 
 fn moonfiles_dir() -> PathBuf {
@@ -120,6 +107,44 @@ fn moonfiles_dir() -> PathBuf {
         .unwrap_or_default()
         .join("FoolMoon")
         .join("MoonFiles")
+}
+
+/// Returns the named pipe path used by `moonfiles.exe --dock` in console/session 1.
+pub fn dock_pipe_name() -> String {
+    let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
+    format!(r"\\.\pipe\moonfiles-dock-{user}")
+}
+
+fn send_dock_pipe(cmd: &str) -> bool {
+    use std::io::Write;
+    let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(dock_pipe_name()) else {
+        return false;
+    };
+    pipe.write_all(format!("{cmd}\n").as_bytes()).is_ok()
+}
+
+/// Starts, reloads, restarts (when changing edge), or stops the standalone `moonfiles.exe --dock` process directly.
+fn sync_dock_process(wanted: bool, restart: bool) {
+    if wanted {
+        if send_dock_pipe(if restart { "restart" } else { "reload" }) {
+            return;
+        }
+        let exe = moonfiles_dir().join("moonfiles.exe");
+        if exe.is_file() {
+            use std::os::windows::process::CommandExt;
+            const DETACHED_PROCESS: u32 = 0x0000_0008;
+            const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+            let _ = std::process::Command::new(exe)
+                .arg("--dock")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+                .spawn();
+        }
+    } else {
+        let _ = send_dock_pipe("stop");
+    }
 }
 
 fn guard_path() -> Option<PathBuf> {
@@ -144,7 +169,7 @@ pub fn is_our_shell_value(value: &str) -> bool {
     value.to_ascii_lowercase().contains(&GUARD_FILE.to_ascii_lowercase())
 }
 
-fn read_reg_string(subkey: &str, name: &str) -> Option<String> {
+pub fn read_reg_string(subkey: &str, name: &str) -> Option<String> {
     use windows::core::HSTRING;
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let mut buf = [0u16; 512];
@@ -166,7 +191,7 @@ fn read_reg_string(subkey: &str, name: &str) -> Option<String> {
     })
 }
 
-fn read_reg_dword(subkey: &str, name: &str) -> Option<u32> {
+pub fn read_reg_dword(subkey: &str, name: &str) -> Option<u32> {
     use windows::core::HSTRING;
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     let mut val = 0u32;
@@ -200,7 +225,7 @@ fn reg_key_exists(subkey: &str) -> bool {
     }
 }
 
-fn write_reg_string(subkey: &str, name: Option<&str>, value: &str) -> Result<(), String> {
+pub fn write_reg_string(subkey: &str, name: Option<&str>, value: &str) -> Result<(), String> {
     use windows::core::HSTRING;
     use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ};
     let mut hkey = HKEY::default();
@@ -225,7 +250,7 @@ fn write_reg_string(subkey: &str, name: Option<&str>, value: &str) -> Result<(),
     if set.is_err() { Err(t("Ayar yazılamadı.", "Could not write setting.")) } else { Ok(()) }
 }
 
-fn write_reg_dword(subkey: &str, name: &str, value: u32) -> Result<(), String> {
+pub fn write_reg_dword(subkey: &str, name: &str, value: u32) -> Result<(), String> {
     use windows::core::HSTRING;
     use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE};
     let mut hkey = HKEY::default();
@@ -243,7 +268,7 @@ fn write_reg_dword(subkey: &str, name: &str, value: u32) -> Result<(), String> {
     if set.is_err() { Err(t("Ayar yazılamadı.", "Could not write setting.")) } else { Ok(()) }
 }
 
-fn delete_reg_value(subkey: &str, name: &str) {
+pub fn delete_reg_value(subkey: &str, name: &str) {
     use windows::core::HSTRING;
     use windows::Win32::System::Registry::{RegCloseKey, RegDeleteValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE};
     let mut hkey = HKEY::default();
@@ -578,17 +603,16 @@ fn write_dock_pairs(pairs: &[(&str, String)]) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| e.to_string())
 }
 
-fn read_tweaks() -> Tweaks {
-    let taskbar_da = read_reg_dword(ADVANCED_KEY, "TaskbarDa").unwrap_or(1);
-    let task_view = read_reg_dword(ADVANCED_KEY, "ShowTaskViewButton").unwrap_or(1);
-    let search_mode = read_reg_dword(SEARCH_KEY, "SearchboxTaskbarMode").unwrap_or(1);
-    Tweaks {
-        classic_context_menu: reg_key_exists(CLASSIC_MENU_KEY),
-        disable_bing_search: read_reg_dword(EXPLORER_POLICY_KEY, "DisableSearchBoxSuggestions").unwrap_or(0) == 1,
-        clean_taskbar_bloat: taskbar_da == 0 && task_view == 0 && search_mode == 0,
-        show_file_extensions: read_reg_dword(ADVANCED_KEY, "HideFileExt").unwrap_or(1) == 0,
-        fast_animations: !get_client_animations(),
-    }
+/// Whether the dock stands in for the taskbar.
+pub fn dock_on() -> bool {
+    read_dock().enabled
+}
+
+fn read_tweaks() -> std::collections::BTreeMap<String, bool> {
+    let mut m = crate::tweaks::states();
+    m.insert("classicContextMenu".into(), reg_key_exists(CLASSIC_MENU_KEY));
+    m.insert("fastAnimations".into(), !get_client_animations());
+    m
 }
 
 pub fn status() -> WinShellStatus {
@@ -617,28 +641,14 @@ fn apply_tweak(name: &str, on: bool) -> Result<(), String> {
             }
             Ok(())
         }
-        "disableBingSearch" => write_reg_dword(EXPLORER_POLICY_KEY, "DisableSearchBoxSuggestions", u32::from(on)),
-        "cleanTaskbarBloat" => {
-            if on {
-                write_reg_dword(ADVANCED_KEY, "TaskbarDa", 0)?;
-                write_reg_dword(ADVANCED_KEY, "ShowTaskViewButton", 0)?;
-                write_reg_dword(ADVANCED_KEY, "TaskbarMn", 0)?;
-                write_reg_dword(SEARCH_KEY, "SearchboxTaskbarMode", 0)?;
-            } else {
-                write_reg_dword(ADVANCED_KEY, "TaskbarDa", 1)?;
-                write_reg_dword(ADVANCED_KEY, "ShowTaskViewButton", 1)?;
-                write_reg_dword(ADVANCED_KEY, "TaskbarMn", 1)?;
-                write_reg_dword(SEARCH_KEY, "SearchboxTaskbarMode", 2)?;
-            }
-            Ok(())
-        }
-        "showFileExtensions" => {
-            write_reg_dword(ADVANCED_KEY, "HideFileExt", u32::from(!on))?;
-            notify_shell_assoc();
-            Ok(())
-        }
         "fastAnimations" => set_client_animations(!on),
-        _ => Err(t("Bilinmeyen ayar.", "Unknown tweak.")),
+        _ => {
+            let r = crate::tweaks::set(name, on).unwrap_or_else(|| Err(t("Bilinmeyen ayar.", "Unknown tweak.")));
+            if name == "showFileExtensions" || name == "showHidden" {
+                notify_shell_assoc();
+            }
+            r
+        }
     }
 }
 
@@ -658,9 +668,10 @@ pub async fn winshell_status() -> Result<WinShellStatus, String> {
 #[tauri::command]
 pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let prev_pos = read_dock().position;
         let mut pairs: Vec<(&str, String)> = Vec::new();
-        let launch = patch.enabled == Some(true);
         if let Some(v) = patch.enabled { pairs.push(("dock_enabled", bool_lit(v))); }
+        let pos_changed = patch.position.as_deref().is_some_and(|p| p != prev_pos);
         if let Some(pos) = patch.position {
             let norm = if pos == "right" { "right" } else { "bottom" };
             pairs.push(("dock_position", format!("\"{norm}\"")));
@@ -702,9 +713,8 @@ pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, Strin
         if !pairs.is_empty() {
             write_dock_pairs(&pairs)?;
         }
-        if launch && family::has_app("moonfiles") {
-            let _ = family::open("moonfiles");
-        }
+        let cur = read_dock();
+        sync_dock_process(cur.enabled, pos_changed);
         Ok(status())
     })
     .await
@@ -716,11 +726,12 @@ pub async fn winshell_apply_dock_style(style_id: String) -> Result<WinShellStatu
     tauri::async_runtime::spawn_blocking(move || {
         let raw = dock_style_pairs(&style_id)
             .ok_or_else(|| t("Bilinmeyen görev çubuğu tasarımı.", "Unknown taskbar style."))?;
+        let prev_pos = read_dock().position;
         let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
+        let next_pos = owned.iter().find(|(k, _)| *k == "dock_position").map(|(_, v)| v.trim_matches('"')).unwrap_or("bottom");
+        let pos_changed = next_pos != prev_pos;
         write_dock_pairs(&owned)?;
-        if family::has_app("moonfiles") {
-            let _ = family::open("moonfiles");
-        }
+        sync_dock_process(true, pos_changed);
         Ok(status())
     })
     .await
@@ -767,7 +778,7 @@ pub async fn winshell_apply_preset(preset: String) -> Result<WinShellStatus, Str
                     let raw = dock_style_pairs("split_islands").unwrap();
                     let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
                     write_dock_pairs(&owned)?;
-                    let _ = family::open("moonfiles");
+                    sync_dock_process(true, true);
                 }
                 if family::has_app("moontask") {
                     let _ = family::set_task_key(true);
@@ -781,7 +792,7 @@ pub async fn winshell_apply_preset(preset: String) -> Result<WinShellStatus, Str
                     let raw = dock_style_pairs("floating_glass").unwrap();
                     let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
                     write_dock_pairs(&owned)?;
-                    let _ = family::open("moonfiles");
+                    sync_dock_process(true, true);
                 }
                 let _ = apply_tweak("cleanTaskbarBloat", true);
             }
@@ -800,9 +811,10 @@ pub async fn winshell_restore_windows() -> Result<WinShellStatus, String> {
             delete_reg_value(WINLOGON_KEY, "Shell");
         }
         let _ = write_dock_pairs(&[("dock_enabled", "false".into())]);
+        sync_dock_process(false, false);
         let _ = family::set_task_key(false);
-        let _ = apply_tweak("cleanTaskbarBloat", false);
-        let _ = apply_tweak("disableBingSearch", false);
+        crate::tweaks::restore_all();
+        let _ = apply_tweak("classicContextMenu", false);
         let _ = apply_tweak("fastAnimations", false);
         Ok(status())
     })
@@ -858,5 +870,12 @@ mod tests {
             assert!(parse_toml_bool(&text, "dock_enabled", false), "{id} must enable dock");
         }
         assert!(dock_style_pairs("unknown_style").is_none());
+    }
+
+    #[test]
+    fn builds_valid_dock_pipe_name() {
+        let p = dock_pipe_name();
+        assert!(p.starts_with(r"\\.\pipe\moonfiles-dock-"), "unexpected pipe: {p}");
+        assert!(p.len() > r"\\.\pipe\moonfiles-dock-".len());
     }
 }

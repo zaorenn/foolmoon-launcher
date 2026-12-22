@@ -2,7 +2,7 @@
    a stone raised out of it, and what opens for a moment (menus) is glass laid on top. */
 html,body,#root{height:100%}
 body{background:transparent}
-.lch{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;border-radius:8px;animation:rise var(--d2) var(--out);transform-origin:50% 0;
+.lch{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);animation:rise var(--d2) var(--out);transform-origin:50% 0;
   --f1:calc(11px * var(--fz));--f2:calc(12px * var(--fz));--f3:calc(13px * var(--fz));--fr:calc(14px * var(--fz));--f4:calc(15px * var(--fz));--f5:calc(18px * var(--fz));--f6:calc(24px * var(--fz))}
 @keyframes rise{from{opacity:0;transform:scale(.985) translateY(-5px)}}
 :root[data-nav=push] .lch{animation-name:push}

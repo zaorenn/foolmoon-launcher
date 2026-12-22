@@ -282,7 +282,10 @@
 .qctrl{display:flex;flex-direction:column;gap:7px;padding:8px 10px;margin:6px 0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1)}
 .qctrl-h{font:600 var(--f1) var(--font);color:var(--ink3);letter-spacing:.03em}
 .qvol{display:flex;align-items:center;gap:7px}
-.qvol input[type=range]{flex:1;accent-color:var(--acc);height:16px}
+.qvol input[type=range],.arow input[type=range]{appearance:none;flex:1;min-width:0;height:16px;margin:0;background:none;outline:0}
+:is(.qvol,.arow) input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--acc) calc(7px + (100% - 14px) * var(--v,.5)),transparent 0),var(--sunk);box-shadow:var(--sink-1)}
+:is(.qvol,.arow) input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-4.5px;border:0;border-radius:50%;background:var(--ink);box-shadow:0 1px 4px rgb(0 0 0 / .45)}
+:is(.qvol,.arow) input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc2) 55%,transparent)}
 .qvol small{width:28px;text-align:right;font:500 var(--f1) var(--mono);color:var(--ink3);font-variant-numeric:tabular-nums}
 .qtiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .qtile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:38px;padding:0 4px;border:0;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:600 10px/1 var(--font);cursor:pointer;transition:background var(--d1),color var(--d1)}
@@ -292,16 +295,15 @@
 .qrem input{flex:1;min-width:140px;height:28px;padding:0 9px;border:0;border-radius:var(--r1);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);font:var(--f2) var(--font);outline:0}
 .qrem input::placeholder{color:var(--ink3)}
 .qrem-err{width:100%;font-size:var(--f1);color:var(--bad)}
-.side-pager{position:absolute;left:calc(100% + 8px);top:0;bottom:0;display:flex;align-items:center;pointer-events:auto;padding:6px;background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);overflow:hidden}
+.side-pager{position:absolute;left:calc(100% + 6px);top:0;bottom:0;display:flex;align-items:center;pointer-events:auto;width:max-content;padding:5px;background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);overflow:hidden}
 .side-pager.s-row{padding:0 7px}
 .side-pager.s-grid{padding:4px 5px}
 .pager.side{padding-top:0;gap:2px}
 .pager.side-row{flex-direction:row;align-items:center}
-.pager.side-col{flex-direction:column;align-items:stretch;min-width:100px}
-.pager.side-grid{display:grid;grid-template-columns:repeat(2,minmax(72px,auto));align-content:center;gap:1px 3px}
-.pager.side-col .pg,.pager.side-grid .pg{justify-content:flex-start;padding:0 8px;height:24px}
-.pager.side-col .pg.on,.pager.side-grid .pg.on{padding:0 8px}
-.pager.side-grid .pg,.pager.side-grid .pg.on{padding:0 7px;height:21px}
+.pager.side-col{flex-direction:column;align-items:stretch;min-width:88px;gap:1px}
+.pager.side-grid{display:grid;grid-template-columns:repeat(2,max-content);align-content:center;gap:1px 4px}
+.pager.side-col .pg,.pager.side-grid .pg{justify-content:flex-start;padding:0 7px;height:22px;font-size:11px;white-space:nowrap}
+.pager.side-col .pg.on,.pager.side-grid .pg.on{padding:0 7px}
 :root[data-notch=card] .side-pager .pager.side{border-top:0;margin-top:0;padding-top:0;gap:2px}
 :root[data-notch=card] .side-pager .pg .hi{inset:0;height:auto;border-radius:var(--r1);background:var(--bump);box-shadow:none}
 .pg{position:relative;isolation:isolate;height:22px;min-width:22px;padding:0 5px;border-radius:var(--r2);color:var(--ink3);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:500 var(--f2) var(--font);transition:color var(--d2),padding var(--d2) var(--out)}
@@ -487,14 +489,18 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .pill.petnear::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--acc2);animation:dot 1.1s var(--beat) infinite;will-change:opacity}
 
 /* Where the notch sits: a floating island (default), flush with the top edge, or above the taskbar */
+:root[data-place=top] .notch-row{margin-top:0}
 :root[data-place=top] .pill{--rb:12px;margin-top:0;border-radius:0 0 var(--rb) var(--rb)!important}
-:root[data-place=top] .pill.agent,:root[data-place=top] .pill.msg,:root[data-place=top] .pill.upd,:root[data-place=top] .pill.music,:root[data-place=top] .pill.shelf,:root[data-place=top] .pill.weather,:root[data-place=top] .pill.sys{--rb:22px}
+:root[data-place=top] .pill.agent,:root[data-place=top] .pill.msg,:root[data-place=top] .pill.upd,:root[data-place=top] .pill.music,:root[data-place=top] .pill.shelf,:root[data-place=top] .pill.weather,:root[data-place=top] .pill.sys,:root[data-place=top] .pill.clip,:root[data-place=top] .pill.focus{--rb:22px}
 :root[data-place=top] .pill.dict,:root[data-place=top] .pill.peek{--rb:16px}
+:root[data-place=top] .side-pager{border-radius:0 0 var(--rb,16px) var(--rb,16px)!important}
 :root[data-place=top][data-notch=minimal] .pill.idle{margin-top:0;border-radius:0 0 3px 3px!important}
 :root[data-place=bottom] .stage{align-items:flex-end}
-:root[data-place=bottom] .pill{margin-top:0;margin-bottom:8px}
-:root[data-place=bottom][data-notch=minimal] .pill.idle{margin-top:0;margin-bottom:6px}
-:root[data-place=bottom] .stage.away .pill{translate:0 150%}
+:root[data-place=bottom] .notch-row{margin-top:0;margin-bottom:8px}
+:root[data-place=bottom][data-notch=minimal] .notch-row{margin-bottom:6px}
+:root[data-place=bottom] .pill{margin-top:0}
+:root[data-place=bottom][data-notch=minimal] .pill.idle{margin-top:0}
+:root[data-place=bottom] .stage.away .pill,:root[data-place=bottom] .stage.away .side-pager{translate:0 150%}
 
 /* the ear: is "Hey Moon" listening; one click switches it */
 .bar .ear{width:24px;height:24px;border-radius:var(--r1);flex:none;background:none;box-shadow:none;color:var(--ink3)}
@@ -698,7 +704,6 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .amute{width:20px;height:20px;border:0;border-radius:6px;background:none;color:var(--ink2);display:grid;place-items:center;cursor:pointer;padding:0}
 .amute:hover{background:var(--bump);color:var(--ink)}
 .aname{width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 var(--f2) var(--font);color:var(--ink)}
-.arow input[type=range]{flex:1;accent-color:var(--acc);height:4px}
 .arow small{width:30px;text-align:right;font:500 var(--f1) var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
 .tmr.dl.got{color:var(--acc2);animation:dl-got .9s var(--spring)}
 .tring.spin{animation:dl-spin 1.2s linear infinite}

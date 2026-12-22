@@ -138,11 +138,11 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
       </div>
 
       <div className="nl-row nl-direct">
-        <div className="nl-field">
+        <div className="nl-field full">
           <h4>{T.placeTitle}</h4>
           <div className="seg">{PLACES.map(p => <button key={p} aria-pressed={look.place === p} className={look.place === p ? 'on' : ''} onClick={() => upd({ place: p })}>{T[p]}</button>)}</div>
         </div>
-        <div className="nl-field">
+        <div className="nl-field full">
           <h4>{T.idleTitle}</h4>
           <div className="seg">{IDLE.map(v => <button key={v} aria-pressed={look.idleShow === v} className={look.idleShow === v ? 'on' : ''} onClick={() => upd({ idleShow: v })}>{T[v]}</button>)}</div>
         </div>
@@ -159,7 +159,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
         <div className="nl-field">
           <h4>{T.sizeTitle}<small>{Math.round(scale * 100)}%</small></h4>
           <div className="nl-slider">
-            <input type="range" min={0.85} max={1.2} step={0.05} value={scale} aria-label={T.sizeTitle} onChange={e => upd({ notchScale: +e.target.value })} />
+            <input type="range" min={0.85} max={1.2} step={0.05} value={scale} style={{ '--v': (scale - 0.85) / (1.2 - 0.85) } as React.CSSProperties} aria-label={T.sizeTitle} onChange={e => upd({ notchScale: +e.target.value })} />
             {Math.abs(scale - 1) > 0.001 && <button className="btn ghost sm" onClick={() => upd({ notchScale: 1 })}>{T.reset}</button>}
           </div>
         </div>
@@ -167,7 +167,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
           <div className="nl-field">
             <h4>{T.radiusTitle}<small>{r} px</small></h4>
             <div className="nl-slider">
-              <input type="range" min={10} max={32} step={1} value={r} aria-label={T.radiusTitle} onChange={e => upd({ notchRadius: +e.target.value })} />
+              <input type="range" min={10} max={32} step={1} value={r} style={{ '--v': (r - 10) / (32 - 10) } as React.CSSProperties} aria-label={T.radiusTitle} onChange={e => upd({ notchRadius: +e.target.value })} />
               {r !== 18 && <button className="btn ghost sm" onClick={() => upd({ notchRadius: 18 })}>{T.reset}</button>}
             </div>
           </div>

@@ -33,6 +33,8 @@ import { ACCENTS, NOTCHES, PALE_STONES, STONES, LOOK, applyTheme, choosePackThem
 import { composing, loose } from '../ui/text';
 import * as i18n from '../i18n/settings/main';
 import { TEXT as PACKS_T } from '../i18n/settings/packs';
+import { TEXT as MARKET_T } from '../i18n/settings/market';
+import { MarketTab } from './market';
 import { TEXT as STUDIO_T } from '../i18n/settings/studio';
 import { T as PERMS_T } from '../i18n/settings/perms';
 import { TX as SPEECH_T } from '../i18n/settings/speech';
@@ -53,8 +55,14 @@ import { T as GUIDE_T } from '../i18n/settings/guide';
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
-const TABS: { id: Tab; icon: string }[] = [{ id: 'general', icon: 'moon' }, { id: 'look', icon: 'palette' }, { id: 'moon', icon: 'chip' }, { id: 'links', icon: 'link' }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'comps', icon: 'box' }, { id: 'keys', icon: 'keyb' }, { id: 'windows', icon: 'win' }, { id: 'search', icon: 'search' }, { id: 'account', icon: 'shield' }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' }];
+type Tab = 'general' | 'market' | 'notch' | 'dock' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
+const TABS: { id: Tab; icon: string; part?: boolean }[] = [
+  { id: 'general', icon: 'moon' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'windows', icon: 'win' },
+  // `part`: a little room above it, where another kind of page begins
+  { id: 'moon', icon: 'chip', part: true }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'links', icon: 'link' },
+  { id: 'keys', icon: 'keyb', part: true }, { id: 'search', icon: 'search' }, { id: 'comps', icon: 'box' },
+  { id: 'account', icon: 'shield', part: true }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
+];
 
 watchLook();
 
@@ -150,7 +158,8 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
   general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
-  look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'notchColor', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
+  market: [], dock: [], notch: ['notchColor', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
+  look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
   voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad', 'msgs', 'msgAll'],
@@ -158,9 +167,16 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['look', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['windows', WS_T[L], ['stylesTitle', 'shellGuard', 'taskReplace', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
+  ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
+  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['dock', WS_T[L], ['stylesTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
+/** Other words people look for a setting with, in either language, by the setting's own name. */
+const AKA: Record<string, string> = {
+  dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
+  accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', autostart: 'startup başlangıç açılış', winkey: 'start menu başlat windows tuşu',
+  quiet: 'ram cpu memory bellek performance performans explorer uyku sleep background arka plan', shellGuard: 'explorer shell kabuk', taskReplace: 'task manager görev yöneticisi', noAds: 'ads reklam öneri', dockAutohide: 'gizle hide', dockOpacity: 'saydam transparent',
+  dictKey: 'mikrofon microphone voice typing', backup: 'yedek sync', roots: 'folder klasör index', classicMenu: 'context menu sağ tık', fastStartup: 'boot açılış', noTransparency: 'blur bulanık saydam',
+};
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
 const text = (k: string) => word(T as Record<string, unknown>, k);
 type Hit = { tab: Tab; title: string; sub: string };
@@ -174,7 +190,7 @@ function findSettings(q: string): Hit[] {
     for (const [from, k] of entries) {
       const title = k ? word(from, k) : page, sub = k ? word(from, k + 'Sub') : '';
       if (!title) continue;
-      const hay = loose(page + ' ' + title + ' ' + sub);
+      const hay = loose([page, title, sub, AKA[k || id] ?? ''].join(' '));
       if (words.every(w => hay.includes(w))) out.push({ tab: id, title, sub });
     }
   }
@@ -456,7 +472,7 @@ function App() {
             }} />
           <span className="kb">Ctrl F</span>
         </label>
-        {TABS.map(t => <button key={t.id} aria-current={tab === t.id && !hits ? 'page' : undefined} className={tab === t.id && !hits ? 'on' : ''} onClick={() => { setQ(''); setTab(t.id); }}><Ic n={t.icon} sw={1.8} size={16} />{T[t.id]}</button>)}
+        {TABS.map(t => <button key={t.id} aria-current={tab === t.id && !hits ? 'page' : undefined} className={[tab === t.id && !hits && 'on', t.part && 'part'].filter(Boolean).join(' ')} onClick={() => { setQ(''); setTab(t.id); }}><Ic n={t.icon} sw={1.8} size={16} />{T[t.id]}</button>)}
         <span className="sp" />
         <Jobs />
         {toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role={toast.bad ? 'alert' : 'status'}>{toast.t}</div>}
@@ -564,27 +580,6 @@ function App() {
           <Field title={T.anim}>
             <div className="seg">{([['full', T.aFull], ['reduced', T.aReduced], ['off', T.aOff]] as const).map(([v, l]) => <button key={v} aria-pressed={look.anim === v} className={look.anim === v ? 'on' : ''} onClick={() => upd({ anim: v })}>{l}</button>)}</div>
           </Field>
-          <div className="grp">{T.notchGrp}</div>
-          <NotchLab look={look} upd={upd} L={L} />
-          {look.notch === 'pill' && (
-            <Field title={T.notchColor} sub={T.notchColorSub}>
-              <div className="swatches">
-                <button aria-pressed={!look.notchColor} className={'swc theme nc' + (!look.notchColor ? ' on' : '')} onClick={() => upd({ notchColor: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
-                {NOTCHES.map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.notchColor === c} className={'swc' + (look.notchColor === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ notchColor: c })} />)}
-                <label className="swc pick" title={T.custom}><input type="color" value={look.notchColor || '#050405'} onChange={e => upd({ notchColor: e.target.value })} /></label>
-              </div>
-            </Field>
-          )}
-          <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
-          <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
-          <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
-          <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
-          <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => { upd({ sounds: v }); invoke('set_sounds', { on: v }).catch(() => {}); }} /></Field>
-          <Field title={T.music} sub={T.musicSub}><Toggle on={look.music} onChange={v => upd({ music: v })} /></Field>
-          {look.music && <>
-            <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>
-            <Field title={T.musicTint} sub={T.musicTintSub}><Toggle on={look.musicTint} onChange={v => upd({ musicTint: v })} /></Field>
-          </>}
           {s && <>
             <div className="grp">{T.petGrp}</div>
             <Field title={T.pet} sub={T.petSub}><Toggle on={!s.pet_off} onChange={v => { setS({ ...s, pet_off: !v }); invoke('pet_show', { on: v }).catch(() => {}); }} /></Field>
@@ -609,6 +604,29 @@ function App() {
           </>}
           {s && <PacksCard L={L} s={s} list={packList} theme={theme} look={look} pickTheme={pickTheme} pickPet={id => save({ ...s, pet_pack: id })} flash={flash} />}
           <button className="btn ghost" onClick={() => upd({ ...LOOK })}><Ic n="refresh" sw={1.8} size={14} />{T.resetLook}</button>
+        </>}
+        {tab === 'market' && <MarketTab L={L} look={look} theme={theme} list={packList} pickTheme={pickTheme} setLook={(l, t) => { setLookState(l); setLook(l); if (t) setTheme(t); }} flash={flash} />}
+        {tab === 'notch' && <>
+          <NotchLab look={look} upd={upd} L={L} />
+          {look.notch === 'pill' && (
+            <Field title={T.notchColor} sub={T.notchColorSub}>
+              <div className="swatches">
+                <button aria-pressed={!look.notchColor} className={'swc theme nc' + (!look.notchColor ? ' on' : '')} onClick={() => upd({ notchColor: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
+                {NOTCHES.map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.notchColor === c} className={'swc' + (look.notchColor === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ notchColor: c })} />)}
+                <label className="swc pick" title={T.custom}><input type="color" value={look.notchColor || '#050405'} onChange={e => upd({ notchColor: e.target.value })} /></label>
+              </div>
+            </Field>
+          )}
+          <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
+          <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
+          <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
+          <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
+          <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => { upd({ sounds: v }); invoke('set_sounds', { on: v }).catch(() => {}); }} /></Field>
+          <Field title={T.music} sub={T.musicSub}><Toggle on={look.music} onChange={v => upd({ music: v })} /></Field>
+          {look.music && <>
+            <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>
+            <Field title={T.musicTint} sub={T.musicTintSub}><Toggle on={look.musicTint} onChange={v => upd({ musicTint: v })} /></Field>
+          </>}
         </>}
         {tab === 'moon' && s && <>
           <p className="lead">{T.moonLead}</p>
@@ -793,8 +811,9 @@ function App() {
           <div className="card">{WM.map(w => row('wm:' + w.id, w.title, 'win'))}</div>
           <More id="keys"><HookCard s={s} save={save} Field={Field} Toggle={Toggle} /></More>
         </>}
+        {tab === 'dock' && <WinShellHub page="dock" look={look} updLook={upd} flash={flash} />}
         {tab === 'windows' && s && <>
-          <WinShellHub look={look} updLook={upd} flash={flash} />
+          <WinShellHub page="windows" look={look} updLook={upd} flash={flash} quiet={!!s.quiet_shell} setQuiet={v => save({ ...s, quiet_shell: v })} />
           <p className="lead">{T.wmLead}</p>
           <Field title={T.gap} sub={T.gapSub}>
             <span className="wmprev" style={{ '--g': `${Math.max(1, s.gap / 2)}px` } as React.CSSProperties} aria-hidden><i /><i /><i /></span>

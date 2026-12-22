@@ -1038,7 +1038,7 @@ function Notch() {
     ro.observe(el);
     if (sideRef.current) ro.observe(sideRef.current);
     return () => ro.disconnect();
-  }, [away, look.notchScale, look.tabsPlace, mode, petNear, opens]);
+  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens]);
 
   // The size setting: the whole notch, resting and open, drawn larger or smaller.
   useLayoutEffect(() => {
@@ -1136,7 +1136,7 @@ function Notch() {
   const petAt = (size: number) => (docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={size} pet={packPet} /></Grab> : null);
   const sideTabs = look.tabsPlace === 'side';
   const topTabs = look.tabsPlace === 'top';
-  const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 26 + 16 ? 'grid' : 'col';
+  const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 23 + 12 ? 'grid' : 'col';
   const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || (mode === 'agent' && opens));
   const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
@@ -1451,7 +1451,11 @@ function Notch() {
           initial={{ opacity: 0, x: -6, scale: 0.96 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           transition={SPRING}
-          style={{ borderRadius: cornerOf(mode, look.notchRadius) }}
+          style={{
+            borderRadius: look.place === 'top'
+              ? `0 0 ${Math.min(22, cornerOf(mode, look.notchRadius))}px ${Math.min(22, cornerOf(mode, look.notchRadius))}px`
+              : Math.min(22, cornerOf(mode, look.notchRadius)),
+          }}
           onWheel={wheel}
           onClick={e => e.stopPropagation()}
         >

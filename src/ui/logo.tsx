@@ -2,17 +2,40 @@ import { useId, useMemo } from 'react';
 import { EYES_OPEN, eyeCut, moonDots } from './halftone';
 
 /**
- * The FoolMoon mark, the app icon (scripts/icons.mjs) small: a red tile with one bold crescent and the spark of whatever is asked
- * for. The tile carries it on light and on dark alike. Reads at 14 px.
+ * The FoolMoon mark (Tutulma Yoldaşı): a rising eclipsed obsidian moon with a vivid Blood Moon
+ * corona, luminous companion eyes, an orbital sweep ending in a crisp four-pointed command spark,
+ * and a sleek Notch horizon bar. High-contrast across both dark and light surfaces.
  */
 export function Logo({ size = 32 }: { size?: number }) {
   const id = useId().replace(/:/g, '');
   return (
-    <svg className="logo" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <defs><linearGradient id={id} x1=".15" y1="0" x2=".85" y2="1"><stop stopColor="#FF4A42" /><stop offset="1" stopColor="#A30B18" /></linearGradient></defs>
-      <rect width="32" height="32" rx="8.5" fill={`url(#${id})`} />
-      <path d="M25.44 20.28A11.6 11.6 0 1 1 12.51 5.92A9.8 9.8 0 0 0 25.44 20.28Z" fill="#fff" />
-      <path d="M23.4 4.39C23.99 8.01 23.99 8.01 27.59 8.6C23.99 9.19 23.99 9.19 23.4 12.8C22.81 9.19 22.81 9.19 19.2 8.6C22.81 8.01 22.81 8.01 23.4 4.39Z" fill="#fff" />
+    <svg className="logo" viewBox="0 0 128 128" width={size} height={size} fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}-cor`} x1="28" y1="18" x2="98" y2="86" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FF8A78" />
+          <stop offset="0.52" stopColor="#DB3036" />
+          <stop offset="1" stopColor="#870F1C" />
+        </linearGradient>
+        <linearGradient id={`${id}-orb`} x1="16" y1="74" x2="108" y2="26" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#870F1C" />
+          <stop offset="0.55" stopColor="#DB3036" />
+          <stop offset="1" stopColor="#FF5A52" />
+        </linearGradient>
+        <clipPath id={`${id}-above`}>
+          <rect x="0" y="0" width="128" height="80" />
+        </clipPath>
+      </defs>
+      <path d="M104 34C92 22 52 34 28 54C16 64 12 72 15 77" stroke="#870F1C" strokeWidth="3.8" strokeLinecap="round" opacity="0.62" />
+      <g clipPath={`url(#${id}-above)`}>
+        <circle cx="64" cy="60" r="35" fill={`url(#${id}-cor)`} />
+        <circle cx="60" cy="63" r="30.5" fill="#161114" stroke="#FF7A68" strokeWidth="2" strokeOpacity="0.9" />
+        <rect x="46.75" y="52" width="5.5" height="12" rx="2.75" fill="#FFF3F0" />
+        <rect x="65.75" y="52" width="5.5" height="12" rx="2.75" fill="#FFF3F0" />
+      </g>
+      <path d="M15 77C26 86 68 72 95 50C102 44 106 39 104 34" stroke={`url(#${id}-orb)`} strokeWidth="4.4" strokeLinecap="round" />
+      <path d="M98 14C99.9 23.2 102.8 26.1 112 28C102.8 29.9 99.9 32.8 98 42C96.1 32.8 93.2 29.9 84 28C93.2 26.1 96.1 23.2 98 14Z" fill="#FF5A52" />
+      <rect x="16" y="76" width="96" height="26" rx="13" fill="#1A1417" stroke="#FF5A52" strokeOpacity="0.52" strokeWidth="1.6" />
+      <rect x="45.76" y="86.2" width="36.48" height="5.6" rx="2.8" fill="#E5343C" />
     </svg>
   );
 }
