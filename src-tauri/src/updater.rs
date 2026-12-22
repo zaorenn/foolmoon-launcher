@@ -530,7 +530,7 @@ fn block(h: &mut [u32; 8], block: &[u8]) {
 
 /* ---------- installing ---------- */
 
-fn tr() -> bool {
+pub(crate) fn tr() -> bool {
     crate::tools::tr()
 }
 

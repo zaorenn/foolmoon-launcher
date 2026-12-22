@@ -36,6 +36,7 @@ mod everything;
 mod family;
 mod glass;
 mod combos;
+mod keeper;
 mod lens;
 mod snap;
 mod live;
@@ -425,10 +426,15 @@ fn already_running() -> bool {
 }
 
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    // the copy that waits to bring FoolMoon back after a crash (keeper.rs)
+    if args.iter().any(|a| a == "--keep") {
+        keeper::from_args(&args);
+        return;
+    }
     logs::catch_panics();
     // `--shelf <kind> <value> [from]`: puts it on the family's shelf (what MoonBrowser's chrome cannot do itself) and is done;
     // the notch hears of it from the file
-    let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--shelf") {
         let ok = foolmoon_core::shelf::from_args(&args).is_some_and(|i| foolmoon_core::shelf::add(vec![i]).is_ok());
         std::process::exit(if ok { 0 } else { 2 });
@@ -448,6 +454,8 @@ pub fn run() {
         }
         return;
     }
+    #[cfg(not(debug_assertions))]
+    keeper::start(&args);
     vcrt::provide();
     tauri::Builder::default()
         // no raw keyboard input for its windows: Windows would not call our keyboard hook while one of them is in front (winkey.rs)
@@ -534,16 +542,21 @@ pub fn run() {
             mcp::start();
             pet::start(handle.clone());
             system::restore_timers(&handle);
-            wake::start();
+            // after several crashes in a row FoolMoon comes back without what is not needed
+            let plain = keeper::plain();
+            if !plain {
+                wake::start();
+            }
             messages::start();
+            keeper::tell(&handle, &std::env::args().collect::<Vec<_>>());
             call::init(handle.clone());
             // On the first run the setup window gets the machine to itself; the pet comes after it.
             if !settings::stored().onboarded {
                 open_onboarding(&handle);
-            } else if !settings::stored().pet_off {
+            } else if !settings::stored().pet_off && !plain {
                 pet::open(&handle);
             }
-            if settings::stored().onboarded && settings::stored().widgets {
+            if settings::stored().onboarded && settings::stored().widgets && !plain {
                 widgets::open(&handle);
             }
             tray::start(&handle);
