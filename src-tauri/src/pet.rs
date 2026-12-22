@@ -88,6 +88,7 @@ pub fn open(app: &AppHandle) {
         .visible(false)
         .build();
     if let Ok(w) = built {
+        crate::glass::no_window_to_switch_to(&w);
         let scale = w.scale_factor().unwrap_or(1.0);
         let wa = work_area();
         let x = wa.right as f64 - (SIZE + 140.0) * scale;

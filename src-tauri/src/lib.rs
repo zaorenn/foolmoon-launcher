@@ -34,6 +34,7 @@ mod files;
 mod find;
 mod everything;
 mod family;
+mod glass;
 mod combos;
 mod lens;
 mod snap;
@@ -482,6 +483,7 @@ pub fn run() {
             res::start();
 
             if let Some(n) = app.get_webview_window("notch") {
+                glass::no_window_to_switch_to(&n);
                 notch::place(&n);
                 let _ = n.set_ignore_cursor_events(true);
                 let _ = n.show();

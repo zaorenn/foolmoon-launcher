@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0-beta.13
+## 0.9.0-beta.14
 
 ### The Windows key
 - Win no longer opens the Start menu while the launcher, Settings or another window of FoolMoon is in front. Windows was not showing FoolMoon
@@ -19,6 +19,7 @@
   before, everything in it was pulled along and shoved back into shape at the end.
 - A tab opens at its full size with what it knew last, and brings itself up to date. It used to open empty and grow a moment later.
 - With the tabs on top, they are on top on every tab.
+- No longer an empty card in Alt+Tab, and it is there on every virtual desktop. The pet and the widgets too.
 
 ### While you were away
 - Back at the PC after ten minutes or more, the notch says in one card who called and wrote, what MoonAgent finished, which timers rang and

@@ -76,6 +76,7 @@ pub fn open(app: &AppHandle) {
         .visible(false)
         .build();
     if let Ok(w) = built {
+        crate::glass::no_window_to_switch_to(&w);
         fit(&w);
         *APP.guard() = Some(app.clone());
         watch();

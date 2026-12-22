@@ -85,7 +85,10 @@ fn lay(app: &AppHandle, x: i32, y: i32, w: u32, h: u32) {
         .visible(false)
         .build();
     match built {
-        Ok(win) => place(&win),
+        Ok(win) => {
+            crate::glass::no_window_to_switch_to(&win);
+            place(&win)
+        }
         Err(e) => crate::logs::write("foolmoon", &format!("lens window: {e}")),
     }
 }
