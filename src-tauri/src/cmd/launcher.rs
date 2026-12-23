@@ -189,7 +189,7 @@ pub struct Frame {
 /// light, and whether Windows blurs the desktop behind it. Stone that is not clear needs no blur,
 /// and Windows then has nothing to work out for it. Gives back the clear room the page has to leave
 /// around what it draws, for its shadow (only the launcher does: style_launcher).
-/// `glass` is given when the window is to be liquid glass, `radius` how round the launcher's is.
+/// `glass` is given when the window is to be liquid glass, `radius` how round the look is.
 #[tauri::command]
 pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, caption: String, border: String, glass: Option<foolmoon_core::theme::Glass>, radius: f64) -> Frame {
     use tauri::utils::config::WindowEffectsConfig;
@@ -212,7 +212,7 @@ pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, captio
     let _ = window.set_effects(clear.then(|| WindowEffectsConfig { effects: vec![effect], ..Default::default() }));
     let liquid = match glass {
         Some(g) => {
-            let lie = if own { crate::liquid::Lie::Inside(room as f64, radius) } else { crate::liquid::Lie::Whole };
+            let lie = if own { crate::liquid::Lie::Inside(room as f64, radius) } else { crate::liquid::Lie::Whole(radius) };
             crate::liquid::put(&window, &g, !light, lie)
         }
         None => {

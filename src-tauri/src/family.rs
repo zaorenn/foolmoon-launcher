@@ -49,6 +49,11 @@ pub fn has_app(id: &str) -> bool {
     member(id).is_some_and(|m| m.program().is_some())
 }
 
+/// The version of an app that is on this PC, or nothing.
+pub fn version_of(id: &str) -> String {
+    member(id).filter(|m| m.program().is_some()).map(Member::version).unwrap_or_default()
+}
+
 /// A folder of installers built on this PC; only looked at when whoever builds them names it.
 fn local_pack_dir() -> Option<PathBuf> {
     std::env::var_os("FOOLMOON_PACK_DIR").filter(|v| !v.is_empty()).map(PathBuf::from)

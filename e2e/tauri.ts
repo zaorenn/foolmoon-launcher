@@ -63,7 +63,7 @@ export const ANSWERS: Record<string, unknown> = {
       adaptiveTone: true, magnify: 'subtle', hyperisland: true, labels: false, windowTitles: false,
       appsLeft: false, search: 'field', trayCompact: false, iconShadow: true, lively: true,
       runningDivider: true, ownStart: true, ownControlCentre: true, ownCalendar: true, activeStyle: '', configExists: false, sizePct: 85, tint: '',
-      leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false, statusHidden: [],
+      leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false, startIcon: '', statusHidden: [],
       hoverPreviews: true, scrollVolume: true, allMonitors: true, thinWhenMaximized: true, startGrow: true,
     },
     tweaks: { classicContextMenu: false, disableBingSearch: false, cleanTaskbarBloat: false, showFileExtensions: false, fastAnimations: false },

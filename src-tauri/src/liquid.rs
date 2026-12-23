@@ -22,8 +22,8 @@ struct On {
 /// Where the glass is in its window.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Lie {
-    /// The whole window, whose corners Windows cuts.
-    Whole,
+    /// The whole window, whose corners Windows cuts; how round the look is (page pixels), for what shines inside them.
+    Whole(f64),
     /// All but a clear room around it, with corners of its own (page pixels: room, radius).
     Inside(f64, f64),
     /// This rectangle (page pixels: x, y, w, h, radius).
@@ -36,15 +36,20 @@ pub(crate) fn can() -> bool {
     rf_glass::allowed() && !foolmoon_core::system::battery_saver()
 }
 
-fn made_of(g: &Glass) -> Material {
+fn made_of(g: &Glass, lie: Lie) -> Material {
+    let round = match lie {
+        Lie::Whole(r) | Lie::Inside(_, r) => r,
+        // (the notch changes its corners while it moves: what bends at its edge keeps one curve)
+        Lie::Rect(_) => 12.,
+    };
     let c = |shift: u32| ((g.tint.0 >> shift) & 255) as f32 / 255.;
-    Material { sigma: g.sigma as f32, saturate: g.saturate as f32, gain: g.gain as f32, lift: g.lift as f32, tint: [c(24), c(16), c(8)], density: g.density as f32, refract: g.refract as f32, fringe: g.fringe as f32, reflect: g.reflect as f32, angle: g.angle as f32 }
+    Material { sigma: g.sigma as f32, saturate: g.saturate as f32, gain: g.gain as f32, lift: g.lift as f32, tint: [c(24), c(16), c(8)], density: g.density as f32, refract: g.refract as f32, fringe: g.fringe as f32, reflect: g.reflect as f32, angle: g.angle as f32, round: round as f32 }
 }
 
 fn options(w: &WebviewWindow, dark: bool, lie: Lie) -> GlassOptions {
     let s = w.scale_factor().unwrap_or(1.);
     let (shape, radius) = match lie {
-        Lie::Whole => return GlassOptions::window(dark),
+        Lie::Whole(_) => return GlassOptions::window(dark),
         Lie::Inside(room, r) => {
             let size = w.inner_size().unwrap_or_default();
             let (room, w, h) = ((room * s).round(), size.width as f64, size.height as f64);
@@ -67,7 +72,7 @@ pub(crate) fn put(w: &WebviewWindow, glass: &Glass, dark: bool, lie: Lie) -> boo
     }
     let Ok(h) = w.hwnd() else { return false };
     let hwnd = h.0 as isize;
-    rf_glass::set_material(Some(hwnd), Some(made_of(glass)));
+    rf_glass::set_material(Some(hwnd), Some(made_of(glass, lie)));
     let opts = options(w, dark, lie);
     let new = WINDOWS.guard().insert(w.label().to_string(), On { hwnd, dark, lie }).is_none_or(|o| o.hwnd != hwnd);
     if new || !matches!(rf_glass::state(hwnd), GlassState::Running | GlassState::Starting) {
@@ -99,7 +104,7 @@ pub(crate) fn fit(w: &WebviewWindow, to: Option<Lie>) {
         }
         on.lie = l;
     }
-    if on.lie != Lie::Whole {
+    if !matches!(on.lie, Lie::Whole(_)) {
         rf_glass::set_options(on.hwnd, options(w, on.dark, on.lie));
     }
 }

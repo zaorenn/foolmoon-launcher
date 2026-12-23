@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
-import { test, expect, open } from './tauri';
+import { ANSWERS, test, expect, open } from './tauri';
 
 const shot = (page: Page, name: string) => (process.env.FM_SHOTS ? page.locator('.ws-stage').screenshot({ path: `${process.env.FM_SHOTS}/${name}.png` }) : undefined);
-const page0 = async (page: Page) => {
+const page0 = async (page: Page, answers: Record<string, unknown> = {}) => {
   await page.addInitScript(() => { location.hash = '#dock'; });
-  const w = await open(page, 'settings', { lang: 'en', size: [1180, 900] });
+  const w = await open(page, 'settings', { lang: 'en', size: [1180, 900], answers });
   await page.locator('.ws-stage').waitFor();
   return w;
 };
@@ -28,7 +28,7 @@ test('the FoolMoon look stands as three capsules in the middle and is sent whole
   await shot(page, 'dock-foolmoon');
   await page.locator('.ws-applybar .btn:not(.ghost)').click();
   const sent = (await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> };
-  expect(sent.patch).toMatchObject({ leftCentre: true, rightCentre: true, gap: 12, float: 12, rim: 40, iconStyle: 'line', runningMark: 'bar', handle: true });
+  expect(sent.patch).toMatchObject({ leftCentre: true, rightCentre: true, gap: 12, float: 12, rim: 40, iconStyle: 'line', runningMark: 'bar', handle: true, startIcon: 'moon' });
 });
 
 test('the islands are carried together, apart and spaced by hand', async ({ page }) => {
@@ -57,4 +57,35 @@ test('a button beside the clock can be put away, and only what changed is sent',
   await page.locator('.ws-applybar .btn:not(.ghost)').click();
   const sent = (await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> };
   expect(sent.patch).toEqual({ statusHidden: ['volume'] });
+});
+
+test('Start wears what was chosen: squares, the moon or a picture', async ({ page }) => {
+  const w = await page0(page, { winshell_pick_start: 'C:/pics/ship.png' });
+  const start = page.locator('.ws-st-btn.go');
+  await expect(start.locator('.ws-st-four')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Moon', exact: true }).last().click();
+  await expect(start.locator('svg')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Your own picture…' }).click();
+  await expect(page.locator('small', { hasText: 'ship.png' })).toBeVisible();
+  await page.locator('.ws-applybar .btn:not(.ghost)').click();
+  const sent = (await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> };
+  expect(sent.patch).toEqual({ startIcon: 'C:/pics/ship.png' });
+});
+
+test('with an older MoonFiles the preview keeps to what it draws, and says why', async ({ page }) => {
+  const ws = structuredClone(ANSWERS.winshell_status) as Record<string, unknown>;
+  const app = { id: 'moonfiles', name: 'MoonFiles', installed: true, newer: true, version: '1.4.0-beta.4', running: true, memory: 0, latest: { version: '1.4.0-beta.5' }, why: '', error: '', retired: false };
+  const w = await page0(page, { winshell_status: { ...ws, moonfilesInstalled: true, dockOld: true }, family_page: { apps: [app], checking: false, checked: Date.now(), key: false, task: false } });
+  await expect(page.locator('.ws-old')).toBeVisible();
+  await page.locator('.ws-stcard', { hasText: 'Liquid Shelf' }).click();
+  await expect(page.locator('.ws-stage')).not.toHaveClass(/ rc|ic-mono/);
+  await expect(page.locator('.ws-st-dot.bar')).toHaveCount(0);
+  await expect(page.locator('.ws-st-btn.go .ws-st-four')).toHaveCount(1);
+  await expect(page.getByLabel('Distance from the edge')).toHaveCount(0);
+  await shot(page, 'dock-old');
+  await page.locator('.ws-applybar .btn:not(.ghost)').click();
+  const sent = (await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> };
+  for (const k of ['rightCentre', 'rim', 'iconStyle', 'runningMark', 'float', 'startIcon']) expect(sent.patch).not.toHaveProperty(k);
+  await page.getByRole('button', { name: 'Update MoonFiles' }).click();
+  await expect.poll(async () => (await w.calls()).some(c => c.cmd === 'family_install')).toBe(true);
 });

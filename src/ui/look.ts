@@ -288,7 +288,7 @@ function frameLook(x: Resolved) {
   }, () => {});
 }
 
-/** How round the launcher's own frame is (launcher.css, --frame-r). */
+/** How round a window of the look is: the launcher's own frame (launcher.css, --frame-r), and the shine inside the edge of the others. */
 const frameRadius = (x: Resolved) => Math.min(24, Math.max(8, Math.round(x.finish.radius * 1.5)));
 /** The PC could not draw the glass: this page does not ask again until it is loaded anew. */
 let refused = false;

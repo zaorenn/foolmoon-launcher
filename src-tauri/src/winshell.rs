@@ -61,6 +61,45 @@ const DOCK_NUMBERS: &[(&str, &str, u32, u32, u32)] =
 const DOCK_WORDS: &[(&str, &str, &[&str])] =
     &[("iconStyle", "dock_icon_style", &["own", "line", "mono"]), ("runningMark", "dock_running_mark", &["dot", "bar", "none"])];
 
+/// The MoonFiles that first drew the capsules, the rim, the icons of one kind, the running mark and the handle...
+const DOCK_SINCE: &str = "1.4.0-beta.5";
+/// ...and what of the above that is. An older one leaves these lines of the file alone, so they are shown as it draws them: not at all.
+const DOCK_NEWER: &[&str] = &["rightCentre", "handle", "float", "rim", "iconStyle", "runningMark"];
+
+/// The crescent, for `dock_start_icon`.
+const START_MOON: &str = "moon";
+const START_PICTURES: &[&str] = &["png", "svg", "ico", "jpg", "jpeg", "webp", "bmp", "gif"];
+
+/// The value of `dock_start_icon` for what was chosen; none for a path that is no picture on this PC.
+fn start_icon_value(v: &str) -> Option<String> {
+    if v.is_empty() || v == START_MOON {
+        return Some(format!("\"{v}\""));
+    }
+    let p = std::path::Path::new(v);
+    let picture = p.extension().and_then(|e| e.to_str()).is_some_and(|e| START_PICTURES.contains(&e.to_ascii_lowercase().as_str()));
+    // (forward slashes: nothing to escape in the file, and Windows takes them)
+    (picture && p.is_file() && !v.contains(['"', '\n', '\r'])).then(|| format!("\"{}\"", v.replace('\\', "/")))
+}
+
+/// Whether the dock on this PC draws less than Settings knows. A MoonFiles that does not say its version is taken for a new one.
+fn dock_old() -> bool {
+    let v = family::version_of("moonfiles");
+    !v.is_empty() && crate::updater::newer(DOCK_SINCE, &v)
+}
+
+/// What an older dock does not draw, as it stands in a file that says nothing about it.
+fn without_newer(plain: &mut std::collections::BTreeMap<String, serde_json::Value>) {
+    for &(name, _, default) in DOCK_SWITCHES.iter().filter(|s| DOCK_NEWER.contains(&s.0)) {
+        plain.insert(name.into(), default.into());
+    }
+    for &(name, _, default, ..) in DOCK_NUMBERS.iter().filter(|s| DOCK_NEWER.contains(&s.0)) {
+        plain.insert(name.into(), default.into());
+    }
+    for &(name, _, words) in DOCK_WORDS.iter().filter(|s| DOCK_NEWER.contains(&s.0)) {
+        plain.insert(name.into(), words[0].into());
+    }
+}
+
 /// The buttons the dock's right island may have (MoonFiles' `status_order`).
 const DOCK_STATUS: &[&str] = &["eject", "security", "language", "ime-mode", "network", "volume", "battery"];
 
@@ -99,6 +138,8 @@ pub struct DockSettings {
     pub tint: String,
     /// The buttons that are not on its right island.
     pub status_hidden: Vec<String>,
+    /// What Start wears: nothing for the four squares, `moon`, or a picture's path.
+    pub start_icon: String,
     /// `DOCK_SWITCHES`, `DOCK_NUMBERS` and `DOCK_WORDS`, by the name Settings calls them.
     #[serde(flatten)]
     pub plain: std::collections::BTreeMap<String, serde_json::Value>,
@@ -134,6 +175,7 @@ pub struct DockPatch {
     pub size_pct: Option<u32>,
     pub tint: Option<String>,
     pub status_hidden: Option<Vec<String>>,
+    pub start_icon: Option<String>,
     /// The plain ones (`DOCK_SWITCHES`, `DOCK_NUMBERS`, `DOCK_WORDS`); a name it does not know is left alone.
     #[serde(flatten)]
     pub rest: std::collections::BTreeMap<String, serde_json::Value>,
@@ -143,6 +185,8 @@ pub struct DockPatch {
 #[serde(rename_all = "camelCase")]
 pub struct WinShellStatus {
     pub moonfiles_installed: bool,
+    /// The MoonFiles on this PC is older than `DOCK_SINCE`: it draws none of what `since_the_capsules` names.
+    pub dock_old: bool,
     pub moontask_installed: bool,
     pub shell_guard_available: bool,
     pub shell_guard_enabled: bool,
@@ -690,6 +734,8 @@ fn read_dock() -> DockSettings {
         config_exists: exists,
         size_pct: size_pct(&text),
         tint: tint_hex(&parse_toml_str(&text, "dock_tint", "")),
+        // (MoonFiles writes a path between single quotes, where a backslash is a backslash)
+        start_icon: parse_toml_str(&text, "dock_start_icon", "").trim_matches('\'').replace("\\\\", "\\"),
         status_hidden: parse_toml_list(&text, "dock_status_hidden").into_iter().filter(|s| DOCK_STATUS.contains(&s.as_str())).collect(),
         plain: DOCK_SWITCHES
             .iter()
@@ -701,6 +747,12 @@ fn read_dock() -> DockSettings {
             }))
             .collect(),
     };
+    if dock_old() {
+        without_newer(&mut d.plain);
+        if d.start_icon == START_MOON {
+            d.start_icon.clear();
+        }
+    }
     d.active_style = detect_style(&d);
     d
 }
@@ -733,6 +785,7 @@ pub fn status() -> WinShellStatus {
     let shell_val = read_reg_string(WINLOGON_KEY, "Shell").unwrap_or_default();
     WinShellStatus {
         moonfiles_installed: moonfiles_dir().join("moonfiles.exe").is_file() || foolmoon_core::apps::find("moonfiles").is_some(),
+        dock_old: dock_old(),
         moontask_installed: family::has_app("moontask"),
         shell_guard_available: guard_path().is_some(),
         shell_guard_enabled: is_our_shell_value(&shell_val),
@@ -830,6 +883,10 @@ pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, Strin
         if let Some(t) = patch.tint {
             pairs.push(("dock_tint", format!("\"{}\"", tint_hex(&t))));
         }
+        if let Some(v) = patch.start_icon {
+            let v = start_icon_value(&v).ok_or_else(|| t("Bu dosya bir resim değil ya da bulunamadı.", "That file is not a picture, or it is gone."))?;
+            pairs.push(("dock_start_icon", v));
+        }
         for &(name, key, _) in DOCK_SWITCHES {
             if let Some(v) = patch.rest.get(name).and_then(|v| v.as_bool()) {
                 pairs.push((key, bool_lit(v)));
@@ -849,6 +906,20 @@ pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, Strin
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Asks for a picture for Start, over Settings. Nothing when the picker was cancelled.
+#[tauri::command]
+pub async fn winshell_pick_start(app: tauri::AppHandle) -> Option<String> {
+    use tauri::Manager;
+    let owner = app.get_webview_window("settings").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
+    let kinds = START_PICTURES.join(";*.");
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::dialog::pick_file(owner, &t("Başlat logosu seç", "Choose a Start logo"), &t("Resimler", "Pictures"), &kinds).map(|p| p.display().to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
@@ -1025,6 +1096,29 @@ mod tests {
         assert_eq!(size_pct("dock_size = 1.05\n"), 105);
         assert_eq!(size_pct("dock_size = 9.0\n"), 150);
         assert_eq!(size_pct(""), 85);
+    }
+
+    #[test]
+    fn start_wears_a_picture_that_is_there() {
+        assert_eq!((start_icon_value("").as_deref(), start_icon_value("moon").as_deref()), (Some("\"\""), Some("\"moon\"")));
+        assert_eq!(start_icon_value(r"C:\nowhere\logo.png"), None);
+        let p = std::env::temp_dir().join(format!("fm-start-{}.png", std::process::id()));
+        std::fs::write(&p, b"x").unwrap();
+        let v = start_icon_value(&p.display().to_string()).unwrap();
+        assert!(v.ends_with(".png\"") && !v.contains('\\'), "{v}");
+        assert_eq!(start_icon_value(&p.with_extension("exe").display().to_string()), None);
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn what_an_older_dock_does_not_draw_is_not_shown() {
+        let names: Vec<&str> = DOCK_SWITCHES.iter().map(|s| s.0).chain(DOCK_NUMBERS.iter().map(|s| s.0)).chain(DOCK_WORDS.iter().map(|s| s.0)).collect();
+        assert!(DOCK_NEWER.iter().all(|n| names.contains(n)));
+        let mut p = std::collections::BTreeMap::from([("rim".to_string(), 30.into()), ("iconStyle".to_string(), "mono".into()), ("rightCentre".to_string(), true.into()), ("gap".to_string(), 8.into())]);
+        without_newer(&mut p);
+        assert_eq!((&p["rim"], &p["iconStyle"], &p["rightCentre"], &p["runningMark"]), (&0.into(), &"own".into(), &false.into(), &"dot".into()));
+        assert_eq!(p["gap"], 8, "the older one knows this one");
+        assert!(crate::updater::newer(DOCK_SINCE, "1.4.0-beta.4") && !crate::updater::newer(DOCK_SINCE, DOCK_SINCE) && !crate::updater::newer(DOCK_SINCE, "1.4.0"));
         assert_eq!(parse_toml_str("dock_tint = \"#1a2b3c\" # mine\n", "dock_tint", ""), "#1a2b3c");
         assert_eq!(tint_hex("#1A2b3C"), "#1a2b3c");
         assert_eq!(tint_hex("red\"\ndock_enabled = true"), "");

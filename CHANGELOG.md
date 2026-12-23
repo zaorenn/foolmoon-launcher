@@ -10,6 +10,14 @@
 - A file you uploaded with MoonBrowser, or gave a friend in MoonCall, and changed afterwards: the notch says once that the old one is there,
   with a button to open the page or to send the new one.
 
+### Liquid glass
+- What shines and bends inside a window's edge turns the corner in a curve, as round as the look is. It met there at a right angle.
+
+### The dock
+- Start's logo is chosen: the four squares, the moon, or a picture of yours. The preview shows the one the dock wears.
+- The preview shows only what the MoonFiles on this PC draws. With one from before the capsules it says so, with a button for the update; until
+  now the preview showed capsules, a rim and line icons the real dock did not have.
+
 ## 0.9.0-beta.15
 
 ### Notifications in the notch
