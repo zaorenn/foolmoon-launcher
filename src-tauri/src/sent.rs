@@ -2,7 +2,7 @@
 //! other side still has it as it was; the notch says so once, and a press leads back to the page, or offers the new one to the friend.
 //!
 //! MoonBrowser writes what a site took into `sent.moonbrowser.json` in the shared folder (its `sent.sys.mjs`: only files really sent off,
-//! none of a private window); what went to a friend is noted here, in `sent.mooncall.json`. Of a file only its place, size, time and a sum
+//! none of a private window); what went to a friend is noted here, in `sent.mooncall.json`, sealed for this Windows account. Of a file only its place, size, time and a sum
 //! of its content are kept, on this PC, for thirty days. Off with the family's list of what was done (`timeline`).
 //!
 //! Looked at every twenty seconds, which costs a look at the time of each file on the list and nothing more; the content is read
@@ -113,11 +113,15 @@ fn with(mut list: Vec<Sent>, new: Sent) -> Vec<Sent> {
     list
 }
 
+/// What MoonBrowser writes is plain; the launcher's own two say who a friend is and what they were given, and are always sealed.
 fn read<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
-    shared::read(&shared::path(name)).unwrap_or_default()
+    if name == SITES {
+        return shared::read(&shared::path(name)).unwrap_or_default();
+    }
+    crate::vault::read(&shared::path(name)).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 fn write<T: Serialize>(name: &str, v: &T) {
-    if let Err(e) = serde_json::to_vec(v).map_err(std::io::Error::other).and_then(|b| shared::write(&shared::path(name), &b)) {
+    if let Err(e) = serde_json::to_vec(v).map_err(std::io::Error::other).and_then(|b| crate::vault::write_sealed(&shared::path(name), &b)) {
         crate::logs::write("foolmoon", &format!("{name}: {e}"));
     }
 }
@@ -224,6 +228,17 @@ mod tests {
 
     fn sent(path: &str, at: u64) -> Sent {
         Sent { path: path.into(), size: 10, mtime: 1_000_000, site: "okul.edu.tr".into(), url: "https://okul.edu.tr/odev".into(), at, ..Default::default() }
+    }
+
+    #[test]
+    fn who_a_friend_is_does_not_stand_there_in_plain() {
+        let name = "sent.test-sealed.json";
+        write(name, &vec![Sent { site: "Elif".into(), conv: "abc123".into(), ..sent("C:\\a.txt", 1) }]);
+        let raw = std::fs::read(shared::path(name)).unwrap();
+        let back: Vec<Sent> = read(name);
+        let _ = std::fs::remove_file(shared::path(name));
+        assert!(crate::vault::is_sealed(&raw) && !raw.windows(4).any(|w| w == b"Elif"));
+        assert_eq!((back.len(), back[0].site.as_str()), (1, "Elif"));
     }
 
     #[test]

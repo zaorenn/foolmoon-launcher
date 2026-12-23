@@ -7,6 +7,8 @@
   stood in for the glass, and what was behind it showed through sharply.
 - The glass has no colour but what is behind it. The colour of a song's cover no longer lies over it, and glass nobody picked a colour for is
   neutral.
+- A file you uploaded with MoonBrowser, or gave a friend in MoonCall, and changed afterwards: the notch says once that the old one is there,
+  with a button to open the page or to send the new one.
 
 ## 0.9.0-beta.15
 
