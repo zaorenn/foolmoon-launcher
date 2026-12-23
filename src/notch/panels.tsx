@@ -175,10 +175,24 @@ function QuickReminder({ onAdded }: { onAdded: () => void }) {
   );
 }
 
+/** Whether the PC is kept awake (src-tauri/src/awake.rs), and the switch of it. */
+export function useAwake(): [Awake, (on: boolean) => void] {
+  const [a, setA] = useKept<Awake>('awake', { on: false, until: 0 });
+  useEffect(() => {
+    const got = (s: Awake | null) => setA(s ?? { on: false, until: 0 });
+    invoke<Awake | null>('awake_state').then(got, () => {});
+    const un = onEvent<Awake>('awake', got);
+    return () => { un.then(f => f()); };
+  }, []);
+  return [a, v => { invoke<Awake>('awake_set', { minutes: v ? 0 : null }).then(setA, () => {}); }];
+}
+export type Awake = { on: boolean; until: number };
+
 type QuickState = { volume: number; muted: boolean; darkMode: boolean };
 
 function QuickControls() {
   const [q, setQ] = useKept<QuickState | null>('quick', null);
+  const [awake, setAwake] = useAwake();
   useEffect(() => {
     invoke<QuickState>('quick_controls_get').then(setQ, () => {});
   }, []);
@@ -217,6 +231,9 @@ function QuickControls() {
         </button>
         <button type="button" className="qtile" onClick={() => openUri('lock')}>
           <Ic n="lock" sw={2} size={12} /><span>{T.qLock}</span>
+        </button>
+        <button type="button" className={'qtile' + (awake.on ? ' on' : '')} aria-pressed={awake.on} title={T.qAwakeTip} onClick={() => setAwake(!awake.on)}>
+          <Ic n="cup" sw={2} size={12} /><span>{T.qAwake}</span>
         </button>
       </div>
     </div>

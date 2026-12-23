@@ -24,6 +24,11 @@ fn work_area(m: HMONITOR) -> RECT {
     mi.rcWork
 }
 
+/// The screens' work areas, from left to right.
+pub(crate) fn screens() -> Vec<RECT> {
+    monitors().into_iter().map(work_area).collect()
+}
+
 fn monitors() -> Vec<HMONITOR> {
     unsafe extern "system" fn cb(m: HMONITOR, _: HDC, _: *mut RECT, l: LPARAM) -> BOOL {
         (*(l.0 as *mut Vec<HMONITOR>)).push(m);
@@ -53,7 +58,7 @@ fn borders(h: HWND) -> (i32, i32, i32, i32) {
     (fr.left - wr.left, fr.top - wr.top, wr.right - fr.right, wr.bottom - fr.bottom)
 }
 
-fn frame(h: HWND) -> RECT {
+pub(crate) fn frame(h: HWND) -> RECT {
     let mut fr = RECT::default();
     unsafe {
         if DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut fr as *mut _ as _, std::mem::size_of::<RECT>() as u32).is_err() {
@@ -64,7 +69,7 @@ fn frame(h: HWND) -> RECT {
 }
 
 /// Places the visible frame at (x, y, w, h).
-fn place(h: HWND, x: i32, y: i32, w: i32, hh: i32) -> Result<(), String> {
+pub(crate) fn place(h: HWND, x: i32, y: i32, w: i32, hh: i32) -> Result<(), String> {
     let set = || {
         let (l, t, r, b) = borders(h);
         unsafe { SetWindowPos(h, None, x - l, y - t, w + l + r, hh + t + b, SWP_NOZORDER | SWP_NOACTIVATE) }.map_err(|e| refused(&e))
@@ -97,7 +102,7 @@ fn refused(e: &windows::core::Error) -> String {
 pub const IDS: &[&str] = &[
     "left-half", "right-half", "top-half", "bottom-half", "first-third", "center-third", "last-third", "first-two-thirds", "last-two-thirds", "top-left", "top-right",
     "bottom-left", "bottom-right", "center", "reasonable-size", "almost-maximize", "maximize", "maximize-height", "make-larger", "make-smaller", "next-display",
-    "previous-display", "restore", "minimize",
+    "previous-display", "restore", "minimize", "on-top",
 ];
 
 /// A layout's name as the launcher shows it ("Sol yarı", "Left Half"), read from its own list.
@@ -118,6 +123,9 @@ pub fn run(cmd: &str) -> Result<(), String> {
         if cmd == "minimize" {
             let _ = ShowWindow(h, SW_MINIMIZE);
             return Ok(());
+        }
+        if cmd == "on-top" {
+            return on_top(h).map(|_| ());
         }
         if cmd == "maximize" {
             remember(h);
@@ -194,6 +202,24 @@ pub fn run(cmd: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Keeps a window above the others, or lets it go; true when it stays on top now. While it does, its edge has the look's colour.
+pub fn on_top(h: HWND) -> Result<bool, String> {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR};
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongW, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST};
+    let on = unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 == 0;
+    unsafe { SetWindowPos(h, Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.map_err(|e| refused(&e))?;
+    let edge: u32 = if on { accent() } else { 0xFFFF_FFFF };
+    unsafe {
+        let _ = DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &edge as *const u32 as *const _, 4);
+    }
+    Ok(on)
+}
+
+/// The look's colour as Windows takes one: blue, green, red.
+fn accent() -> u32 {
+    foolmoon_core::theme::Theme::load().unwrap_or_default().choice.resolve().tokens.accent.colorref()
 }
 
 fn remember(h: HWND) {

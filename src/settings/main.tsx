@@ -61,6 +61,8 @@ import { DevicesTab } from './devices';
 import { useCards } from './sharecard';
 import { NoticesTab } from './notices';
 import { TEXT as NOTICES_T } from '../i18n/settings/notices';
+import { Desks, type Desk } from './desks';
+import { TEXT as DESKS_T } from '../i18n/settings/desks';
 import { Home } from './home';
 import { TEXT as HOME_T } from '../i18n/settings/home';
 import { T as DEVICES_T } from '../i18n/settings/devices';
@@ -211,7 +213,7 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
+  ['windows', DESKS_T[L], ['title', 'start', 'others']], ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
   ['notices', NOTICES_T[L], ['chats', 'all', 'phone', 'closeTitle', 'quietTitle', 'laterTitle']],
   ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'mMusic', 'mFocus', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
@@ -224,6 +226,7 @@ const AKA: Record<string, string> = {
   widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
   accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', start: 'startup başlangıç açılış autostart oturum', win: 'start menu başlat launcher key', weight: 'hafif dengeli tam light full ram bellek memory performans performance hız speed',
+  title: 'workspace çalışma alanı düzen layout pencere restore', awake: 'caffeine uyku sleep',
   quiet: 'ram cpu memory bellek performance performans explorer uyku sleep background arka plan', shellGuard: 'explorer shell kabuk', taskReplace: 'task manager görev yöneticisi', noAds: 'ads reklam öneri', dockAutohide: 'gizle hide', dockOpacity: 'saydam transparent',
   dictKey: 'mikrofon microphone voice typing', backup: 'yedek sync', roots: 'folder klasör index', classicMenu: 'context menu sağ tık', fastStartup: 'boot açılış', noTransparency: 'blur bulanık saydam',
 };
@@ -314,6 +317,8 @@ function App() {
     invoke<string[]>('focus_default_sites').then(v => { if (Array.isArray(v)) setFocusDefaults(v); }, () => {});
     invoke<string[]>('hog_quiet_list').then(v => { if (Array.isArray(v)) setHogQuiet(v); }, () => {});
   }, [tab]);
+  const [desks, setDesks] = useState<Desk[]>([]);
+  useEffect(() => { if (tab === 'keys') invoke<Desk[]>('desks_list').then(l => { if (Array.isArray(l)) setDesks(l); }, () => {}); }, [tab]);
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [comps, setComps] = useState<Component[]>([]);
@@ -522,8 +527,9 @@ function App() {
 
   const dropped = useCards(p => { setQ(''); setTab(p); }, flash);
   const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'snap:film', title: T.filmCmd, icon: 'cam' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'call', title: 'MoonCall', icon: 'phone' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
-  const sysCmds = [['lock', T.lock, 'lock'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
+  const sysCmds = [['lock', T.lock, 'lock'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['awake', T.awakeCmd, 'cup'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
   const cmdTitle = (id: string) => [...launcherCmds, ...sysCmds].find(c => c.id === id)?.title
+    ?? (id === 'desk-back' ? T.deskBack : id.startsWith('desk:') ? T.deskCmd(desks.find(d => 'desk:' + d.id === id)?.name ?? '?') : undefined)
     ?? WM.find(w => 'wm:' + w.id === id)?.title ?? ({ notch: T.notchKeys, lens: T.lensKey, live: T.liveKey } as Record<string, string>)[id] ?? id;
   const setAlias = (cmd: string, v: string) => {
     if (!s) return;
@@ -905,6 +911,8 @@ function App() {
               <span className="recw"><span className="rec fixed"><span className="keys">{['Alt', 'Space'].map(k => <span key={k} className="kb">{k}</span>)}</span></span><span className="xgap" /></span>
             </div>
             {launcherCmds.map(c => row(c.id, c.title, c.icon))}
+            {desks.map(d => row('desk:' + d.id, T.deskCmd(d.name), 'desk'))}
+            {desks.length > 0 && row('desk-back', T.deskBack, 'undo')}
             {row('notch', T.notchKeys, 'keyb')}
             {row('lens', T.lensKey, 'search')}
             {row('live', T.liveKey, 'eye')}
@@ -918,6 +926,7 @@ function App() {
         </>}
         {tab === 'dock' && <WinShellHub page="dock" look={look} updLook={upd} flash={flash} />}
         {tab === 'windows' && s && <>
+          <Desks L={L} flash={flash} toKeys={() => setTab('keys')} />
           <WinShellHub page="windows" look={look} updLook={upd} flash={flash} quiet={!!s.quiet_shell} setQuiet={v => save({ ...s, quiet_shell: v })} />
           <p className="lead">{T.wmLead}</p>
           <Field title={T.gap} sub={T.gapSub}>

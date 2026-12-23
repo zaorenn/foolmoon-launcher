@@ -584,13 +584,14 @@ impl Scene {
             Some(Cell::Full) => t("Tüm ekran  ·  Enter", "The whole screen  ·  Enter"),
             Some(Cell::Close) => t("Kapat  ·  Esc", "Close  ·  Esc"),
             Some(Cell::Mode(Mode::Area)) => t("Bölge ya da pencere  ·  S", "Part or window  ·  S"),
-            Some(Cell::Mode(Mode::Text)) => t("Ekrandaki yazı  ·  T", "Words on the screen  ·  T"),
+            Some(Cell::Mode(Mode::Text)) => t("Yazı ve QR kodu  ·  T", "Words and QR codes  ·  T"),
             Some(Cell::Mode(Mode::Color)) => t("Renk  ·  C", "Colour  ·  C"),
             Some(Cell::Mode(Mode::Film)) => t("Ekran kaydı  ·  V", "Screen recording  ·  V"),
             _ => match (self.mode, &self.reading[self.screen()]) {
                 (Mode::Text, Reading::Busy | Reading::No) => t("Yazılar okunuyor", "Reading the words"),
                 (Mode::Text, Reading::Failed(e)) => e.clone(),
-                (Mode::Text, Reading::Done(p)) if p.is_empty() => t("Bu ekranda yazı yok", "No words on this screen"),
+                (Mode::Text, Reading::Done(p)) if p.is_empty() => t("Bu ekranda yazı ya da kod yok", "No words or codes on this screen"),
+                (Mode::Text, Reading::Done(p)) if p.is_code(0) || p.is_code(p.words.len() - 1) => t("Yazının üstünde sürükle, koda tıkla", "Drag over the words, click the code"),
                 (m, _) => Scene::hints(m),
             },
         }
@@ -638,8 +639,15 @@ impl Scene {
         }
         v
     }
+    /// A code is not read by eye: what it says stands there before anything is opened.
     fn copied(&self) -> String {
-        t("Kopyalandı", "Copied")
+        match (self.page(self.on), &self.picked[..]) {
+            (Some(p), [i]) if p.is_code(*i) => {
+                let s = p.words[*i].text.lines().next().unwrap_or_default().trim_start_matches("https://").trim_end_matches('/');
+                if s.chars().count() > 46 { format!("{}…", s.chars().take(45).collect::<String>()) } else { s.into() }
+            }
+            _ => t("Kopyalandı", "Copied"),
+        }
     }
     fn lay_pill(&mut self) {
         let k = self.k();

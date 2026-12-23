@@ -19,6 +19,8 @@ pub struct Page {
     pub words: Vec<Word>,
     /// For every word its line and its piece, both counted through the page.
     place: Vec<(usize, usize)>,
+    /// How many of the words, at their end, are QR codes: what they say, where they stand.
+    codes: usize,
 }
 
 /// Recognition makes the fewest mistakes with screen text made about this much larger. One look at
@@ -37,7 +39,13 @@ pub fn read(pic: &Pic, wanted: impl Fn() -> bool + Sync, first: impl Fn(Page) + 
     let next = AtomicUsize::new(0);
     let looks: Mutex<Vec<Result<Vec<Line>, String>>> = Mutex::new(Vec::new());
     let hands = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, LOOKS.len());
+    let signs: Mutex<Vec<Word>> = Mutex::new(Vec::new());
+    let seen_codes = || signs.lock().unwrap_or_else(|e| e.into_inner()).clone();
     std::thread::scope(|s| {
+        s.spawn(|| {
+            let c = codes(&grey, &wanted);
+            *signs.lock().unwrap_or_else(|e| e.into_inner()) = c;
+        });
         for _ in 0..hands {
             s.spawn(|| {
                 let _com = crate::com::Com::mta();
@@ -45,7 +53,7 @@ pub fn read(pic: &Pic, wanted: impl Fn() -> bool + Sync, first: impl Fn(Page) + 
                     let seen = look(&grey, *l, &wanted);
                     let mut all = looks.lock().unwrap_or_else(|e| e.into_inner());
                     if let (true, Ok(l)) = (all.iter().all(|l| l.is_err()), &seen) {
-                        first(page(l.clone()));
+                        first(page(l.clone()).with(seen_codes()));
                     }
                     all.push(seen);
                 }
@@ -55,10 +63,12 @@ pub fn read(pic: &Pic, wanted: impl Fn() -> bool + Sync, first: impl Fn(Page) + 
     let looks = looks.into_inner().unwrap_or_default();
     let why = looks.iter().find_map(|l| l.as_ref().err().cloned());
     let good: Vec<Vec<Line>> = looks.into_iter().flatten().collect();
+    let codes = seen_codes();
     if good.is_empty() {
-        return Err(why.unwrap_or_default());
+        // a language Windows cannot read does not hide a code
+        return if codes.is_empty() { Err(why.unwrap_or_default()) } else { Ok(Page::default().with(codes)) };
     }
-    Ok(page(vote(good)))
+    Ok(page(vote(good)).with(codes))
 }
 
 /// The same with a single look, for finding a picture by its words.
@@ -82,6 +92,51 @@ struct Grey {
 fn grey(p: &Pic) -> Grey {
     let px = p.px.iter().map(|c| (((c >> 16 & 255) * 77 + (c >> 8 & 255) * 151 + (c & 255) * 28) >> 8) as u8).collect();
     Grey { w: p.w as usize, h: p.h as usize, px }
+}
+
+/// The QR codes on a picture, each as one word that says what the code does. Light on dark is tried when nothing is found.
+fn codes(g: &Grey, wanted: &dyn Fn() -> bool) -> Vec<Word> {
+    let read = |flip: u8| -> Vec<Word> {
+        let mut p = rqrr::PreparedImage::prepare_from_greyscale(g.w, g.h, |x, y| g.px[y * g.w + x] ^ flip);
+        p.detect_grids()
+            .iter()
+            .filter_map(|c| {
+                let (_, text) = c.decode().ok()?;
+                let r = c.bounds.iter().fold(Rect::default(), |r, p| r.join(&Rect::new(p.x as f32, p.y as f32, 1., 1.)));
+                (!text.trim().is_empty()).then(|| Word { text: plain(text.trim()), at: r })
+            })
+            .collect()
+    };
+    if g.w < 21 || g.h < 21 || !wanted() {
+        return vec![];
+    }
+    let found = read(0);
+    if found.is_empty() && wanted() { read(255) } else { found }
+}
+
+/// What the codes on a picture say.
+pub fn code_words(pic: &Pic) -> Vec<String> {
+    codes(&grey(pic), &|| true).into_iter().map(|w| w.text).collect()
+}
+
+/// What a code says, as a person reads it: the one of a Wi-Fi is its name and its password.
+fn plain(code: &str) -> String {
+    let Some(body) = code.strip_prefix("WIFI:") else { return code.into() };
+    let (mut parts, mut cur, mut kept) = (Vec::new(), String::new(), false);
+    for c in body.chars() {
+        match c {
+            _ if std::mem::take(&mut kept) => cur.push(c),
+            '\\' => kept = true,
+            ';' => parts.push(std::mem::take(&mut cur)),
+            _ => cur.push(c),
+        }
+    }
+    let of = |k: &str| parts.iter().find_map(|p| p.strip_prefix(k)).filter(|v| !v.is_empty());
+    let Some(name) = of("S:") else { return code.into() };
+    match of("P:") {
+        Some(p) => format!("Wi-Fi: {name}\n{p}"),
+        None => format!("Wi-Fi: {name}"),
+    }
 }
 
 /// Which four pixels make one of the larger picture, and how much of each (of 256), so that letters
@@ -288,6 +343,29 @@ impl Page {
         page
     }
 
+    /// The same page with the codes on it. What was read out of a code's own squares goes.
+    pub fn with(mut self, codes: Vec<Word>) -> Page {
+        if codes.is_empty() {
+            return self;
+        }
+        let keep: Vec<bool> = self.words.iter().map(|w| { let (x, y) = w.at.mid(); !codes.iter().any(|c| c.at.holds(x, y)) }).collect();
+        let mut k = keep.iter();
+        self.words.retain(|_| *k.next().unwrap());
+        let mut k = keep.iter();
+        self.place.retain(|_| *k.next().unwrap());
+        self.codes = codes.len();
+        for c in codes {
+            let (line, piece) = self.place.last().map_or((0, 0), |p| (p.0 + 1, p.1 + 1));
+            let piece = self.place.iter().map(|p| p.1 + 1).max().unwrap_or(piece);
+            self.words.push(c);
+            self.place.push((line, piece));
+        }
+        self
+    }
+    pub fn is_code(&self, i: usize) -> bool {
+        i + self.codes >= self.words.len()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.words.is_empty()
     }
@@ -416,6 +494,63 @@ pub fn link(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A code drawn on a white square, `dot` pixels for each of its squares.
+    fn drawn(text: &str, dot: usize, ink: u32, paper: u32) -> Pic {
+        let q = qrcode::QrCode::new(text).unwrap();
+        let (n, c) = (q.width(), q.to_colors());
+        let size = (n + 8) * dot;
+        let mut p = Pic::new(size as i32 + 200, size as i32 + 60);
+        p.px.fill(0xFF20_2020);
+        for y in 0..size {
+            for x in 0..size {
+                let (i, j) = ((x / dot).wrapping_sub(4), (y / dot).wrapping_sub(4));
+                let on = i < n && j < n && c[j * n + i] == qrcode::Color::Dark;
+                p.px[(y + 30) * p.w as usize + x + 100] = if on { ink } else { paper };
+            }
+        }
+        p
+    }
+
+    #[test]
+    fn codes_on_the_screen_are_read_where_they_stand() {
+        for (dot, ink, paper) in [(3, 0xFF00_0000, 0xFFFF_FFFF), (6, 0xFF40_1010, 0xFFEE_EEEE), (5, 0xFFFF_FFFF, 0xFF10_1010)] {
+            let l = codes(&grey(&drawn("https://example.org/masa?x=1", dot, ink, paper)), &|| true);
+            assert_eq!(l.len(), 1, "{dot} {ink:x}");
+            assert_eq!(l[0].text, "https://example.org/masa?x=1");
+            assert!((l[0].at.x - (100 + 4 * dot) as f32).abs() < dot as f32 * 1.5 && l[0].at.w > 20. * dot as f32, "{:?}", l[0].at);
+        }
+    }
+
+    /// How long looking for codes takes on the screens as they are.
+    #[test]
+    #[ignore]
+    fn codes_on_this_screen() {
+        for (m, ..) in super::super::over::monitors() {
+            let g = grey(&super::super::over::grab(m.left, m.top, m.right - m.left, m.bottom - m.top).unwrap());
+            let t0 = std::time::Instant::now();
+            let n = codes(&g, &|| true).len();
+            println!("{}x{}: {n} codes, {} ms", g.w, g.h, t0.elapsed().as_millis());
+        }
+    }
+
+    #[test]
+    fn what_was_read_out_of_a_codes_squares_goes() {
+        let w = |t: &str, x: f32| Word { text: t.into(), at: Rect::new(x, 10., 20., 10.) };
+        let p = Page::new(vec![vec![w("Menu", 0.), w("ooE", 100.)]]).with(vec![Word { text: "https://kafe.example/menu".into(), at: Rect::new(90., 0., 60., 60.) }]);
+        assert_eq!(p.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["Menu", "https://kafe.example/menu"]);
+        assert!(!p.is_code(0) && p.is_code(1));
+        assert_eq!(p.piece_of(1), [1]);
+        assert_eq!(link(&p.text(&[1], false)).as_deref(), Some("https://kafe.example/menu"));
+    }
+
+    #[test]
+    fn a_wifi_code_is_its_name_and_password() {
+        assert_eq!(plain(r"WIFI:T:WPA;S:Kafe\;Bir;P:a\:b\\c;H:false;;"), "Wi-Fi: Kafe;Bir\na:b\\c");
+        assert_eq!(plain("WIFI:S:Açık;T:nopass;;"), "Wi-Fi: Açık");
+        assert_eq!(plain("WIFI:?"), "WIFI:?");
+        assert_eq!(plain("tel:112"), "tel:112");
+    }
 
     /// Words set out like type: each letter 10 wide, 20 high.
     fn line(x: f32, y: f32, text: &str) -> Vec<Word> {

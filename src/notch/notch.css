@@ -298,7 +298,7 @@
 :is(.qvol,.arow) input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-4.5px;border:0;border-radius:50%;background:var(--ink);box-shadow:0 1px 4px rgb(0 0 0 / .45)}
 :is(.qvol,.arow) input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc2) 55%,transparent)}
 .qvol small{width:28px;text-align:right;font:500 var(--f1) var(--mono);color:var(--ink3);font-variant-numeric:tabular-nums}
-.qtiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.qtiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
 .qtile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:38px;padding:0 4px;border:0;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:600 10px/1 var(--font);cursor:pointer;transition:background var(--d1),color var(--d1)}
 .qtile:hover{color:var(--ink)}
 .qtile.on{background:color-mix(in srgb,var(--acc) 18%,var(--bump));color:var(--acc2)}
@@ -456,6 +456,8 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .liveb:hover{box-shadow:var(--raise-2)}
 .liveb i,.livedot i{width:6px;height:6px;border-radius:50%;background:var(--ok);animation:talkp 1.4s var(--beat) infinite;will-change:transform,opacity}
 .livedot{display:grid;place-items:center;width:16px;height:16px;margin:0 -4px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;flex:none}
+.cupm{display:grid;place-items:center;width:18px;height:18px;margin:0 -3px;padding:0;border:0;border-radius:50%;background:none;color:var(--acc2);cursor:pointer;flex:none}
+.cupm:hover{background:color-mix(in srgb,var(--acc) 20%,transparent)}
 .livedot:hover{background:color-mix(in srgb,var(--ok) 20%,transparent)}
 :root[data-notch=minimal] .pill.idle.seeing{background:var(--ok)}
 .agent header .ib.on{background:var(--sunk);box-shadow:var(--sink-1);color:var(--acc2)}

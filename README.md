@@ -193,7 +193,18 @@ yours into a picture that carries the look itself: drop it on Settings, or paste
 `Win+Shift+S` freezes the screens at once. Drag a part or click a window, then draw on the picture,
 cover what is private, copy its text, pin it over everything or drag it into an app.
 `Win+Shift+T` selects text that cannot be selected, in pictures, videos and locked windows, and
-`Win+Shift+C` picks a colour. Windows reads the words, on this PC.
+`Win+Shift+C` picks a colour. Windows reads the words, on this PC. A QR code is read the same way, and
+says where it leads before anything is opened.
+
+### Your windows, back where they were
+
+Place your windows as you like them and say "save this as my work desk". "Open my work desk" brings
+them back: what is open goes to its place, what is closed is started. Settings ▸ Windows shows each
+desk as a small picture of your screens, and the windows in it are moved by hand.
+
+<p align="center">
+  <img src="docs/desks.webp" width="760" alt="Settings ▸ Windows: a desk for two screens, its windows moved about on a small picture">
+</p>
 
 ### Everything you copied
 
@@ -316,7 +327,9 @@ and one focus session, straight from one another on this PC, with no server betw
   English.
 - Snippets that expand as you type in any app, and quicklinks that open a URL with whatever you
   type after them.
-- 24 window layouts: halves, thirds, quarters, centre, next display and more.
+- 24 window layouts: halves, thirds, quarters, centre, next display and more. Any window can be kept
+  on top, and whole arrangements kept as desks, each with its own shortcut if you like.
+- "Awake 2h" keeps the PC and its screen from sleeping for as long as you say.
 - System commands: lock, sleep, restart, shut down, sign out, empty the Recycle Bin, dark mode,
   volume (`vol 40`) and media keys.
 - Timers (`timer 10m tea`) that count down in the notch and speak when they finish, and focus

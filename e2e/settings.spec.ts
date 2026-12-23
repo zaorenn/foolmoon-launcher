@@ -108,7 +108,7 @@ test('a shortcut another command has moves to the one recorded, and Settings say
 test('the Windows page shows the gap and leads to the layout shortcuts', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
   await toPage(page, 'Windows');
-  await expect(page.locator('main .lead')).toContainText('left half');
+  await expect(page.locator('main .lead').last()).toContainText('left half');
   await expect(page.locator('.wmprev i')).toHaveCount(3);
   await page.locator('main .field', { hasText: 'Layouts' }).locator('button').click();
   await expect(page.locator('nav > button', { hasText: 'Shortcuts' })).toHaveClass(/\bon\b/);

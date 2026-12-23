@@ -2,6 +2,7 @@
 
 export const T = {
   tr: {
+    newDesk: 'Masa kaydet', deskPh: 'İş, Oyun, Ders…', deskHint: 'Açık pencereler ve yerleri bu adla saklanır. Aynı adda bir masa varsa yenilenir.', deskNeed: 'Masaya bir ad ver.',
     newSnippet: 'Snippet oluştur', editSnippet: 'Snippet’i düzenle', newLink: 'Hızlı bağlantı oluştur', editLink: 'Hızlı bağlantıyı düzenle',
     name: 'Ad', text: 'Metin', keyword: 'Anahtar kelime', url: 'Bağlantı',
     kwHint: 'Herhangi bir uygulamada bunu yazınca metin yerine geçer. Örnek: ;adres',
@@ -11,6 +12,7 @@ export const T = {
     save: 'Kaydet', del: 'Sil', sure: 'Silinsin mi?', back: 'Geri', preview: 'Önizleme', taken: 'Bu anahtar kelime başka bir snippet’te var.', takenLink: 'Bu anahtar kelime başka bir hızlı bağlantıda var.', need: 'Ad ve içerik gerekli.',
   },
   en: {
+    newDesk: 'Save a Desk', deskPh: 'Work, Game, Study…', deskHint: 'The open windows and their places are kept under this name. A desk of the same name is replaced.', deskNeed: 'Give the desk a name.',
     newSnippet: 'Create Snippet', editSnippet: 'Edit Snippet', newLink: 'Create Quicklink', editLink: 'Edit Quicklink',
     name: 'Name', text: 'Text', keyword: 'Keyword', url: 'Link',
     kwHint: 'Type this in any app and it turns into the text. Example: ;addr',

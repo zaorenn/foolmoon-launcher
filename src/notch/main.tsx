@@ -23,7 +23,7 @@ import { NudgeCard, PalsPanel, sendTo, useNudge, usePals } from './friends';
 import { say as palSay } from '../call/parts';
 import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
-import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useStats, useWeather, type Panel } from './panels';
+import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useAwake, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
@@ -1235,6 +1235,7 @@ function Notch() {
   const topTabs = look.tabsPlace === 'top';
   const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 23 + 12 ? 'grid' : 'col';
   const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || (mode === 'agent' && opens));
+  const [awake, setAwake] = useAwake();
   const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} waves={pals.reduce((n, p) => n + p.unread + p.fresh, 0)} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
   const name = agents.find(a => a.id === agent)?.name ?? agent;
@@ -1368,6 +1369,7 @@ function Notch() {
             {live && !petNear && (mode === 'peek'
               ? <button className="liveb" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i />{T.liveSees}</button>
               : <button className="livedot" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveSees + ' · ' + T.liveOff} aria-label={T.liveOff}><i /></button>)}
+            {awake.on && !petNear && <button className="cupm" onClick={e => { e.stopPropagation(); setAwake(false); }} title={T.awakeTip} aria-label={T.awakeTip}><Ic n="cup" sw={2} size={12} /></button>}
             <AnimatePresence initial={false}>
               {mode === 'peek' && !petNear && (
       <motion.div className="peek" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>

@@ -67,6 +67,7 @@ export const ANSWERS: Record<string, unknown> = {
     },
     tweaks: { classicContextMenu: false, disableBingSearch: false, cleanTaskbarBloat: false, showFileExtensions: false, fastAnimations: false },
   },
+  awake_state: { on: false, until: 0 }, desk_now: null,
   quick_controls_get: { volume: 64, muted: false, darkMode: true },
   family_page: { apps: [], checking: false, checked: 0, key: false, task: false },
   widgets_covered: false,

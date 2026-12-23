@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { store, lang, type Snippet, type Quicklink } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import * as i18n from '../i18n/launcher/forms';
@@ -48,6 +49,18 @@ export function SnippetForm({ item, onDone }: Props<Snippet>) {
       <label>{T.text}<textarea rows={5} value={text} onChange={e => setText(e.target.value)} /><small>{T.textHint}</small></label>
       {pv && <div className="fpv"><small>{T.preview}</small><pre>{pv}</pre></div>}
       <label>{T.keyword}<input value={keyword} onChange={e => setKeyword(e.target.value.replace(/\s/g, ''))} /><small>{T.kwHint}</small></label>
+    </Shell>
+  );
+}
+
+/** The open windows and their places kept under a name (Settings ▸ Windows shows and changes them). */
+export function DeskForm({ onDone }: { onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [err, setErr] = useState('');
+  const save = () => { if (!name.trim()) return setErr(T.deskNeed); invoke('desk_save', { name: name.trim() }).then(onDone, e => setErr(String(e))); };
+  return (
+    <Shell title={T.newDesk} err={err} onSave={save} onBack={onDone}>
+      <label>{T.name}<input value={name} maxLength={40} placeholder={T.deskPh} onChange={e => setName(e.target.value)} /><small>{T.deskHint}</small></label>
     </Shell>
   );
 }

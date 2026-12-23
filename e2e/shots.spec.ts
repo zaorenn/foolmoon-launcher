@@ -1,5 +1,6 @@
 // Pictures of every window and page with believable content, in both languages, for looking the
 // app over by eye: `$env:SHOTS=1; npm run test:ui -- shots` writes them to test-results/shots.
+import { readFileSync } from 'node:fs';
 import { test, expect, open, SETTINGS, PAGES, toPage } from './tauri';
 import { CAN, DO, ELIF, friend, SNAP, t0 } from './callers';
 import type { Page } from '@playwright/test';
@@ -274,6 +275,22 @@ test.describe('readme', () => {
       await page.waitForTimeout(700);
       await shot(page, `readme-${name}`);
     }
+  });
+
+  test('desks', async ({ page }) => {
+    const icon = (n: string) => 'data:image/svg+xml;base64,' + readFileSync(`crates/foolmoon-core/kit/icons/${n}.svg`).toString('base64');
+    const seat = (name: string, i: string, at: number[], screen = 0) => ({ name, icon: icon(i), screen, at, stands: 'free' });
+    const areas = [[0, 0, 2560, 1400], [2560, 200, 4480, 1240]];
+    const desk = (id: string, name: string, seats: unknown[]) => ({ id, name, screens: 2, areas, start: false, others: true, seats });
+    const desks_list = [
+      desk('w', 'Work', [seat('MoonBrowser', 'moonbrowser', [380, 0, 620, 1000]), seat('MoonNotes', 'moonnotes', [0, 0, 380, 1000]), seat('MoonFiles', 'moonfiles', [70, 120, 560, 620], 1)]),
+      desk('s', 'Study', [seat('MoonNotes', 'moonnotes', [0, 0, 500, 1000]), seat('MoonBrowser', 'moonbrowser', [500, 0, 500, 1000])]),
+    ];
+    await open(page, 'settings', { size: [1100, 820], answers: { ...RICH, ...NONE, desks_list, desk_now: desk('', '', [seat('MoonFiles', 'moonfiles', [120, 160, 480, 560]), seat('MoonBrowser', 'moonbrowser', [430, 90, 500, 700])]) } });
+    await toPage(page, 'Windows');
+    await page.locator('.dk-card', { hasText: 'Work' }).getByRole('button', { name: 'Edit' }).click();
+    await page.waitForTimeout(700);
+    await shot(page, 'readme-desks');
   });
 
   test('widgets', async ({ page }) => {

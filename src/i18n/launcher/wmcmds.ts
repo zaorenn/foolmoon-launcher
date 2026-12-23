@@ -26,6 +26,7 @@ export const NAMES = {
     'previous-display': 'Önceki ekrana taşı',
     restore: 'Eski boyutuna döndür',
     minimize: 'Simge durumuna küçült',
+    'on-top': 'Hep üstte tut',
   },
   en: {
     'left-half': 'Left Half',
@@ -52,6 +53,7 @@ export const NAMES = {
     'previous-display': 'Previous Display',
     restore: 'Restore',
     minimize: 'Minimize',
+    'on-top': 'Keep on Top',
   },
 };
 
@@ -81,4 +83,5 @@ export const WORDS: Record<string, string> = {
   'previous-display': 'pencere monitör',
   restore: 'pencere geri al',
   minimize: 'pencere gizle',
+  'on-top': 'pencere sabitle iğnele üstte kalsın her zaman pin always',
 };

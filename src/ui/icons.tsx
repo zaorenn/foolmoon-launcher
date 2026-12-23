@@ -69,6 +69,8 @@ const P: Record<string, string> = {
   smile: '<circle cx="12" cy="12" r="9"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.2"/><g class="i2"><path d="M8 14a4.6 4.6 0 0 0 8 0"/></g>',
   folder: '<path d="M3 8a2.5 2.5 0 0 1 2.5-2.5H9l2.5 2.5h7A2.5 2.5 0 0 1 21 10.5v6a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><g class="i2"><path d="M7 14.5h4"/></g>',
   win: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><g class="i2"><path d="M12 4v16"/></g>',
+  desk: '<rect x="3" y="4" width="18" height="12.5" rx="2.2"/><path d="M8.5 20.5h7"/><g class="i2"><path d="M13 4v12.5M13 10h8"/></g>',
+  cup: '<path d="M4.5 9.5h12v5.5a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5z"/><path d="M16.5 11h1.2a2.6 2.6 0 0 1 0 5.2h-1.3"/><g class="i2"><path d="M8.5 3.5v2.7M12.5 3.5v2.7"/></g>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/><g class="i2"><rect x="10" y="10" width="4" height="4" rx="1" class="f"/></g>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><g class="i2"><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g>',
   ear: '<path d="M6 9a6 6 0 1 1 12 0c0 4.5-4.5 5.5-4.5 9a3 3 0 0 1-6 0"/><g class="i2"><path d="M14.5 9a2.5 2.5 0 0 0-5 0v.8a1.7 1.7 0 0 1 0 3.4"/></g>',

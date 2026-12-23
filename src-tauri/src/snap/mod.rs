@@ -334,6 +334,16 @@ fn passing() -> PathBuf {
     d
 }
 
+/// Reads the QR codes on the screens and copies what they say: that, and the web address the first one leads to.
+pub fn code_on_screen() -> Result<(String, Option<String>), String> {
+    let codes: Vec<String> = over::monitors().iter().filter_map(|(m, ..)| over::grab(m.left, m.top, m.right - m.left, m.bottom - m.top)).flat_map(|p| read::code_words(&p)).collect();
+    let Some(first) = codes.first() else { return Err(t("Ekranda okunabilen bir QR kodu göremedim. Biraz büyütüp yeniden dene.", "I see no QR code on the screen that can be read. Try it a little larger.")) };
+    let all = codes.join("\n");
+    let link = read::link(first).filter(|l| l.starts_with("http"));
+    let copied = if crate::snippets::set_clipboard(&all) { t("Kopyaladım.", "Copied.") } else { busy() };
+    Ok((format!("{}: {all}\n{copied}", t("Kodda yazan", "The code says")), link))
+}
+
 /// Reads the words on a picture and copies them.
 fn words_of(pic: &Pic, _at: (i32, i32)) {
     let _com = crate::com::Com::mta();

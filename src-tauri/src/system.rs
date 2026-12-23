@@ -334,6 +334,7 @@ pub fn run(action: &str) -> Result<(), String> {
             Ok(())
         }
         "dark-mode" => set_dark_mode(!dark_mode()),
+        "awake" => crate::awake::said((!crate::awake::state().on).then_some(0)).map(|_| ()),
         "volume-up" | "volume-down" => {
             let (v, _) = volume()?;
             set_volume(if action == "volume-up" { (v + 10).min(100) } else { v.saturating_sub(10) })

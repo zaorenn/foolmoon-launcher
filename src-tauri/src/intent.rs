@@ -56,6 +56,13 @@ pub enum Intent {
     /// An app's or somebody's notifications silenced for so many minutes (0: until taken back), or (None) heard again: "Ada'yı bir
     /// saat sustur", "mute WhatsApp today". The ways the name may be meant; one that is no app or person known here is the model's.
     Hush { who: Vec<String>, minutes: Option<u64> },
+    /// A desk (the open windows and their places) set up, saved or left again: "iş masasını aç", "save this as my work desk",
+    /// "önceki masaya dön". `what` is "open", "save" or "back".
+    Desk { what: &'static str, name: String },
+    /// The PC kept awake for so many minutes (0: until it is taken back), or (None) no longer: "iki saat uyuma".
+    Awake(Option<u64>),
+    /// The QR code on the screen read, and (`open`) where it leads opened: "ekrandaki QR kodunu aç".
+    Code { open: bool },
     /// The weather in a city, or where the user is when none is said ("İzmir'de hava nasıl",
     /// "hava nasıl"); tomorrow's when asked so.
     Weather { place: String, tomorrow: bool },
@@ -729,6 +736,11 @@ const BARE_TOOLS: &[(&str, Args, &[&str])] = &[
         "window_layout",
         &[("layout", "right-half")],
         &["pencereyi saga yasla", "saga yasla", "pencereyi saga al", "saga al", "pencereyi sag yariya al", "sag yariya al", "pencereyi saga tasi", "snap right", "snap window right", "snap window to right", "move window right", "move window to right"],
+    ),
+    (
+        "window_layout",
+        &[("layout", "on-top")],
+        &["pencereyi ustte tut", "bu pencereyi ustte tut", "bunu ustte tut", "pencere hep ustte kalsin", "pencereyi sabitle", "bu pencereyi sabitle", "pencereyi ustte tutma", "bu pencereyi ustte tutma", "pencereyi birak", "keep window on top", "keep this window on top", "keep on top", "keep this on top", "pin window", "pin this window", "unpin window", "unpin this window", "always on top"],
     ),
     ("window_layout", &[("layout", "center")], &["pencereyi ortala", "center window", "center this window"]),
     (
@@ -1742,9 +1754,13 @@ fn places_intent(text: &str, t: &[String], orig: &[String]) -> Option<Intent> {
     None
 }
 
-/// A map opened in the browser: directions and places nearby are for looking at, so they open
-/// there, under the same switch and question as any page MoonAgent opens.
+/// A map opened in the browser: directions and places nearby are for looking at.
 fn open_map(title: String, url: &str) -> (String, Result<String, String>) {
+    open_page(title, url, crate::tools::t("Haritada açtım.", "It's open on the map."))
+}
+
+/// A page opened in the browser, under the same switch and question as any page MoonAgent opens.
+fn open_page(title: String, url: &str, done: String) -> (String, Result<String, String>) {
     let args = serde_json::json!({ "url": url });
     if crate::perms::refused("open_url").is_some() {
         return (title, Err(off_note()));
@@ -1754,7 +1770,7 @@ fn open_map(title: String, url: &str) -> (String, Result<String, String>) {
     if crate::perms::must_ask("open_url", &args) && !crate::moon::ask_permission(&id, &crate::tools::question("open_url", &args), kind, &args) {
         return (title, Err(crate::tools::t("Kullanıcı izin vermedi.", "You didn't allow it.")));
     }
-    (title, crate::shell::open(url, "open").map(|_| crate::tools::t("Haritada açtım.", "It's open on the map.")))
+    (title, crate::shell::open(url, "open").map(|_| done))
 }
 
 /// A word as it was written, found by its lowered form: "Istanbul" for "ıstanbul", which the
@@ -2368,6 +2384,86 @@ fn hush_intent(t: &[String]) -> Option<Intent> {
     Some(Intent::Hush { who, minutes })
 }
 
+/// "iş masasını aç", "oyun masasına geç", "bunu iş masası olarak kaydet", "open my work desk", "save this as my work desk".
+/// `orig` is the sentence as it was written, for the name.
+fn desk_intent(t: &[String], orig: &[String]) -> Option<Intent> {
+    const DESK: &[&str] = &["masa", "masasi", "masasini", "masasina", "masami", "masama", "masayi", "masaya", "desk"];
+    const FILL: &[&str] = &[
+        "bu", "bunu", "sunu", "su", "duzeni", "duzen", "pencereleri", "pencerelerimi", "pencereler", "acik", "simdiki", "benim", "bana", "lutfen", "hadi", "moon", "my", "the", "a", "an", "this", "these", "as", "please",
+        "windows", "up", "to", "back", "me", "for",
+    ];
+    let at = t.iter().position(|w| DESK.contains(&w.as_str()))?;
+    let rest: Vec<&str> = t[at + 1..].iter().map(String::as_str).filter(|w| !FILL.contains(w)).collect();
+    let save_tr = matches!(rest[..], ["olarak", "kaydet"] | ["diye", "kaydet"] | ["olarak", "sakla"] | ["diye", "sakla"] | ["olarak", "kaydeder", "misin"]);
+    let open_tr = matches!(rest[..], ["ac"] | ["kur"] | ["getir"] | ["gec"] | ["don"] | ["acar", "misin"] | ["kurar", "misin"] | ["gecelim"] | ["acalim"]);
+    let (what, from) = match (t[0].as_str(), save_tr, open_tr) {
+        (_, true, _) => ("save", 0),
+        (_, _, true) => ("open", 0),
+        ("save" | "keep", ..) if rest.is_empty() => ("save", 1),
+        ("open" | "switch" | "load" | "bring" | "restore", ..) if rest.is_empty() => ("open", 1),
+        ("go" | "set" | "get", ..) if rest.is_empty() && t.len() > 2 => ("open", 1),
+        _ => return None,
+    };
+    let name = (from..at).filter(|&i| !FILL.contains(&t[i].as_str())).map(|i| orig[i].trim_matches(['"', '“', '”', '\'', ',', '.'])).collect::<Vec<_>>().join(" ");
+    let last = |n: &str| ["onceki", "eski", "previous", "last", "old"].contains(&norm(n).as_str());
+    if what == "open" && last(&name) {
+        return Some(Intent::Desk { what: "back", name: String::new() });
+    }
+    // a table somebody buys or lays is no desk of windows: a name of a word or three
+    (!name.is_empty() && name.split(' ').count() <= 3).then(|| Intent::Desk { what, name: capital(&name) })
+}
+
+/// The first letter large, as a name is written: "iş" → "İş".
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some('i') if crate::tools::tr() => format!("İ{}", c.as_str()),
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+/// "bilgisayarı uyanık tut", "iki saat uyuma", "ekran kapanmasın", "keep the PC awake for 2 hours", "artık uyuyabilirsin".
+fn awake_intent(t: &[String]) -> Option<Intent> {
+    let (secs, used) = duration(t).map_or((None, vec![]), |(s, u)| (Some(s), u));
+    const FILL: &[&str] = &[
+        "lutfen", "please", "moon", "for", "the", "my", "boyunca", "icin", "bilgisayar", "bilgisayari", "bilgisayarim", "bilgisayarimi", "pc", "pc'yi", "computer", "ekran", "ekrani", "screen", "display", "sakin", "on",
+    ];
+    let w: Vec<&str> = t.iter().enumerate().filter(|(i, w)| !used.contains(i) && !FILL.contains(&w.as_str())).map(|(_, w)| w.as_str()).collect();
+    match w[..] {
+        ["uyanik", "tut"] | ["uyanik", "kal"] | ["uyuma"] | ["uyumasin"] | ["uykuya", "gecme"] | ["uykuya", "gecmesin"] | ["uykuya", "dalma"] | ["uykuya", "dalmasin"] | ["kapanmasin"] | ["kararmasin"] | ["acik", "kalsin"]
+        | ["keep", "awake"] | ["stay", "awake"] | ["don't", "sleep"] | ["dont", "sleep"] | ["do", "not", "sleep"] | ["keep"]
+            if w != ["keep"] || t.iter().any(|x| x == "on") && t.iter().any(|x| x == "screen" || x == "display") =>
+        {
+            // ("açık kalsın" alone may be about anything)
+            if w == ["acik", "kalsin"] && !t.iter().any(|x| x.starts_with("ekran") || x.starts_with("bilgisayar")) {
+                return None;
+            }
+            Some(Intent::Awake(Some(secs.map_or(0, |s| (s / 60).max(1)))))
+        }
+        ["artik", "uyuyabilir"] | ["artik", "uyuyabilirsin"] | ["uyuyabilirsin"] | ["uyuyabilir"] | ["uyanik", "tutma"] | ["uyanik", "tutmayi", "birak"] | ["uyanik", "kalma"] | ["can", "sleep"] | ["can", "sleep", "now"]
+        | ["let", "sleep"] | ["stop", "keeping", "awake"] | ["you", "can", "sleep", "now"] | ["you", "can", "sleep"] => Some(Intent::Awake(None)),
+        _ => None,
+    }
+}
+
+/// "ekrandaki QR kodunu oku", "QR kodu aç", "read the QR code", "what does this QR code say".
+fn code_intent(t: &[String]) -> Option<Intent> {
+    const FILL: &[&str] = &[
+        "ekrandaki", "ekranda", "ekran", "su", "bu", "sunu", "bunu", "bana", "lutfen", "moon", "kod", "kodu", "kodunu", "kodunda", "kodda", "karekodu", "karekod", "the", "this", "that", "on", "my", "screen", "code", "please", "me", "for",
+        "olan", "gorunen",
+    ];
+    if !t.iter().any(|w| matches!(w.as_str(), "qr" | "karekod" | "karekodu" | "karekodda" | "qr'i" | "qr'yi")) {
+        return None;
+    }
+    let w: Vec<&str> = t.iter().map(String::as_str).filter(|w| !FILL.contains(w) && !matches!(*w, "qr" | "karekodda" | "qr'i" | "qr'yi")).collect();
+    match w[..] {
+        ["oku"] | ["okur", "musun"] | ["tara"] | ["coz"] | ["kopyala"] | ["ne", "yaziyor"] | ["ne", "diyor"] | ["ne", "var"] | ["read"] | ["scan"] | ["copy"] | ["what", "does", "say"] | ["what's", "in"] => Some(Intent::Code { open: false }),
+        ["ac"] | ["acar", "misin"] | ["oku", "ve", "ac"] | ["open"] | ["follow"] => Some(Intent::Code { open: true }),
+        _ => None,
+    }
+}
+
 fn media_intent(t: &[String]) -> Option<Intent> {
     let thing = t.iter().any(|w| MEDIA_THING.contains(&w.as_str()));
     let rest: Vec<&str> = t.iter().map(String::as_str).filter(|w| !MEDIA_FILL.contains(w)).collect();
@@ -2539,6 +2635,9 @@ pub fn parse(text: &str) -> Option<Intent> {
     }
     if let Some(h) = hush_intent(&t) {
         return Some(h);
+    }
+    if let Some(i) = desk_intent(&t, &orig).or_else(|| awake_intent(&t)).or_else(|| code_intent(&t)) {
+        return Some(i);
     }
     if let Some((n, a)) = bare_tool(&t) {
         return Some(Intent::Tool(n, a));
@@ -2768,6 +2867,12 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
             // (a day said is till midnight, as on the notification's card)
             (t("Bildirimler", "Notifications"), Ok(crate::notices::said(app, &who, minutes, tr)?))
         }
+        Intent::Desk { what, name } => (t("Masa", "Desk"), crate::desks::said(app, what, &name)),
+        Intent::Awake(m) => (t("Uyanık", "Awake"), crate::awake::said(m)),
+        Intent::Code { open } => match crate::snap::code_on_screen() {
+            Ok((_, Some(l))) if open => open_page(t("QR kodu", "QR code"), &l, if tr { format!("Kodun gösterdiği sayfayı açtım: {l}") } else { format!("Opened where the code leads: {l}") }),
+            r => (t("QR kodu", "QR code"), r.map(|r| r.0)),
+        },
         Intent::Day => (t("Bugün", "Today"), Ok(crate::day::told(&crate::day::day_today(), tr))),
         Intent::Convert { v, from, to } => (
             if matches!(from, crate::convert::Thing::Money(_)) { t("Döviz", "Exchange rate") } else { t("Çevirme", "Conversion") },
@@ -2866,9 +2971,9 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
-    const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "restart", "shutdown", "sign-out"];
-    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film"];
-    id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || VIEWS.contains(&id)
+    const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out"];
+    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film"];
+    id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || id.starts_with("desk:") || VIEWS.contains(&id)
 }
 
 /// What one of the user's commands opens, as Windows opens it: an address without its https://
@@ -3084,6 +3189,18 @@ pub fn explain(text: &str) -> serde_json::Value {
             (Some(0), w) => t(format!("Bildirimlerini susturur: {w}"), format!("Silences the notifications of {w}")),
             (Some(m), w) => t(format!("Bildirimlerini {m} dakika susturur: {w}"), format!("Silences the notifications of {w} for {m} minutes")),
         },
+        Some(Intent::Desk { what, name }) => match what {
+            "save" => t(format!("Açık pencereleri yerleriyle “{name}” masası olarak kaydeder"), format!("Saves the open windows and their places as the desk “{name}”")),
+            "back" => t("Pencereleri son masadan önceki yerlerine koyar".into(), "Puts the windows back where they were before the last desk".into()),
+            _ => t(format!("“{name}” masasını kurar: pencereler yerine gider, kapalı olanlar açılır"), format!("Sets up the desk “{name}”: windows go to their places, and what is closed is opened")),
+        },
+        Some(Intent::Code { open: false }) => t("Ekrandaki QR kodunu okur ve kopyalar".into(), "Reads the QR code on the screen and copies it".into()),
+        Some(Intent::Code { open: true }) => t("Ekrandaki QR kodunun gösterdiği sayfayı açar".into(), "Opens where the QR code on the screen leads".into()),
+        Some(Intent::Awake(m)) => match m {
+            None => t("Bilgisayarın yine kendi zamanında uyumasına izin verir".into(), "Lets the PC sleep at its own time again".into()),
+            Some(0) => t("Sen kapatana kadar bilgisayarı ve ekranı uyanık tutar".into(), "Keeps the PC and its screen awake until you switch it off".into()),
+            Some(m) => t(format!("Bilgisayarı ve ekranı {m} dakika uyanık tutar"), format!("Keeps the PC and its screen awake for {m} minutes")),
+        },
         Some(Intent::Day) => t("Bugünü özetler: odak, indirmeler, notlar".into(), "Sums up today: focus, downloads, notes".into()),
         Some(Intent::Weather { place, tomorrow }) => {
             let p = if place.is_empty() { crate::tools::home_place() } else { place };
@@ -3208,6 +3325,9 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
             ("Pano ve çöp", "Clipboard and bin", &["panoda ne var", "geri dönüşüm kutusunu boşalt"], &["what's on the clipboard", "empty the recycle bin"]),
             ("Disk, bellek ve ağ", "Disk, memory and network", &["disk ne kadar dolu", "RAM kullanımı", "IP adresim ne", "bilgisayar ne zamandır açık"], &["how much disk space is left", "memory usage", "what's my IP address", "uptime"]),
             ("Pencereler", "Windows", &["pencereyi sola yasla", "tam ekran yap", "pencereyi küçült", "masaüstünü göster"], &["snap window left", "maximize the window", "minimize the window", "show desktop"]),
+            ("Masalar: pencereler yerleriyle", "Desks: windows and their places", &["bunu iş masası olarak kaydet", "iş masasını aç", "önceki masaya dön"], &["save this as my work desk", "open my work desk", "go back to the previous desk"]),
+            ("Ekrandaki QR kodu", "The QR code on the screen", &["ekrandaki QR kodunu oku", "QR kodunu aç"], &["read the QR code", "open the QR code on the screen"]),
+            ("Üstte tutmak, uyanık tutmak", "Keeping on top, keeping awake", &["bu pencereyi üstte tut", "bilgisayarı iki saat uyanık tut", "artık uyuyabilirsin"], &["keep this window on top", "keep the PC awake for 2 hours", "you can sleep now"]),
             ("Yeniden başlatma, kapatma, uyku (önce sorar)", "Restart, shut down, sleep (asks first)", &["bilgisayarı yeniden başlat", "bilgisayarı kapat", "bilgisayarı uyku moduna al"], &["restart the computer", "shut down the computer", "put the computer to sleep"]),
             ("Windows ayarları", "Windows settings", &["bluetooth'u aç", "wifi'yi kapat", "rahatsız etme modunu aç", "parlaklığı artır", "gece ışığını aç"], &["turn on bluetooth", "turn off wifi", "turn on do not disturb", "brightness up", "turn on night light"]),
             ("Ekran görüntüsü ve listeler", "Screenshot and lists", &["ekran görüntüsü al", "notlarımı oku", "yapılacaklar listemde ne var", "hangi uygulamalar açık"], &["take a screenshot", "read my notes", "what's on my to-do list", "what apps are open"]),
@@ -3476,6 +3596,38 @@ mod tests {
         for s in ["mute", "unmute", "sessize al", "mikrofonu sustur", "mute the microphone", "müziği sustur", "mute the music", "bildirimleri kapat", "bunu sustur"] {
             assert!(!matches!(parse(s), Some(Intent::Hush { .. })), "{s}");
         }
+        let desk = |what: &'static str, name: &str| Some(Intent::Desk { what, name: name.into() });
+        for (s, want) in [
+            ("oyun masasını aç", desk("open", "Oyun")),
+            ("Okul masasına geç", desk("open", "Okul")),
+            ("bunu yazı masası olarak kaydet", desk("save", "Yazı")),
+            ("bu düzeni ev ofis masası diye kaydet", desk("save", "Ev ofis")),
+            ("önceki masaya dön", desk("back", "")),
+            ("open my work desk", desk("open", "Work")),
+            ("switch to the game desk", desk("open", "Game")),
+            ("save this as my work desk", desk("save", "Work")),
+            ("go back to the previous desk", desk("back", "")),
+        ] {
+            assert_eq!(parse(s), want, "{s}");
+        }
+        for s in ["masa aç", "masaüstünü göster", "masayı kaydet", "what is a desk", "yemek masası nasıl kurulur", "open a desk drawer"] {
+            assert!(!matches!(parse(s), Some(Intent::Desk { .. })), "{s}: {:?}", parse(s));
+        }
+        for (s, want) in [
+            ("bilgisayarı uyanık tut", Some(0)), ("bilgisayarı iki saat uyanık tut", Some(120)), ("yarım saat uyuma", Some(30)), ("ekran kapanmasın", Some(0)), ("keep the PC awake for 2 hours", Some(120)),
+            ("don't sleep", Some(0)), ("keep the screen on", Some(0)), ("artık uyuyabilirsin", None), ("the PC can sleep", None),
+        ] {
+            assert_eq!(parse(s), Some(Intent::Awake(want)), "{s}");
+        }
+        for (s, open) in [("ekrandaki QR kodunu oku", false), ("bu QR kodda ne yazıyor", false), ("karekodu aç", true), ("read the QR code on the screen", false), ("open this QR code", true)] {
+            assert_eq!(parse(s), Some(Intent::Code { open }), "{s}");
+        }
+        for s in ["QR kod nedir", "bana bir QR kodu yap", "bu kodu oku", "make a QR code for my site"] {
+            assert!(!matches!(parse(s), Some(Intent::Code { .. })), "{s}");
+        }
+        for s in ["keep", "açık kalsın", "bilgisayarı uyut", "uyku moduna geç"] {
+            assert!(!matches!(parse(s), Some(Intent::Awake(_))), "{s}");
+        }
         for s in ["günüm nasıl geçti", "bugün ne yaptım", "günün özeti", "my day", "what did I do today"] {
             assert_eq!(parse(s), Some(Intent::Day), "{s}");
         }
@@ -3635,7 +3787,7 @@ mod tests {
         }
         for (s, l) in [
             ("pencereyi sola yasla", "left-half"), ("snap window left", "left-half"), ("pencereyi sağa yasla", "right-half"), ("tam ekran yap", "maximize"), ("maximize the window", "maximize"),
-            ("pencereyi küçült", "minimize"), ("minimize the window", "minimize"), ("pencereyi ortala", "center"), ("pencereyi diğer ekrana taşı", "next-display"),
+            ("pencereyi küçült", "minimize"), ("minimize the window", "minimize"), ("pencereyi ortala", "center"), ("bu pencereyi üstte tut", "on-top"), ("keep this window on top", "on-top"), ("pencereyi diğer ekrana taşı", "next-display"),
         ] {
             assert!(matches!(parse(s), Some(Intent::Tool("window_layout", args)) if args == [("layout", l)]), "{s}: {:?}", parse(s));
         }

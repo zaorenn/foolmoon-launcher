@@ -43,6 +43,20 @@
   are in is open. Search, Ctrl+Tab and links to a page work as before.
 - What friends may see of you (the song that plays, that you are focusing) is in Settings ▸ MoonCall too, not only in your status.
 
+### Desks
+- Keep the open windows together with their places under a name, and bring them back with a press: "save this as my work desk", "open my work
+  desk". A program that is closed is opened and put in its place, one window per seat, on the screen it stood on.
+- Settings ▸ Windows shows every desk as a small picture of your screens. The windows in it are moved by hand: a side gives half the screen, a
+  corner a quarter, the top all of it; thrown off the picture, a window leaves the desk.
+- A desk can have a shortcut, be set up when Windows starts, and minimise what is not on it. "Back to how it was" puts every window back.
+
+### On the screen
+- Win+Shift+T reads QR codes too. The code's address stands there before you open it; the code of a Wi-Fi gives its name and password. "Read the QR
+  code" and "open the QR code on the screen" do it without a hand.
+- Keep a window on top of the others: "keep this window on top", the launcher, or a shortcut. An edge in your colour shows that it is.
+- Keep the PC and its screen awake, for as long as you say ("awake 2h", "keep the PC awake for two hours") or until you end it. A small cup in the
+  notch shows it and ends it. It stops by itself when the battery is nearly empty.
+
 ### Side by side with friends (MoonCall)
 - Every conversation and group has a pool: files, notes, links, looks and widgets that stay there for everybody in it. A file comes from
   whoever has it and is nearest, so it is still there when the one who brought it is away. What is put in is signed; nobody can add

@@ -9,7 +9,7 @@ import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
 import { api, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
-import { SnippetForm, LinkForm } from './forms';
+import { SnippetForm, LinkForm, DeskForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
 import { FilesView } from './views/files';
@@ -38,7 +38,7 @@ const L = lang();
 const T = i18n.T[L];
 const PV = PVT[L];
 
-type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
+type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; thumb?: string; acts: Act[] };
 
 const norm = loose;
@@ -232,6 +232,15 @@ function Launcher() {
   const agent = agents.find(a => a.id === agentId) ?? agents[0];
   const hide = () => api.hideLauncher();
   const [devs, setDevs] = useState<Device[]>([]);
+  const [desks, setDesks] = useState<{ id: string; name: string; seats: unknown[] }[]>([]);
+  const [awake, setAwake] = useState(false);
+  useEffect(() => {
+    const get = () => { invoke<typeof desks>('desks_list').then(l => { if (Array.isArray(l)) setDesks(l); }, () => {}); };
+    get();
+    invoke<{ on: boolean } | null>('awake_state').then(a => setAwake(!!a?.on), () => {});
+    const un = [on('desks', get), on<{ on: boolean }>('awake', a => setAwake(a.on))];
+    return () => { un.forEach(u => u.then(f => f())); };
+  }, []);
   const say = (t: string) => { setToast(t); setTimeout(() => setToast(x => (x === t ? '' : x)), 1600); };
   const copyAndClose = (text: string) => { store.copy(text); say(T.copied); setTimeout(hide, 350); };
   // asking MoonAgent from here: its model loads and reads ahead while the question is typed
@@ -432,6 +441,13 @@ function Launcher() {
       cmd('c-away', T.awayCmd, 'timer', '#4b5563', () => { invoke<boolean>('away_again').then(ok => (ok ? hide() : say(T.awayNone)), () => say(T.awayNone)); }, 'away'),
       cmd('c-help', T.helpCmd, 'keyb', '#4b5563', () => setView({ k: 'help' }), 'help'),
     ];
+    // the desks: the windows and their places, set up by a press
+    for (const d of desks) {
+      const key = 'desk-' + d.id, c = cmd(key, T.desk(d.name), 'desk', '#3b5bd8', () => { hide(); invoke('desk_open', { id: d.id }).catch(() => {}); }, 'desk:' + d.id, T.deskOpen);
+      cmds.push({ ...c, sub: c.sub ?? T.deskSub(d.seats.length), tag: T.deskTag, acts: [...c.acts, { id: 'del', title: T.del, icon: 'trash', keys: ['Ctrl', 'X'], sep: true, run: () => confirmDel(key, () => { invoke('desk_delete', { id: d.id }).catch(() => {}); }) }] });
+    }
+    cmds.push(cmd('c-desk', T.deskNew, 'desk', '#3b5bd8', () => setView({ k: 'desk' })));
+    if (desks.length) cmds.push(cmd('c-deskback', T.deskBack, 'undo', '#3b5bd8', () => { hide(); invoke('desk_back').catch(() => {}); }, 'desk-back', T.run));
     // what a paired phone or PC that is here can be asked
     for (const d of devs) {
       const phone = d.os === 'android' || d.os === 'ios', icon = phone ? 'mobile' : 'screen';
@@ -441,7 +457,7 @@ function Launcher() {
     }
     const sys = [
       sysCmd('lock', T.lock, 'lock'), sysCmd('sleep', T.sleep, 'moon'), sysCmd('restart', T.restart, 'refresh', true), sysCmd('shutdown', T.shutdown, 'power', true),
-      sysCmd('sign-out', T.signout, 'ext', true), sysCmd('empty-trash', T.trash, 'trash', true), sysCmd('dark-mode', T.dark, 'sun'),
+      sysCmd('sign-out', T.signout, 'ext', true), sysCmd('empty-trash', T.trash, 'trash', true), sysCmd('dark-mode', T.dark, 'sun'), sysCmd('awake', awake ? T.awakeOff : T.awake, 'cup'),
       sysCmd('volume-up', T.volUp, 'vol'), sysCmd('volume-down', T.volDown, 'vol'), sysCmd('mute', T.mute, 'mute'),
     ];
     const wmRow = (w: (typeof WM)[number]): Row => ({ key: 'w-' + w.id, cid: 'wm:' + w.id, sec: T.results, title: w.title, tag: T.win, icon: 'win', color: '#4b5563', acts: [
@@ -592,6 +608,9 @@ function Launcher() {
       const n = Math.min(100, +vm[1]);
       out.push({ key: 'vol-set', sec: T.results, title: T.setVol(n), tag: T.sys, icon: 'vol', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => system.run('volume:' + n) }] });
     }
+    // "uyanık 2 saat", "awake 90m": kept awake for that long
+    const aw = /^(?:awake|uyan[ıi]k|caffeine)\s+(\d.*)$/i.exec(raw), awFor = aw ? secs(aw[1]) : 0;
+    if (awFor) out.push({ key: 'awake-for', sec: T.results, title: T.awakeFor(span(awFor)), sub: T.awakeSub, tag: T.sys, icon: 'cup', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => { hide(); invoke('awake_set', { minutes: Math.max(1, Math.round(awFor / 60)) }).catch(() => {}); } }] });
     /** `sure`: found as typed; the others are guesses at a slip of the fingers (see rank.ts). */
     const ranked: { r: Row; s: number; sure: boolean }[] = [];
     // An exact alias puts its command on top.
@@ -621,7 +640,7 @@ function Launcher() {
     snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s: s + hb('s' + x.id), sure: true }); });
     // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
     const byAlias = (c: Row) => !!aliasHit && c.cid === aliasHit;
-    cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key), sure: true }); });
+    cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : c.key.includes('desk') && qq.length >= 3 ? score(T.deskWords, qq) - 0.5 : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key), sure: true }); });
     sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key), sure: true }); });
     WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id), sure: true }); });
     if (outs.length > 1) outs.forEach(o => {
@@ -713,7 +732,7 @@ function Launcher() {
     if (snips.length) out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {
@@ -838,6 +857,7 @@ function Launcher() {
   const keepFocus = () => { if (!menu && document.activeElement === document.body && !getSelection()?.toString()) input.current?.focus(); };
 
   if (view.k === 'snippet') return <div className="lch slab rimmed"><SnippetForm item={view.item} onDone={back} /></div>;
+  if (view.k === 'desk') return <div className="lch slab rimmed"><DeskForm onDone={back} /></div>;
   if (view.k === 'link') return <div className="lch slab rimmed"><LinkForm item={view.item} onDone={back} /></div>;
   if (view.k === 'clip') return <ClipboardView onBack={back} hide={hide} />;
   if (view.k === 'shots') return <ShotsView onBack={back} hide={hide} />;
