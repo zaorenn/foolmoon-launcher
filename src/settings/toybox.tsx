@@ -170,7 +170,7 @@ export function Toybox({ shelves, stage, target, onOver, label }: { shelves: She
         <div className="tb-shelves" role="tablist">
           {shelves.map(s => <button key={s.id} type="button" role="tab" aria-selected={s.id === shelf.id} className={s.id === shelf.id ? 'on' : ''} onClick={() => setAt(s.id)}><Ic n={s.icon} size={12} sw={2} />{s.name}</button>)}
         </div>
-        <div className="tb-toys" ref={toysEl}>
+        <div className="tb-toys" ref={toysEl} onWheel={e => { const t = e.currentTarget; if (e.deltaY && t.scrollWidth > t.clientWidth) t.scrollLeft += e.deltaY; }}>
           {shelf.toys.map(t => (
             <button key={t.id} type="button" data-toy={t.id} aria-pressed={!!t.on} title={t.name} draggable={false}
               className={'tb-toy' + (t.on ? ' on' : '') + (flying?.toy.id === t.id ? ' away' : '') + (near === t.id ? ' near' : '')}

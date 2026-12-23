@@ -11,7 +11,7 @@
 .md li+li{margin-top:4px}
 .md li::marker{color:var(--ink3)}
 .md code{font:var(--f3) var(--mono);padding:1px 5px;border-radius:var(--r1);background:rgb(var(--fill) / .08)}
-.md pre{padding:12px 14px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);overflow-x:auto;scrollbar-width:thin}
+.md pre{padding:12px 14px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);overflow-x:auto}
 .md pre code{padding:0;background:none;font-size:var(--f3);line-height:1.6}
 /* code blocks: language, copy, light colouring */
 .md .cb{border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1);overflow:hidden}
@@ -30,7 +30,7 @@
 .tk-s{color:var(--ok)}.tk-c{color:var(--ink3);font-style:italic}.tk-n{color:var(--warn)}.tk-k{color:var(--acc2)}.tk-v{color:#8fb4e6}
 :root[data-light="1"] .tk-v{color:#2f5f9e}
 /* tables */
-.md .tbl{overflow-x:auto;scrollbar-width:thin;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1)}
+.md .tbl{overflow-x:auto;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1)}
 .md table{margin:0;border-collapse:collapse;width:100%;font-size:var(--f3);line-height:1.5}
 .md th{font-weight:600;text-align:left}
 .md th,.md td{padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:top}

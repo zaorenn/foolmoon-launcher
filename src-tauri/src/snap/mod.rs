@@ -71,12 +71,7 @@ fn run(app: &AppHandle, cmd: &str) {
         // the same keys end it
         "snap:film" if stop_film(false) => return,
         "snap:film" => Mode::Film,
-        "snap:draw" => {
-            let left = || said(t("Çizim duruyor. Win+Shift+D ile sürdür", "The drawing stays. Win+Shift+D goes on with it"), None);
-            return draw::run(&|pic, at| taken(app, pic, "", at), &|| {
-                std::thread::spawn(left);
-            });
-        }
+        "snap:draw" => return draw(app, None),
         "snap:full" => {
             let mut p = windows::Win32::Foundation::POINT::default();
             unsafe {
@@ -119,6 +114,20 @@ fn run(app: &AppHandle, cmd: &str) {
             let _ = crate::shell::open(&l, "open");
         }
     }
+}
+
+fn draw(app: &AppHandle, on: Option<windows::Win32::Foundation::RECT>) {
+    let left = || said(t("Çizim duruyor. Win+Shift+D ile sürdür", "The drawing stays. Win+Shift+D goes on with it"), None);
+    draw::run(on, &|pic, at| taken(app, pic, "", at), &|| {
+        std::thread::spawn(left);
+    });
+}
+
+/// Draws over the screen this PC shares in a call, wherever the pointer is.
+#[tauri::command]
+pub fn snap_draw(app: AppHandle, on: marks::Shown) {
+    let at = marks::place(&on);
+    let _ = std::thread::Builder::new().name("foolmoon-draw".into()).spawn(move || draw(&app, at));
 }
 
 fn busy() -> String {

@@ -29,7 +29,7 @@ body.mark{font:var(--f3) var(--font);color:var(--ink);background:var(--sheen),va
 .mksave:active:not(:disabled){box-shadow:inset 0 1px 3px rgb(0 0 0 / .4)}
 .mksave:disabled{opacity:.5}
 
-.mkstage{flex:1;min-height:0;margin:0 14px 14px;overflow:auto;display:flex;border-radius:var(--r4);background:var(--sunk);box-shadow:var(--sink-2);scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.mkstage{flex:1;min-height:0;margin:0 14px 14px;overflow:auto;display:flex;border-radius:var(--r4);background:var(--sunk);box-shadow:var(--sink-2)}
 .mkpic{position:relative;flex:none;margin:auto;overflow:hidden;border-radius:3px;box-shadow:0 1px 2px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .28);animation:mk-in var(--d3) var(--out)}
 .mkpic canvas{position:absolute;display:block;touch-action:none;cursor:crosshair}
 .mkstage.text canvas{cursor:text}

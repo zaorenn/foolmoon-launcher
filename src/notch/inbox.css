@@ -31,7 +31,7 @@
 .inb{display:flex;flex-direction:column;gap:8px}
 .iclear{display:flex;align-items:center;gap:5px;height:18px;padding:0 4px;border:0;border-radius:var(--r1);background:none;color:var(--ink3);font:500 var(--f1) var(--font);letter-spacing:0;text-transform:none;cursor:default}
 .iclear:hover{color:var(--ink)}
-.ilist{list-style:none;margin:0 -6px;padding:0;display:flex;flex-direction:column;gap:2px;max-height:264px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.ilist{list-style:none;margin:0 -6px;padding:0;display:flex;flex-direction:column;gap:2px;max-height:264px;overflow-y:auto;overflow-x:hidden}
 .ilist li{position:relative;overflow:hidden;flex:none;border-radius:var(--r2);transition:background var(--d1)}
 .ilist li:hover,.ilist li.sel{background:var(--bump)}
 .irow{position:relative;z-index:1;display:flex;align-items:center;border-radius:var(--r2);touch-action:pan-y}
@@ -56,7 +56,7 @@
 .iwh small{color:var(--ink3);font-size:var(--f1);margin-right:auto}
 .iwh>svg:last-child{transition:transform var(--d2) var(--out)}
 .iwh[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
-.iwait ul{list-style:none;margin:0;padding:0 6px 6px 11px;max-height:112px;overflow-y:auto;scrollbar-width:thin;animation:iin var(--d3) var(--out) both}
+.iwait ul{list-style:none;margin:0;padding:0 6px 6px 11px;max-height:112px;overflow-y:auto;animation:iin var(--d3) var(--out) both}
 .iwait li{display:flex;align-items:center;gap:8px;height:28px}
 .iwait li time{flex:none;min-width:38px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .iwait li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

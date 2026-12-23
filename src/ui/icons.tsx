@@ -44,6 +44,7 @@ const P: Record<string, string> = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><g class="i2"><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></g>',
   hand: '<path d="M8 12V6a1.6 1.6 0 0 1 3.2 0v5-6.4a1.6 1.6 0 0 1 3.2 0V11 6.4a1.6 1.6 0 0 1 3.2 0V14a6.5 6.5 0 0 1-6.5 6.5c-2.6 0-4-1.1-5.3-3.2L3.6 14a1.5 1.5 0 0 1 2.5-1.6L8 14.5"/>',
   more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.2"/>',
+  mail: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><g class="i2"><path d="M4.5 8l7.5 5.5L19.5 8"/></g>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><g class="i2"><path d="M10 21h4"/></g>',
   belloff: '<path d="M8.2 6.4A6 6 0 0 1 18 11v4M6.4 9.4A6 6 0 0 0 6 11v5.5l-1.5 2H17"/><g class="i2"><path d="M10 21h4M4 4l16 16"/></g>',
   star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>',

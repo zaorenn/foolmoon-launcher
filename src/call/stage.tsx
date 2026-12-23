@@ -1,6 +1,8 @@
 // The call: everybody in it as a tile, a shared screen in front of them, and the buttons.
 import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { Ic } from '../ui/icons';
+import { brief, deviceNames } from '../ui/text';
 import { type Call, devices, LINE } from './rtc';
 import { Shared } from './shared';
 import { type CallNow, Face, type People, span, T } from './parts';
@@ -90,11 +92,12 @@ export function Stage({ call, c, me, people, gone, big, deaf, mic, name, onMic, 
         <button className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => onMic(!mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
         <button className={'cbtn' + (cam ? ' on' : '')} aria-pressed={!!cam} title={cam ? T.camOff : T.camOn} aria-label={cam ? T.camOff : T.camOn} onClick={() => call.cam(!cam)}><Ic n="cam" size={18} /></button>
         <button className={'cbtn' + (scr ? ' on' : '')} aria-pressed={!!scr} title={scr ? T.scrOff : T.scrOn} aria-label={scr ? T.scrOff : T.scrOn} onClick={() => call.screen(!scr)}><Ic n="screen" size={18} /></button>
+        {scr?.label.startsWith('screen:') && <button className="cbtn" title={T.drawOn} aria-label={T.drawOn} onClick={() => { const { width: w = 0, height: h = 0 } = scr.getSettings(); invoke('snap_draw', { on: { label: scr.label, w, h } }).catch(() => {}); }}><Ic n="pen" size={18} /></button>}
         <span className="devw" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); }} onKeyDown={e => { if (e.key === 'Escape') setMenu(false); }}>
           <button className="cbtn" aria-expanded={menu} title={T.devices} aria-label={T.devices} onClick={() => setMenu(m => !m)}><Ic n="tune" size={18} /></button>
           {menu && <span className="devs" role="group" aria-label={T.devices}>
             {([['mic', T.dMic, 'audioinput'], ['cam', T.dCam, 'videoinput'], ['out', T.dOut, 'audiooutput']] as const).map(([k, label, kind], i) => (
-              <label key={k}><span>{label}</span><select autoFocus={i === 0} value={dev[k]} onChange={e => pick(k, e.target.value)}><option value="">{T.dAuto}</option>{list.filter(d => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId)).map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || d.deviceId.slice(0, 8)}</option>)}</select></label>
+              <label key={k}><span>{label}</span><select autoFocus={i === 0} value={dev[k]} onChange={e => pick(k, e.target.value)}><option value="">{T.dAuto}</option>{list.filter(d => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId)).map((d, i, all) => <option key={d.deviceId} value={d.deviceId} title={d.label}>{brief(d.label ? deviceNames(all.map(x => x.label))[i] : d.deviceId.slice(0, 8), 34)}</option>)}</select></label>
             ))}
             <label className="devsw"><input type="checkbox" checked={call.pointing} onChange={e => call.allow(e.target.checked)} /><span>{T.pointMe}</span></label>
           </span>}

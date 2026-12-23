@@ -17,3 +17,14 @@ export const composing = (e: KeyboardEvent | { nativeEvent: KeyboardEvent }) => 
   const n = 'nativeEvent' in e ? e.nativeEvent : e;
   return n.isComposing || n.keyCode === 229;
 };
+
+/**
+ * What microphones, cameras and speakers are called, short enough for a list: Windows says
+ * "Headset Microphone (CORSAIR HS80 Headset)", and only the part in brackets tells anything, as long
+ * as no two of them share it.
+ */
+export function deviceNames(names: string[]): string[] {
+  const inner = names.map(n => /\(((?:[^()]|\([^()]*\))+)\)\s*$/.exec(n)?.[1].trim() ?? n);
+  return names.map((n, i) => brief(inner[i].length > 3 && inner.filter(x => x === inner[i]).length === 1 ? inner[i] : n, 44));
+}
+export const brief = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);

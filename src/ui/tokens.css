@@ -96,6 +96,12 @@ button{font:inherit;color:inherit}
 /* a control that only shows on hover shows while it has the keyboard focus too */
 :is(button,[role=button],[tabindex]):focus-visible{opacity:1}
 
+/* Scroll bars of our own: a bar with scrollbar-width or scrollbar-color is drawn by Windows, with arrows at its ends */
+::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+::-webkit-scrollbar-button,::-webkit-scrollbar-corner{display:none;width:0;height:0;background:transparent}
+::-webkit-scrollbar-thumb{min-height:40px;min-width:40px;border:3px solid transparent;border-radius:99px;background:var(--edge) padding-box}
+::-webkit-scrollbar-thumb:hover{border-width:2px;background-color:var(--ink3)}
+
 /* The telling part of an icon (ui/icons.tsx) */
 .i2{color:var(--ic2,currentColor);stroke:currentColor}
 .i2 .f{fill:currentColor}
@@ -104,10 +110,10 @@ button{font:inherit;color:inherit}
 /* Windows' own list of choices, drawn as a FoolMoon menu where the web view can do it. */
 @supports (appearance:base-select){
   select,::picker(select){appearance:base-select}
-  select{display:inline-flex;align-items:center;gap:8px}
-  select::picker-icon{content:"";width:8px;height:8px;margin-left:auto;margin-top:-4px;border-right:1.5px solid var(--ink3);border-bottom:1.5px solid var(--ink3);transform:rotate(45deg);transition:rotate var(--d2) var(--out)}
+  select{display:inline-flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap}
+  select::picker-icon{content:"";flex:none;width:8px;height:8px;margin-left:auto;margin-top:-4px;border-right:1.5px solid var(--ink3);border-bottom:1.5px solid var(--ink3);transform:rotate(45deg);transition:rotate var(--d2) var(--out)}
   select:open::picker-icon{rotate:180deg;translate:0 3px}
-  ::picker(select){max-height:min(320px,70vh);margin:6px 0;padding:5px;border:0;border-radius:var(--r3);background:var(--float);color:var(--ink);box-shadow:var(--lift),inset 0 0 0 1px var(--line);opacity:0;transform:translateY(-4px) scale(.985);transform-origin:50% 0;transition:opacity var(--d2) var(--out),transform var(--d2) var(--out),overlay var(--d2) allow-discrete,display var(--d2) allow-discrete;scrollbar-width:thin}
+  ::picker(select){max-height:min(320px,70vh);margin:6px 0;padding:5px;border:0;border-radius:var(--r3);background:var(--float);color:var(--ink);box-shadow:var(--lift),inset 0 0 0 1px var(--line);opacity:0;transform:translateY(-4px) scale(.985);transform-origin:50% 0;transition:opacity var(--d2) var(--out),transform var(--d2) var(--out),overlay var(--d2) allow-discrete,display var(--d2) allow-discrete}
   select:open::picker(select){opacity:1;transform:none}
   @starting-style{select:open::picker(select){opacity:0;transform:translateY(-4px) scale(.985)}}
   option{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 10px;border-radius:var(--r2);font-size:var(--f3);outline:0}

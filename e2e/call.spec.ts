@@ -159,6 +159,9 @@ test('two windows in a call hear and see each other, and find each other again',
   await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
   await expect.poll(() => a.locator('.scr video').evaluate((x: HTMLVideoElement) => x.videoWidth), { timeout: 10_000 }).toBeGreaterThan(100);
   await a.screenshot({ path: test.info().outputPath('call.png') });
+  // the one who shares draws on that screen, wherever the call's window is
+  await b.locator('.stage').getByRole('button', { name: 'Draw on the screen you share' }).click();
+  expect((await o[1].calls()).find(c => c.cmd === 'snap_draw')?.args).toMatchObject({ on: { label: expect.stringMatching(/^screen:/), w: expect.any(Number) } });
   // pointed at from here, it lands on the desktop over there: a press, then a line, in shares of the picture
   const marks = async () => (await o[1].calls()).filter(c => c.cmd === 'call_mark').map(c => c.args as { on: { label: string }; name: string; mark: { p: number[][]; ping: boolean; end: boolean } });
   await expect(a.locator('.scr')).toContainText('Click or draw to point');

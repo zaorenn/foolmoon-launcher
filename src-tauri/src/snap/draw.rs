@@ -657,9 +657,9 @@ fn file() -> std::path::PathBuf {
     crate::store::dir().join("draw.json")
 }
 
-/// Draws over the screen the pointer is on until it is put away. Called again while it is up, it goes; or, where the
+/// Draws over the screen `on` (or the one the pointer is on) until it is put away. Called again while it is up, it goes; or, where the
 /// drawing was left to stand, it is drawn on again. `shot` gets a picture of the screen with the drawing.
-pub fn run(shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, i32)), left: &dyn Fn()) {
+pub fn run(on: Option<RECT>, shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, i32)), left: &dyn Fn()) {
     let up = UP.load(Ordering::Acquire);
     if up != 0 {
         unsafe {
@@ -670,17 +670,20 @@ pub fn run(shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, i32)), left: &dyn Fn()
     if BUSY.swap(true, Ordering::AcqRel) {
         return;
     }
-    let _ = unsafe { show(shot, left) };
+    let _ = unsafe { show(on, shot, left) };
     UP.store(0, Ordering::Release);
     THROUGH.store(false, Ordering::Release);
     BOARD.set(None);
     BUSY.store(false, Ordering::Release);
 }
 
-unsafe fn show(shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, i32)), left: &dyn Fn()) -> Option<()> {
+unsafe fn show(on: Option<RECT>, shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, i32)), left: &dyn Fn()) -> Option<()> {
     let t0 = Instant::now();
     let mut p = POINT::default();
     let _ = GetCursorPos(&mut p);
+    if let Some(r) = on {
+        p = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    }
     let all = monitors();
     let (r, _, k) = *all.iter().find(|(r, ..)| p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom).or(all.first())?;
     let (w, h) = (r.right - r.left, r.bottom - r.top);
@@ -1017,13 +1020,13 @@ mod tests {
                 put(WM_KEY, 0x20, 0);
                 wait(&|| THROUGH.load(Ordering::Acquire));
                 assert!(!key(0x41, false) && unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_TRANSPARENT.0 != 0);
-                run(&|_, _| (), &|| ());
+                run(None, &|_, _| (), &|| ());
                 wait(&|| !THROUGH.load(Ordering::Acquire));
                 assert!(key(0x1B, false));
                 wait(&|| UP.load(Ordering::Acquire) == 0);
                 assert!(!key(0x41, false));
             });
-            run(&|pic, _| *seen.lock().unwrap() = Some(pic), &|| left.store(true, Ordering::SeqCst));
+            run(None, &|pic, _| *seen.lock().unwrap() = Some(pic), &|| left.store(true, Ordering::SeqCst));
         });
         let pic = seen.into_inner().unwrap().unwrap();
         let green = (0..pic.w).filter(|&x| (230..370).any(|y| [(16, 0x35), (8, 0xC7), (0, 0x6C)].iter().all(|(s, v)| (pic.at(x, y) >> s & 255).abs_diff(*v) < 6))).count();

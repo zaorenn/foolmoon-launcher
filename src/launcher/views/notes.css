@@ -20,7 +20,7 @@
 .ns{display:flex;gap:8px;margin-top:3px;font-size:var(--f2);color:var(--ink3);min-width:0}
 .ns span{flex:none}
 .ns em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.neditor textarea{flex:1;min-height:0;resize:none;border:0;outline:0;background:none;color:var(--ink);padding:18px 22px;font:400 var(--fr)/1.65 var(--font);caret-color:var(--acc2);scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.neditor textarea{flex:1;min-height:0;resize:none;border:0;outline:0;background:none;color:var(--ink);padding:18px 22px;font:400 var(--fr)/1.65 var(--font);caret-color:var(--acc2)}
 .neditor textarea::selection{background:color-mix(in srgb,var(--acc) 45%,transparent)}
 .nmeta{flex:none;display:flex;justify-content:space-between;margin:0 22px;padding:9px 0 11px;font-size:var(--f1);color:var(--ink3);border-top:1px solid var(--line)}
 

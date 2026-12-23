@@ -8,7 +8,7 @@ import { convert, unitSymbols } from '../src/launcher/convert';
 import { UNIT_NAMES } from '../src/i18n/launcher/units';
 import { devTool, password } from '../src/launcher/devtools';
 import { textTask, customTask, replaces, TASKS } from '../src/launcher/textacts';
-import { fold, loose } from '../src/ui/text';
+import { brief, deviceNames, fold, loose } from '../src/ui/text';
 
 test("an app's English or file name, from its Start menu id", () => {
   assert.equal(appAlias('Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'), 'calculator');
@@ -206,4 +206,11 @@ test('I, İ, ı and i are one letter', () => {
   assert.equal(fold('İSTANBUL'), fold('istanbul'));
   assert.equal(fold('Işık'), 'işik');
   assert.equal(loose('Çağrı'), 'cagri');
+});
+
+test('a microphone is called what tells it apart', () => {
+  assert.deepEqual(deviceNames(['Headset Microphone (CORSAIR HS80 (USB) Headset)', 'Microphone (NVIDIA Broadcast)', 'Yeti']), ['CORSAIR HS80 (USB) Headset', 'NVIDIA Broadcast', 'Yeti']);
+  // two inputs of one card keep their whole names, and so does one whose brackets say nothing
+  assert.deepEqual(deviceNames(['Line In (Realtek)', 'Microphone (Realtek)', 'Camera (2)']), ['Line In (Realtek)', 'Microphone (Realtek)', 'Camera (2)']);
+  assert.equal(brief('0123456789', 6), '01234…');
 });

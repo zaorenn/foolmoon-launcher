@@ -62,7 +62,7 @@ p.bad{margin:0;color:var(--bad);font-size:var(--f3);line-height:1.5}
 .find input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--ink);font:var(--f3) var(--font)}
 .find input::placeholder{color:var(--ink2);opacity:1}
 .find.wide{flex:none;height:36px;padding:0 12px;margin-bottom:4px;border-radius:var(--r2)}
-.list{flex:1;min-height:0;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.list{flex:1;min-height:0;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:2px}
 .none{margin:4px 8px;color:var(--ink2);font-size:var(--f3);line-height:1.5}
 .roomtop{display:flex;align-items:center;gap:8px;height:48px;flex:none;padding:0 14px 0 16px;border:0;background:none;box-shadow:0 1px 0 var(--line);color:var(--ink);text-align:left}
 .roomtop:hover{background:var(--hov)}
@@ -125,7 +125,7 @@ main header{display:flex;align-items:center;gap:12px;height:48px;flex:none;paddi
 .hb:disabled{opacity:.4}
 .under{position:relative;flex:1;min-height:0;display:flex}
 .convo{flex:1;min-width:0;display:flex;flex-direction:column}
-.msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 .col{display:flex;flex-direction:column;justify-content:flex-end;min-height:100%;padding-bottom:14px}
 .mday{display:flex;flex-direction:column}
 .began{padding:28px 16px 10px;display:flex;flex-direction:column;align-items:flex-start}
@@ -188,7 +188,7 @@ main header{display:flex;align-items:center;gap:12px;height:48px;flex:none;paddi
 .reb button{width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:var(--r1);background:none;color:var(--ink2)}
 .reb button:hover{background:var(--sel);color:var(--ink)}
 .cb{display:flex;align-items:flex-end;gap:2px;min-height:46px;padding:5px 6px 5px 10px}
-.composer textarea{flex:1;min-width:0;display:block;min-height:36px;max-height:180px;padding:7px 10px 6px;resize:none;border:0;outline:0;background:none;color:var(--ink);font:var(--f4)/1.5 var(--font);scrollbar-width:thin}
+.composer textarea{flex:1;min-width:0;display:block;min-height:36px;max-height:180px;padding:7px 10px 6px;resize:none;border:0;outline:0;background:none;color:var(--ink);font:var(--f4)/1.5 var(--font)}
 .composer textarea::placeholder{color:var(--ink2);opacity:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rb{width:36px;height:36px;flex:none;display:grid;place-items:center;border:0;border-radius:var(--r1);background:none;color:var(--ink2);transition:color var(--d1)}
 .rb:is(:hover,.on):not(:disabled){color:var(--ink)}
@@ -231,7 +231,7 @@ main header{display:flex;align-items:center;gap:12px;height:48px;flex:none;paddi
 .hold.held{color:var(--on-acc)}
 
 /* ── who one is talking to ────────────────────────────────────────────────── */
-.whos{width:244px;flex:none;overflow-y:auto;scrollbar-width:thin;padding:2px 8px 12px;display:flex;flex-direction:column;gap:2px;background:var(--in1)}
+.whos{width:244px;flex:none;overflow-y:auto;padding:2px 8px 12px;display:flex;flex-direction:column;gap:2px;background:var(--in1)}
 .mem{display:flex;align-items:center;gap:12px;min-height:44px;padding:3px 9px;border-radius:var(--r1)}
 .mem .wt b{color:var(--ink)}
 .mem.away .wt b{color:var(--ink2)}
@@ -258,7 +258,7 @@ main header{display:flex;align-items:center;gap:12px;height:48px;flex:none;paddi
 .tabs .new{background:var(--acc);color:var(--on-acc);font-weight:600}
 .tabs .new:hover{background:color-mix(in oklab,var(--acc) 88%,white);color:var(--on-acc)}
 .tabs .new.on{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--ink)}
-.fpage{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.fpage{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
 .flist{display:flex;flex-direction:column;padding:16px 22px 22px}
 .flist h2{margin:14px 2px 10px}
 .fr{display:flex;align-items:center;gap:10px;min-height:62px;padding:0 10px;margin:0 -10px;border-top:1px solid var(--line)}
@@ -348,7 +348,7 @@ button.rnd:hover:not(:disabled){background:var(--sel);color:var(--ink)}
 /* ── sheets and the first time ────────────────────────────────────────────── */
 .veil{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:rgb(0 0 0 / .6);animation:veil var(--d2) var(--out)}
 @keyframes veil{from{opacity:0}}
-.sheet{width:min(460px,100%);max-height:100%;overflow-y:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:14px;padding:22px 24px;border-radius:var(--r3);background:var(--float);box-shadow:var(--lift);animation:rise var(--d3) var(--out)}
+.sheet{width:min(460px,100%);max-height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:22px 24px;border-radius:var(--r3);background:var(--float);box-shadow:var(--lift);animation:rise var(--d3) var(--out)}
 .sheet form{display:contents}
 .sheet header{display:flex;align-items:center}
 .sheet header h2{flex:1;margin:0;font:700 20px/1.25 var(--font-display);color:var(--ink);white-space:normal;overflow-wrap:anywhere}
@@ -365,7 +365,7 @@ textarea.code:focus{box-shadow:0 0 0 1.5px var(--acc2)}
 .fld>span:first-child{color:var(--ink);font-weight:600}
 .fld input{height:42px;padding:0 13px;border:0;border-radius:var(--r1);background:var(--in0);color:var(--ink);font:var(--f4) var(--font);outline:0}
 .fld input:focus{box-shadow:0 0 0 1.5px var(--acc2)}
-.pickl{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow-y:auto;scrollbar-width:thin}
+.pickl{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow-y:auto}
 .pickl>*{display:flex;align-items:center;gap:11px;min-height:44px;padding:0 10px;border:0;border-radius:var(--r1);background:none;color:var(--ink);font-size:var(--fr);text-align:left;flex:none}
 .pickl>*>span:nth-child(2){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pickl small{font-size:var(--f2);color:var(--ink2)}
@@ -374,7 +374,7 @@ textarea.code:focus{box-shadow:0 0 0 1.5px var(--acc2)}
 .pickl button:disabled{opacity:.45}
 .really{display:flex;align-items:center;gap:9px;padding:12px 14px;border-radius:var(--r2);background:var(--in1)}
 .really p{flex:1;color:var(--ink)}
-.first{overflow-y:auto;align-items:center;scrollbar-width:thin;background:var(--in0)}
+.first{overflow-y:auto;align-items:center;background:var(--in0)}
 .first form{width:min(520px,calc(100% - 48px));margin:auto;padding:30px 34px;display:flex;flex-direction:column;gap:17px;border-radius:var(--r4);background:var(--float);box-shadow:var(--lift)}
 .hiface{align-self:center;display:grid}
 .first h1{margin:0;text-align:center;font:700 26px/1.2 var(--font-display);letter-spacing:-.02em}

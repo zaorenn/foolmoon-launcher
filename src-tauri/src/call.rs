@@ -33,8 +33,8 @@ static RING: AtomicU64 = AtomicU64::new(0);
 /// The call that sounds now, so one ring is not started twice.
 static RINGS: Mutex<String> = Mutex::new(String::new());
 
-fn dir(app: &AppHandle) -> PathBuf {
-    app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("FoolMoon")).join("call")
+fn dir() -> PathBuf {
+    crate::store::dir().join("call")
 }
 
 /// Where files from friends arrive.
@@ -55,7 +55,7 @@ fn start(app: &AppHandle) -> Result<(), String> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("mooncall").enable_all().build().map_err(|e| e.to_string())?;
     let name = Some(settings::stored().user_name).filter(|n| !n.trim().is_empty()).or_else(|| std::env::var("USERNAME").ok()).unwrap_or_else(|| "Moon".into());
     let a = app.clone();
-    let cfg = Config { disk: Disk { dir: dir(app), read: |p| vault::read(p), write: vault::write }, downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
+    let cfg = Config { disk: Disk { dir: dir(), read: |p| vault::read(p), write: vault::write }, downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
     let engine = rt.block_on(Engine::start(cfg))?;
     let weak = Arc::downgrade(&engine);
     *on = Some(On { engine, rt });
@@ -624,7 +624,7 @@ pub fn resave() {
     if ran {
         stop();
     }
-    walk(&dir(app));
+    walk(&dir());
     if ran {
         let _ = start(app);
         tell(app, json!({"t": "state"}));

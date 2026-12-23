@@ -403,7 +403,7 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .wday{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:var(--f2);color:var(--ink3);font-variant-numeric:tabular-nums;position:relative}
 .wday small{font-size:var(--f1);color:var(--ink2);text-transform:capitalize}
 .wday b{color:var(--ink);font-weight:600}
-.wday em{position:absolute;top:18px;right:calc(50% - 30px);font-style:normal;font-size:var(--f1);color:#7cb8ff}
+.wday em{position:absolute;top:19px;left:calc(50% + 14px);font-style:normal;font-size:var(--f1);color:color-mix(in srgb,#3b8bea 68%,var(--ink))}
 .wnone{height:60px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:var(--f3);color:var(--ink2);text-align:center}
 .wedit{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 12px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink2)}
 .wedit input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:var(--f3) var(--font)}
@@ -468,10 +468,6 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .pill.agent.wide .agent{max-height:446px}
 .pill.agent.wide .agent>header,.pill.agent.wide .ask,.tray{flex:none}
 .chat{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:9px;padding:6px 6px 2px 0;margin-right:-8px;mask-image:linear-gradient(180deg,transparent,#000 16px)}
-.chat::-webkit-scrollbar{width:5px}
-.chat::-webkit-scrollbar-thumb{background:var(--edge);border-radius:3px}
-.chat::-webkit-scrollbar-thumb:hover{background:var(--ink3)}
-.chat::-webkit-scrollbar-button{display:none;height:0}
 .chat>*{flex:none}
 .bub{margin:0;max-width:86%;padding:8px 12px;border-radius:var(--r4);font-size:var(--f3);line-height:1.45;color:var(--ink);white-space:pre-wrap;word-break:break-word;user-select:text;animation:bub var(--d3) var(--out) both}
 .bub.user{align-self:flex-end;background:var(--bump);box-shadow:var(--raise-1);border-bottom-right-radius:4px}
@@ -615,7 +611,7 @@ button.pg:not(.on):hover{color:var(--ink2)}
 /* in the small card the cards scroll on their own, under a question and steps that stay put */
 .pill.agent:not(.wide):has(.rcs) .agent{max-height:456px}
 .pill.agent:not(.wide):has(.rcs) .agent>:not(.turn),.pill.agent:not(.wide) .turn>:not(.rcs){flex-shrink:0}
-.pill.agent:not(.wide) .rcs{flex:0 1 auto;min-height:96px;overflow-y:auto;overscroll-behavior:contain;margin-right:-8px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgb(var(--fill) / .16) transparent}
+.pill.agent:not(.wide) .rcs{flex:0 1 auto;min-height:96px;overflow-y:auto;overscroll-behavior:contain;margin-right:-8px;padding-right:6px}
 
 /* Windows contrast themes: Windows puts its few colours in place of FoolMoon's and drops shadows
    and gradients, so what said itself by a colour, a shadow or a gradient alone says it here with the

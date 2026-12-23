@@ -315,8 +315,13 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
       setWs(next);
       setDraft(prev => (prev && !resetDraft ? prev : next.dock));
     }, () => {});
-    family.page().then(setFp, () => {});
+    family.page().then(p => {
+      setFp(p);
+      // what there is to install is looked up when the page is opened, not only when it is asked for
+      if (!asked.current && !p.checking) { asked.current = true; if (Date.now() - p.checked > 30 * 60_000) family.check().catch(() => {}); }
+    }, () => {});
   };
+  const asked = useRef(false);
 
   useEffect(() => {
     refresh(true);
@@ -416,7 +421,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
     }
     if (a.installed) return `${T.installed}${a.version ? ` · v${a.version}` : ''}`;
     if (a.latest?.version) return `${T.notInstalled} · v${a.latest.version}`;
-    return T.noRelease;
+    return a.why === 'none' || a.why === 'hidden' ? T.noRelease : a.why === 'offline' ? T.offline : fp?.checking ? T.looking : T.notInstalled;
   };
 
   const toggleRow = (title: string, sub: string, onVal: boolean, disabled: boolean, onToggle: (v: boolean) => void) => (

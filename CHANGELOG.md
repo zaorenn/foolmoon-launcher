@@ -93,6 +93,7 @@
   for a moment becomes the straight line, circle or box it was meant to be; Shift keeps it straight, the wheel changes its width.
 - In a call or a film those who watch see the drawing. Space leaves it standing while you go on working under it, the other mouse button rubs
   out what it is on, Ctrl+Z takes back, Ctrl+C takes a screenshot with the drawing, Esc puts it all away.
+- While you share a screen in MoonCall, the pen under the call lays the sheet over the screen you share.
 - A screen whose brightness is turned down in software no longer comes out dark on screenshots: how much is missing is measured, and put back.
 
 ### The screen as a film
@@ -113,6 +114,9 @@
   word is never switched on by it.
 
 ### Steadier
+- Scroll bars look the same in every window; Windows no longer draws its own with arrows. Long names of microphones and cameras are cut to what
+  tells them apart.
+- Settings ▸ Windows looks up what there is to install when it is opened, and says when GitHub cannot be reached.
 - FoolMoon comes back by itself after a crash, and without its effects when it happens again at once.
 - Two parts of FoolMoon reading the clipboard at the same moment could end it. They take turns now.
 

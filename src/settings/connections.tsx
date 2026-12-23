@@ -6,7 +6,7 @@ import * as i18n from '../i18n/settings/connections';
 const TEXT = i18n.TEXT;
 
 type Kind = 'github' | 'mail' | 'url' | 'json';
-const KINDS: { id: Kind; icon: string }[] = [{ id: 'github', icon: 'term' }, { id: 'mail', icon: 'note' }, { id: 'url', icon: 'globe' }, { id: 'json', icon: 'doc' }];
+const KINDS: { id: Kind; icon: string }[] = [{ id: 'github', icon: 'term' }, { id: 'mail', icon: 'mail' }, { id: 'url', icon: 'globe' }, { id: 'json', icon: 'doc' }];
 const HELP: Partial<Record<Kind, string>> = { github: 'https://github.com/settings/personal-access-tokens/new', mail: 'https://mcp.zapier.com' };
 const INSTALL: Record<string, string> = { claude: 'npm i -g @agentclientprotocol/claude-agent-acp', gemini: 'npm i -g @google/gemini-cli', codex: 'npm i -g @agentclientprotocol/codex-acp', opencode: 'npm i -g opencode-ai' };
 

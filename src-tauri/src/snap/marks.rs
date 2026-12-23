@@ -173,7 +173,7 @@ fn paler(c: Color, by: f32) -> Color {
 }
 
 /// Where on the desktop the shared picture is.
-fn place(s: &Shown) -> Option<RECT> {
+pub(super) fn place(s: &Shown) -> Option<RECT> {
     let mut p = s.label.split(':');
     let (kind, id) = (p.next().unwrap_or_default(), p.next().and_then(|n| n.parse::<i64>().ok()));
     if kind == "window" {

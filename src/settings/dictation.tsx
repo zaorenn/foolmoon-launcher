@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, components as C, dec, dictation, on, pct as pctOf, type Component, type DictStatus, type Settings } from '../ui/bridge';
 import { Ic } from '../ui/icons';
+import { brief, deviceNames } from '../ui/text';
 import * as i18n from '../i18n/settings/dictation';
 
 const T = i18n.T;
@@ -84,6 +85,7 @@ function MicPicker({ t, st, s, save }: { t: typeof T.tr; st: DictStatus; s: Sett
     return () => { un.forEach(u => u.then(f => f())); };
   }, []);
   const def = st.mics.find(m => m.default);
+  const short = deviceNames(st.mics.map(m => m.name));
   const known = !s.dict_mic || st.mics.some(m => m.id === s.dict_mic);
   const test = (id = s.dict_mic) => { setErr(''); setPeak(0); setLv(Array(28).fill(0)); dictation.testMic(id); };
   const done = !testing && peak > 0;
@@ -94,8 +96,8 @@ function MicPicker({ t, st, s, save }: { t: typeof T.tr; st: DictStatus; s: Sett
         <b>{t.mic}</b>
         {st.mics.length ? (
           <select className="sel micsel" value={known ? s.dict_mic : ''} onChange={e => { save({ ...s, dict_mic: e.target.value }); test(e.target.value); }}>
-            <option value="">{t.sysMic(def?.name ?? '—')}</option>
-            {st.mics.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            <option value="">{t.sysMic(brief(short[st.mics.findIndex(m => m === def)] ?? '—', 24))}</option>
+            {st.mics.map((m, i) => <option key={m.id} value={m.id} title={m.name}>{short[i]}</option>)}
           </select>
         ) : <span className="dv">{t.noMic}</span>}
         {st.mics.length ? <button className="btn ghost sm" disabled={testing} onClick={() => test()}><Ic n="mic" sw={2} size={13} />{testing ? t.testing : t.test}</button>

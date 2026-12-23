@@ -67,7 +67,7 @@ nav .job .jx:hover:not(:disabled){background:rgb(var(--fill) / .1);color:var(--i
 .toast.bad{color:var(--bad);line-height:1.45}
 @keyframes fade{from{opacity:0;transform:translateY(3px)}}
 
-main{flex:1;min-width:0;overflow-y:auto;padding:30px 40px 44px 28px;mask-image:linear-gradient(180deg,transparent,#000 12px,#000 calc(100% - 24px),transparent);scrollbar-width:thin;scrollbar-color:var(--edge) transparent;animation:fade var(--d2) var(--out)}
+main{flex:1;min-width:0;overflow-y:auto;padding:30px 40px 44px 28px;mask-image:linear-gradient(180deg,transparent,#000 12px,#000 calc(100% - 24px),transparent);animation:fade var(--d2) var(--out)}
 h1{font-size:var(--f6);font-weight:600;margin:0 0 20px;letter-spacing:-.018em}
 .lead{color:var(--ink2);font-size:var(--f3);margin:-6px 0 18px;max-width:620px}
 .muted{color:var(--ink2);font-size:var(--f3)}
@@ -152,7 +152,7 @@ h1{font-size:var(--f6);font-weight:600;margin:0 0 20px;letter-spacing:-.018em}
 .updprog small .link{margin-left:8px}
 .updnotes{margin:-2px 0 14px;padding:13px 16px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1)}
 .updnotes b{font-size:var(--f2);font-weight:600;color:var(--ink2)}
-.updnotes .md{margin-top:6px;font-size:var(--f3);line-height:1.55;color:var(--ink2);max-height:180px;overflow:auto;scrollbar-width:thin}
+.updnotes .md{margin-top:6px;font-size:var(--f3);line-height:1.55;color:var(--ink2);max-height:180px;overflow:auto}
 .updnotes .md h4{font-size:var(--f3);margin-top:10px;color:var(--ink)}
 .updnotes .md>:first-child{margin-top:0}
 
