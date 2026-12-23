@@ -26,7 +26,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_A, VK_CONTROL, VK_ESCAPE, VK_F, VK_K, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible};
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct Message {
     pub id: u64,
     pub app: String,
@@ -37,6 +37,32 @@ pub struct Message {
     /// The MoonCall conversation it belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conv: Option<String>,
+    /// It takes a written answer from the notch.
+    pub reply: bool,
+    /// Its own buttons, as the app wrote them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<String>,
+    /// A click on it opens the app where it points.
+    pub open: bool,
+    /// The phone it came from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    /// Whose icon it has: an app's id on this PC, or the phone app's package as `phone:<package>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// "call" while the phone rings, "pair" for a device that wants to be paired, "offer" for files it offers.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// The pairing's six digits, the same on both devices.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// What was answered from the notch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<String>,
+}
+
+pub fn next_id() -> u64 {
+    SEQ.fetch_add(1, Ordering::Relaxed)
 }
 
 /// Chat apps whose notifications are kept: (name shown, words that identify it).
@@ -98,7 +124,7 @@ fn file_at(app: &str, from: &str, text: &str, time: u64) -> Option<Message> {
         }
         seen.push_back((key, Instant::now()));
     }
-    let m = Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: app.into(), from: from.into(), text: text.into(), time, conv: None };
+    let m = Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: app.into(), from: from.into(), text: text.into(), time, ..Default::default() };
     let mut inbox = INBOX.guard();
     // in the order they arrived: what the record had from before comes in first, oldest first
     let at = inbox.iter().rposition(|x| x.time <= time).map_or(0, |i| i + 1);
@@ -140,12 +166,37 @@ fn keep(app: &str, texts: &[String], all: bool) -> Option<(String, String, Strin
 
 /// A notification read: kept if it should be, and a chat message that just came is shown in the
 /// notch. One that was already there when reading began is kept quietly.
-fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh: bool, all: bool) {
+fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh: bool, all: bool, from_app: Option<(&str, &crate::toast::Toast)>) {
     let Some((a, from, text)) = keep(app, texts, all) else { return };
-    if let Some(m) = file_at(&a, &from, &text, time) {
-        if fresh && chat_app(&a).is_some() && crate::notes::now().saturating_sub(time) < 120_000 {
-            notify(handle, &m);
+    if let Some(mut m) = file_at(&a, &from, &text, time) {
+        let mut way = crate::inbox::Way::None;
+        if let Some((id, t)) = from_app {
+            let w = crate::toast::way(id);
+            m.icon = Some(id.into());
+            m.reply = w.reply(t).is_some();
+            m.buttons = w.buttons(t).iter().map(|b| b.label.clone()).collect();
+            m.open = w.opens(t);
+            if m.reply || m.open || !m.buttons.is_empty() {
+                way = crate::inbox::Way::App(w, t.clone());
+            }
         }
+        if !m.reply {
+            by_keys(&mut m, &mut way);
+        }
+        // a chat's message that just came is a card in the notch; the rest wait in its list
+        let show = fresh && chat_app(&a).is_some() && crate::notes::now().saturating_sub(time) < 120_000;
+        if show {
+            note_away(&m);
+        }
+        crate::inbox::add(handle, m, way, show);
+    }
+}
+
+/// WhatsApp and Discord can be answered with their own search when the notification itself takes no answer.
+fn by_keys(m: &mut Message, way: &mut crate::inbox::Way) {
+    if matches!(chat_app(&m.app), Some("WhatsApp" | "Discord")) && !m.from.is_empty() {
+        m.reply = true;
+        *way = crate::inbox::Way::Keys;
     }
 }
 
@@ -208,19 +259,23 @@ fn is_chrome(l: &str) -> bool {
 /// A MoonCall message, for the notch. It is not filed with the others: what friends write there is
 /// not for MoonAgent.
 pub fn from_call(app: &tauri::AppHandle, from: &str, text: &str, conv: &str) {
-    notify(app, &Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: "MoonCall".into(), from: from.into(), text: text.into(), time: crate::notes::now(), conv: Some(conv.into()) });
+    notify(app, Message { id: next_id(), app: "MoonCall".into(), from: from.into(), text: text.into(), time: crate::notes::now(), conv: Some(conv.into()), reply: true, ..Default::default() }, crate::inbox::Way::Call(conv.into()));
 }
 
 /// A word from FoolMoon itself, shown as a message.
 pub fn own(app: &tauri::AppHandle, title: &str, text: &str) {
     use tauri::Emitter;
-    let _ = app.emit("message", Message { id: SEQ.fetch_add(1, Ordering::Relaxed), app: "FoolMoon".into(), from: title.into(), text: text.into(), time: crate::notes::now(), conv: None });
+    let _ = app.emit("message", Message { id: next_id(), app: "FoolMoon".into(), from: title.into(), text: text.into(), time: crate::notes::now(), ..Default::default() });
 }
 
-pub fn notify(app: &tauri::AppHandle, m: &Message) {
-    use tauri::Emitter;
+/// A message for the notch: a card, and in its list until it is put away.
+pub fn notify(app: &tauri::AppHandle, m: Message, way: crate::inbox::Way) {
+    note_away(&m);
+    crate::inbox::add(app, m, way, true);
+}
+
+fn note_away(m: &Message) {
     crate::away::note(crate::away::Kind::Message, &m.from, &m.app, &m.text, m.conv.clone());
-    let _ = app.emit("message", m);
 }
 
 /// Windows' notification listener. Fails for desktop apps on many setups; then the UI Automation
@@ -256,7 +311,8 @@ fn listener_loop(app: &tauri::AppHandle, gen: u64) -> Result<(), String> {
                 .and_then(|b| b.GetTextElements())
                 .map(|t| t.into_iter().filter_map(|x| x.Text().ok()).map(|s| s.to_string()).collect())
                 .unwrap_or_default();
-            take(app, &name, &texts, crate::notes::now(), true, crate::settings::stored().msg_all);
+            let id = n.AppInfo().and_then(|a| a.AppUserModelId()).map(|s| s.to_string()).unwrap_or_default();
+            take(app, &name, &texts, crate::notes::now(), true, crate::settings::stored().msg_all, (!id.is_empty()).then_some((id.as_str(), &Default::default())));
         }
         known = now_ids;
         first = false;
@@ -277,7 +333,7 @@ fn record_loop(app: &tauri::AppHandle, gen: u64) -> Result<(), String> {
         for t in batch {
             *last = (*last).max(t.id);
             let name = names.entry(t.app_id.clone()).or_insert_with(|| app_name(&t.app_id)).clone();
-            take(app, &name, &t.texts, t.time, fresh, all);
+            take(app, &name, &t.texts, t.time, fresh, all, Some((&t.app_id, &t.acts)));
         }
     };
     // what the notification centre has already, page by page: kept, not announced
@@ -391,8 +447,10 @@ fn uia_loop(app: &tauri::AppHandle, gen: u64) {
                 std::thread::sleep(Duration::from_millis(250));
                 if let Ok(lines) = toast_lines(h) {
                     if let Some((a, from, text)) = parse_toast(&lines) {
-                        if let Some(m) = file(&a, &from, &text) {
-                            notify(app, &m);
+                        if let Some(mut m) = file(&a, &from, &text) {
+                            let mut way = crate::inbox::Way::None;
+                            by_keys(&mut m, &mut way);
+                            notify(app, m, way);
                         }
                         last = Some(h.0 as isize);
                     }
@@ -414,6 +472,7 @@ pub fn enable(on: bool) {
         // let go of everything read; read again, it is all filed anew
         INBOX.guard().clear();
         SEEN.guard().clear();
+        crate::inbox::forget_pc();
         FROM_RECORD.store(false, Ordering::Relaxed);
         return;
     }

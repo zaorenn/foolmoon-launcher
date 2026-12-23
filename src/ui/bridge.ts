@@ -217,7 +217,41 @@ export type Snippet = { id: string; name: string; keyword: string; text: string;
 export type Quicklink = { id: string; name: string; keyword: string; url: string; uses: number };
 export type Note = { id: string; text: string; pinned: boolean; created: number; updated: number };
 export type Todo = { id: string; text: string; done: boolean; due?: number | null; created: number; done_at?: number | null };
-export type Message = { id: number; app: string; from: string; text: string; time: number; conv?: string };
+export type Message = {
+  id: number; app: string; from: string; text: string; time: number; conv?: string;
+  /** It can be answered; the app's own buttons; it can be opened in its app. */
+  reply?: boolean; buttons?: string[]; open?: boolean;
+  /** The phone it came to, when it did not come to this PC. */
+  phone?: string | null;
+  /** "phone:<package>" or a Windows app's id, for its picture. */
+  icon?: string | null;
+  /** "call" while somebody rings, "pair" for a device that wants to be paired, "offer" for files. */
+  kind?: string;
+  /** The pairing's six digits. */
+  code?: string | null;
+  /** What the user wrote back. */
+  answered?: string | null;
+};
+/** The notifications FoolMoon keeps (src-tauri/src/inbox.rs) and the words to a paired device (phone.rs). */
+export const inbox = {
+  list: () => invoke<Message[]>('inbox_list'),
+  reply: (id: number, text: string) => invoke<void>('inbox_reply', { id, text }),
+  press: (id: number, index: number) => invoke<void>('inbox_press', { id, index }),
+  open: (id: number) => invoke<void>('inbox_open', { id }),
+  dismiss: (id: number) => invoke<void>('inbox_dismiss', { id }).catch(() => {}),
+  clear: () => invoke<void>('inbox_clear').catch(() => {}),
+  ask: (peer: string | null, what: object) => invoke<void>('phone_ask', { peer, what }),
+};
+export type Device = { id: string; name: string; os: string; here: boolean; battery?: { percent: number; charging: boolean } | null };
+/** Ay Köprüsü as MoonFiles keeps it (src-tauri/src/phone.rs). */
+export type PhoneState = {
+  installed: boolean; on: boolean; problem: string | null; name: string | null; link: string | null; remote: boolean;
+  /** The link as a QR code's rows of 0s and 1s, with its quiet zone. */
+  qr?: string[] | null;
+  asks?: { key: string; kind: 'pair' | 'offer'; title: string; lines: string[]; code: string | null; no: string; yes: string }[] | null;
+  devices: Device[]; nearby: { id: string; name: string; os?: string }[];
+  media: { peer: string; title: string; artist: string; playing: boolean } | null;
+};
 export const notes = {
   list: () => invoke<Note[]>('notes_list'),
   save: (note: Partial<Note> & { text: string }) => invoke<Note | null>('note_save', { note: { id: '', pinned: false, created: 0, updated: 0, ...note } }),

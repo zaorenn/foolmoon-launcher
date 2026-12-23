@@ -188,10 +188,10 @@ test('a call rings in the notch and is answered there; a message is too', async 
   await expect(page.locator('.pill.callin')).toHaveCount(0);
   await o.emit('call', { t: 'call', call: null, ringing: null });
   await expect(page.locator('.callc')).toHaveCount(0);
-  await o.emit('message', { id: 1, app: 'MoonCall', from: 'Elif', text: 'Geldin mi?', time: Date.now(), conv: ELIF });
+  await o.emit('message', { id: 1, app: 'MoonCall', from: 'Elif', text: 'Geldin mi?', time: Date.now(), conv: ELIF, reply: true });
   await page.getByPlaceholder(/Elif/).fill('Geldim');
   await page.getByPlaceholder(/Elif/).press('Enter');
-  await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'message_send')?.args).toMatchObject({ app: 'MoonCall', text: 'Geldim', conv: ELIF });
+  await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'inbox_reply')?.args).toEqual({ id: 1, text: 'Geldim' });
 });
 
 test('Settings has all of it: on and off, the name, and how PCs find each other', async ({ page }) => {

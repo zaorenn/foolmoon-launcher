@@ -5,12 +5,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Output, type Timer } from '../ui/bridge';
+import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Output, type Timer, type PhoneState } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { pref, type TabId } from '../ui/look';
+import { pref, type TabId, withInbox } from '../ui/look';
 import { cue } from '../ui/sound';
 import * as i18n from '../i18n/notch/panels';
 import { parseReminder } from './reminder';
+import { SendTo } from './inbox';
 
 const L = lang();
 const T = i18n.T[L];
@@ -22,12 +23,12 @@ export type Panel = TabId;
  * The open notch's tabs in the order the wheel goes through them: the user's order, with MoonAgent
  * always one of them, and the shelf, the weather and the system panel only while they are on.
  */
-export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; sys: boolean }): Panel[] {
-  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : true);
+export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; sys: boolean; inbox?: boolean }): Panel[] {
+  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : p === 'inbox' ? l.inbox !== false : true);
   const order = (l.tabs?.length ? l.tabs : ['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]).filter((p, i, a) => a.indexOf(p) === i && on(p));
   // a panel switched on somewhere else, not yet placed by the user, goes at the end
   for (const p of ['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]) if (on(p) && !order.includes(p) && (p === 'now' || p === 'agent' || !l.tabs?.length || p === 'sys')) order.push(p);
-  return order;
+  return withInbox(order, on('inbox'));
 }
 
 /**
@@ -35,9 +36,9 @@ export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; 
  * icon. Not buttons: the wheel turns from one to the next, and files dragged in open the shelf.
  * A dot on Moon says MoonAgent is still at work while another panel is in front.
  */
-export function Pager({ panel, list, music, count, busy, keys, side, top, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; busy?: boolean; keys?: boolean; side?: false | 'row' | 'grid' | 'col'; top?: boolean; pick?: (p: Panel) => void }) {
-  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
-  const label = { now: T.now, agent: T.agent, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
+export function Pager({ panel, list, music, count, fresh = 0, busy, keys, side, top, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; fresh?: number; busy?: boolean; keys?: boolean; side?: false | 'row' | 'grid' | 'col'; top?: boolean; pick?: (p: Panel) => void }) {
+  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', inbox: 'chats', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
+  const label = { now: T.now, agent: T.agent, inbox: T.inbox, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
   const showAllLabels = side === 'grid' || side === 'col' || !!top;
   return (
     <div className={'pager' + (side ? ' side side-' + side : top ? ' top' : '')} title={T.wheel}>
@@ -48,6 +49,7 @@ export function Pager({ panel, list, music, count, busy, keys, side, top, pick }
           <Ic n={icon[id]} sw={2} />
           {showAllLabels ? <span>{label[id]}</span> : panel === id && <motion.span initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }} transition={{ duration: 0.18 }}>{label[id]}</motion.span>}
           {id === 'shelf' && count > 0 && <em>{count}</em>}
+          {id === 'inbox' && fresh > 0 && <em className="new">{fresh}</em>}
           {id === 'agent' && busy && panel !== 'agent' && <i className="busy" />}
         </button>
       ))}
@@ -567,7 +569,7 @@ function Tile({ it, remove }: { it: ShelfItem; remove: () => void }) {
   );
 }
 
-export function Shelf({ items, over, remove, clear, pet, onAskFiles }: ReturnType<typeof useShelf> & { pet?: ReactNode; onAskFiles?: (paths: string[]) => void }) {
+export function Shelf({ items, over, remove, clear, pet, onAskFiles, phone }: ReturnType<typeof useShelf> & { pet?: ReactNode; onAskFiles?: (paths: string[]) => void; phone?: PhoneState }) {
   const [copied, setCopied] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const liveFiles = items.filter(i => i.kind === 'file' && i.exists).map(i => i.path);
@@ -583,6 +585,7 @@ export function Shelf({ items, over, remove, clear, pet, onAskFiles }: ReturnTyp
         <span className="sp" />
         {items.length > 0 && (
           <>
+            {phone && <SendTo paths={liveFiles} phone={phone} />}
             {onAskFiles && liveFiles.length > 0 && (
               <button className="sbtn" onClick={() => onAskFiles(liveFiles)} title={T.askMoon}>{T.askMoon}</button>
             )}

@@ -7,7 +7,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+    FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
 };
 
 /// Shows the folder picker over `owner` (a window handle, 0 for none), starting in `start`.
@@ -39,6 +39,28 @@ pub fn pick_file(owner: isize, title: &str, kind: &str, ext: &str) -> Option<Pat
         prepare(&d, title, kind, ext)?;
         show(&d, owner)
     }
+}
+
+/// Shows the open-file picker for any files, as many as the user marks; empty when they cancel. Blocks like `pick_folder`.
+pub fn pick_files(owner: isize, title: &str) -> Vec<String> {
+    let _com = crate::com::Com::sta();
+    let go = || -> windows::core::Result<Vec<String>> {
+        unsafe {
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT)?;
+            let _ = d.SetTitle(&HSTRING::from(title));
+            d.Show(Some(HWND(owner as *mut _)))?;
+            let all = d.GetResults()?;
+            let mut out = vec![];
+            for i in 0..all.GetCount()? {
+                let name = all.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+                out.extend(name.to_string());
+                CoTaskMemFree(Some(name.0 as *const _));
+            }
+            Ok(out)
+        }
+    };
+    go().unwrap_or_default()
 }
 
 /// Shows the save-file picker, suggesting `name`; asks before replacing a file. Blocks like

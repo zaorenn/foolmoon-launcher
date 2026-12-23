@@ -331,6 +331,7 @@ test('every launcher view names its controls for a screen reader', async ({ page
 test('a turn of the wheel from MoonAgent to the smaller shelf keeps the notch under the pointer', async ({ page }) => {
   const long = 'A long answer line that wraps across the card. '.repeat(12);
   const history = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: i % 2 ? long : 'question ' + i }));
+  await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ v: 2, inbox: false })));
   const w = await open(page, 'notch', { size: [680, 520], answers: { moon_history: history, agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }] } });
   const hit = async () => {
     const hits = (await w.calls()).filter(c => c.cmd === 'notch_hit');
@@ -575,7 +576,7 @@ test('a message card closed after its reply box took the keyboard gives it back;
   const w = await open(page, 'notch', { size: [680, 420] });
   await page.waitForTimeout(600);
   const leaves = async () => (await w.calls()).filter(c => c.cmd === 'notch_leave').length;
-  await w.emit('message', { id: 1, app: 'WhatsApp', from: 'Deniz', text: 'Selam!\nAkşam yemeğe geliyor musun?', time: Date.now() });
+  await w.emit('message', { id: 1, app: 'WhatsApp', from: 'Deniz', text: 'Selam!\nAkşam yemeğe geliyor musun?', time: Date.now(), reply: true });
   const card = page.locator('.msg');
   await expect(card.locator('.mtext')).toHaveText('Selam!\nAkşam yemeğe geliyor musun?');
   // the lines of a message show as lines
@@ -588,7 +589,7 @@ test('a message card closed after its reply box took the keyboard gives it back;
   await expect(card).toHaveCount(0);
   await expect.poll(leaves).toBe(1);
   // replied: WhatsApp has the keyboard now, and it stays there
-  await w.emit('message', { id: 2, app: 'WhatsApp', from: 'Deniz', text: 'Tamam mı?', time: Date.now() });
+  await w.emit('message', { id: 2, app: 'WhatsApp', from: 'Deniz', text: 'Tamam mı?', time: Date.now(), reply: true });
   await card.locator('input').click();
   await card.locator('input').fill('Geliyorum');
   await card.locator('input').press('Enter');

@@ -1,5 +1,25 @@
 # Changelog
 
+## Next
+
+### Notifications in the notch
+- A message is answered from its card: in words, with one of two or three short answers that fit it, or with the app's own buttons. The answer
+  goes through the app itself, so it works for any app whose notification takes one, not only the chat apps FoolMoon knew.
+- A new tab keeps what came, this PC's and the phone's together: one line for a person, answered in place, put away on the phone too.
+- A one-time code in a message is one click away from the clipboard. The answers and the code are found on this PC; no model is asked.
+- The sparkle in the answer box lets MoonAgent's own model write one. It is sent only when you send it.
+- A phone that rings can be answered or refused from the notch, also during a focus session.
+
+### Devices
+- Settings ▸ Devices joins this PC with your phone and your other PCs (Moon Bridge, through MoonFiles): a QR code to pair, who is here, batteries,
+  files, the clipboard, "ring my phone", and whether a phone may be this PC's touchpad and keyboard. The pairing's question and its six digits
+  come to the notch. Everything stays on the home network, encrypted between the devices.
+- The shelf sends its files to a paired device; the notch plays and pauses what the phone plays.
+
+### Steadier
+- FoolMoon comes back by itself after a crash, and without its effects when it happens again at once.
+- Two parts of FoolMoon reading the clipboard at the same moment could end it. They take turns now.
+
 ## 0.9.0-beta.14
 
 ### The Windows key

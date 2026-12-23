@@ -390,7 +390,7 @@ pub(crate) fn end(pid: u32) {
     }
 }
 
-fn alive(pid: u32) -> bool {
+pub fn alive(pid: u32) -> bool {
     unsafe {
         let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else { return false };
         let still = WaitForSingleObject(h, 0) != WAIT_OBJECT_0;

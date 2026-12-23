@@ -99,6 +99,8 @@ pub struct Toast {
     pub texts: Vec<String>,
     /// When it arrived, Unix milliseconds.
     pub time: u64,
+    /// Its buttons, its reply box and what a click on it says.
+    pub acts: crate::toast::Toast,
 }
 
 pub fn open(file: &Path) -> Result<Db, String> {
@@ -158,7 +160,7 @@ impl Db {
                         let app_id = if app.is_null() { String::new() } else { std::ffi::CStr::from_ptr(app.cast()).to_string_lossy().into_owned() };
                         let (p, n) = ((a.blob)(st.0, 2), (a.bytes)(st.0, 2));
                         let xml = if p.is_null() || n <= 0 { String::new() } else { String::from_utf8_lossy(std::slice::from_raw_parts(p.cast::<u8>(), n as usize)).into_owned() };
-                        out.push(Toast { id, app_id, texts: texts(&xml), time: unix_ms((a.int64)(st.0, 3)) });
+                        out.push(Toast { id, app_id, texts: texts(&xml), time: unix_ms((a.int64)(st.0, 3)), acts: crate::toast::parse(&xml) });
                     }
                     SQLITE_DONE => break,
                     rc => return Err(format!("the notification record could not be read ({rc})")),
@@ -202,7 +204,7 @@ pub fn texts(xml: &str) -> Vec<String> {
     out
 }
 
-fn unescape(s: &str) -> String {
+pub(crate) fn unescape(s: &str) -> String {
     let s = s.strip_prefix("<![CDATA[").and_then(|x| x.strip_suffix("]]>")).unwrap_or(s);
     let mut out = String::with_capacity(s.len());
     let mut rest = s;

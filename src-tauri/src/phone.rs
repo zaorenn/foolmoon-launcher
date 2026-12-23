@@ -1,57 +1,137 @@
-//! Ay Köprüsü in the notch: the notifications of the paired phone (MoonFiles' Ferry keeps the newest in the shared `phone.json`)
-//! come to the notch as messages do, and wait like them while a focus session runs. Only those newer than the last one shown;
-//! nothing on the first look (what came before FoolMoon started is not news).
+//! Ay Köprüsü in the notch. MoonFiles' Ferry speaks with the paired phone (and with other PCs) over the
+//! home network, encrypted, and keeps what they say in the shared `phone.json`; FoolMoon reads it there:
+//! the notifications come to the notch as messages do, and wait like them while a focus session runs;
+//! only those newer than the last one shown, nothing on the first look (what came before FoolMoon
+//! started is not news). What the notch says back (an answer, a button, "find my phone", a file) waits
+//! in `phone-out.json`; Ferry takes it from there and writes into `phone.json` how it went.
 
+use crate::inbox::Way;
 use crate::messages::Message;
-use serde_json::Value;
+use crate::Lock;
+use foolmoon_core::shared;
+use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::AppHandle;
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
 
-/// The notifications newer than `since`, oldest first, as the notch's messages. Pure.
-pub fn news(file: &Value, since: u64) -> Vec<Message> {
+fn s(v: &Value, k: &str) -> String {
+    v.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+fn notes(file: &Value) -> &[Value] {
+    file.get("notes").and_then(Value::as_array).map(|a| a.as_slice()).unwrap_or_default()
+}
+
+/// The package an Android notification's key names ("0|com.whatsapp|1|…"). Pure.
+fn package(key: &str) -> Option<&str> {
+    key.split('|').nth(1).filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)))
+}
+
+/// The notifications newer than `since`, oldest first, as the notch's messages and how each is answered. Pure.
+pub fn news(file: &Value, since: u64) -> Vec<(Message, Way)> {
     let phone = file.get("name").and_then(Value::as_str).unwrap_or("Telefon");
-    let mut out: Vec<Message> = file
-        .get("notes")
-        .and_then(Value::as_array)
-        .map(|a| a.as_slice())
-        .unwrap_or_default()
+    let mut out: Vec<(Message, Way)> = notes(file)
         .iter()
         .filter_map(|n| {
             let at = n.get("at")?.as_u64()?;
-            (at > since).then(|| Message {
-                // (apart from the ids the PC's own notifications get)
-                id: (1 << 62) | at,
-                app: format!("{} · {phone}", n.get("app").and_then(Value::as_str).unwrap_or_default()),
-                from: n.get("title").and_then(Value::as_str).unwrap_or_default().to_string(),
-                text: n.get("body").and_then(Value::as_str).unwrap_or_default().to_string(),
+            if at <= since {
+                return None;
+            }
+            let (peer, key) = (s(n, "peer"), s(n, "key"));
+            // an older Ay Köprüsü sends no key: its notifications can only be read
+            let answers = !peer.is_empty() && !key.is_empty();
+            let m = Message {
+                id: at,
+                app: s(n, "app"),
+                from: s(n, "title"),
+                text: s(n, "body"),
                 time: at,
-                conv: None,
-            })
+                reply: answers && n["reply"] == true,
+                buttons: if answers { n["actions"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() } else { vec![] },
+                phone: Some(n.get("phone").and_then(Value::as_str).unwrap_or(phone).to_string()),
+                icon: package(&key).map(|p| format!("phone:{p}")),
+                kind: s(n, "kind"),
+                ..Default::default()
+            };
+            Some((m, if answers { Way::Phone { peer, key } } else { Way::None }))
         })
         .collect();
-    out.sort_by_key(|m| m.time);
+    out.sort_by_key(|(m, _)| m.time);
     out
 }
 
+/// The (device, key) of every notification still on the phone. Pure.
+fn there(file: &Value) -> HashSet<(String, String)> {
+    notes(file).iter().map(|n| (s(n, "peer"), s(n, "key"))).filter(|(_, k)| !k.is_empty()).collect()
+}
+
 static SEEN: AtomicU64 = AtomicU64::new(0);
+/// The answers of `phone.json`, for whoever waits for one.
+static ANSWERS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+static ANSWERED: Condvar = Condvar::new();
 
 fn read() -> Option<Value> {
-    foolmoon_core::shared::read(&foolmoon_core::shared::path("phone.json"))
+    shared::read(&shared::path("phone.json"))
+}
+
+/// What the bridge asks (a pairing, files offered) as the notch's messages, by the questions' keys. Pure.
+fn asks(file: &Value) -> Vec<(String, Message)> {
+    let list = file["ferry"]["asks"].as_array().map(|a| a.as_slice()).unwrap_or_default();
+    list.iter()
+        .filter(|a| !s(a, "key").is_empty())
+        .map(|a| {
+            let text = a["lines"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+            let m = Message { app: "MoonFiles".into(), from: s(a, "title"), text, time: shared::now_ms(), buttons: vec![s(a, "no"), s(a, "yes")], kind: s(a, "kind"), code: a["code"].as_str().map(String::from), ..Default::default() };
+            (s(a, "key"), m)
+        })
+        .collect()
 }
 
 /// Follows the file for as long as FoolMoon runs.
 pub fn watch(app: AppHandle) {
-    let newest = |v: &Value| v.get("notes").and_then(Value::as_array).and_then(|a| a.iter().filter_map(|n| n.get("at")?.as_u64()).max()).unwrap_or(0);
-    SEEN.store(read().as_ref().map(newest).unwrap_or(0), Ordering::Relaxed);
-    match foolmoon_core::shared::watch(&["phone.json"], move |_| {
+    let first = read();
+    SEEN.store(first.as_ref().map(|v| notes(v).iter().filter_map(|n| n.get("at")?.as_u64()).max().unwrap_or(0)).unwrap_or(0), Ordering::Relaxed);
+    let mut before = first.as_ref().map(there).unwrap_or_default();
+    let mut shown = first.map(|v| state_of(&v)).unwrap_or_default();
+    let mut asked: Vec<(String, u64)> = vec![];
+    // Ferry leaves its questions to the notch while this program runs
+    let _ = shared::update(&shared::path("phone-out.json"), |m| m.insert("listens".into(), std::process::id().into()) != Some(std::process::id().into()));
+    match shared::watch(&["phone.json"], move |_| {
         let Some(v) = read() else { return };
-        let since = SEEN.load(Ordering::Relaxed);
-        let list = news(&v, since);
-        if let Some(last) = list.last() {
-            SEEN.store(last.time, Ordering::Relaxed);
+        *ANSWERS.guard() = v.get("answers").and_then(Value::as_array).cloned().unwrap_or_default();
+        ANSWERED.notify_all();
+        let now = there(&v);
+        for (peer, key) in before.difference(&now) {
+            crate::inbox::gone(&app, peer, key);
         }
-        for m in list {
-            crate::messages::notify(&app, &m);
+        before = now;
+        for (mut m, way) in news(&v, SEEN.load(Ordering::Relaxed)) {
+            SEEN.fetch_max(m.time, Ordering::Relaxed);
+            // (a number of its own: a page's numbers are not exact above 2^53)
+            m.id = crate::messages::next_id();
+            crate::messages::notify(&app, m, way);
+        }
+        let open = asks(&v);
+        asked.retain(|(key, id)| {
+            let still = open.iter().any(|(k, _)| k == key);
+            if !still {
+                crate::inbox::over(&app, *id);
+            }
+            still
+        });
+        for (key, mut m) in open {
+            if !asked.iter().any(|(k, _)| *k == key) {
+                m.id = crate::messages::next_id();
+                asked.push((key.clone(), m.id));
+                crate::inbox::add(&app, m, Way::Ask(key), true);
+            }
+        }
+        let state = state_of(&v);
+        if state != shown {
+            let _ = app.emit("phone", &state);
+            shown = state;
         }
     }) {
         Ok(w) => std::mem::forget(w),
@@ -59,21 +139,187 @@ pub fn watch(app: AppHandle) {
     }
 }
 
+/// The devices, their batteries, the bridge's own state and what the phone plays, for the notch and Settings. Pure but for asking
+/// whether MoonFiles still runs.
+fn state_of(v: &Value) -> Value {
+    let ferry = v.get("ferry").cloned().unwrap_or_default();
+    let runs = ferry["pid"].as_u64().is_some_and(|p| crate::procs::alive(p as u32));
+    let on = runs && ferry["on"] == true;
+    let batteries = v.get("batteries").cloned().unwrap_or_default();
+    let devices: Vec<Value> = v
+        .get("devices")
+        .and_then(Value::as_array)
+        .map(|a| a.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .map(|d| {
+            let id = s(d, "id");
+            json!({ "id": id, "name": d["name"], "os": d["os"], "here": on && d["here"] == true, "battery": batteries.get(&id) })
+        })
+        .collect();
+    json!({
+        "installed": foolmoon_core::apps::find("moonfiles").is_some(),
+        "on": on,
+        "problem": ferry["problem"],
+        "name": ferry["name"],
+        "link": if on { ferry["link"].clone() } else { Value::Null },
+        "qr": if on { ferry["qr"].clone() } else { Value::Null },
+        "asks": if on { ferry["asks"].clone() } else { Value::Null },
+        "remote": ferry["remote"] == true,
+        "devices": devices,
+        "nearby": if on { v["nearby"].clone() } else { json!([]) },
+        "media": if on { v["media"].clone() } else { Value::Null },
+    })
+}
+
+/// Puts words into `phone-out.json` for Ferry; gives their id.
+fn leave(peer: &str, mut what: Value) -> Result<String, String> {
+    static N: AtomicU64 = AtomicU64::new(0);
+    let now = shared::now_ms();
+    let id = format!("{now}-{}", N.fetch_add(1, Ordering::Relaxed));
+    what["id"] = id.as_str().into();
+    what["peer"] = peer.into();
+    what["at"] = now.into();
+    shared::update(&shared::path("phone-out.json"), |m| {
+        let mut list: Vec<Value> = m.get("words").and_then(Value::as_array).cloned().unwrap_or_default();
+        // (what nobody took for a minute is not wanted any more)
+        list.retain(|w| now.saturating_sub(w["at"].as_u64().unwrap_or(0)) < 60_000);
+        list.push(what);
+        m.insert("words".into(), list.into());
+        true
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+/// Says it without waiting for how it went.
+pub fn tell(peer: &str, what: Value) {
+    let _ = leave(peer, what);
+}
+
+fn said(tr: &str, en: &str) -> String {
+    if crate::tools::tr() { tr.into() } else { en.into() }
+}
+
+/// Ferry's reasons are for logs: these are the user's.
+fn reason(e: &str) -> String {
+    let has = |w: &str| e.contains(w);
+    if has("not answer") || has("no answer") || has("timed out") || has("unknown") || has("no address") || e == "nobody" {
+        said("Telefon şu an ağda değil.", "The phone is not on the network right now.")
+    } else if e == "over" {
+        said("Bu sorunun süresi doldu.", "This question is no longer open.")
+    } else if e == "off" {
+        said("Köprü kapalı. Ayarlar ▸ Cihazlar'dan açabilirsiniz.", "The bridge is off. Turn it on in Settings ▸ Devices.")
+    } else {
+        said(&format!("Olmadı: {e}"), &format!("It did not work: {e}"))
+    }
+}
+
+/// Says it and waits until the device took it (a few seconds at most; a file as long as it takes to begin).
+pub fn ask(peer: &str, what: Value) -> Result<(), String> {
+    let running = read().and_then(|v| v["ferry"]["pid"].as_u64()).is_some_and(|p| crate::procs::alive(p as u32));
+    if !running {
+        start()?;
+    }
+    let files = what.get("files").is_some();
+    let id = leave(peer, what)?;
+    let until = Instant::now() + if files { Duration::from_secs(600) } else if running { Duration::from_secs(12) } else { Duration::from_secs(30) };
+    let mut list = ANSWERS.guard();
+    loop {
+        if let Some(a) = list.iter().find(|a| a["id"] == id.as_str()) {
+            return if a["ok"] == true { Ok(()) } else { Err(reason(a["error"].as_str().unwrap_or("?"))) };
+        }
+        let left = until.checked_duration_since(Instant::now()).ok_or_else(|| said("Cevap gelmedi.", "No answer came."))?;
+        list = ANSWERED.wait_timeout(list, left).unwrap_or_else(|e| e.into_inner()).0;
+    }
+}
+
+/// MoonFiles without a window, for its bridge.
+fn start() -> Result<(), String> {
+    let exe = foolmoon_core::apps::find("moonfiles").map(|a| std::path::PathBuf::from(a.exe)).filter(|e| e.is_file()).ok_or_else(|| said("Köprü MoonFiles ile çalışır; önce onu kurun.", "The bridge works through MoonFiles; install it first."))?;
+    std::process::Command::new(exe).arg("--background").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The pictures of the phone's apps, as Ferry was sent them. Only what is a picture is handed on.
+#[tauri::command]
+pub fn phone_icons(pkgs: Vec<String>) -> std::collections::HashMap<String, String> {
+    let all: Value = std::fs::read(shared::path("phone-icons.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    pkgs.into_iter().filter_map(|p| Some((picture(all.get(&p)?.get("data")?.as_str()?)?, p))).map(|(d, p)| (p, d)).collect()
+}
+
+/// A picture's base64 as an address the page can show: PNG or WebP, nothing else. Pure.
+fn picture(data: &str) -> Option<String> {
+    let kind = if data.starts_with("iVBOR") { "png" } else if data.starts_with("UklGR") { "webp" } else { return None };
+    data.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b)).then(|| format!("data:image/{kind};base64,{data}"))
+}
+
+#[tauri::command]
+pub fn phone_state() -> Value {
+    state_of(&read().unwrap_or_default())
+}
+
+/// The user picks files for a device (`shell` is the window that asks); gives how many went.
+#[tauri::command]
+pub async fn phone_send(window: tauri::WebviewWindow, peer: String) -> Result<usize, String> {
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let files = crate::dialog::pick_files(owner, &said("Gönderilecek dosyaları seçin", "Choose the files to send"));
+        if files.is_empty() {
+            return Ok(0);
+        }
+        ask(&peer, json!({ "files": files })).map(|_| files.len())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The notch and Settings ask Ferry for something: a word (`msg`), files (`files`) or a switch (`do`).
+#[tauri::command]
+pub async fn phone_ask(peer: Option<String>, what: Value) -> Result<(), String> {
+    if !["msg", "files", "do"].iter().any(|k| what.get(*k).is_some()) {
+        return Err("nothing to say".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || ask(&peer.unwrap_or_default(), what)).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn only_the_new_notifications_come_oldest_first_with_the_phones_name() {
         let f = json!({ "name": "Pixel", "notes": [
-            { "app": "WhatsApp", "title": "Ada", "body": "geliyor musun?", "at": 30 },
+            { "peer": "p1", "phone": "Pixel 9", "key": "0|com.whatsapp|1|a|10", "app": "WhatsApp", "title": "Ada", "body": "geliyor musun?", "reply": true, "actions": ["Okundu"], "kind": "chat", "at": 30 },
             { "app": "Gmail", "title": "Fatura", "body": "", "at": 20 },
             { "app": "SMS", "title": "Kod", "body": "1234", "at": 10 },
         ] });
         let got = news(&f, 10);
-        assert_eq!(got.iter().map(|m| (m.app.as_str(), m.from.as_str(), m.time)).collect::<Vec<_>>(), [("Gmail · Pixel", "Fatura", 20), ("WhatsApp · Pixel", "Ada", 30)]);
+        assert_eq!(got.iter().map(|(m, _)| (m.app.as_str(), m.from.as_str(), m.phone.as_deref(), m.time)).collect::<Vec<_>>(), [("Gmail", "Fatura", Some("Pixel"), 20), ("WhatsApp", "Ada", Some("Pixel 9"), 30)]);
+        let (m, way) = &got[1];
+        assert_eq!((m.reply, m.buttons.as_slice(), m.icon.as_deref()), (true, &["Okundu".to_string()][..], Some("phone:com.whatsapp")));
+        assert_eq!(*way, Way::Phone { peer: "p1".into(), key: "0|com.whatsapp|1|a|10".into() });
+        // from an older app: read only
+        assert_eq!((got[0].0.reply, &got[0].1), (false, &Way::None));
         assert!(news(&f, 30).is_empty());
         assert!(news(&json!({}), 0).is_empty());
+        assert_eq!(there(&f).len(), 1);
+    }
+
+    #[test]
+    fn a_key_names_its_app_and_nothing_else() {
+        assert_eq!(package("0|com.whatsapp|1|null|10001"), Some("com.whatsapp"));
+        assert_eq!(package("0|../x|1"), None);
+        assert_eq!(package("x"), None);
+    }
+
+    #[test]
+    fn a_device_is_here_only_while_the_bridge_runs() {
+        let mut f = json!({ "ferry": { "on": true, "pid": std::process::id(), "link": "foolmoon://pair?a=1", "remote": true }, "batteries": { "p1": { "percent": 41, "charging": false } },
+            "devices": [{ "id": "p1", "name": "Pixel", "os": "android", "here": true }], "nearby": [] });
+        let st = state_of(&f);
+        assert_eq!((&st["on"], &st["devices"][0]["here"], &st["devices"][0]["battery"]["percent"]), (&json!(true), &json!(true), &json!(41)));
+        f["ferry"]["pid"] = json!(u32::MAX - 5);
+        let st = state_of(&f);
+        assert_eq!((&st["on"], &st["devices"][0]["here"], &st["link"]), (&json!(false), &json!(false), &Value::Null));
     }
 }

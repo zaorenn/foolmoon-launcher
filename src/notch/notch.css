@@ -504,7 +504,7 @@ button.pg:not(.on):hover{color:var(--ink2)}
 /* Where the notch sits: a floating island (default), flush with the top edge, or above the taskbar */
 :root[data-place=top] .notch-row{margin-top:0}
 :root[data-place=top] .pill{--rb:12px;margin-top:0;border-radius:0 0 var(--rb) var(--rb)!important}
-:root[data-place=top] .pill.agent,:root[data-place=top] .pill.msg,:root[data-place=top] .pill.upd,:root[data-place=top] .pill.music,:root[data-place=top] .pill.shelf,:root[data-place=top] .pill.weather,:root[data-place=top] .pill.sys,:root[data-place=top] .pill.clip,:root[data-place=top] .pill.focus{--rb:22px}
+:root[data-place=top] .pill.agent,:root[data-place=top] .pill.msg,:root[data-place=top] .pill.upd,:root[data-place=top] .pill.music,:root[data-place=top] .pill.shelf,:root[data-place=top] .pill.weather,:root[data-place=top] .pill.sys,:root[data-place=top] .pill.clip,:root[data-place=top] .pill.focus,:root[data-place=top] .pill.inbox{--rb:22px}
 :root[data-place=top] .pill.dict,:root[data-place=top] .pill.peek{--rb:16px}
 :root[data-place=top] .side-pager{border-radius:0 0 var(--rb,16px) var(--rb,16px)!important}
 :root[data-place=top][data-notch=minimal] .pill.idle{margin-top:0;border-radius:0 0 3px 3px!important}
@@ -548,10 +548,10 @@ button.pg:not(.on):hover{color:var(--ink2)}
 /* Motion that says what happened, and which way. */
 /* Panels come in from the side the wheel or the arrow keys went; when the notch opens or a card
    arrives (a task, a message, dictation), its content comes down out of the notch's edge. */
-.pill[data-slide="1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent){animation:pan-r var(--d3) var(--out) both}
-.pill[data-slide="-1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent){animation:pan-l var(--d3) var(--out) both}
-.pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent),.pin>:is(.msg,.dict){animation:drop-in var(--d3) var(--out) both}
-.stage.low .pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent),.stage.low .pin>:is(.msg,.dict){animation-name:rise-in}
+.pill[data-slide="1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb){animation:pan-r var(--d3) var(--out) both}
+.pill[data-slide="-1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb){animation:pan-l var(--d3) var(--out) both}
+.pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb),.pin>:is(.msg,.dict){animation:drop-in var(--d3) var(--out) both}
+.stage.low .pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb),.stage.low .pin>:is(.msg,.dict){animation-name:rise-in}
 @keyframes pan-r{from{transform:translateX(30px);opacity:0}}
 @keyframes pan-l{from{transform:translateX(-30px);opacity:0}}
 @keyframes drop-in{from{transform:translateY(-10px);opacity:0}}

@@ -4,7 +4,7 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import '../ui/native';
 import '../ui/tokens.css';
 import './notch.css';
-import { api, on, emit, lang, pct, openFix, settings as Cfg, timers as Tm, type Timer, type AgentInfo, type AcpUpdate, type Permission, type ToolContent, type Message, type PetPack } from '../ui/bridge';
+import { api, on, emit, lang, pct, openFix, settings as Cfg, timers as Tm, type Timer, type AgentInfo, type AcpUpdate, type Permission, type ToolContent, type Message, type PetPack, inbox } from '../ui/bridge';
 import { invoke } from '@tauri-apps/api/core';
 import { Moon, phase, phaseName } from '../ui/moon';
 import { Ic } from '../ui/icons';
@@ -18,6 +18,7 @@ import { LiveWords } from './words';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { isGoodbye } from './bye';
+import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
 import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
@@ -44,7 +45,6 @@ type Said = { role: string; text: string; blocks?: Block[] };
 type PlanEntry = { content: string; status: string };
 type Dict = { state: 'listening' | 'transcribing' | 'done' | 'error' | 'idle'; agent: boolean; engine: string; text: string; action?: string };
 const BARS = 24;
-const APP_TINT: Record<string, string> = { WhatsApp: '#25d366', Discord: '#5865f2', Telegram: '#2aabee', Signal: '#3a76f0', Slack: '#e01e5a', Teams: '#6264a7', Messenger: '#a033ff', Instagram: '#e1306c', MoonCall: '#7fd8a8' };
 const left = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
@@ -193,7 +193,7 @@ const PERM = {
 /** The pill's corner radius in each mode, in pixels, scaled from the user's resting notchRadius. */
 const cornerOf = (mode: string, base = 18) => {
   const r = Math.min(32, Math.max(10, Math.round(base || 18)));
-  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys'
+  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox'
     ? Math.min(32, r + 6)
     : mode === 'dict'
       ? Math.min(32, r + 3)
@@ -387,8 +387,6 @@ function Notch() {
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0));
   const [dictT0, setDictT0] = useState(0);
   const [msg, setMsg] = useState<Message | null>(null);
-  const [reply, setReply] = useState('');
-  const [msgState, setMsgState] = useState<'' | 'sending' | 'sent' | string>('');
   const msgTimer = useRef<number>(0);
   // A focus session ("focus 25": a timer named Odak or Focus) holds messages back; they come when it ends, the last one shown.
   const focusOn = tmr.some(t => !t.alarm && (t.label === 'Odak' || t.label === 'Focus') && t.ends > Date.now());
@@ -449,6 +447,8 @@ function Notch() {
   permRef.current = perm;
   /** The reply box of a message card took the keyboard; the app gets it back when the card goes. */
   const msgKeys = useRef(false);
+  /** The list's reply box took it: the notch stays on the tab it is in. */
+  const keepTab = useRef(false);
   /** Where the pet lives and where answers go (Settings ▸ Appearance ▸ Moon Pet). */
   const [petCfg, setPetCfg] = useState({ off: true, home: '', replies: '' });
   const [ears, setEars] = useState(false);
@@ -589,7 +589,18 @@ function Notch() {
       on<string>('focus-kind', setKind),
       on<Timer>('timer-done', t => { if (!t.alarm && (t.label === 'Odak' || t.label === 'Focus')) cue('focus'); setRang(t.label); clearTimeout(rangTimer.current); rangTimer.current = window.setTimeout(() => setRang(''), 8000); }),
       on<number>('dict-level', l => setLevels(v => [...v.slice(1), l])),
-      on<Message>('message', m => { if (focusRef.current) { waitMsgs.current.push(m); setWaitN(waitMsgs.current.length); return; } setHeldMore(0); setMsg(m); setReply(''); setMsgState(''); clearTimeout(msgTimer.current); msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === m.id ? null : x)), 9000); }),
+      on<Message>('message', m => {
+        // somebody ringing does not wait for the end of a focus session, only for that of a presentation
+        const ring = m.kind === 'call' || m.kind === 'pair';
+        if (focusRef.current && !(ring && !presenting.current)) { waitMsgs.current.push(m); setWaitN(waitMsgs.current.length); return; }
+        // a half-written answer keeps its card; the new one waits in the list
+        if (busyMsg.current && !ring) return;
+        setHeldMore(0); setMsg(m);
+        clearTimeout(msgTimer.current);
+        msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === m.id ? null : x)), m.kind === 'pair' || m.kind === 'offer' ? 180_000 : ring ? 45_000 : 9000);
+      }),
+      // answered or put away on the phone, or its app took it back
+      on<number>('message-gone', id => { setMsg(x => (x?.id === id ? null : x)); waitMsgs.current = waitMsgs.current.filter(m => m.id !== id); setWaitN(waitMsgs.current.length); }),
       on<{ text: string }>('dict-text', p => setDictText(p.text)),
       on<{ version: string }>('update-available', u => {
         if (updLater.current === u.version) return;
@@ -651,7 +662,7 @@ function Notch() {
     const last = list[list.length - 1];
     setHeldMore(list.length - 1);
     cue('held');
-    setMsg(last); setReply(''); setMsgState('');
+    setMsg(last);
     clearTimeout(msgTimer.current);
     msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === last.id ? null : x)), 12000);
   }, [focusOn]);
@@ -790,6 +801,8 @@ function Notch() {
   // Files dragged over it open the shelf.
   const [panel, setPanel] = useState<Panel>('now');
   const list = panelsOf(look);
+  const phone = usePhone();
+  const news = useInbox(opens && panel === 'inbox');
   const shelf = useShelf(look.shelf, () => setPanel('shelf'));
   // Which tab the notch opens on next time: MoonAgent while it works; otherwise the last one seen,
   // the first one, or (the default) the one that fits: the player while a song plays, focus while
@@ -800,6 +813,7 @@ function Notch() {
     if (look.tabOpen === 'last') return list.includes(p) ? p : list[0];
     if (look.tabOpen === 'first') return list[0];
     if (music.track && look.music) return 'now';
+    if (news.fresh && list.includes('inbox')) return 'inbox';
     if (tmr.some(t => !t.alarm) && list.includes('focus')) return 'focus';
     return list[0];
   };
@@ -884,7 +898,7 @@ function Notch() {
       volumeBy(e.deltaY < 0 ? 2 : -2);
       return;
     }
-    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent', 'clip', 'focus'].includes(mode) || shelf.over !== null) return;
+    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent', 'clip', 'focus', 'inbox'].includes(mode) || shelf.over !== null) return;
     if (!opens) { setRolled(true); return; }
     // One panel per notch of a mouse wheel; a touchpad's small steps add up to one.
     const s = spin.current;
@@ -990,7 +1004,10 @@ function Notch() {
   const holdUpd = (on: boolean) => { clearTimeout(updTimer.current); if (!on && updProg == null) updTimer.current = window.setTimeout(() => setUpd(null), 6000); };
   const updLaterNow = () => { if (upd) updLater.current = upd.version; clearTimeout(updTimer.current); setUpd(null); };
   const updNow = () => { clearTimeout(updTimer.current); setUpdErr(''); invoke('update_install').catch(e => setUpdErr(String(e))); };
-  const holdMsg = (on: boolean) => { clearTimeout(msgTimer.current); if (!on && !reply) msgTimer.current = window.setTimeout(() => setMsg(null), 4000); };
+  const ans = useAnswer(msg, how => { if (how === 'reply') { msgKeys.current = false; deliver.current = true; } setTimeout(() => { setMsg(null); if (kbRef.current) leaveKeysRef.current(); }, how === 'reply' ? 1400 : 700); });
+  const busyMsg = useRef(false);
+  busyMsg.current = !!msg && (!!ans.text || ans.state === 'sending' || !!msg.kind);
+  const holdMsg = (on: boolean) => { clearTimeout(msgTimer.current); if (!on && !ans.text && !ans.thinking && !msg?.kind) msgTimer.current = window.setTimeout(() => setMsg(null), 4000); };
   // a card closed or gone by itself gives the keyboard back; after a reply was sent the chat app
   // already has it
   useEffect(() => {
@@ -998,12 +1015,8 @@ function Notch() {
     msgKeys.current = false;
     if (!kbRef.current && document.hasFocus()) leaveKeysRef.current();
   }, [msg]);
-  const sendReply = async () => {
-    if (!msg || !reply.trim()) return;
-    setMsgState('sending');
-    try { await invoke('message_send', { app: msg.app, chat: msg.from, text: reply.trim(), conv: msg.conv ?? null }); msgKeys.current = false; setMsgState('sent'); deliver.current = true; setTimeout(() => { setMsg(null); if (kbRef.current) leaveKeys(); }, 1400); }
-    catch (e) { setMsgState(String(e)); }
-  };
+  /** The box of a message in the list takes the keyboard, and the notch stays open while it is written in. */
+  const inboxKeys = () => { if (!kbRef.current) { keepTab.current = true; setKb(true); } api.notchFocus(); };
 
   // Liquid: opening pulls drops in from the sides; closing after a delivery lets a drop fall from the edge.
   const goo = useRef<SVGGElement>(null);
@@ -1013,7 +1026,7 @@ function Notch() {
     was.current = mode;
     const g = goo.current, el = pill.current;
     if (from === mode || reduce === 'always' || !g || !el) return;
-    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus';
+    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus' || m === 'inbox';
     // the notch's size setting zooms the page: what is measured is in the window's pixels, what is drawn in the page's
     const z = notchZoom(look.notchScale);
     const box = () => { const r = el.getBoundingClientRect(); return new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
@@ -1169,7 +1182,8 @@ function Notch() {
   // Taking the keyboard opens the panel that matters: a message to answer, a question, otherwise
   // the tab the opening rule picks (the work in progress, the player, a running focus session…).
   useEffect(() => {
-    if (!kb) return;
+    if (!kb) { keepTab.current = false; return; }
+    if (keepTab.current) return;
     if (msg && replyRef.current) { replyRef.current.focus(); return; }
     setPanel(p => (perm ? 'agent' : openOn.current(p)));
   }, [kb]);
@@ -1188,8 +1202,8 @@ function Notch() {
   const sideTabs = look.tabsPlace === 'side';
   const topTabs = look.tabsPlace === 'top';
   const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 23 + 12 ? 'grid' : 'col';
-  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || (mode === 'agent' && opens));
-  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
+  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || (mode === 'agent' && opens));
+  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
   const name = agents.find(a => a.id === agent)?.name ?? agent;
   const label = { idle: '', starting: startNote || T.starting, thinking: T.thinking, working: T.working, speaking: T.speaking, done: T.done, failed: T.failed }[ph];
@@ -1296,26 +1310,7 @@ function Notch() {
           </motion.div>
         )}
         {mode === 'callin' && calls.ring && <RingCard key={'ring' + calls.ring.id} r={calls.ring} pet={petAt(22)} />}
-        {mode === 'msg' && msg && (
-      <motion.div className="msg" key={'msg' + msg.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => holdMsg(true)} onMouseLeave={() => holdMsg(false)} onClick={e => e.stopPropagation()}>
-            <div className="mhead">
-              <span className="app" style={{ ['--tint' as string]: (Object.hasOwn(APP_TINT, msg.app) ? APP_TINT[msg.app] : 'var(--acc2)') }}>{msg.app[0]}</span>
-              <div className="who"><b>{msg.from || msg.app}</b><small>{heldMore > 0 ? T.heldMore(heldMore) : msg.app}</small></div>
-              <span className="sp" />
-              {petAt(22)}
-              {msg.conv && <button className="ib" onClick={() => { invoke('call_open', { conv: msg.conv }).catch(() => {}); setMsg(null); }} title={T.openChat} aria-label={T.openChat}><Ic n="ext" sw={2} /></button>}
-              <button className="ib" onClick={() => setMsg(null)} title={T.close + ' · Esc'} aria-label={T.close}><Ic n="x" sw={2} /></button>
-            </div>
-            <p className="mtext">{msg.text}</p>
-            {(msg.app === 'WhatsApp' || msg.app === 'Discord' || msg.conv) && msg.from && (
-              <form className={'ask mreply' + (msgState === 'sent' ? ' sent' : '')} onSubmit={e => { e.preventDefault(); sendReply(); }}>
-                <input ref={replyRef} value={reply} onChange={e => setReply(e.target.value)} placeholder={T.reply(msg.from)} onFocus={() => { holdMsg(true); msgKeys.current = true; api.notchFocus(); }} disabled={msgState === 'sending' || msgState === 'sent'} />
-                {msgState === 'sending' ? <span className="st">{T.sending}<i className="dots"><i /><i /><i /></i></span> : msgState === 'sent' ? <span className="st ok"><Ic n="check" sw={2.4} size={12} /> {T.sent}</span> : <span className="kb">↵</span>}
-              </form>
-            )}
-            {msgState && msgState !== 'sending' && msgState !== 'sent' && <p className="err" role="alert">{msgState}</p>}
-          </motion.div>
-        )}
+        {mode === 'msg' && msg && <MsgCard key={'msg' + msg.id} m={msg} a={ans} held={heldMore > 0 ? T.heldMore(heldMore) : ''} pet={petAt(22)} box={replyRef} hold={holdMsg} focus={() => { holdMsg(true); msgKeys.current = true; api.notchFocus(); }} close={put => { if (put) inbox.dismiss(msg.id); setMsg(null); }} />}
         {mode === 'recap' && recap.r && <RecapCard key="recap" r={recap.r} pet={petAt(22)} close={recap.close} hold={recap.hold} />}
         {mode === 'upd' && upd && (
       <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
@@ -1357,6 +1352,7 @@ function Notch() {
             )}
             {!petNear && calls.call && <CallChip c={calls.call} now={nowMs} />}
             {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
+            {mode === 'idle' && !petNear && news.fresh > 0 && <span className="newn" title={T.freshTip(news.fresh)}><i />{news.fresh > 9 ? '9+' : news.fresh}</span>}
             {mode === 'idle' && !petNear && dlChip}
             {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
             {mode === 'peek' && !petNear && (hogCard || flowCard)}
@@ -1379,9 +1375,10 @@ function Notch() {
         )}
 
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
-        {mode === 'shelf' && <Shelf {...shelf} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
+        {mode === 'shelf' && <Shelf {...shelf} phone={phone} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
+        {mode === 'inbox' && <InboxPanel list={news.list} phone={phone} now={nowMs} focus={inboxKeys} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
         {mode === 'agent' && (

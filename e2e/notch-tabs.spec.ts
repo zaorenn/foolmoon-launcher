@@ -19,12 +19,12 @@ async function opened(page: import('@playwright/test').Page, look?: object, answ
 
 test('the tabs follow the order the user gave them, and 1…9 go straight to one', async ({ page }) => {
   await opened(page, { tabs: ['weather', 'clip', 'now', 'agent', 'focus'], weather: true, shelf: false });
-  await expect(page.locator('.pager .pg')).toHaveCount(5);
+  await expect(page.locator('.pager .pg')).toHaveCount(6);
   await expect(page.locator('.pager .pg').nth(0)).toHaveAttribute('aria-label', 'Weather');
   await expect(page.locator('.pager .pg').nth(1)).toHaveAttribute('aria-label', 'Clipboard');
   await page.keyboard.press('2');
   await expect(page.locator('.pill')).toHaveClass(/\bclip\b/);
-  await page.keyboard.press('5');
+  await page.keyboard.press('6');
   await expect(page.locator('.pill')).toHaveClass(/\bfocus\b/);
 });
 

@@ -90,6 +90,8 @@ export type Look = {
   weather: boolean;
   /** ...and a system panel: processor, memory, the graphics card and the loaded model. */
   sys: boolean;
+  /** ...and the notifications that came, of this PC and of the paired phone (notch/inbox.tsx). */
+  inbox?: boolean;
   /** Soft sounds for dictation, questions, the shelf and finished answers. */
   sounds: boolean;
   /** The user's own AI commands for the launcher. */
@@ -111,10 +113,16 @@ export type Look = {
   tabOpen: 'smart' | 'last' | 'first';
 };
 
-export type TabId = 'now' | 'agent' | 'shelf' | 'weather' | 'sys' | 'clip' | 'focus';
-export const TAB_IDS: TabId[] = ['now', 'agent', 'shelf', 'weather', 'clip', 'focus', 'sys'];
+export type TabId = 'now' | 'agent' | 'inbox' | 'shelf' | 'weather' | 'sys' | 'clip' | 'focus';
+export const TAB_IDS: TabId[] = ['now', 'agent', 'inbox', 'shelf', 'weather', 'clip', 'focus', 'sys'];
+/** An order of tabs with the notifications in it, after MoonAgent: one chosen before that tab was there does not name it. */
+export const withInbox = (order: TabId[], on: boolean): TabId[] => {
+  if (!on || order.includes('inbox')) return order;
+  const i = order.indexOf('agent') + 1 || order.length;
+  return [...order.slice(0, i), 'inbox', ...order.slice(i)];
+};
 
-export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: true, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'shelf', 'weather', 'clip', 'focus', 'sys'], tabsPlace: 'inside', tabOpen: 'smart' };
+export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: true, inbox: true, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'inbox', 'shelf', 'weather', 'clip', 'focus', 'sys'], tabsPlace: 'inside', tabOpen: 'smart' };
 
 /** Colours offered for the stone: dark ones tint it, light ones are for ceramic and paper. */
 export const STONES = ['#1e1b1c', '#14181f', '#1b1a22', '#14201d', '#241614'];
@@ -154,7 +162,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
