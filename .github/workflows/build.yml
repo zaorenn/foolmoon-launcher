@@ -104,7 +104,8 @@ jobs:
           cargo build --release --manifest-path crates/moonfind/Cargo.toml
           New-Item -ItemType Directory -Force src-tauri/find | Out-Null
           Copy-Item crates/moonfind/target/release/moonfind.exe src-tauri/find/
-          '{"bundle":{"resources":["vcrt/*","find/*"]}}' | Set-Content src-tauri/vcrt.conf.json
+          # a map, so it is added to the one in tauri.conf.json; a list would take its place
+          '{"bundle":{"resources":{"vcrt/*":"vcrt/","find/*":"find/"}}}' | Set-Content src-tauri/vcrt.conf.json
 
       - name: Build installer
         env:
