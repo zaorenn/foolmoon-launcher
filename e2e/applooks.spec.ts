@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { open } from './tauri';
+import { open, toPage } from './tauri';
 
 test('one app can wear a look of its own, then go back to the shared one', async ({ page }) => {
   const w = await open(page, 'settings', { lang: 'en', answers: { theme_app_list: [{ id: 'moonfiles', name: 'MoonFiles', own: null }, { id: 'moonterm', name: 'MoonTerm', own: '#3b74d8' }] } });
-  await page.getByRole('button', { name: 'Appearance' }).first().click();
+  await toPage(page, 'Appearance');
   const files = page.locator('.al-row[data-app="moonfiles"]'), term = page.locator('.al-row[data-app="moonterm"]');
   await expect(files).toContainText('Shared look');
   await expect(term).toContainText('Its own look');

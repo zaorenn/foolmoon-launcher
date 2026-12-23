@@ -180,6 +180,28 @@ fn matches(query: &str, exe: &str, title: &str) -> bool {
     ALIASES.iter().any(|(e, names)| s == *e && names.contains(&q))
 }
 
+/// Whether a program goes by that name.
+pub(crate) fn is_app(query: &str, exe: &str) -> bool {
+    matches(query, exe, "") && !protected(exe)
+}
+/// Windows' own parts and FoolMoon: nobody waits for them.
+pub(crate) fn shielded(exe: &str) -> bool {
+    protected(exe)
+}
+/// How long a process has worked since it began, in 100 ns.
+pub(crate) fn worked(pid: u32) -> Option<u64> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let n = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut a, mut b, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let ok = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u).is_ok();
+        let _ = CloseHandle(p);
+        ok.then(|| n(k) + n(u))
+    }
+}
+
 fn protected(exe: &str) -> bool {
     let s = stem(exe);
     PROTECTED.contains(&s.as_str()) || s == "foolmoon"

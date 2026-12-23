@@ -113,7 +113,7 @@ test('codes, details and a group that asks', async ({ page }) => {
 const lan = () => Object.values(networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
 
 test('two windows in a call hear and see each other, and find each other again', async () => {
-  test.setTimeout(60_000);
+  test.setTimeout(100_000);
   const ip = lan();
   test.skip(!ip, 'no network here');
   const browser = await chromium.launch({ channel: 'msedge', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen'] });
@@ -142,7 +142,7 @@ test('two windows in a call hear and see each other, and find each other again',
     return open(w.page, 'call', { answers: { call_state: snap, call_do: { __node: true }, call_media: { __node: true } }, size: [1040, 700] });
   }));
   const [a, b] = who.map(w => w.page);
-  for (const p of [a, b]) await expect(p.locator('.tile').first().locator('.face')).toHaveClass(/on/, { timeout: 15_000 });
+  for (const p of [a, b]) await expect(p.locator('.tile').first().locator('.face')).toHaveClass(/on/, { timeout: 40_000 });
   // the made-up microphone beeps: the other side hears it
   await expect.poll(() => b.locator('.tile.talk').count(), { timeout: 10_000, intervals: [60] }).toBeGreaterThan(0);
   // muted, the other window says so

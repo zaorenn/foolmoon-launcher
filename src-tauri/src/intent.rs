@@ -63,6 +63,10 @@ pub enum Intent {
     Friend(crate::pals::Ask),
     /// The PC kept awake for so many minutes (0: until it is taken back), or (None) no longer: "iki saat uyuma".
     Awake(Option<u64>),
+    /// Something waited for, and what is done when it happens: "Blender kapanınca haber ver", "indirme bitince bilgisayarı kapat".
+    Wait(crate::waits::Ask),
+    /// What is being waited for: "neyi bekliyorsun".
+    Waits,
     /// The QR code on the screen read, and (`open`) where it leads opened: "ekrandaki QR kodunu aç".
     Code { open: bool },
     /// The weather in a city, or where the user is when none is said ("İzmir'de hava nasıl",
@@ -2201,7 +2205,7 @@ fn title_case(s: &str) -> String {
 }
 
 /// What the quick path says when the user switched a kind of task off.
-fn off_note() -> String {
+pub(crate) fn off_note() -> String {
     crate::tools::t("Bu iş Ayarlar ▸ MoonAgent ▸ İzinler’de kapalı; oradan açabilirsin.", "This is turned off in Settings ▸ MoonAgent ▸ Permissions; you can turn it on there.")
 }
 
@@ -2607,6 +2611,12 @@ pub fn parse(text: &str) -> Option<Intent> {
     if let Some(c) = own(text, &crate::settings::stored().voice_cmds) {
         return Some(Intent::Own(c));
     }
+    if let Some(a) = crate::waits::meant(text) {
+        return Some(Intent::Wait(a));
+    }
+    if matches!(norm(text).trim_matches(['?', '.', ' ']), "neyi bekliyorsun" | "ne bekliyorsun" | "neleri bekliyorsun" | "bekledigin seyler" | "what are you waiting for") {
+        return Some(Intent::Waits);
+    }
     if let Some(a) = crate::pals::meant(text) {
         return Some(Intent::Friend(a));
     }
@@ -2878,6 +2888,8 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         }
         Intent::Desk { what, name } => (t("Masa", "Desk"), crate::desks::said(app, what, &name)),
         Intent::Awake(m) => (t("Uyanık", "Awake"), crate::awake::said(m)),
+        Intent::Wait(a) => (t("Bekliyor", "Waiting"), crate::waits::run(a)?),
+        Intent::Waits => (t("Bekliyor", "Waiting"), Ok(crate::waits::list_text())),
         Intent::Friend(a) => crate::pals::run(app, &a),
         Intent::Code { open } => match crate::snap::code_on_screen() {
             Ok((_, Some(l))) if open => open_page(t("QR kodu", "QR code"), &l, if tr { format!("Kodun gösterdiği sayfayı açtım: {l}") } else { format!("Opened where the code leads: {l}") }),
@@ -3207,6 +3219,8 @@ pub fn explain(text: &str) -> serde_json::Value {
         },
         Some(Intent::Code { open: false }) => t("Ekrandaki QR kodunu okur ve kopyalar".into(), "Reads the QR code on the screen and copies it".into()),
         Some(Intent::Code { open: true }) => t("Ekrandaki QR kodunun gösterdiği sayfayı açar".into(), "Opens where the QR code on the screen leads".into()),
+        Some(Intent::Wait(a)) => crate::waits::says(&a),
+        Some(Intent::Waits) => t("Neleri beklediğini söyler".into(), "Tells what it is waiting for".into()),
         Some(Intent::Awake(m)) => match m {
             None => t("Bilgisayarın yine kendi zamanında uyumasına izin verir".into(), "Lets the PC sleep at its own time again".into()),
             Some(0) => t("Sen kapatana kadar bilgisayarı ve ekranı uyanık tutar".into(), "Keeps the PC and its screen awake until you switch it off".into()),
@@ -3283,6 +3297,7 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
         &[
             ("Zamanlayıcı", "Timer", &["10 dakika sonra hatırlat", "5 dakikalık zamanlayıcı kur", "yarım saat sonra çayı hatırlat"], &["remind me in 10 minutes", "set a timer for 5 minutes", "timer 25 minutes"]),
             ("Alarm ve hatırlatma", "Alarm and reminder", &["yarın 7'de uyandır", "cuma 9'da toplantıyı hatırlat", "akşam 8'de ilacımı hatırlat"], &["wake me up at 7 am", "remind me at 9 pm to call mom", "set an alarm for 6:30"]),
+            ("Bir şeyi beklemek", "Waiting for something", &["indirme bitince bilgisayarı kapat", "film bitince bilgisayarı uyut", "pil yüzde 80 olunca haber ver", "biri yazınca haber ver", "neyi bekliyorsun"], &["shut down the computer when the download is done", "tell me when the movie is over", "tell me when the battery is at 80%", "tell me when someone writes", "what are you waiting for"]),
             ("Kronometre", "Stopwatch", &["kronometre başlat", "kronometre kaç oldu", "kronometreyi durdur"], &["start a stopwatch", "check the stopwatch", "stop the stopwatch"]),
             ("Bakmak ve iptal etmek", "Checking and cancelling", &["zamanlayıcılar ne durumda", "hatırlatıcılarımı listele", "çay zamanlayıcısını iptal et"], &["what timers are running", "list my reminders", "cancel the tea timer"]),
         ],

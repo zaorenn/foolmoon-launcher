@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm, DeskForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -258,6 +258,17 @@ function Launcher() {
     pendingDel.current = key; say(ask); setTimeout(() => { if (pendingDel.current === key) pendingDel.current = ''; }, 2500);
   };
   const favAct = (key: string, sep = true): Act => ({ id: 'fav', title: favs.includes(key) ? T.unfav : T.fav, icon: 'star', keys: ['Ctrl', 'Shift', 'F'], sep, run: () => toggleFav(key) });
+
+  // A sentence that is done without a model says what it does while it is typed: "WhatsApp'ı bir saat sustur", "indirme bitince
+  // bilgisayarı kapat". Enter has it done by MoonAgent, and the notch answers.
+  const [deed, setDeed] = useState<{ q: string; what: string } | null>(null);
+  useEffect(() => {
+    const raw = q.trim();
+    if (ai || onlySnips || !/\s/.test(raw) || raw.length > 160) { setDeed(null); return; }
+    let live = true;
+    const t = setTimeout(() => Voice.explain(raw).then(r => { if (live) setDeed(r ? { q: raw, what: 'what' in r ? r.what : T.deedOwn } : null); }, () => {}), 90);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, ai, onlySnips]);
 
   // Top file matches for the root search (the index lives in Rust; a query takes a few ms).
   useEffect(() => {
@@ -647,6 +658,7 @@ function Launcher() {
     const aw = /^(?:awake|uyan[ıi]k|caffeine)\s+(\d.*)$/i.exec(raw), awFor = aw ? secs(aw[1]) : 0;
     if (awFor) out.push({ key: 'awake-for', sec: T.results, title: T.awakeFor(span(awFor)), sub: T.awakeSub, tag: T.sys, icon: 'cup', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => { hide(); invoke('awake_set', { minutes: Math.max(1, Math.round(awFor / 60)) }).catch(() => {}); } }] });
     /** `sure`: found as typed; the others are guesses at a slip of the fingers (see rank.ts). */
+    if (deed && deed.q === raw && !out.length) out.push({ key: 'deed', sec: T.results, title: deed.what, tag: 'MoonAgent', icon: 'sparkle', color: '#9c1d2a', acts: [{ id: 'do', title: T.run, icon: 'enter', keys: ['↵'], run: () => { emit('agent-ask', { agent: 'moon', text: raw }); hide(); } }] });
     const ranked: { r: Row; s: number; sure: boolean }[] = [];
     // An exact alias puts its command on top.
     const aliasHit = Object.entries(aliases).find(([, a]) => a && norm(a) === qq)?.[0];
@@ -674,10 +686,12 @@ function Launcher() {
     pals.forEach(p => { const s = score(p.name, qq); if (s >= 2) ranked.push({ r: palRow(p, T.results), s: s + (p.on ? 0.3 : 0) + hb('pal-' + p.id), sure: true }); });
     links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s: s + hb('l' + x.id), sure: true }); });
     snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s: s + hb('s' + x.id), sure: true }); });
+    // one letter or two start a dozen commands ("e" is Ekran… eight times): the ones never used wait behind the apps
+    const shy = (k: string) => (qq.length < 3 && !hb(k) ? 1.5 : 0);
     // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
     const byAlias = (c: Row) => !!aliasHit && c.cid === aliasHit;
-    cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : c.key.includes('desk') && qq.length >= 3 ? score(T.deskWords, qq) - 0.5 : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key), sure: true }); });
-    sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key), sure: true }); });
+    cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : c.key.includes('desk') && qq.length >= 3 ? score(T.deskWords, qq) - 0.5 : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key) - shy(c.key), sure: true }); });
+    sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key) - shy(c.key), sure: true }); });
     WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id), sure: true }); });
     if (outs.length > 1) outs.forEach(o => {
       const s = Math.max(match(keyed(o.name), qq)?.s ?? 0, aka(keyed(T.outWords), qq));
@@ -768,7 +782,7 @@ function Launcher() {
     if (snips.length) out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake, pals]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake, pals, deed]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {

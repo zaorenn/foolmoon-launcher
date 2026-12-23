@@ -108,3 +108,8 @@
 {"id":"conv-1","say":"100 dolar kaç TL eder","quick":"convert"}
 {"id":"conv-2","say":"5 kilometre kaç mil","quick":"convert"}
 {"id":"clock-2","say":"Tokyo'da saat kaç","quick":"clock"}
+{"id":"wait-1","say":"indirme bitince bilgisayarı kapat","quick":"wait"}
+{"id":"wait-2","say":"when the download is done tell me","quick":"wait"}
+{"id":"wait-3","say":"pil dolunca haber ver","quick":"wait"}
+{"id":"wait-4","say":"neyi bekliyorsun","quick":"waits"}
+{"id":"wait-5","say":"Blender’daki işim sürüyor, tamamlandığı anda makineyi uyutuver","tool":"wait_for"}

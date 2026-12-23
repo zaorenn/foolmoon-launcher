@@ -31,6 +31,7 @@ import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
 import { useFling } from './fling';
 import { RecapCard, useRecap } from './recap';
+import { DueCard, useDue, useWaits, WAIT_T, type Making } from './waits';
 import { useDayNight } from './daynight';
 import { Grow } from './grow';
 import { DRESS_KEYS, SPRING as NSPRING, decoClass, dressVars, paleNotch, springOf } from '../ui/ndress';
@@ -199,7 +200,7 @@ const PERM = {
 /** The pill's corner radius in each mode, in pixels, scaled from the user's resting notchRadius. */
 const cornerOf = (mode: string, base = 18) => {
   const r = Math.min(32, Math.max(10, Math.round(base || 18)));
-  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'nudge'
+  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'due' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'nudge'
     ? Math.min(32, r + 6)
     : mode === 'dict'
       ? Math.min(32, r + 3)
@@ -816,7 +817,8 @@ function Notch() {
   const zoom = notchZoom(look.notchScale);
   const spring = springOf(look), dress = dressVars(look, paleNotch(look));
   const row = useRef<HTMLDivElement>(null), cords = useRef<SVGPathElement>(null);
-  const fling = useFling({ on: look.fling !== false, low: look.place === 'bottom', zoom, row, pill, cords, needed: !!perm || !!dict || !!calls.ring || live || kb || !!rang, pulled: () => { pulled.current = Date.now(); }, hover });
+  const waits = useWaits(), due = useDue();
+  const fling = useFling({ on: look.fling !== false, low: look.place === 'bottom', zoom, row, pill, cords, needed: !!perm || !!dict || !!calls.ring || !!due.d || live || kb || !!rang, pulled: () => { pulled.current = Date.now(); }, hover });
   flingRef.current = fling;
   const opens = (hover && !fling.flung && (look.hoverOpen || rolled)) || kb;
   const card = opens && musicSeen && look.music;
@@ -867,7 +869,9 @@ function Notch() {
   // shelf and the weather stay a turn of the wheel away while it works; closed, it shows the work.
   const busy = active && (!opens || pan === 'agent');
   const recap = useRecap(look.recap !== false, focusOn);
-  const mode = dict ? 'dict' : calls.ring ? 'callin' : push.nudge && !busy && shelf.over === null ? 'nudge' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
+  const [making, setMaking] = useState<Making>('');
+  useEffect(() => { if (!opens || pan !== 'focus') setMaking(''); }, [opens, pan]);
+  const mode = dict ? 'dict' : calls.ring ? 'callin' : due.d && shelf.over === null && (!busy || due.d.until) ? 'due' : push.nudge && !busy && shelf.over === null ? 'nudge' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
   // An empty message box closes again when the pointer leaves, instead of holding the card open.
   useEffect(() => {
     if (hover || kb || !typing || draft.trim() || ph !== 'idle') return;
@@ -1061,7 +1065,7 @@ function Notch() {
     was.current = mode;
     const g = goo.current, el = pill.current;
     if (from === mode || reduce === 'always' || !g || !el) return;
-    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus' || m === 'inbox' || m === 'friends' || m === 'nudge';
+    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'due' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus' || m === 'inbox' || m === 'friends' || m === 'nudge';
     // the notch's size setting zooms the page: what is measured is in the window's pixels, what is drawn in the page's
     const z = notchZoom(look.notchScale);
     const box = () => { const r = el.getBoundingClientRect(); return new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
@@ -1164,6 +1168,7 @@ function Notch() {
       e.preventDefault();
       if (msg && mode === 'msg') setMsg(null);
       if (mode === 'recap') recap.close();
+      if (mode === 'due') due.stop();
       if (!draft.trim()) setTyping(false);
       leaveKeys();
       return;
@@ -1348,6 +1353,7 @@ function Notch() {
         {mode === 'callin' && calls.ring && <RingCard key={'ring' + calls.ring.id} r={calls.ring} pet={petAt(22)} />}
         {mode === 'nudge' && push.nudge && <NudgeCard key={'nudge' + push.nudge.n} n={push.nudge} close={push.close} hold={push.hold} />}
         {mode === 'msg' && msg && <MsgCard key={'msg' + msg.id} m={msg} a={ans} held={heldMore > 0 ? T.heldMore(heldMore) : ''} pet={petAt(22)} box={replyRef} hold={holdMsg} focus={() => { holdMsg(true); msgKeys.current = true; api.notchFocus(); }} close={put => { if (put) inbox.dismiss(msg.id); setMsg(null); }} />}
+        {mode === 'due' && due.d && <DueCard key={'due' + due.d.id} s={due} pet={petAt(22)} />}
         {mode === 'recap' && recap.r && <RecapCard key="recap" r={recap.r} pet={petAt(22)} close={recap.close} hold={recap.hold} />}
         {mode === 'upd' && upd && (
       <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
@@ -1364,7 +1370,7 @@ function Notch() {
           </motion.div>
         )}
         {/* over the panel on every tab, the clock's too: the row is always the same one */}
-        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'callin' && mode !== 'nudge' && mode !== 'upd' && pager}
+        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'due' && mode !== 'callin' && mode !== 'nudge' && mode !== 'upd' && pager}
         {(mode === 'idle' || mode === 'peek') && (
       <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
@@ -1392,6 +1398,7 @@ function Notch() {
             {!petNear && filmed != null && <FilmChip since={filmed} />}
             {mode === 'idle' && !petNear && over && <BesideChip b={over} />}
             {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
+            {mode === 'idle' && !petNear && waits.length > 0 && <span className="wt-chip" title={WAIT_T.idle(waits.length)} aria-label={WAIT_T.idle(waits.length)}><Ic n="wait" sw={2} size={12} /></span>}
             {mode === 'idle' && !petNear && news.fresh > 0 && <span className="newn" title={T.freshTip(news.fresh)}><i />{news.fresh > 9 ? '9+' : news.fresh}</span>}
             {mode === 'idle' && !petNear && dlChip}
             {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
@@ -1421,7 +1428,7 @@ function Notch() {
         {mode === 'friends' && <PalsPanel pals={pals} focus={inboxKeys} note={palNote} pet={petAt(18)} hearing={hearing} />}
         {mode === 'inbox' && <InboxPanel list={news.list} phone={phone} now={nowMs} focus={inboxKeys} />}
         {mode === 'clip' && <ClipPanel on />}
-        {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
+        {mode === 'focus' && <FocusPanel waits={waits} making={making} make={setMaking} list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
         {mode === 'agent' && (
       <motion.div className="agent" key="agent" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
             {/* the conversation's mark beside the eye or the green mark leaves little room: it shrinks to its dot */}

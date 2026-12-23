@@ -513,6 +513,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             Ok(t(&format!("Alarm kuruldu: {} ({}).", crate::intent::local_text(tm.ends), tm.label), &format!("Alarm set for {} ({}).", crate::intent::local_text(tm.ends), tm.label)))
         }
         "timers_list" => Ok(crate::intent::timers_text()),
+        "wait_for" => crate::waits::make(s(a, "sentence")),
         "timer_cancel" => crate::intent::cancel_text(s(a, "which")),
         "messages_recent" => Ok(crate::messages::recent_text(s(a, "app"), tr())),
         "send_message" => {

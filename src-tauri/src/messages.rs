@@ -193,6 +193,9 @@ fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh
         // a chat's message that just came is a card in the notch; the rest wait in its list
         let show = fresh && chat_app(&a).is_some() && crate::notes::now().saturating_sub(time) < 120_000;
         crate::notices::mark(&mut m);
+        if show {
+            crate::waits::wrote(&m.from);
+        }
         if show && !m.quiet {
             note_away(&m);
         }
@@ -279,6 +282,7 @@ pub fn own(app: &tauri::AppHandle, title: &str, text: &str) {
 /// A message for the notch: a card, and in its list until it is put away.
 pub fn notify(app: &tauri::AppHandle, mut m: Message, way: crate::inbox::Way) {
     crate::notices::mark(&mut m);
+    crate::waits::wrote(&m.from);
     if !m.quiet {
         note_away(&m);
     }

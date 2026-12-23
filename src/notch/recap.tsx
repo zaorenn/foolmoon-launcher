@@ -40,7 +40,7 @@ const line = (x: Thing): [string, string] =>
   x.kind === 'call' ? [x.who, x.n > 1 ? T.calls(x.n) : T.call]
     : x.kind === 'message' ? [x.who || x.app, (x.n > 1 ? T.messages(x.n) + ' · ' : '') + x.text]
       : x.kind === 'agent' ? [T.agent, x.who]
-        : x.kind === 'timer' ? [x.who, x.text === 'alarm' ? T.alarm : T.timer]
+        : x.kind === 'timer' ? [x.who, x.text === 'alarm' ? T.alarm : x.text === 'wait' ? T.waited : T.timer]
           : x.n > 1 ? [T.downloads(x.n), x.text] : [x.who, T.download];
 
 export function RecapCard({ r, pet, close, hold }: { r: Recap; pet: React.ReactNode; close: () => void; hold: (on: boolean) => void }) {

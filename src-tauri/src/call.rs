@@ -344,7 +344,7 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-fn in_call() -> bool {
+pub(crate) fn in_call() -> bool {
     engine().is_some_and(|e| !e.snapshot()["call"].is_null())
 }
 
@@ -409,6 +409,14 @@ pub(crate) fn ask(what: Do) -> Result<Value, String> {
 #[cfg_attr(test, allow(dead_code))]
 pub fn names() -> Vec<(String, String)> {
     engine().map(|e| e.names()).unwrap_or_default()
+}
+
+pub fn friends() -> Vec<(String, String)> {
+    engine().map(|e| e.friends()).unwrap_or_default()
+}
+
+pub fn online(id: &str) -> bool {
+    engine().is_some_and(|e| e.here(id))
 }
 
 /// Whether a friend is here and what they are up to, in a sentence.

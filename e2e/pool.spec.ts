@@ -108,8 +108,8 @@ test('how one is: friends show it, and one’s own is set with what may be seen'
   await expect(page.locator('.who', { hasText: 'Elif' })).toContainText('🎧');
   await page.locator('.who', { hasText: 'Elif' }).click();
   await expect(page.locator('.whos')).toContainText('Yarın sınav var');
-  await page.locator('.whos').getByRole('button', { name: 'Listen too' }).click();
-  expect((await o.calls()).find(c => c.cmd === 'open_link')?.args).toEqual({ target: 'https://www.youtube.com/results?search_query=Sezen%20Aksu%20G%C3%BCl%C3%BCmse' });
+  await page.locator('.whos').getByRole('button', { name: 'Listen together' }).click();
+  expect(await did(o, 'hear')).toEqual([{ do: 'hear', who: ELIF, on: true }]);
   await page.getByRole('button', { name: 'Your status' }).click();
   expect(await clear(page)).toEqual([]);
   await page.getByRole('radio', { name: '📚' }).click();
@@ -148,6 +148,7 @@ test('Discover sends a look to a friend, and opens one that was given', async ({
   await o.emit('settings-page', 'market');
   await expect(page.getByText('Bakır Gece').first()).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('fm.try'))).toBeNull();
+  await page.getByRole('button', { name: 'Make a card' }).click();
   await page.getByRole('button', { name: 'Send to a friend' }).click();
   await page.getByRole('menuitem', { name: 'Elif', exact: true }).click();
   await expect.poll(async () => (await did(o, 'give'))[0]).toMatchObject({ conv: ELIF, kind: 'look' });

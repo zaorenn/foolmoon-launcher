@@ -110,7 +110,7 @@ pub fn schema_for_prompt(prompt: &str, model: &str) -> Value {
         keep.extend(["list_dir", "make_dir", "move_path", "copy_path", "delete_path", "find_files", "read_text", "write_text", "open_path", "reveal_path", "convert_file", "download_media", "note_add", "notes_read", "todo_add", "todos_list", "todo_done", "clipboard_get", "clipboard_set", "type_text"]);
     }
     if sys {
-        keep.extend(["window_layout", "list_running_apps", "close_app", "focus_app", "dark_mode", "system_info", "system_power", "empty_recycle_bin", "timer", "alarm", "timers_list", "timer_cancel", "messages_recent", "send_message", "run_powershell", "start_game", "list_games", "clipboard_get", "type_text", "wait_for_user"]);
+        keep.extend(["window_layout", "list_running_apps", "close_app", "focus_app", "dark_mode", "system_info", "system_power", "empty_recycle_bin", "timer", "alarm", "timers_list", "timer_cancel", "wait_for", "messages_recent", "send_message", "run_powershell", "start_game", "list_games", "clipboard_get", "type_text", "wait_for_user"]);
     }
 
     let filtered: Vec<Value> = arr
@@ -213,6 +213,7 @@ pub(super) fn base_schema() -> Value {
         }), &[]),
         f("alarm", "Set an alarm for a time of day (rings and speaks even if it is tomorrow).", json!({"time": str_("Local time HH:MM, 24-hour"), "date": str_("Optional YYYY-MM-DD; default the next time that clock time comes"), "label": str_("What it is for")}), &["time"]),
         f("timers_list", "List running timers and alarms with the time left.", json!({}), &[]),
+        f("wait_for", "Do something once, later, when something happens: a program closes or finishes working (a render, an export), the downloads are done, what plays now is over, a friend comes online, somebody writes, the battery fills or runs low, the internet comes back, the phone is near.", json!({"sentence": str_("'when <that happens>, <what to do>' in the user's language, e.g. 'when Blender is done, shut down the PC', 'when Ada writes, tell me'")}), &["sentence"]),
         f("timer_cancel", "Cancel a timer or alarm.", json!({"which": str_("Its label or time, or 'all'")}), &["which"]),
         f("messages_recent", "Read the messages and notifications that arrived, newest first: chat apps' (WhatsApp, Discord, Telegram, Signal, Slack, Teams...), and every app's when the user allowed all notifications.", json!({"app": str_("Optional app name to filter by")}), &[]),
         f("send_message", "Send a message in WhatsApp or Discord, e.g. to answer a message that just arrived (asks the user, showing the exact text). Write the text exactly as the user wants it sent, in their language.", json!({"app": json!({"type":"string","enum":["WhatsApp","Discord"]}), "chat": str_("Contact, group or channel name as it appears in the app"), "text": str_("The message to send")}), &["app", "chat", "text"]),
@@ -319,6 +320,7 @@ pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
         "set_persona" => ("Konuşma tarzı ayarlanıyor".into(), "Adjusting how I talk".into(), "edit"),
         "alarm" => (format!("Alarm: {}", s(a, "time")), format!("Alarm: {}", s(a, "time")), "other"),
         "timers_list" => ("Zamanlayıcılara bakılıyor".into(), "Checking timers".into(), "read"),
+        "wait_for" => (format!("Bekliyor: {}", s(a, "sentence")), format!("Waiting: {}", s(a, "sentence")), "other"),
         "timer_cancel" => (format!("İptal: {}", s(a, "which")), format!("Cancelling {}", s(a, "which")), "other"),
         "messages_recent" => ("Bildirimlere bakılıyor".into(), "Checking notifications".into(), "read"),
         "send_message" => (format!("{} → {}: “{}”", s(a, "app"), s(a, "chat"), s(a, "text")), format!("{} → {}: “{}”", s(a, "app"), s(a, "chat"), s(a, "text")), "execute"),

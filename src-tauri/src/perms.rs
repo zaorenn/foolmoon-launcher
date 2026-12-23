@@ -28,7 +28,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
 /// Tools in no group: always there. Computer use has its own switch (computer_off).
 #[cfg(test)]
 pub const ALWAYS: &[&str] = &[
-    "open_settings", "enable_tools", "open_conversations", "open_connections", "list_browsers", "list_games", "timer", "alarm", "timers_list", "timer_cancel", "note_add", "notes_read", "todo_add", "todos_list", "todo_done",
+    "open_settings", "enable_tools", "open_conversations", "open_connections", "list_browsers", "list_games", "timer", "alarm", "timers_list", "timer_cancel", "wait_for", "note_add", "notes_read", "todo_add", "todos_list", "todo_done",
     "system_info", "list_running_apps", "undo_last", "wait_for_user", "look_at_screen", "click", "click_text", "click_element", "move_mouse", "drag", "scroll", "press_keys", "type_here", "wait",
 ];
 

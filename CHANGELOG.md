@@ -50,6 +50,17 @@
   corner a quarter, the top all of it; thrown off the picture, a window leaves the desk.
 - A desk can have a shortcut, be set up when Windows starts, and minimise what is not on it. "Back to how it was" puts every window back.
 
+### The waiting pocket
+- Tell FoolMoon what to wait for and what to do then: "when Blender is done, shut the PC down", "tell me when Elif comes online", "when this film
+  is over, sleep", "indirme bitince haber ver". Typed in the launcher, written on the notch's focus tab, or said aloud; no model is asked.
+- It can wait for a program to close or to finish working (a render, an export, a build), for the downloads, for what plays now, for a friend in
+  MoonCall, for a message from somebody, for the battery, the internet or your phone. Then it tells you, locks, sleeps, shuts down, or does
+  what else you wrote.
+- Before the PC goes off a card counts a minute down, and one press stops it. During a call the minute starts only once the call is over.
+- A small hourglass on the resting notch says that something is waited for. While nothing is, nothing runs.
+- The launcher says what a sentence will do while you type it, for everything MoonAgent does without a model.
+- After one letter the apps you use come first, no longer the commands that happen to begin with it.
+
 ### On the screen
 - Win+Shift+T reads QR codes too. The code's address stands there before you open it; the code of a Wi-Fi gives its name and password. "Read the QR
   code" and "open the QR code on the screen" do it without a hand.

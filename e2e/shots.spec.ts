@@ -293,6 +293,20 @@ test.describe('readme', () => {
     await shot(page, 'readme-desks');
   });
 
+  test('waits', async ({ page }) => {
+    const wait_choices = { downloads: true, song: null, battery: null, plugged: true, net: false, phone: false, friends: [{ id: ELIF, name: 'Elif' }], programs: ['Blender', 'DaVinci Resolve', 'Visual Studio Code', 'Steam'].map(name => ({ exe: name + '.exe', name })) };
+    const w = await open(page, 'notch', { size: [760, 300], answers: { ...RICH, wait_choices } });
+    await backed(page);
+    await expect(async () => { await w.emit('notch-hover', true); await expect(page.locator('.pager .pg').first()).toBeVisible({ timeout: 600 }); }).toPass();
+    await page.locator('.pager').getByRole('tab', { name: 'Focus' }).or(page.locator('.pager').getByRole('button', { name: 'Focus' })).first().click();
+    await page.getByRole('button', { name: 'Wait for something' }).click();
+    await page.getByRole('button', { name: 'A program is done' }).click();
+    await page.getByRole('button', { name: 'Blender' }).click();
+    await page.getByRole('radio', { name: 'Shut down' }).click();
+    await page.waitForTimeout(700);
+    await shot(page, 'readme-waits');
+  });
+
   test('widgets', async ({ page }) => {
     const weather = { place: 'Istanbul', temp: 14.2, feels: 13, humidity: 55, wind: 9, code: 2, text: 'Partly cloudy', day: true, days: [{ date: '2026-12-22', code: 2, text: '', max: 15, min: 8, rain: 10 }, { date: '2026-12-23', code: 61, text: '', max: 13, min: 7, rain: 80 }] };
     const track = { app: 'Spotify.exe', title: 'Clair de Lune', artist: 'Debussy', album: '', playing: true, pos: 60_000, dur: 300_000, at: Date.now() };

@@ -92,6 +92,7 @@ fn news_of(kind: Kind, who: &str, app: &str, text: &str, tr: bool) -> Option<(&'
         Kind::Call => ("call", s(&format!("Cevapsız arama: {who}"), &format!("Missed call: {who}")), app.into()),
         Kind::Message if app == "MoonCall" => ("call", who.into(), text.into()),
         Kind::Timer if text == "alarm" => ("timer", s("Alarm çaldı", "The alarm rang"), who.into()),
+        Kind::Timer if text == "wait" => ("timer", who.into(), s("Bunu bekliyordun", "You were waiting for it")),
         Kind::Timer => ("timer", s("Süre doldu", "Time is up"), who.into()),
         Kind::Download => ("download", s("İndirme bitti", "Download finished"), who.into()),
         Kind::Message | Kind::Agent => return None,
@@ -260,6 +261,7 @@ mod tests {
     fn the_phone_hears_of_what_it_does_not_know_itself() {
         assert_eq!(news_of(Kind::Timer, "çay", "", "", true).unwrap(), ("timer", "Süre doldu".to_string(), "çay".to_string()));
         assert_eq!(news_of(Kind::Message, "Ada", "MoonCall", "geldin mi?", true).unwrap().1, "Ada");
+        assert_eq!(news_of(Kind::Timer, "Blender kapandı", "", "wait", true).unwrap().1, "Blender kapandı");
         // the phone has WhatsApp itself
         assert!(news_of(Kind::Message, "Ada", "WhatsApp", "geldin mi?", true).is_none());
         assert!(news_of(Kind::Agent, "x", "MoonAgent", "", false).is_none());

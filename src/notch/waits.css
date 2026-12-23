@@ -1,0 +1,61 @@
+/* The waiting pocket in the notch (waits.tsx) */
+.pill.due{width:400px;padding:12px 14px}
+.msg.wt-due{display:flex;flex-direction:row;align-items:center;gap:12px}
+.wt-ring{position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc2)}
+.wt-ring:not(.run){animation:wt-in .5s cubic-bezier(.2,1.6,.4,1)}
+.wt-ring svg{position:relative}
+.wt-ring>svg:first-child:not(:only-child){position:absolute;inset:-2px;width:44px;height:44px;transform:rotate(-90deg);fill:none;stroke-width:3}
+.wt-ring circle{stroke:var(--sunk)}
+.wt-ring circle.on{stroke:var(--acc);stroke-linecap:round;stroke-dasharray:100;animation:wt-run linear forwards}
+@keyframes wt-run{to{stroke-dashoffset:100}}
+@keyframes wt-in{from{transform:scale(.4);opacity:0}}
+.wt-said{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.wt-said b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fr);font-weight:600}
+.wt-said small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:var(--f2);color:var(--ink2)}
+.wt-said em{margin-left:6px;font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink)}
+.wt-due>button{flex:none;height:30px;padding:0 13px;border:0;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:500 var(--f2) var(--font)}
+.wt-due>button:hover{box-shadow:var(--raise-2)}
+.wt-due>.wt-now{background:none;box-shadow:none;color:var(--ink2)}
+.wt-due>.wt-stop{background:var(--acc);color:var(--on-acc,#fff)}
+
+.wt-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:112px;overflow-y:auto}
+.wt-list li{flex:none;display:flex;align-items:center;gap:8px;height:28px;padding:0 2px 0 9px;border-radius:var(--r1);background:color-mix(in srgb,currentColor 5%,transparent);font-size:var(--f2);animation:wt-row var(--d3) var(--out)}
+@keyframes wt-row{from{opacity:0;transform:translateY(-5px)}}
+.wt-list svg{flex:none;color:var(--acc2)}
+.wt-list b{flex:0 1 auto;min-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.wt-list span{flex:1;min-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
+.wt-list .ib{flex:none;width:24px;height:24px;background:none;box-shadow:none;color:var(--ink3)}
+.wt-list .ib svg{color:inherit}
+.wt-list .ib:hover{color:var(--ink)}
+.wt-plus{flex:none}
+.wt-plus:hover{color:var(--acc2)}
+.wt-chip{display:grid;place-items:center;flex:none;width:16px;color:var(--acc2)}
+.wt-chip svg{animation:wt-turn 6s cubic-bezier(.7,0,.2,1) infinite}
+@keyframes wt-turn{0%,86%{transform:none}100%{transform:rotate(180deg)}}
+
+.wt-make{display:flex;flex-direction:column;gap:9px}
+.wt-make .ncap{justify-content:flex-start;gap:8px}
+.wt-back{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2)}
+.wt-kinds{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.wt-kinds button{display:flex;align-items:center;gap:9px;min-width:0;height:36px;padding:0 10px;border:0;border-radius:var(--r2);background:color-mix(in srgb,currentColor 5%,transparent);color:var(--ink);font:500 var(--f2) var(--font);text-align:left;transition:background var(--d1),transform var(--d2) var(--out)}
+.wt-kinds button:hover{background:var(--bump);box-shadow:var(--raise-1);transform:translateY(-1px)}
+.wt-kinds svg{flex:none;color:var(--acc2)}
+.wt-kinds span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wt-things,.wt-acts{display:flex;flex-wrap:wrap;gap:5px;max-height:98px;overflow-y:auto;padding:1px}
+.wt-things button,.wt-acts button{height:28px;max-width:190px;padding:0 11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:99px;background:color-mix(in srgb,currentColor 7%,transparent);color:var(--ink);font:500 var(--f2) var(--font);transition:background var(--d1),color var(--d1)}
+.wt-things button:hover,.wt-acts button:hover{background:color-mix(in srgb,currentColor 13%,transparent)}
+.wt-things button.on,.wt-acts button.on{background:var(--acc);color:var(--on-acc,#fff)}
+.wt-things small{color:var(--ink3);font-size:var(--f2)}
+.wt-things input:not([type=range]),.wt-other{flex:1;min-width:0;height:30px;padding:0 10px;border:0;border-radius:var(--r1);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);font:var(--f2) var(--font);outline:0}
+.wt-things label{flex:1;padding:4px 2px}
+.wt-things input[type=range]{width:100%}
+.wt-end{display:flex;align-items:center;gap:10px;padding-top:2px}
+.wt-end p{flex:1;min-width:0;margin:0;display:flex;flex-direction:column;gap:1px;font-size:var(--f2)}
+.wt-end b,.wt-end p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wt-end b{font-weight:600}
+.wt-end p span{color:var(--ink2)}
+.wt-go{flex:none;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 15px;border:0;border-radius:var(--r2);background:var(--acc);color:var(--on-acc,#fff);font:600 var(--f2) var(--font)}
+.wt-go:disabled{opacity:.45}
+.wt-err{color:var(--bad);font-size:var(--f1)}
+:root[data-place=top] .pill.due{--rb:22px}
+@media (prefers-reduced-motion:reduce){.wt-chip svg,.wt-ring,.wt-list li{animation:none}}

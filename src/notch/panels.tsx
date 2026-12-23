@@ -12,6 +12,7 @@ import { PalDrop, palAt } from './friends';
 import type { Pal } from '../call/pals';
 import { Found, useFound } from './found';
 import { cue } from '../ui/sound';
+import { WAIT_T, WaitLines, WaitMaker, type Making, type Shown as Waiting } from './waits';
 import * as i18n from '../i18n/notch/panels';
 import { parseReminder } from './reminder';
 import { SendTo } from './inbox';
@@ -153,14 +154,15 @@ function Today({ d }: { d: DaySum | null }) {
 /** Akıllı Odak's kinds, in the order shown. */
 const KINDS = ['work', 'game', 'present'] as const;
 
-function QuickReminder({ onAdded }: { onAdded: () => void }) {
+function QuickReminder({ onAdded, onWait }: { onAdded: () => void; onWait: () => void }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = parseReminder(text);
-    if (!parsed) { setErr(T.remErr); return; }
     setErr('');
+    // "Blender kapanınca haber ver": not a time, but something to wait for
+    if (!parsed) { invoke('wait_make', { text }).then(() => { setText(''); cue('done'); }, ex => setErr(/\s/.test(text.trim()) ? String(ex) : T.remErr)); return; }
     timers.start(parsed.duration, parsed.label || T.focus).then(() => { setText(''); cue('done'); onAdded(); }, ex => setErr(String(ex)));
   };
   return (
@@ -172,6 +174,7 @@ function QuickReminder({ onAdded }: { onAdded: () => void }) {
         onChange={e => { setText(e.target.value); if (err) setErr(''); }}
       />
       <button type="submit" className="sbtn">{T.remAdd}</button>
+      <button type="button" className="ib wt-plus" onClick={onWait} title={WAIT_T.make} aria-label={WAIT_T.make}><Ic n="wait" sw={2} size={13} /></button>
       {err && <small className="qrem-err" role="alert">{err}</small>}
     </form>
   );
@@ -242,7 +245,7 @@ function QuickControls() {
   );
 }
 
-export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () => {} }: { list: Timer[]; now: number; day?: DaySum | null; kind?: string; setKind?: (k: string) => void }) {
+export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () => {}, waits = [], making = '', make = () => {} }: { list: Timer[]; now: number; day?: DaySum | null; kind?: string; setKind?: (k: string) => void; waits?: Waiting[]; making?: Making; make?: (m: Making) => void }) {
   const [i, setI] = useState(() => Math.max(0, MINS.indexOf(+(pref.get('focusMin', '25')))));
   const [drag, setDrag] = useState(false);
   const [noise, setNoise] = useState(() => pref.get('focusNoise', '') === '1');
@@ -268,6 +271,7 @@ export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () 
     if (focusRun) timers.cancel(focusRun.id).catch(() => {}).finally(go);
     else go();
   };
+  if (making) return <div className="focus" onClick={e => e.stopPropagation()}><WaitMaker back={() => make('')} first={making === 'any' ? undefined : making} /></div>;
   return (
     <motion.div className="focus" key="focus" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="ncap"><span>{T.focus}</span><span>{drag ? T.focusLet : T.focusDrag}</span></div>
@@ -303,7 +307,8 @@ export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () 
         {MINS.map((m, k) => <i key={m} className={k === i ? 'on' : k < i ? 'in' : ''}><em>{m}</em></i>)}
         <motion.span className="knob" animate={{ left: `${(i / (MINS.length - 1)) * 100}%` }} transition={{ type: 'spring', stiffness: 700, damping: 38 }} />
       </div>
-      <QuickReminder onAdded={() => {}} />
+      <QuickReminder onAdded={() => {}} onWait={() => make('any')} />
+      <WaitLines l={waits} />
       {mine.length > 0 && (
         <ul className="fruns">
           {mine.slice(0, 2).map(t => {
@@ -312,7 +317,7 @@ export function FocusPanel({ list, now, day = null, kind = 'work', setKind = () 
           })}
         </ul>
       )}
-      {mine.length === 0 && <Today d={day} />}
+      {mine.length === 0 && waits.length < 2 && <Today d={day} />}
     </motion.div>
   );
 }

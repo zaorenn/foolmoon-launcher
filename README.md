@@ -122,6 +122,16 @@ notch too, and WhatsApp and Discord ones can be answered right there.
   <img src="docs/voice.webp" width="760" alt="Dictation in the notch: the waveform, the time and the words as they are spoken">
 </p>
 
+### Let it wait for you
+
+"When Blender is done, shut the PC down." "Tell me when Elif comes online." "When this film is over,
+sleep." Type it in the launcher, say it, or put it together in the notch. Before the PC goes off you
+get a minute to stop it.
+
+<p align="center">
+  <img src="docs/waits.webp" width="760" alt="The notch waiting for Blender to finish its work, and shutting the PC down then">
+</p>
+
 ### Dress the desktop by playing with it
 
 The notch and the dock each have a workshop in Settings: a small desktop where the real thing is
@@ -332,6 +342,8 @@ and one focus session, straight from one another on this PC, with no server betw
 - 24 window layouts: halves, thirds, quarters, centre, next display and more. Any window can be kept
   on top, and whole arrangements kept as desks, each with its own shortcut if you like.
 - "Awake 2h" keeps the PC and its screen from sleeping for as long as you say.
+- The waiting pocket: "when Blender is done, shut the PC down", "tell me when Elif comes online". It waits for a render, a
+  download, a song, a friend, a message, the battery or your phone, and gives you a minute to stop it before the PC goes off.
 - System commands: lock, sleep, restart, shut down, sign out, empty the Recycle Bin, dark mode,
   volume (`vol 40`) and media keys.
 - Timers (`timer 10m tea`) that count down in the notch and speak when they finish, and focus

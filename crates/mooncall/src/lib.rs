@@ -574,6 +574,17 @@ impl Engine {
         friends.chain(st.book.rooms.iter().filter(|r| r.joined).map(|r| (r.group.id.clone(), r.group.name.clone()))).collect()
     }
 
+    /// The friends alone, by the names shown here.
+    pub fn friends(&self) -> Vec<(String, String)> {
+        let st = self.st();
+        st.book.friends.iter().filter(|f| !f.blocked).map(|f| (f.id.clone(), st.name_of(&f.id))).collect()
+    }
+
+    /// Whether this friend is online.
+    pub fn here(&self, id: &str) -> bool {
+        self.st().links.contains_key(id)
+    }
+
     // ---- the overview ----
 
     pub fn snapshot(&self) -> Value {

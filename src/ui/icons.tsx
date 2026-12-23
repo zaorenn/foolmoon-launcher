@@ -77,6 +77,8 @@ const P: Record<string, string> = {
   ear: '<path d="M6 9a6 6 0 1 1 12 0c0 4.5-4.5 5.5-4.5 9a3 3 0 0 1-6 0"/><g class="i2"><path d="M14.5 9a2.5 2.5 0 0 0-5 0v.8a1.7 1.7 0 0 1 0 3.4"/></g>',
   earoff: '<path d="M6 9a6 6 0 1 1 12 0c0 4.5-4.5 5.5-4.5 9a3 3 0 0 1-6 0"/><g class="i2"><path d="M4 4l16 16"/></g>',
   box: '<path d="M4.5 7.5h15V18a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"/><path d="M4.5 7.5L7 4h10l2.5 3.5"/><g class="i2"><path d="M12 4v8"/></g>',
+  wait: '<path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.2c0 2 4 3.6 4 5.3s-4 3.3-4 5.3v3.2M16 3.5v3.2c0 2-4 3.6-4 5.3s4 3.3 4 5.3v3.2"/><g class="i2"><path d="M10.2 18.2h3.6" stroke-width="2.4"/></g>',
+  batt: '<rect x="2.5" y="7.5" width="16" height="9" rx="2.5"/><path d="M21.5 10.8v2.4"/><g class="i2"><path d="M6 10.5v3M9.5 10.5v3" stroke-width="2.2"/></g>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M9.5 2h5"/><g class="i2"><path d="M12 8.5V13l3 2.5"/></g>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><g class="i2"><path d="M12 15v2"/></g>',
   home: '<path d="M4 11.2 12 4.4l8 6.8V19a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19z"/><g class="i2"><path d="M9.6 20.4v-5.2a2.4 2.4 0 0 1 4.8 0v5.2" class="f"/></g>',

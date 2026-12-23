@@ -76,6 +76,8 @@ pub fn quick_label(text: &str) -> Option<&'static str> {
         Intent::Desk { .. } => "desk",
         Intent::Friend(_) => "friend",
         Intent::Awake(_) => "awake",
+        Intent::Wait(_) => "wait",
+        Intent::Waits => "waits",
         Intent::Code { .. } => "code",
         Intent::Weather { .. } => "weather",
         Intent::Calc { .. } => "calc",
