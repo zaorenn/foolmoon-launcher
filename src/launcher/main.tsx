@@ -19,6 +19,10 @@ import { textTask, customTask, replaces, type TextTask } from './textacts';
 import type { AiCmd } from '../ui/look';
 import { NotesView } from './views/notes';
 import { HelpView } from './views/help';
+import { toPal } from './topal';
+import { type Pal, usePals } from '../call/pals';
+import { ask as callDo, doing, Face, RoomIcon, say as callWhy, T as CT } from '../call/parts';
+import { listen } from '../call/hear';
 import { TimeView } from './views/time';
 import { WM } from './wmcmds';
 import { Logo } from '../ui/logo';
@@ -39,7 +43,7 @@ const T = i18n.T[L];
 const PV = PVT[L];
 
 type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
-type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; thumb?: string; acts: Act[] };
+type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; pal?: Pal; thumb?: string; acts: Act[] };
 
 const norm = loose;
 /** A row's name with the letters the search matched marked. */
@@ -234,6 +238,7 @@ function Launcher() {
   const [devs, setDevs] = useState<Device[]>([]);
   const [desks, setDesks] = useState<{ id: string; name: string; seats: unknown[] }[]>([]);
   const [awake, setAwake] = useState(false);
+  const pals = usePals();
   useEffect(() => {
     const get = () => { invoke<typeof desks>('desks_list').then(l => { if (Array.isArray(l)) setDesks(l); }, () => {}); };
     get();
@@ -392,6 +397,18 @@ function Launcher() {
         { id: 'un', title: T.uninstall, icon: 'trash', sep: true, run: () => { api.open('ms-settings:appsfeatures'); hide(); } },
       ] };
     };
+    const palRow = (p: Pal, sec: string): Row => {
+      const key = 'pal-' + p.id, open = () => { hide(); invoke('call_open', { conv: p.id }).catch(() => {}); };
+      const did = (job: Promise<unknown>, told: string) => job.then(() => { say(told); setTimeout(hide, 700); }, e => say(callWhy(e)));
+      return { key, sec, pal: p, title: p.name, sub: p.on ? doing(p.status) || (p.group ? '' : CT.online) : CT.away, tag: p.group ? T.palRoom : T.palTag, icon: 'chats', color: '', acts: [
+        { id: 'write', title: T.palWrite, icon: 'pen', keys: ['↵'], run: () => setQ('@' + p.name + ' ') },
+        { id: 'open', title: T.palOpen, icon: 'chats', keys: ['Ctrl', '↵'], run: open },
+        ...(p.on ? [{ id: 'call', title: T.palCall, icon: 'phone', keys: ['Ctrl', 'Shift', 'C'], run: () => { callDo({ do: 'start', conv: p.id }).then(open, e => say(callWhy(e))); } }] : []),
+        ...(p.on && p.status?.doing?.kind === 'music' ? [{ id: 'hear', title: T.palHear, icon: 'phones', run: () => { did(listen(p.id), CT.hWith(p.name)); } }] : []),
+        ...(p.on && !p.group ? [{ id: 'wave', title: T.palWave, icon: 'hand', run: () => { did(callDo({ do: 'nudge', to: p.id, kind: 'wave' }), T.palWaved(p.name)); } }] : []),
+        favAct(key),
+      ] };
+    };
     const snipRow = (x: Snippet, sec = T.snips): Row => {
       const key = 's' + x.id;
       return { key, sec, title: x.name, sub: x.keyword || x.text.replace(/\s+/g, ' ').slice(0, 60), tag: T.snip, icon: 'doc', color: '#8a3a2c', acts: [
@@ -446,6 +463,7 @@ function Launcher() {
       const key = 'desk-' + d.id, c = cmd(key, T.desk(d.name), 'desk', '#3b5bd8', () => { hide(); invoke('desk_open', { id: d.id }).catch(() => {}); }, 'desk:' + d.id, T.deskOpen);
       cmds.push({ ...c, sub: c.sub ?? T.deskSub(d.seats.length), tag: T.deskTag, acts: [...c.acts, { id: 'del', title: T.del, icon: 'trash', keys: ['Ctrl', 'X'], sep: true, run: () => confirmDel(key, () => { invoke('desk_delete', { id: d.id }).catch(() => {}); }) }] });
     }
+    if (pals.length) cmds.push(cmd('c-pal', T.palCmd, 'chats', '#1f8f5a', () => setQ('@'), 'pal-write'));
     cmds.push(cmd('c-desk', T.deskNew, 'desk', '#3b5bd8', () => setView({ k: 'desk' })));
     if (desks.length) cmds.push(cmd('c-deskback', T.deskBack, 'undo', '#3b5bd8', () => { hide(); invoke('desk_back').catch(() => {}); }, 'desk-back', T.run));
     // what a paired phone or PC that is here can be asked
@@ -468,9 +486,25 @@ function Launcher() {
       // "sys-lock" starts with an s too: system commands are looked up with the commands below
       if (k.startsWith('s') && !k.startsWith('sys-')) { const s = snips.find(x => 's' + x.id === k); return s && snipRow(s, T.favs); }
       if (k.startsWith('l')) { const l = links.find(x => 'l' + x.id === k); return l && linkRow(l, '', T.favs); }
+      if (k.startsWith('pal-')) { const p = pals.find(x => 'pal-' + x.id === k); return p && palRow(p, T.favs); }
       if (k.startsWith('w-')) { const w = WM.find(x => 'w-' + x.id === k); return w && { ...wmRow(w), sec: T.favs }; }
       const c = [...cmds, ...sys].find(x => x.key === k); return c && { ...c, sec: T.favs };
     };
+
+    // "@elif geliyorum": one line to a friend, sent from here
+    const to = onlySnips ? null : toPal(q, pals);
+    if (to) {
+      const p = to.pal;
+      if (p && to.text) out.push({ key: 'pal-say', sec: T.palSec, pal: p, title: to.text, sub: p.on ? undefined : T.palLater(p.name), tag: T.palTo(p.name), icon: 'send', color: '', acts: [
+        { id: 'send', title: T.palAct, icon: 'send', keys: ['↵'], run: () => { callDo({ do: 'say', conv: p.id, text: to.text, re: null }).then(() => { setQ(''); say(p.on ? T.palSent(p.name) : T.palLater(p.name)); setTimeout(hide, 800); }, e => say(callWhy(e))); } },
+        { id: 'open', title: T.palOpen, icon: 'chats', keys: ['Ctrl', '↵'], run: () => { hide(); invoke('call_open', { conv: p.id }).catch(() => {}); } },
+      ] });
+      if (to.at) {
+        const l = p ? [p] : pals.filter(x => !to.part || loose(x.name).split(/\s+/).some(w => w.startsWith(to.part)) || loose(x.name).startsWith(to.part));
+        if (!(p && to.text)) l.slice(0, 9).forEach(x => out.push(p ? { ...palRow(x, T.palSec), sub: T.palPh } : palRow(x, T.palSec)));
+        return out;
+      }
+    }
 
     if (onlySnips) {
       const parts = qq.split(/\s+/).filter(Boolean);
@@ -636,6 +670,7 @@ function Launcher() {
       const s = Math.max(match(own, qq)?.s ?? 0, aka(other, qq));
       if (s) ranked.push({ r: appRow(a, T.results), s: s + extra(a), sure: true });
     }
+    pals.forEach(p => { const s = score(p.name, qq); if (s >= 2) ranked.push({ r: palRow(p, T.results), s: s + (p.on ? 0.3 : 0) + hb('pal-' + p.id), sure: true }); });
     links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s: s + hb('l' + x.id), sure: true }); });
     snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s: s + hb('s' + x.id), sure: true }); });
     // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
@@ -732,7 +767,7 @@ function Launcher() {
     if (snips.length) out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake, pals]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {
@@ -907,6 +942,7 @@ function Launcher() {
                 ? <img className="yt-th" src={r.thumb} alt="" draggable={false} />
                 : (r.appId && icons[r.appId]) || r.img
                 ? <img className="ai" src={r.img ?? icons[r.appId!]} alt="" draggable={false} />
+                : r.pal ? <span className="pal-ic">{r.pal.group ? <RoomIcon name={r.pal.name} size={22} /> : <Face hue={r.pal.hue} on={r.pal.on} size={20} />}</span>
                 : r.emo ? <span className="ic emo">{r.emo}</span>
                 : <span className="ic">{r.letter ? <b>{r.letter}</b> : <Ic n={r.icon} sw={2} />}</span>}
               <b><Hl text={r.title} q={hlq} /></b>{r.sub && <i>{r.sub}</i>}{favs.includes(r.key) && r.sec !== T.favs && <Ic n="star" sw={1.8} size={12} />}<em>{r.tag}</em>{chip(i)}

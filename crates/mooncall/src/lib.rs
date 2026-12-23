@@ -567,6 +567,13 @@ impl Engine {
         h.chunks(4).take(6).map(|c| format!("{:05}", u32::from_be_bytes(c.try_into().unwrap()) % 100_000)).collect::<Vec<_>>().join(" ")
     }
 
+    /// Friends and groups that can be written to, by the names shown here.
+    pub fn names(&self) -> Vec<(String, String)> {
+        let st = self.st();
+        let friends = st.book.friends.iter().filter(|f| !f.blocked).map(|f| (f.id.clone(), st.name_of(&f.id)));
+        friends.chain(st.book.rooms.iter().filter(|r| r.joined).map(|r| (r.group.id.clone(), r.group.name.clone()))).collect()
+    }
+
     // ---- the overview ----
 
     pub fn snapshot(&self) -> Value {

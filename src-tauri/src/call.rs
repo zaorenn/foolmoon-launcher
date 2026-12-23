@@ -402,6 +402,38 @@ pub enum Do {
 }
 
 /// Runs in the engine's own runtime: some of it starts work that goes on.
+pub(crate) fn ask(what: Do) -> Result<Value, String> {
+    does(what)
+}
+
+#[cfg_attr(test, allow(dead_code))]
+pub fn names() -> Vec<(String, String)> {
+    engine().map(|e| e.names()).unwrap_or_default()
+}
+
+/// Whether a friend is here and what they are up to, in a sentence.
+pub fn about(id: &str, name: &str) -> String {
+    let t = crate::tools::t;
+    let s = engine().map(|e| e.snapshot()).unwrap_or_default();
+    let find = |k: &str| s[k].as_array().and_then(|l| l.iter().find(|x| x["id"] == id).cloned());
+    if let Some(g) = find("groups") {
+        let here = g["members"].as_array().map_or(0, |m| m.iter().filter(|m| !m["live"].is_null()).count());
+        return if crate::tools::tr() { format!("{name}: {here} kişi çevrimiçi.") } else { format!("{name}: {here} online.") };
+    }
+    let Some(f) = find("friends").filter(|f| !f["live"].is_null()) else { return t(&format!("{name} şu an çevrimiçi değil."), &format!("{name} is not online right now.")) };
+    let d = &f["status"]["doing"];
+    let (a, b, line) = (d["a"].as_str().unwrap_or_default(), d["b"].as_str().unwrap_or_default(), f["status"]["line"].as_str().unwrap_or_default());
+    match d["kind"].as_str() {
+        Some("music") => {
+            let song = if b.is_empty() { a.to_string() } else { format!("{b} – {a}") };
+            t(&format!("{name} şunu dinliyor: {song}."), &format!("{name} is listening to {song}."))
+        }
+        Some("focus") => t(&format!("{name} odakta."), &format!("{name} is focusing.")),
+        _ if !line.is_empty() => t(&format!("{name} çevrimiçi: “{line}”"), &format!("{name} is online: “{line}”")),
+        _ => t(&format!("{name} çevrimiçi."), &format!("{name} is online.")),
+    }
+}
+
 fn does(what: Do) -> Result<Value, String> {
     let (e, rt) = {
         let on = ON.guard();

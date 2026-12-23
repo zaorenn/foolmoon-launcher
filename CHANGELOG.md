@@ -74,6 +74,10 @@
   FoolMoon's own player, so nothing is streamed between you; a song from Spotify or anywhere else is looked up on YouTube by name and length.
   Their pauses, jumps and next songs come along. Pause or pick something else yourself and you are on your own again.
 - Send the song you hear as a card with a play button.
+- Friends are in the search box: `@elif on my way` and Enter sends it, `@` alone lists everybody with what they are up to, and from a
+  friend's row you call, wave or listen along.
+- Friends are known to MoonAgent by name: "call Elif", "tell Elif I'm running late" (it asks before it sends), "listen with Elif", "what is
+  Elif listening to". This is done at once, without a model.
 - Point at things on a screen a friend shares: a click makes a ripple, a drag draws a line in your colour. They see it on their real screen,
   over whatever they are doing; it fades by itself, takes no click from them, and one switch in the call turns it off.
 

@@ -87,6 +87,7 @@ mod vault;
 mod res;
 mod guard;
 mod hear;
+mod pals;
 mod habits;
 mod jobs;
 mod perms;

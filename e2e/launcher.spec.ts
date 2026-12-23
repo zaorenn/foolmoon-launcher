@@ -1,4 +1,5 @@
 import { test, expect, open, SETTINGS } from './tauri';
+import { CAN, DO, ELIF, ROOM, SNAP } from './callers';
 
 const SIZE: [number, number] = [750, 474];
 
@@ -874,4 +875,41 @@ test('clipboard history: code is its own kind, told by its type and kept apart b
   await page.locator('select.dd').selectOption('code');
   await expect(page.locator('.foot')).toContainText('1 item');
   await expect(page.locator('.list .row')).toHaveCount(1);
+});
+
+test('a friend in MoonCall is written to from the search', async ({ page }) => {
+  const snap = { ...SNAP, friends: [{ ...SNAP.friends[0], status: { doing: { kind: 'music', a: 'Uzun İnce Bir Yoldayım', b: 'Aşık Veysel' } } }, SNAP.friends[1]], groups: [{ ...SNAP.groups[0], joined: true }] };
+  const o = await open(page, 'launcher', { size: SIZE, answers: { call_state: snap, call_do: DO } });
+  const did = async (what: string) => (await o.calls()).filter(c => c.cmd === 'call_do').map(c => (c.args as { what: Record<string, unknown> }).what).filter(w => w.do === what);
+  const box = page.getByRole('combobox').or(page.locator('input')).first();
+  await box.fill('@');
+  await expect(page.locator('.row')).toHaveCount(3);
+  await expect(page.locator('.row').first()).toContainText('Uzun İnce Bir Yoldayım');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: test.info().outputPath('pals.png') });
+  await box.fill('@el');
+  await expect(page.locator('.row')).toHaveCount(1);
+  await box.press('Enter');
+  await expect(box).toHaveValue('@Elif ');
+  await expect(page.locator('.row')).toContainText('Type your message, then Enter');
+  await box.pressSequentially('geliyorum, 10 dakikaya');
+  await expect(page.locator('.row')).toContainText('Send to Elif');
+  await page.screenshot({ path: test.info().outputPath('say.png') });
+  await box.press('Enter');
+  await expect.poll(() => did('say')).toEqual([{ do: 'say', conv: ELIF, text: 'geliyorum, 10 dakikaya', re: null }]);
+  await expect(page.locator('.toast')).toHaveText('Sent to Elif');
+  // one who is away is written to as well, and it is said that it waits; a group takes it too
+  await box.fill('can: yarın mı?');
+  await expect(page.locator('.row').first()).toContainText('Goes out when Can is online');
+  await box.press('Enter');
+  await expect.poll(async () => (await did('say')).at(-1)).toMatchObject({ conv: CAN, text: 'yarın mı?' });
+  await box.fill('@film gecesi 9 olsun');
+  await box.press('Enter');
+  await expect.poll(async () => (await did('say')).at(-1)).toMatchObject({ conv: ROOM, text: '9 olsun' });
+  // by name alone, among everything else, with what can be done
+  await box.fill('elif');
+  await expect(page.locator('.row').first()).toContainText('Elif');
+  await box.press('Control+k');
+  await page.getByText('Listen Together').click();
+  await expect.poll(() => did('hear')).toEqual([{ do: 'hear', who: ELIF, on: true }]);
 });

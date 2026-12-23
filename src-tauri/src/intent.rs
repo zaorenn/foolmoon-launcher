@@ -59,6 +59,8 @@ pub enum Intent {
     /// A desk (the open windows and their places) set up, saved or left again: "iş masasını aç", "save this as my work desk",
     /// "önceki masaya dön". `what` is "open", "save" or "back".
     Desk { what: &'static str, name: String },
+    /// Something about a friend in MoonCall: a call, a message, listening along. Only a name that is there.
+    Friend(crate::pals::Ask),
     /// The PC kept awake for so many minutes (0: until it is taken back), or (None) no longer: "iki saat uyuma".
     Awake(Option<u64>),
     /// The QR code on the screen read, and (`open`) where it leads opened: "ekrandaki QR kodunu aç".
@@ -2601,6 +2603,9 @@ pub fn parse(text: &str) -> Option<Intent> {
     if let Some(c) = own(text, &crate::settings::stored().voice_cmds) {
         return Some(Intent::Own(c));
     }
+    if let Some(a) = crate::pals::meant(text) {
+        return Some(Intent::Friend(a));
+    }
     let low = norm(text);
     let orig = tokens(text);
     let t: Vec<String> = orig.iter().map(|w| norm(w)).collect();
@@ -2869,6 +2874,7 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         }
         Intent::Desk { what, name } => (t("Masa", "Desk"), crate::desks::said(app, what, &name)),
         Intent::Awake(m) => (t("Uyanık", "Awake"), crate::awake::said(m)),
+        Intent::Friend(a) => crate::pals::run(app, &a),
         Intent::Code { open } => match crate::snap::code_on_screen() {
             Ok((_, Some(l))) if open => open_page(t("QR kodu", "QR code"), &l, if tr { format!("Kodun gösterdiği sayfayı açtım: {l}") } else { format!("Opened where the code leads: {l}") }),
             r => (t("QR kodu", "QR code"), r.map(|r| r.0)),
@@ -3189,6 +3195,7 @@ pub fn explain(text: &str) -> serde_json::Value {
             (Some(0), w) => t(format!("Bildirimlerini susturur: {w}"), format!("Silences the notifications of {w}")),
             (Some(m), w) => t(format!("Bildirimlerini {m} dakika susturur: {w}"), format!("Silences the notifications of {w} for {m} minutes")),
         },
+        Some(Intent::Friend(a)) => crate::pals::says(&a),
         Some(Intent::Desk { what, name }) => match what {
             "save" => t(format!("Açık pencereleri yerleriyle “{name}” masası olarak kaydeder"), format!("Saves the open windows and their places as the desk “{name}”")),
             "back" => t("Pencereleri son masadan önceki yerlerine koyar".into(), "Puts the windows back where they were before the last desk".into()),
@@ -3346,6 +3353,7 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
         "Messages and FoolMoon",
         &[
             ("Bildirim susturmak", "Silencing notifications", &["WhatsApp'ı bir saat sustur", "Ada'yı bugün sustur", "WhatsApp'ı susturmayı bırak"], &["mute WhatsApp for an hour", "mute Ada today", "unmute WhatsApp"]),
+            ("MoonCall arkadaşları", "MoonCall friends", &["Elif'i ara", "Elif'e geç kalacağım diye yaz", "Elif ile dinle", "Elif ne dinliyor", "Elif'e el salla"], &["call Elif", "tell Elif I'm running late", "listen with Elif", "what is Elif listening to", "wave at Elif"]),
             ("Gelen mesaja yanıt (15 dakika içinde)", "Replying to a message (within 15 minutes)", &["yanıtla: geliyorum", "tamam diye cevap ver"], &["reply: on my way", "reply with see you soon"]),
             ("FoolMoon", "FoolMoon", &["sesini değiştir", "kısayolları değiştir", "ses komutlarını göster", "FoolMoon ayarlarını aç", "geri al"], &["change your voice", "change the shortcuts", "show voice commands", "open FoolMoon settings", "undo"]),
         ],

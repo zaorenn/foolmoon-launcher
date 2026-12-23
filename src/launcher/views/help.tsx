@@ -58,6 +58,7 @@ function sections(s: Settings | null): Sec[] {
         { type: 'timer 10m tea', what: T.timer },
         { type: 'focus 25', what: T.focus },
         { type: 'todo buy milk', what: T.todo },
+        { type: T.palEx, what: T.pal },
         { type: 'note ', what: T.note },
         { type: 'vol 40', what: T.vol },
         { type: T.fixWord, what: T.fix },
