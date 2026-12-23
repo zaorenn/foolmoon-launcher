@@ -258,6 +258,17 @@ pub fn reply(conv: &str, text: &str) -> Result<String, String> {
     Ok(String::new())
 }
 
+/// Offers a file again (sent.rs: it was changed since).
+pub fn offer(conv: &str, path: &str) -> Result<(), String> {
+    does(Do::Offer { conv: conv.into(), path: path.into() }).map(drop).map_err(|w| words(&w))
+}
+
+/// What the conversation is called: the friend, or the group.
+fn called(conv: &str) -> String {
+    let s = engine().map(|e| e.snapshot()).unwrap_or_default();
+    ["friends", "groups"].iter().filter_map(|k| s[k].as_array()).flatten().find(|x| x["id"] == conv).and_then(|x| x["nick"].as_str().filter(|n| !n.is_empty()).or(x["name"].as_str())).unwrap_or("MoonCall").to_string()
+}
+
 fn words(why: &str) -> String {
     let tr = crate::tools::tr();
     match why {
@@ -464,7 +475,11 @@ fn does(what: Do) -> Result<Value, String> {
         Do::Mute { conv, on } => json!(e.mute(&conv, on)),
         Do::Check { id } => json!(e.check_words(&id)),
         Do::Say { conv, text, re } => to(e.say(&conv, &text, re))?,
-        Do::Offer { conv, path } => to(e.offer(&conv, &path))?,
+        Do::Offer { conv, path } => {
+            let v = to(e.offer(&conv, &path))?;
+            crate::sent::note(&path, &conv, &called(&conv));
+            v
+        }
         Do::Take { conv, id } => json!(e.take(&conv, &id)?),
         Do::Cancel { conv, id } => json!(e.file_cancel(&conv, &id)),
         Do::React { conv, id, emoji } => json!(e.react(&conv, &id, &emoji)),

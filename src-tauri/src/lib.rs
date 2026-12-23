@@ -76,6 +76,7 @@ mod store;
 mod clean;
 mod phone;
 mod seen;
+mod sent;
 mod system;
 mod text;
 mod toast;
@@ -587,6 +588,7 @@ pub fn run() {
             waits::init(handle.clone());
             day::init(handle.clone());
             flow::watch(handle.clone());
+            sent::watch(handle.clone());
             phone::watch(handle.clone());
             std::thread::spawn(shelf::move_old);
             quiet::stay_quick();

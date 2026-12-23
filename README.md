@@ -373,6 +373,8 @@ and one focus session, straight from one another on this PC, with no server betw
 
 - Every step of MoonAgent's work as it happens, with the answer read aloud and captioned word by
   word. The card opens into the whole conversation.
+- "That was the old one": a file you uploaded to a site in MoonBrowser, or sent to a friend in MoonCall, and changed afterwards.
+  The notch says so once, a minute and a half after you stop working on it; a press opens the page again, or sends the new one.
 - A slim pill while you dictate: a recording dot, the waveform, a timer and the live text.
 - The song that is playing. Hover it for a player with the cover, controls, synced lyrics from
   LRCLIB and a volume bar that floats over the progress while you change it.

@@ -25,6 +25,8 @@ pub enum Way {
     Phone { peer: String, key: String },
     /// A question of the bridge's own (a pairing, files offered), by its key: its two buttons say no and yes.
     Ask(String),
+    /// A file given away and changed since (sent.rs).
+    Sent,
     /// Through the app that sent it.
     App(crate::toast::Way, crate::toast::Toast),
 }
@@ -76,7 +78,7 @@ fn rank(w: &Way) -> u8 {
     match w {
         Way::None => 0,
         Way::Keys => 1,
-        Way::Phone { .. } | Way::Ask(_) => 2,
+        Way::Phone { .. } | Way::Ask(_) | Way::Sent => 2,
         Way::App(..) => 3,
         Way::Call(_) => 4,
     }
@@ -115,7 +117,7 @@ pub fn gone(app: &AppHandle, peer: &str, key: &str) {
 
 /// Reading Windows' notifications was turned off (or starts anew): the PC's own leave the list.
 pub fn forget_pc() {
-    LIST.guard().retain(|k| matches!(k.way, Way::Phone { .. } | Way::Call(_)));
+    LIST.guard().retain(|k| matches!(k.way, Way::Phone { .. } | Way::Call(_) | Way::Sent));
     if let Some(app) = crate::moon::app() {
         changed(app);
     }
@@ -164,7 +166,7 @@ pub async fn inbox_reply(app: AppHandle, id: u64, text: String) -> Result<(), St
             let field = t.input.as_ref().map(|(i, _)| (i.as_str(), words.as_str()));
             crate::toast::press(way, &b.how, &b.args, field).map_err(|e| said(&format!("Uygulama cevabı almadı ({e})."), &format!("The app did not take the answer ({e}).")))
         }
-        Way::None | Way::Ask(_) => Err(said("Bu bildirim cevap almıyor.", "This notification takes no answer.")),
+        Way::None | Way::Ask(_) | Way::Sent => Err(said("Bu bildirim cevap almıyor.", "This notification takes no answer.")),
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -182,6 +184,7 @@ pub async fn inbox_press(app: AppHandle, id: u64, index: usize) -> Result<(), St
     tauri::async_runtime::spawn_blocking(move || match &k.way {
         Way::Phone { peer, key } => crate::phone::ask(peer, serde_json::json!({ "msg": { "type": "act", "key": key, "index": index } })),
         Way::Ask(key) => crate::phone::ask("", serde_json::json!({ "do": format!("{}:{key}", if index == 1 { "yes" } else { "no" }) })),
+        Way::Sent => crate::sent::press(id, index),
         Way::App(way, t) => {
             let b = way.buttons(t).get(index).copied().cloned().ok_or("no such button")?;
             crate::toast::press(way, &b.how, &b.args, None)

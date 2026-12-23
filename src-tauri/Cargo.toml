@@ -19,6 +19,7 @@ mooncall = { path = "../crates/mooncall" }
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 windows-collections = "0.2"
 png = "0.18"
 cpal = "0.18"
