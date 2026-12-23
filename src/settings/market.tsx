@@ -7,7 +7,8 @@ import { Ic } from '../ui/icons';
 import { TEXT } from '../i18n/settings/market';
 import { NOTCH_KEYS, SCENES, TAGS, WINDOW_KEYS, only, type Tag } from './scenes';
 import { DeskStage, useWallpaper } from './stage';
-import { buildMoonpackV2, ofPack, onTry, type Entry } from './entry';
+import { buildMoonpackV2, ofPack, type Entry } from './entry';
+import { onTry } from './try';
 import { ShareCard, type Card } from './sharecard';
 import './market.css';
 

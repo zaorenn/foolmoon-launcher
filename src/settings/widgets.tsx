@@ -10,7 +10,7 @@ import { FONTS, KINDS, MAX_ITEMS, MAX_LAYERS, SIZES, SKINS, SOURCES, TOKENS, cle
 import { SKIN } from '../widgets/skins';
 import { WidgetView } from '../widgets/view';
 import { useWallpaper } from './stage';
-import { onTry } from './entry';
+import { onTry } from './try';
 import { ShareCard } from './sharecard';
 import './widgets.css';
 

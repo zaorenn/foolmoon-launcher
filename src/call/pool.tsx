@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { api, files, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { loose } from '../ui/text';
-import { tryOut } from '../settings/entry';
+import { tryOut } from '../settings/try';
 import { LookView, WidgetPic } from './gift';
 import { ask, type Conv, Face, Hold, say, size, T } from './parts';
 import './pool.css';

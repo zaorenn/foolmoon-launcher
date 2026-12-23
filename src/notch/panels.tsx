@@ -10,6 +10,7 @@ import { Ic } from '../ui/icons';
 import { pref, type TabId, withFriends, withInbox } from '../ui/look';
 import { PalDrop, palAt } from './friends';
 import type { Pal } from '../call/pals';
+import { Found, useFound } from './found';
 import { cue } from '../ui/sound';
 import * as i18n from '../i18n/notch/panels';
 import { parseReminder } from './reminder';
@@ -608,6 +609,7 @@ export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone,
   const row = useRef<HTMLDivElement>(null);
   const liveFiles = items.filter(i => i.kind === 'file' && i.exists).map(i => i.path);
   const one = items.find(i => i.path === own && i.exists);
+  const card = useFound(items, over === null);
   const copyAll = () => {
     invoke('shelf_copy', { paths: liveFiles }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
   };
@@ -643,6 +645,7 @@ export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone,
           </AnimatePresence>
         </div>
       )}
+      {over === null && card && <Found c={card} />}
       {over === null && liveFiles.length > 0 && <Remake paths={one ? [one.path] : liveFiles} name={one?.name} all={one ? () => setOwn('') : undefined} />}
     </motion.div>
   );

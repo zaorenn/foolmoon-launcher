@@ -12,7 +12,7 @@ import { Moon } from '../ui/moon';
 import { GiveTo } from '../call/give';
 import { TEXT } from '../i18n/settings/sharecard';
 import { TEXT as MARKET } from '../i18n/settings/market';
-import { offer, type Try } from './entry';
+import { offer, type Try } from './try';
 import { TAGS, type Tag } from './scenes';
 import './sharecard.css';
 

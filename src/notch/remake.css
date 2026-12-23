@@ -11,3 +11,10 @@
 .rmk-end.bad{color:var(--bad)}
 .rmk-end.bad svg{color:var(--bad)}
 .tile.picked{background:var(--bump);box-shadow:var(--raise-1),0 0 0 1.5px var(--acc)}
+/* a look or a widget found in a card on the shelf */
+.found b{color:var(--ink);font-weight:600}
+.found svg{flex:none;color:var(--acc2)}
+.fdots{display:flex;flex:none}
+.fdots i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .22)}
+.fdots i+i{margin-left:-5px}
+.found .sbtn.go{background:var(--acc);color:var(--on-acc)}
