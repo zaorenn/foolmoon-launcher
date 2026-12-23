@@ -12,6 +12,7 @@
 //! for everything else through `Engine`'s methods. No method waits for the network unless it is
 //! `async`.
 
+pub mod carry;
 pub mod code;
 pub mod files;
 mod link;

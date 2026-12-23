@@ -108,7 +108,7 @@ jobs:
 
       - name: Build installer
         env:
-          FOOLMOON_CLOUD_URL: ${{ vars.FOOLMOON_CLOUD_URL }}
+          FOOLMOON_CLOUD_URL: ${{ secrets.FOOLMOON_CLOUD_URL }}
           # FoolMoon itself then needs no runtime at all
           RUSTFLAGS: -C target-feature=+crt-static
         run: npx tauri build --config src-tauri/vcrt.conf.json

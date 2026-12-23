@@ -684,8 +684,27 @@ test('with no account service behind it, Settings has no Account page and never 
   await expect(page.locator('.fhit', { hasText: 'FoolMoon Account' })).toHaveCount(0);
 });
 
-test('a forgotten password: the code from the email and a new password sign in', async ({ page }) => {
-  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_reset: { configured: true, signedIn: true, email: 'a@b.co', username: 'ay', displayName: 'Ay', emailVerified: true, lastSyncMs: 0 } } });
+const NOBODY = { configured: true, signedIn: false, step: false, email: '', name: '', second: false, locked: false, again: false, hasCode: false, backup: '', newer: false, call: false, callHere: false, callKnown: false, lastSyncMs: 0 };
+const AY = { ...NOBODY, signedIn: true, email: 'a@b.co', name: 'Ay' }, KEPT = { ...AY, backup: '2026-12-24T01:00:00Z', lastSyncMs: 1782000000000 };
+
+test('a new account: the code from the email, and the first backup is made by itself', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_signup: null, cloud_verify_otp: AY, cloud_push: KEPT } });
+  await toPage(page, 'Account');
+  await page.locator('main').getByLabel('Your name').fill('Ay');
+  await page.locator('main input[type=email]').fill('a@b.co');
+  await page.locator('main input[type=password]').fill('moon-and-stars');
+  await page.getByRole('button', { name: 'Create my account' }).click();
+  await expect(page.locator('main [role=status]')).toContainText('Check your inbox');
+  // the password is still known: only the code is asked for
+  await page.locator('main .acct-code').fill('123456');
+  await page.getByRole('button', { name: 'Verify and continue' }).click();
+  await expect(page.locator('main .acct-shead')).toContainText('Last backup');
+  const calls = (await w.calls()).filter(c => ['cloud_signup', 'cloud_verify_otp'].includes(c.cmd)).map(c => c.args);
+  expect(calls).toEqual([{ email: 'a@b.co', password: 'moon-and-stars', name: 'Ay' }, { email: 'a@b.co', token: '123456', password: 'moon-and-stars' }]);
+});
+
+test('a forgotten password: a new one signs in, and the recovery code opens the old backup', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_recover: null, cloud_reset: { ...KEPT, locked: true, newer: true }, cloud_unlock: KEPT } });
   await toPage(page, 'Account');
   await page.locator('main .acct-seg').getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Forgot password' }).click();
@@ -696,6 +715,57 @@ test('a forgotten password: the code from the email and a new password sign in',
   await page.getByRole('button', { name: 'Change password and sign in' }).click();
   await expect(page.locator('main [role=status]')).toContainText('signed in');
   expect((await w.calls()).find(c => c.cmd === 'cloud_reset')?.args).toEqual({ email: 'a@b.co', token: '123456', password: 'new-pass-9' });
+  // locked: nothing is written over it by itself
+  expect((await w.calls()).some(c => c.cmd === 'cloud_push')).toBe(false);
+  await page.getByLabel('Recovery code').fill('abcd-efgh-jkmn-pqrs-tvwx');
+  await page.getByRole('button', { name: 'Open the backup' }).click();
+  await expect(page.locator('main [role=status]')).toContainText('open');
+  expect((await w.calls()).find(c => c.cmd === 'cloud_unlock')?.args).toEqual({ code: 'ABCD-EFGH-JKMN-PQRS-TVWX' });
+});
+
+test('the second step: asked for when signing in, and a lost phone has a way', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_signin: { ...NOBODY, step: true }, cloud_step: { ...KEPT, second: true, hasCode: true } } });
+  await toPage(page, 'Account');
+  await page.locator('main .acct-seg').getByRole('button', { name: 'Sign in' }).click();
+  await page.locator('main input[type=email]').fill('a@b.co');
+  await page.locator('main input[type=password]').fill('moon-and-stars');
+  await page.locator('main .acct-submit').click();
+  await expect(page.locator('main h3')).toHaveText('Second step');
+  await page.getByRole('button', { name: "I don't have my phone" }).click();
+  await expect(page.getByLabel('Recovery code')).toBeVisible();
+  await page.getByRole('button', { name: "Enter the app's code" }).click();
+  await page.locator('main .acct-code').fill('654321');
+  await page.locator('main .acct-submit').click();
+  await expect(page.locator('main .acct-profile')).toContainText('Two-step');
+  expect((await w.calls()).find(c => c.cmd === 'cloud_step')?.args).toEqual({ code: '654321', lost: false });
+});
+
+test('switching the second step on: first a recovery code, then the square to scan', async ({ page }) => {
+  const path = Array.from({ length: 200 }, (_, i) => `M${(i * 7) % 29} ${(i * 3) % 29}h1v1h-1z`).join('');
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_status: KEPT, cloud_new_code: { code: 'ABCD-EFGH-JKMN-PQRS-TVWX', status: { ...KEPT, hasCode: true } }, cloud_second_start: { size: 29, path, secret: 'JBSWY3DPEHPK3PXP' }, cloud_second_on: { ...KEPT, hasCode: true, second: true } } });
+  await toPage(page, 'Account');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('output')).toHaveText('ABCD-EFGH-JKMN-PQRS-TVWX');
+  await page.getByRole('button', { name: 'I kept it' }).click();
+  await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible();
+  await expect(page.locator('.acct-scan code')).toHaveText('JBSW Y3DP EHPK 3PXP');
+  await page.locator('main .acct-code').fill('111222');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.locator('main [role=status]')).toContainText('is on');
+  await expect(page.getByRole('button', { name: 'Turn off' })).toBeVisible();
+  expect((await w.calls()).filter(c => c.cmd.startsWith('cloud_second')).map(c => c.cmd)).toEqual(['cloud_second_start', 'cloud_second_on']);
+});
+
+test('a new PC is offered the backup, with MoonCall or without; writing over it takes two presses', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_status: { ...KEPT, newer: true, call: true, callKnown: true }, cloud_pull: { prefs: { 'fm.test': '1', other: 'x' }, items: 2, status: { ...KEPT, call: true, callHere: true } } } });
+  await toPage(page, 'Account');
+  await expect(page.locator('main')).toContainText('take the place of');
+  await page.getByRole('button', { name: 'Back up this PC instead' }).click();
+  expect((await w.calls()).some(c => c.cmd === 'cloud_push')).toBe(false);
+  await page.getByRole('button', { name: 'Bring it to this PC' }).click();
+  await expect(page.locator('main [role=status]')).toContainText('on this PC');
+  expect((await w.calls()).find(c => c.cmd === 'cloud_pull')?.args).toEqual({ call: true });
+  expect(await page.evaluate(() => [localStorage.getItem('fm.test'), localStorage.getItem('other')])).toEqual(['1', null]);
 });
 
 test('Home has the looks, how much FoolMoon may take, and the switches used most', async ({ page }) => {

@@ -2,6 +2,15 @@
 
 ## Next
 
+### An account, if you want one
+- Settings ▸ Account: sign up with your email (a code verifies it), and your profile, MoonCall friends, look and settings are backed up by
+  themselves and come along to a new PC. Free. Nothing needs it, and chats are never sent.
+- The backup is sealed on your PC with a key made from your password; the password itself is not sent either. Nobody else can read it, not
+  even who runs the server.
+- Two-step sign-in with any authenticator app. A recovery code opens the backup after a forgotten password and gets you in without the phone.
+- MoonCall can move to the new PC with everybody in it; the old one lets go by itself.
+- The account and its backup can be deleted at any time.
+
 ### The notch
 - Of liquid glass it is one glass all the way: resting, on its way and open. While it opened and closed, a see-through pane without any blur
   stood in for the glass, and what was behind it showed through sharply.

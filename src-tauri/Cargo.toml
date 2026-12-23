@@ -24,6 +24,11 @@ windows-collections = "0.2"
 png = "0.18"
 cpal = "0.18"
 ureq = { version = "3", features = ["json"] }
+# the account: a key out of a password, and a backup only its owner can open
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+aes-gcm = "0.11"
+blake3 = "1"
+getrandom = "0.3"
 ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "ico", "tiff"] }
 # a look as a picture that carries itself: its code packed, as a QR code, and read back
@@ -64,6 +69,8 @@ image = { opt-level = 3 }
 gif = { opt-level = 3 }
 color_quant = { opt-level = 3 }
 weezl = { opt-level = 3 }
+argon2 = { opt-level = 3 }
+blake2 = { opt-level = 3 }
 
 # only for trying the capture window on a desktop nobody sees
 [dev-dependencies]

@@ -58,7 +58,7 @@ export const T = {
     famCallDesc: 'Mesaj, dosya, sesli ve görüntülü arama ve ekran paylaşımı doğrudan bilgisayardan bilgisayara gider. Hesap yok: arkadaşına bir kerelik kod gönderirsin. Sen açana kadar kapalıdır.',
     // Cloud cards
     cloudAcctTitle: 'E-posta doğrulamalı FoolMoon hesabı',
-    cloudAcctDesc: 'Kullanıcı adın ve e-postanla saniyeler içinde hesap aç; ayarların, görünümün ve bağlantıların güvenle yedeklensin.',
+    cloudAcctDesc: 'E-postanla hesap aç; profilin, arkadaşların ve ayarların yeni bilgisayarında da seninle olsun. Yedeğini senden başkası açamaz.',
     cloudSecTitle: 'Şifreli oturum ve kişisel kasa',
     cloudSecDesc: 'Oturumun, sohbetlerin ve pano geçmişin yalnızca bu bilgisayardaki hesabına kilitli tutulur; verilerin hep sana aittir.',
     badgeCloud: 'FoolMoon bulut',
@@ -128,7 +128,7 @@ export const T = {
     famCallTitle: 'MoonCall: Friends, With Nobody in Between',
     famCallDesc: 'Messages, files, voice and video calls and screen sharing go straight from PC to PC. No account: you send a friend a code that works once. It is off until you turn it on.',
     cloudAcctTitle: 'Email-Verified FoolMoon Account',
-    cloudAcctDesc: 'Create your account with a username and email in seconds; your settings, look and quick links stay backed up safely.',
+    cloudAcctDesc: 'Sign up with your email and your profile, friends and settings come along to a new PC. Nobody but you can open the backup.',
     cloudSecTitle: 'Encrypted Session & Private Vault',
     cloudSecDesc: 'Your session, chats and clipboard history stay locked to your Windows account; your data always belongs to you.',
     badgeCloud: 'FoolMoon Cloud',

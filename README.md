@@ -34,7 +34,7 @@ plays music, sets timers, answers messages and, when a task needs it, works the 
 keyboard itself.
 
 It is written in Rust and TypeScript on [Tauri](https://tauri.app), so it stays light on older
-laptops. There is no account to open and no telemetry.
+laptops. No account is needed, and there is no telemetry.
 
 ## Free to use
 
@@ -176,7 +176,7 @@ They stay under your windows, let clicks between them through, and rest while th
 ### Friends, without a service between you
 
 MoonCall is messages, files, voice and video calls and screen sharing that go straight from your PC to a
-friend's. There is no account: you send a code that works once, they paste it, and you are in each other's
+friend's. It needs no account: you send a code that works once, they paste it, and you are in each other's
 list. Groups stand down the left edge, each with a place to write and a voice room to walk into. A call rings
 in the notch and is answered there; during a call a small island beside the notch has the microphone
 and the red button. A shared game keeps moving: when the line is short the picture gets smaller, not
@@ -445,6 +445,15 @@ and one focus session, straight from one another on this PC, with no server betw
 - In Settings ▸ MoonCall: the free helper servers of the [iroh](https://iroh.computer) project, one of your own, or none; and hiding
   your internet address from friends.
 
+### Account
+
+- Only if you want one, and free: your profile, MoonCall friends, look and settings come along to a new PC. Chats are never sent.
+- The email address is verified with a code, and a second step with any authenticator app can be switched on.
+- The backup is sealed on your PC with a key made from your password, and the password itself is never sent. Whoever runs the server
+  cannot read it.
+- A recovery code opens it when the password is forgotten, and gets you in when the phone is lost.
+- MoonCall lives on one PC at a time: when it moves to the new one, the old one lets go.
+
 ### Devices
 
 - Moon Bridge joins this PC with an Android phone and with your other PCs. It comes with MoonFiles and is off until you turn it on.
@@ -690,8 +699,8 @@ the foot of each page; searching Settings finds them too.
 
 ## Privacy
 
-FoolMoon has no account, no telemetry and no server of its own. (An optional account that backs up
-your settings is planned for a later version; nothing will need it.) It goes online only for
+FoolMoon needs no account and has no telemetry. (The optional account keeps your email address, the name you
+gave and a backup that is sealed on your PC before it is sent.) It goes online only for
 something you ask for:
 
 - **MoonAgent** with a model on this PC sends nothing out. With a model on another computer, your

@@ -47,6 +47,47 @@ pub(crate) fn engine() -> Option<Arc<Engine>> {
     ON.guard().as_ref().map(|o| o.engine.clone())
 }
 
+fn disk() -> Disk {
+    Disk { dir: dir(), read: |p| vault::read(p), write: vault::write_sealed }
+}
+
+/// Who this PC's user is in MoonCall, for the account's backup.
+pub fn pack() -> Option<(Value, mooncall::carry::Pictures)> {
+    mooncall::carry::pack(&disk())
+}
+pub fn known() -> bool {
+    mooncall::carry::known(&disk())
+}
+/// Moves in from another PC. Not in the middle of a call.
+pub fn move_in(from: &Value, pics: mooncall::carry::Pictures) -> Result<(), String> {
+    if in_call() {
+        return Err("busy".into());
+    }
+    stop();
+    mooncall::carry::unpack(&disk(), from, pics)?;
+    APP.get().map_or(Ok(()), |a| turn(a, true))
+}
+/// It lives on another PC now: two with the same key would take each other's messages.
+pub fn move_out() {
+    if let Some(a) = APP.get() {
+        let _ = turn(a, false);
+    }
+}
+
+fn turn(app: &AppHandle, on: bool) -> Result<(), String> {
+    if on {
+        start(app)?;
+    }
+    let mut s = settings::stored();
+    s.call = on;
+    settings::set(s);
+    if !on {
+        stop();
+    }
+    tell(app, json!({"t": "state"}));
+    Ok(())
+}
+
 fn start(app: &AppHandle) -> Result<(), String> {
     let mut on = ON.guard();
     if on.is_some() {
@@ -56,7 +97,7 @@ fn start(app: &AppHandle) -> Result<(), String> {
     let name = Some(settings::stored().user_name).filter(|n| !n.trim().is_empty()).or_else(|| std::env::var("USERNAME").ok()).unwrap_or_else(|| "Moon".into());
     seal_files(&dir());
     let a = app.clone();
-    let cfg = Config { disk: Disk { dir: dir(), read: |p| vault::read(p), write: vault::write_sealed }, downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
+    let cfg = Config { disk: disk(), downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
     let engine = rt.block_on(Engine::start(cfg))?;
     let weak = Arc::downgrade(&engine);
     *on = Some(On { engine, rt });
@@ -613,20 +654,7 @@ pub fn call_ready() -> Vec<Value> {
 
 #[tauri::command]
 pub async fn call_switch(app: AppHandle, on: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if on {
-            start(&app)?;
-        }
-        let mut s = settings::stored();
-        s.call = on;
-        settings::set(s);
-        if !on {
-            stop();
-        }
-        tell(&app, json!({"t": "state"}));
-        Ok(())
-    })
-    .await
+    tauri::async_runtime::spawn_blocking(move || turn(&app, on)).await
     .map_err(|e| e.to_string())?
 }
 

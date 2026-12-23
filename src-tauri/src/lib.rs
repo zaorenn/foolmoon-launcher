@@ -625,6 +625,7 @@ pub fn run() {
             notices::start(handle.clone());
             keeper::tell(&handle, &std::env::args().collect::<Vec<_>>());
             call::init(handle.clone());
+            cloud::start();
             // On the first run the setup window gets the machine to itself; the pet comes after it.
             if !settings::stored().onboarded {
                 open_onboarding(&handle);
@@ -690,8 +691,9 @@ pub fn run() {
             call::call_do, call::call_gif, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
-            cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
+            cloud::cloud_status, cloud::cloud_prefs, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_reset, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
+            cloud::cloud_step, cloud::cloud_step_back, cloud::cloud_unlock, cloud::cloud_fresh, cloud::cloud_new_code, cloud::cloud_second_start, cloud::cloud_second_on, cloud::cloud_second_off, cloud::cloud_password, cloud::cloud_delete,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
             widgets::widgets_show, widgets::widgets_shape, widgets::widgets_covered, market::market_list, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_pick_start, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
             winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,

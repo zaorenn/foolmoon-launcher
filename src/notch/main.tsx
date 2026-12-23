@@ -11,6 +11,7 @@ import { Ic } from '../ui/icons';
 import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
 import { watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
+import { keepPrefs } from '../ui/prefs';
 import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
 import { BesideChip, FilmChip, useBeside, useFilm } from './live';
@@ -549,7 +550,7 @@ function Notch() {
     // the Sounds switch, told to the family once FoolMoon is up (MoonFiles' copy chime follows it)
     invoke('set_sounds', { on: !!getLook().sounds }).catch(() => {});
     invoke<Downloads | null>('notch_downloads').then(d => { if (d) { dlSeen.current = d.finished?.at ?? 0; setDl(d); } }, () => {});
-    const t = setInterval(() => setNow(new Date()), 15000);
+    const t = setInterval(() => setNow(new Date()), 15000), unkeep = keepPrefs();
     invoke<boolean>('live_get').then(setLiveState, () => {});
     const un = [
       on<{ agent: string; text: string; voice?: boolean; wake?: boolean }>('agent-ask', p => {
@@ -671,7 +672,7 @@ function Notch() {
         }
       }),
     ];
-    return () => { clearInterval(t); un.forEach(u => u.then(f => f())); s.dispose(); };
+    return () => { clearInterval(t); unkeep(); un.forEach(u => u.then(f => f())); s.dispose(); };
   }, []);
 
   useEffect(() => { if (dict?.state !== 'listening') return; const id = setInterval(() => setNow(new Date()), 250); return () => clearInterval(id); }, [dict?.state]);

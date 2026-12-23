@@ -92,10 +92,10 @@ pub fn unb64(s: &str) -> Option<Vec<u8>> {
     }
     Some(out)
 }
-fn hash(b: &[u8]) -> String {
+pub(crate) fn hash(b: &[u8]) -> String {
     blake3::hash(b).to_hex()[..32].to_string()
 }
-fn file(id: &str) -> String {
+pub(crate) fn file(id: &str) -> String {
     format!("looks/{id}.json")
 }
 
