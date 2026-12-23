@@ -84,7 +84,7 @@ export function NewRoom({ friends, onClose, onMade }: { friends: Friend[]; onClo
         <div className="fld"><span>{T.roomWho}</span><small>{T.roomWhoSub}</small></div>
         <div className="pickl">{friends.map(f => (
           <button key={f.id} type="button" role="checkbox" aria-checked={who.includes(f.id)} className={who.includes(f.id) ? 'on' : ''} disabled={!who.includes(f.id) && who.length >= MOST - 1} onClick={() => setWho(w => (w.includes(f.id) ? w.filter(x => x !== f.id) : [...w, f.id]))}>
-            <Face hue={f.hue} on={!!f.live} size={26} /><span>{nameOf(f)}</span>{who.includes(f.id) && <Ic n="check" sw={2.4} size={14} />}
+            <Face who={f.id} hue={f.hue} on={!!f.live} size={26} /><span>{nameOf(f)}</span>{who.includes(f.id) && <Ic n="check" sw={2.4} size={14} />}
           </button>
         ))}</div>
         {bad && <p className="bad" role="alert">{bad}</p>}
@@ -114,11 +114,11 @@ export function Info({ c, me, friends, onClose, onGone }: { c: Conv; me: string;
       {g && g.owner === me && <RoomCode id={g.id} code={g.code ?? null} onBad={setBad} />}
       {g && <div className="pickl">
         {g.members.map(m => (
-          <div key={m.id} className="mem"><Face hue={m.hue} on={m.id === me || !!m.live} size={26} /><span>{m.id === me ? T.you : m.name}</span><small>{m.id === g.owner ? T.owner : m.joined ? '' : T.invited}</small>
+          <div key={m.id} className="mem"><Face who={m.id} hue={m.hue} on={m.id === me || !!m.live} size={26} /><span>{m.id === me ? T.you : m.name}</span><small>{m.id === g.owner ? T.owner : m.joined ? '' : T.invited}</small>
             {g.owner === me && m.id !== me && <button className="ib" title={T.roomOut} aria-label={`${T.roomOut}: ${m.name}`} onClick={() => who(m.id, false)}><Ic n="x" sw={2} size={12} /></button>}
           </div>
         ))}
-        {g.owner === me && g.members.length < MOST && others.map(x => <button key={x.id} type="button" onClick={() => who(x.id, true)}><Face hue={x.hue} on={!!x.live} size={26} /><span>{nameOf(x)}</span><small>{T.roomAdd}</small><Ic n="plus" size={14} /></button>)}
+        {g.owner === me && g.members.length < MOST && others.map(x => <button key={x.id} type="button" onClick={() => who(x.id, true)}><Face who={x.id} hue={x.hue} on={!!x.live} size={26} /><span>{nameOf(x)}</span><small>{T.roomAdd}</small><Ic n="plus" size={14} /></button>)}
       </div>}
       {bad && <p className="bad" role="alert">{bad}</p>}
       {sure ? (

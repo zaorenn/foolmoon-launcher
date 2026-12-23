@@ -34,6 +34,15 @@
   130 %.
 - Files up to 10 GB straight from PC to PC, with the time that is left, pause and resume.
 
+### MoonCall, an app of its own
+- MoonCall has its own logo, its own entry in the Start menu and its own button on the taskbar; pinned, it opens MoonCall.
+- A profile, all of it free: a picture or a GIF of your own, another one as the cover (or one of five drawn ones), a second colour that tints
+  your card, six frames and a few words about you. Friends see it, also while you are away; it goes straight to their PCs and is kept sealed
+  there. GIFs are made small first, play on the card and under the pointer, and stand still while another window is in front.
+- Whoever shares their screen can stop others drawing on it with one button beside the call's others.
+- In a small window the buttons of a call no longer slip below its edge while a screen is shared.
+- The sound of a shared screen is as loud as everyone wants it for themselves, apart from the voice.
+
 ### Updates of the apps
 - An app that something starts again as soon as it closes (MoonFiles with its dock) is updated all the same. The update was given up when it
   was not gone within a few seconds.

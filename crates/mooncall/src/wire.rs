@@ -144,6 +144,11 @@ pub enum Frame {
     /// A call goes on in this group, for a member who is not in it: nothing rings.
     Going { call: String, group: String },
     Status { status: Status },
+    /// The picture and the rest of what they chose to look like.
+    Look { look: crate::look::Look },
+    /// A picture of yours that I do not have, by its hash; and a piece of one, as base64.
+    PicWant { id: String },
+    PicPart { id: String, #[serde(default)] last: bool, data: String },
     /// A tap on the shoulder. One that comes while its receiver is away is not kept.
     Nudge { kind: String },
     /// I would like to hear what you hear, or no longer.

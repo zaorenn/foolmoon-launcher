@@ -38,7 +38,7 @@ function Card({ x, conv, at, ago, onBad }: { x: Thing; conv: string; at?: number
       </div>
       <b className="pn" title={x.name}>{x.kind === 'note' ? x.name : x.name}</b>
       {x.about && <span className="pa">{x.about}</span>}
-      <small className="pw"><Face hue={x.hue} on size={14} />{x.mine ? T.you : x.who || T.pGone} · {ago}{x.size > 0 && ` · ${size(x.size)}`}</small>
+      <small className="pw"><Face who={x.by} hue={x.hue} on size={14} />{x.mine ? T.you : x.who || T.pGone} · {ago}{x.size > 0 && ` · ${size(x.size)}`}</small>
       {x.danger && !x.path && <small className="pd">{T.fDanger}</small>}
       <footer>
         {x.kind === 'file' && (x.path ? <button className="act" onClick={() => api.reveal(x.path!).catch(() => {})}><Ic n="folder" size={15} />{T.fShow}</button>

@@ -1,7 +1,7 @@
 // The left of the window: the groups down the edge, then the friends to write to or the rooms of
 // the group that is open, and at the foot whoever this PC belongs to, with the call that goes on.
 import { Ic } from '../ui/icons';
-import { Logo } from '../ui/logo';
+import LOGO from '../../crates/foolmoon-core/kit/icons/mooncall.svg';
 import { ask, Avatar, type CallNow, type Conv, doing, doingIcon, type People, RoomIcon, type Snap, T } from './parts';
 import { Ping } from './ping';
 import { LINE, type Call } from './rtc';
@@ -12,13 +12,13 @@ export function Rail({ convs, open, home, c, onHome, onOpen, menu, setMenu, onIn
   const shut = (then: () => void) => () => { setMenu(() => false); then(); };
   const one = (x: Conv) => (
     <button key={x.id} data-conv={x.id} className={'rl' + (x.id === open ? ' on' : '') + (x.unread && !x.muted ? ' new' : '')} aria-label={x.name} title={x.name} aria-current={x.id === open} onClick={() => onOpen(x.id)}>
-      {x.group ? <RoomIcon name={x.name} /> : <Avatar hue={x.friend!.hue} on={x.live} size={48} />}
+      {x.group ? <RoomIcon name={x.name} /> : <Avatar who={x.id} hue={x.friend!.hue} on={x.live} size={48} />}
       {x.unread > 0 && !x.muted ? <em>{badge(x.unread)}</em> : x.group && !x.group.joined ? <em>!</em> : (c?.conv === x.id || !!x.group?.going) && <em className="inc"><Ic n="vol" sw={2.2} size={11} /></em>}
     </button>
   );
   return (
     <nav className="rail" aria-label={T.groups}>
-      <button className={'rl home' + (home ? ' on' : '')} aria-label={T.friends} title={T.friends} aria-current={home} onClick={onHome}><span className="room"><Logo size={30} /></span></button>
+      <button className={'rl home' + (home ? ' on' : '')} aria-label={T.friends} title={T.friends} aria-current={home} onClick={onHome}><span className="room"><img src={LOGO} width={34} height={34} alt="" draggable={false} /></span></button>
       {convs.filter(x => x.friend && x.unread > 0 && !x.muted).map(one)}
       <i className="cut" />
       {convs.filter(x => x.group).sort((a, b) => a.name.localeCompare(b.name)).map(one)}
@@ -43,7 +43,7 @@ export function Home({ convs, open, q, setQ, onFriends, onOpen, line, waits, fin
       <h2>{T.dms}</h2>
       {convs.map(x => (
         <button key={x.id} data-conv={x.id} data-talk={x.friend?.id} className={'who' + (x.id === open ? ' on' : '') + (x.unread && !x.muted ? ' new' : '') + (x.live || x.group ? '' : ' away')} aria-current={x.id === open} onClick={() => onOpen(x.id)}>
-          {x.group ? <RoomIcon name={x.name} size={32} /> : <Avatar hue={x.friend!.hue} on={x.live} />}
+          {x.group ? <RoomIcon name={x.name} size={32} /> : <Avatar who={x.id} hue={x.friend!.hue} on={x.live} />}
           <span className="wt"><b>{x.name}{x.live && x.friend?.status?.mood && <i className="mk">{x.friend.status.mood}</i>}{x.muted && <Ic n="mute" size={12} />}</b><small>{line(x)}</small></span>
           {x.unread > 0 && <em>{badge(x.unread)}</em>}
         </button>
@@ -64,7 +64,7 @@ export function Room({ x, c, me, people, pool, onPool, onTop, onVoice }: { x: Co
       <button className={'row' + (pool ? ' on' : '')} aria-current={pool} onClick={() => onPool(true)}><Ic n="box" size={18} /><span>{T.pool}</span>{!!g.pool?.new && <em>{badge(g.pool.new)}</em>}</button>
       <h2>{T.voiceRooms}</h2>
       <button className={'row' + (mine ? ' in' : '')} disabled={!g.joined || mine} title={mine ? undefined : g.going ? T.comeIn : T.call} onClick={onVoice}><Ic n="vol" size={18} /><span>{T.voice}</span></button>
-      {mine ? [me, ...c.peers].map(id => <div key={id} className="invoice" data-talk={id}><Avatar hue={people.get(id)?.hue ?? 0} on size={24} /><span>{people.get(id)?.name ?? '?'}</span></div>) : n > 0 && <button className="invoice go" onClick={onVoice}><Ic n="people" size={15} /><span>{T.inside(n)}</span><b>{T.comeIn}</b></button>}
+      {mine ? [me, ...c.peers].map(id => <div key={id} className="invoice" data-talk={id}><Avatar who={id} hue={people.get(id)?.hue ?? 0} on size={24} /><span>{people.get(id)?.name ?? '?'}</span></div>) : n > 0 && <button className="invoice go" onClick={onVoice}><Ic n="people" size={15} /><span>{T.inside(n)}</span><b>{T.comeIn}</b></button>}
     </div>
   </>;
 }
@@ -86,7 +86,7 @@ export function Voice({ call, people, name, waits, onShow, onLeave }: { call: Ca
 export function Me({ me, online, mic, deaf, onMic, onDeaf, onMood, onSetup }: { onSetup: () => void; onMood: () => void; me: NonNullable<Snap['me']>; online: boolean; mic: boolean; deaf: boolean; onMic: () => void; onDeaf: () => void }) {
   return (
     <div className="meb" data-talk={me.id}>
-      <button className="mewho" onClick={onMood} title={T.mTitle} aria-label={T.mTitle}><Avatar hue={me.hue} on={online} /><span className="wt"><b>{me.name}{me.status?.mood && <i className="mk">{me.status.mood}</i>}</b><small>{doingIcon(me.status) && <Ic n={doingIcon(me.status)} size={11} />}{doing(me.status) || (online ? T.online : T.joining)}</small></span></button>
+      <button className="mewho" onClick={onMood} title={T.mTitle} aria-label={T.mTitle}><Avatar who={me.id} hue={me.hue} on={online} /><span className="wt"><b>{me.name}{me.status?.mood && <i className="mk">{me.status.mood}</i>}</b><small>{doingIcon(me.status) && <Ic n={doingIcon(me.status)} size={11} />}{doing(me.status) || (online ? T.online : T.joining)}</small></span></button>
       <button className={'sb' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={onMic}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
       <button className={'sb' + (deaf ? ' off' : '')} aria-pressed={!deaf} title={deaf ? T.deafOff : T.deafOn} aria-label={deaf ? T.deafOff : T.deafOn} onClick={onDeaf}><Ic n={deaf ? 'phonesoff' : 'phones'} size={18} /></button>
       <button className="sb" title={T.settings} aria-label={T.settings} onClick={onSetup}><Ic n="tune" size={18} /></button>

@@ -65,6 +65,7 @@ fn start(app: &AppHandle) -> Result<(), String> {
         while let Some(e) = weak.upgrade() {
             e.set_doing(doing());
             e.status_due();
+            e.looks_due();
             drop(e);
             std::thread::sleep(Duration::from_secs(4));
         }
@@ -364,6 +365,7 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     crate::style_frame(&w, 0x0024_1d2a, 0x001a_1618);
+    crate::callapp::dress(&w);
     let_it_hear(&w);
     let w2 = w.clone();
     w.on_window_event(move |e| match e {
@@ -427,6 +429,10 @@ pub enum Do {
     RoomCode { id: String, new: bool },
     RoomCodeCancel { id: String },
     Status { mood: String, line: String, until: u64 },
+    /// `pic` and `back` (base64) left out keep the picture, an empty one takes it away.
+    Look { look: mooncall::look::Look, #[serde(default)] pic: Option<String>, #[serde(default)] back: Option<String> },
+    /// Somebody's picture.
+    Picture { id: String },
     Share { music: bool, focus: bool },
     /// Files from friends come in by themselves, or ask first.
     Welcome { on: bool },
@@ -531,6 +537,11 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
         Do::RoomCode { id, new } => json!(e.room_code(&id, new)?),
         Do::RoomCodeCancel { id } => json!(e.room_code_cancel(&id)),
         Do::Status { mood, line, until } => json!(e.set_status(&mood, &line, until)),
+        Do::Look { look, pic, back } => {
+            let b = |p: Option<String>| p.map(|p| crate::packs::b64_decode(&p).ok_or("picture")).transpose();
+            json!(e.set_look(look, b(pic)?, b(back)?)?)
+        }
+        Do::Picture { id } => json!(e.picture(&id)),
         Do::Share { music, focus } => {
             let mut s = settings::stored();
             (s.call_music, s.call_focus) = (music, focus);
@@ -695,6 +706,17 @@ pub async fn call_thumb(path: String) -> Option<String> {
     })
     .await
     .ok()?
+}
+
+/// A moving picture for the profile, cut and made small (gifs.rs). `kind`: pic, back.
+#[tauri::command]
+pub async fn call_gif(data: String, back: bool, x: f32, y: f32, zoom: f32) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let b = crate::packs::b64_decode(&data).ok_or("picture")?;
+        crate::gifs::small(&b, if back { (480, 180) } else { (160, 160) }, (x, y, zoom), mooncall::look::PICTURE).map(|b| mooncall::look::b64(&b)).ok_or_else(|| "picture".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Friends, conversations and this PC's key are never plain on disk: what an earlier version left so is sealed.

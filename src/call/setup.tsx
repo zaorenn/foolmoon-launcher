@@ -7,13 +7,14 @@ import { Ways } from '../settings/call';
 import { allTo, DeviceRows, ShareRows, useAll, useDevices } from './devices';
 import { Through } from './gate';
 import { HIGH, LOW, voicing } from './voicing';
-import { ask, Face, Hue, L, say, type Snap, T } from './parts';
+import { Profile } from './profile';
+import { ask, L, say, type Snap, T } from './parts';
 import { type Call, openMic, voice, type Voice } from './rtc';
 import { SheetBox } from './sheets';
 
 const pct = (n: number) => (L === 'tr' ? `%${n}` : `${n}%`);
 type Page = 'me' | 'sound' | 'chat' | 'files' | 'ways';
-const PAGES: [Page, string, string][] = [['sound', 'mic', T.dSound], ['me', 'smile', T.dMe], ['chat', 'chats', T.dChat], ['files', 'attach', T.dFiles], ['ways', 'globe', T.dWays]];
+const PAGES: [Page, string, string][] = [['me', 'smile', T.dMe], ['sound', 'mic', T.dSound], ['chat', 'chats', T.dChat], ['files', 'attach', T.dFiles], ['ways', 'globe', T.dWays]];
 /** How large the words of a conversation are, in per cent. */
 export const WORDS = [90, 100, 115, 130];
 export const wordsNow = () => { const n = Number(localStorage.getItem('call.words')); return WORDS.includes(n) ? n : 100; };
@@ -79,16 +80,14 @@ function tryOut(id: string) {
 }
 
 export function Setup({ snap, call, load, onClose, words, onWords, onSizes }: { snap: Snap; call: Call | null; load: () => void; onClose: () => void; words: number; onWords: (n: number) => void; onSizes: () => void }) {
-  const [page, setPage] = useState<Page>('sound');
+  const [page, setPage] = useState<Page>('me');
   const [bad, setBad] = useState('');
-  const [name, setName] = useState(snap.me!.name);
   const [v, setV] = useState(voice);
   const [dev] = useDevices(call);
   const all = useAll();
   const [points, setPoints] = useState(() => localStorage.getItem('call.marks') !== '0');
   const fail = (e: unknown) => setBad(say(e));
   const tell = (what: { do: string } & Record<string, unknown>) => { setBad(''); ask(what).then(load, fail); };
-  const me = (n: string, hue: number) => tell({ do: 'me', name: n, hue });
   const share = (p: Partial<{ music: boolean; focus: boolean }>) => tell({ do: 'share', music: false, focus: false, ...snap.share, ...p });
   const sound = (k: keyof Voice, on: boolean) => { localStorage.setItem('call.' + k, on ? '1' : '0'); setV(voice()); call?.mic(); };
   const point = (on: boolean) => { setPoints(on); if (call) call.allow(on); else localStorage.setItem('call.marks', on ? '1' : '0'); };
@@ -106,8 +105,7 @@ export function Setup({ snap, call, load, onClose, words, onWords, onSizes }: { 
         <nav role="tablist" aria-orientation="vertical" aria-label={T.settings} onKeyDown={turn}>{PAGES.map(([id, icon, t]) => <button key={id} role="tab" aria-selected={page === id} tabIndex={page === id ? 0 : -1} className={'row' + (page === id ? ' on' : '')} onClick={() => { setPage(id); setBad(''); }}><Ic n={icon} size={17} /><span>{t}</span></button>)}</nav>
         <div className="spage" role="tabpanel" key={page} aria-label={PAGES.find(p => p[0] === page)![2]}>
           {page === 'me' && <>
-            <div className="sme"><Face hue={snap.me!.hue} on size={64} /><label className="fld"><span>{T.sName}</span><input value={name} maxLength={32} spellCheck={false} onChange={e => setName(e.target.value)} onBlur={() => { const n = name.trim(); if (n && n !== snap.me!.name) me(n, snap.me!.hue); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label></div>
-            <Row title={T.sColour}><Hue value={snap.me!.hue} onChange={h => me(name.trim() || snap.me!.name, h)} /></Row>
+            <Profile snap={snap} load={load} onBad={setBad} />
             <Row title={T.mMusic} sub={T.mMusicSub}><Sw on={!!snap.share?.music} label={T.mMusic} onChange={on => share({ music: on })} /></Row>
             <Row title={T.mFocus} sub={T.mFocusSub}><Sw on={!!snap.share?.focus} label={T.mFocus} onChange={on => share({ focus: on })} /></Row>
           </>}

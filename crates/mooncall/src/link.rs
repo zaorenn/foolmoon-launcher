@@ -399,6 +399,7 @@ impl Engine {
         self.flush(peer);
         self.files_resume(peer);
         self.status_say(Some(peer));
+        self.look_say(Some(peer));
         self.pool_arrived(peer);
         self.rooms_arrived(peer);
         self.call_arrived(peer);
@@ -525,6 +526,9 @@ impl Engine {
             Frame::Leave { call, why } => self.call_left(peer, &call, &why),
             Frame::Going { call, group } => self.call_goes(peer, &call, &group),
             Frame::Status { status } => self.status_heard(peer, status),
+            Frame::Look { look } => self.look_heard(peer, look),
+            Frame::PicWant { id } => self.pic_wanted(peer, &id),
+            Frame::PicPart { id, last, data } => self.pic_part(peer, &id, &data, last),
             Frame::Nudge { kind } => self.nudged(peer, &kind),
             Frame::Hear { on } => self.hears(peer, on),
             Frame::Song { song } => self.sung(peer, song),

@@ -9,6 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import '../ui/native';
 import '../ui/tokens.css';
 import './call.css';
+import { learn } from './looks';
 import { titleBar } from '../ui/titlebar';
 import { emit, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
@@ -123,7 +124,7 @@ function Window() {
   const stick = useRef(true);
   const [low, setLow] = useState(false);
 
-  const load = useCallback(() => invoke<Snap>('call_state').then(setSnap, () => {}), []);
+  const load = useCallback(() => invoke<Snap>('call_state').then(s => { learn(s); setSnap(s); }, () => {}), []);
   const seen = useCallback(() => { const c = now.current.open; if (c && !now.current.pool && !now.current.hid && document.hasFocus()) ask({ do: 'read', conv: c }).catch(() => {}); }, []);
 
   useEffect(() => {
@@ -365,7 +366,7 @@ function Window() {
       <main className={(c ? 'incall' : '') + (bigNow ? ' large' + (chat ? '' : ' nochat') : '')}>
         {ringing && (
           <div className="ringbar" role="alert">
-            <Face hue={people.get(ringing.from)?.hue ?? 0} on size={80} talk />
+            <Face who={ringing.from} hue={people.get(ringing.from)?.hue ?? 0} on size={80} talk />
             <b>{ringing.name}</b><small>{ringText(ringing, snap)}</small>
             <span><button className="cbtn leave" title={T.decline} aria-label={T.decline} onClick={() => answer(false)}><Ic n="hang" size={22} /></button><button className="cbtn yes" title={T.answer} aria-label={T.answer} onClick={() => answer(true)}><Ic n="phone" size={20} /></button></span>
           </div>
@@ -380,7 +381,7 @@ function Window() {
         ) : <>
           <header>
             <button className="ttl2" onClick={() => setSheet({ k: 'info', id: here.id })} title={T.details}>
-              {here.group ? <Ic n={pool ? 'box' : 'hash'} size={20} /> : <Avatar hue={here.friend!.hue} on={here.live} size={26} />}
+              {here.group ? <Ic n={pool ? 'box' : 'hash'} size={20} /> : <Avatar who={here.id} hue={here.friend!.hue} on={here.live} size={26} />}
               <b>{here.group ? (pool ? T.pool : T.general) : here.name}</b><i className="vl" />
               <small>{here.friend ? (here.friend.blocked ? T.blocked : here.live ? wayName(here.friend.live) + (here.friend.live!.ms ? ` · ${here.friend.live!.ms} ms` : '') : here.friend.seen ? T.seen(when(here.friend.seen)) : T.never) : here.group!.members.filter(m => m.id !== me.id).map(m => m.name).join(', ')}</small>
             </button>
@@ -395,7 +396,7 @@ function Window() {
             {pool ? <PoolPage x={here} ago={when} moving={moving} onBad={setBad} bad={bad} /> : <div className="convo">
               <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
                 <div className="col" role="log" aria-live="polite">
-                  {(top || !msgs.length) && <div className="began">{here.group ? <Faces list={here.group.members.filter(m => m.id !== me.id)} size={72} /> : <Face hue={here.friend!.hue} on={here.live} size={72} />}<h1>{here.name}</h1><p>{msgs.length ? T.begin(here.name) : T.empty(here.name)}</p></div>}
+                  {(top || !msgs.length) && <div className="began">{here.group ? <Faces list={here.group.members.filter(m => m.id !== me.id)} size={72} /> : <Face who={here.id} hue={here.friend!.hue} on={here.live} size={72} />}<h1>{here.name}</h1><p>{msgs.length ? T.begin(here.name) : T.empty(here.name)}</p></div>}
                   {msgs.map((m, i) => {
                     const p = msgs[i - 1], day = !p || daysAgo(p.at, m.at) !== 0;
                     const r = m.re ? msgs.find(x => x.id === m.re) : undefined;
@@ -404,7 +405,7 @@ function Window() {
                     return (
                       <div key={m.id} className="mday">
                         {day && <div className="dayl"><span>{[T.today, T.yesterday][daysAgo(m.at, Date.now())] ?? dayName(m.at)}</span></div>}
-                        <Message m={m} conv={here.id} me={me.id} name={names} head={head} when={stamp(m.at)} who={{ name: w?.name ?? '?', hue: w?.hue ?? 0, on: !!w?.live }} note={m === last ? receipt(m) : ''}
+                        <Message m={m} conv={here.id} me={me.id} name={names} head={head} when={stamp(m.at)} who={{ id: m.from || me.id, name: w?.name ?? '?', hue: w?.hue ?? 0, on: !!w?.live }} note={m === last ? receipt(m) : ''}
                           reTo={r ? { who: names(r.from || me.id), hue: people.get(r.from || me.id)?.hue ?? 0, text: r.gone ? T.gone : r.text || r.file?.name || '' } : undefined} moving={moving[m.id] ?? snap.moving?.find(x => x.id === m.id)} onReply={x => { setRe(x); area.current?.focus(); }} />
                       </div>
                     );

@@ -112,6 +112,7 @@ test('its settings open in the window, and the parts keep the size they were giv
   const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO }, size: [1180, 760] });
   await page.getByRole('button', { name: 'MoonCall settings' }).click();
   const box = page.getByRole('dialog', { name: 'MoonCall settings' });
+  await box.getByRole('tab', { name: 'Sound and picture' }).click();
   await expect(box.getByRole('combobox', { name: 'Microphone' })).toBeVisible();
   // the threshold follows the room, or is a line one drags on the loudness bar
   await expect(box.getByRole('slider', { name: 'Threshold' })).toHaveCount(0);
@@ -142,6 +143,57 @@ test('its settings open in the window, and the parts keep the size they were giv
   await expect.poll(wide).toBe(324);
   await edge.dblclick();
   expect(await wide()).toBe(244);
+});
+
+/** Two pictures of one pixel. */
+const GIF = 'R0lGODlhAQABAPAAAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAQABAAACAkQBACH5BAAKAAAALAAAAAABAAEAAAICTAEAOw==';
+test('a profile: a picture of one\'s own, cut to a circle, colours and a few words', async ({ page }) => {
+  const look = { hue2: 42, cover: 'waves', edge: 'dash', about: 'Night owl', pic: 'abc', back: '' };
+  const app = await open(page, 'call', { answers: { call_state: { ...SNAP, me: { ...SNAP.me, look: { hue2: null, cover: '', edge: '', about: '', pic: '', back: '' } }, friends: [friend(ELIF, 'Elif', 350, { look })] }, call_do: { ...DO, map: { ...DO.map, picture: GIF } }, call_gif: GIF }, size: [1180, 800] });
+  const did = async (what: string) => (await app.calls()).filter(c => c.cmd === 'call_do').map(c => (c.args as { what: Record<string, unknown> }).what).filter(w => w.do === what);
+  // a friend's picture is asked for once, and stands wherever they do
+  const row = page.locator('.side').getByRole('button', { name: 'Elif' }).locator('.face');
+  await expect(row.locator('.mv')).toHaveAttribute('src', 'data:image/gif;base64,' + GIF);
+  // it moves only under the pointer, and on their card
+  await expect(row.locator('.mv')).toBeHidden();
+  await expect(row.locator('img').first()).toBeVisible();
+  await row.hover();
+  await expect(row.locator('.mv')).toBeVisible();
+  await page.locator('.side').getByText('Elif').click();
+  await expect(page.locator('.whos .banner')).toHaveClass(/waves/);
+  await expect(page.locator('.whos')).toContainText('Night owl');
+  expect(await did('picture')).toEqual([{ do: 'picture', id: 'abc' }]);
+  await expect(page.locator('.whos .bigav .mv')).toBeVisible();
+  // another window in front: everything stands still
+  await page.evaluate(() => { document.hasFocus = () => false; dispatchEvent(new Event('blur')); });
+  await expect(page.locator('.whos .bigav .mv')).toBeHidden();
+  await page.evaluate(() => { document.hasFocus = () => true; dispatchEvent(new Event('focus')); });
+  await page.getByRole('button', { name: 'MoonCall settings' }).click();
+  await page.getByRole('radio', { name: 'Dawn' }).click();
+  await expect.poll(() => did('look')).toEqual([{ do: 'look', look: { hue2: null, cover: 'dawn', edge: '', about: '' } }]);
+  await page.getByRole('radio', { name: 'Orbit' }).click();
+  await page.getByLabel('About me').fill('Hello');
+  await page.getByLabel('About me').blur();
+  await expect.poll(async () => (await did('look')).at(-1)).toMatchObject({ look: { about: 'Hello' } });
+  // a picture of any shape comes out as a small square JPEG
+  const wide = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 300; const g = c.getContext('2d')!; g.fillStyle = '#c33'; g.fillRect(0, 0, 900, 300); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await page.locator('.pf input[type=file]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: wide });
+  await page.getByRole('slider', { name: 'Zoom' }).fill('2');
+  await page.locator('.crop canvas').press('ArrowLeft');
+  await page.screenshot({ path: test.info().outputPath('crop.png') });
+  await page.getByRole('button', { name: 'Use this' }).click();
+  await expect.poll(async () => String((await did('look')).at(-1)?.pic).slice(0, 4)).toBe('/9j/');
+  expect(String((await did('look')).at(-1)?.pic).length).toBeLessThan(400_000);
+  // one that moves is cut by the app, and stays a GIF; as a cover it is chosen at once
+  await page.getByRole('button', { name: 'Cover picture' }).click();
+  await page.locator('.pf input[type=file]').setInputFiles({ name: 'me.gif', mimeType: 'image/gif', buffer: Buffer.from(GIF, 'base64') });
+  await expect(page.locator('.crop')).toContainText('keep moving');
+  await page.getByRole('button', { name: 'Use this' }).click();
+  await expect.poll(async () => (await did('look')).at(-1)).toMatchObject({ look: { cover: 'own' }, back: GIF });
+  expect((await app.calls()).find(c => c.cmd === 'call_gif')?.args).toMatchObject({ data: GIF, back: true, x: 0.5, y: 0.5, zoom: 1 });
+  // something that is no picture is said to be none
+  await page.locator('.pf input[type=file]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nothing') });
+  await expect(page.getByRole('alert')).toContainText('did not open');
 });
 
 test('codes, details and a group that asks', async ({ page }) => {
@@ -249,6 +301,23 @@ test('two windows in a call hear and see each other, and find each other again',
   await a.mouse.up();
   await expect.poll(async () => (await marks()).at(-1)?.mark.end).toBe(true);
   expect((await marks()).slice(1).flatMap(m => m.mark.p).length).toBeGreaterThan(8);
+  // whoever shares can end the drawing with one press: the pen is gone over there, and comes back when it is allowed again
+  const may = b.locator('.stage').getByRole('button', { name: 'Let friends draw' });
+  await expect(may).toHaveAttribute('aria-pressed', 'true');
+  await may.click();
+  await expect(a.locator('.stage').getByRole('button', { name: 'the pen' })).toHaveCount(0);
+  await expect(a.locator('.scr')).not.toContainText('Click or draw');
+  await may.click();
+  await a.locator('.stage').getByRole('button', { name: 'Take the pen' }).click();
+  // the shared screen has a loudness of its own for whoever watches; the voice keeps its own
+  const loud = () => a.locator('.tile:not(.own) audio').evaluateAll(l => l.map(x => (x as HTMLAudioElement).volume));
+  await a.getByRole('slider', { name: 'Sound of the shared screen' }).fill('0.3');
+  await expect.poll(loud).toEqual([1, 0.3]);
+  await a.getByRole('button', { name: 'Mute the shared screen' }).click();
+  await expect.poll(loud).toEqual([1, 0]);
+  await a.getByRole('button', { name: 'Unmute the shared screen' }).click();
+  await expect.poll(loud).toEqual([1, 0.3]);
+  await expect(b.getByRole('slider', { name: 'Sound of the shared screen' })).toHaveCount(0);
   // the pen is put down with Escape, and taken again
   await a.keyboard.press('Escape');
   await expect(a.locator('.scr')).not.toContainText('Click or draw');

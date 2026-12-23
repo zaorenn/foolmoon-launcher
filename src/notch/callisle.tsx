@@ -48,7 +48,7 @@ function Who({ c, d, size }: { c: CallNow; d: Desk | null; size: number }) {
   const l = [...(d?.who ?? [])].sort((a, b) => +says.includes(b.id) - +says.includes(a.id)).slice(0, 2);
   return (
     <button className={'cwho' + (d && says.includes(d.me) ? ' me' : '')} onClick={show(c)} title={[d?.name, one && T.speaks(one.name), T.showCall].filter(Boolean).join(' · ')} aria-label={T.showCall}>
-      {l.length ? <span className="cf">{l.map(w => <span key={w.id} className={says.includes(w.id) ? 'says' : ''}><Face hue={w.hue} on size={size} /></span>)}</span> : <Ic n="phone" sw={2} size={13} />}
+      {l.length ? <span className="cf">{l.map(w => <span key={w.id} className={says.includes(w.id) ? 'says' : ''}><Face who={w.id} hue={w.hue} on size={size} /></span>)}</span> : <Ic n="phone" sw={2} size={13} />}
       <time>{c.since ? span(Math.max(0, (now - c.since) / 1000)) : T.calling}</time>
     </button>
   );

@@ -181,7 +181,8 @@ list. Groups stand down the left edge, each with a place to write and a voice ro
 in the notch and is answered there; during a call a small island beside the notch has the microphone
 and the red button. A shared game keeps moving: when the line is short the picture gets smaller, not
 slower. A file that could run something is taken by holding its button down, so nothing arrives by a
-stray click. Off until you turn it on in Settings ▸ MoonCall.
+stray click. It has its own entry in the Start menu and its own button on the taskbar. Off until you turn
+it on in Settings ▸ MoonCall.
 
 Every conversation has a pool where files, notes, links, looks and widgets stay for everybody in it, and come
 from whoever has them, with no server that keeps a copy. Focus together, see what a friend is listening to,
@@ -438,6 +439,8 @@ and one focus session, straight from one another on this PC, with no server betw
 - What you write to a friend who is away waits on your PC and goes out when you are both on.
 - A friend's file shows its name, size and kind first and is taken by holding the button. Programs carry a warning, nothing opens by
   itself, and Windows is told that the file came from outside.
+- A profile, free down to the last frame: a picture or GIF of your own, another as the cover, two colours, frames, a few words.
+- Whoever shares a screen decides whether others may draw on it; whoever watches decides how loud it is for them.
 - A safety number both of you can read out; mute, block, a name of your own for each friend.
 - In Settings ▸ MoonCall: the free helper servers of the [iroh](https://iroh.computer) project, one of your own, or none; and hiding
   your internet address from friends.

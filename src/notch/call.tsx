@@ -25,7 +25,7 @@ export function RingCard({ r, pet }: { r: Ring; pet: React.ReactNode }) {
   const answer = (yes: boolean) => { ask({ do: 'answer', yes }).then(() => { if (yes) return invoke('call_open', { conv: r.conv }); }).catch(() => {}); };
   return (
     <motion.div className="msg ringc" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onClick={e => e.stopPropagation()} role="alert">
-      <Face hue={r.hue ?? 0} on size={40} talk />
+      <Face who={r.from} hue={r.hue ?? 0} on size={40} talk />
       <div className="who"><b>{r.name}</b><small>{r.room ? `${T.ringsYou} · ${r.room}` : T.ringsYou}</small></div>
       <span className="sp" />{pet}
       <button className="rcb no" onClick={() => answer(false)} title={T.decline} aria-label={T.decline}><Ic n="hang" size={17} /></button>

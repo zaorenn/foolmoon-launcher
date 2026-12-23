@@ -12,6 +12,7 @@ const P: Record<string, string> = {
   doc: '<path d="M7.5 3H14l4.5 4.5V19a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v4.5h4.5"/><g class="i2"><path d="M9 13h6M9 17h3.5"/></g>',
   pen: '<path d="M4 20l1-4L16.2 4.8a2.1 2.1 0 0 1 3 3L8 19z"/><g class="i2"><path d="M14 20h6"/></g>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  scribble: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6"/><g class="i2"><path d="M7 12.5c1.6-4.4 3.4-4.4 3.8-2s1.6 2.4 2.7.6 2.2-1.4 3.5.4"/></g>',
   tune: '<path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><g class="i2"><circle cx="15" cy="8" r="2.6"/><circle cx="9" cy="16" r="2.6"/></g>',
   dock: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><g class="i2"><path d="M8 16h8" stroke-width="2.6"/></g>',
   notch: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><g class="i2"><path d="M9 8h6" stroke-width="2.6"/></g>',

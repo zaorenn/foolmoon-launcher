@@ -118,8 +118,9 @@ fn code_in(bytes: &[u8]) -> Option<String> {
     let gray = pic.to_luma8();
     let (w, h) = gray.dimensions();
     let found = |g: &image::GrayImage| codes(g).iter().find_map(|t| meant(t));
-    // a small copy: its squares are looked at larger
-    found(&gray).or_else(|| (w.max(h) <= 2200).then(|| image::imageops::resize(&gray, w * 2, h * 2, image::imageops::FilterType::CatmullRom)).and_then(|g| found(&g)))
+    // a small copy: its squares are looked at larger, and at another size when they fall badly on the grid of points at the first
+    let larger = |half: u32| image::imageops::resize(&gray, w * half / 2, h * half / 2, image::imageops::FilterType::CatmullRom);
+    found(&gray).or_else(|| [4, 3, 6, 5].into_iter().filter(|half| w.max(h) * half <= 8800).find_map(|half| found(&larger(half))))
 }
 
 fn t(tr: &str, en: &str) -> String {

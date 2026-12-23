@@ -241,6 +241,7 @@ main header{display:flex;align-items:center;gap:12px;height:48px;flex:none;paddi
 .crown{display:grid;color:var(--warn)}
 .whos>.act{margin:14px 6px 0}
 .whos.card{padding:0 0 14px}
+.whos.card.tint{background:linear-gradient(180deg,color-mix(in oklab,hsl(var(--hue) 60% 45%) 20%,var(--in0)),color-mix(in oklab,hsl(var(--hue2) 60% 45%) 26%,var(--in0)))}
 .banner{height:104px;flex:none;background:linear-gradient(135deg,hsl(var(--hue) 42% 46%),hsl(var(--hue) 38% 26%))}
 .bigav{position:relative;align-self:flex-start;display:grid;margin:-46px 0 0 16px;border-radius:50%;box-shadow:0 0 0 6px var(--stone);background:var(--stone)}
 .bigav>i{right:3px;bottom:3px;width:18px;height:18px;max-width:none;max-height:none;box-shadow:0 0 0 5px var(--stone)}
@@ -302,8 +303,8 @@ button.rnd:hover:not(:disabled){background:var(--sel);color:var(--ink)}
 .ringbar b{margin-top:14px;font:600 var(--f5) var(--font-display);overflow-wrap:anywhere}
 .ringbar small{color:var(--ink2);font-size:var(--f3)}
 .ringbar>span:last-child{display:flex;gap:26px;margin-top:17px}
-.stage{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0;flex:0 0 clamp(200px,var(--h-stage,clamp(264px,46%,440px)),calc(100% - 200px));padding:12px 16px 16px;background:#0b0b0e;color:#f3f3f5;--ink:#f3f3f5;--ink2:#b9b9c2;--bad:#ff8a84;--stone:#0b0b0e}
-.stage.shows{flex-basis:clamp(200px,var(--h-stage,62%),calc(100% - 200px))}
+.stage{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;flex:0 0 clamp(200px,var(--h-stage,clamp(264px,46%,440px)),calc(100% - 200px));padding:12px 16px 16px;background:#0b0b0e;color:#f3f3f5;--ink:#f3f3f5;--ink2:#b9b9c2;--bad:#ff8a84;--stone:#0b0b0e}
+.stage.shows{gap:10px;flex-basis:clamp(200px,var(--h-stage,calc(100% - 170px)),calc(100% - 150px))}
 /* large: the call has the room, the conversation stands beside it as wide as it was dragged */
 main.large{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto min(var(--w-chat,380px),58%)}
 main.large>header{grid-column:1/-1}
@@ -335,7 +336,7 @@ main.large.nochat>.under{display:none}
 .scr small i{margin-left:8px;font-style:normal;opacity:.72}
 .scr small{pointer-events:none;position:absolute;left:10px;bottom:10px;padding:4px 9px;border-radius:var(--r1);background:rgb(0 0 0 / .7);color:#fff;font-size:var(--f2)}
 .tiles{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));justify-content:center;gap:9px}
-.shows .tiles{flex:none;height:112px}
+.shows .tiles{flex:none;height:clamp(64px,14vh,112px)}
 .tile{position:relative;display:grid;place-items:center;min-height:0;border-radius:var(--r2);background:hsl(var(--hue) 24% 23%);overflow:hidden}
 .tile::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;transition:box-shadow .12s}
 .tile[data-talks]::after{box-shadow:inset 0 0 0 3px #3fd08a,inset 0 0 22px #2fae6e66}
@@ -586,3 +587,50 @@ textarea.code:focus{box-shadow:0 0 0 1.5px var(--acc2)}
 .rcode>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .rcode>div small{flex-basis:100%}
 @media (prefers-reduced-motion:reduce){.nudged>i,.flown,.cw:has(.nudged.poke)>*{animation:none}}
+
+/* ── the profile ──────────────────────────────────────────────────────────── */
+.banner.fade{background:linear-gradient(120deg,hsl(var(--hue) 62% 52%),hsl(var(--hue2) 62% 46%))}
+.banner.stars{background:radial-gradient(circle 1.300px at 12% 30%,#fff 98%,#0000),radial-gradient(circle 1px at 27% 68%,#fffc 98%,#0000),radial-gradient(circle 1.600px at 44% 22%,#fff 98%,#0000),radial-gradient(circle 1px at 58% 56%,#fffa 98%,#0000),radial-gradient(circle 1.400px at 72% 26%,#fffd 98%,#0000),radial-gradient(circle 1px at 84% 66%,#fffb 98%,#0000),radial-gradient(circle 1.200px at 93% 34%,#fff 98%,#0000),linear-gradient(160deg,hsl(var(--hue) 44% 17%),hsl(var(--hue2) 46% 32%))}
+.banner.waves{background:radial-gradient(120% 90% at 20% 125%,hsl(var(--hue2) 60% 50%) 60%,#0000 60.500%),radial-gradient(120% 100% at 85% 135%,hsl(var(--hue2) 56% 40%) 62%,#0000 62.500%),linear-gradient(180deg,hsl(var(--hue) 52% 38%),hsl(var(--hue) 46% 28%))}
+.banner.rings{background:repeating-radial-gradient(circle at 82% 10%,hsl(var(--hue2) 62% 56% / .55) 0 2px,#0000 2px 16px),linear-gradient(135deg,hsl(var(--hue) 46% 44%),hsl(var(--hue) 40% 22%))}
+.banner.dawn{background:radial-gradient(60% 120% at 50% 110%,hsl(var(--hue2) 88% 70%),hsl(var(--hue2) 66% 46% / .6) 45%,#0000 75%),linear-gradient(180deg,hsl(var(--hue) 46% 20%),hsl(var(--hue) 48% 36%))}
+.abt{margin:0;font-size:var(--f3);line-height:1.5;color:var(--ink);white-space:pre-line;overflow-wrap:anywhere}
+.pf{display:flex;flex-direction:column;gap:12px;margin-bottom:8px}
+.pfcard{--stone:var(--in0);display:flex;flex-direction:column;border-radius:var(--r3);overflow:hidden;background:var(--in0);padding-bottom:14px}
+.pfcard .banner{height:92px}
+.pfface{padding:0;border:0;cursor:pointer}
+.bigav.pfface>em{left:auto;top:auto;right:-4px;bottom:-4px;color:var(--ink)}
+.pfface:focus-visible{outline:2px solid var(--acc2);outline-offset:3px}
+.pfname{display:flex;flex-direction:column;gap:3px;padding:12px 16px 0}
+.pfname b{font:600 var(--f5,18px)/1.2 var(--font)}
+.pfname small{font-size:var(--f3);line-height:1.45;color:var(--ink2);white-space:pre-line;overflow-wrap:anywhere}
+.crop.back{flex-direction:column;align-items:flex-start}
+.crop.back canvas{border-radius:var(--r2)}
+.banner>img{display:block;width:100%;height:100%;object-fit:cover}
+.banner>.mv{display:none}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.whos,.pfcard)>.banner:has(.mv)>:not(.mv){display:none}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.whos,.pfcard)>.banner>.mv{display:block}
+.pfbtns{display:flex;flex-wrap:wrap;gap:8px}
+.pf textarea{resize:none;min-height:62px;padding:10px 12px;border:0;border-radius:var(--r2);background:var(--in0);color:var(--ink);font:400 var(--fr)/1.45 var(--font)}
+.pf textarea:focus-visible{outline:2px solid var(--acc2);outline-offset:-2px}
+.pfrow{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.pfrow>b{font-weight:500;font-size:var(--fr)}
+.pfpick{display:flex;flex-wrap:wrap;gap:8px;padding:2px}
+.pfpick button{display:grid;place-items:center;min-width:48px;height:48px;padding:4px;border:0;border-radius:var(--r2);background:var(--in0)}
+.pfpick button.on{box-shadow:0 0 0 2px var(--acc2)}
+.pfpick button:focus-visible{outline:2px solid var(--acc2);outline-offset:3px}
+.pfpick .banner{overflow:hidden;width:66px;height:40px;border-radius:calc(var(--r2) - 3px)}
+.crop{display:flex;align-items:center;gap:18px}
+.crop canvas{flex:none;border-radius:50%;cursor:grab;touch-action:none}
+.crop canvas:active{cursor:grabbing}
+.crop canvas:focus-visible{outline:2px solid var(--acc2);outline-offset:3px}
+.cropby{display:flex;flex-direction:column;gap:12px;flex:1;min-width:0}
+.cropby small{color:var(--ink2);font-size:var(--f2);line-height:1.45}
+.cropby>span{display:flex;gap:8px}
+/* ── the shared screen: how loud it is here, and who may draw ─────────────── */
+.shvol{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:8px;width:188px;height:34px;padding:0 12px 0 3px;border-radius:17px;background:rgb(0 0 0 / .7);color:#fff;cursor:default}
+.shvol .ib{width:28px;height:28px;color:inherit}
+.shvol input{flex:1;min-width:0;accent-color:var(--acc2)}
+.shvol output{width:3ch;text-align:right;font-size:var(--f2);font-variant-numeric:tabular-nums}
+.cbtn.nodraw{position:relative}
+.cbtn.nodraw::after{content:"";position:absolute;width:26px;height:2px;border-radius:1px;background:currentColor;box-shadow:0 0 0 2px #2c2c33;rotate:45deg}

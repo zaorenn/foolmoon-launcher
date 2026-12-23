@@ -18,3 +18,23 @@
 .hues button:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 @media (forced-colors: active){.fl{fill:CanvasText}.fd{fill:GrayText}}
 .room{display:grid;place-items:center;flex:none;border-radius:50%;background:light-dark(hsl(var(--hue,0) 38% 82%),hsl(var(--hue,0) 26% 27%));color:light-dark(hsl(var(--hue,0) 60% 24%),hsl(var(--hue,0) 70% 88%));font-weight:600;letter-spacing:-.01em;transition:border-radius var(--d3) var(--out),background var(--d2)}
+/* the way somebody chose to look: a picture of their own, a frame round it */
+.face>img{grid-area:1/1;display:block;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.face:not(.on)>img{filter:grayscale(.75);opacity:.7}
+.face .edge{position:absolute;inset:-11%;width:122%;height:122%;overflow:visible;pointer-events:none;fill:none;stroke:hsl(var(--hue2) 78% 68%);stroke-width:1.5}
+.face .edge.line{stroke-width:2}
+.face .edge.dash{stroke-width:2.2;stroke-dasharray:5.9 3.84;stroke-linecap:round}
+.face .edge.orbit{stroke-width:1;stroke:hsl(var(--hue2) 60% 62% / .65)}
+.face .edge .sat{fill:hsl(var(--hue2) 85% 74%);stroke:none}
+.face:not(.on) .edge{opacity:.45}
+.face .edge.aurora{stroke-width:3;stroke-linecap:round}
+.face .edge.pulse{stroke-width:1.5}
+.face .edge.stars{stroke:none}
+/* what moves is still, but for the one looked at: a large face, and whatever the pointer is on */
+.face>.mv{display:none;z-index:1}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.face.big,:is(button,.mem,.fr,.tile,.msg,.merow,.nf):hover .face)>.mv{display:block}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge:is(.orbit,.aurora,.dash,.stars){animation:edge-turn 9s linear infinite}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge.pulse{animation:edge-beat 1.8s ease-in-out infinite}
+@keyframes edge-turn{to{rotate:1turn}}
+@keyframes edge-beat{50%{scale:1.07;opacity:.45}}
+.av2 .face .edge,.mav .face .edge{box-shadow:none!important}

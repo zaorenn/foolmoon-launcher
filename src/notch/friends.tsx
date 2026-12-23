@@ -18,7 +18,7 @@ import { quick } from './smart';
 import './friends.css';
 
 const N = W[L];
-const Head = ({ p, size, talk }: { p: Pal; size: number; talk?: boolean }) => (p.group ? <RoomIcon name={p.name} size={size} /> : <Face hue={p.hue} on={p.on} size={size} talk={talk} />);
+const Head = ({ p, size, talk }: { p: Pal; size: number; talk?: boolean }) => (p.group ? <RoomIcon name={p.name} size={size} /> : <Face who={p.id} hue={p.hue} on={p.on} size={size} talk={talk} />);
 
 /** The moons a dragged file can be let go on; for one who is away it waits until they come. The one under the pointer is known by its data-pal. */
 export function PalDrop({ pals, aim }: { pals: Pal[]; aim: string }) {

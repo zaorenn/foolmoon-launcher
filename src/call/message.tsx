@@ -52,7 +52,7 @@ function FileCard({ m, conv, mine, moving }: { m: Msg; conv: string; mine: boole
   );
 }
 
-export type Shown = { m: Msg; conv: string; who: { name: string; hue: number; on: boolean }; head: boolean; when: string; reTo?: { who: string; hue: number; text: string }; moving?: Move; me: string; note?: string; name: (id: string) => string; onReply: (m: Msg) => void };
+export type Shown = { m: Msg; conv: string; who: { id: string; name: string; hue: number; on: boolean }; head: boolean; when: string; reTo?: { who: string; hue: number; text: string }; moving?: Move; me: string; note?: string; name: (id: string) => string; onReply: (m: Msg) => void };
 
 export const Message = memo(function Message({ m, conv, who, head, when, reTo, moving, me, note, name, onReply }: Shown) {
   const mine = !m.from;
@@ -67,7 +67,7 @@ export const Message = memo(function Message({ m, conv, who, head, when, reTo, m
   return (
     <div className={'m' + (mine ? ' mine' : '') + (head ? ' head' : '') + (pick ? ' open' : '')} id={'m-' + m.id}>
       {reTo && <button type="button" className="quote" onClick={() => document.getElementById('m-' + m.re)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}><b style={{ ['--hue' as string]: reTo.hue }}>{reTo.who}</b><span>{reTo.text}</span></button>}
-      <span className="mav">{head ? <Face hue={who.hue} on={who.on} size={40} /> : <time>{clock(m.at)}</time>}</span>
+      <span className="mav">{head ? <Face who={who.id} hue={who.hue} on={who.on} size={40} /> : <time>{clock(m.at)}</time>}</span>
       <div className="mb">
         {head && <div className="mh"><b style={{ ['--hue' as string]: who.hue }}>{who.name}</b><time>{when}</time></div>}
         <div className={'bub' + (m.gone ? ' gone' : '') + (m.text && !m.gone && onlyEmoji(m.text) ? ' jumbo' : '')}>

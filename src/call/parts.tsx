@@ -1,11 +1,12 @@
 // The small pieces MoonCall's window, its card in the notch and its page in Settings share.
 import type { Move } from './move';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { lang } from '../ui/bridge';
 import { litPath } from '../ui/moon';
 import * as i18n from '../i18n/call/main';
 import './faces.css';
+import { type Look, useLook } from './looks';
 
 export const L = lang();
 export const T = i18n.T[L];
@@ -23,14 +24,14 @@ export type Hearing = { along: { who: Ear; state: 'asking' | 'finding' | 'starti
 export type Gift = { kind: 'look' | 'widget' | 'focus' | 'song'; name: string; code: string };
 export type Pool = { n: number; new: number } | null;
 export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; gift?: Gift; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; gone?: boolean };
-export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number; status?: Status | null; pool?: Pool };
+export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number; status?: Status | null; pool?: Pool; look?: Look | null };
 export type Member = { id: string; name: string; hue: number; joined: boolean; live: Live };
 export type Group = { id: string; name: string; owner: string; joined: boolean; muted: boolean; members: Member[]; last: Msg | null; unread: number; going?: number; pool?: Pool; code?: { code: string; until: number } | null };
 export type CallNow = { id: string; conv: string; peers: string[]; asked: string[]; since: number };
 export type Ring = { id: string; conv: string; from: string; name: string; hue?: number | null; room?: string | null; muted?: boolean };
 export type Snap = {
   on: boolean; runs: boolean; folder: string;
-  me?: { id: string; name: string; hue: number; status?: Status }; share?: { music: boolean; focus: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
+  me?: { id: string; name: string; hue: number; status?: Status; look?: Look }; share?: { music: boolean; focus: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
   hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean; conv?: string; name?: string; pool?: boolean }[]; /** Files friends send come in without a question. */ welcome?: boolean;
 };
@@ -72,16 +73,33 @@ export const size = (b: number) => (b < 1000 ? `${b} B` : b < 1e6 ? `${Math.roun
 export const span = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s) % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
 /** Somebody as a moon in their colour: nearly full while they are here, a thin crescent while away. */
-export function Face({ hue, on, size = 34, talk = false }: { hue: number; on: boolean; size?: number; talk?: boolean }) {
+export function Face({ hue, on, size = 34, talk = false, who, look }: { hue: number; on: boolean; size?: number; talk?: boolean; /** Whose it is: drawn the way they chose. */ who?: string; look?: Look }) {
+  const known = useLook(who), l = look ?? known, two = useId(), pic = look ? undefined : known?.face;
   return (
-    <span className={'face' + (on ? ' on' : '') + (talk ? ' talk' : '')} style={{ width: size, height: size, ['--hue' as string]: hue }} aria-hidden="true">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" className="fd" /><path d={litPath(on ? 0.42 : 0.1, 12, 12, 11)} className="fl" /></svg>
+    <span className={'face' + (on ? ' on' : '') + (talk ? ' talk' : '') + (size >= 64 ? ' big' : '')} style={{ width: size, height: size, ['--hue' as string]: hue }} aria-hidden="true">
+      {pic ? <><img src={pic.still} alt="" draggable={false} />{pic.moves && <img className="mv" src={pic.moves} alt="" draggable={false} />}</> : <svg viewBox="0 0 24 24">
+        {l?.hue2 != null && <linearGradient id={two} x1="0" y1="0" x2="1" y2="1"><stop stopColor={`hsl(${hue} 78% 72%)`} /><stop offset="1" stopColor={`hsl(${l.hue2} 78% 66%)`} /></linearGradient>}
+        <circle cx="12" cy="12" r="11" className="fd" /><path d={litPath(on ? 0.42 : 0.1, 12, 12, 11)} className="fl" style={l?.hue2 != null && on ? { fill: `url(#${two})` } : undefined} />
+      </svg>}
+      {l?.edge && size >= 24 && <Edge kind={l.edge} hue={hue} hue2={l.hue2 ?? hue} />}
     </span>
   );
 }
+const STARS = [[4, 9, 2.2], [36.5, 12, 2.8], [33, 34.5, 1.8], [6.5, 32, 2.600], [20, 0.8, 1.5]];
+/** What goes round a face. */
+function Edge({ kind, hue, hue2 }: { kind: string; hue: number; hue2: number }) {
+  const two = useId();
+  return (
+    <svg className={'edge ' + kind} viewBox="0 0 40 40" style={{ ['--hue2' as string]: hue2 }}>
+      {kind === 'aurora' && <linearGradient id={two} x1="0" y1="0" x2="1" y2="1"><stop stopColor={`hsl(${hue} 85% 68%)`} /><stop offset=".5" stopColor={`hsl(${hue2} 90% 72%)`} stopOpacity=".25" /><stop offset="1" stopColor={`hsl(${hue2} 88% 64%)`} /></linearGradient>}
+      {kind === 'stars' ? STARS.map(([x, y, r]) => <path key={x} className="sat" d={`M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`} />) : <circle cx="20" cy="20" r="18.6" style={kind === 'aurora' ? { stroke: `url(#${two})` } : undefined} />}
+      {kind === 'orbit' && <circle className="sat" cx="33.2" cy="6.8" r="3" />}
+    </svg>
+  );
+}
 /** Somebody with a dot that says whether they are there, as in every list of people. */
-export function Avatar({ hue, on, size = 32, talk = false }: { hue: number; on: boolean; size?: number; talk?: boolean }) {
-  return <span className={'av2' + (on ? ' on' : '')} style={{ width: size, height: size }}><Face hue={hue} on={on} size={size} talk={talk} /><i /></span>;
+export function Avatar({ hue, on, size = 32, talk = false, who }: { hue: number; on: boolean; size?: number; talk?: boolean; who?: string }) {
+  return <span className={'av2' + (on ? ' on' : '')} style={{ width: size, height: size }}><Face who={who} hue={hue} on={on} size={size} talk={talk} /><i /></span>;
 }
 /** A group's own button: its first letters on a colour that stays the same. */
 export function RoomIcon({ name, size = 48 }: { name: string; size?: number }) {
@@ -90,9 +108,9 @@ export function RoomIcon({ name, size = 48 }: { name: string; size?: number }) {
   return <span className="room" style={{ width: size, height: size, fontSize: Math.round(size * 0.36), ['--hue' as string]: hue }} aria-hidden="true">{two || '?'}</span>;
 }
 /** A group: the moons of its people, one behind the other. */
-export function Faces({ list, size = 34 }: { list: { hue: number; live: Live }[]; size?: number }) {
+export function Faces({ list, size = 34 }: { list: { id?: string; hue: number; live: Live }[]; size?: number }) {
   const two = list.slice(0, 2), s = two.length > 1 ? Math.round(size * 0.72) : size;
-  return <span className="faces" style={{ width: size, height: size }}>{two.map((m, i) => <Face key={i} hue={m.hue} on={!!m.live} size={s} />)}</span>;
+  return <span className="faces" style={{ width: size, height: size }}>{two.map((m, i) => <Face key={i} who={m.id} hue={m.hue} on={!!m.live} size={s} />)}</span>;
 }
 
 const HOLD = 900;

@@ -37,7 +37,7 @@ export function GiveTo({ kind, make, flash, small = false, name }: { kind: 'look
       {open && <span className="givel" role="menu" aria-label={T.give}>
         {who.map(x => (
           <span key={x.id} className="giver">
-            <button type="button" role="menuitem" disabled={!!busy} onClick={() => go(x, false)}>{x.group ? <RoomIcon name={x.name} size={24} /> : <Face hue={x.hue ?? 0} on={x.on} size={24} />}<b>{x.name}</b></button>
+            <button type="button" role="menuitem" disabled={!!busy} onClick={() => go(x, false)}>{x.group ? <RoomIcon name={x.name} size={24} /> : <Face who={x.id} hue={x.hue ?? 0} on={x.on} size={24} />}<b>{x.name}</b></button>
             <button type="button" role="menuitem" className="gp" disabled={!!busy} title={T.toPool} aria-label={`${x.name}: ${T.toPool}`} onClick={() => go(x, true)}><Ic n="box" size={15} /></button>
           </span>
         ))}

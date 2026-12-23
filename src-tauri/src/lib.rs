@@ -18,6 +18,8 @@ mod backup;
 mod com;
 mod focus;
 mod call;
+mod callapp;
+mod gifs;
 mod cues;
 mod code;
 mod logs;
@@ -403,6 +405,8 @@ fn listen_for_second_copy(app: AppHandle) {
 fn join_the_family(app: AppHandle) {
     let a = app.clone();
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "apps", move || run_command(&a, "apps"));
+    let c = app.clone();
+    let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "call", move || run_command(&c, "call"));
     // the one screen snip of the family: MoonFiles' Win+Shift+S (without Explorer) and its control centre button ask for it
     let p = app.clone();
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "snap", move || crate::snap::start(&p, "snap"));
@@ -422,6 +426,9 @@ fn join_the_family(app: AppHandle) {
             // the page is there once its window has loaded
             std::thread::sleep(std::time::Duration::from_millis(1200));
             run_command(&app, "apps");
+        }
+        if std::env::args().any(|a| a == callapp::ARG) {
+            run_command(&app, "call");
         }
     });
 }
@@ -499,7 +506,11 @@ pub fn run() {
     }
     #[cfg(not(debug_assertions))]
     if already_running() {
-        if !(std::env::args().any(|a| a == "--apps") && foolmoon_core::call::tell(foolmoon_core::apps::LAUNCHER, "apps")) {
+        // (the Start menu's MoonCall, and a pin on its window, run `--call`)
+        let word = [("--apps", "apps"), (callapp::ARG, "call")].into_iter().find(|(a, _)| args.iter().any(|x| x == a)).map(|(_, w)| w);
+        // its window may only come to the front by leave of the program the user started: this one
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows::Win32::UI::WindowsAndMessaging::ASFW_ANY) };
+        if !word.is_some_and(|w| foolmoon_core::call::tell(foolmoon_core::apps::LAUNCHER, w)) {
             wake_first_copy();
         }
         return;
@@ -676,7 +687,7 @@ pub fn run() {
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
             cmd::app::winkey_enable,
-            call::call_do, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
+            call::call_do, call::call_gif, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
             cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,

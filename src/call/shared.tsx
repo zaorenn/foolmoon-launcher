@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { draw, fitted, type Mark, type Marks } from './marks';
 
-export function Shared({ s, of, marks, say, note, can, onBig }: { s: MediaStream; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
+export function Shared({ s, of, marks, say, note, can, onBig, children }: { /** What stands on the picture, at its right end. */ children?: React.ReactNode; s: MediaStream; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
   const vid = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null), pic = useRef<HTMLCanvasElement>(null);
   const held = useRef<{ i: number; from: [number, number]; at: [number, number]; q: [number, number][]; on: boolean } | null>(null);
   const timer = useRef(0);
@@ -66,6 +66,7 @@ export function Shared({ s, of, marks, say, note, can, onBig }: { s: MediaStream
     <div ref={box} className={'scr' + (can && say ? ' can' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={() => { if (!can) onBig?.(); }}>
       <video ref={vid} muted autoPlay playsInline disablePictureInPicture />
       <canvas ref={pic} aria-hidden />
+      {children && <div className="shvol" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{children}</div>}
       <small>{note}{can && say && <i>{can}</i>}</small>
     </div>
   );

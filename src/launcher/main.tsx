@@ -957,7 +957,7 @@ function Launcher() {
                 ? <img className="yt-th" src={r.thumb} alt="" draggable={false} />
                 : (r.appId && icons[r.appId]) || r.img
                 ? <img className="ai" src={r.img ?? icons[r.appId!]} alt="" draggable={false} />
-                : r.pal ? <span className="pal-ic">{r.pal.group ? <RoomIcon name={r.pal.name} size={22} /> : <Face hue={r.pal.hue} on={r.pal.on} size={20} />}</span>
+                : r.pal ? <span className="pal-ic">{r.pal.group ? <RoomIcon name={r.pal.name} size={22} /> : <Face who={r.pal.id} hue={r.pal.hue} on={r.pal.on} size={20} />}</span>
                 : r.emo ? <span className="ic emo">{r.emo}</span>
                 : <span className="ic">{r.letter ? <b>{r.letter}</b> : <Ic n={r.icon} sw={2} />}</span>}
               <b><Hl text={r.title} q={hlq} /></b>{r.sub && <i>{r.sub}</i>}{favs.includes(r.key) && r.sec !== T.favs && <Ic n="star" sw={1.8} size={12} />}<em>{r.tag}</em>{chip(i)}

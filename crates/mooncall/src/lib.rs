@@ -15,6 +15,7 @@
 pub mod code;
 pub mod files;
 mod link;
+pub mod look;
 pub mod media;
 pub mod pool;
 mod rooms;
@@ -130,6 +131,7 @@ struct State {
     gone: HashMap<String, (String, Instant)>,
     /// How each friend who is here says they are.
     status: HashMap<String, Status>,
+    looks: look::Looks,
     /// Which files of which pool each of them can hand out.
     have: HashMap<String, HashMap<String, HashSet<String>>>,
     /// When a friend was pushed last, and (with a <) when they pushed.
@@ -222,6 +224,7 @@ impl Engine {
             }
         };
         let key = SecretKey::from_bytes(&key);
+        let looks = Engine::looks_open(&cfg.disk);
         let mut book: Book = cfg.disk.load("book.json").unwrap_or_default();
         if book.name.is_empty() {
             book.name = wire::name(&cfg.name);
@@ -262,7 +265,7 @@ impl Engine {
             key,
             pools: Mutex::new(HashMap::new()),
             boot: u64::from_be_bytes(random()),
-            st: Mutex::new(State { book, ..Default::default() }),
+            st: Mutex::new(State { book, looks, ..Default::default() }),
             media: Mutex::new(HashMap::new()),
             wake: Notify::new(),
             save: Notify::new(),
@@ -332,6 +335,7 @@ impl Engine {
     fn flush_disk(&self) {
         let mut st = self.st();
         self.disk.save("book.json", &st.book);
+        self.looks_save(&mut st.looks);
         for c in st.chats.values_mut().filter(|c| c.dirty()) {
             c.save(&self.disk);
         }
@@ -540,6 +544,9 @@ impl Engine {
             st.book.friends.retain(|f| f.id != id);
             st.book.owed.remove(id);
             st.book.read.remove(id);
+            if st.looks.friends.remove(id).is_some() {
+                st.looks.new = true;
+            }
             st.chats.remove(id);
             // still someone in a group both are in
             if st.known(id) { None } else { st.links.remove(id) }
@@ -605,12 +612,12 @@ impl Engine {
             st.chats.get(c).map_or(0, |c| c.recent().rev().take_while(|m| m.at > read).filter(|m| !m.from.is_empty() && !m.gone).count())
         };
         json!({
-            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status},
+            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "look": look::brief(&st.looks.me, &st.looks.here)},
             "ways": {"helpers": st.book.helpers, "own": st.book.own, "hide": st.book.hide},
             "online": st.relay.is_some(),
             "friends": st.book.friends.iter().map(|f| json!({
                 "id": f.id, "name": f.name, "nick": f.nick, "hue": f.hue, "seen": f.seen, "blocked": f.blocked, "muted": f.muted,
-                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "status": st.status.get(&f.id), "pool": pool(&f.id),
+                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "status": st.status.get(&f.id), "pool": pool(&f.id), "look": st.looks.friends.get(&f.id).map(|l| look::brief(l, &st.looks.here)),
             })).collect::<Vec<_>>(),
             "groups": st.book.rooms.iter().map(|r| json!({
                 "id": r.group.id, "name": r.group.name, "owner": r.group.owner, "joined": r.joined, "muted": r.muted,

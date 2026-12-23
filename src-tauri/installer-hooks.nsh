@@ -54,3 +54,46 @@
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro FOOLMOON_CLOSE
 !macroend
+
+; MoonCall has an entry of its own in the Start menu, with the id of its window (src-tauri/src/callapp.rs), so the two belong
+; together on the taskbar. Made once: whoever deletes it does not get it back with every update.
+!include "Win\COM.nsh"
+!include "Win\Propkey.nsh"
+!macro FOOLMOON_CALL_LINK LINK
+  CreateShortcut "${LINK}" "$INSTDIR\FoolMoon.exe" "--call" "$INSTDIR\mooncall.ico" 0
+  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+  ${If} $0 P<> 0
+    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+    ${If} $1 P<> 0
+      ${IPersistFile::Load} $1 '("${LINK}", ${STGM_READWRITE})'
+      ${IUnknown::QueryInterface} $0 '("${IID_IPropertyStore}",.r2)'
+      ${If} $2 P<> 0
+        System::Call 'Oleaut32::SysAllocString(w "FoolMoon.MoonCall") i.r3'
+        System::Call '*${SYSSTRUCT_PROPERTYKEY}(${PKEY_AppUserModel_ID})p.r4'
+        System::Call '*${SYSSTRUCT_PROPVARIANT}(${VT_BSTR},,&i4 $3)p.r5'
+        ${IPropertyStore::SetValue} $2 '($4,$5)'
+        System::Call 'Oleaut32::SysFreeString(i $3)'
+        System::Free $4
+        System::Free $5
+        ${IPropertyStore::Commit} $2 ""
+        ${IUnknown::Release} $2 ""
+        ${IPersistFile::Save} $1 '("${LINK}",1)'
+      ${EndIf}
+      ${IUnknown::Release} $1 ""
+    ${EndIf}
+    ${IUnknown::Release} $0 ""
+  ${EndIf}
+!macroend
+!macro NSIS_HOOK_POSTINSTALL
+  ReadRegDWORD $0 HKCU "Software\FoolMoon" "CallLink"
+  ${If} $0 != 1
+    !insertmacro FOOLMOON_CALL_LINK "$SMPROGRAMS\MoonCall.lnk"
+    WriteRegDWORD HKCU "Software\FoolMoon" "CallLink" 1
+  ${EndIf}
+!macroend
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    Delete "$SMPROGRAMS\MoonCall.lnk"
+    DeleteRegValue HKCU "Software\FoolMoon" "CallLink"
+  ${EndIf}
+!macroend

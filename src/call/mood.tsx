@@ -24,7 +24,7 @@ export function Mood({ snap, onClose }: { snap: Snap; onClose: () => void }) {
   return (
     <SheetBox title={T.mTitle} onClose={onClose}>
       <form onSubmit={go} className="mood">
-        <div className="mprev"><span className="bigav"><Face hue={me.hue} on size={64} />{mood && <em key={mood}>{mood}</em>}</span><span><b>{me.name}</b><small>{line.trim() || T.mHow}</small></span></div>
+        <div className="mprev"><span className="bigav"><Face who={me.id} hue={me.hue} on size={64} />{mood && <em key={mood}>{mood}</em>}</span><span><b>{me.name}</b><small>{line.trim() || T.mHow}</small></span></div>
         <div className="moods" role="radiogroup" aria-label={T.mTitle}>{MOODS.map(m => <button key={m} type="button" role="radio" aria-checked={mood === m} className={mood === m ? 'on' : ''} onClick={() => setMood(mood === m ? '' : m)}>{m}</button>)}</div>
         <input className="mline" value={line} maxLength={80} placeholder={T.mHow} aria-label={T.mHow} onChange={e => setLine(e.target.value)} />
         <div className="mlong" role="radiogroup" aria-label={T.mLong}>{([['on', T.mOn], ['hour', T.mHour], ['day', T.mDay]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={long === k} className={long === k ? 'on' : ''} onClick={() => setLong(k)}>{t}</button>)}</div>

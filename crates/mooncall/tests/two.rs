@@ -515,3 +515,31 @@ async fn a_friend_listens_along() {
     b.e.stop().await;
     assert_eq!(a.event("gone").await["from"].as_str().unwrap(), ib);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friend_looks_the_way_they_chose_also_while_they_are_away() {
+    use mooncall::look::Look;
+    let (a, b) = (pc("look", "Ada").await, pc("look", "Bora").await);
+    friends(&a, &b).await;
+    // one that comes in several pieces
+    let gif = |n: usize| [b"GIF89a".as_slice(), &[160, 0, 160, 0, 0, 0, 0], &vec![7; n]].concat();
+    a.e.set_look(Look { hue2: Some(42), cover: "stars".into(), about: "Hi".into(), ..Default::default() }, Some(gif(400_000)), None).unwrap();
+    let look = |p: &Pc| p.e.snapshot()["friends"][0]["look"].clone();
+    b.until("the look", |p| look(p)["cover"] == "stars" && look(p)["pic"].as_str().is_some_and(|x| x.len() == 32)).await;
+    let id = look(&b)["pic"].as_str().unwrap().to_string();
+    assert_eq!(b.e.picture(&id), a.e.picture(&id));
+    assert!(b.e.picture(&id).is_some_and(|p| p.starts_with("R0lGOD")));
+    // changed without a word about the picture, that stays; another one behind the name comes too
+    a.e.set_look(Look { cover: "own".into(), ..Default::default() }, None, Some(gif(90))).unwrap();
+    b.until("the cover", |p| look(p)["cover"] == "own" && look(p)["back"].as_str().is_some_and(|x| x.len() == 32)).await;
+    assert_eq!(look(&b)["pic"], id.as_str());
+    assert_eq!(a.e.set_look(Look::default(), Some(b"<svg>".to_vec()), None).unwrap_err(), "picture");
+    let dir = b.dir.clone();
+    b.e.stop().await;
+    // taken away while the friend was not there; until they meet again it is as it was
+    a.e.set_look(Look::default(), Some(vec![]), Some(vec![])).unwrap();
+    let b = boot(dir.clone(), "Bora").await;
+    b.until("nothing any more", |p| look(p)["cover"] == "" && look(p)["pic"] == "").await;
+    b.e.stop().await;
+    assert_eq!(std::fs::read_dir(dir.join("looks")).unwrap().count(), 0, "a picture nobody wears is let go of");
+}
