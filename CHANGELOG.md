@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.9.0-beta.15
 
 ### Notifications in the notch
 - A message is answered from its card: in words, with one of two or three short answers that fit it, or with the app's own buttons. The answer
