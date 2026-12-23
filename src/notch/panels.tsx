@@ -13,9 +13,11 @@ import { cue } from '../ui/sound';
 import * as i18n from '../i18n/notch/panels';
 import { parseReminder } from './reminder';
 import { SendTo } from './inbox';
+import { Remake } from './remake';
+import { TEXT as REMAKE } from '../i18n/notch/remake';
 
 const L = lang();
-const T = i18n.T[L];
+const T = i18n.T[L], R = REMAKE[L];
 const LOCALE = L === 'tr' ? 'tr-TR' : 'en-US';
 
 export type Panel = TabId;
@@ -513,6 +515,8 @@ export function useShelf(on: boolean, dropped: () => void, toPal?: (pal: string,
   };
 }
 
+/** Files that can be made into something else (src-tauri/src/remake/mod.rs). */
+const MADE = /\.(png|jpe?g|jfif|webp|bmp|gif|ico|tiff?|hei[cf]|avif|mp4|mov|m4v|mkv|webm|avi|wmv|3gp|m?ts|mp3|m4a|aac|wav|flac|wma|ogg|opus|pdf)$/i;
 const ext = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toUpperCase().slice(0, 4) : ''; };
 
 /** Text or a link on the shelf: a click copies it; a link also opens with the other button. */
@@ -542,13 +546,13 @@ function Note({ it, remove }: { it: ShelfItem; remove: () => void }) {
   );
 }
 
-function Tile({ it, remove }: { it: ShelfItem; remove: () => void }) {
+function Tile({ it, remove, picked, pick }: { it: ShelfItem; remove: () => void; picked?: boolean; /** To be made into something else on its own. */ pick?: () => void }) {
   // A press that moves a few pixels becomes a drag into another app; a press that doesn't, opens it.
   const start = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   return (
     <motion.div
       layout
-      className={'tile' + (it.exists ? '' : ' gone')}
+      className={'tile' + (it.exists ? '' : ' gone') + (picked ? ' picked' : '')}
       title={it.exists ? it.path : `${it.path}\n${T.missing}`}
       tabIndex={0}
       onKeyDown={e => { if (e.key === 'Enter' && it.exists) api.open(it.path); else if (e.key === 'Delete') remove(); }}
@@ -572,6 +576,7 @@ function Tile({ it, remove }: { it: ShelfItem; remove: () => void }) {
       </span>
       <span className="tname">{it.name}</span>
       <span className="tact">
+        {it.exists && pick && <button className="tb" title={R.only} aria-pressed={!!picked} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); pick(); }}><Ic n="refresh" sw={2} /></button>}
         {it.exists && <button className="tb" title={T.reveal} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); api.reveal(it.path); }}><Ic n="folder" sw={2} /></button>}
         <button className="tb" title={T.remove} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); remove(); }}><Ic n="x" sw={2.2} /></button>
       </span>
@@ -581,8 +586,10 @@ function Tile({ it, remove }: { it: ShelfItem; remove: () => void }) {
 
 export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone, pals = [] }: ReturnType<typeof useShelf> & { pals?: Pal[]; pet?: ReactNode; onAskFiles?: (paths: string[]) => void; phone?: PhoneState }) {
   const [copied, setCopied] = useState(false);
+  const [own, setOwn] = useState('');
   const row = useRef<HTMLDivElement>(null);
   const liveFiles = items.filter(i => i.kind === 'file' && i.exists).map(i => i.path);
+  const one = items.find(i => i.path === own && i.exists);
   const copyAll = () => {
     invoke('shelf_copy', { paths: liveFiles }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
   };
@@ -614,10 +621,11 @@ export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone,
       ) : (
         <div className="srow" ref={row} onWheel={e => { if (row.current && e.deltaY) { row.current.scrollLeft += e.deltaY; e.stopPropagation(); } }}>
           <AnimatePresence initial={false}>
-            {items.map(it => it.kind === 'file' ? <Tile key={it.path} it={it} remove={() => remove([it.path])} /> : <Note key={it.kind + it.added} it={it} remove={() => remove([it.path])} />)}
+            {items.map(it => it.kind === 'file' ? <Tile key={it.path} it={it} remove={() => remove([it.path])} picked={one === it} pick={liveFiles.length > 1 && MADE.test(it.name) ? () => setOwn(one === it ? '' : it.path) : undefined} /> : <Note key={it.kind + it.added} it={it} remove={() => remove([it.path])} />)}
           </AnimatePresence>
         </div>
       )}
+      {over === null && liveFiles.length > 0 && <Remake paths={one ? [one.path] : liveFiles} name={one?.name} all={one ? () => setOwn('') : undefined} />}
     </motion.div>
   );
 }

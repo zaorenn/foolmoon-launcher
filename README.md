@@ -293,6 +293,8 @@ and one focus session, straight from one another on this PC, with no server betw
   whatever is selected. Add your own in Settings ▸ MoonAgent: `mail meeting moved`.
 - Developer tools: `uuid`, `pass 24`, `#e5383b`, `epoch`, `b64`, `url`, pasted JSON,
   `20% of 150`, and `port 3000` to see (and end) the program holding a port.
+- Screen recording (Win+Shift+R) of a window, a part or the whole screen, with sound and the
+  microphone, on the graphics card; the film can go into a chat as a GIF right away.
 - Screenshots the moment the keys are pressed, text copied from anything on the screen, and a list
   that finds a screenshot by the words on it. Windows reads the words, on this PC; no model does.
 - Previews beside the results: folders, archives, documents, PDF pages, pictures, code and 3D models
@@ -319,6 +321,9 @@ and one focus session, straight from one another on this PC, with no server betw
 - A slim pill while you dictate: a recording dot, the waveform, a timer and the live text.
 - The song that is playing. Hover it for a player with the cover, controls, synced lyrics from
   LRCLIB and a volume bar that floats over the progress while you change it.
+- Files on the shelf turn into others with one press: a photo into JPG, pictures into one PDF, a
+  film into a GIF or only its sound, anything into a smaller one. On this PC, without another
+  program.
 - A shelf: drop files on the notch and drag them out again into a folder, a chat or a mail. The
   files themselves stay where they are.
 - A weather tab with the weather now and the days ahead, and the temperature next to the clock
@@ -757,7 +762,8 @@ src-tauri/src/        Rust back end
   winshell.rs         the dock and the other parts of Windows FoolMoon can stand in for
   widgets.rs, market.rs  the widgets' window, the shared looks
   call.rs             holds MoonCall's engine while it is on, rings, passes its events to the windows
-  snap/               screenshots, text and colours from the screen
+  snap/               screenshots, recordings, text and colours from the screen
+  remake/             a file as something else: pictures, PDFs, films, GIFs, sound
   vcrt.rs             the Visual C++ runtime shipped for the engines
   system.rs           power, volume, dark mode, timers
   apps.rs, files.rs   app and file indexes

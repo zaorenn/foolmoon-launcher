@@ -3,13 +3,13 @@
 export const T = {
   tr: {
     title: 'Windows kısayollarının yerine', lead: 'Bu tuşlara Windows yerine FoolMoon yanıt verir. Kapattığın tuş Windows’a geri döner; klavye izleme kapalıyken hepsi Windows’undur.',
-    what: { snap: 'Ekrandan bir bölge ya da pencere al', print: 'Print Screen ile aynısı', full: 'Tüm ekranı hemen al', words: 'Ekrandaki yazıyı seçip kopyala', color: 'Ekrandan renk al', clip: 'Pano geçmişini aç', emoji: 'Emoji ara', files: 'MoonFiles’ı aç' },
+    what: { snap: 'Ekrandan bir bölge ya da pencere al', print: 'Print Screen ile aynısı', full: 'Tüm ekranı hemen al', words: 'Ekrandaki yazıyı seçip kopyala', color: 'Ekrandan renk al', film: 'Ekranı kaydet, ikinci basışta durdur', clip: 'Pano geçmişini aç', emoji: 'Emoji ara', files: 'MoonFiles’ı aç' },
     card: 'Görüntü alınca kart göster', cardSub: 'Sağ altta birkaç saniye durur: üzerine çiz, yazısını kopyala, ekrana iğnele ya da bir uygulamaya sürükle.',
     keep: 'Görüntüleri sakla', keepSub: 'Windows’un Ekran Görüntüleri klasörüne PNG olarak yazılır. Kapalıysa yalnızca panoya kopyalanır.',
   },
   en: {
     title: 'In Place of Windows’ Shortcuts', lead: 'FoolMoon answers these instead of Windows. One you switch off goes back to Windows; with the keyboard hook off, all of them do.',
-    what: { snap: 'Take a part of the screen or a window', print: 'The same with Print Screen', full: 'Take the whole screen at once', words: 'Select and copy text on the screen', color: 'Pick a color from the screen', clip: 'Open the clipboard history', emoji: 'Search emoji', files: 'Open MoonFiles' },
+    what: { snap: 'Take a part of the screen or a window', print: 'The same with Print Screen', full: 'Take the whole screen at once', words: 'Select and copy text on the screen', color: 'Pick a color from the screen', film: 'Record the screen; press again to stop', clip: 'Open the clipboard history', emoji: 'Search emoji', files: 'Open MoonFiles' },
     card: 'Show a card after a capture', cardSub: 'It stays at the bottom right for a few seconds: draw on it, copy its text, pin it to the screen or drag it into an app.',
     keep: 'Keep the pictures', keepSub: 'They are saved as PNG in Windows’ Screenshots folder. When off, a capture is only copied.',
   },

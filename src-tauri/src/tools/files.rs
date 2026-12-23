@@ -95,6 +95,22 @@ pub(super) fn convert(call_id: &str, input: &Path, format: &str, output: &str) -
         crate::cards::file(&out);
         return Ok(t(&format!("Dönüştürüldü: {}", out.display()), &format!("Converted: {}", out.display())));
     }
+    // sound and films: with what Windows has; ffmpeg only for the rest
+    if output.is_empty() && crate::remake::ways(&[input.to_path_buf()]).contains(&fmt.as_str()) {
+        let mut last = Instant::now();
+        let made = crate::remake::make(&[input.to_path_buf()], &fmt, &mut |v| {
+            if last.elapsed() > Duration::from_millis(700) {
+                last = Instant::now();
+                crate::moon::tool_progress(call_id, &format!("%{:.0}", v * 100.));
+            }
+        })?;
+        for p in &made {
+            crate::undo::record(&format!("{} → {}", input.display(), p.display()), crate::undo::Op::Created { path: p.clone() });
+        }
+        let out = &made[0];
+        crate::cards::file(out);
+        return Ok(t(&format!("Dönüştürüldü: {}", out.display()), &format!("Converted: {}", out.display())));
+    }
     let ff = find_bin("ffmpeg").ok_or_else(|| t("Ses/video dönüştürmek için ffmpeg gerekli; bulunamadı. ffmpeg.exe'yi PATH'e ya da %APPDATA%\\app.foolmoon\\bin içine koy.", "Converting audio/video needs ffmpeg, which was not found. Put ffmpeg.exe on PATH or in %APPDATA%\\app.foolmoon\\bin."))?;
     let mut c = Command::new(ff);
     c.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-nostats", "-i"]).arg(input);
@@ -118,6 +134,25 @@ pub(super) fn convert(call_id: &str, input: &Path, format: &str, output: &str) -
     crate::undo::record(&format!("{} → {}", input.display(), out.display()), crate::undo::Op::Created { path: out.clone() });
     crate::cards::file(&out);
     Ok(t(&format!("Dönüştürüldü: {}", out.display()), &format!("Converted: {}", out.display())))
+}
+
+/// What Windows' own codecs cannot open, when ffmpeg is there.
+pub fn by_ffmpeg(ff: &Path, from: &Path, to: &Path, way: &str) -> Result<(), String> {
+    let mut c = Command::new(ff);
+    c.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-i"]).arg(from);
+    match way {
+        "mp3" => c.args(["-vn", "-q:a", "2"]),
+        "small" => c.args(["-vf", "scale='min(1280,iw)':-2", "-crf", "26", "-preset", "veryfast"]),
+        "m4a" | "wav" | "flac" => c.arg("-vn"),
+        _ => &mut c,
+    };
+    c.arg(to);
+    let (ok, err) = run_streaming(c, None, |_| ())?;
+    if ok {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(to);
+    Err(format!("ffmpeg: {}", err.lines().last().unwrap_or("failed")))
 }
 
 pub(super) fn download(call_id: &str, url: &str, audio: bool, folder: &str) -> Result<String, String> {

@@ -2,6 +2,7 @@
 //! the picture on it, and pictures pinned over everything else. Each is one little window with a
 //! thread of its own, and both are gone when it closes.
 
+use super::film::Talk;
 use super::letters::Letters;
 use super::over::{monitors, Back};
 use super::scene::{cast, thin};
@@ -10,6 +11,7 @@ use foolmoon_core::paint::{Canvas, Mark, Pic, Rect};
 use foolmoon_core::{Color, Look};
 use std::cell::{Cell as Flag, RefCell};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -42,6 +44,14 @@ pub enum Act {
     All,
     Trash,
     Grow(f32),
+    /// Only to be painted again.
+    Paint,
+    Play,
+    Sound,
+    Mic,
+    Pause,
+    Stop,
+    Gif,
 }
 
 pub trait Face {
@@ -63,6 +73,21 @@ pub trait Face {
         Act::Nothing
     }
     fn act(&mut self, _a: &Act) {}
+    /// It changes by itself: how often it is asked, in milliseconds, and what it wants then.
+    fn beat(&self) -> Option<u32> {
+        None
+    }
+    fn tick(&mut self) -> Act {
+        Act::Nothing
+    }
+    /// It is on the screen, but on no picture and no film of it.
+    fn unseen(&self) -> bool {
+        false
+    }
+    /// Only to be looked at: clicks go to what is under it.
+    fn ghost(&self) -> bool {
+        false
+    }
     /// How long it stays when nobody is on it.
     fn stays(&self) -> Option<Duration>;
 }
@@ -121,6 +146,8 @@ pub struct Card {
     was: (i32, i32),
     /// The picture is not kept as a file, so there is none to show in the folder.
     kept: bool,
+    /// It is a film, and this is what is said about it.
+    film: Option<String>,
     hover: Option<(f32, f32)>,
     k: f32,
 }
@@ -128,11 +155,18 @@ impl Card {
     pub fn new(pic: &Pic, kept: bool, look: Look, k: f32) -> Card {
         let (w, h) = (pic.w as f32, pic.h as f32);
         let s = (248. * k / w).min(160. * k / h).min(1.);
-        Card { look, letters: RefCell::new(Letters::new()), thumb: pic.scaled((w * s).round() as i32, (h * s).round() as i32), was: (pic.w, pic.h), kept, hover: None, k }
+        Card { look, letters: RefCell::new(Letters::new()), thumb: pic.scaled((w * s).round() as i32, (h * s).round() as i32), was: (pic.w, pic.h), kept, film: None, hover: None, k }
+    }
+    pub fn film(pic: &Pic, say: String, look: Look, k: f32) -> Card {
+        Card { film: Some(say), ..Card::new(pic, true, look, k) }
     }
     fn cells(&self) -> Vec<(Act, &'static [Mark], Rect)> {
         let (w, h) = self.size();
-        let all: &[(Act, &'static [Mark])] = &[(Act::Edit, signs::PEN), (Act::Words, signs::TEXT), (Act::Pin, signs::PIN), (Act::All, signs::SHOTS), (Act::Trash, signs::TRASH)];
+        let all: &[(Act, &'static [Mark])] = if self.film.is_some() {
+            &[(Act::Play, signs::PLAY), (Act::Copy, signs::SHOTS), (Act::Gif, &[]), (Act::All, signs::FOLDER), (Act::Trash, signs::TRASH)]
+        } else {
+            &[(Act::Edit, signs::PEN), (Act::Words, signs::TEXT), (Act::Pin, signs::PIN), (Act::All, signs::SHOTS), (Act::Trash, signs::TRASH)]
+        };
         let n = all.len() as f32;
         let side = 36. * self.k;
         let gap = (w - 16. * self.k - n * side) / (n - 1.);
@@ -157,13 +191,19 @@ impl Face for Card {
         c.picture(&self.thumb, &p, 7. * k, 1.);
         c.relief(&p, 7. * k, &self.look.relief.sink1, k);
         c.ring(&p, 7. * k, k, t.line);
+        if self.film.is_some() {
+            let (x, y) = p.mid();
+            let r = Rect::new(x - 19. * k, y - 19. * k, 38. * k, 38. * k);
+            c.fill(&r, 99., Color::BLACK.with_alpha(0.55));
+            c.sign(signs::PLAY, x - 9. * k, y - 10. * k, 20. * k, 2. * k, Color::WHITE, Color::WHITE);
+        }
         let Some(at) = self.hover else {
             let y = r.bottom() - 23. * k;
             c.sign(signs::CHECK, r.x + 12. * k, y - 9. * k, 18. * k, 1.9 * k, t.ink1, t.accent_ink);
             let mut l = self.letters.borrow_mut();
-            let a = l.get(&t_copied(), 13. * k, 600);
+            let a = l.get(&self.film.as_ref().map_or_else(t_copied, |_| t_recorded()), 13. * k, 600);
             c.mask(&a, r.x + 36. * k, y - a.h as f32 / 2., t.ink1);
-            let b = l.get(&format!("{} × {}", self.was.0, self.was.1), 12. * k, 400);
+            let b = l.get(&self.film.clone().unwrap_or_else(|| format!("{} × {}", self.was.0, self.was.1)), 12. * k, 400);
             c.mask(&b, r.right() - 14. * k - b.w as f32, y - b.h as f32 / 2., t.ink2);
             return;
         };
@@ -173,6 +213,12 @@ impl Face for Card {
             if on {
                 c.fill(&cell, 10. * k, t.raise.with_alpha(1.));
                 c.relief(&cell, 10. * k, &self.look.relief.raise1, k);
+            }
+            if a == Act::Gif {
+                let m = self.letters.borrow_mut().get("GIF", 11.5 * k, 700);
+                let (x, y) = cell.mid();
+                c.mask(&m, x - m.w as f32 / 2., y - m.h as f32 / 2., if on { t.ink1 } else { t.ink2 });
+                continue;
             }
             let dull = a == Act::All && !self.kept;
             c.sign(s, cell.x + 9. * k, cell.y + 9. * k, 18. * k, 1.7 * k, thin(if on { t.ink1 } else { t.ink2 }, if dull { 0.5 } else { 1. }), t.accent_ink);
@@ -187,7 +233,7 @@ impl Face for Card {
     fn press(&self, p: (f32, f32)) -> Act {
         match self.cells().into_iter().find(|c| c.2.holds(p.0, p.1)) {
             Some((a, ..)) => a,
-            None if self.thumb_at().holds(p.0, p.1) => Act::Edit,
+            None if self.thumb_at().holds(p.0, p.1) => if self.film.is_some() { Act::Play } else { Act::Edit },
             None => Act::Nothing,
         }
     }
@@ -198,8 +244,150 @@ impl Face for Card {
         Some(Duration::from_secs(6))
     }
 }
+fn t_recorded() -> String {
+    t("Kaydedildi", "Recorded")
+}
 fn t_copied() -> String {
     t("Kopyalandı", "Copied")
+}
+
+/* ---------- while a film is made ---------- */
+
+/// The strip that stands by while the screen is filmed: how long it is, what is heard, and the way
+/// to stop. It is not in the film itself.
+pub struct Strip {
+    look: Look,
+    letters: RefCell<Letters>,
+    talk: Arc<Talk>,
+    hover: Option<(f32, f32)>,
+    /// What it shows now, to know when that changes.
+    shows: (u64, bool, bool, bool, u32),
+    loud: f32,
+    k: f32,
+}
+impl Strip {
+    pub fn new(talk: Arc<Talk>, look: Look, k: f32) -> Strip {
+        Strip { look, letters: RefCell::new(Letters::new()), talk, hover: None, shows: (u64::MAX, false, false, false, 0), loud: 0., k }
+    }
+    fn cells(&self) -> [(Act, Rect); 5] {
+        let (w, _) = self.size();
+        let (k, s) = (self.k, 36. * self.k);
+        let at = |i: f32| Rect::new(w - 6. * k - s * i - 4. * k * (i - 1.), 6. * k, s, s);
+        [(Act::Sound, at(5.)), (Act::Mic, at(4.)), (Act::Pause, at(3.)), (Act::Stop, at(2.)), (Act::Trash, at(1.))]
+    }
+}
+/// 0:07, 12:34, 1:02:03.
+pub fn clock(s: u64) -> String {
+    if s < 3600 { format!("{}:{:02}", s / 60, s % 60) } else { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
+}
+impl Face for Strip {
+    fn size(&self) -> (f32, f32) {
+        // it does not change its width from second to second
+        let long = self.talk.long().as_secs() >= 3600;
+        ((((if long { 100. } else { 82. }) + 5. * 36. + 4. * 4. + 6.) * self.k).round(), (48. * self.k).round())
+    }
+    fn paint(&self, c: &mut Canvas, r: Rect, k: f32) {
+        stone(c, &self.look, &r, 16. * k, k);
+        let t = &self.look.tokens;
+        let still = self.talk.pause.load(Relaxed);
+        // a red moon that grows with what is heard
+        let (x, y) = (r.x + 23. * k, r.mid().1);
+        let red = if still { t.ink3 } else { t.accent };
+        let halo = (6. + 7. * self.loud) * k;
+        c.fill(&Rect::new(x - halo, y - halo, halo * 2., halo * 2.), 99., red.with_alpha(0.28));
+        c.fill(&Rect::new(x - 5.5 * k, y - 5.5 * k, 11. * k, 11. * k), 99., red);
+        let m = self.letters.borrow_mut().get(&clock(self.talk.long().as_secs()), 14. * k, 600);
+        c.mask(&m, r.x + 38. * k, y - m.h as f32 / 2., if still { t.ink2 } else { t.ink1 });
+        for (a, cell) in self.cells() {
+            let on = self.hover.is_some_and(|(x, y)| cell.holds(x, y));
+            let cell = cell.moved(r.x, r.y);
+            if a == Act::Stop {
+                c.fill(&cell, 11. * k, t.accent);
+                c.relief(&cell, 11. * k, &self.look.relief.raise1, k);
+                if on {
+                    c.fill(&cell, 11. * k, Color::WHITE.with_alpha(0.14));
+                }
+                let (x, y) = cell.mid();
+                c.fill(&Rect::new(x - 5.5 * k, y - 5.5 * k, 11. * k, 11. * k), 2.5 * k, t.on_accent);
+                continue;
+            }
+            if on {
+                c.fill(&cell, 10. * k, t.raise.with_alpha(1.));
+                c.relief(&cell, 10. * k, &self.look.relief.raise1, k);
+            }
+            let (sign, lit) = match a {
+                Act::Sound => if self.talk.sound.load(Relaxed) { (signs::SOUND, true) } else { (signs::HUSH, false) },
+                Act::Mic => if self.talk.mic.load(Relaxed) { (signs::MIC, true) } else { (signs::NO_MIC, false) },
+                Act::Pause => (if still { signs::PLAY } else { signs::PAUSE }, true),
+                _ => (signs::TRASH, true),
+            };
+            c.sign(sign, cell.x + 9. * k, cell.y + 9. * k, 18. * k, 1.7 * k, if on { t.ink1 } else if lit { t.ink2 } else { t.ink3 }, t.accent_ink);
+        }
+    }
+    fn over(&mut self, p: Option<(f32, f32)>) -> bool {
+        let on = |p: Option<(f32, f32)>| p.map(|(x, y)| self.cells().iter().position(|c| c.1.holds(x, y)));
+        let new = on(p) != on(self.hover);
+        self.hover = p;
+        new
+    }
+    fn press(&self, p: (f32, f32)) -> Act {
+        self.cells().into_iter().find(|c| c.1.holds(p.0, p.1)).map_or(Act::Nothing, |c| c.0)
+    }
+    fn pull(&self, _: (f32, f32)) -> Act {
+        Act::Carry
+    }
+    fn beat(&self) -> Option<u32> {
+        Some(66)
+    }
+    fn tick(&mut self) -> Act {
+        if self.talk.done.load(Relaxed) {
+            return Act::Close;
+        }
+        // up at once, down slowly, as a needle would
+        let to = self.talk.loud();
+        self.loud = if to > self.loud { to } else { self.loud + (to - self.loud) * 0.25 };
+        let t = &self.talk;
+        let now = (t.long().as_secs(), t.pause.load(Relaxed), t.mic.load(Relaxed), t.sound.load(Relaxed), (self.loud * 24.) as u32);
+        let new = now != self.shows;
+        self.shows = now;
+        if new { Act::Paint } else { Act::Nothing }
+    }
+    fn unseen(&self) -> bool {
+        true
+    }
+    fn stays(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// The edge of what is being filmed.
+pub struct Edge {
+    pub size: (f32, f32),
+    pub talk: Arc<Talk>,
+    pub color: Color,
+}
+impl Face for Edge {
+    fn size(&self) -> (f32, f32) {
+        self.size
+    }
+    fn paint(&self, c: &mut Canvas, r: Rect, k: f32) {
+        c.ring(&r, 0., 2. * k, self.color.with_alpha(0.9));
+    }
+    fn beat(&self) -> Option<u32> {
+        Some(120)
+    }
+    fn tick(&mut self) -> Act {
+        if self.talk.done.load(Relaxed) { Act::Close } else { Act::Nothing }
+    }
+    fn unseen(&self) -> bool {
+        true
+    }
+    fn ghost(&self) -> bool {
+        true
+    }
+    fn stays(&self) -> Option<Duration> {
+        None
+    }
 }
 
 /* ---------- a pinned picture ---------- */
@@ -325,6 +513,13 @@ unsafe fn show(face: Box<dyn Face>, place: Place, k: f32, still: bool, on: &mut 
     let class = w!("FoolMoonCard");
     RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst.into(), lpszClassName: class, hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), ..Default::default() });
     let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, class, w!("FoolMoon"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).ok()?;
+    if face.ghost() {
+        SetWindowLongW(hwnd, GWL_EXSTYLE, GetWindowLongW(hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT.0 as i32);
+    }
+    if face.unseen() {
+        let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+    }
+    let beat = face.beat();
     let (w, h) = face.size();
     let at = match place {
         Place::Corner(p) => {
@@ -352,6 +547,16 @@ unsafe fn show(face: Box<dyn Face>, place: Place, k: f32, still: bool, on: &mut 
         }
         let dt = last.elapsed();
         last = Instant::now();
+        if beat.is_some() {
+            LIVE.with_borrow_mut(|l| {
+                let Some(l) = l.as_mut() else { return };
+                match l.face.tick() {
+                    Act::Nothing => {}
+                    Act::Paint => l.dirty = true,
+                    a => l.acts.push(a),
+                }
+            });
+        }
         let (acts, dirty, inside) = LIVE.with_borrow_mut(|l| l.as_mut().map(|l| (std::mem::take(&mut l.acts), std::mem::take(&mut l.dirty), l.inside)).unwrap_or_default());
         for act in acts {
             if act == Act::Close || on(&act, hwnd) {
@@ -406,7 +611,7 @@ unsafe fn show(face: Box<dyn Face>, place: Place, k: f32, still: bool, on: &mut 
         if a != to {
             let _ = DwmFlush();
         } else {
-            MsgWaitForMultipleObjectsEx(None, if stays.is_some() { 100 } else { u32::MAX }, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            MsgWaitForMultipleObjectsEx(None, beat.unwrap_or(if stays.is_some() { 100 } else { u32::MAX }), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         }
     }
     let _ = DestroyWindow(hwnd);
@@ -620,7 +825,49 @@ mod tests {
                 x += if i == 3 { 160. } else { w + 40. };
             }
         }
+        for (row, m) in [foolmoon_core::Material::Moonstone, foolmoon_core::Material::Ceramic].into_iter().enumerate() {
+            let l = foolmoon_core::Choice { material: m, ..Default::default() }.resolve();
+            let talk = Arc::new(Talk::default());
+            talk.sound.store(true, Relaxed);
+            let mut a = Strip::new(talk.clone(), l.clone(), 1.);
+            a.loud = 0.7;
+            let y = 268. + row as f32 * 268.;
+            a.paint(&mut o.canvas(), Rect::new(760., y - 160., a.size().0, a.size().1), 1.);
+            talk.pause.store(true, Relaxed);
+            let mut b = Strip::new(talk, l.clone(), 1.);
+            b.talk.mic.store(true, Relaxed);
+            b.talk.sound.store(false, Relaxed);
+            b.over(Some(b.cells()[2].1.mid()));
+            b.paint(&mut o.canvas(), Rect::new(760., y - 90., b.size().0, b.size().1), 1.);
+            let part = pic.crop(&Rect::new(120., 80., 1100., 760.)).unwrap();
+            let mut f = Card::film(&part, "0:12  ·  3,4 MB".into(), l, 1.);
+            if row == 1 {
+                f.over(Some(f.cells()[2].2.mid()));
+            }
+            f.paint(&mut o.canvas(), Rect::new(470., y - 218., f.size().0, f.size().1), 1.);
+        }
         std::fs::write(format!("{out}/cards.png"), super::super::shots::encode(&o).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_strip_says_what_is_going_on_and_goes_with_the_film() {
+        let talk = Arc::new(Talk::default());
+        let mut s = Strip::new(talk.clone(), look(), 1.5);
+        let (w, h) = s.size();
+        let cells = s.cells();
+        for (i, (a, r)) in cells.iter().enumerate() {
+            assert!(Rect::new(0., 0., w, h).cut(r) == *r && cells.iter().skip(i + 1).all(|o| o.1.cut(r).is_empty()));
+            assert_eq!(s.press(r.mid()), *a);
+        }
+        // room for the time beside them, however long it gets
+        assert!(cells[0].1.x > (38. + s.letters.borrow_mut().get("59:59", 14. * 1.5, 600).w as f32 / 1.5) * 1.5);
+        assert_eq!((s.tick(), s.tick()), (Act::Paint, Act::Nothing));
+        talk.mic.store(true, Relaxed);
+        assert_eq!(s.tick(), Act::Paint);
+        assert!(s.unseen() && s.stays().is_none());
+        talk.done.store(true, Relaxed);
+        assert_eq!(s.tick(), Act::Close);
+        assert_eq!([clock(7), clock(754), clock(3723)], ["0:07", "12:34", "1:02:03"]);
     }
 
     #[test]

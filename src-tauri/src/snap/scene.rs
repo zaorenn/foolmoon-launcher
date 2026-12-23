@@ -19,6 +19,14 @@ pub enum Mode {
     Text,
     /// The colour of a point.
     Color,
+    /// A part of the screen, a window, or all of it, as a film.
+    Film,
+}
+impl Mode {
+    /// Something with edges is being taken.
+    fn cuts(self) -> bool {
+        matches!(self, Mode::Area | Mode::Film)
+    }
 }
 
 /// One monitor, placed on the picture; `k` is how much larger than usual everything is on it.
@@ -39,6 +47,7 @@ pub struct Win {
 pub enum Do {
     Close,
     Take { at: Rect, app: String },
+    Film(Rect),
     /// Text for the clipboard; the scene stays.
     Copy(String),
     /// Text for the clipboard, and that was it: a colour, or words copied with a key.
@@ -297,7 +306,7 @@ impl Scene {
                     self.mark(Rect::new(p.0 - 1., p.1 - 1., 2., 2.).grow(170. * k));
                 }
             }
-            Mode::Area => {
+            Mode::Area | Mode::Film => {
                 if let Some(d) = self.down {
                     if !self.drag && (d.0 - x).hypot(d.1 - y) > 4. * k {
                         self.drag = true;
@@ -357,7 +366,7 @@ impl Scene {
                 let c = self.color();
                 self.out.push_back(Do::Last(written(c), Some(c)));
             }
-            Mode::Area => self.down = Some(self.ptr),
+            Mode::Area | Mode::Film => self.down = Some(self.ptr),
             Mode::Text => {
                 self.unpick();
                 self.on = self.screen();
@@ -380,9 +389,9 @@ impl Scene {
         let Some(d) = self.down.take() else { return };
         let drag = std::mem::take(&mut self.drag);
         match self.mode {
-            Mode::Area => {
+            Mode::Area | Mode::Film => {
                 let (at, app) = if drag && self.lit.w >= 3. && self.lit.h >= 3. { (self.lit, self.app_at(&self.lit)) } else { self.target() };
-                self.out.push_back(Do::Take { at, app });
+                self.take(at, app);
             }
             Mode::Text => {
                 self.mark(Rect::span(d, self.ptr).grow(6. * self.k()));
@@ -425,7 +434,10 @@ impl Scene {
     }
     fn full(&mut self) {
         let at = self.screens[self.screen()].at;
-        self.out.push_back(Do::Take { at, app: String::new() });
+        self.take(at, String::new());
+    }
+    fn take(&mut self, at: Rect, app: String) {
+        self.out.push_back(if self.mode == Mode::Film { Do::Film(at) } else { Do::Take { at, app } });
     }
 
     /// The wheel: another way to write the colour.
@@ -476,6 +488,7 @@ impl Scene {
             0x43 => self.set_mode(Mode::Color),
             0x54 => self.set_mode(Mode::Text),
             0x53 | 0x52 => self.set_mode(Mode::Area),
+            0x56 => self.set_mode(Mode::Film),
             _ => {}
         }
     }
@@ -486,7 +499,7 @@ impl Scene {
         let k = self.k();
         let mut moving = false;
         let light = match self.mode {
-            Mode::Area => 0.5,
+            Mode::Area | Mode::Film => 0.5,
             Mode::Text => 0.4,
             Mode::Color => 1.,
         };
@@ -495,7 +508,7 @@ impl Scene {
             self.mark_all();
             moving = true;
         }
-        if self.mode == Mode::Area && !self.drag {
+        if self.mode.cuts() && !self.drag {
             let on = if self.bar.holds(self.ptr.0, self.ptr.1) { 0. } else { 1. };
             let to = self.target().0;
             if self.lit != to || self.lit_a != on {
@@ -563,6 +576,7 @@ impl Scene {
             Mode::Area => t("Sürükle ya da bir pencereye tıkla", "Drag, or click a window"),
             Mode::Color => t("Rengi kopyalamak için tıkla", "Click to copy the colour"),
             Mode::Text => t("Yazının üstünde sürükle", "Drag over the words"),
+            Mode::Film => t("Filme alınacak yeri seç", "Choose what to record"),
         }
     }
     fn hint(&self) -> String {
@@ -572,6 +586,7 @@ impl Scene {
             Some(Cell::Mode(Mode::Area)) => t("Bölge ya da pencere  ·  S", "Part or window  ·  S"),
             Some(Cell::Mode(Mode::Text)) => t("Ekrandaki yazı  ·  T", "Words on the screen  ·  T"),
             Some(Cell::Mode(Mode::Color)) => t("Renk  ·  C", "Colour  ·  C"),
+            Some(Cell::Mode(Mode::Film)) => t("Ekran kaydı  ·  V", "Screen recording  ·  V"),
             _ => match (self.mode, &self.reading[self.screen()]) {
                 (Mode::Text, Reading::Busy | Reading::No) => t("Yazılar okunuyor", "Reading the words"),
                 (Mode::Text, Reading::Failed(e)) => e.clone(),
@@ -583,20 +598,20 @@ impl Scene {
     fn lay_bar(&mut self) {
         let s = self.screens[self.screen()];
         let k = s.k;
-        let hint = [Mode::Area, Mode::Text, Mode::Color].map(|m| self.width(&Scene::hints(m), 13. * k, 400)).into_iter().fold(0., f32::max);
-        let cells = (BAR_CELL * 5. + 5. * 2. + 14. * 2.) * k;
+        let hint = [Mode::Area, Mode::Text, Mode::Color, Mode::Film].map(|m| self.width(&Scene::hints(m), 13. * k, 400)).into_iter().fold(0., f32::max);
+        let cells = (BAR_CELL * 6. + 5. * 2. + 14. * 2.) * k;
         // on a narrow screen the words on it give way, never the buttons
         let w = cells + hint.min((s.at.w - 24. * k - cells).max(0.));
         let h = (BAR_CELL + 10.) * k;
         self.bar = Rect::new((s.at.mid().0 - w / 2.).round(), (s.at.bottom() - 76. * k - h).round(), w.round(), h.round());
     }
-    fn bar_cells(&self) -> [(Cell, Rect); 5] {
+    fn bar_cells(&self) -> [(Cell, Rect); 6] {
         let (k, b) = (self.k(), self.bar);
         let c = BAR_CELL * k;
         let at = |x: f32| Rect::new(x, b.y + 5. * k, c, c);
         let l = b.x + 5. * k;
         let r = b.right() - 5. * k - 2. * c;
-        [(Cell::Mode(Mode::Area), at(l)), (Cell::Mode(Mode::Text), at(l + c)), (Cell::Mode(Mode::Color), at(l + 2. * c)), (Cell::Full, at(r)), (Cell::Close, at(r + c))]
+        [(Cell::Mode(Mode::Area), at(l)), (Cell::Mode(Mode::Text), at(l + c)), (Cell::Mode(Mode::Color), at(l + 2. * c)), (Cell::Mode(Mode::Film), at(l + 3. * c)), (Cell::Full, at(r)), (Cell::Close, at(r + c))]
     }
     fn pill_cells(&self) -> Vec<(Cell, Rect, String)> {
         let Some(b) = self.pill else { return Vec::new() };
@@ -655,7 +670,7 @@ impl Scene {
     pub fn paint(&self, c: &mut Canvas, time: f32) {
         c.dimmed(&self.pic, (self.light * 256.) as u32);
         match self.mode {
-            Mode::Area => self.paint_area(c),
+            Mode::Area | Mode::Film => self.paint_area(c),
             Mode::Text => self.paint_words(c),
             Mode::Color => {}
         }
@@ -694,7 +709,9 @@ impl Scene {
         c.reveal(&self.pic, &r, rad, self.lit_a);
         let out = r.grow(1.5 * k);
         c.relief(&out, rad + 1.5 * k, &[Shade { inset: false, x: 0., y: 3., blur: 18., color: Color::BLACK.with_alpha(0.4 * self.lit_a as f64) }], k);
-        c.ring(&out, rad + 1.5 * k, 1.5 * k, Color::WHITE.with_alpha(0.95 * self.lit_a as f64));
+        // what will be a film is framed in red
+        let rim = if self.mode == Mode::Film { self.look.tokens.accent } else { Color::WHITE };
+        c.ring(&out, rad + 1.5 * k, 1.5 * k, rim.with_alpha(0.95 * self.lit_a as f64));
         if !self.drag {
             return;
         }
@@ -789,14 +806,15 @@ impl Scene {
                 Cell::Mode(Mode::Area) => signs::AREA,
                 Cell::Mode(Mode::Text) => signs::TEXT,
                 Cell::Mode(Mode::Color) => signs::COLOR,
+                Cell::Mode(Mode::Film) => signs::FILM,
                 Cell::Full => signs::FULL,
                 _ => signs::CLOSE,
             };
             self.sign(c, sign, &r, 20. * k, k, thin(if on || self.hover == Some(cell) { t.ink1 } else { t.ink2 }, a));
         }
         let cells = self.bar_cells();
-        let from = cells[2].1.right() + 14. * k;
-        let room = cells[3].1.x - 14. * k - from;
+        let from = cells[3].1.right() + 14. * k;
+        let room = cells[4].1.x - 14. * k - from;
         let s = self.hint();
         let moon_w = if self.busy() { 22. * k } else { 0. };
         let fits = self.width(&s, 13. * k, 400) <= room - moon_w;
@@ -973,6 +991,22 @@ mod tests {
     }
 
     #[test]
+    fn a_film_is_chosen_the_same_way() {
+        let mut s = scene(Mode::Area);
+        s.key(0x56, false, false);
+        assert_eq!(s.mode(), Mode::Film);
+        s.moved(150., 150.);
+        s.pressed(1);
+        s.released();
+        s.moved(600., 600.);
+        s.pressed(1);
+        s.moved(400., 450.);
+        s.released();
+        s.key(0x0D, false, false);
+        assert_eq!(all(&mut s), [Do::Film(Rect::new(100., 100., 300., 200.)), Do::Film(Rect::new(400., 450., 201., 151.)), Do::Film(Rect::new(0., 0., 1000., 900.))]);
+    }
+
+    #[test]
     fn words_are_read_picked_copied_and_joined() {
         let mut s = scene(Mode::Text);
         assert_eq!(all(&mut s), [Do::Read(0)]);
@@ -1041,7 +1075,7 @@ mod tests {
         while s.tick(0.1) {}
         s.dirty();
         assert!(s.screens[0].at.cut(&s.bar) == s.bar);
-        let close = s.bar_cells()[4].1.mid();
+        let close = s.bar_cells()[5].1.mid();
         s.moved(close.0, close.1);
         s.dirty();
         s.pressed(1);
@@ -1084,6 +1118,11 @@ mod tests {
             s.pressed(1);
             s.moved(900., 780.);
             save(&mut s, "drag");
+            let mut s = make(Mode::Film, (300., 420.));
+            s.pressed(1);
+            s.moved(900., 780.);
+            save(&mut s, "film-drag");
+            save(&mut make(Mode::Film, (1200., 600.)), "film");
             let mut s = make(Mode::Text, (300., 420.));
             s.words(0, Ok(page.clone()));
             s.moved(page.words[12].at.mid().0, page.words[12].at.mid().1);

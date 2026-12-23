@@ -677,6 +677,29 @@ pub fn set_png(png: &[u8]) -> bool {
     }
 }
 
+/// Puts files on the clipboard, as Explorer copies them.
+pub fn set_files(files: &[String]) -> bool {
+    let Some(_held) = open() else { return false };
+    unsafe {
+        let _ = EmptyClipboard();
+        put(CF_HDROP, &drop_files(files))
+    }
+}
+/// DROPFILES header (20 bytes, wide chars) + double-NUL-terminated path list.
+fn drop_files(files: &[String]) -> Vec<u8> {
+    let mut b: Vec<u8> = Vec::new();
+    b.extend_from_slice(&20u32.to_le_bytes());
+    b.extend_from_slice(&[0u8; 12]);
+    b.extend_from_slice(&1u32.to_le_bytes());
+    for f in files {
+        for u in f.encode_utf16().chain(Some(0)) {
+            b.extend_from_slice(&u.to_le_bytes());
+        }
+    }
+    b.extend_from_slice(&[0, 0]);
+    b
+}
+
 /// Puts an entry back on the clipboard in its original form (text, files or image).
 pub fn set(c: &Clip) -> bool {
     let Some(hist) = HIST.get() else { return false };
@@ -684,20 +707,7 @@ pub fn set(c: &Clip) -> bool {
     unsafe {
         let _ = EmptyClipboard();
         match c.kind.as_str() {
-            "files" => {
-                // DROPFILES header (20 bytes, wide chars) + double-NUL-terminated path list.
-                let mut b: Vec<u8> = Vec::new();
-                b.extend_from_slice(&20u32.to_le_bytes());
-                b.extend_from_slice(&[0u8; 12]);
-                b.extend_from_slice(&1u32.to_le_bytes());
-                for f in &c.files {
-                    for u in f.encode_utf16().chain(Some(0)) {
-                        b.extend_from_slice(&u.to_le_bytes());
-                    }
-                }
-                b.extend_from_slice(&[0, 0]);
-                put(CF_HDROP, &b)
-            }
+            "files" => put(CF_HDROP, &drop_files(&c.files)),
             "image" => match crate::vault::read(&hist.img(&c.id)).and_then(|p| png_to_dib(&p)) {
                 Some(dib) => put(CF_DIB, &dib),
                 None => false,

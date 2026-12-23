@@ -902,6 +902,13 @@ const KEYS: &[(&str, &[&str])] = &[
             "take a screenshot", "take screenshot", "screenshot", "capture screen", "screen capture",
         ],
     ),
+    (
+        "win+shift+r",
+        &[
+            "ekrani kaydet", "ekranimi kaydet", "ekran kaydi al", "ekran kaydi baslat", "ekran kaydini baslat", "ekrani kaydetmeye basla", "ekran videosu cek", "ekran kaydini durdur", "ekran kaydini bitir", "kaydi durdur",
+            "record the screen", "record my screen", "record screen", "screen record", "start a screen recording", "start screen recording", "stop the screen recording", "stop screen recording", "stop recording",
+        ],
+    ),
 ];
 
 /// What is asked in so many words and needs no tool: the clock, the battery, a page of Windows'
@@ -1038,6 +1045,11 @@ fn keys_said(combo: &str, tr: bool) -> (String, String, String) {
     let t = |a: &str, b: &str| if tr { a.to_string() } else { b.to_string() };
     match combo {
         "win+d" => (t("Masaüstü", "Desktop"), t("Masaüstü gösterildi.", "Here's the desktop."), t("Masaüstünü gösterir (Win+D)", "Shows the desktop (Win+D)")),
+        "win+shift+r" => (
+            t("Ekran kaydı", "Screen recording"),
+            t("Filme alınacak yeri seç; kayıt sürüyorsa bitti.", "Choose what to record; if one was running, it has ended."),
+            t("Ekranı kaydeder, ikincisinde durdurur (Win+Shift+R)", "Records the screen, and stops it the second time (Win+Shift+R)"),
+        ),
         _ => (
             t("Ekran görüntüsü", "Screenshot"),
             t("Ekran alıntısı aracı açıldı: almak istediğin alanı seç.", "The snipping tool is open: pick the area to capture."),
@@ -2740,7 +2752,7 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
     const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "restart", "shutdown", "sign-out"];
-    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full"];
+    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film"];
     id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || VIEWS.contains(&id)
 }
 
@@ -3446,7 +3458,7 @@ mod tests {
         ] {
             assert_eq!(parse(s), Some(Intent::WinSettings(k)), "{s}");
         }
-        for (s, k) in [("masaüstünü göster", "win+d"), ("show desktop", "win+d"), ("ekran görüntüsü al", "win+shift+s"), ("take a screenshot", "win+shift+s")] {
+        for (s, k) in [("masaüstünü göster", "win+d"), ("show desktop", "win+d"), ("ekran görüntüsü al", "win+shift+s"), ("take a screenshot", "win+shift+s"), ("ekranı kaydet", "win+shift+r"), ("stop the screen recording", "win+shift+r")] {
             assert_eq!(parse(s), Some(Intent::Keys(k)), "{s}");
         }
         for (s, a) in [

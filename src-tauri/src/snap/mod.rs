@@ -9,9 +9,11 @@
 //! | `read.rs` | words in the order they are read, and picking them |
 //! | `hush.rs` | what on a picture had better not be shared |
 //! | `card.rs` | what stays afterwards: the card, a pinned picture, a word that it was copied |
+//! | `film.rs` | a part of the screen as a film, and `sound.rs` what is heard with it |
 //! | `shots.rs` | the screenshots on this PC, found by what is written on them |
 
 mod card;
+mod film;
 mod hush;
 mod letters;
 mod over;
@@ -19,6 +21,7 @@ pub mod read;
 mod scene;
 pub mod shots;
 mod signs;
+mod sound;
 
 use crate::Lock;
 use foolmoon_core::paint::Pic;
@@ -26,6 +29,7 @@ use foolmoon_core::Color;
 pub use over::key;
 use scene::Mode;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -34,7 +38,7 @@ pub(crate) fn t(tr: &str, en: &str) -> String {
     if crate::tools::tr() { tr.into() } else { en.into() }
 }
 
-/// "snap", "snap:text", "snap:color" or "snap:full", from a key, a command or a voice command.
+/// "snap", "snap:text", "snap:color", "snap:full" or "snap:film", from a key, a command or a voice command.
 pub fn start(app: &AppHandle, cmd: &str) {
     let app = app.clone();
     let cmd = cmd.to_string();
@@ -54,6 +58,9 @@ pub async fn snap_start(app: AppHandle, cmd: String) {
 
 fn run(app: &AppHandle, cmd: &str) {
     let mode = match cmd {
+        // the same keys end it
+        "snap:film" if stop_film(false) => return,
+        "snap:film" => Mode::Film,
         "snap:full" => {
             let mut p = windows::Win32::Foundation::POINT::default();
             unsafe {
@@ -76,6 +83,7 @@ fn run(app: &AppHandle, cmd: &str) {
             let mid = (at.0 + pic.w / 2, at.1 + pic.h / 2);
             taken(app, pic, &from, mid);
         }
+        over::Got::Film(at) => roll(app, at),
         over::Got::Text(s, c) => {
             if crate::snippets::set_clipboard(&s) {
                 said(if c.is_some() { s } else { t("Yazı kopyalandı", "The words are copied") }, c);
@@ -137,6 +145,176 @@ fn taken(app: &AppHandle, pic: Pic, from: &str, at: (i32, i32)) {
         shots::note(&path, &pic, from);
         let _ = app.emit("shots-changed", ());
     }
+}
+
+/* ---------- a film ---------- */
+
+/// The film that is being made.
+static FILM: Mutex<Option<Arc<film::Talk>>> = Mutex::new(None);
+
+/// Ends the film that is being made; whether there was one. `wait`: until its file is whole.
+pub fn stop_film(wait: bool) -> bool {
+    let Some(talk) = FILM.guard().clone() else { return false };
+    talk.stop.store(true, Relaxed);
+    let t0 = std::time::Instant::now();
+    while wait && !talk.done.load(Relaxed) && t0.elapsed() < Duration::from_secs(6) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// Which of the two is heard, as it was left last.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Heard {
+    sound: bool,
+    mic: bool,
+}
+impl Default for Heard {
+    fn default() -> Heard {
+        Heard { sound: true, mic: false }
+    }
+}
+fn heard() -> PathBuf {
+    crate::store::dir().join("film.json")
+}
+
+/// Where Windows' own recordings are too.
+fn films() -> PathBuf {
+    let videos = crate::tools::videos();
+    let names = ["Ekran Kayıtları", "Screen Recordings"];
+    names.iter().map(|n| videos.join(n)).find(|p| p.is_dir()).unwrap_or_else(|| videos.join(t(names[0], names[1])))
+}
+
+fn roll(app: &AppHandle, at: windows::Win32::Foundation::RECT) {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    let talk = Arc::new(film::Talk::default());
+    {
+        let mut now = FILM.guard();
+        if now.is_some() {
+            return;
+        }
+        *now = Some(talk.clone());
+    }
+    let was: Heard = std::fs::read(heard()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    talk.sound.store(was.sound, Relaxed);
+    talk.mic.store(was.mic, Relaxed);
+    let mid = ((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+    let mon = unsafe { MonitorFromPoint(POINT { x: mid.0, y: mid.1 }, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = unsafe { GetMonitorInfoW(mon, &mut info) };
+    let (all, free) = (info.rcMonitor, info.rcWork);
+    let at = film::part(at, all);
+    let (w, h) = (at.right - at.left, at.bottom - at.top);
+    // the choosing is gone from the screen before the first picture
+    std::thread::sleep(Duration::from_millis(60));
+    let still = over::grab(at.left, at.top, w, h);
+    let theme = foolmoon_core::Theme::load().unwrap_or_default();
+    let (look, quiet, k) = (theme.choice.resolve(), theme.motion != "full", card::around(mid).1);
+    let whole = w >= all.right - all.left && h >= all.bottom - all.top;
+    if !whole {
+        let b = (2. * k).round();
+        let edge = card::Edge { size: (w as f32 + 2. * b, h as f32 + 2. * b), talk: talk.clone(), color: look.tokens.accent };
+        let place = card::Place::At((at.left - b as i32, at.top - b as i32));
+        let _ = std::thread::Builder::new().name("foolmoon-film-edge".into()).spawn(move || card::live(Box::new(edge), place, k, true, |_, _| false));
+    }
+    {
+        let (sw, sh) = card::Face::size(&card::Strip::new(talk.clone(), look.clone(), k));
+        // under the part; where there is no room, inside it at the bottom of the screen
+        let below = at.bottom as f32 + 14. * k;
+        let y = if below + sh > free.bottom as f32 - 6. * k { free.bottom as f32 - sh - 18. * k } else { below };
+        let x = (mid.0 as f32 - sw / 2.).clamp(free.left as f32 + 8. * k, (free.right as f32 - sw - 8. * k).max(free.left as f32 + 8. * k));
+        let (talk, look) = (talk.clone(), look.clone());
+        let _ = std::thread::Builder::new().name("foolmoon-film-strip".into()).spawn(move || {
+            let strip = card::Strip::new(talk.clone(), look, k);
+            card::live(Box::new(strip), card::Place::At((x as i32, y as i32)), k, quiet, |a, _| {
+                let flip = |b: &AtomicBool| {
+                    b.fetch_xor(true, Relaxed);
+                };
+                match a {
+                    card::Act::Stop => talk.stop.store(true, Relaxed),
+                    card::Act::Trash => talk.drop.store(true, Relaxed),
+                    card::Act::Pause => flip(&talk.pause),
+                    card::Act::Mic => flip(&talk.mic),
+                    card::Act::Sound => flip(&talk.sound),
+                    _ => {}
+                }
+                if matches!(a, card::Act::Mic | card::Act::Sound) {
+                    let now = Heard { sound: talk.sound.load(Relaxed), mic: talk.mic.load(Relaxed) };
+                    let _ = std::fs::write(heard(), serde_json::to_vec(&now).unwrap_or_default());
+                }
+                false
+            });
+        });
+    }
+    let dir = films();
+    let _ = std::fs::create_dir_all(&dir);
+    let path = shots::free(&dir, &shots::name("").replace(".png", ".mp4"));
+    let local = windows::Win32::Foundation::RECT { left: at.left - all.left, top: at.top - all.top, right: at.right - all.left, bottom: at.bottom - all.top };
+    let _ = app.emit("film", true);
+    // a fault in it ends the film, not the strip's wait for its end
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| film::film(mon, local, &path, &talk))).unwrap_or_else(|_| Err("panic".into()));
+    talk.done.store(true, Relaxed);
+    *FILM.guard() = None;
+    let _ = app.emit("film", false);
+    match r {
+        Err(e) => said(e, None),
+        Ok(()) if talk.drop.load(Relaxed) => {}
+        Ok(()) => {
+            let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+            let say = format!("{}  ·  {}", card::clock(talk.long().as_secs().max(1)), megabytes(size));
+            let pic = still.unwrap_or_else(|| Pic::new(160, 90));
+            let face = card::Card::film(&pic, say, look, k);
+            done(face, path, mid, k, quiet);
+        }
+    }
+}
+fn megabytes(b: u64) -> String {
+    let s = if b < 10 << 20 { format!("{:.1} MB", b.max(1 << 17) as f64 / 1048576.) } else { format!("{} MB", b >> 20) };
+    if crate::tools::tr() { s.replace('.', ",") } else { s }
+}
+/// The card for a finished film.
+fn done(face: card::Card, path: PathBuf, at: (i32, i32), k: f32, quiet: bool) {
+    card::live(Box::new(face), card::Place::Corner(at), k, quiet, |a, hwnd| match a {
+        card::Act::Drag => {
+            let _ = crate::shelf::drag(Some(hwnd), &[path.to_string_lossy().into_owned()]);
+            false
+        }
+        card::Act::Play => {
+            let _ = crate::shell::open(&path.to_string_lossy(), "open");
+            true
+        }
+        card::Act::Copy => {
+            crate::clipboard::set_files(&[path.to_string_lossy().into_owned()]);
+            true
+        }
+        card::Act::All => {
+            let _ = crate::shell::reveal(&path);
+            true
+        }
+        // for a chat: made, and ready to be pasted
+        card::Act::Gif => {
+            let path = path.clone();
+            std::thread::spawn(move || {
+                said(t("GIF hazırlanıyor", "Making the GIF"), None);
+                match crate::remake::make(&[path], "gif", &mut |_| ()) {
+                    Ok(p) if crate::clipboard::set_files(&p.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>()) => {
+                        let size = p.first().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
+                        said(format!("{}  ·  {}", t("GIF kopyalandı", "The GIF is copied"), megabytes(size)), None);
+                    }
+                    Ok(_) => said(busy(), None),
+                    Err(e) => said(e, None),
+                }
+            });
+            true
+        }
+        card::Act::Trash => {
+            let _ = crate::files::trash(&path.to_string_lossy());
+            true
+        }
+        _ => false,
+    });
 }
 
 /// Pictures that are not kept still have to be a file to be dragged; they go after a day.

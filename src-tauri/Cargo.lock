@@ -1325,6 +1325,7 @@ dependencies = [
  "cpal",
  "ed25519-dalek",
  "foolmoon-core",
+ "gif",
  "image",
  "mooncall",
  "png",
@@ -1338,6 +1339,7 @@ dependencies = [
  "windows 0.61.3",
  "windows-collections 0.2.0",
  "windows-core 0.62.2",
+ "windows-future 0.2.1",
 ]
 
 [[package]]

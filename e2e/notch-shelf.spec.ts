@@ -47,3 +47,29 @@ test('what another app puts on the shelf shows up without asking', async ({ page
   await expect(page.locator('.shelf .tile')).toHaveCount(2);
   await expect(page.locator('.shelf .tile').first()).toContainText('rust-lang.org/learn');
 });
+
+test('what is on the shelf can be made into something else', async ({ page }) => {
+  const pic = (n: string, i: number) => ({ ...FILE, path: `C:\\Users\\ada\\${n}`, name: n, added: 10 - i });
+  const list = [pic('moon.png', 0), pic('tide.png', 1)];
+  const w = await shelf(page, { shelf_list: list, remake_ways: ['jpg', 'pdf', 'small'], remake: ['C:\\Users\\ada\\moon and 1 more.pdf'] });
+  const bar = page.locator('.rmk');
+  await expect(bar).toContainText('Convert all');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/shelf-ways.png` });
+  await bar.getByRole('button', { name: 'PDF' }).click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'remake').map(c => c.args)).toEqual([{ paths: list.map(l => l.path), way: 'pdf' }]);
+  await expect(bar).toContainText('Ready, on the shelf');
+  // one of them on its own, and back to all
+  await page.locator('.tile').first().hover();
+  await page.locator('.tile').first().getByTitle('Convert this one').click();
+  await expect(bar).toContainText('moon.png', { timeout: 6000 });
+  await bar.getByTitle('Never mind, all of them').click();
+  await expect(bar).toContainText('Convert all');
+});
+
+test('nothing is offered for what cannot be made into anything', async ({ page }) => {
+  await shelf(page, { shelf_list: [{ ...FILE, name: 'notes.docx', path: 'C:\\notes.docx' }], remake_ways: [] });
+  await expect(page.locator('.shelf .tile')).toHaveCount(1);
+  await page.waitForTimeout(200);
+  await expect(page.locator('.rmk')).toHaveCount(0);
+});

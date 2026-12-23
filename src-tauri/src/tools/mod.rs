@@ -33,6 +33,7 @@ mod research;
 mod web;
 pub use schema::*;
 pub use shell::*;
+pub use files::by_ffmpeg;
 pub use sys::*;
 pub use web::*;
 pub(crate) use music::*;

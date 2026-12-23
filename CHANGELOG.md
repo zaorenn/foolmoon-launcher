@@ -30,6 +30,17 @@
   somebody's moon, and it goes to them.
 - Discover and Widgets have a "send to a friend" button.
 
+### The screen as a film
+- Win+Shift+R records a window, a part of the screen or all of it, with what is heard and, if you like, the microphone. A small strip pauses
+  and stops it; it is not on the film, and a red outline shows what is. The film is an MP4 in Videos ▸ Screen Recordings.
+- The graphics card does the work, so a game or a call beside it goes on as before. No other program is needed.
+- The card afterwards plays it, copies it, makes a GIF of it for a chat, or throws it away.
+
+### Files as something else
+- Files on the notch's shelf turn into others with one press: pictures into JPG, PNG or one PDF, a film into a GIF, only its sound or a
+  smaller film, sound into MP3, M4A, WAV or FLAC, a PDF into pictures. The new file lies beside the original, which stays as it was.
+- It is done on this PC with what Windows has. MoonAgent uses the same and no longer needs ffmpeg for it.
+
 ### Simpler
 - Settings opens on Home: your desktop as it is, eight ready looks one press away, and the ten switches used most.
 - Light, Balanced or Full: one choice for how much of this PC FoolMoon may take, with what it uses right now beside it. Listening for a wake

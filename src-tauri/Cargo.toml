@@ -23,10 +23,12 @@ cpal = "0.18"
 ureq = { version = "3", features = ["json"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "ico", "tiff"] }
+gif = { version = "0.14", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["process", "io-util", "sync", "rt", "macros", "time"] }
 # what Tauri builds on already: for WebView2 calls Tauri does not offer (a hidden page's memory)
 webview2-com = "0.39"
 windows-core = "0.62"
+windows-future = "0.2"
 
 [dependencies.windows]
 version = "0.61"
@@ -39,7 +41,8 @@ features = [
   "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Ole", "Win32_System_Com", "Win32_Graphics_Dwm", "Win32_System_Shutdown",
   "Win32_Globalization", "Win32_System_Registry", "Win32_System_Power", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
   "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Media_Control",
-  "Win32_UI_Notifications", "Win32_Storage_Packaging_Appx", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Performance", "Win32_UI_HiDpi", "Win32_UI_Controls"
+  "Win32_UI_Notifications", "Win32_Storage_Packaging_Appx", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Performance", "Win32_UI_HiDpi", "Win32_UI_Controls",
+  "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_Media_MediaFoundation", "Media_Transcoding", "Media_MediaProperties", "Storage_Search"
 ]
 
 # what paints and packs pictures runs while someone waits for it

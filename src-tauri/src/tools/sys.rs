@@ -42,7 +42,12 @@ pub fn pictures() -> PathBuf {
     folders().into_iter().find(|f| f.0 == "pictures").map(|f| f.2).unwrap_or_else(|| home().join("Pictures"))
 }
 
-pub(super) fn downloads() -> PathBuf {
+/// The user's Videos folder.
+pub fn videos() -> PathBuf {
+    folders().into_iter().find(|f| f.0 == "videos").map(|f| f.2).unwrap_or_else(|| home().join("Videos"))
+}
+
+pub fn downloads() -> PathBuf {
     folders().into_iter().find(|f| f.0 == "downloads").map(|f| f.2).unwrap_or_else(|| home().join("Downloads"))
 }
 
@@ -184,7 +189,7 @@ pub(super) fn path(raw: &str) -> Result<PathBuf, String> {
 }
 
 /// "a.png" -> "a (1).png" while the name is taken.
-pub(super) fn unique(p: PathBuf) -> PathBuf {
+pub fn unique(p: PathBuf) -> PathBuf {
     if !p.exists() {
         return p;
     }
