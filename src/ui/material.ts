@@ -15,10 +15,16 @@
 export type MaterialId = 'moonstone' | 'glass' | 'frost' | 'obsidian' | 'ceramic' | 'titanium' | 'paper' | 'crystal';
 export const MATERIALS: MaterialId[] = ['moonstone', 'glass', 'frost', 'obsidian', 'ceramic', 'titanium', 'paper', 'crystal'];
 
-/** 0 … 1 each, except `angle` (degrees, where the light comes from; 315 is the upper left) and `radius` (px). */
-export type Finish = { depth: number; soft: number; gloss: number; grain: number; clear: number; blur: number; radius: number; angle: number };
+/**
+ * 0 … 1 each, except `angle` (degrees, where the light comes from; 315 is the upper left), `blur` and `radius` (px).
+ * Glass is made of seven of them: `gloss` is what its rim reflects, `tint` how strongly it is coloured, `clear` how much comes
+ * through, `blur` how soft that is, `refract` how far the edge bends it, `fringe` how far that parts red from blue, `shadow` what it throws under itself.
+ */
+export type Finish = { depth: number; soft: number; gloss: number; grain: number; clear: number; blur: number; radius: number; angle: number; tint: number; refract: number; fringe: number; shadow: number };
+/** Liquid glass, by night and by day. */
+export const LIQUID: readonly MaterialId[] = ['glass', 'crystal'];
 
-type Recipe = Finish & {
+type Recipe = Omit<Finish, 'tint' | 'refract' | 'fringe' | 'shadow'> & Partial<Finish> & {
   /** Dark ink on a light surface. */
   light: boolean;
   /** Lightness and colour strength of the stone itself, when no colour was picked for it. */
@@ -32,16 +38,18 @@ type Recipe = Finish & {
 
 const RECIPES: Record<MaterialId, Recipe> = {
   moonstone: { light: false, l: 0.222, c: 0.008, sunk: -0.038, raise: 0.03, canvas: -0.018, depth: 0.5, soft: 0.5, gloss: 0.35, grain: 0.25, clear: 0.06, blur: 28, radius: 12, angle: 315, texture: 'grain' },
-  glass: { light: false, l: 0.215, c: 0.01, sunk: -0.045, raise: 0.035, canvas: -0.02, depth: 0.35, soft: 0.55, gloss: 0.65, grain: 0.1, clear: 0.34, blur: 28, radius: 14, angle: 315, texture: 'grain' },
+  glass: { light: false, l: 0.215, c: 0.01, sunk: -0.045, raise: 0.035, canvas: -0.02, depth: 0.35, soft: 0.55, gloss: 0.8, grain: 0, clear: 0.7, blur: 20, radius: 16, refract: 0.65, angle: 315, texture: 'grain' },
   frost: { light: false, l: 0.262, c: 0.01, sunk: -0.045, raise: 0.04, canvas: -0.02, depth: 0.3, soft: 0.7, gloss: 0.45, grain: 0.35, clear: 0.26, blur: 40, radius: 14, angle: 315, texture: 'grain' },
   obsidian: { light: false, l: 0.148, c: 0.006, sunk: -0.03, raise: 0.03, canvas: -0.018, depth: 0.4, soft: 0.35, gloss: 0.9, grain: 0, clear: 0, blur: 24, radius: 12, angle: 315, texture: 'grain' },
   ceramic: { light: true, l: 0.918, c: 0.008, sunk: -0.03, raise: 0.022, canvas: -0.014, depth: 0.6, soft: 0.65, gloss: 0.6, grain: 0.08, clear: 0, blur: 24, radius: 14, angle: 315, texture: 'grain' },
   titanium: { light: false, l: 0.312, c: 0.005, sunk: -0.05, raise: 0.034, canvas: -0.022, depth: 0.3, soft: 0.25, gloss: 0.5, grain: 0.5, clear: 0, blur: 24, radius: 8, angle: 300, texture: 'brushed' },
   // liquid glass in daylight: a pale, clear pane with a bright edge, the colours behind it coming through
-  crystal: { light: true, l: 0.952, c: 0.012, sunk: -0.03, raise: 0.02, canvas: -0.016, depth: 0.3, soft: 0.75, gloss: 0.85, grain: 0.04, clear: 0.38, blur: 34, radius: 16, angle: 315, texture: 'grain' },
+  crystal: { light: true, l: 0.952, c: 0.012, sunk: -0.03, raise: 0.02, canvas: -0.016, depth: 0.3, soft: 0.75, gloss: 0.9, grain: 0, clear: 0.62, blur: 22, radius: 16, refract: 0.65, angle: 315, texture: 'grain' },
   paper: { light: true, l: 0.93, c: 0.02, hue: 1.45, sunk: -0.028, raise: 0.02, canvas: -0.012, depth: 0.18, soft: 0.4, gloss: 0.1, grain: 0.6, clear: 0, blur: 20, radius: 10, angle: 315, texture: 'paper' },
 };
-export const finishOf = (m: MaterialId): Finish => { const { depth, soft, gloss, grain, clear, blur, radius, angle } = RECIPES[m]; return { depth, soft, gloss, grain, clear, blur, radius, angle }; };
+export const finishOf = (m: MaterialId): Finish => { const { depth, soft, gloss, grain, clear, blur, radius, angle, tint = 0.5, refract = 0.5, fringe = LIQUID.includes(m) ? 0.35 : 0, shadow = 0.5 } = RECIPES[m]; return { depth, soft, gloss, grain, clear, blur, radius, angle, tint, refract, fringe, shadow }; };
+/** How clear a material may be made: glass nearly all the way, stone only so far. */
+export const clearest = (m: MaterialId) => (LIQUID.includes(m) ? 0.95 : 0.6);
 
 /* ---- colour ---- */
 
@@ -136,7 +144,15 @@ export type Tokens = {
   /** Light and shade the relief is drawn with, and the bright rim of glass. */
   hi: string; sh: string; rim: string; rimShade: string;
 };
+/**
+ * A pane of glass in numbers, the same for whoever draws it: the live glass behind a window (crates/rf-glass), the bent
+ * backdrop inside a page (ui/glass.ts), the other apps. What is behind is blurred (`sigma`, px), its colours made
+ * `saturate` times as strong, multiplied by `gain`, raised by `lift`, then covered by `tint` to the share `density`.
+ * `gain` and `lift` are what keeps words readable: on dark glass white behind it is dimmed, under light glass black is raised.
+ */
+export type Glass = { sigma: number; saturate: number; gain: number; lift: number; tint: string; density: number; refract: number; fringe: number; reflect: number; shadow: number; angle: number };
 export type Resolved = {
+  glass: Glass;
   material: MaterialId; texture: Recipe['texture']; finish: Finish; tokens: Tokens;
   /** The light as a direction: where shade falls. */
   fall: [number, number];
@@ -151,10 +167,11 @@ const blend = (a: string, b: string, k: number) => { const x = hexRgb(a)!, y = h
 
 export function resolve(choice: Choice): Resolved {
   const material = MATERIALS.includes(choice.material) ? choice.material : 'moonstone';
-  const r = RECIPES[material], base = BASES[choice.base] ?? BASES.blood, f = choice.finish ?? {};
+  const r = { ...RECIPES[material], ...finishOf(material) }, base = BASES[choice.base] ?? BASES.blood, f = choice.finish ?? {};
   const finish: Finish = {
     depth: num(f.depth, 0, 1, r.depth), soft: num(f.soft, 0, 1, r.soft), gloss: num(f.gloss, 0, 1, r.gloss), grain: num(f.grain, 0, 1, r.grain),
-    clear: num(f.clear, 0, 0.6, r.clear), blur: num(f.blur, 0, 60, r.blur), radius: num(f.radius, 4, 22, r.radius), angle: num(f.angle, 0, 360, r.angle),
+    clear: num(f.clear, 0, clearest(material), r.clear), blur: num(f.blur, 0, 60, r.blur), radius: num(f.radius, 4, 22, r.radius), angle: num(f.angle, 0, 360, r.angle),
+    tint: num(f.tint, 0, 1, r.tint), refract: num(f.refract, 0, 1, r.refract), fringe: num(f.fringe, 0, 1, r.fringe), shadow: num(f.shadow, 0, 1, r.shadow),
   };
 
   // the stone: a colour picked for a light material is taken as it is, for a dark one only tints it
@@ -162,7 +179,9 @@ export function resolve(choice: Choice): Resolved {
   const p = picked ? toLch(picked) : null;
   const light = r.light && !(p && p[0] < 0.6);
   const L = light ? (p ? Math.min(0.955, Math.max(0.8, p[0])) : r.l) : r.light ? 0.222 : p ? r.l + Math.min(0.06, Math.max(-0.05, (p[0] - 0.22) * 0.35)) : r.l;
-  const C = p ? Math.min(light ? 0.06 : 0.045, p[1]) : r.c, h = p && p[1] > 0.004 ? p[2] : r.hue ?? base.hue;
+  // the tint: at half strength as strong as stone may be, below it fades to grey, above it is coloured glass
+  const much = finish.tint, cap = light ? 0.06 : 0.045, most = much <= 0.5 ? cap * much * 2 : cap + (much - 0.5) * (light ? 0.14 : 0.2);
+  const C = p ? Math.min(most, p[1]) : r.c * Math.min(1, much * 2), h = p && p[1] > 0.004 ? p[2] : r.hue ?? base.hue;
   const at = (dl: number, k = 1) => hex(fromLch([L + dl, C * k, h]));
   const stone = at(0), raise = at(r.raise), sunk = at(r.sunk), canvas = at(r.canvas), float = at(light ? 0.03 : r.raise + 0.012);
 
@@ -180,6 +199,18 @@ export function resolve(choice: Choice): Resolved {
   const onAccent = contrast('#ffffff', wanted) >= 4.5 || contrast('#ffffff', wanted) > contrast(deep, wanted) ? '#ffffff' : deep;
   const accent = contrast(onAccent, wanted) >= 4.5 ? wanted : readable(wanted, [onAccent], 4.5);
   const accentInk = readable(wanted, grounds, 4.6);
+
+  // glass over anything at all: over white (or black) words must still be read, so that much of it is taken away
+  const density = Math.round((1 - finish.clear) * 1000) / 1000;
+  const reads = (g: number) => { const c = blend(hex([g, g, g]), stone, density); return contrast(ink1, c) >= 4.6 && contrast(ink2, c) >= 3; };
+  let gain = 1, lift = 0;
+  if (!reads(light ? 0 : 1)) {
+    let lo = 0, hi = 1; // lo reads, hi does not, counted away from the ink's opposite
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (reads(light ? 1 - mid : mid)) lo = mid; else hi = mid; }
+    if (light) { lift = 1 - lo; gain = lo; } else gain = lo;
+  }
+  const milli = (v: number) => Math.round(v * 1000) / 1000;
+  const glass: Glass = { sigma: milli(finish.blur * 0.37), saturate: 1.8, gain: milli(gain), lift: milli(lift), tint: stone, density, refract: finish.refract, fringe: finish.fringe, reflect: finish.gloss, shadow: finish.shadow, angle: finish.angle };
 
   const rad = (finish.angle * Math.PI) / 180;
   // 0° is straight up, going round like a clock; shade falls to the other side
@@ -203,7 +234,7 @@ export function resolve(choice: Choice): Resolved {
   };
   const rim = alpha('#ffffff', light ? 0.85 : 0.1 + finish.gloss * 0.26), rimShade = alpha(light ? hex(fromLch([0.4, 0.02, h])) : '#000000', light ? 0.14 : 0.4);
   return {
-    material, texture: r.texture, finish, fall,
+    material, texture: r.texture, finish, fall, glass,
     tokens: {
       light, canvas, stone, raise, sunk, float, ink1, ink2, ink3,
       line: alpha(ink1, light ? 0.1 : 0.075), edge: alpha(ink1, light ? 0.17 : 0.14),
@@ -214,7 +245,7 @@ export function resolve(choice: Choice): Resolved {
     relief: {
       raise1: `${lip(0.8)},${cast(1.1, 3)}`, raise2: `${lip(0.9)},${cast(2.2, 7)}`, raise3: `${lip(1)},${cast(4.5, 16)}`,
       sink1: well(1.4, 3.5), sink2: well(2.2, 6),
-      float: `${cast(3, 12)},${px(fall[0] * 8)} ${px(Math.max(10, fall[1] * 18))} ${px(44)} ${alpha('#000000', light ? 0.2 : 0.46)}`,
+      float: `${cast(3, 12)},${px(fall[0] * 8)} ${px(Math.max(10, fall[1] * 18))} ${px(44)} ${alpha('#000000', (light ? 0.4 : 0.92) * finish.shadow)}`,
     },
   };
 }
@@ -238,7 +269,8 @@ export function grainUrl(texture: Recipe['texture'], a: number): string {
 /** The resolved look as CSS variables; the older names the stylesheets use come from the same colours. */
 export function cssVars(x: Resolved): Record<string, string> {
   const t = x.tokens, f = x.finish;
-  const solid = 1 - f.clear;
+  // where Windows only blurs what is behind the window, a pane as clear as the glass would leave the words without a ground
+  const solid = Math.max(1 - f.clear, LIQUID.includes(x.material) ? 0.62 : 0);
   return {
     '--canvas': t.canvas, '--stone': t.stone, '--raise': t.raise, '--sunk': t.sunk, '--float': t.float,
     '--ink': t.ink1, '--ink2': t.ink2, '--ink3': t.ink3, '--line': t.line, '--edge': t.edge,
@@ -249,7 +281,11 @@ export function cssVars(x: Resolved): Record<string, string> {
     '--pane': alpha(t.stone, solid), '--sheen': `linear-gradient(${Math.round(f.angle + 180) % 360}deg,${alpha('#ffffff', (t.light ? 0.5 : 0.085) * f.gloss)},transparent 46%)`,
     '--bump': `linear-gradient(${Math.round(f.angle + 180) % 360}deg,${blend(t.raise, '#ffffff', t.light ? 0.4 : 0.035 + f.gloss * 0.03)},${t.raise})`,
     '--r1': `${Math.max(3, Math.round(f.radius * 0.5))}px`, '--r2': `${Math.round(f.radius * 0.75)}px`, '--r3': `${Math.round(f.radius)}px`, '--r4': `${Math.round(f.radius * 1.5)}px`,
-    '--glass-blur': `${Math.round(f.blur)}px`, '--gloss': f.gloss.toFixed(2), '--grain-img': grainUrl(x.texture, f.grain * (t.light ? 0.1 : 0.075)), '--solid': solid.toFixed(2),
+    '--glass-blur': `${Math.round(f.blur)}px`, '--gloss': f.gloss.toFixed(2), '--grain-img': grainUrl(x.texture, f.grain * (t.light ? 0.1 : 0.075)), '--solid': solid.toFixed(2), '--shade': (f.shadow * 2).toFixed(2),
+    // liquid glass drawn by the page (.lq in tokens.css, ui/glass.ts)
+    '--lq': alpha(x.glass.tint, x.glass.density), '--lq-hi': alpha('#ffffff', Math.min(1, (t.light ? 1 : 0.85) * x.glass.reflect)), '--lq-lo': alpha('#ffffff', Math.min(1, (t.light ? 0.5 : 0.14) * x.glass.reflect)),
+    '--lq-shade': `0 1px 2px ${alpha('#000000', 0.2 * x.glass.shadow)},0 8px 22px -4px ${alpha('#000000', 0.56 * x.glass.shadow)}`,
+    '--lq-plain': `blur(${Math.max(1, Math.round(x.glass.sigma))}px) saturate(${x.glass.saturate})`,
     // the names in use before Moonstone
     '--t': t.ink1, '--t2': t.ink2, '--t3': t.ink3, '--tx': t.ink1, '--hair': t.line, '--fill': space(t.ink1),
     '--glass': alpha(t.stone, Math.max(0.82, solid)), '--glass2': alpha(t.float, 0.96), '--rim': t.rim, '--tint-rgb': space(t.stone), '--tint-a': solid.toFixed(2), '--paper-rgb': space(t.stone),

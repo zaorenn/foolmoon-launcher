@@ -42,6 +42,7 @@ mod glass;
 mod combos;
 mod keeper;
 mod lens;
+mod liquid;
 mod remake;
 mod snap;
 mod live;
@@ -199,6 +200,7 @@ pub fn toggle_launcher(app: &AppHandle) {
     winkey::LAUNCHER_UP.store(true, Ordering::Release);
     spare_memory(&w, false);
     let _ = w.show();
+    liquid::shown(&w);
     force_foreground(&w);
     let _ = app.emit_to("launcher", "launcher-show", ());
 }
@@ -321,6 +323,7 @@ pub(crate) fn open_chat_window(app: &AppHandle) -> Result<(), String> {
         .inner_size(1040.0, 700.0)
         .min_inner_size(640.0, 460.0)
         .center()
+        .decorations(false) // (the page draws the title bar: ui/titlebar.ts)
         .theme(Some(tauri::Theme::Dark))
         .transparent(true)
         .effects(WindowEffectsConfig { effects: vec![backdrop()], ..Default::default() })
@@ -419,6 +422,35 @@ fn join_the_family(app: AppHandle) {
     });
 }
 
+/// `FOOLMOON_STAGE=settings,launcher,notch,widgets`: only these windows, for looking at them. No keyboard hook, no shortcut, nothing
+/// that listens or watches, so it can stand beside the FoolMoon someone works with.
+#[cfg(debug_assertions)]
+fn stage(app: &AppHandle, what: &str) {
+    for one in what.split(',') {
+        match one {
+            "launcher" | "notch" => {
+                let Some(w) = app.get_webview_window(one) else { continue };
+                if one == "notch" {
+                    notch::place(&w);
+                } else {
+                    let w2 = w.clone();
+                    w.on_window_event(move |e| {
+                        if matches!(e, WindowEvent::Resized(_)) {
+                            liquid::fit(&w2, None);
+                        }
+                    });
+                }
+                let _ = w.show();
+                liquid::shown(&w);
+            }
+            "widgets" => widgets::open(app),
+            page => {
+                let _ = open_settings(app, page.strip_prefix("settings").map(|p| p.trim_start_matches(':').to_string()).filter(|p| !p.is_empty()));
+            }
+        }
+    }
+}
+
 /// Mica on Windows 11. Windows 10 has no Mica and would leave the transparent window see-through,
 /// so it gets acrylic, which it has had since 1803.
 pub(crate) fn backdrop() -> tauri::window::Effect {
@@ -497,6 +529,11 @@ pub fn run() {
             apps::watch(apps.clone());
             app.manage(apps);
             app.manage(Arc::new(acp::Acp::new(handle.clone())));
+            #[cfg(debug_assertions)]
+            if let Ok(what) = std::env::var("FOOLMOON_STAGE") {
+                stage(&handle, &what);
+                return Ok(());
+            }
             moon::init(handle.clone());
             dictation::start(handle.clone());
             // (a neural voice is not loaded here: its gigabytes were read at every start and let go
@@ -514,6 +551,9 @@ pub fn run() {
                 style_launcher(&l, true);
                 let l2 = l.clone();
                 l.on_window_event(move |e| {
+                    if matches!(e, WindowEvent::Resized(_)) {
+                        liquid::fit(&l2, None);
+                    }
                     // Focus bounces between the window and its webview while it opens, so a single
                     // "lost focus" is not enough: wait a moment and hide only if another app
                     // really is in front.
@@ -625,7 +665,7 @@ pub fn run() {
             cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
             cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
-            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
+            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
@@ -779,12 +819,13 @@ pub(crate) fn open_settings(app: &AppHandle, page: Option<String>) -> Result<(),
         .inner_size(960.0, 720.0)
         .min_inner_size(760.0, 520.0)
         .center()
+        .decorations(false) // (the page draws the title bar: ui/titlebar.ts)
         .theme(Some(tauri::Theme::Dark))
         .transparent(true)
         .effects(WindowEffectsConfig { effects: vec![backdrop()], ..Default::default() })
         .build()
         .map(|w| {
-            // a dark title bar, not the accent colour Windows would paint it in
+            // a dark edge, not the accent colour Windows would paint it in
             style_frame(&w, 0x0024_1d2a, 0x001a_1618);
         })
         .map_err(|e| e.to_string())

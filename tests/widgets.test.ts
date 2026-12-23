@@ -2,7 +2,7 @@
 // ready-made ones pass the same gate unchanged.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZES, SKINS, clean, cleanDesk, decode, encode, needsOf, rest, settle, spot, type Placed, type Spec } from '../src/widgets/spec.ts';
+import { SIZES, SKINS, clean, cleanDesk, decode, encode, isControl, needsOf, rest, settle, sized, spot, type Placed, type Spec } from '../src/widgets/spec.ts';
 import { PRESETS, SETS, layout, named } from '../src/widgets/presets.ts';
 import { SKIN } from '../src/widgets/skins.ts';
 import { TEXT } from '../src/i18n/widgets/main.ts';
@@ -78,4 +78,21 @@ test('a widget let go of near another lines up with it', () => {
   assert.deepEqual([near.x, near.y], [401 + 160 + 14, 101]);
   const far = rest({ ...b, x: 903, y: 700 }, [a, b], 1920, 1032);
   assert.deepEqual([far.x, far.y], [904, 704]);
+});
+
+test('a control is one of ours or none, takes any of the control centre’s sizes, and goes in a slot', () => {
+  const of = (c: string) => ({ id: 'x', name: 'x', size: 'c', skin: 'liquid', layers: [{ k: 'ctl', c, x: 0, y: 0, w: 73, h: 73 }] });
+  assert.equal(clean(of('format-disk')), null);
+  const v = clean(of('volume'))!;
+  assert.ok(isControl(v) && !isControl(PRESETS.find(p => p.spec.id === 'dial')!.spec));
+  assert.deepEqual(needsOf(v), ['quick']);
+  assert.deepEqual(needsOf(clean(of('lock'))!), []);
+  const big = sized(v, 's');
+  assert.deepEqual([big.size, big.layers[0].w, big.layers[0].h], ['s', 160, 160]);
+  // four round ones fill the place of one small widget
+  const items: Placed[] = [];
+  for (let i = 0; i < 5; i++) items.push({ key: 'k' + i, spec: v, z: 1, ...spot(items, 'c', 1920, 1032) });
+  assert.deepEqual(items.map(p => [p.x, p.y]), [[1823, 24], [1736, 24], [1823, 111], [1736, 111], [1823, 198]]);
+  const put = rest({ ...items[0], key: 'n', x: 1240, y: 400 }, [], 1920, 1032);
+  assert.deepEqual([put.x, put.y], [1823 - 87 * 7 + 0, 24 + 87 * 4]);
 });

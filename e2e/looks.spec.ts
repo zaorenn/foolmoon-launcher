@@ -54,6 +54,10 @@ test('the dock is set by hand on its stage: carried right and back, joined, push
   await pull(isl.nth(1), -300, b.y + b.height - 15 - c.y);
   await expect(stage).toHaveClass(/pos-bottom/);
   await page.waitForTimeout(400); // it settles
+  // pushed in once Start stands beside the middle island, pushed again they are one bar
+  await pull(isl.nth(0), 110, 0);
+  await expect(stage).toHaveClass(/ lc/);
+  await page.waitForTimeout(400); // it settles
   await pull(isl.nth(0), 110, 0);
   await expect(stage).toHaveClass(/mode-bar/);
   await page.waitForTimeout(400); // it settles

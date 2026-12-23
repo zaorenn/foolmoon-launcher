@@ -48,7 +48,21 @@ const DOCK_SWITCHES: &[(&str, &str, bool)] = &[
     ("lockIcons", "dock_lock_icons", false),
     ("startGrow", "dock_start_grow", true),
     ("performance", "dock_performance", false),
+    ("leftCentre", "dock_left_centre", false),
+    ("rightCentre", "dock_right_centre", false),
+    ("handle", "dock_handle", false),
 ];
+
+/// The dock's plain numbers: the name Settings calls them, MoonFiles' key, what it is unless chosen, the least and the most.
+const DOCK_NUMBERS: &[(&str, &str, u32, u32, u32)] =
+    &[("gap", "dock_left_centre_space", 48, 8, 64), ("float", "dock_float", 4, 0, 32), ("rim", "dock_rim", 0, 0, 100)];
+
+/// ...and what is chosen out of a few words, the first unless chosen.
+const DOCK_WORDS: &[(&str, &str, &[&str])] =
+    &[("iconStyle", "dock_icon_style", &["own", "line", "mono"]), ("runningMark", "dock_running_mark", &["dot", "bar", "none"])];
+
+/// The buttons the dock's right island may have (MoonFiles' `status_order`).
+const DOCK_STATUS: &[&str] = &["eject", "security", "language", "ime-mode", "network", "volume", "battery"];
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,9 +97,11 @@ pub struct DockSettings {
     pub size_pct: u32,
     /// Its own colour as #rrggbb, or empty.
     pub tint: String,
-    /// `DOCK_SWITCHES`, by the name Settings calls them.
+    /// The buttons that are not on its right island.
+    pub status_hidden: Vec<String>,
+    /// `DOCK_SWITCHES`, `DOCK_NUMBERS` and `DOCK_WORDS`, by the name Settings calls them.
     #[serde(flatten)]
-    pub switches: std::collections::BTreeMap<String, bool>,
+    pub plain: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -117,7 +133,8 @@ pub struct DockPatch {
     pub own_calendar: Option<bool>,
     pub size_pct: Option<u32>,
     pub tint: Option<String>,
-    /// The plain switches (`DOCK_SWITCHES`); a name it does not know is left alone.
+    pub status_hidden: Option<Vec<String>>,
+    /// The plain ones (`DOCK_SWITCHES`, `DOCK_NUMBERS`, `DOCK_WORDS`); a name it does not know is left alone.
     #[serde(flatten)]
     pub rest: std::collections::BTreeMap<String, serde_json::Value>,
 }
@@ -420,6 +437,10 @@ pub fn upsert_toml_value(content: &str, key: &str, value_literal: &str) -> Strin
         if idx < first_section && !tr.starts_with('#') {
             if let Some((k, _)) = tr.split_once('=') {
                 if k.trim() == key {
+                    // (a list written over several lines goes as a whole)
+                    let open = tr.contains('[') && !tr.contains(']');
+                    let last = if open { lines[idx..].iter().position(|l| l.contains(']')).map_or(idx, |n| idx + n) } else { idx };
+                    lines.drain(idx + 1..=last);
                     lines[idx] = format!("{key} = {value_literal}");
                     return lines.join(eol);
                 }
@@ -428,6 +449,28 @@ pub fn upsert_toml_value(content: &str, key: &str, value_literal: &str) -> Strin
     }
     lines.insert(first_section, format!("{key} = {value_literal}"));
     lines.join(eol)
+}
+
+/// The words of a list, written on one line or on several.
+fn parse_toml_list(text: &str, key: &str) -> Vec<String> {
+    let mut lines = text.lines().take_while(|l| !l.trim().starts_with('['));
+    let Some(first) = lines.find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == key).map(|(_, v)| v.to_string())) else { return Vec::new() };
+    let mut all = first;
+    while !all.contains(']') {
+        let Some(l) = lines.next() else { break };
+        all.push_str(l);
+    }
+    all.split('"').skip(1).step_by(2).map(str::to_string).collect()
+}
+
+/// What a patch says about the plain numbers and words, as MoonFiles writes them.
+fn plain_pairs(rest: &std::collections::BTreeMap<String, serde_json::Value>) -> Vec<(&'static str, String)> {
+    let numbers = DOCK_NUMBERS.iter().filter_map(|&(name, key, _, min, max)| Some((key, rest.get(name)?.as_u64()?.clamp(min as u64, max as u64).to_string())));
+    let words = DOCK_WORDS.iter().filter_map(|&(name, key, words)| {
+        let v = rest.get(name)?.as_str()?;
+        words.contains(&v).then(|| (key, format!("\"{v}\"")))
+    });
+    numbers.chain(words).collect()
 }
 
 /// Returns the TOML key/value pairs for one of the 8 built-in taskbar/dock presets.
@@ -647,7 +690,16 @@ fn read_dock() -> DockSettings {
         config_exists: exists,
         size_pct: size_pct(&text),
         tint: tint_hex(&parse_toml_str(&text, "dock_tint", "")),
-        switches: DOCK_SWITCHES.iter().map(|&(name, key, default)| (name.to_string(), parse_toml_bool(&text, key, default))).collect(),
+        status_hidden: parse_toml_list(&text, "dock_status_hidden").into_iter().filter(|s| DOCK_STATUS.contains(&s.as_str())).collect(),
+        plain: DOCK_SWITCHES
+            .iter()
+            .map(|&(name, key, default)| (name.to_string(), parse_toml_bool(&text, key, default).into()))
+            .chain(DOCK_NUMBERS.iter().map(|&(name, key, default, min, max)| (name.to_string(), parse_toml_u32(&text, key, default).clamp(min, max).into())))
+            .chain(DOCK_WORDS.iter().map(|&(name, key, words)| {
+                let v = parse_toml_str(&text, key, words[0]);
+                (name.to_string(), if words.contains(&v.as_str()) { v } else { words[0].into() }.into())
+            }))
+            .collect(),
     };
     d.active_style = detect_style(&d);
     d
@@ -783,6 +835,11 @@ pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, Strin
                 pairs.push((key, bool_lit(v)));
             }
         }
+        pairs.extend(plain_pairs(&patch.rest));
+        if let Some(hidden) = patch.status_hidden {
+            let names: Vec<String> = DOCK_STATUS.iter().filter(|s| hidden.iter().any(|h| h == *s)).map(|s| format!("\"{s}\"")).collect();
+            pairs.push(("dock_status_hidden", format!("[{}]", names.join(", "))));
+        }
         if !pairs.is_empty() {
             write_dock_pairs(&pairs)?;
         }
@@ -911,6 +968,23 @@ mod tests {
         assert!(parse_toml_bool(&out, "dock_enabled", false));
         assert_eq!(parse_toml_u32(&out, "dock_corner_radius", 16), 20);
         assert_eq!(parse_toml_str(&out, "dock_position", "right"), "bottom");
+    }
+
+    #[test]
+    fn a_list_is_read_and_replaced_as_a_whole() {
+        let src = "dock_status_hidden = [\n    \"volume\",\n    \"network\",\n]\ndock_rim = 20\n[ui]\nx = 1\n";
+        assert_eq!(parse_toml_list(src, "dock_status_hidden"), ["volume", "network"]);
+        assert!(parse_toml_list(src, "dock_status_order").is_empty());
+        let out = upsert_toml_value(src, "dock_status_hidden", "[\"battery\"]");
+        assert_eq!(out, "dock_status_hidden = [\"battery\"]\ndock_rim = 20\n[ui]\nx = 1\n");
+        assert_eq!(parse_toml_list(&out, "dock_status_hidden"), ["battery"]);
+        assert!(parse_toml_list("dock_status_hidden = []\n", "dock_status_hidden").is_empty());
+    }
+
+    #[test]
+    fn plain_numbers_and_words_are_kept_within_what_the_dock_knows() {
+        let rest = serde_json::from_str(r#"{"gap":500,"float":12,"rim":-3,"iconStyle":"line","runningMark":"star","x":1}"#).unwrap();
+        assert_eq!(plain_pairs(&rest), [("dock_left_centre_space", "64".to_string()), ("dock_float", "12".into()), ("dock_icon_style", "\"line\"".into())]);
     }
 
     #[test]

@@ -182,6 +182,18 @@ pub fn notch_hit(x: f64, y: f64, w: f64, h: f64) {
     *notch::HIT.guard() = (x, y, w, h);
 }
 
+/// The glass the notch lies on, and where (page pixels: x, y, w, h, radius); nothing of it shows while the notch moves (no width).
+#[tauri::command]
+pub fn notch_glass(window: tauri::WebviewWindow, glass: Option<foolmoon_core::theme::Glass>, rect: [f64; 5]) -> bool {
+    match glass {
+        Some(g) if window.label() == "notch" => crate::liquid::put(&window, &g, true, crate::liquid::Lie::Rect(rect)),
+        _ => {
+            crate::liquid::take(&window);
+            false
+        }
+    }
+}
+
 /// The notch has drawn itself open for the pointer that came to it.
 #[tauri::command]
 pub fn notch_opened() {

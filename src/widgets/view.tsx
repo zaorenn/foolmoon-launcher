@@ -4,9 +4,11 @@ import { lang, notes, pct } from '../ui/bridge';
 import { Moon, lit, phase, phaseName } from '../ui/moon';
 import { Ic } from '../ui/icons';
 import { TEXT } from '../i18n/widgets/main';
-import { live, useLive } from './live';
-import { FONT, SKIN } from './skins';
-import { SIZES, needsOf, type Layer, type Source, type Spec } from './spec';
+import { control, running } from './controls';
+import { Pane, useOwnGlass } from './glass';
+import { live, poke, tell, useLive } from './live';
+import { FONT, SKIN, radiusOf } from './skins';
+import { SIZES, needsOf, type ControlId, type Layer, type Source, type Spec } from './spec';
 import './widgets.css';
 
 const L = lang(), T = TEXT[L], LOC = L === 'tr' ? 'tr-TR' : 'en-GB';
@@ -155,6 +157,32 @@ function Year({ now, w, h }: { now: Date; w: number; h: number }) {
   return <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" aria-hidden="true"><path d={all(0, y.day)} fill="var(--wi)" /><path d={all(y.day + 1, y.days)} fill="var(--wt)" /><path d={dot(y.day)} fill="var(--wa)" /></svg>;
 }
 
+const CTL = control(L === 'tr');
+const until = (ms: number) => fmt({ hour: '2-digit', minute: '2-digit' }, new Date(ms));
+/** What a control says under its name. */
+function state(c: ControlId): string {
+  const k = CTL[c], on = k.on?.();
+  if (c === 'volume') return !live.quick ? '' : on ? pct(live.quick.volume) : T.muted;
+  if (c === 'play') return live.track?.title || T.nothing;
+  if (c === 'timer' || c === 'focus') { const t = running(c); return t ? T.till(until(t.ends)) : T.mins(c === 'focus' ? 25 : 5); }
+  if (c === 'awake' && live.awake.on && live.awake.until) return T.till(until(live.awake.until));
+  return on === undefined ? (['wifi', 'bluetooth', 'nightlight', 'display'].includes(c) ? T.open : '') : on ? T.isOn : T.isOff;
+}
+/** One control: a round button, a capsule with its name, or a square with room for a slider. */
+function Ctl({ c, w, h, on }: { c: ControlId; w: number; h: number; on: boolean }) {
+  const k = CTL[c], lit = !!k.on?.(), name = T.names['c-' + c], shape = w < 110 ? 'one' : h < 110 ? 'cap' : 'big';
+  const icon = c === 'volume' && live.quick?.muted ? 'mute' : c === 'play' && lit ? 'pause' : k.icon, song = c === 'play' && shape === 'big', level = shape === 'big' ? k.level : undefined;
+  const go = () => { k.run().catch(() => {}); };
+  // the look of the thing is one button: in a preview, and while widgets are being arranged, it is only a picture
+  const face = <><span className="wc-i"><Ic n={icon} size={shape === 'one' ? 27 : 23} sw={1.8} /></span>{shape !== 'one' && <span className="wc-t"><b>{name}</b><small>{state(c)}</small></span>}</>;
+  const cls = `wc ${shape}${lit ? ' on' : ''}`, st = { '--hue': k.hue } as CSSProperties;
+  const btn = (n: string, label: string, action: string) => (on ? <button type="button" aria-label={label} onClick={() => { invoke('media_control', { action, ms: null }).catch(() => {}); }}><Ic n={n} size={20} /></button> : <i><Ic n={n} size={20} /></i>);
+  if (song) return <div className={cls} style={st}><span className="wc-now">{live.cover ? <img src={live.cover} alt="" draggable={false} /> : <span className="wc-i"><Ic n="note" size={22} /></span>}<span className="wc-t"><b>{live.track?.title || T.nothing}</b><small>{live.track?.artist}</small></span></span><span className="wc-keys">{btn('prev', T.prev, 'previous')}{btn(lit ? 'pause' : 'play', T.play, 'play-pause')}{btn('next', T.next, 'next')}</span></div>;
+  if (level) { const v = level(); return <div className={cls} style={st}>{on ? <button type="button" className="wc-top" aria-pressed={lit} aria-label={name} onClick={go}>{face}</button> : <span className="wc-top">{face}</span>}<span className="wc-slide" style={{ '--v': v / 100 } as CSSProperties}><i />{on && <input type="range" min={0} max={100} value={v} aria-label={name} onPointerDown={tick} onChange={e => { k.slide!(Number(e.target.value)).then(() => poke(k.need!), () => {}); tell(k.need!); }} />}</span></div>; }
+  if (!on) return <div className={cls} style={st}>{face}</div>;
+  return <button type="button" className={cls} style={st} aria-label={name} title={shape === 'one' ? name : undefined} aria-pressed={k.on ? lit : undefined} onClick={go}>{face}</button>;
+}
+
 function Piece({ l, spec, now, on }: { l: Layer; spec: Spec; now: Date; on: boolean }): ReactNode {
   switch (l.k) {
     // whole lines only: half of a second one under the first reads as a fault
@@ -177,6 +205,7 @@ function Piece({ l, spec, now, on }: { l: Layer; spec: Spec; now: Date; on: bool
     case 'days': return <Days now={now} />;
     case 'year': return <Year now={now} w={l.w} h={l.h} />;
     case 'box': return null;
+    case 'ctl': return l.c ? <Ctl c={l.c} w={l.w} h={l.h} on={on} /> : null;
   }
 }
 
@@ -187,13 +216,14 @@ export type Back = { src: string; x: number; y: number; w: number; h: number };
  */
 export const WidgetView = memo(function WidgetView({ spec, z = 1, on = false, back, mark }: { spec: Spec; z?: number; on?: boolean; back?: Back; mark?: number }) {
   useLive(needsOf(spec));
-  const now = new Date(), [w, h] = SIZES[spec.size], s = SKIN[spec.skin];
+  const now = new Date(), [w, h] = SIZES[spec.size], s = SKIN[spec.skin], lq = useOwnGlass();
   const ink = (t?: string) => (!t ? 'var(--wi)' : t === 'soft' ? 'var(--ws)' : t === 'acc' ? 'var(--wa)' : t);
   return (
     <div className="wg" style={{ width: w * z, height: h * z }}>
-      <div className={'wg-card' + (s.bare ? ' bare' : '')} style={{ width: w, height: h, transform: z === 1 ? undefined : `scale(${z})`, borderRadius: s.radius, fontFamily: s.font, '--wi': s.ink, '--ws': s.soft, '--wa': spec.accent || s.acc, '--wt': s.track } as CSSProperties}>
-        {s.glass && <span className="wg-glass" style={back?.src ? { backgroundImage: `url("${back.src}")`, backgroundSize: `${back.w / z}px ${back.h / z}px`, backgroundPosition: `${40 - back.x / z}px ${40 - back.y / z}px` } : undefined} />}
-        <span className="wg-bg" style={{ background: s.bg, boxShadow: s.edge }} />
+      <div className={'wg-card' + (s.bare ? ' bare' : '')} style={{ width: w, height: h, transform: z === 1 ? undefined : `scale(${z})`, borderRadius: radiusOf(spec), ...(s.liquid ? lq.vars : {}), fontFamily: s.font, '--wi': s.ink, '--ws': s.soft, '--wa': spec.accent || s.acc, '--wt': s.track } as CSSProperties}>
+        {s.liquid && <Pane back={back} z={z} />}
+        {s.glass && !s.liquid && <span className="wg-glass" style={back?.src ? { backgroundImage: `url("${back.src}")`, backgroundSize: `${back.w / z}px ${back.h / z}px`, backgroundPosition: `${40 - back.x / z}px ${40 - back.y / z}px` } : undefined} />}
+        {!s.liquid && <span className="wg-bg" style={{ background: s.bg, boxShadow: s.edge }} />}
         {spec.layers.map((l, i) => (
           <div key={i} className={'wg-l ' + l.k + (mark === i ? ' mark' : '')} data-i={i} style={{ left: l.x, top: l.y, width: l.w, height: l.h, color: ink(l.tone), opacity: l.o, fontSize: l.k === 'ring' ? undefined : l.size, fontWeight: l.weight, justifyContent: l.align === 'c' ? 'center' : l.align === 'r' ? 'flex-end' : undefined, fontFamily: l.font ? FONT[l.font] : undefined, background: l.k === 'box' ? ink(l.tone) : undefined }}>
             <Piece l={l} spec={spec} now={now} on={on} />

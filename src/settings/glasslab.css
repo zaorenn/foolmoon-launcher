@@ -1,0 +1,33 @@
+/* Liquid glass: a piece of it over the user's own wallpaper, and everything it can be. */
+.gl{display:flex;flex-direction:column;gap:14px;margin:0 0 30px}
+.gl-stage{position:relative;height:272px;border-radius:18px;overflow:hidden;background:#20304e center/cover no-repeat;background-image:radial-gradient(50% 80% at 78% 22%,#ff9a62,transparent 70%),radial-gradient(60% 90% at 18% 80%,#2f7ad0,transparent 72%),repeating-linear-gradient(115deg,#3b2a63 0 26px,#4a3478 26px 52px);isolation:isolate}
+.gl-stage.g-white{background:#fff repeating-linear-gradient(0deg,#fff 0 22px,#d9dde4 22px 23px)}
+.gl-stage.g-black{background:#000 repeating-linear-gradient(0deg,#000 0 22px,#2b2e35 22px 23px)}
+.gl-card{position:absolute;left:50%;top:50%;width:min(330px,70%);margin:-66px 0 0 max(-165px,-35%);touch-action:none;cursor:grab;outline:0;border-radius:28px}
+.gl-card:active{cursor:grabbing}
+.gl-card:focus-visible{box-shadow:0 0 0 2px var(--acc2)}
+.gl-pane{height:132px;border-radius:28px;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:0 26px}
+.gl-pane b{font-size:var(--f4);font-weight:600}
+.gl-pane span{font-size:var(--f2);line-height:1.45;color:var(--ink2)}
+.gl-bar{position:absolute;left:50%;bottom:16px;translate:-50% 0;display:flex;gap:9px;padding:8px 12px;border-radius:99px}
+.gl-bar i{width:24px;height:24px;border-radius:8px;background:rgb(var(--fill) / .3)}
+.gl-bar i:nth-child(3){background:var(--acc)}
+.gl-dot{position:absolute;width:52px;height:52px;border-radius:50%;display:grid;place-items:center}
+.gl-dot.a{right:22px;top:22px}
+.gl-dot.b{right:84px;top:22px}
+.gl-stage .lq.gl-dot,.gl-stage .lq.gl-bar{position:absolute}
+
+.gl-line{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap}
+.gl-lab{font-size:var(--f2);color:var(--ink2)}
+.gl-line .seg+.gl-lab{margin-left:auto}
+.gl-own{margin-left:auto;font-size:var(--f2)}
+.gl-own:disabled{visibility:hidden}
+.gl-note{margin:0;font-size:var(--f2);line-height:1.45;color:var(--ink3)}
+
+.gl-ready{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.gl-ready button{display:flex;flex-direction:column;gap:8px;align-items:center;padding:0;border:0;background:none;font-size:var(--f2);color:var(--ink2)}
+.gl-ready button:hover,.gl-ready .on{color:var(--ink)}
+.gl-ready .on{font-weight:600}
+.gl-try{width:100%;height:62px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(120deg,#ff9a62,#4a3478 50%,#2f7ad0) center/cover}
+.gl-ready .on .gl-try{box-shadow:0 0 0 2px var(--stone),0 0 0 4px var(--acc)}
+.gl-try .lq{width:62%;height:32px;border-radius:99px}

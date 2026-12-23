@@ -133,6 +133,7 @@ export class Grow {
       // it may have become something else meanwhile (an answer that is being written)
       const own = this.own(this.pill);
       if (own.w && !near(own, to, 0.5)) this.go();
+      else this.told();
       return;
     }
     this.draw(size);

@@ -129,7 +129,7 @@ pub fn widgets_shape(window: WebviewWindow, rects: Vec<Rect>, whole: Option<bool
             return;
         }
         let all = CreateRectRgn(0, 0, 0, 0);
-        for r in rects.iter().take(64) {
+        for r in rects.iter().take(96) {
             let [l, t, right, b, round] = outline(r, scale);
             let one: HRGN = if round > 0 { CreateRoundRectRgn(l, t, right, b, round, round) } else { CreateRectRgn(l, t, right, b) };
             let _ = CombineRgn(Some(all), Some(all), Some(one), RGN_OR);

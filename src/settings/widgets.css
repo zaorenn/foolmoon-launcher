@@ -4,7 +4,7 @@
 .wpage .btn{margin:0}
 .wp-top{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:calc(var(--r3) + 8px);background:var(--bump);box-shadow:var(--raise-2)}
 .wp-stage,.wp-shelf,.wk-canvas,.wp-mini{background:#171923 center/cover no-repeat;background-image:radial-gradient(60% 90% at 82% 100%,#7a3b4d,transparent 65%),radial-gradient(60% 80% at 12% 8%,#31406e,transparent 70%)}
-.wp-stage{position:relative;overflow:hidden;border-radius:var(--r3);touch-action:none}
+.wp-stage{position:relative;width:100%;margin:0 auto;overflow:hidden;border-radius:var(--r3);touch-action:none}
 .wp-w{position:absolute;padding:0;border:0;background:none;text-align:left}
 .wp-w.on,.wp-w:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 5px rgb(0 0 0 / .45)}
 .wp-w.held{z-index:3;filter:drop-shadow(0 8px 12px rgb(0 0 0 / .4))}
@@ -34,7 +34,7 @@
 .wp-set:focus-visible .wp-mini{outline:2px solid var(--acc);outline-offset:2px}
 .wp-shelf{display:flex;flex-wrap:wrap;gap:20px 18px;padding:20px;border-radius:var(--r4);background-attachment:local}
 .wp-item{display:flex;flex-direction:column;gap:8px}
-.wp-pick{padding:0;border:0;background:none;text-align:left;transition:translate var(--d2) var(--out)}
+.wp-pick{position:relative;touch-action:none;padding:0;border:0;background:none;text-align:left;transition:translate var(--d2) var(--out)}
 .wp-pick:hover{translate:0 -2px}
 .wp-pick:active{translate:0 0}
 .wp-pick:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:18px}
@@ -63,3 +63,31 @@
 .wk-tools{display:flex;align-items:center;gap:4px;min-height:32px;color:var(--ink)}
 .wk-tools b{flex:1;font:600 var(--f3) var(--font)}
 .wk-tone{display:flex;align-items:center;gap:8px}
+
+/* Arranging: the small desktop stays in sight while the gallery goes by under it */
+.wp-top.edit{position:sticky;top:-18px;z-index:6;box-shadow:var(--raise-3)}
+.wp-top.edit .wp-stage{width:min(100%,calc(38vh * var(--ar)))}
+.wp-slots{position:absolute;inset:0;pointer-events:none}
+.wp-slots circle{fill:rgb(255 255 255 / .05);stroke:rgb(255 255 255 / .24);stroke-width:.6}
+.wp-stage .wd-off{z-index:4;width:18px;height:18px}
+.wp-stage .wd-off::before{content:"";position:absolute;inset:-3px}
+.wp-carry{position:fixed;z-index:60;translate:-50% -50%;pointer-events:none;filter:drop-shadow(0 12px 20px rgb(0 0 0 / .4))}
+/* The gallery: what to look for on the left, the widgets themselves on the right */
+.wp-gal{display:grid;grid-template-columns:172px minmax(0,1fr);gap:16px;align-items:start}
+.wp-side{position:sticky;top:0;max-height:calc(100vh - var(--tb,0px) - 40px);overflow:auto;padding:3px;margin:-3px;display:flex;flex-direction:column;gap:10px}
+.wp-top.edit~.wp-gal .wp-side{top:calc(var(--top-h,380px) - 8px);max-height:calc(100vh - var(--tb,0px) - var(--top-h,380px) - 24px)}
+.wp-find{flex:none;display:flex;align-items:center;gap:8px;height:34px;padding:0 11px;border-radius:999px;background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink3)}
+.wp-find:focus-within{outline:2px solid color-mix(in srgb,var(--acc2) 70%,transparent)}
+.wp-find input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--ink);font:500 var(--f3) var(--font)}
+.wp-side .mk-tags{flex-direction:column;flex-wrap:nowrap;gap:2px}
+.wp-side .mk-tag{justify-content:flex-start;gap:10px;height:34px;padding:0 11px;border-radius:var(--r2);background:none;box-shadow:none;color:var(--ink2);font-size:var(--f3)}
+.wp-side .mk-tag:hover{background:rgb(var(--fill) / .06)}
+.wp-side .mk-tag.on{background:var(--bump);box-shadow:var(--raise-1);color:var(--ink)}
+.wp-main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.wp-main .wp-shelf{flex-direction:column;flex-wrap:nowrap;gap:24px}
+.wp-part h3{margin:0 0 12px;font:600 var(--f4) var(--font-display);color:#fff;text-shadow:0 1px 6px rgb(0 0 0 / .7)}
+.wp-part>div{display:flex;flex-wrap:wrap;gap:20px 18px}
+.wp-part .wp-item{align-items:center;max-width:100%}
+.wp-part .wp-cap{align-self:center}
+.wp-plus{position:absolute;left:-5px;top:-5px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#30b852;color:#fff;box-shadow:0 1px 4px rgb(0 0 0 / .4);opacity:0;scale:.7;transition:opacity var(--d1),scale var(--d1)}
+.wp-pick:is(:hover,:focus-visible) .wp-plus{opacity:1;scale:1}

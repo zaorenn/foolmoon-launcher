@@ -178,17 +178,28 @@ pub fn launcher_fit(app: AppHandle, open: bool) {
     }
 }
 
+#[derive(serde::Serialize)]
+pub struct Frame {
+    room: u32,
+    /// Liquid glass is on its way under the page (liquid.rs); the event `liquid` tells when it is there.
+    liquid: bool,
+}
+
 /// The frame of the window that asks follows what it is made of: its edge, its title bar, dark or
 /// light, and whether Windows blurs the desktop behind it. Stone that is not clear needs no blur,
 /// and Windows then has nothing to work out for it. Gives back the clear room the page has to leave
 /// around what it draws, for its shadow (only the launcher does: style_launcher).
+/// `glass` is given when the window is to be liquid glass, `radius` how round the launcher's is.
 #[tauri::command]
-pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, caption: String, border: String) -> u32 {
+pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, caption: String, border: String, glass: Option<foolmoon_core::theme::Glass>, radius: f64) -> Frame {
     use tauri::utils::config::WindowEffectsConfig;
     let color = |s: &str| foolmoon_core::Color::parse(s).map(|c| c.colorref());
     let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
     let mut room = 0;
-    if window.label() == "launcher" {
+    let own = window.label() == "launcher";
+    let glass = glass.filter(|_| crate::liquid::can() && matches!(window.label(), "launcher" | "settings" | "chat" | "call"));
+    let clear = clear && glass.is_none();
+    if own {
         room = style_launcher(&window, clear);
     } else if let (Some(b), Some(c)) = (color(&border), color(&caption)) {
         style_frame(&window, b, c);
@@ -196,10 +207,20 @@ pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, captio
     let effect = match window.label() {
         "launcher" => tauri::window::Effect::Acrylic,
         "settings" | "chat" | "call" => backdrop(),
-        _ => return room,
+        _ => return Frame { room, liquid: false },
     };
     let _ = window.set_effects(clear.then(|| WindowEffectsConfig { effects: vec![effect], ..Default::default() }));
-    room
+    let liquid = match glass {
+        Some(g) => {
+            let lie = if own { crate::liquid::Lie::Inside(room as f64, radius) } else { crate::liquid::Lie::Whole };
+            crate::liquid::put(&window, &g, !light, lie)
+        }
+        None => {
+            crate::liquid::take(&window);
+            false
+        }
+    };
+    Frame { room, liquid }
 }
 
 /// Whether the battery is being saved; a change later comes as the "power" event.

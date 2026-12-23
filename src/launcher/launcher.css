@@ -5,7 +5,7 @@ body{background:transparent}
 /* Clear stone fills the window, whose corners are Windows' own (8px): any other curve in here would leave a gap or a second edge.
    Other stone stands free in a clear window (--room around it, ui/look.ts), with the corners of the look and its own shadow. */
 :root{--frame-r:8px;--cast:0 0 #0000}
-:root[data-frame=own]{--frame-r:clamp(8px,var(--r4,18px),24px);--cast:0 1px 2px rgb(0 0 0 / .2),0 3px 8px -2px rgb(0 0 0 / .2),0 10px 24px -6px rgb(0 0 0 / .34)}
+:root[data-frame=own]{--frame-r:clamp(8px,var(--r4,18px),24px);--cast:0 1px 2px rgb(0 0 0 / calc(.2*var(--shade,1))),0 3px 8px -2px rgb(0 0 0 / calc(.2*var(--shade,1))),0 10px 24px -6px rgb(0 0 0 / calc(.34*var(--shade,1)))}
 :root[data-frame=own] #root{position:fixed;inset:var(--room);height:auto;contain:layout}
 .lch{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--frame-r);box-shadow:inset 0 0 0 1px var(--line),var(--cast);animation:rise var(--d2) var(--out);transform-origin:50% 0;
   --f1:calc(11px * var(--fz));--f2:calc(12px * var(--fz));--f3:calc(13px * var(--fz));--fr:calc(14px * var(--fz));--f4:calc(15px * var(--fz));--f5:calc(18px * var(--fz));--f6:calc(24px * var(--fz))}
@@ -18,6 +18,8 @@ body{background:transparent}
 /* the search field */
 .sbar{height:72px;flex:none;display:flex;align-items:center;gap:12px;position:relative;padding:0 26px}
 .sbar::before{content:"";position:absolute;inset:12px 12px 8px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-2);z-index:0;transition:box-shadow var(--d2) var(--out)}
+/* on live glass the well would only hide what the glass shows */
+:root[data-liquid] .sbar::before{background:color-mix(in srgb,var(--sunk) 26%,transparent);box-shadow:none}
 .sbar>*{position:relative;z-index:1;top:2px}
 .sbar input{flex:1;min-width:0;background:none;border:0;outline:0;padding:0;color:var(--ink);font:400 var(--f5)/1.2 var(--font-display);letter-spacing:-.005em;caret-color:var(--acc2)}
 .sbar input::placeholder{color:var(--ink3)}

@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './call.css';
+import { titleBar } from '../ui/titlebar';
 import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { watchLook } from '../ui/look';
@@ -391,4 +392,5 @@ function ringText(r: Ring, s: Snap) {
   return room ? T.ringsRoom(r.name, room) : T.rings(r.name);
 }
 
+titleBar('MoonCall');
 mount(<Window />);

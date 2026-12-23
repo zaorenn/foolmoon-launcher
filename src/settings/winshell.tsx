@@ -13,7 +13,7 @@ const T = ALL_T[L];
 
 /** The dock's plain switches (src-tauri/src/winshell.rs `DOCK_SWITCHES`). */
 const SWITCHES = {
-  look: ['showDesktop', 'clockSeconds', 'batteryLevel', 'appBadges', 'sideTall', 'thinWhenMaximized', 'minimizeFlight'],
+  look: ['showDesktop', 'clockSeconds', 'batteryLevel', 'appBadges', 'sideTall', 'handle', 'thinWhenMaximized', 'minimizeFlight'],
   items: ['hidePlaces', 'hideDownloads', 'hideRecycleBin', 'pinsLeft', 'lockIcons', 'trayAllIcons', 'trayTwoRows'],
   use: ['hoverPreviews', 'scrollVolume', 'startGrow', 'allMonitors', 'performance'],
 } as const;
@@ -49,14 +49,29 @@ type DockSettings = {
   configExists: boolean;
   sizePct: number;
   tint: string;
+  leftCentre: boolean;
+  rightCentre: boolean;
+  gap: number;
+  float: number;
+  rim: number;
+  iconStyle: string;
+  runningMark: string;
+  statusHidden: string[];
 } & Record<SwitchId, boolean>;
 
 const EDIT_KEYS = [
   'position', 'sizePct', 'tint', 'autohide', 'autohideSlide', 'backdropAlways', 'maximizedBackdrop',
   'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland',
   'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'lively',
-  'runningDivider', 'ownStart', 'ownControlCentre', 'ownCalendar', ...SWITCH_IDS,
+  'runningDivider', 'ownStart', 'ownControlCentre', 'ownCalendar',
+  'leftCentre', 'rightCentre', 'gap', 'float', 'rim', 'iconStyle', 'runningMark', 'statusHidden', ...SWITCH_IDS,
 ] as const;
+/** Two values of a setting are the same (a list is compared by what is in it). */
+const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every(x => b.includes(x)) : a === b);
+
+/** The buttons of the right island that can be put away (src-tauri/src/winshell.rs `DOCK_STATUS`). */
+const STATUS = ['network', 'volume', 'battery', 'language', 'security', 'eject'] as const;
+const STATUS_ICON: Partial<Record<string, string>> = { network: 'wifi', volume: 'vol' };
 
 type WinShellStatus = {
   moonfilesInstalled: boolean;
@@ -86,16 +101,21 @@ type Props = {
   flash: (text: string, bad?: boolean) => void;
 };
 
+/** Which of the side islands stand beside the middle one. */
+const gathered = (d: { leftCentre: boolean; rightCentre: boolean }) => (d.leftCentre ? ' lc' : '') + (d.rightCentre ? ' rc' : '');
+/** The thin light line around an island. */
+const rimLine = (rim: number): React.CSSProperties => (rim ? { outline: `1px solid rgb(255 255 255 / ${(rim / 100 * 0.6).toFixed(2)})`, outlineOffset: -1 } : {});
+
 /** A ready look in small, drawn from its own settings. */
 function DockPreview({ d }: { d: (typeof DOCK_LOOKS)[number]['look'] }) {
   const right = d.position === 'right', k = d.sizePct / 85;
-  const fill = { ...dockFill(d), borderRadius: Math.min(12, d.cornerRadius * 0.42) };
+  const fill = { ...dockFill(d), borderRadius: Math.min(12, d.cornerRadius * 0.42), ...rimLine(d.rim) };
   const group = (key: string, body: React.ReactNode) => <span key={key} className="dkp-isl" style={d.backdropAlways ? undefined : fill}>{body}</span>;
   return (
     <span className="ws-prev" aria-hidden="true">
       <span
-        className={'dkp' + (right ? ' right' : '') + (d.backdropAlways ? ' full' : '') + (d.appsLeft ? ' left' : '') + (d.autohide ? ' tuck' : '') + (d.sideTall ? ' tall' : '')}
-        style={{ ...(d.backdropAlways ? fill : { color: fill.color }), ['--wk' as string]: k }}
+        className={'dkp' + (right ? ' right' : '') + (d.backdropAlways ? ' full' : '') + (d.appsLeft ? ' left' : '') + (d.autohide ? ' tuck' : '') + (d.sideTall ? ' tall' : '') + gathered(d) + (d.iconStyle === 'line' ? ' lines' : '') + (d.handle ? ' handled' : '')}
+        style={{ ...(d.backdropAlways ? fill : { color: fill.color }), ['--wk' as string]: k, ['--gap' as string]: `${Math.max(2, d.gap / 5)}px`, marginBottom: right || d.backdropAlways ? undefined : Math.max(0, (d.float - 4) / 3) }}
       >
         {group('a', <><i className="r" />{d.search === 'field' && !right ? <i className="f" /> : d.search === 'icon' ? <i className="r" /> : null}</>)}
         {group('b', [0, 1, 2, 3].map(i => <i key={i} className={d.magnify === 'full' && i === 1 ? 'up' : d.labels && !right ? 'l' : ''} />))}
@@ -105,7 +125,7 @@ function DockPreview({ d }: { d: (typeof DOCK_LOOKS)[number]['look'] }) {
   );
 }
 
-const PREVIEW_ICONS = ['folder', 'globe', 'pen', 'term'] as const;
+const PREVIEW_ICONS = ['folder', 'globe', 'pen', 'term', 'pulse', 'down'] as const;
 
 type Part = 'start' | 'apps' | 'tray';
 type Pull = { part: Part; x: number; y: number; does: keyof typeof T.pulls | '' };
@@ -132,12 +152,17 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
     if (inwards > 26 && d.autohide) return 'show';
     if (d.backdropAlways) return inwards > 40 ? 'split' : part === 'apps' && !right && dx < -60 && !d.appsLeft ? 'left' : part === 'apps' && !right && dx > 60 && d.appsLeft ? 'centre' : '';
     const along = right ? dy : dx;
-    if ((part === 'start' && along > 60) || (part === 'tray' && along < -60)) return 'join';
+    if (part !== 'apps') {
+      const near = part === 'start' ? along : -along, beside = part === 'start' ? d.leftCentre : d.rightCentre;
+      if (near > 40) return beside ? 'join' : part === 'start' ? 'startIn' : 'trayIn';
+      if (near < -40 && beside) return part === 'start' ? 'startOut' : 'trayOut';
+    }
     return part === 'apps' && !right && dx < -60 && !d.appsLeft ? 'left' : part === 'apps' && !right && dx > 60 && d.appsLeft ? 'centre' : '';
   };
   const DOES: Record<Exclude<Pull['does'], ''>, Partial<DockSettings>> = {
     right: { position: 'right' }, bottom: { position: 'bottom' }, hide: { autohide: true }, show: { autohide: false },
     split: { backdropAlways: false }, join: { backdropAlways: true }, left: { appsLeft: true }, centre: { appsLeft: false },
+    startIn: { leftCentre: true }, trayIn: { rightCentre: true }, startOut: { leftCentre: false }, trayOut: { rightCentre: false },
   };
   const grab = (part: Part) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -154,14 +179,22 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
   const pulled = (part: Part): React.CSSProperties => (pull && (pull.part === part || d.backdropAlways) ? { transform: `translate(${pull.x}px,${pull.y}px)`, transition: 'none', zIndex: 3 } : {});
   const sized = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); const v0 = d.sizePct; follow(e, (dx, dy) => { const v = Math.round(Math.min(150, Math.max(50, v0 + (d.position === 'right' ? -dx : -dy) * 0.7)) / 5) * 5; set({ sizePct: v }); setHint(`${v} %`); }, () => setHint('')); };
   const cornered = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); const v0 = d.cornerRadius; follow(e, dx => { const v = Math.round(Math.min(28, Math.max(0, v0 + dx / 3))); set({ cornerRadius: v }); setHint(`${v} px`); }, () => setHint('')); };
+  /** A number of the look pulled by hand: how far a pull of one pixel takes it. */
+  const drawn = (k: 'gap' | 'float', min: number, max: number, by: (dx: number, dy: number) => number) => (e: React.PointerEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const v0 = d[k];
+    follow(e, (dx, dy) => { const v = Math.round(Math.min(max, Math.max(min, v0 + by(dx, dy)))); set({ [k]: v }); setHint(T.px(v)); }, () => setHint(''));
+  };
   const starred = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); follow(e, (_dx, dy) => setStar(Math.min(64, Math.max(0, dy * 0.7))), (_dx, dy) => { setStar(0); if (dy * 0.7 > 34) { sparks(stage.current, air.current!.clientWidth / 2, 20, ['var(--acc2)', '#fff']); apply(); } }); };
   const grips = <><i className="ws-st-size" onPointerDown={sized} title={T.pullSize} /><i className="ws-st-corner" onPointerDown={cornered} title={T.pullCorner} /></>;
+  const gapGrip = <i className="ws-st-gap" onPointerDown={drawn('gap', 8, 64, (dx, dy) => (d.position === 'right' ? -dy : -dx))} title={T.pullGap} />;
+  const floatGrip = <i className="ws-st-float" onPointerDown={drawn('float', 0, 32, (dx, dy) => (d.position === 'right' ? -dx : -dy) / 2)} title={T.pullFloat} />;
 
   const ic = (n: string) => <Ic n={n} size={15} sw={1.9} />;
   const toy = (id: string, name: string, on: boolean, face: React.ReactNode, p: Partial<DockSettings>, color?: string): Toy => ({ id, name, on, face, color, use: () => set(p) });
   const flip = (k: SwitchId | 'hyperisland' | 'labels' | 'windowTitles' | 'runningDivider' | 'trayCompact' | 'adaptiveTone' | 'iconShadow' | 'lively' | 'ownStart' | 'ownControlCentre' | 'ownCalendar' | 'autohideSlide', name: string, n: string) => toy(k, name, !!d[k], ic(n), { [k]: !d[k] });
   const sw = (k: SwitchId, n: string) => flip(k, T.sw[k][0], n);
-  const one = <K extends 'maximizedBackdrop' | 'magnify' | 'search'>(k: K, v: string, name: string, n: string) => toy(`${k}-${v}`, name, d[k] === v, ic(n), { [k]: v });
+  const one = <K extends 'maximizedBackdrop' | 'magnify' | 'search' | 'iconStyle' | 'runningMark'>(k: K, v: string, name: string, n: string) => toy(`${k}-${v}`, name, d[k] === v, ic(n), { [k]: v });
   const shelves: Shelf[] = [
     { id: 'paint', name: T.dockTint, icon: 'drop', paint: true, mix: (a, b) => { const c = mixed(a, b); setPaints(l => (l.includes(c) ? l : [c, ...l].slice(0, 12))); },
       toys: [...paints, ...TINTS].map(c => toy(c, c, d.tint === c, null, { tint: c }, c)) },
@@ -169,6 +202,9 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
       flip('adaptiveTone', T.dockAdaptive, 'eye'), one('maximizedBackdrop', 'off', `${T.dockBand}: ${T.bandOff}`, 'hide'), one('maximizedBackdrop', 'merge_bar', T.bandGlass, 'dock'), one('maximizedBackdrop', 'blur', T.bandBlur, 'dock'), one('maximizedBackdrop', 'solid', T.bandSolid, 'dock')] },
     { id: 'motion', name: T.dockMagnify, icon: 'grow', toys: [one('magnify', 'off', T.magOff, 'x'), one('magnify', 'highlight', T.magHighlight, 'sun'), one('magnify', 'subtle', T.magSubtle, 'search'), one('magnify', 'full', T.magFull, 'grow'),
       flip('lively', T.dockLively, 'pulse'), flip('iconShadow', T.dockShadow, 'moon'), flip('hyperisland', T.dockHyper, 'sparkle'), sw('minimizeFlight', 'send'), sw('thinWhenMaximized', 'shrink'), flip('autohideSlide', T.slideHide, 'down')] },
+    { id: 'capsules', name: T.capsules, icon: 'dock', toys: [toy('together', T.gather.both, d.leftCentre && d.rightCentre, ic('shrink'), { leftCentre: true, rightCentre: true, backdropAlways: false }), toy('spread', T.gather.spread, !d.leftCentre && !d.rightCentre, ic('grow'), { leftCentre: false, rightCentre: false, backdropAlways: false }),
+      one('iconStyle', 'own', T.iconOwn, 'app'), one('iconStyle', 'line', T.iconLine, 'pen'), one('iconStyle', 'mono', T.iconMono, 'moon'), one('runningMark', 'dot', T.markDot, 'dot'), one('runningMark', 'bar', T.markBar, 'dock'), one('runningMark', 'none', T.markNone, 'hide'),
+      toy('rim', T.dockRim, d.rim > 0, ic('square'), { rim: d.rim ? 0 : 40 }), sw('handle', 'up')] },
     { id: 'items', name: T.itemsTitle, icon: 'app', toys: [one('search', 'field', `${T.dockSearch}: ${T.searchField}`, 'search'), one('search', 'icon', `${T.dockSearch}: ${T.searchIcon}`, 'search'), one('search', 'hidden', `${T.dockSearch}: ${T.searchHidden}`, 'hide'),
       flip('labels', T.dockLabels, 'type'), flip('windowTitles', T.dockTitles, 'list'), flip('runningDivider', T.dockDivider, 'pause'), sw('appBadges', 'dot'), sw('hidePlaces', 'folder'), sw('hideDownloads', 'down'), sw('hideRecycleBin', 'trash'), sw('pinsLeft', 'pin'), sw('lockIcons', 'lock')] },
     { id: 'tray', name: T.trayTitle, icon: 'timer', toys: [flip('trayCompact', T.dockTrayCompact, 'shrink'), sw('clockSeconds', 'timer'), sw('batteryLevel', 'power'), sw('showDesktop', 'win'), sw('trayAllIcons', 'box'), sw('trayTwoRows', 'list'), sw('sideTall', 'up')] },
@@ -185,12 +221,13 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
   if (hid.current !== d.autohide) { hid.current = d.autohide; turned.current = true; }
   const isBar = d.backdropAlways;
   const fill = dockFill(d), pale = fill.color !== '#f4f6fb';
-  const surfStyle: React.CSSProperties = { ...fill, borderRadius: Math.max(0, Math.min(28, d.cornerRadius)) };
+  const surfStyle: React.CSSProperties = { ...fill, ...rimLine(d.rim), borderRadius: Math.max(0, Math.min(28, d.cornerRadius)) };
   const icSz = Math.round(18.8 * d.sizePct / 100);
   const showLabels = !isRight && (d.labels || d.windowTitles);
   const clock = new Date().toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit', ...(d.clockSeconds ? { second: '2-digit' } : {}) });
+  const day = new Date().toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-GB');
 
-  const appItems = PREVIEW_ICONS.map((ic, idx) => (
+  const appItems = PREVIEW_ICONS.slice(0, showLabels ? 4 : 6).map((ic, idx) => (
     <span
       key={ic}
       className={'ws-st-app' + (idx === 1 ? ' active' : '') + (showLabels ? ' labeled' : '')}
@@ -200,14 +237,16 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
         <Ic n={ic} size={icSz - 2} sw={1.9} />
       </span>
       {showLabels && <em className="ws-st-lbl">{d.windowTitles && idx === 1 ? `${T.previewApps[idx]} — Home` : T.previewApps[idx]}</em>}
-      {idx === 1 && <i className="ws-st-dot" />}
+      {idx === 1 && d.runningMark !== 'none' && <i className={'ws-st-dot' + (d.runningMark === 'bar' ? ' bar' : '')} />}
       {d.appBadges && idx === 2 && <i className="ws-st-badge">3</i>}
     </span>
   ));
 
+  const bin = !d.hideRecycleBin && <><span className="ws-st-div" /><span className="ws-st-app"><span className="ws-st-ic" style={{ width: icSz + 10, height: icSz + 10 }}><Ic n="trash" size={icSz - 2} sw={1.9} /></span></span></>;
+
   const startEl = d.ownStart ? (
-    <span className="ws-st-btn" title={T.dockOwnStart}>
-      <Ic n="moon" size={icSz - 3} sw={2} />
+    <span className="ws-st-btn go" title={T.dockOwnStart}>
+      {d.iconStyle === 'line' ? <span className="ws-st-four" aria-hidden="true"><i /><i /><i /><i /></span> : <Ic n="moon" size={icSz - 3} sw={2} />}
     </span>
   ) : null;
 
@@ -225,9 +264,9 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
   const trayEl = (
     <span className={'ws-st-tray' + (d.trayCompact ? ' compact' : '')}>
       {d.ownControlCentre && <Ic n="tune" size={12} sw={2} />}
-      {!d.trayCompact && <Ic n="vol" size={12} sw={2} />}
+      {!d.trayCompact && STATUS.map(s => STATUS_ICON[s] && !(d.statusHidden ?? []).includes(s) && <Ic key={s} n={STATUS_ICON[s]} size={12} sw={2} />)}
       {d.batteryLevel && <span>84%</span>}
-      {d.ownCalendar && <span className="ws-st-clock">{clock}</span>}
+      {d.ownCalendar && <span className="ws-st-clock"><b>{clock}</b>{!d.trayCompact && !isRight && <small>{day}</small>}</span>}
       {d.showDesktop && <i className="ws-st-desk" />}
     </span>
   );
@@ -248,6 +287,9 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
         d.hyperisland ? 'is-hyper' : '',
         d.iconShadow ? 'is-shadow' : '',
         d.lively ? 'is-lively' : '',
+        isBar ? '' : gathered(d).trim(),
+        d.sideTall ? 'tall' : '',
+        d.iconStyle === 'line' ? 'ic-line' : d.iconStyle === 'mono' ? 'ic-mono' : '',
         pale ? 'is-light' : '',
       ].filter(Boolean).join(' ')}
       data-testid="ws-live-stage"
@@ -267,20 +309,21 @@ function LiveDockStage({ d, set, dirty, apply }: { d: DockSettings; set: (p: Par
           <div className="ws-st-grp apps" onPointerDown={grab('apps')}>
             {appItems.slice(0, 2)}
             {d.runningDivider && <span className="ws-st-div" />}
-            {appItems.slice(2)}
+            {appItems.slice(2)}{bin}
           </div>
           <div className="ws-st-grp tray" onPointerDown={grab('tray')}>{trayEl}</div>
         </div>
       ) : (
-        <div className="ws-st-islands" ref={surf}>
+        <div className="ws-st-islands" ref={surf} style={{ ['--gap' as string]: `${Math.max(3, (d.gap ?? 48) * 0.62)}px`, ['--float' as string]: `${(d.float ?? 4) * 0.8}px` }}>
           {(startEl || searchEl) && (
             <div className="ws-st-isl" style={{ ...surfStyle, ...pulled('start') }} onPointerDown={grab('start')}>{startEl}{searchEl}</div>
           )}
           <div className="ws-st-isl apps" style={{ ...surfStyle, ...pulled('apps') }} onPointerDown={grab('apps')}>
-            {grips}
+            {grips}{(d.leftCentre || d.rightCentre) && gapGrip}{floatGrip}
+            {d.handle && <i className="ws-st-handle" />}
             {appItems.slice(0, 2)}
             {d.runningDivider && <span className="ws-st-div" />}
-            {appItems.slice(2)}
+            {appItems.slice(2)}{bin}
           </div>
           <div className="ws-st-isl" style={{ ...surfStyle, ...pulled('tray') }} onPointerDown={grab('tray')}>{trayEl}</div>
         </div>
@@ -332,7 +375,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
 
   const dirty = useMemo(() => {
     if (!ws || !draft) return false;
-    return EDIT_KEYS.some(k => draft[k] !== ws.dock[k]);
+    return EDIT_KEYS.some(k => !same(draft[k], ws.dock[k]));
   }, [ws, draft]);
 
   const runWs = async <R,>(fn: () => Promise<R>, okMsg?: string) => {
@@ -369,7 +412,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
     if (!ws || !draft) return;
     const patch: Record<string, unknown> = {};
     for (const k of EDIT_KEYS) {
-      if (draft[k] !== ws.dock[k]) patch[k] = draft[k];
+      if (!same(draft[k], ws.dock[k])) patch[k] = draft[k];
     }
     if (!Object.keys(patch).length) return;
     runWs(() => setDock(patch), T.appliedOk);
@@ -525,6 +568,12 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
             {segRow(T.dockPos, [['bottom', T.dockBottom], ['right', T.dockRight]], view.position === 'right' ? 'right' : 'bottom', v => patchDraft({ position: v }))}
             {segRow(T.dockStyle, [['island', T.dockIsland], ['bar', T.dockBar]], view.backdropAlways ? 'bar' : 'island', v => patchDraft({ backdropAlways: v === 'bar' }))}
             {slide(T.dockSize, 50, 150, 5, view.sizePct ?? 85, T.pct(view.sizePct ?? 85), v => patchDraft({ sizePct: v }))}
+            {segRow(T.gatherTitle, [['spread', T.gather.spread], ['start', T.gather.start], ['tray', T.gather.tray], ['both', T.gather.both]], view.leftCentre ? (view.rightCentre ? 'both' : 'start') : view.rightCentre ? 'tray' : 'spread', v => patchDraft({ leftCentre: v === 'both' || v === 'start', rightCentre: v === 'both' || v === 'tray' }))}
+            {(view.leftCentre || view.rightCentre) && slide(T.dockGap, 8, 64, 1, view.gap, T.px(view.gap), v => patchDraft({ gap: v }))}
+            {!view.backdropAlways && slide(T.dockFloat, 0, 32, 1, view.float ?? 4, T.px(view.float ?? 4), v => patchDraft({ float: v }))}
+            {slide(T.dockRim, 0, 100, 5, view.rim ?? 0, T.pct(view.rim ?? 0), v => patchDraft({ rim: v }))}
+            {segRow(T.iconTitle, [['own', T.iconOwn], ['line', T.iconLine], ['mono', T.iconMono]], view.iconStyle || 'own', v => patchDraft({ iconStyle: v }))}
+            {segRow(T.markTitle, [['dot', T.markDot], ['bar', T.markBar], ['none', T.markNone]], view.runningMark || 'dot', v => patchDraft({ runningMark: v }))}
             {segRow(T.dockSurface, [['glass', T.surfGlass], ['opaque', T.surfOpaque]], view.opaque ? 'opaque' : 'glass', v => patchDraft({ opaque: v === 'opaque' }))}
             <div className="field ws-row">
               <div className="ft"><span className="fth"><b>{T.dockTint}</b></span><small>{T.dockTintSub}</small></div>
@@ -554,6 +603,13 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
           </div>
           <div className="ws-card">
             <div className="ws-head"><h3>{T.itemsTitle}</h3></div>
+            <div className="field ws-row">
+              <div className="ft"><span className="fth"><b>{T.statusTitle}</b></span><small>{T.statusSub}</small></div>
+              <div className="fc ws-chips">{STATUS.map(s => {
+                const off = (view.statusHidden ?? []).includes(s);
+                return <button key={s} type="button" className={'ws-chip' + (off ? '' : ' on')} aria-pressed={!off} onClick={() => patchDraft({ statusHidden: off ? view.statusHidden.filter(x => x !== s) : [...(view.statusHidden ?? []), s] })}>{T.status[s]}</button>;
+              })}</div>
+            </div>
             {switches(SWITCHES.items)}
           </div>
           <div className="ws-card">

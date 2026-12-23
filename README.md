@@ -402,6 +402,11 @@ and one focus session, straight from one another on this PC, with no server betw
 ### Dock
 
 - Takes the taskbar's place (it comes with MoonFiles) and gives it back when you turn it off.
+- Start, the apps and the clock are separate capsules or one bar. Pull them together in the middle or
+  out to the corners, set the space between them, their distance from the edge, the rounding, the rim
+  line and the handle on top; by hand on the small desktop, or with ordinary settings.
+- Icons in their own colours, as coloured lines or as grey ones; what is running gets a dot, a bar or
+  nothing. The buttons beside the clock can be put away one by one.
 - Three islands, one bar or a dock in the middle, at the bottom, the top or a side; it can hide by
   itself, grow under the pointer and carry its own colour.
 - Start menu, search, tray icons, notifications, the clock and quick settings are drawn by FoolMoon
@@ -409,6 +414,8 @@ and one focus session, straight from one another on this PC, with no server betw
 
 ### Widgets
 
+- A gallery of controls in the way of a control centre: round buttons, wide ones, sliders, a clock and
+  what is playing, in liquid glass; click one to add it to the desktop.
 - 30 ready ones, 15 themes, 8 layouts, and a workshop. A widget is a line of text to share, and holds
   only words, numbers and colours, so one from somebody else cannot run anything. It can be sent as a
   picture that carries it, and the community's are on a shelf of their own.
@@ -545,6 +552,14 @@ It is careful by default:
 - Every window is cut from one material: moonstone, glass, frosted glass, obsidian, ceramic, titanium,
   paper or crystal. Pick it, tint it, choose where the light falls and how deep it goes; whatever is
   picked, words stay readable, because FoolMoon moves the ink until they are.
+- Glass and crystal are liquid glass: a thick, clear pane that blurs what is really behind it, bends it
+  along its round edge with a thin fringe of colour, and catches the light on its rim. Settings ▸
+  Appearance changes its reflection, tint, blur, refraction, colour fringe, clearness and shadow on a
+  live pane, with five ready mixes. Windows, the launcher, the notch, the dock, the widgets and the
+  menus are cut from the same one, and so are the other FoolMoon apps. With transparency switched off
+  in Windows, on battery saver, in a remote session or on a graphics card that cannot do it, a plain
+  pane is drawn instead. A window is one piece from its title bar down, and the cards and fields in it
+  let the same glass through.
 - Two bases, Blood Moon and New Moon, with accent colour, text size, compact rows, launcher width,
   animation level and film grain. The other FoolMoon apps follow a change at once.
 - One look by day and another by night, if you like: they change over with the sun or by the clock,

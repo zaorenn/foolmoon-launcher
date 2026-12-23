@@ -315,6 +315,7 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
         .inner_size(1180.0, 760.0)
         .min_inner_size(720.0, 480.0)
         .center()
+        .decorations(false) // (the page draws the title bar: ui/titlebar.ts)
         .theme(Some(tauri::Theme::Dark))
         .transparent(true)
         .effects(WindowEffectsConfig { effects: vec![crate::backdrop()], ..Default::default() })

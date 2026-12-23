@@ -20,6 +20,20 @@ fn stamp() -> String {
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
 }
 
+/// What the glass has to say (how it looks at the screen, why it gave up) goes into foolmoon.log too.
+struct Said;
+impl log::Log for Said {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Info && m.target().starts_with("rf_glass")
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            write("foolmoon", &r.args().to_string());
+        }
+    }
+    fn flush(&self) {}
+}
+
 /// One line, newlines folded, into `<name>.log`.
 pub fn write(name: &str, line: &str) {
     let _g = WRITING.lock().unwrap_or_else(|e| e.into_inner());
@@ -42,6 +56,9 @@ fn one_line(s: &str) -> String {
 /// With panics unwinding, a panic ends only the thread or task it happened in, and this line says
 /// which one it was.
 pub fn catch_panics() {
+    if log::set_logger(&Said).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
     let usual = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let name = std::thread::current().name().unwrap_or("unnamed").to_string();

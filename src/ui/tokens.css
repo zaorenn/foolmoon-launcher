@@ -42,6 +42,12 @@
   --gloss:0.35;
   --grain-img:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='table' tableValues='0.019 0.019 0.019 0.019 0.009 0 0.009 0.019 0.019 0.019 0.019'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --solid:0.94;
+  --shade:1.00;
+  --lq:#1f1a19f0;
+  --lq-hi:#ffffff4c;
+  --lq-lo:#ffffff0c;
+  --lq-shade:0 1px 2px #0000001a,0 8px 22px -4px #00000047;
+  --lq-plain:blur(10px) saturate(1.8);
   --t:#f5eeee;
   --t2:#bcb5b5;
   --t3:#928b8a;
@@ -80,7 +86,38 @@ button{font:inherit;color:inherit}
 /* A window: stone (or clear glass over what Windows blurs behind it), a little sheen where the light
    falls, and a rim that is bright on the lit side and dark on the other. */
 .slab{background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink)}
+/* Liquid glass: the pane is drawn behind the page, live, with its own light at the edge (src-tauri/src/liquid.rs). */
+:root[data-liquid] body:not(.notch) .slab{background:none}
+:root[data-liquid] body:not(.notch) .rimmed::after{display:none}
+/* a knob is what the hand holds: nothing shows through it */
+:root[data-liquid] body:not(.notch) input[type=range]::-webkit-slider-thumb{background:color-mix(in srgb,#fff 94%,var(--stone));box-shadow:0 1px 4px rgb(0 0 0 / .35)}
+/* what stays in place while the page goes by under it blurs what goes by */
+:root[data-liquid] body:not(.notch) :is(.ws-sticky,.wp-top.edit){background:none;backdrop-filter:blur(24px)}
+/* What lies in such a window is of the same glass: a card is a thinner place that lets more light through with a lit edge, a field or a
+   well a thicker, darker one. Neither has a colour of its own, so what is behind the window goes on under them. */
+:root[data-liquid] body:not(.notch){
+  --ink2:color-mix(in srgb,var(--ink) 90%,var(--stone));--ink3:color-mix(in srgb,var(--ink) 80%,var(--stone));
+  --bump:linear-gradient(135deg,rgb(255 255 255 / .1),rgb(255 255 255 / .05));--sunk:rgb(0 0 0 / .2);--raise:rgb(255 255 255 / .09);
+  --raise-1:inset 0 0 0 1px rgb(255 255 255 / .05),inset -.5px 1px 0 rgb(255 255 255 / .1);
+  --raise-2:inset 0 0 0 1px rgb(255 255 255 / .06),inset -.5px 1px 0 rgb(255 255 255 / .13);
+  --raise-3:inset 0 0 0 1px rgb(255 255 255 / .1),inset -.5px 1px 0 rgb(255 255 255 / .2);
+  --sink-1:inset 0 1px 2px rgb(0 0 0 / .22),inset 0 0 0 1px rgb(255 255 255 / .035);
+  --sink-2:inset 0 1px 4px rgb(0 0 0 / .26),inset 0 0 0 1px rgb(255 255 255 / .04)}
+:root[data-liquid][data-light="1"] body:not(.notch){
+  --bump:linear-gradient(135deg,rgb(255 255 255 / .5),rgb(255 255 255 / .3));--sunk:rgb(0 0 0 / .1);--raise:rgb(255 255 255 / .42);
+  --raise-1:inset 0 0 0 1px rgb(255 255 255 / .3),0 1px 2px rgb(0 0 0 / .07);
+  --raise-2:inset 0 0 0 1px rgb(255 255 255 / .4),0 2px 8px rgb(0 0 0 / .08);
+  --raise-3:inset 0 0 0 1px rgb(255 255 255 / .55),0 4px 16px rgb(0 0 0 / .1);
+  --sink-1:inset 0 1px 2px rgb(0 0 0 / .1),inset 0 0 0 1px rgb(255 255 255 / .2);
+  --sink-2:inset 0 1px 4px rgb(0 0 0 / .12),inset 0 0 0 1px rgb(255 255 255 / .22)}
 .rimmed::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:60;background:linear-gradient(var(--lit),var(--rim-hi),transparent 38%,transparent 62%,var(--rim-sh));mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+
+/* Liquid glass drawn by the page itself, over something of the page: useGlass (ui/glass.ts) bends what is behind it. Its rim is lit
+   where the light falls and, weaker, across from it, as light leaves a thick edge again. Without the bending it is a plain blur. */
+.lq{position:relative;background:var(--lq);backdrop-filter:var(--lq-plain);box-shadow:var(--lq-shade);color:var(--ink)}
+.lq::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.2px;pointer-events:none;background:linear-gradient(var(--lit),var(--lq-hi),var(--lq-lo) 34%,var(--lq-lo) 66%,color-mix(in srgb,var(--lq-hi) 70%,transparent));mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.lq::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 10px -3px var(--lq-hi);opacity:.5}
+@media (prefers-reduced-transparency:reduce){.lq{background:var(--stone);backdrop-filter:none!important}}
 
 /* A key: a small stone that stands out of the surface. */
 .kb{font:500 var(--f1)/1 var(--font);display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2)}

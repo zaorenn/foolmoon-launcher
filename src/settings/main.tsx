@@ -3,6 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import '../ui/native';
 import '../ui/tokens.css';
 import './settings.css';
+import { titleBar } from '../ui/titlebar';
 import { api, components as C, dec, files, lang, pct, moon, on, packs, settings as S, type AgentInfo, type Component, type Provider, type Settings, type FileStatus } from '../ui/bridge';
 import { Moon } from '../ui/moon';
 import { Logo } from '../ui/logo';
@@ -18,6 +19,7 @@ import { B as DICT_B } from '../i18n/settings/dictation';
 import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
 import { StudioCard } from './studio';
+import { GlassLab } from './glasslab';
 import { NotchLab } from './notchlab';
 import { TEXT as NOTCHLAB_T } from '../i18n/settings/notchlab';
 import { AppLooks } from './applooks';
@@ -218,7 +220,7 @@ const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['windows', DESKS_T[L], ['title', 'start', 'others']], ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
   ['notices', NOTICES_T[L], ['chats', 'all', 'phone', 'closeTitle', 'quietTitle', 'laterTitle']],
   ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'mMusic', 'mFocus', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'draw', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
+  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'draw', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'gatherTitle', 'dockGap', 'dockFloat', 'dockRim', 'iconTitle', 'markTitle', 'statusTitle', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
@@ -229,7 +231,7 @@ const AKA: Record<string, string> = {
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
   accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', start: 'startup başlangıç açılış autostart oturum', win: 'start menu başlat launcher key', weight: 'hafif dengeli tam light full ram bellek memory performans performance hız speed',
   title: 'workspace çalışma alanı düzen layout pencere restore', awake: 'caffeine uyku sleep',
-  quiet: 'ram cpu memory bellek performance performans explorer uyku sleep background arka plan', shellGuard: 'explorer shell kabuk', taskReplace: 'task manager görev yöneticisi', noAds: 'ads reklam öneri', dockAutohide: 'gizle hide', dockOpacity: 'saydam transparent',
+  quiet: 'ram cpu memory bellek performance performans explorer uyku sleep background arka plan', shellGuard: 'explorer shell kabuk', taskReplace: 'task manager görev yöneticisi', noAds: 'ads reklam öneri', dockAutohide: 'gizle hide', gatherTitle: 'capsules kapsül ada island centre ortala', dockGap: 'gap boşluk space', dockFloat: 'yüzen floating margin', iconTitle: 'icons line mono çizgi simge', markTitle: 'running indicator nokta çubuk', dockOpacity: 'saydam transparent',
   dictKey: 'mikrofon microphone voice typing', backup: 'yedek sync', roots: 'folder klasör index', classicMenu: 'context menu sağ tık', fastStartup: 'boot açılış', noTransparency: 'blur bulanık saydam',
 };
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
@@ -668,6 +670,7 @@ function App() {
           </Field>
         </>}
         {tab === 'look' && <>
+          <GlassLab L={L} theme={theme} look={look} onLook={upd} />
           <StudioCard L={L} theme={theme} look={look} onLook={upd} pickTheme={pickTheme} flash={flash} />
           <DayNightCard L={L} look={look} worn={() => { setLookState(getLook()); setTheme(pref.get('theme', 'blood')); }} />
           <Field title={T.accent} sub={T.accentSub}>
@@ -985,4 +988,5 @@ function App() {
   );
 }
 
+titleBar();
 mount(<App />);

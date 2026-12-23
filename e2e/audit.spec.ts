@@ -46,8 +46,9 @@ const look = (page: Page) => page.evaluate(() => {
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const text = n.textContent!.trim(), el = n.parentElement!;
-    // widgets draw their own cards in their own themes; they are looked at in their own tests
-    if (!text || el.closest('.vh,.wg,.wp-w,.wp-pick,.wp-set,.wp-mini,.wp-stage') || /^(script|style|option)$/i.test(el.tagName) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    // widgets draw their own cards in their own themes; they are looked at in their own tests, and so is the piece of glass (glass.spec.ts:
+    // what is behind it is dimmed by the glass, which no colour of the page tells)
+    if (!text || el.closest('.gl-card,.vh,.wg,.wp-w,.wp-pick,.wp-set,.wp-mini,.wp-stage') || /^(script|style|option)$/i.test(el.tagName) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const r = document.createRange(); r.selectNodeContents(n);
     const b = r.getBoundingClientRect(); if (b.width < 2 || b.height < 2) continue;
     const s = getComputedStyle(el); let op = 1;

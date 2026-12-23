@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import { packs, store, type Pack } from '../ui/bridge';
 import { choice, notchChoice, readTheme, themePack, type Look } from '../ui/look';
-import { MATERIALS, cssVars, finishOf, resolve, type Finish, type MaterialId, type Resolved } from '../ui/material';
+import { MATERIALS, clearest, cssVars, finishOf, resolve, type Finish, type MaterialId, type Resolved } from '../ui/material';
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
 import { TEXT } from '../i18n/settings/studio';
@@ -152,7 +152,8 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
       <div className="st-tune">
         <Light value={Math.round(f.angle)} label={T.light} hint={T.lightSub} onChange={angle => set({ angle })} />
         <div className="st-slides">
-          {SLIDES.map(({ k, t, min, max, show }) => {
+          {SLIDES.map(({ k, t, min, max: most, show }) => {
+            const max = k === 'clear' ? clearest(look.material) * 100 : most;
             const unit = k === 'radius', v = Math.round(unit ? f[k] : f[k] * 100);
             return (
               <label key={k} className="st-slide"><span>{T[t]}</span>

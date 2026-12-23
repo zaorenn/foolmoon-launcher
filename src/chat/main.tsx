@@ -9,6 +9,7 @@ import { emit } from '@tauri-apps/api/event';
 import '../ui/native';
 import '../ui/tokens.css';
 import './chat.css';
+import { titleBar } from '../ui/titlebar';
 import { lang, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { Moon } from '../ui/moon';
@@ -425,4 +426,5 @@ function Chat() {
   );
 }
 
+titleBar('MoonAgent');
 mount(<Chat />);

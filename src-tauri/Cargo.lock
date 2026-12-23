@@ -1328,9 +1328,11 @@ dependencies = [
  "foolmoon-core",
  "gif",
  "image",
+ "log",
  "mooncall",
  "png",
  "qrcode",
+ "rf-glass",
  "rqrr",
  "serde",
  "serde_json",
@@ -4209,6 +4211,17 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
+]
+
+[[package]]
+name = "rf-glass"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "log",
+ "windows 0.62.2",
+ "windows-collections 0.3.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]

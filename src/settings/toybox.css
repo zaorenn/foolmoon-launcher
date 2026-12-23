@@ -2,6 +2,10 @@
 .tb{position:relative;display:flex;flex-direction:column;gap:7px;padding:8px 10px 9px;background:rgb(0 0 0 / .34);box-shadow:inset 0 1px 0 rgb(255 255 255 / .07);color:#f3ecea}
 /* the notch's box lies on the workshop's own night; the dock's stands under its stage, on a ground of its own */
 .ws-stage+.tb{background:#1b181e}
+:root[data-liquid] .ws-stage+.tb{background:none;box-shadow:inset 0 1px 0 rgb(var(--fill) / .08);color:var(--ink)}
+:root[data-liquid] .ws-stage+.tb :is(.tb-shelves button,small){color:var(--ink2)}
+:root[data-liquid] .ws-stage+.tb :is(.tb-shelves button.on,.tb-toy.on small){color:var(--ink)}
+:root[data-liquid][data-light="1"] .ws-stage+.tb :is(.tb-shelves button.on,.tb-face:not(.paint)){background:rgb(255 255 255 / .5)}
 .tb-shelves{display:flex;gap:3px;flex-wrap:wrap}
 .tb-shelves button{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border:0;border-radius:8px;background:none;color:rgb(255 255 255 / .74);font:500 11px/1 var(--font);cursor:pointer}
 .tb-shelves button:hover{color:#fff}

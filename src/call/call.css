@@ -6,6 +6,9 @@ html,body,#root{height:100%}
 ::selection{background:color-mix(in srgb,var(--acc) 34%,transparent)}
 .cw{position:relative;overflow:hidden;display:flex;height:100%;--in1:rgb(0 0 0 / .13);--in0:rgb(0 0 0 / .27);--hov:rgb(var(--fill) / .055);--sel:rgb(var(--fill) / .11);--here:#2fae6e}
 :root[data-light="1"] .cw{--in1:rgb(0 0 0 / .035);--in0:rgb(0 0 0 / .085);--here:#1f8a55}
+/* on liquid glass the first page is one sheet with the strip above it, and its card a thinner place in it */
+:root[data-liquid] .first{background:none}
+:root[data-liquid] .first form{background:var(--bump);box-shadow:var(--raise-3)}
 .cw button{cursor:default}
 .cw textarea,.cw input{user-select:text}
 .cw h2{margin:18px 8px 6px;font:600 var(--f2) var(--font);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

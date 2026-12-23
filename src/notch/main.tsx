@@ -10,7 +10,8 @@ import { Moon, phase, phaseName } from '../ui/moon';
 import { Ic } from '../ui/icons';
 import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
-import { watchLook, motionMode, getLook, pref, type Look } from '../ui/look';
+import { watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
+import { lay } from './pane';
 import { cue } from '../ui/sound';
 import { BesideChip, FilmChip, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
@@ -1110,9 +1111,10 @@ function Notch() {
     if (!el) return;
     const report = () => {
       // held by the slingshot the whole window is its own; thrown away only the grip at the edge is
+      if (fling.pulling || fling.grip) lay(el, notchGlass(look), null);
       if (fling.pulling) return api.notchHit(0, 0, innerWidth, innerHeight);
       if (fling.grip) return api.notchHit(innerWidth / 2 - 56, look.place === 'bottom' ? innerHeight - 20 : 0, 112, 20);
-      if (away) return api.notchHit(-1000, -1000, 0, 0);
+      if (away) { lay(el, notchGlass(look), null); return api.notchHit(-1000, -1000, 0, 0); }
       // (offsets are in the page's own pixels; the notch's size setting zooms the page, so they are scaled to the window's)
       const z = notchZoom(look.notchScale);
       const box = (e: HTMLElement) => {
@@ -1135,6 +1137,9 @@ function Notch() {
         l = Math.min(l, sl + dw); t = Math.min(t, low ? st - dh : st); r = Math.max(r, sr + dw); b = Math.max(b, low ? sb : sb + dh);
       }
       lastBox.current = [l, t, r, b];
+      // flush with the edge of the screen the corners there are square: the glass goes on past it
+      const c = getComputedStyle(el), rd = Math.min(parseFloat(low ? c.borderTopLeftRadius : c.borderBottomLeftRadius) || 0, h / 2) * z, over = look.place === 'top' ? rd : 0;
+      lay(el, notchGlass(look), 'growing' in el.dataset ? null : [pl, pt - over, pr - pl, pb - pt + over, rd]);
       const k = held.current;
       if (k) api.notchHit(Math.min(l, k[0]), Math.min(t, k[1]), Math.max(r, k[2]) - Math.min(l, k[0]), Math.max(b, k[3]) - Math.min(t, k[1]));
       else api.notchHit(l, t, r - l, b - t);
@@ -1145,7 +1150,7 @@ function Notch() {
     const ro = new ResizeObserver(report);
     ro.observe(sideRef.current);
     return () => ro.disconnect();
-  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, fling.pulling, fling.grip]);
+  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, fling.pulling, fling.grip, look.notch, look.material, look.finish, look.stone]);
 
   /** The keyboard goes back to the window that had it; the notch closes as when the pointer leaves. */
   const leaveKeys = () => {

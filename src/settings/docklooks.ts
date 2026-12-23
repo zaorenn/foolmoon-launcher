@@ -5,16 +5,23 @@ export type DockLooksOf = {
   cornerRadius: number; opaque: boolean; opacity: number; tint: string; adaptiveTone: boolean; magnify: string; hyperisland: boolean;
   labels: boolean; windowTitles: boolean; appsLeft: boolean; search: string; trayCompact: boolean; iconShadow: boolean; lively: boolean;
   runningDivider: boolean; sideTall: boolean; clockSeconds: boolean;
+  leftCentre: boolean; rightCentre: boolean; gap: number; float: number; rim: number; iconStyle: string; runningMark: string; handle: boolean;
 };
 const BASE: DockLooksOf = {
   position: 'bottom', sizePct: 85, autohide: false, autohideSlide: false, backdropAlways: false, maximizedBackdrop: 'merge_bar',
   cornerRadius: 18, opaque: false, opacity: 60, tint: '', adaptiveTone: true, magnify: 'subtle', hyperisland: true,
   labels: false, windowTitles: false, appsLeft: false, search: 'icon', trayCompact: false, iconShadow: true, lively: false,
   runningDivider: false, sideTall: false, clockSeconds: false,
+  leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false,
 };
 const of = (id: string, name: string, look: Partial<DockLooksOf>) => ({ id, name, look: { ...BASE, ...look } });
 const bar = { backdropAlways: true, hyperisland: false };
+/** Start, apps and tray stand together in the middle, each in a capsule of its own. */
+const capsules = { leftCentre: true, rightCentre: true, sideTall: true, magnify: 'highlight', search: 'hidden', cornerRadius: 22, gap: 12, float: 12 };
 export const DOCK_LOOKS = [
+  of('foolmoon', 'FoolMoon', { ...capsules, tint: '#0b0a0c', opacity: 92, rim: 40, iconStyle: 'line', runningMark: 'bar', handle: true }),
+  of('liquid', 'Liquid Capsules', { ...capsules, cornerRadius: 28, opacity: 30, rim: 60, runningMark: 'dot' }),
+  of('liquid_bar', 'Liquid Shelf', { ...capsules, gap: 8, cornerRadius: 24, opacity: 45, rim: 30, iconStyle: 'mono', runningMark: 'bar', magnify: 'subtle' }),
   of('floating_glass', 'Floating Glass', { cornerRadius: 22, opacity: 58 }),
   of('center_dock', 'Center Dock', { cornerRadius: 20, opacity: 68, magnify: 'full', lively: true }),
   of('split_islands', 'Split Islands', { opacity: 70, runningDivider: true, search: 'field' }),

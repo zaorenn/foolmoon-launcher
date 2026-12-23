@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { notes, on, type Todo } from '../ui/bridge';
+import { focus, notes, on, timers, type Timer, type Todo } from '../ui/bridge';
 import { pref } from '../ui/look';
 import type { Need } from './spec';
 
@@ -15,12 +15,13 @@ type Sys = { cpu: number; ram_used_mb: number; ram_total_mb: number; gpu: number
 export const live = {
   sys: null as Sys | null, weather: null as Weather | null, weatherErr: false, track: null as Track | null, cover: null as string | null,
   battery: null as number | null, charging: false, todos: null as Todo[] | null,
+  quick: null as { volume: number; muted: boolean; darkMode: boolean } | null, awake: { on: false, until: 0 }, noise: false, timers: [] as Timer[],
 };
 
 /** A window over the whole desktop: nobody sees the widgets, so their clocks and meters wait. */
 let rest = false;
 const feeds = new Map<Need, { ver: number; subs: Set<() => void>; stop: () => void; go: () => void }>();
-const tell = (n: Need) => { const f = feeds.get(n); if (f) { f.ver++; f.subs.forEach(s => s()); } };
+export const tell = (n: Need) => { const f = feeds.get(n); if (f) { f.ver++; f.subs.forEach(s => s()); } };
 
 function every(first: () => number, run: () => void): { stop: () => void; go: () => void } {
   let id = 0;
@@ -38,6 +39,13 @@ export function weatherPlace() {
   return saved || (tz.includes('/') && !tz.startsWith('Etc/') ? tz.split('/').pop()!.replace(/_/g, ' ') : '');
 }
 
+/** Asks once and tells, then again at every `ms` or whenever something is said about it. */
+const asked = <T,>(n: Need, ask: () => Promise<T>, keep: (v: T) => void, ms: number, ev?: string) => {
+  const get = () => { ask().then(v => { keep(v); tell(n); }, () => {}); };
+  get();
+  const t = every(() => ms, get), un = ev ? on(ev, get) : null;
+  return { ...t, stop: () => { t.stop(); un?.then(f => f()); } };
+};
 const START: Record<Need, () => { stop: () => void; go?: () => void }> = {
   sec: () => every(() => 1005 - (Date.now() % 1000), () => tell('sec')),
   min: () => every(() => 60_020 - (Date.now() % 60_000), () => tell('min')),
@@ -60,6 +68,12 @@ const START: Record<Need, () => { stop: () => void; go?: () => void }> = {
     const load = () => { notes.todos().then(t => { live.todos = t; tell('todos'); }, () => {}); };
     return { stop: listen(load, [['notes-changed', load]]) };
   },
+  // the keyboard and other programs turn the sound too, and Windows tells nobody here
+  quick: () => asked('quick', () => invoke<typeof live.quick>('quick_controls_get'), v => { live.quick = v; }, 2500),
+  awake: () => asked('awake', () => invoke<typeof live.awake | null>('awake_state'), v => { live.awake = v ?? { on: false, until: 0 }; }, 60_000, 'awake'),
+  noise: () => asked('noise', () => focus.playing(), v => { live.noise = v === true; }, 5000),
+  // looked at again as the next one ends, or its light would stay on
+  timers: () => asked('timers', () => timers.list(), v => { live.timers = v ?? []; }, 15_000, 'timers'),
   battery: () => {
     type B = EventTarget & { level: number; charging: boolean };
     let b: B | null = null, off = false;
@@ -101,6 +115,9 @@ function pair(key: string) {
   }
   return p;
 }
+
+/** Something was just changed from here: what the widgets show of it is asked for at once. */
+export const poke = (n: Need) => feeds.get(n)?.go();
 
 export function setRest(v: boolean) {
   if (rest === v) return;

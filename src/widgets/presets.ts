@@ -1,4 +1,4 @@
-import { SIZES, type Layer, type Size, type SkinId, type Source, type Spec } from './spec';
+import { CONTROLS, SIZES, type ControlId, type Layer, type Size, type SkinId, type Source, type Spec } from './spec';
 
 /** The ready-made widgets. Each is an ordinary spec, so any of them can be opened and changed. */
 const text = (x: number, y: number, w: number, h: number, t: string, size: number, more: Partial<Layer> = {}): Layer => ({ k: 'text', x, y, w, h, t, size, ...more });
@@ -8,9 +8,13 @@ const at = (k: Layer['k'], x: number, y: number, w: number, h: number, more: Par
 const make = (id: string, size: Size, skin: SkinId, layers: Layer[], more: Partial<Spec> = {}): Spec => ({ v: 1, id, name: id, size, skin, layers, ...more });
 const soft = { tone: 'soft' }, mid = { align: 'c' as const };
 
-export const GROUPS = ['time', 'date', 'weather', 'pc', 'music', 'tasks', 'moon', 'words'] as const;
+export const GROUPS = ['controls', 'time', 'date', 'weather', 'pc', 'music', 'tasks', 'moon', 'words'] as const;
 export type Group = (typeof GROUPS)[number];
+/** What each control is as it comes out of the gallery; any of them can be one, two or four slots. */
+const AS: Partial<Record<ControlId, Size>> = { volume: 's', play: 's', wifi: 'b', bluetooth: 'b', focus: 'b', dark: 'b' };
+const ctl = (c: ControlId): Spec => { const size = AS[c] ?? 'c', [w, h] = SIZES[size]; return make('c-' + c, size, 'liquid', [{ k: 'ctl', x: 0, y: 0, w, h, c }]); };
 export const PRESETS: { group: Group; spec: Spec }[] = [
+  ...CONTROLS.map(c => ({ group: 'controls' as const, spec: ctl(c) })),
   { group: 'time', spec: make('dial', 's', 'night', [at('dial', 12, 12, 136, 136)]) },
   { group: 'time', spec: make('digits', 's', 'smoke', [text(16, 18, 128, 18, '{weekday}', 13, { tone: 'acc', weight: 600 }), text(16, 44, 130, 58, '{time}', 47, { weight: 600, font: 'display' }), text(16, 118, 128, 20, '{date}', 13, soft)]) },
   { group: 'time', spec: make('bigtime', 'm', 'bare', [text(0, 4, 334, 112, '{time}', 108, { ...mid, weight: 700, font: 'display' }), text(0, 122, 334, 26, '{weekday}, {date}', 17, { ...mid, weight: 500 })]) },
@@ -61,6 +65,7 @@ export const preset = (id: string) => PRESETS.find(p => p.spec.id === id)!.spec;
 
 /** Whole desktops: which widgets, in which skin, on a 174-pixel grid counted from the right (negative) or left. */
 export const SETS: { id: string; skin?: SkinId; accent?: string; at: [string, number, number][] }[] = [
+  { id: 'centre', skin: 'liquid', at: [['c-wifi', -1, 0], ['c-bluetooth', -1, .5], ['c-play', -2, 0], ['c-volume', -1, 1], ['c-dark', -2, 1], ['c-awake', -2, 1.5], ['c-noise', -1.5, 1.5], ['c-focus', -2, 2], ['c-timer', -2, 2.5], ['c-shot', -1.5, 2.5], ['c-lock', -1, 2], ['c-colour', -.5, 2], ['c-screenoff', -1, 2.5], ['c-desktop', -.5, 2.5]] },
   { id: 'calm', at: [['bigtime', -2, 0], ['now', -1, 1], ['today', -2, 1]] },
   { id: 'glass', skin: 'frost', at: [['digits', -1, 0], ['now', -2, 0], ['datemonth', -2, 1], ['player', -2, 2]] },
   { id: 'fruit', skin: 'snow', at: [['dial', -1, 0], ['today', -2, 0], ['days', -2, 1], ['todo', -1, 2], ['rings', -2, 2]] },

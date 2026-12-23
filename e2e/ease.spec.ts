@@ -180,7 +180,7 @@ test('the notch changes the look over when the sun goes down', async ({ page }) 
 test('the bar stands free in its window: its own corners and shadow, and a click beside it closes it', async ({ page }) => {
   // what the app answers for stone that is not clear: the room to leave around it
   await page.addInitScript(() => { localStorage.setItem('fm.theme', 'new'); localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'ceramic', finish: { radius: 12 } })); });
-  const w = await open(page, 'launcher', { size: [810, 534], answers: { apps_list: APPS, frame_look: 30, clip_list: CLIPS } });
+  const w = await open(page, 'launcher', { size: [810, 534], answers: { apps_list: APPS, frame_look: { room: 30, liquid: false }, clip_list: CLIPS } });
   const lch = page.locator('.lch');
   await expect.poll(() => lch.evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom]; })).toEqual([30, 30, 30, 30]);
   expect(await lch.evaluate(e => getComputedStyle(e).borderTopLeftRadius)).toBe('18px');
@@ -218,7 +218,7 @@ test('the bar stands free in its window: its own corners and shadow, and a click
 
 test('clear stone fills its window, with the corners Windows gives it', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'glass' })); });
-  await open(page, 'launcher', { size: [750, 72], answers: { apps_list: APPS, frame_look: 0 } });
+  await open(page, 'launcher', { size: [750, 72], answers: { apps_list: APPS, frame_look: { room: 0, liquid: false } } });
   const lch = page.locator('.lch');
   await expect.poll(() => lch.evaluate(e => [e.getBoundingClientRect().left, getComputedStyle(e).borderTopLeftRadius])).toEqual([0, '8px']);
 });

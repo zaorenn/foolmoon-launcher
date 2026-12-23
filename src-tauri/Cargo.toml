@@ -13,6 +13,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 foolmoon-core = { path = "../crates/foolmoon-core", features = ["mesh"] }
+rf-glass = { path = "../crates/rf-glass" }
+log = "0.4"
 mooncall = { path = "../crates/mooncall" }
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }

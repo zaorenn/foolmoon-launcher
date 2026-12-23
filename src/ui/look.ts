@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emit, on, settings } from './bridge';
 import type { Edge, Face, Pattern, SpringId } from './ndress';
-import { MATERIALS, cssVars, finishOf, hexRgb, resolve, type Choice, type Finish, type MaterialId, type Resolved } from './material';
+import { setPane } from './glass';
+import { LIQUID, MATERIALS, cssVars, finishOf, hexRgb, resolve, type Choice, type Glass, type Finish, type MaterialId, type Resolved } from './material';
 
 /**
  * Preferences shared by every window through the webview's storage, plus the `fm-pref` event so
@@ -215,6 +216,19 @@ const inkOf = (c: Record<string, string>) => ({ t: c.t, t2: c.t2, t3: c.t3, ok: 
 export const choice = (l: Look, t: Theme): Choice => ({ base: t.base, material: l.material, accent: l.accent || t.colors.acc, stone: l.stone || t.colors.tint || t.colors.glass, finish: l.finish, ink: inkOf(t.colors) });
 /** The two colours that tell a ready look apart at a glance: its accent and its stone. */
 export const resolveLook = (l: Partial<Look>, base: 'blood' | 'new') => { const t = resolve(choice({ ...LOOK, ...l }, { base, colors: {} })).tokens; return { acc: t.accent, stone: t.stone }; };
+/** The liquid glass of a thing that is always made of it: the one set in Appearance, or, while the windows are of another stone, its usual kind in the same tone. */
+export function ownGlass(): Resolved {
+  const c = choice(look, theme), x = resolve(c);
+  return LIQUID.includes(x.material) && x.finish.clear > 0.01 ? x : resolve({ ...c, material: x.tokens.light ? 'crystal' : 'glass', stone: '', finish: { angle: x.finish.angle } });
+}
+/** The live glass under a notch that is of glass while the windows are; null for every other notch. */
+export function notchGlass(l: Look): Glass | null {
+  if (calm || !LIQUID.includes(l.material) || (l.notch !== 'glass' && l.notch !== 'perch')) return null;
+  // the notch is dark by day too, and its words white
+  const { clear, blur, ...rest } = l.finish, night = l.material === 'glass';
+  const x = resolve({ ...choice(l, theme), material: 'glass', ...(night ? {} : { stone: '' }), finish: night ? l.finish : rest });
+  return x.finish.clear > 0.01 ? x.glass : null;
+}
 /** What the notch is cut from: polished black, or glass, or paper, whatever the windows are. */
 export function notchChoice(l: Look, t: Theme): Choice {
   const own = l.notchColor || t.colors.notch || '', base = { base: t.base, accent: l.accent || t.colors.acc, ink: inkOf(t.colors) };
@@ -248,6 +262,7 @@ function paint() {
   const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', notch: l.notch, place: l.place, anim: calm && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
   for (const [k, v] of Object.entries(data)) if (r.dataset[k] !== v) r.dataset[k] = v;
   r.style.colorScheme = x.tokens.light ? 'light' : 'dark';
+  setPane(LIQUID.includes(x.material) && x.finish.clear > 0.01 ? x.glass : null);
   frameLook(x);
 }
 
@@ -255,17 +270,25 @@ function paint() {
 function frameLook(x: Resolved) {
   const b = document.body?.classList;
   if (!b || b.contains('notch') || b.contains('pet') || b.contains('lens')) return;
-  const f = { light: x.tokens.light, clear: x.finish.clear > 0.01, caption: x.tokens.canvas, border: x.tokens.raise };
-  const key = JSON.stringify(f);
+  // liquid glass is drawn by the PC behind the page (src-tauri/src/liquid.rs); on a battery that is being saved the plain pane stays
+  const glass = LIQUID.includes(x.material) && x.finish.clear > 0.01 && !calm && !refused ? x.glass : null;
+  const f = { light: x.tokens.light, clear: x.finish.clear > 0.01, caption: x.tokens.canvas, border: x.tokens.raise, glass, radius: frameRadius(x) };
+  const key = JSON.stringify([f, calm]);
   if (key === frame) return;
   frame = key;
   // the launcher stands free in its window when its stone is not clear: room is left around it for its shadow
-  invoke<number | null>('frame_look', f).then(room => {
-    const r = document.documentElement;
+  invoke<{ room: number; liquid: boolean } | null>('frame_look', f).then(got => {
+    const r = document.documentElement, room = got?.room;
+    if (!got?.liquid) delete r.dataset.liquid;
     if (room) { r.dataset.frame = 'own'; r.style.setProperty('--room', room + 'px'); }
     else { delete r.dataset.frame; r.style.removeProperty('--room'); }
   }, () => {});
 }
+
+/** How round the launcher's own frame is (launcher.css, --frame-r). */
+const frameRadius = (x: Resolved) => Math.min(24, Math.max(8, Math.round(x.finish.radius * 1.5)));
+/** The PC could not draw the glass: this page does not ask again until it is loaded anew. */
+let refused = false;
 
 /** On a battery that is being saved the windows move less, as if that had been chosen. */
 let calm = false;
@@ -304,6 +327,12 @@ export function watchLook(onChange?: (l: Look) => void) {
   applyLook(getLook());
   on<{ saver: boolean }>('power', p => setCalm(!!p?.saver));
   invoke<boolean>('battery_saver').then(on => setCalm(on === true)).catch(() => {});
+  // the first picture of the glass is on the screen: the page lets go of the pane it drew until then
+  on<boolean>('liquid', there => {
+    if (there) { document.documentElement.dataset.liquid = '1'; return; }
+    delete document.documentElement.dataset.liquid;
+    if (!calm) { refused = true; frame = ''; paint(); }
+  });
   return on<{ k: string; v: string }>('fm-pref', p => {
     if (p.k === 'theme') applyTheme(p.v);
     if (p.k === 'lang') location.reload();
