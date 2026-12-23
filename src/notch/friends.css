@@ -55,6 +55,17 @@
 .paldrop span[data-pal] b{max-width:100%;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .paldrop .on{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink);transform:translateY(-3px) scale(1.09)}
 .paldrop .away:not(.on){opacity:.55}
+/* the same moons, pressed: what is chosen on the shelf goes to one of them */
+.palgive{display:flex;flex-direction:column;align-items:center;gap:4px}
+.palgive small{color:var(--ink2);font-size:var(--f2)}
+.palgive button{display:flex;flex-direction:column;align-items:center;gap:6px;width:66px;padding:9px 2px 7px;border:0;border-radius:var(--r3);background:none;color:var(--ink2);font:500 var(--f1)/1.2 var(--font);transition:background var(--d1),transform var(--d2) var(--out),opacity var(--d2)}
+.palgive button b{max-width:100%;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.palgive button:not(:disabled):hover{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink);opacity:1;transform:translateY(-2px)}
+.palgive button:disabled{opacity:.35}
+.shead .ib.on{background:color-mix(in srgb,var(--acc) 24%,transparent)}
+.tile.choose{cursor:pointer}
+.shelf.giving .tile:not(.choose)>*{opacity:.4}
+.shelf.giving .tact{display:none}
 /* a small push */
 .pill.nudge{width:370px;padding:12px 14px}
 .nudgec{flex-direction:row;align-items:center;gap:13px;min-height:46px}

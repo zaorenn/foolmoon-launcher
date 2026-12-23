@@ -8,7 +8,8 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Output, type Timer, type PhoneState } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { pref, type TabId, withFriends, withInbox } from '../ui/look';
-import { PalDrop, palAt } from './friends';
+import { PalDrop, palAt, PalGive } from './friends';
+import { T as PW } from '../i18n/notch/friends';
 import type { Pal } from '../call/pals';
 import { Found, useFound } from './found';
 import { cue } from '../ui/sound';
@@ -20,7 +21,7 @@ import { Remake } from './remake';
 import { TEXT as REMAKE } from '../i18n/notch/remake';
 
 const L = lang();
-const T = i18n.T[L], R = REMAKE[L];
+const T = i18n.T[L], R = REMAKE[L], PN = PW[L];
 const LOCALE = L === 'tr' ? 'tr-TR' : 'en-US';
 
 export type Panel = TabId;
@@ -544,21 +545,23 @@ const MADE = /\.(png|jpe?g|jfif|webp|bmp|gif|ico|tiff?|hei[cf]|avif|mp4|mov|m4v|
 const ext = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toUpperCase().slice(0, 4) : ''; };
 
 /** Text or a link on the shelf: a click copies it; a link also opens with the other button. */
-function Note({ it, remove }: { it: ShelfItem; remove: () => void }) {
+function Note({ it, remove, picked, choose }: { it: ShelfItem; remove: () => void; picked?: boolean; /** While one chooses what to send, a click is that. */ choose?: () => void }) {
   const [done, setDone] = useState(false);
   const copy = () => { copyText(it.path); setDone(true); setTimeout(() => setDone(false), 1200); };
   return (
     <motion.div
       layout
-      className={'tile note ' + it.kind}
+      className={'tile note ' + it.kind + (picked ? ' picked' : '') + (choose ? ' choose' : '')}
+      role={choose ? 'button' : undefined}
+      aria-pressed={choose ? !!picked : undefined}
       title={it.path.length > 400 ? it.path.slice(0, 400) + '…' : it.path}
       tabIndex={0}
-      onKeyDown={e => { if (e.key === 'Enter') copy(); else if (e.key === 'Delete') remove(); }}
+      onKeyDown={e => { if (e.key === 'Enter') (choose ?? copy)(); else if (e.key === 'Delete') remove(); }}
       initial={{ opacity: 0, scale: 0.8, y: -18 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.7, y: -8 }}
       transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-      onClick={copy}
+      onClick={choose ?? copy}
     >
       <span className="thumb"><Ic n={done ? 'check' : it.kind === 'link' ? 'link' : 'type'} sw={1.8} /></span>
       <span className="tname">{done ? T.copied : it.name}</span>
@@ -570,16 +573,18 @@ function Note({ it, remove }: { it: ShelfItem; remove: () => void }) {
   );
 }
 
-function Tile({ it, remove, picked, pick }: { it: ShelfItem; remove: () => void; picked?: boolean; /** To be made into something else on its own. */ pick?: () => void }) {
+function Tile({ it, remove, picked, pick, choose }: { it: ShelfItem; remove: () => void; picked?: boolean; choose?: () => void; /** To be made into something else on its own. */ pick?: () => void }) {
   // A press that moves a few pixels becomes a drag into another app; a press that doesn't, opens it.
   const start = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   return (
     <motion.div
       layout
-      className={'tile' + (it.exists ? '' : ' gone') + (picked ? ' picked' : '')}
+      className={'tile' + (it.exists ? '' : ' gone') + (picked ? ' picked' : '') + (choose ? ' choose' : '')}
+      role={choose ? 'button' : undefined}
+      aria-pressed={choose ? !!picked : undefined}
       title={it.exists ? it.path : `${it.path}\n${T.missing}`}
       tabIndex={0}
-      onKeyDown={e => { if (e.key === 'Enter' && it.exists) api.open(it.path); else if (e.key === 'Delete') remove(); }}
+      onKeyDown={e => { if (e.key === 'Enter' && it.exists) { if (choose) choose(); else api.open(it.path); } else if (e.key === 'Delete') remove(); }}
       // dropped files fall into the shelf; a removed one lifts away
       initial={{ opacity: 0, scale: 0.8, y: -18 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -591,7 +596,7 @@ function Tile({ it, remove, picked, pick }: { it: ShelfItem; remove: () => void;
         if (!s || s.dragged || !(e.buttons & 1) || !it.exists) return;
         if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 5) { s.dragged = true; invoke('shelf_drag', { paths: [it.path] }).catch(() => {}); }
       }}
-      onPointerUp={() => { const s = start.current; start.current = null; if (s && !s.dragged && it.exists) api.open(it.path); }}
+      onPointerUp={() => { const s = start.current; start.current = null; if (s && !s.dragged && it.exists) { if (choose) choose(); else api.open(it.path); } }}
       onPointerLeave={() => { if (start.current && !start.current.dragged) start.current = null; }}
     >
       <span className="thumb">
@@ -608,18 +613,23 @@ function Tile({ it, remove, picked, pick }: { it: ShelfItem; remove: () => void;
   );
 }
 
-export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone, pals = [] }: ReturnType<typeof useShelf> & { pals?: Pal[]; pet?: ReactNode; onAskFiles?: (paths: string[]) => void; phone?: PhoneState }) {
+export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone, pals = [], give }: ReturnType<typeof useShelf> & { pals?: Pal[]; give?: (pal: string, paths: string[], words: string[]) => void; pet?: ReactNode; onAskFiles?: (paths: string[]) => void; phone?: PhoneState }) {
   const [copied, setCopied] = useState(false);
   const [own, setOwn] = useState('');
   const row = useRef<HTMLDivElement>(null);
   const liveFiles = items.filter(i => i.kind === 'file' && i.exists).map(i => i.path);
   const one = items.find(i => i.path === own && i.exists);
   const card = useFound(items, over === null);
+  // to a friend: what goes is chosen first (the newest already is), then the moon it goes to. A folder cannot go.
+  const goes = items.filter(i => i.kind !== 'file' || (i.exists && !i.dir));
+  const [sel, setSel] = useState<string[] | null>(null);
+  const mark = sel && goes.length ? goes.filter(i => sel.includes(i.path)) : null;
+  const choose = (it: ShelfItem) => (mark && goes.includes(it) ? () => setSel(s => (s?.includes(it.path) ? s.filter(p => p !== it.path) : [...(s ?? []), it.path])) : undefined);
   const copyAll = () => {
     invoke('shelf_copy', { paths: liveFiles }).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
   };
   return (
-    <motion.div className={'shelf' + (over !== null ? ' over' : '')} key="shelf" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
+    <motion.div className={'shelf' + (over !== null ? ' over' : mark ? ' giving' : '')} key="shelf" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="shead">
         {pet ?? <Ic n="box" sw={2} size={14} />}
         <b>{T.shelf}</b>
@@ -627,6 +637,7 @@ export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone,
         <span className="sp" />
         {items.length > 0 && (
           <>
+            {give && pals.length > 0 && goes.length > 0 && <button className={'ib' + (mark ? ' on' : '')} aria-pressed={!!mark} onClick={() => setSel(mark ? null : [goes[0].path])} title={PN.give} aria-label={PN.give}><Ic n="people" sw={2} /></button>}
             {phone && <SendTo paths={liveFiles} phone={phone} />}
             {onAskFiles && liveFiles.length > 0 && (
               <button className="sbtn" onClick={() => onAskFiles(liveFiles)} title={T.askMoon}>{T.askMoon}</button>
@@ -646,12 +657,13 @@ export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone,
       ) : (
         <div className="srow" ref={row} onWheel={e => { if (row.current && e.deltaY) { row.current.scrollLeft += e.deltaY; e.stopPropagation(); } }}>
           <AnimatePresence initial={false}>
-            {items.map(it => it.kind === 'file' ? <Tile key={it.path} it={it} remove={() => remove([it.path])} picked={one === it} pick={liveFiles.length > 1 && MADE.test(it.name) ? () => setOwn(one === it ? '' : it.path) : undefined} /> : <Note key={it.kind + it.added} it={it} remove={() => remove([it.path])} />)}
+            {items.map(it => it.kind === 'file' ? <Tile key={it.path} it={it} remove={() => remove([it.path])} choose={choose(it)} picked={mark ? mark.includes(it) : one === it} pick={!mark && liveFiles.length > 1 && MADE.test(it.name) ? () => setOwn(one === it ? '' : it.path) : undefined} /> : <Note key={it.kind + it.added} it={it} choose={choose(it)} picked={mark?.includes(it)} remove={() => remove([it.path])} />)}
           </AnimatePresence>
         </div>
       )}
-      {over === null && card && <Found c={card} />}
-      {over === null && liveFiles.length > 0 && <Remake paths={one ? [one.path] : liveFiles} name={one?.name} all={one ? () => setOwn('') : undefined} />}
+      {over === null && mark && give && <PalGive pals={pals} ready={mark.length > 0} give={pal => { give(pal, mark.filter(i => i.kind === 'file').map(i => i.path), mark.filter(i => i.kind !== 'file').map(i => i.path)); setSel(null); }} />}
+      {over === null && !mark && card && <Found c={card} />}
+      {over === null && !mark && liveFiles.length > 0 && <Remake paths={one ? [one.path] : liveFiles} name={one?.name} all={one ? () => setOwn('') : undefined} />}
     </motion.div>
   );
 }

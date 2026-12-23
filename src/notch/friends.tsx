@@ -25,9 +25,20 @@ export function PalDrop({ pals, aim }: { pals: Pal[]; aim: string }) {
   if (!l.length) return null;
   return <div className="paldrop" aria-label={N.dropOn}>{l.map(p => <span key={p.id} data-pal={p.id} className={(aim === p.id ? 'on' : '') + (p.on ? '' : ' away')}><Head p={p} size={38} talk={aim === p.id} /><b>{p.name}</b></span>)}</div>;
 }
+/** The same moons to press, for what is chosen on the shelf. */
+export function PalGive({ pals, ready, give }: { pals: Pal[]; ready: boolean; give: (pal: string) => void }) {
+  return (
+    <motion.div className="palgive" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
+      <small role="status">{ready ? N.toWhom : N.what}</small>
+      <div className="paldrop" role="group" aria-label={N.toWhom}>{pals.slice(0, 6).map(p => <button key={p.id} disabled={!ready} className={p.on ? '' : 'away'} title={p.on ? p.name : `${p.name} · ${N.later}`} onClick={() => give(p.id)}><Head p={p} size={38} /><b>{p.name}</b></button>)}</div>
+    </motion.div>
+  );
+}
 /** Which friend's moon lies under a point of the window (in its own pixels). */
 export const palAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-pal]')?.dataset.pal ?? '';
-export const sendTo = (pal: string, paths: string[]) => paths.slice(0, 20).reduce((p, path) => p.then(() => ask({ do: 'offer', conv: pal, path })), Promise.resolve() as Promise<unknown>);
+/** Files are offered; text and links go as messages. */
+export const sendTo = (pal: string, paths: string[], words: string[] = []) =>
+  [...paths.map(path => ({ do: 'offer', conv: pal, path })), ...words.flatMap(w => w.match(/[^]{1,3900}/gu) ?? []).map(text => ({ do: 'say', conv: pal, text, re: null }))].slice(0, 20).reduce((p, x) => p.then(() => ask(x)), Promise.resolve() as Promise<unknown>);
 
 /** What a friend wrote since one last looked, and what is said back from here: read without opening MoonCall.
  *  They count as read once they stood here for a moment. */

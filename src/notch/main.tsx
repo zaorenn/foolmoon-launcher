@@ -836,10 +836,10 @@ function Notch() {
   const news = useInbox(opens && panel === 'inbox');
   const push = useNudge(focusOn);
   const [palNote, setPalNote] = useState('');
-  const toPal = (pal: string, paths: string[]) => {
+  const toPal = (pal: string, paths: string[], words: string[] = []) => {
     const to = pals.find(p => p.id === pal), n = to?.name ?? '';
     setPanel('friends');
-    sendTo(pal, paths).then(() => { cue('drop'); setPalNote(to?.on ? PN.gave(n) : PN.kept(n)); }, e => setPalNote(palSay(e))).finally(() => window.setTimeout(() => setPalNote(''), 3200));
+    sendTo(pal, paths, words).then(() => { cue('drop'); setPalNote(to?.on ? PN.gave(n) : paths.length ? PN.kept(n) : PN.later); }, e => setPalNote(palSay(e))).finally(() => window.setTimeout(() => setPalNote(''), 3200));
   };
   const shelf = useShelf(look.shelf, () => setPanel('shelf'), toPal);
   // Which tab the notch opens on next time: MoonAgent while it works; otherwise the last one seen,
@@ -1427,7 +1427,7 @@ function Notch() {
         )}
 
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} foot={<HearRow h={hearing} />} />}
-        {mode === 'shelf' && <Shelf {...shelf} phone={phone} pals={pals} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
+        {mode === 'shelf' && <Shelf {...shelf} phone={phone} pals={pals} give={toPal} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
         {mode === 'friends' && <PalsPanel pals={pals} focus={inboxKeys} note={palNote} pet={petAt(18)} hearing={hearing} />}

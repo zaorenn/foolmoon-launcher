@@ -129,6 +129,34 @@ test('a push comes down as a card, and is given back with one press', async ({ p
   await expect(page.locator('.nudgec')).toHaveCount(0, { timeout: 4000 });
 });
 
+test('what is chosen on the shelf goes to a friend: files are offered, text is written', async ({ page }) => {
+  const item = (kind: string, path: string, name: string, dir = false) => ({ kind, path, name, dir, size: 10, exists: true, added: name.length, from: 'moonfiles', thumb: null });
+  const list = [item('file', 'C:\\a\\plan.pdf', 'plan.pdf'), item('text', 'cargo build', 'cargo build'), item('file', 'C:\\a\\Resimler', 'Resimler', true)];
+  const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: DO, shelf_list: list } });
+  await expect(async () => { await w.emit('notch-keys'); await expect(page.locator('.pager')).toBeVisible({ timeout: 500 }); }).toPass();
+  await page.getByRole('button', { name: 'Shelf', exact: true }).click();
+  await page.getByRole('button', { name: 'Send to a friend' }).click();
+  const tile = (name: string) => page.locator('.shelf .tile', { hasText: name });
+  const elif = page.locator('.palgive button', { hasText: 'Elif' });
+  // the newest is chosen; with nothing chosen nobody can be pressed
+  await expect(tile('plan.pdf')).toHaveAttribute('aria-pressed', 'true');
+  await tile('plan.pdf').click();
+  await expect(elif).toBeDisabled();
+  await tile('plan.pdf').click();
+  await tile('cargo build').click();
+  await expect(tile('cargo build')).toHaveAttribute('aria-pressed', 'true');
+  // a folder cannot go, and is not a choice
+  await expect(tile('Resimler')).not.toHaveAttribute('aria-pressed');
+  await page.waitForTimeout(400);
+  await shot(page, 'n5-give');
+  await elif.click();
+  await expect.poll(() => did(w, 'say')).toEqual([{ do: 'say', conv: ELIF, text: 'cargo build', re: null }]);
+  expect(await did(w, 'offer')).toEqual([{ do: 'offer', conv: ELIF, path: 'C:\\a\\plan.pdf' }]);
+  await expect(page.locator('.palcard')).toContainText('Sent to Elif');
+  // choosing opened nothing
+  expect((await w.calls()).filter(c => c.cmd === 'open_target')).toEqual([]);
+});
+
 test('without MoonCall there is no such tab', async ({ page }) => {
   const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: { on: false, runs: false, folder: '' } } });
   await expect(async () => { await w.emit('notch-keys'); await expect(page.locator('.pager')).toBeVisible({ timeout: 500 }); }).toPass();
