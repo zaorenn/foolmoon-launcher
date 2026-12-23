@@ -14,6 +14,7 @@
 - What shines and bends inside a window's edge turns the corner in a curve, as round as the look is. It met there at a right angle.
 
 ### The dock
+- **What you choose for the dock stays.** A new setting could be written into the middle of a list in MoonFiles' settings file. MoonFiles then could not read the file, put it aside (`settings.toml.bozuk-…`) and lost the choice. Settings now land where they belong, in one step, and never while MoonFiles is writing.
 - Start's logo is chosen: the four squares, the moon, or a picture of yours. The preview shows the one the dock wears.
 - The preview shows only what the MoonFiles on this PC draws. With one from before the capsules it says so, with a button for the update; until
   now the preview showed capsules, a rim and line icons the real dock did not have.

@@ -427,27 +427,81 @@ fn notify_shell_assoc() {
 
 /* ---------- pure TOML helpers for MoonFiles settings.toml ---------- */
 
-pub fn parse_toml_value<'a>(content: &'a str, key: &str) -> Option<&'a str> {
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+/// Where the settings outside every table stand: for each its first and last line, and the line of the first table (or how many lines
+/// there are). A value may run over many lines and hold lists of its own, whose lines start with a bracket as a table's name does.
+fn top_level(lines: &[&str]) -> (Vec<(usize, usize)>, usize) {
+    let mut keys = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let tr = lines[i].trim();
+        if tr.starts_with('[') {
+            return (keys, i);
+        }
+        let from = i;
+        if !tr.is_empty() && !tr.starts_with('#') && tr.contains('=') {
+            let (mut depth, mut long) = (0, None);
+            loop {
+                inside(lines[i], &mut depth, &mut long);
+                if (depth <= 0 && long.is_none()) || i + 1 >= lines.len() {
+                    break;
+                }
+                i += 1;
+            }
+            keys.push((from, i));
+        }
+        i += 1;
+    }
+    (keys, lines.len())
+}
+
+/// Goes along one line: how many brackets are open after it, and which text over several lines it ends in. What is written in quotes
+/// or behind a # opens nothing.
+fn inside(line: &str, depth: &mut i32, long: &mut Option<&'static str>) {
+    let mut rest = line;
+    while let Some(c) = rest.chars().next() {
+        if let Some(q) = *long {
+            let Some(end) = rest.find(q) else { return };
+            rest = &rest[end + 3..];
+            *long = None;
             continue;
         }
-        if trimmed.starts_with('[') {
-            return None;
+        if let Some(q) = ["\"\"\"", "'''"].into_iter().find(|q| rest.starts_with(q)) {
+            *long = Some(q);
+            rest = &rest[3..];
+            continue;
         }
-        if let Some((k, v)) = trimmed.split_once('=') {
-            if k.trim() == key {
-                let v = v.trim();
-                // a # inside quotes is a colour, not a comment
-                if let Some(end) = v.strip_prefix('"').and_then(|r| r.find('"')) {
-                    return Some(&v[..end + 2]);
-                }
-                return Some(v.split('#').next().unwrap_or(v).trim());
+        rest = &rest[c.len_utf8()..];
+        match c {
+            '#' => return,
+            '[' | '{' => *depth += 1,
+            ']' | '}' => *depth -= 1,
+            '"' | '\'' => {
+                let mut held = false;
+                let end = rest.char_indices().find(|&(_, x)| {
+                    let done = x == c && !held;
+                    held = c == '"' && x == '\\' && !held;
+                    done
+                });
+                rest = end.map_or("", |(at, _)| &rest[at + 1..]);
             }
+            _ => {}
         }
     }
-    None
+}
+
+fn key_of(line: &str) -> Option<&str> {
+    line.split_once('=').map(|(k, _)| k.trim())
+}
+
+pub fn parse_toml_value<'a>(content: &'a str, key: &str) -> Option<&'a str> {
+    let lines: Vec<&str> = content.lines().collect();
+    let (from, _) = top_level(&lines).0.into_iter().find(|&(from, _)| key_of(lines[from]) == Some(key))?;
+    let v = lines[from].split_once('=')?.1.trim();
+    // a # inside quotes is a colour, not a comment
+    if let Some(end) = v.strip_prefix('"').and_then(|r| r.find('"')) {
+        return Some(&v[..end + 2]);
+    }
+    Some(v.split('#').next().unwrap_or(v).trim())
 }
 
 pub fn parse_toml_bool(content: &str, key: &str, default: bool) -> bool {
@@ -471,40 +525,24 @@ pub fn parse_toml_u32(content: &str, key: &str, default: u32) -> u32 {
 
 pub fn upsert_toml_value(content: &str, key: &str, value_literal: &str) -> String {
     let eol = if content.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut lines: Vec<String> = content.split('\n').map(|l| l.trim_end_matches('\r').to_string()).collect();
-    let mut first_section = lines.len();
-    for (idx, line) in lines.iter().enumerate() {
-        let tr = line.trim();
-        if tr.starts_with('[') && idx < first_section {
-            first_section = idx;
+    let mut lines: Vec<&str> = content.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let (keys, first_table) = top_level(&lines);
+    let new = format!("{key} = {value_literal}");
+    match keys.into_iter().find(|&(from, _)| key_of(lines[from]) == Some(key)) {
+        // (a list written over several lines goes as a whole)
+        Some((from, to)) => {
+            lines.splice(from..=to, [new.as_str()]);
         }
-        if idx < first_section && !tr.starts_with('#') {
-            if let Some((k, _)) = tr.split_once('=') {
-                if k.trim() == key {
-                    // (a list written over several lines goes as a whole)
-                    let open = tr.contains('[') && !tr.contains(']');
-                    let last = if open { lines[idx..].iter().position(|l| l.contains(']')).map_or(idx, |n| idx + n) } else { idx };
-                    lines.drain(idx + 1..=last);
-                    lines[idx] = format!("{key} = {value_literal}");
-                    return lines.join(eol);
-                }
-            }
-        }
+        None => lines.insert(first_table, &new),
     }
-    lines.insert(first_section, format!("{key} = {value_literal}"));
     lines.join(eol)
 }
 
 /// The words of a list, written on one line or on several.
 fn parse_toml_list(text: &str, key: &str) -> Vec<String> {
-    let mut lines = text.lines().take_while(|l| !l.trim().starts_with('['));
-    let Some(first) = lines.find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == key).map(|(_, v)| v.to_string())) else { return Vec::new() };
-    let mut all = first;
-    while !all.contains(']') {
-        let Some(l) = lines.next() else { break };
-        all.push_str(l);
-    }
-    all.split('"').skip(1).step_by(2).map(str::to_string).collect()
+    let lines: Vec<&str> = text.lines().collect();
+    let Some((from, to)) = top_level(&lines).0.into_iter().find(|&(from, _)| key_of(lines[from]) == Some(key)) else { return Vec::new() };
+    lines[from..=to].join("\n").split('"').skip(1).step_by(2).map(str::to_string).collect()
 }
 
 /// What a patch says about the plain numbers and words, as MoonFiles writes them.
@@ -757,16 +795,61 @@ fn read_dock() -> DockSettings {
     d
 }
 
+/// MoonFiles' own lock around its settings: every process of it reads, changes and writes the file under this one (`FileLock` in its
+/// settings_merge.rs), and so does the launcher, or one of the two would undo the other.
+struct SettingsLock(windows::Win32::Foundation::HANDLE);
+impl SettingsLock {
+    fn take(path: &std::path::Path) -> Option<SettingsLock> {
+        use windows::Win32::Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let h = unsafe { CreateMutexW(None, false, &windows::core::HSTRING::from(lock_name(path))) }.ok()?;
+        let got = unsafe { WaitForSingleObject(h, 3_000) };
+        if got == WAIT_OBJECT_0 || got == WAIT_ABANDONED {
+            return Some(SettingsLock(h));
+        }
+        let _ = unsafe { CloseHandle(h) };
+        None
+    }
+}
+impl Drop for SettingsLock {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::System::Threading::ReleaseMutex(self.0);
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+fn lock_name(path: &std::path::Path) -> String {
+    let h = path.to_string_lossy().to_lowercase().bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    format!("Local\\moonfiles-settings-{h:08x}")
+}
+
 fn write_dock_pairs(pairs: &[(&str, String)]) -> Result<(), String> {
     let path = moonfiles_settings_path().ok_or_else(|| t("Ayar klasörü bulunamadı.", "Config folder not found."))?;
+    write_pairs(&path, pairs)
+}
+
+fn write_pairs(path: &std::path::Path, pairs: &[(&str, String)]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
-    for (k, v) in pairs {
-        text = upsert_toml_value(&text, k, v);
+    let _lock = SettingsLock::take(path);
+    // a file that is there and cannot be read now is not an empty one: all else in it would be gone
+    let old = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    let text = pairs.iter().fold(old.clone(), |text, (k, v)| upsert_toml_value(&text, k, v));
+    if text == old {
+        return Ok(());
     }
-    std::fs::write(&path, text).map_err(|e| e.to_string())
+    // beside it first: whoever reads meanwhile sees the old file or the new one, never half of one
+    let new = path.with_extension(format!("toml.{}.fm.tmp", std::process::id()));
+    std::fs::write(&new, text).and_then(|_| std::fs::rename(&new, path)).map_err(|e| {
+        let _ = std::fs::remove_file(&new);
+        e.to_string()
+    })
 }
 
 /// Whether the dock stands in for the taskbar.
@@ -1072,6 +1155,39 @@ mod tests {
         assert!(is_our_shell_value(r#""C:\Users\a\AppData\Local\FoolMoon\MoonFiles\moonfiles-shellguard.exe""#));
         assert!(!is_our_shell_value("explorer.exe"));
         assert!(!is_our_shell_value("other-shell.exe"));
+    }
+
+    // As MoonFiles writes a list of lists. The new line went into the middle of it, MoonFiles could not read its file any more and
+    // went back to how it came.
+    #[test]
+    fn a_new_setting_never_lands_inside_a_list() {
+        let src = "alone = [\n    \"a]\", # ]\n    'C:\\x[',\n]\nwindow_display = [\n    \"78692035\",\n    [\n    1295.0,\n    127.0,\n],\n]\nwsl = false\n\n[columns]\nwsl = true\n";
+        let out = upsert_toml_value(src, "dock_rim", "30");
+        assert_eq!(out, src.replace("wsl = false\n\n[columns]", "wsl = false\n\ndock_rim = 30\n[columns]"));
+        assert_eq!(parse_toml_value(&out, "dock_rim"), Some("30"), "and it is found again");
+        assert_eq!(upsert_toml_value(&out, "dock_rim", "60"), out.replace("= 30", "= 60"), "once, not twice");
+        assert_eq!((parse_toml_value(src, "wsl"), parse_toml_value(src, "window")), (Some("false"), None), "what stands after the list");
+        assert_eq!(upsert_toml_value(src, "window_display", "[]"), format!("{}window_display = []\nwsl = false\n\n[columns]\nwsl = true\n", &src[..src.find("window_display").unwrap()]));
+        let long = "note = '''\n[no table]\nwsl = 1\n'''\nwsl = 2\n[t]\n";
+        assert_eq!(parse_toml_value(long, "wsl"), Some("2"));
+    }
+
+    #[test]
+    fn the_settings_of_the_file_manager_are_written_whole_or_not_at_all() {
+        let dir = std::env::temp_dir().join(format!("fm-dock-{}", std::process::id()));
+        let p = dir.join("settings.toml");
+        write_pairs(&p, &[("dock_enabled", "true".into())]).unwrap();
+        write_pairs(&p, &[("dock_rim", "30".into()), ("dock_enabled", "false".into())]).unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert_eq!((parse_toml_value(&text, "dock_enabled"), parse_toml_value(&text, "dock_rim")), (Some("false"), Some("30")));
+        // not text: left as it is
+        std::fs::write(&p, [0xff, 0xfe, 0x41]).unwrap();
+        assert!(write_pairs(&p, &[("dock_rim", "1".into())]).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), [0xff, 0xfe, 0x41]);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing left beside it");
+        std::fs::remove_dir_all(&dir).unwrap();
+        // the name MoonFiles gives its lock
+        assert!(lock_name(std::path::Path::new("C:\\A")).starts_with("Local\\moonfiles-settings-") && lock_name(std::path::Path::new("C:\\A")) == lock_name(std::path::Path::new("c:\\a")));
     }
 
     #[test]
