@@ -1,7 +1,7 @@
 import { test, expect, open, SETTINGS } from './tauri';
 
 const SIZE: [number, number] = [960, 680];
-const TABS = ['Home', 'Discover', 'Appearance', 'Notch', 'Taskbar', 'Widgets', 'Windows', 'MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections', 'Devices', 'MoonCall', 'Shortcuts', 'File Search', 'Components', 'Account', 'Guide', 'About'];
+const TABS = ['Home', 'Discover', 'Appearance', 'Notch', 'Taskbar', 'Widgets', 'Windows', 'Notifications', 'MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections', 'Devices', 'MoonCall', 'Shortcuts', 'File Search', 'Components', 'Account', 'Guide', 'About'];
 
 test('every page opens', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
@@ -293,11 +293,11 @@ test('MoonAgent thinks first unless told to answer at once, and the setting is f
 
 test('all notifications can be allowed: found by search, it turns reading on with it, and shows as off while reading is off', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE });
-  await page.locator('.find input').fill('all notifications');
-  await page.locator('.fhit', { hasText: 'Allow all notifications' }).click();
-  await expect(page.locator('nav > button.on')).toHaveText('Dictation');
-  const all = page.getByRole('switch', { name: 'Allow all notifications' });
-  const msgs = page.getByRole('switch', { name: 'Read incoming messages' });
+  await page.locator('.find input').fill('every app');
+  await page.locator('.fhit', { hasText: 'Every app' }).first().click();
+  await expect(page.locator('nav > button.on')).toHaveText('Notifications');
+  const all = page.getByRole('switch', { name: 'Every app' });
+  const msgs = page.getByRole('switch', { name: 'Chat messages' });
   await expect(all).toHaveAttribute('aria-checked', 'false');
   await all.click();
   await expect(all).toHaveAttribute('aria-checked', 'true');
@@ -722,4 +722,18 @@ test('Home has the looks, how much FoolMoon may take, and the switches used most
   await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ msg_watch: true });
   await page.getByRole('button', { name: /^MoonCall/ }).last().click();
   await expect(page.locator('nav button', { hasText: 'MoonCall' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('Notifications: who gets through, who is silenced and what waits, all in one place', async ({ page }) => {
+  const m = { id: 9, app: 'WhatsApp', from: 'Ece', text: 'Did you read it?', time: Date.now() };
+  const w = await open(page, 'settings', { size: SIZE, answers: { notices: { quiet: [{ app: 'Mail', from: '', until: 0 }], close: [{ app: 'WhatsApp', from: 'Ada', until: 0 }], later: [{ at: Date.now() + 3_600_000, m }] } } });
+  await page.locator('nav > button', { hasText: 'Notifications' }).click();
+  await expect(page.locator('.nt-list li')).toHaveCount(3);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notices.png` });
+  await page.getByRole('button', { name: 'Hear again' }).click();
+  await page.getByLabel('A person’s or group’s name').fill('Can');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const calls = (await w.calls()).filter(c => c.cmd.startsWith('notices_')).map(c => [c.cmd, c.args]);
+  expect(calls).toEqual([['notices_quiet', { name: 'Mail', from: '', until: null }], ['notices_close', { name: 'WhatsApp', from: 'Can', on: true }]]);
 });

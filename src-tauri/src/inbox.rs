@@ -82,14 +82,17 @@ fn rank(w: &Way) -> u8 {
     }
 }
 
-/// A notification came. `show`: the notch shows it as a card too, unless the same words came a moment ago from the other device.
+/// A notification came. `show`: the notch shows it as a card too, unless the same words came a moment ago from the other device or
+/// its sender is silenced.
 pub fn add(app: &AppHandle, m: Message, way: Way, show: bool) {
     let added = put(&mut LIST.guard(), Kept { m: m.clone(), way });
     if show && added != Added::Twin {
         if let Added::Instead(old) = added {
             let _ = app.emit("message-gone", old);
         }
-        let _ = app.emit("message", &m);
+        if !m.quiet {
+            let _ = app.emit("message", &m);
+        }
     }
     changed(app);
 }
@@ -133,6 +136,14 @@ fn said(tr: &str, en: &str) -> String {
 #[tauri::command]
 pub fn inbox_list() -> Vec<Message> {
     LIST.guard().iter().map(|k| k.m.clone()).collect()
+}
+
+/// Who a name said aloud is, among those who wrote lately: an app, or somebody in it by the whole name or the first.
+pub fn named(name: &str) -> Option<(String, String)> {
+    let n = name.trim().fold();
+    let l = LIST.guard();
+    let app = l.iter().find(|k| k.m.app.fold() == n).map(|k| (k.m.app.clone(), String::new()));
+    app.or_else(|| l.iter().find(|k| { let f = k.m.from.fold(); f == n || f.split_whitespace().next() == Some(n.as_str()) }).map(|k| (k.m.app.clone(), k.m.from.clone())))
 }
 
 /// Sends the answer the user wrote in the notch.
@@ -205,6 +216,15 @@ pub fn inbox_dismiss(app: AppHandle, id: u64) {
         crate::phone::tell(&peer, serde_json::json!({ "msg": { "type": "dismiss", "key": key } }));
     }
     drop_one(&app, id);
+}
+
+/// Puts one off: it goes from the list and comes back at `at` (Unix ms), as a card.
+#[tauri::command]
+pub fn inbox_later(app: AppHandle, id: u64, at: u64) -> Result<(), String> {
+    let k = find(id)?;
+    crate::notices::put_off(&app, k.m, k.way, at);
+    drop_one(&app, id);
+    Ok(())
 }
 
 /// Empties the list. The phone keeps its own.

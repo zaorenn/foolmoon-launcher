@@ -7,6 +7,11 @@
   goes through the app itself, so it works for any app whose notification takes one, not only the chat apps FoolMoon knew.
 - A new tab keeps what came, this PC's and the phone's together: one line for a person, answered in place, put away on the phone too.
 - A one-time code in a message is one click away from the clipboard. The answers and the code are found on this PC; no model is asked.
+- Put one off for ten minutes, an hour, till evening or till morning: it comes back as a card at its time, also when FoolMoon was closed in
+  between. Silence a person or a whole app for an hour, for today or for good: it waits in the list without a card.
+- The people close to you get through a focus session. The rest wait for its end, as before.
+- In the list a line can be pushed aside: right puts it away, left brings it back in an hour.
+- Settings ▸ Notifications has all of it in one place. "Mute WhatsApp for an hour" and "unmute Ada" work without a model.
 - The sparkle in the answer box lets MoonAgent's own model write one. It is sent only when you send it.
 - A phone that rings can be answered or refused from the notch, also during a focus session.
 

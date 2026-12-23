@@ -595,7 +595,8 @@ function Notch() {
       on<number>('dict-level', l => setLevels(v => [...v.slice(1), l])),
       on<Message>('message', m => {
         // somebody ringing does not wait for the end of a focus session, only for that of a presentation
-        const ring = m.kind === 'call' || m.kind === 'pair';
+        // and so somebody the user keeps close (Settings ▸ Notifications)
+        const ring = m.kind === 'call' || m.kind === 'pair' || !!m.close;
         if (focusRef.current && !(ring && !presenting.current)) { waitMsgs.current.push(m); setWaitN(waitMsgs.current.length); return; }
         // a half-written answer keeps its card; the new one waits in the list
         if (busyMsg.current && !ring) return;

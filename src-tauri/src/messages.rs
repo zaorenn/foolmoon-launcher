@@ -17,7 +17,7 @@
 
 use crate::text::Fold;
 use crate::Lock;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -26,7 +26,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_A, VK_CONTROL, VK_ESCAPE, VK_F, VK_K, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible};
 
-#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
 pub struct Message {
     pub id: u64,
     pub app: String,
@@ -59,6 +60,12 @@ pub struct Message {
     /// What was answered from the notch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answered: Option<String>,
+    /// It waits in the list without a card: its app or its sender was silenced (notices.rs).
+    pub quiet: bool,
+    /// From somebody who may interrupt a focus session.
+    pub close: bool,
+    /// It was put off, and its time has come.
+    pub later: bool,
 }
 
 pub fn next_id() -> u64 {
@@ -185,7 +192,8 @@ fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh
         }
         // a chat's message that just came is a card in the notch; the rest wait in its list
         let show = fresh && chat_app(&a).is_some() && crate::notes::now().saturating_sub(time) < 120_000;
-        if show {
+        crate::notices::mark(&mut m);
+        if show && !m.quiet {
             note_away(&m);
         }
         crate::inbox::add(handle, m, way, show);
@@ -193,7 +201,7 @@ fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh
 }
 
 /// WhatsApp and Discord can be answered with their own search when the notification itself takes no answer.
-fn by_keys(m: &mut Message, way: &mut crate::inbox::Way) {
+pub(crate) fn by_keys(m: &mut Message, way: &mut crate::inbox::Way) {
     if matches!(chat_app(&m.app), Some("WhatsApp" | "Discord")) && !m.from.is_empty() {
         m.reply = true;
         *way = crate::inbox::Way::Keys;
@@ -204,9 +212,9 @@ pub fn recent_text(app: &str, tr: bool) -> String {
     let list = recent((!app.trim().is_empty()).then_some(app));
     if !ON.load(Ordering::Relaxed) {
         return if tr {
-            "Mesaj okuma kapalı. Ayarlar ▸ Dikte'den açılabilir.".into()
+            "Mesaj okuma kapalı. Ayarlar ▸ Bildirimler'den açılabilir.".into()
         } else {
-            "Reading messages is off. It can be turned on in Settings ▸ Dictation.".into()
+            "Reading messages is off. It can be turned on in Settings ▸ Notifications.".into()
         };
     }
     if list.is_empty() {
@@ -269,8 +277,11 @@ pub fn own(app: &tauri::AppHandle, title: &str, text: &str) {
 }
 
 /// A message for the notch: a card, and in its list until it is put away.
-pub fn notify(app: &tauri::AppHandle, m: Message, way: crate::inbox::Way) {
-    note_away(&m);
+pub fn notify(app: &tauri::AppHandle, mut m: Message, way: crate::inbox::Way) {
+    crate::notices::mark(&mut m);
+    if !m.quiet {
+        note_away(&m);
+    }
     crate::inbox::add(app, m, way, true);
 }
 

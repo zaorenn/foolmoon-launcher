@@ -340,6 +340,7 @@ and one focus session, straight from one another on this PC, with no server betw
 - A weather tab with the weather now and the days ahead, and the temperature next to the clock
   when nothing is playing.
 - Notifications of this PC and of a paired phone in one list, answered in place; a one-time code is one click from the clipboard.
+  Any of them can come back later; an app or a person can be silenced, and the people close to you get through a focus session.
 - MoonCall's friends as a row of moons: what they are up to, a push, a word, a call; a dragged file let go on one goes to them.
 - Back after ten minutes or more, one card says who called and wrote, what MoonAgent finished, which
   timers rang and what was downloaded meanwhile.
@@ -410,7 +411,7 @@ and one focus session, straight from one another on this PC, with no server betw
 - Read the WhatsApp, Discord, Telegram, Signal, Slack and Teams messages that arrive, and answer in
   WhatsApp or Discord ("yanıtla: 10 dakikaya oradayım"). It always shows the exact text first.
   This is keyboard automation, so a big redesign of those apps can break it for a while. Allow all
-  notifications in Settings ▸ Dictation and it reads every app's too ("bildirimlerimi oku"), also
+  notifications in Settings ▸ Notifications and it reads every app's too ("bildirimlerimi oku"), also
   those that came during Do Not Disturb.
 - Timers, alarms, reminders, notes and to-dos are understood on the spot in Turkish and English,
   with no model at all: "10 dakika sonra haber ver", "wake me up at 6:45", "yapılacaklara süt ekle".

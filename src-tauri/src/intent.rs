@@ -53,6 +53,9 @@ pub enum Intent {
     Device(&'static str, bool),
     /// What today held: focus, downloads, notes, the busiest program (Ay Saati).
     Day,
+    /// An app's or somebody's notifications silenced for so many minutes (0: until taken back), or (None) heard again: "Ada'yı bir
+    /// saat sustur", "mute WhatsApp today". The ways the name may be meant; one that is no app or person known here is the model's.
+    Hush { who: Vec<String>, minutes: Option<u64> },
     /// The weather in a city, or where the user is when none is said ("İzmir'de hava nasıl",
     /// "hava nasıl"); tomorrow's when asked so.
     Weather { place: String, tomorrow: bool },
@@ -386,10 +389,10 @@ fn num_word(w: &str) -> Option<f64> {
 }
 
 /// An hour said as a word with "at" on it: "yedide" is 7. Not "onda" (also "in it"), nor "birde"
-/// (also "and also") unless it follows ten or twenty: "on birde".
+/// (also "and also") unless it follows ten or twenty: "on birde". Nor "ada", a name and an island: "a" is one in English only.
 fn hour_word(w: &str, after_tens: bool) -> Option<f64> {
     let n = norm(w);
-    ["de", "da", "te", "ta"].iter().find_map(|s| n.strip_suffix(s)).filter(|h| *h != "on" && (*h != "bir" || after_tens)).and_then(num_word).filter(|h| h.fract() == 0.0)
+    ["de", "da", "te", "ta"].iter().find_map(|s| n.strip_suffix(s)).filter(|h| !matches!(*h, "on" | "a" | "an") && (*h != "bir" || after_tens)).and_then(num_word).filter(|h| h.fract() == 0.0)
 }
 
 /// The words of a text as tokens() cuts them, as they were written: "I", "iPhone", "İlacımı".
@@ -2319,6 +2322,52 @@ fn app_names(what: &str) -> Option<Vec<String>> {
     Some(names)
 }
 
+/// "Ada'yı bir saat sustur", "WhatsApp bildirimlerini kapat", "mute Ada for an hour", "unmute WhatsApp".
+fn hush_intent(t: &[String]) -> Option<Intent> {
+    const POLITE: &[&str] = &["lutfen", "please", "moon", "artik"];
+    let (secs, used) = duration(t).map_or((None, vec![]), |(s, u)| (Some(s), u));
+    let mut w: Vec<&str> = t.iter().enumerate().filter(|(i, w)| !used.contains(i) && !POLITE.contains(&w.as_str())).map(|(_, w)| w.as_str()).collect();
+    let all = w.len();
+    w.retain(|x| !matches!(*x, "bugun" | "today" | "bugunluk"));
+    let today = w.len() < all;
+    let mut cut = |end: &[&str]| -> bool {
+        let is = w.len() > end.len() && w.ends_with(end);
+        if is {
+            w.truncate(w.len() - end.len());
+        }
+        is
+    };
+    let on = [&["susturmayi", "birak"][..], &["susturmayi", "kaldir"], &["susturmasini", "kaldir"], &["bildirimlerini", "ac"], &["bildirimlerini", "tekrar", "ac"]].iter().any(|e| cut(e));
+    let off = !on && [&["sustur"][..], &["susturur", "musun"], &["sustursana"], &["bildirimlerini", "kapat"], &["bildirimlerini", "sessize", "al"]].iter().any(|e| cut(e));
+    let mut back = on;
+    if !on && !off {
+        match w.first() {
+            Some(&"mute" | &"silence") => {}
+            Some(&"unmute") => back = true,
+            _ => return None,
+        }
+        w.remove(0);
+    }
+    w.retain(|x| {
+        !matches!(*x, "for" | "the" | "from" | "icin" | "boyunca" | "bildirimlerini" | "bildirimleri" | "notifications" | "messages" | "mesajlarini" | "all" | "until" | "forever" | "hep")
+    });
+    let name = w.join(" ");
+    // whose they are: "Ada'nın", "Ada's"; app_names takes the other endings off
+    let name = ["'nin", "'nun", "'in", "'un", "'s"].iter().find_map(|e| name.strip_suffix(e)).unwrap_or(&name);
+    const THINGS: &[&str] = &["ses", "sesi", "sound", "volume", "mikrofon", "mikrofonu", "mikrofonumu", "mic", "microphone", "muzik", "muzigi", "music", "video", "videoyu", "pc", "computer", "bilgisayar", "bilgisayari", "telefon", "telefonu", "phone", "tab", "sekmeyi", "it", "this", "that", "bunu", "onu", "sunu"];
+    if name.is_empty() || THINGS.contains(&name) {
+        return None;
+    }
+    let who = app_names(name)?;
+    let minutes = match (back, secs, today) {
+        (true, ..) => None,
+        (_, Some(s), _) => Some((s / 60).max(1)),
+        (_, None, true) => Some(24 * 60),
+        _ => Some(0),
+    };
+    Some(Intent::Hush { who, minutes })
+}
+
 fn media_intent(t: &[String]) -> Option<Intent> {
     let thing = t.iter().any(|w| MEDIA_THING.contains(&w.as_str()));
     let rest: Vec<&str> = t.iter().map(String::as_str).filter(|w| !MEDIA_FILL.contains(w)).collect();
@@ -2487,6 +2536,9 @@ pub fn parse(text: &str) -> Option<Intent> {
 
     if let Some(m) = media_intent(&t) {
         return Some(m);
+    }
+    if let Some(h) = hush_intent(&t) {
+        return Some(h);
     }
     if let Some((n, a)) = bare_tool(&t) {
         return Some(Intent::Tool(n, a));
@@ -2712,6 +2764,10 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         Intent::DateOn(ahead) => (t("Tarih", "Date"), Ok(date_said(local_now().div_euclid(86_400_000), ahead, tr))),
         Intent::Battery => (t("Pil", "Battery"), Ok(crate::procs::battery_text(tr))),
         Intent::Device(what, pc) => (if pc { t("Diğer bilgisayar", "The other PC") } else { t("Telefon", "Phone") }, crate::phone::asked(what, pc)),
+        Intent::Hush { who, minutes } => {
+            // (a day said is till midnight, as on the notification's card)
+            (t("Bildirimler", "Notifications"), Ok(crate::notices::said(app, &who, minutes, tr)?))
+        }
         Intent::Day => (t("Bugün", "Today"), Ok(crate::day::told(&crate::day::day_today(), tr))),
         Intent::Convert { v, from, to } => (
             if matches!(from, crate::convert::Thing::Money(_)) { t("Döviz", "Exchange rate") } else { t("Çevirme", "Conversion") },
@@ -3023,6 +3079,11 @@ pub fn explain(text: &str) -> serde_json::Value {
             }
         }
         Some(Intent::Battery) => t("Pilin ne kadar dolu olduğunu söyler".into(), "Tells how full the battery is".into()),
+        Some(Intent::Hush { who, minutes }) => match (minutes, who.first().cloned().unwrap_or_default()) {
+            (None, w) => t(format!("Bildirimleri yine duyurur: {w}"), format!("Lets its notifications be heard again: {w}")),
+            (Some(0), w) => t(format!("Bildirimlerini susturur: {w}"), format!("Silences the notifications of {w}")),
+            (Some(m), w) => t(format!("Bildirimlerini {m} dakika susturur: {w}"), format!("Silences the notifications of {w} for {m} minutes")),
+        },
         Some(Intent::Day) => t("Bugünü özetler: odak, indirmeler, notlar".into(), "Sums up today: focus, downloads, notes".into()),
         Some(Intent::Weather { place, tomorrow }) => {
             let p = if place.is_empty() { crate::tools::home_place() } else { place };
@@ -3164,6 +3225,7 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
         "Mesajlar ve FoolMoon",
         "Messages and FoolMoon",
         &[
+            ("Bildirim susturmak", "Silencing notifications", &["WhatsApp'ı bir saat sustur", "Ada'yı bugün sustur", "WhatsApp'ı susturmayı bırak"], &["mute WhatsApp for an hour", "mute Ada today", "unmute WhatsApp"]),
             ("Gelen mesaja yanıt (15 dakika içinde)", "Replying to a message (within 15 minutes)", &["yanıtla: geliyorum", "tamam diye cevap ver"], &["reply: on my way", "reply with see you soon"]),
             ("FoolMoon", "FoolMoon", &["sesini değiştir", "kısayolları değiştir", "ses komutlarını göster", "FoolMoon ayarlarını aç", "geri al"], &["change your voice", "change the shortcuts", "show voice commands", "open FoolMoon settings", "undo"]),
         ],
@@ -3397,6 +3459,22 @@ mod tests {
         }
         for s in ["pil kaç", "şarj ne durumda", "pil durumu nasıl", "battery level", "how much battery is left"] {
             assert_eq!(parse(s), Some(Intent::Battery), "{s}");
+        }
+        let hush = |who: &str, minutes: Option<u64>, s: &str| match parse(s) {
+            Some(Intent::Hush { who: w, minutes: m }) => assert!(w.contains(&who.to_string()) && m == minutes, "{s}: {w:?} {m:?}"),
+            other => panic!("{s}: {other:?}"),
+        };
+        hush("whatsapp", Some(60), "WhatsApp'ı bir saat sustur");
+        hush("ada", Some(0), "Ada'yı sustur");
+        hush("ada", Some(1440), "Ada'nın bildirimlerini bugün kapat");
+        hush("telegram", Some(30), "Telegram bildirimlerini yarım saat sessize al");
+        hush("telegram", None, "Telegram'ı susturmayı bırak");
+        hush("ada", Some(60), "mute Ada for an hour");
+        hush("whatsapp", Some(0), "mute WhatsApp notifications");
+        hush("ada", Some(1440), "silence Ada's messages today");
+        hush("whatsapp", None, "unmute WhatsApp");
+        for s in ["mute", "unmute", "sessize al", "mikrofonu sustur", "mute the microphone", "müziği sustur", "mute the music", "bildirimleri kapat", "bunu sustur"] {
+            assert!(!matches!(parse(s), Some(Intent::Hush { .. })), "{s}");
         }
         for s in ["günüm nasıl geçti", "bugün ne yaptım", "günün özeti", "my day", "what did I do today"] {
             assert_eq!(parse(s), Some(Intent::Day), "{s}");

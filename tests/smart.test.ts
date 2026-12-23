@@ -1,7 +1,7 @@
 // What the notch reads out of a message by itself (src/notch/smart.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codeIn, linkIn, quick, refuses } from '../src/notch/smart.ts';
+import { codeIn, linkIn, quick, refuses, laters } from '../src/notch/smart.ts';
 
 test('a one-time code is found, and what only looks like one is not', () => {
   assert.equal(codeIn('Doğrulama kodunuz: 482913. Kimseyle paylaşmayın.'), '482913');
@@ -38,4 +38,15 @@ test('the short answers fit the message and its language', () => {
 test('a call’s refusing button is known in both languages', () => {
   assert.ok(refuses('Reddet') && refuses('Decline') && refuses('Hang up'));
   assert.ok(!refuses('Cevapla') && !refuses('Answer'));
+});
+
+test('a notification can come back at times that are still ahead', () => {
+  const ids = (h: number, m = 0) => laters(new Date(2026, 11, 23, h, m)).map(l => l.id).join(' ');
+  assert.equal(ids(10), 'ten hour evening morning');
+  // an hour and a half before eight "this evening" is as good as "in an hour"
+  assert.equal(ids(18, 45), 'ten hour morning');
+  assert.equal(new Date(laters(new Date(2026, 11, 23, 23)).at(-1)!.at).getDate(), 24);
+  // at two in the night the morning is today's, and the evening is far away
+  const night = laters(new Date(2026, 11, 23, 2));
+  assert.deepEqual([night.map(l => l.id).join(' '), new Date(night.at(-1)!.at).getDate(), new Date(night.at(-1)!.at).getHours()], ['ten hour morning', 23, 9]);
 });

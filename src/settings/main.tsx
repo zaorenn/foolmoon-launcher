@@ -59,6 +59,8 @@ import { WinShellHub } from './winshell';
 import { T as WS_T } from '../i18n/settings/winshell';
 import { DevicesTab } from './devices';
 import { useCards } from './sharecard';
+import { NoticesTab } from './notices';
+import { TEXT as NOTICES_T } from '../i18n/settings/notices';
 import { Home } from './home';
 import { TEXT as HOME_T } from '../i18n/settings/home';
 import { T as DEVICES_T } from '../i18n/settings/devices';
@@ -68,9 +70,9 @@ import { T as GUIDE_T } from '../i18n/settings/guide';
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
+type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
 const PAGES: { id: Tab; icon: string; part?: boolean }[] = [
-  { id: 'general', icon: 'home' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'widgets', icon: 'app' }, { id: 'windows', icon: 'win' },
+  { id: 'general', icon: 'home' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'widgets', icon: 'app' }, { id: 'windows', icon: 'win' }, { id: 'notices', icon: 'bell' },
   // `part`: a little room above it, where another kind of page begins
   { id: 'moon', icon: 'chip', part: true }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'links', icon: 'link' }, { id: 'devices', icon: 'mobile' }, { id: 'call', icon: 'phone' },
   { id: 'keys', icon: 'keyb', part: true }, { id: 'search', icon: 'search' }, { id: 'comps', icon: 'box' },
@@ -162,16 +164,17 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
   general: ['language', 'theme', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
-  market: [], dock: [], widgets: [], call: [], devices: [], notch: ['notchColor', 'hoverOpen', 'fling', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
+  market: [], dock: [], widgets: [], notices: [], call: [], devices: [], notch: ['notchColor', 'hoverOpen', 'fling', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
-  voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad', 'msgs', 'msgAll'],
+  voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad'],
   cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], account: [], guide: [], about: ['betaFind', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
+  ['notices', NOTICES_T[L], ['chats', 'all', 'phone', 'closeTitle', 'quietTitle', 'laterTitle']],
   ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
@@ -179,6 +182,7 @@ const CARDS: [Tab, Record<string, unknown>, string[]][] = [
 const AKA: Record<string, string> = {
   fling: 'hide gizle sapan click through tıklama', recap: 'away yokken özet summary missed kaçırdıklarım', dockTint: 'colour color renk', looksTitle: 'preset hazır', looks: 'preset hazır',
   devices: 'phone telefon android bridge köprü pair eşleştir qr karekod kumanda touchpad pc bilgisayar bağla connect ferry', call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
+  notices: 'notification mesaj message whatsapp telegram discord sustur mute snooze ertele remind', closeTitle: 'vip focus odak öncelikli priority favori', laterTitle: 'snooze ertele hatırlat remind',
   widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
   accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', start: 'startup başlangıç açılış autostart oturum', win: 'start menu başlat launcher key', weight: 'hafif dengeli tam light full ram bellek memory performans performance hız speed',
@@ -805,9 +809,6 @@ function App() {
           <Field title={T.wake} sub={T.wakeSub}><Toggle on={!!s.wake_word} onChange={v => save({ ...s, wake_word: v })} /></Field>
           <WakeCard L={L} s={s} save={save} />
           <Field title={T.talk} sub={T.talkSub}><Toggle on={!!s.talk_auto} onChange={v => save({ ...s, talk_auto: v })} /></Field>
-          <Field title={T.msgs} sub={T.msgsSub}><Toggle on={!!s.msg_watch} onChange={v => save({ ...s, msg_watch: v })} /></Field>
-          {/* allowing every app's notifications turns reading on; with reading off it shows as off */}
-          <Field title={T.msgAll} sub={T.msgAllSub}><Toggle on={!!s.msg_watch && !!s.msg_all} onChange={v => save({ ...s, msg_all: v, msg_watch: v || !!s.msg_watch })} /></Field>
           <More id="voice">
             {s.wake_word && <Field title={T.wakeGames} sub={T.wakeGamesSub}><Toggle on={!!s.wake_in_games} onChange={v => save({ ...s, wake_in_games: v })} /></Field>}
             <Field title={T.barge} sub={T.bargeSub}><Toggle on={!s.barge_off} onChange={v => save({ ...s, barge_off: !v })} /></Field>
@@ -817,6 +818,7 @@ function App() {
           </More>
           <p className="muted note">{T.winNote}</p>
         </>}
+        {tab === 'notices' && s && <NoticesTab L={L} s={s} save={save} go={p => setTab(p)} />}
         {tab === 'cmds' && s && <VoiceCmdsTab L={L} s={s} save={save} commands={[
           { title: VC_T[L].groupLauncher, items: [...launcherCmds, { id: 'notch', title: T.notchKeys }, { id: 'lens', title: T.lensKey }, { id: 'live', title: T.liveKey }] },
           { title: VC_T[L].groupSys, items: sysCmds },

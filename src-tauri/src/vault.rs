@@ -121,6 +121,7 @@ pub fn rewrite_all() {
     crate::chats::resave();
     crate::memory::resave();
     crate::notes::resave();
+    crate::notices::resave();
     crate::clipboard::resave();
     crate::undo::resave();
     crate::habits::resave();

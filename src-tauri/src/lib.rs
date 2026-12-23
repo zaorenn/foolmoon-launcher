@@ -53,6 +53,7 @@ mod intent;
 mod media;
 mod memory;
 mod inbox;
+mod notices;
 mod messages;
 mod models;
 mod moon;
@@ -553,6 +554,7 @@ pub fn run() {
                 wake::start();
             }
             messages::start();
+            notices::start(handle.clone());
             keeper::tell(&handle, &std::env::args().collect::<Vec<_>>());
             call::init(handle.clone());
             // On the first run the setup window gets the machine to itself; the pet comes after it.
@@ -594,7 +596,7 @@ pub fn run() {
             cmd::agent::agent_permission, cmd::agent::moon_detect, cmd::agent::moon_reset, cmd::agent::moon_warm, cmd::agent::chats_list,
             cmd::agent::chat_open, cmd::agent::chat_new, cmd::agent::chat_delete, cmd::agent::chat_rename, cmd::agent::chat_view,
             cmd::agent::chat_window, cmd::agent::chat_take_back, cmd::agent::chat_export, cmd::agent::message_send, cmd::agent::messages_list,
-            inbox::inbox_list, inbox::inbox_reply, inbox::inbox_press, inbox::inbox_open, inbox::inbox_dismiss, inbox::inbox_clear, phone::phone_state, phone::phone_icons, phone::phone_send, phone::phone_ask, page::page_send, phone::device_do,
+            inbox::inbox_list, inbox::inbox_reply, inbox::inbox_press, inbox::inbox_open, inbox::inbox_dismiss, inbox::inbox_clear, inbox::inbox_later, notices::notices, notices::notices_quiet, notices::notices_close, notices::notices_later, phone::phone_state, phone::phone_icons, phone::phone_send, phone::phone_ask, page::page_send, phone::device_do,
             cmd::agent::notes_list, cmd::agent::note_save, cmd::agent::note_delete, cmd::agent::todos_list, cmd::agent::todo_save,
             cmd::agent::todo_delete, cmd::agent::memory_list, cmd::agent::memory_delete, cmd::agent::memory_clear, cmd::agent::moon_intro,
             cmd::agent::moon_preview,

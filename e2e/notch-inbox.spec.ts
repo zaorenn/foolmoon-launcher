@@ -132,3 +132,70 @@ test('at rest it says how many came', async ({ page }) => {
   await w.emit('inbox', 2);
   await expect(page.locator('.newn')).toHaveText('2');
 });
+
+test('from its card a message is put off, silenced, or its sender let through a focus session', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { notices: { quiet: [], close: [], later: [] } } });
+  await w.emit('message', chat());
+  await page.getByRole('button', { name: 'Later, quiet…' }).click();
+  await expect(page.locator('.iput')).toBeVisible();
+  // the short answers make room for it
+  await expect(page.locator('.ichips')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notch-putoff.png` });
+  await page.getByRole('group', { name: 'Quiet' }).getByRole('button', { name: 'Always' }).click();
+  await page.getByTitle('The person, or the whole app').click();
+  await page.getByRole('group', { name: 'Quiet' }).getByRole('button', { name: '1 hour' }).click();
+  await page.getByRole('button', { name: 'Let through while I focus' }).click();
+  const quiet = (await said(w, 'notices_quiet')) as { name: string; from: string; until: number }[];
+  expect(quiet.map(q => [q.name, q.from, q.until > 0])).toEqual([['WhatsApp', 'Ada', false], ['WhatsApp', '', true]]);
+  expect(await said(w, 'notices_close')).toEqual([{ name: 'WhatsApp', from: 'Ada', on: true }]);
+  // the rule shows on the card, and one press takes it back
+  await w.answer('notices', { quiet: [{ app: 'whatsapp', from: '', until: 0 }], close: [{ app: 'WhatsApp', from: 'Ada', until: 0 }], later: [] });
+  await w.emit('notices');
+  await page.getByRole('group', { name: 'Quiet' }).getByRole('button', { name: 'Always' }).click();
+  expect(((await said(w, 'notices_quiet')) as { until: null }[]).at(-1)).toEqual({ name: 'WhatsApp', from: '', until: null });
+  await expect(page.getByRole('button', { name: 'Ada gets through while you focus' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('group', { name: 'Later' }).getByRole('button', { name: '10 minutes' }).click();
+  await expect(page.locator('.pill.msg')).toHaveCount(0);
+  const off = (await said(w, 'inbox_later')) as { id: number; at: number }[];
+  expect(off).toHaveLength(1);
+  expect(Math.abs(off[0].at - NOW() - 600_000)).toBeLessThan(10_000);
+  expect(await said(w, 'inbox_dismiss')).toEqual([]);
+});
+
+test('during a focus session only somebody close comes through', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { focus_state: { on: true, until: NOW() + 600_000 } } });
+  await w.emit('timers', [{ id: 1, label: 'Focus', end: NOW() + 600_000 }]);
+  await w.emit('message', chat({ id: 5, from: 'Ada', close: true }));
+  await expect(page.locator('.pill.msg .who b')).toHaveText('Ada');
+});
+
+test('in the list a line is pushed aside: right it is put away, left it comes back in an hour', async ({ page }) => {
+  const list = [chat({ id: 1, from: 'Ada' }), chat({ id: 2, from: 'Can', close: true }), chat({ id: 3, from: 'News', app: 'Mail', quiet: true, reply: false })];
+  const w = await tab(page, { inbox_list: list, phone_state: null, notices: { quiet: [], close: [], later: [{ at: NOW() + 3_600_000, m: chat({ id: 9, from: 'Ece', text: 'Did you read it?' }) }] } });
+  const line = (name: string) => page.locator('.ilist li', { hasText: name });
+  await expect(line('Ada')).toBeVisible();
+  await page.waitForTimeout(500);
+  const push = async (name: string, by: number, shot = '') => {
+    const b = (await line(name).boundingBox())!;
+    await page.mouse.move(b.x + 200, b.y + b.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(b.x + 200 + (by * i) / 8, b.y + b.height / 2);
+    if (shot) { await page.waitForTimeout(120); await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/${shot}.png` }); }
+    await page.mouse.up();
+  };
+  // a little is a change of mind, and no click either
+  await push('Ada', 40);
+  await page.waitForTimeout(300);
+  await expect(page.locator('.iopen')).toHaveCount(0);
+  await push('Ada', 150, 'notch-push-away');
+  await expect.poll(() => said(w, 'inbox_dismiss')).toEqual([{ id: 1 }]);
+  await push('Can', -150, 'notch-push-later');
+  await expect.poll(async () => ((await said(w, 'inbox_later')) as { id: number }[]).map(x => x.id)).toEqual([2]);
+  // what waits is under the list
+  await page.getByRole('button', { name: /comes back later/ }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notch-waiting.png` });
+  await page.getByRole('button', { name: 'Bring it back now: Ece' }).click();
+  expect(await said(w, 'notices_later')).toEqual([{ id: 9, backNow: true }]);
+});

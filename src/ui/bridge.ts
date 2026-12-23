@@ -231,6 +231,18 @@ export type Message = {
   code?: string | null;
   /** What the user wrote back. */
   answered?: string | null;
+  /** Its sender is silenced; somebody close; put off by the user and back now (src-tauri/src/notices.rs). */
+  quiet?: boolean; close?: boolean; later?: boolean;
+};
+/** An app, or one person in it; `until` in Unix ms, 0 for always. */
+export type NoticeRule = { app: string; from: string; until: number };
+export type Notices = { quiet: NoticeRule[]; close: NoticeRule[]; later: { at: number; m: Message }[] };
+export const notices = {
+  get: () => invoke<Notices | null>('notices'),
+  quiet: (name: string, from: string, until: number | null) => invoke<void>('notices_quiet', { name, from, until }),
+  close: (name: string, from: string, on: boolean) => invoke<void>('notices_close', { name, from, on }),
+  later: (id: number, backNow: boolean) => invoke<void>('notices_later', { id, backNow }).catch(() => {}),
+  putOff: (id: number, at: number) => invoke<void>('inbox_later', { id, at }),
 };
 /** The notifications FoolMoon keeps (src-tauri/src/inbox.rs) and the words to a paired device (phone.rs). */
 export const inbox = {

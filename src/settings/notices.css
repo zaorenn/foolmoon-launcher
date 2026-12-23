@@ -1,0 +1,15 @@
+/* Settings ▸ Notifications (notices.tsx) */
+.nt-list{list-style:none;margin:8px 0 14px;padding:4px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1)}
+.nt-list li{display:flex;align-items:center;gap:8px;min-height:46px;padding:5px 8px 5px 14px;border-radius:var(--r2);animation:nt-in var(--d3) var(--out)}
+.nt-list li+li{box-shadow:0 -1px 0 var(--line)}
+.nt-n{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.nt-n b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-n small{color:var(--ink3);font-size:var(--f2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-list .btn{margin:0;flex:none}
+.nt-add{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 18px}
+.nt-add .inp{flex:1;min-width:150px}
+.nt-add .nt-app{flex:0 1 150px;min-width:110px}
+.nt-add .btn{margin:0}
+@keyframes nt-in{from{opacity:0;transform:translateY(-4px)}}
+:root[data-anim=off] .nt-list li{animation:none}
+@media (prefers-reduced-motion:reduce){.nt-list li{animation:none}}

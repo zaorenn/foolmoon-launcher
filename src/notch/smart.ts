@@ -53,3 +53,14 @@ export function quick(text: string, L: 'tr' | 'en'): string[] {
 
 /** Whether a button hangs up or refuses: it is the red one of a call. */
 export const refuses = (label: string) => /(reddet|kapat|bitir|decline|hang|reject|end|dismiss|ignore|yok say)/i.test(label);
+
+/** Times a notification can come back at: in ten minutes, in an hour, this evening while that is still ahead, the next morning. */
+export function laters(now: Date): { id: 'ten' | 'hour' | 'evening' | 'morning'; at: number }[] {
+  const t = now.getTime(), at = (day: number, h: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, h).getTime();
+  return [
+    { id: 'ten', at: t + 600_000 }, { id: 'hour', at: t + 3_600_000 },
+    ...(at(0, 20) - t > 5_400_000 && now.getHours() >= 5 ? [{ id: 'evening' as const, at: at(0, 20) }] : []),
+    // after midnight the morning is still today's
+    { id: 'morning', at: at(now.getHours() < 5 ? 0 : 1, 9) },
+  ];
+}

@@ -11,7 +11,7 @@ import { DeskStage, useWallpaper } from './stage';
 import { PRESETS, type Preset } from './studio';
 import './home.css';
 
-type Page = 'market' | 'look' | 'notch' | 'dock' | 'widgets' | 'call' | 'devices' | 'voice' | 'keys' | 'general';
+type Page = 'market' | 'look' | 'notch' | 'dock' | 'widgets' | 'call' | 'devices' | 'notices' | 'voice' | 'keys' | 'general';
 type Ws = { moonfilesInstalled: boolean; dock: DockLook & { enabled: boolean } };
 /** How much FoolMoon may take of this PC. Hearing a wake word is never switched on by one of these. */
 export const WEIGHT = {
@@ -82,7 +82,7 @@ export function Home({ L, s, setS, save, look, upd, theme, pickTheme, winkey, se
         {tile('win', T.win, T.winSub, winkey, v => { setWinkey(v); api.winkey(v); pref.set('winkey', v ? '1' : '0'); }, 'keys')}
         {tile('dock', T.dock, ws && !ws.moonfilesInstalled ? T.dockNeeds : T.dockSub, ws ? ws.dock.enabled : false, dock, 'dock', !ws || (!ws.moonfilesInstalled && !ws.dock.enabled))}
         {tile('app', T.widgets, T.widgetsSub, !!s.widgets, v => { setS({ ...s, widgets: v }); invoke('widgets_show', { on: v }).catch(() => {}); }, 'widgets')}
-        {tile('chats', T.msgs, T.msgsSub, !!s.msg_watch, v => save({ ...s, msg_watch: v }), 'voice')}
+        {tile('chats', T.msgs, T.msgsSub, !!s.msg_watch, v => save({ ...s, msg_watch: v }), 'notices')}
         {tile('mobile', T.phone, phones?.n ? T.phoneHas(phones.here, phones.n) : T.phoneSub, null, () => {}, 'devices')}
         {tile('phone', T.call, T.callSub, !!s.call, call, 'call')}
         {tile('ear', T.wake, T.wakeSub, !!s.wake_word, v => save({ ...s, wake_word: v }), 'voice')}

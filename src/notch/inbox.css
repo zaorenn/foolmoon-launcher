@@ -1,7 +1,7 @@
 /* the notifications: the card of one that came and the tab that keeps them (inbox.tsx) */
 .imark{flex:none;border-radius:var(--r2);object-fit:contain}
 .imeta{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
-.imeta em{font-style:normal;color:var(--acc2)}
+.imeta em{display:inline-flex;align-items:center;gap:4px;font-style:normal;color:var(--acc2);white-space:pre}
 .iph{display:inline-flex;align-items:center;gap:3px;color:var(--ink3)}
 .mreply .ib{width:26px;height:26px;flex:none}
 .isend{background:var(--acc);color:var(--on-acc)}
@@ -32,9 +32,36 @@
 .iclear{display:flex;align-items:center;gap:5px;height:18px;padding:0 4px;border:0;border-radius:var(--r1);background:none;color:var(--ink3);font:500 var(--f1) var(--font);letter-spacing:0;text-transform:none;cursor:default}
 .iclear:hover{color:var(--ink)}
 .ilist{list-style:none;margin:0 -6px;padding:0;display:flex;flex-direction:column;gap:2px;max-height:264px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.ilist li{border-radius:var(--r2);transition:background var(--d1)}
+.ilist li{position:relative;overflow:hidden;flex:none;border-radius:var(--r2);transition:background var(--d1)}
 .ilist li:hover,.ilist li.sel{background:var(--bump)}
-.irow{position:relative;display:flex;align-items:center}
+.irow{position:relative;z-index:1;display:flex;align-items:center;border-radius:var(--r2);touch-action:pan-y}
+/* what a line pushed aside shows behind it */
+.iunder{position:absolute;inset:0 0 auto;height:44px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;font-size:var(--f2);pointer-events:none}
+.iunder i{display:inline-flex;align-items:center;gap:6px;font-style:normal;color:var(--ink3);opacity:0;transform:scale(.9);transition:opacity var(--d1),color var(--d1),transform var(--d2) var(--out)}
+.iunder b{font-weight:600;opacity:0;transition:opacity var(--d1)}
+.iunder[data-far="1"] b{opacity:1}
+.iunder[data-to=away] i:first-child,.iunder[data-to=later] i:last-child{opacity:1}
+.iunder[data-far="1"][data-to=away] i:first-child{color:var(--bad);transform:none}
+.iunder[data-far="1"][data-to=later] i:last-child{color:var(--acc2);transform:none}
+.ihush{display:inline-flex}
+/* later, quiet, close (putoff.tsx) */
+.iput{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);animation:iin var(--d3) var(--out) both}
+.ipr{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.ipr>span{display:inline-flex;align-items:center;gap:6px;min-width:70px;color:var(--ink3);font-size:var(--f2)}
+.ipr .ichip{height:24px;padding:0 10px}
+.ipwho b{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.iwait{border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);font-size:var(--f2);color:var(--ink2)}
+.iwh{display:flex;align-items:center;gap:7px;width:100%;height:30px;padding:0 11px;border:0;border-radius:var(--r2);background:none;color:inherit;font:var(--f2) var(--font);cursor:default}
+.iwh b{color:var(--ink);font-weight:600}
+.iwh small{color:var(--ink3);font-size:var(--f1);margin-right:auto}
+.iwh>svg:last-child{transition:transform var(--d2) var(--out)}
+.iwh[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.iwait ul{list-style:none;margin:0;padding:0 6px 6px 11px;max-height:112px;overflow-y:auto;scrollbar-width:thin;animation:iin var(--d3) var(--out) both}
+.iwait li{display:flex;align-items:center;gap:8px;height:28px}
+.iwait li time{flex:none;min-width:38px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.iwait li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iwait li b{color:var(--ink);font-weight:600}
+.iwait .ib{width:22px;height:22px;flex:none}
 .imain{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 8px;border:0;border-radius:var(--r2);background:none;color:var(--ink);font:var(--f3) var(--font);text-align:left;cursor:default}
 .imain:focus-visible{outline:2px solid var(--acc2);outline-offset:-2px}
 .itx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -46,7 +73,8 @@
 .ibody{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2);font-size:var(--f2);line-height:1.35}
 .ibody svg{display:inline-block;vertical-align:-1px;margin-right:4px;color:var(--ok)}
 .ix{position:absolute;right:6px;top:6px;width:22px;height:22px;opacity:0;transition:opacity var(--d1)}
-.irow:hover .ix,.ix:focus-visible{opacity:1}
+.ix.imore{right:31px}
+.irow:hover .ix,.ix:focus-visible,.ilist li.sel .imore{opacity:1}
 .irow:hover time{opacity:0}
 .ilist li.sel .ibody:not(.said){display:none}
 .iopen{display:flex;flex-direction:column;gap:8px;padding:2px 8px 10px 44px;animation:iin var(--d3) var(--out) both}

@@ -5,14 +5,16 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { api, clip as clips, inbox, lang, on, settings, type Message, type PhoneState } from '../ui/bridge';
+import { api, clip as clips, inbox, lang, notices, on, settings, type Message, type Notices, type PhoneState } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import * as i18n from '../i18n/notch/inbox';
 import { codeIn, linkIn, quick, refuses } from './smart';
+import { PutOff, useNotices, Waiting } from './putoff';
+import { T as PUT } from '../i18n/notch/putoff';
 import './inbox.css';
 
 const L = lang();
-const T = i18n.T[L];
+const T = i18n.T[L], P = PUT[L];
 
 const TINT: Record<string, string> = { WhatsApp: '#25d366', Discord: '#5865f2', Telegram: '#2aabee', Signal: '#3a76f0', Slack: '#e01e5a', Teams: '#6264a7', Messenger: '#a033ff', Instagram: '#e1306c', MoonCall: '#7fd8a8' };
 const tint = (app: string) => (Object.hasOwn(TINT, app) ? TINT[app] : 'var(--acc2)');
@@ -130,27 +132,31 @@ export function AnswerRow({ m, a, box, onFocus, chips = true }: { m: Message; a:
 // ---- The card ----
 
 export function MsgCard({ m, a, held, pet, box, close, hold, focus }: { m: Message; a: Answer; held: string; pet: ReactNode; box: React.Ref<HTMLInputElement>; close: (put: boolean) => void; hold: (on: boolean) => void; focus: () => void }) {
-  const ring = m.kind === 'call';
+  const ring = m.kind === 'call', asks = m.kind === 'pair' || m.kind === 'offer';
+  const [more, setMore] = useState(false);
+  const rules = useNotices();
   return (
     <motion.div className={'msg' + (ring ? ' mring' : '')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)} onClick={e => e.stopPropagation()}>
       <div className="mhead">
         <Mark m={m} />
-        <div className="who"><b>{m.from || m.app}</b><small className="imeta">{ring && <em>{T.calling} · </em>}{held || (m.from ? m.app : '')}{m.phone && <span className="iph"><Ic n="mobile" sw={2} size={11} />{m.phone}</span>}</small></div>
+        <div className="who"><b>{m.from || m.app}</b><small className="imeta">{ring && <em>{T.calling} · </em>}{m.later && <em><Ic n="timer" sw={2} size={11} />{P.back} · </em>}{held || (m.from ? m.app : '')}{m.phone && <span className="iph"><Ic n="mobile" sw={2} size={11} />{m.phone}</span>}</small></div>
         <span className="sp" />
         {pet}
+        {!ring && !asks && <button className={'ib' + (more ? ' on' : '')} aria-expanded={more} onClick={() => setMore(o => !o)} title={P.more} aria-label={P.more}><Ic n="more" sw={2} /></button>}
         {(m.conv || m.open) && <button className="ib" onClick={() => { (m.conv ? invoke('call_open', { conv: m.conv }) : inbox.open(m.id)).catch(() => {}); close(false); }} title={m.conv ? T.openChat : T.open} aria-label={m.conv ? T.openChat : T.open}><Ic n="ext" sw={2} /></button>}
         <button className="ib" onClick={() => close(true)} title={T.close + ' · Esc'} aria-label={T.close}><Ic n="x" sw={2} /></button>
       </div>
       {m.code && <p className="mcode" aria-label={m.code}>{m.code}</p>}
       {m.text && <p className="mtext">{m.text}</p>}
-      <AnswerRow m={m} a={a} box={box} onFocus={focus} />
+      <AnswerRow m={m} a={a} box={box} onFocus={focus} chips={!more} />
+      {more && <PutOff m={m} rules={rules} gone={() => close(false)} />}
     </motion.div>
   );
 }
 
 // ---- What the notch keeps ----
 
-/** Whether this PC's notifications are read at all (Settings ▸ Voice ▸ All notifications). Known before the tab opens: it would open one size and change to another. */
+/** Whether this PC's notifications are read at all (Settings ▸ Notifications). Known before the tab opens: it would open one size and change to another. */
 let readsHere = true;
 
 /** The list as FoolMoon has it, and how many came since the tab was last looked at. */
@@ -161,7 +167,7 @@ export function useInbox(open: boolean) {
   useEffect(() => { settings.get().then(s => { readsHere = !!s.msg_watch; }, () => {}); }, [open]);
   useEffect(() => { load(); const un = on<number>('inbox', load); return () => { un.then(f => f()); }; }, []);
   useEffect(() => { if (open) return () => setSeen(Date.now()); }, [open]);
-  return { list, fresh: open ? 0 : list.filter(m => m.time > seen && !m.answered).length };
+  return { list, fresh: open ? 0 : list.filter(m => m.time > seen && !m.answered && !m.quiet).length };
 }
 
 const NO_PHONE: PhoneState = { installed: false, on: false, problem: null, name: null, link: null, remote: false, devices: [], nearby: [], media: null };
@@ -223,29 +229,44 @@ export function groups(list: Message[]): Group[] {
   return out;
 }
 
-function Line({ g, now, sel, pick, hold }: { g: Group; now: number; sel: boolean; pick: (on: boolean) => void; hold: () => void }) {
+/** How far a line has to be dragged to go: right away for good, left for an hour. */
+const FAR = 108;
+function Line({ g, now, sel, pick, hold, rules }: { g: Group; now: number; sel: boolean; pick: (on: boolean) => void; hold: () => void; rules: Notices }) {
   const m = g.list[0];
+  const [more, setMore] = useState(false);
+  const moved = useRef(false), under = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (!sel) setMore(false); }, [sel]);
   const a = useAnswer(m, how => { if (how === 'reply') setTimeout(() => pick(false), 900); });
   const box = useRef<HTMLInputElement>(null);
   const can = m.reply || !!m.buttons?.length || !!codeIn(m.from + ' ' + m.text) || !!linkIn(m.text);
   useEffect(() => { if (sel && m.reply) { hold(); const t = setTimeout(() => box.current?.focus(), 90); return () => clearTimeout(t); } }, [sel]);
   const away = () => { for (const x of g.list) inbox.dismiss(x.id); };
+  const later = () => { for (const x of g.list.slice(1)) inbox.dismiss(x.id); notices.putOff(m.id, Date.now() + 3_600_000).catch(() => {}); };
+  const lean = (x: number) => { const u = under.current; if (u) { u.dataset.to = x > 34 ? 'away' : x < -34 ? 'later' : ''; u.dataset.far = Math.abs(x) > FAR ? '1' : ''; } };
   return (
     <motion.li layout="position" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 26, transition: { duration: 0.16 } }} transition={{ duration: 0.18 }} className={sel ? 'sel' : ''}>
-      <div className="irow">
+      <span className="iunder" ref={under} aria-hidden="true"><i><Ic n="x" sw={2.2} size={13} /><b>{P.slideAway}</b></i><i><b>{P.slideLater}</b><Ic n="timer" sw={2} size={14} /></i></span>
+      {/* a line can be pushed aside like a piece of paper: right it is put away, left it comes back in an hour */}
+      <motion.div className="irow" drag={sel ? false : 'x'} dragDirectionLock dragSnapToOrigin dragConstraints={{ left: 0, right: 0 }} dragElastic={0.75}
+        onPointerDown={e => { e.stopPropagation(); moved.current = false; }}
+        onDrag={(_, i) => { if (Math.abs(i.offset.x) > 6) moved.current = true; lean(i.offset.x); }}
+        onDragEnd={(_, i) => { lean(0); if (i.offset.x > FAR) away(); else if (i.offset.x < -FAR) later(); }}
+        onClickCapture={e => { if (moved.current) { moved.current = false; e.preventDefault(); e.stopPropagation(); } }}>
         <button className="imain" onClick={() => (can ? pick(!sel) : inbox.open(m.id).catch(() => {}))} aria-expanded={can ? sel : undefined}>
           <Mark m={m} size={26} />
           <span className="itx">
-            <span className="itop"><b>{m.from || m.app}</b>{g.list.length > 1 && <em>{g.list.length}</em>}<small>{m.from ? m.app : ''}{m.phone && <Ic n="mobile" sw={2} size={10} />}</small><time>{ago(m.time, now)}</time></span>
+            <span className="itop"><b>{m.from || m.app}</b>{g.list.length > 1 && <em>{g.list.length}</em>}<small>{m.from ? m.app : ''}{m.phone && <Ic n="mobile" sw={2} size={10} />}{m.close && <Ic n="star" sw={2} size={10} />}{m.quiet && <span className="ihush" title={P.hushed}><Ic n="belloff" sw={2} size={10} /></span>}</small><time>{ago(m.time, now)}</time></span>
             <span className={'ibody' + (m.answered ? ' said' : '')}>{m.answered ? <><Ic n="check" sw={2.4} size={11} />{T.answered}: {m.answered}</> : m.text}</span>
           </span>
         </button>
+        <button className="ib ix imore" onClick={() => { pick(true); setMore(o => !(o && sel)); }} title={P.more} aria-label={`${P.more}: ${m.from || m.app}`} aria-expanded={sel && more}><Ic n="more" sw={2} size={13} /></button>
         <button className="ib ix" onClick={away} title={T.close} aria-label={`${T.close}: ${m.from || m.app}`}><Ic n="x" sw={2} size={12} /></button>
-      </div>
+      </motion.div>
       {sel && (
         <div className="iopen">
           {[...g.list].reverse().slice(-4).map(x => <p key={x.id} className="iline">{x.text}</p>)}
-          <AnswerRow m={m} a={a} box={box} onFocus={hold} />
+          <AnswerRow m={m} a={a} box={box} onFocus={hold} chips={!more} />
+          {more && <PutOff m={m} rules={rules} gone={() => pick(false)} />}
         </div>
       )}
     </motion.li>
@@ -256,7 +277,7 @@ export function InboxPanel({ list, phone, now, focus }: { list: Message[]; phone
   const [sel, setSel] = useState('');
   const [reading, setReading] = useState(readsHere);
   const turnOn = () => settings.get().then(s => settings.set({ ...s, msg_watch: true, msg_all: true })).then(() => { readsHere = true; setReading(true); }, () => {});
-  const gs = groups(list);
+  const gs = groups(list), rules = useNotices();
   const here = phone.devices.filter(d => d.here && isPhone(d));
   const none = !list.length;
   return (
@@ -276,10 +297,11 @@ export function InboxPanel({ list, phone, now, focus }: { list: Message[]; phone
       ) : (
         <ul className="ilist">
           <AnimatePresence initial={false}>
-            {gs.map(g => <Line key={g.key} g={g} now={now} sel={sel === g.key} pick={yes => setSel(yes ? g.key : '')} hold={focus} />)}
+            {gs.map(g => <Line key={g.key} g={g} now={now} sel={sel === g.key} pick={yes => setSel(yes ? g.key : '')} hold={focus} rules={rules} />)}
           </AnimatePresence>
         </ul>
       )}
+      <Waiting list={rules.later} />
     </motion.div>
   );
 }
