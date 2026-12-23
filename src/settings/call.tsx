@@ -32,7 +32,7 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
   return (
     <>
       <Field title={T.sOn} sub={T.sOnSub}><Toggle on={!!snap?.on} label={T.sOn} onChange={v => { if (!busy) turn(v); }} /></Field>
-      {!runs && <ul className="cw-know">{[T.hi2, T.hi3, T.hi4].map(t => <li key={t}>{t}</li>)}</ul>}
+      {!runs && <ul className="cw-know">{[T.hi2, T.hi3, T.hi4, T.hi5].map(t => <li key={t}>{t}</li>)}</ul>}
       {runs && snap?.me && w && <>
         <div className="cw-me">
           <Face hue={snap.me.hue} on size={54} />

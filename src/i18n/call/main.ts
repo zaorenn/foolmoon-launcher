@@ -11,6 +11,7 @@ export const T = {
     hi2: 'İki bilgisayar birbirini, iroh projesinin ücretsiz yardımcı sunucularıyla bulur. Yardımcılar internet adreslerinizi görür, yazdıklarınızı ve konuştuklarınızı göremez. Ayarlar’dan kendi yardımcını seçebilir ya da hiç kullanmayabilirsin.',
     hi3: 'Arkadaşların internet adresini görebilir; istersen Ayarlar’dan gizlersin.',
     hi4: 'Konuşmalar yalnızca bu bilgisayarda, Windows hesabına kilitli saklanır.',
+    hi5: 'Açınca Windows güvenlik duvarı bir kez sorabilir. İzin verirsen aynı evdeki bilgisayarlar doğrudan bağlanır; vermezsen de çalışır.',
     // the window's parts
     friends: 'Arkadaşlar', groups: 'Gruplar', dms: 'Özel mesajlar', find: 'Sohbet bul', tabOn: 'Çevrimiçi', tabAll: 'Hepsi', tabWait: 'Bekleyen', tabAdd: 'Arkadaş ekle',
     online: 'Çevrimiçi', offline: 'Çevrimdışı', joining: 'Bağlanıyor…', count: (t: string, n: number) => `${t} — ${n}`, textRooms: 'Yazı kanalları', voiceRooms: 'Ses kanalları', general: 'genel', voice: 'Sesli sohbet', inside: (n: number) => `${n} kişi içeride`,
@@ -73,6 +74,7 @@ export const T = {
     hi2: 'Two PCs find each other with the iroh project’s free helper servers. Helpers see your internet addresses, never what you write or say. In Settings you can name your own helper, or use none.',
     hi3: 'Friends can see your internet address; you can hide it in Settings.',
     hi4: 'Conversations are kept on this PC only, locked to your Windows account.',
+    hi5: 'Windows Firewall may ask once when you turn it on. If you allow it, PCs in the same home connect directly; it works without that too.',
     friends: 'Friends', groups: 'Groups', dms: 'Direct messages', find: 'Find a conversation', tabOn: 'Online', tabAll: 'All', tabWait: 'Waiting', tabAdd: 'Add a friend',
     online: 'Online', offline: 'Offline', joining: 'Connecting…', count: (t: string, n: number) => `${t} — ${n}`, textRooms: 'Text channels', voiceRooms: 'Voice channels', general: 'general', voice: 'Voice chat', inside: (n: number) => `${n} ${n === 1 ? 'person' : 'people'} inside`,
     voiceOn: 'Voice connected', deafOn: 'Silence what you hear', deafOff: 'Hear again', people: 'Show people', emoji: 'Emoji', way: 'Connection', toMsg: 'Write a message',

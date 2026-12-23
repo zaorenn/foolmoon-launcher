@@ -37,6 +37,10 @@
 .cr-c:not(.does) span{color:rgb(255 255 255 / .74)}
 @keyframes cr-say{from{opacity:0;transform:scale(.92)}}
 .cr-ptr{position:absolute;left:0;top:0;z-index:5;opacity:0;pointer-events:none;filter:drop-shadow(0 1px 2px rgb(0 0 0 / .5))}
+/* whole sentences stand here, not single words */
+.cr .tb-toys{height:72px}
+.cr .tb-toy{min-width:70px}
+.cr .tb-toy small{max-width:86px;white-space:normal;text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .cr-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:12px 2px 2px}
 .cr-line p{flex:1 1 180px;min-width:0;margin:0;display:flex;flex-direction:column;gap:1px}
 .cr-line b{font-size:var(--f3);font-weight:600}

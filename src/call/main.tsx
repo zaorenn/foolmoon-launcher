@@ -56,7 +56,7 @@ function Hello({ onDone }: { onDone: () => void }) {
         <p className="lead">{T.hiSub}</p>
         <label className="fld"><span>{T.hiName}</span><input autoFocus value={name} maxLength={32} onChange={e => setName(e.target.value)} spellCheck={false} /></label>
         <div className="fld"><span>{T.hiColour}</span><Hue value={hue} onChange={setHue} /></div>
-        <ul className="know" aria-label={T.hiHow}>{[T.hi1, T.hi2, T.hi3, T.hi4].map(t => <li key={t}>{t}</li>)}</ul>
+        <ul className="know" aria-label={T.hiHow}>{[T.hi1, T.hi2, T.hi3, T.hi4, T.hi5].map(t => <li key={t}>{t}</li>)}</ul>
         <button className="act main" disabled={busy}>{busy ? T.hiBusy : T.hiOn}</button>
         {bad && <p className="bad" role="alert">{bad}</p>}
       </form>

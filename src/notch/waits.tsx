@@ -68,7 +68,7 @@ export function DueCard({ s, pet }: { s: ReturnType<typeof useDue>; pet: React.R
     <motion.div className="msg wt-due" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: 0.05 }} onMouseEnter={() => s.hold(true)} onMouseLeave={() => s.hold(false)} onClick={e => e.stopPropagation()} role={d.until ? 'alertdialog' : 'status'} aria-label={d.title}>
       <span className={'wt-ring' + (d.until ? ' run' : '')}>
         {d.until > 0 && <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19.5" /><circle className="on" cx="22" cy="22" r="19.5" pathLength={100} style={{ animationDuration: d.secs + 's' }} /></svg>}
-        <Ic n={ICON[d.kind] ?? 'wait'} sw={2} size={18} />
+        <Ic n={d.kind === 'closed' ? 'check' : ICON[d.kind] ?? 'wait'} sw={2} size={18} />
       </span>
       <div className="wt-said"><b>{d.title}</b><small>{d.text}{d.until > 0 && <em>{T.left(left)}</em>}</small></div>
       {d.until > 0
