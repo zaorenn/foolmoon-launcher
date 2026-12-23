@@ -67,6 +67,11 @@ function useWords(p: Pal | undefined): Msg[] {
   return words.of === id ? words.list : [];
 }
 
+/** A long name is cut before its ending: what kind of file it is always shows. */
+function FileName({ name }: { name: string }) {
+  const i = name.lastIndexOf('.'), cut = i > 0 && name.length - i <= 9 ? i : name.length;
+  return <b className="fname" title={name}><span>{name.slice(0, cut)}</span>{name.slice(cut)}</b>;
+}
 /** A file a friend offers: taken from here the way it is in MoonCall, by holding on. */
 function PalFile({ m, conv, who }: { m: Msg; conv: string; who?: string }) {
   const f = m.file as FileInfo;
@@ -82,7 +87,7 @@ function PalFile({ m, conv, who }: { m: Msg; conv: string; who?: string }) {
   return (
     <div className={'palfile' + (f.danger ? ' danger' : '')}>
       <Ic n={f.danger ? 'alert' : 'doc'} size={18} />
-      <span className="pt"><b title={f.name}>{f.name}</b><small role="status">{bad || [who, size(f.size), st].filter(Boolean).join(' · ')}</small></span>
+      <span className="pt"><FileName name={f.name} /><small role="status">{bad || [who, size(f.size), st].filter(Boolean).join(' · ')}</small></span>
       {f.way === 'offered' && !moves && <Hold className="ichip" label={T.fHold} holding={T.fHolding} onDone={() => go('take')} />}
       {(f.way === 'stopped' || f.way === 'failed') && !moves && <button className="ichip" onClick={() => go('take')}>{T.fGo}</button>}
       {(moves || f.way === 'asked') && <button className="ichip" onClick={() => go('cancel')}>{T.fCancel}</button>}
@@ -139,7 +144,7 @@ function PoolRow({ x, conv, open }: { x: Thing; conv: string; open: () => void }
   return (
     <div className={'palfile' + (danger ? ' danger' : '')}>
       <Ic n={danger ? 'alert' : KIND[x.kind]} size={18} />
-      <span className="pt"><b title={x.name}>{x.name}</b><small role="status">{bad || [x.who, moves ? T.left(size(Math.max(0, x.size - got))) : x.wanted ? T.pWaits : N.inPool, !moves && x.size > 0 && size(x.size)].filter(Boolean).join(' · ')}</small></span>
+      <span className="pt"><FileName name={x.name} /><small role="status">{bad || [x.who, moves ? T.left(size(Math.max(0, x.size - got))) : x.wanted ? T.pWaits : N.inPool, !moves && x.size > 0 && size(x.size)].filter(Boolean).join(' · ')}</small></span>
       {x.kind === 'file' && (x.path ? <button className="ichip" onClick={() => api.reveal(x.path!).catch(() => {})}>{T.fShow}</button>
         : moves || x.wanted ? <button className="ichip" onClick={() => go('pool-stop')}>{T.fCancel}</button>
         : danger ? <Hold className="ichip" label={T.fHold} holding={T.fHolding} onDone={() => go('pool-take')} />
