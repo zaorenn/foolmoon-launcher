@@ -8,8 +8,16 @@ impl Engine {
         let mut st = self.st();
         let e = st.chats.remove(conv);
         let mut chat = e.unwrap_or_else(|| Chat::open(&self.disk, conv));
-        chat.push(&self.disk, m.clone());
+        // Asked here, with the conversation held: when both PCs call each other at once there are two connections for a moment, and a
+        // message that came over both was put down twice.
+        let new = !chat.has(&m.id);
+        if new {
+            chat.push(&self.disk, m.clone());
+        }
         st.chats.insert(conv.into(), chat);
+        if !new {
+            return;
+        }
         let (muted, name) = (st.muted(conv), if m.from.is_empty() { String::new() } else { st.name_of(&m.from) });
         let room = st.book.rooms.iter().find(|r| r.group.id == conv).map(|r| r.group.name.clone());
         drop(st);

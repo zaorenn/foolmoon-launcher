@@ -375,6 +375,33 @@ fn gone(m: &Member, patience: Duration) -> bool {
     }
 }
 
+/// Says "quit" until nothing of the app runs, or the time is up. One word wakes one listener only, and an app may be several programs
+/// (MoonFiles: the files, the dock and Peek).
+fn quits(m: &'static Member, wait: Duration) -> bool {
+    let until = Instant::now() + wait;
+    loop {
+        if !foolmoon_core::call::tell(m.id, "quit") {
+            return gone(m, Duration::ZERO);
+        }
+        if gone(m, Duration::from_millis(400)) {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+    }
+}
+
+/// Before an update. It need not succeed: a program that something starts again at once (MoonFiles' dock, by the guard of the session)
+/// is never gone for good, and the update was given up for it each time. The installer goes on without: what still runs steps aside,
+/// the new files take its place, and it is asked once more to make way for them.
+fn ask_to_close(m: &'static Member) {
+    if !quits(m, Duration::from_secs(5)) {
+        crate::procs::close_windows(&running(m, &crate::procs::processes()));
+        gone(m, Duration::from_secs(2));
+    }
+}
+
 /// Closes an app: it is asked, then its windows are. `hard` ends what is still there after that,
 /// for an app that hangs; unsaved work in it is lost, so only a second press gets here.
 pub fn close(id: &str, hard: bool) -> Result<(), String> {
@@ -382,7 +409,7 @@ pub fn close(id: &str, hard: bool) -> Result<(), String> {
     if gone(m, Duration::ZERO) {
         return Ok(());
     }
-    if foolmoon_core::call::tell(m.id, "quit") && gone(m, Duration::from_secs(5)) {
+    if quits(m, Duration::from_secs(5)) {
         return Ok(());
     }
     let pids = running(m, &crate::procs::processes());
@@ -451,7 +478,7 @@ fn put_local(m: &'static Member, src: &Path, ver: &str, job: &crate::jobs::Job) 
     let was = !running(m, &crate::procs::processes()).is_empty();
     if was {
         job.note(&t("Kapatılıyor…", "Closing it…"));
-        close(m.id, false).map_err(|_| t(&format!("{} kapanmadı; işini kaydedip kapat, sonra yeniden dene.", m.name), &format!("{} didn't close; save your work, close it and try again.", m.name)))?;
+        ask_to_close(m);
     }
     job.note(&t("Kuruluyor…", "Installing…"));
     let done = run(std::process::Command::new(src).arg("/S"), Duration::from_secs(300));
@@ -516,7 +543,7 @@ fn put(m: &'static Member, u: &Update, private: bool, job: &crate::jobs::Job) ->
     let was = !running(m, &crate::procs::processes()).is_empty();
     if was {
         job.note(&t("Kapatılıyor…", "Closing it…"));
-        close(m.id, false).map_err(|_| t(&format!("{} kapanmadı; işini kaydedip kapat, sonra yeniden dene.", m.name), &format!("{} didn't close; save your work, close it and try again.", m.name)))?;
+        ask_to_close(m);
     }
     job.note(&t("Kuruluyor…", "Installing…"));
     let done = run(std::process::Command::new(&dest).arg("/S"), Duration::from_secs(300));
@@ -562,6 +589,7 @@ fn run(c: &mut std::process::Command, patience: Duration) -> Result<(), String> 
     loop {
         match child.try_wait() {
             Ok(Some(s)) if s.success() => return Ok(()),
+            Ok(Some(s)) if s.code() == Some(5) => return Err(t("Program hâlâ açık ve kapanmadı; işini kaydedip kapat, sonra yeniden dene.", "The program is still open; save your work, close it and try again.")),
             Ok(Some(s)) => return Err(t(&format!("Kurulum tamamlanmadı (kod {}).", s.code().unwrap_or(-1)), &format!("The installer didn't finish (code {}).", s.code().unwrap_or(-1)))),
             Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(150)),
             Ok(None) => return Err(t("Kurulum çok uzun sürdü.", "The installer took too long.")),

@@ -24,6 +24,7 @@
   on, MoonCall is no longer slowed down behind a game that fills the screen. For text, "Sharp" is in the settings, with resolution and FPS.
 - "File not found": a folder is packed into one file and sent, and a file dragged out of an archive or a browser is kept before it is gone.
   What went wrong is said with the file's name.
+- A message no longer shows twice when both PCs reconnect at the same moment.
 - The chat can be opened over a call that fills the screen. The pen is only taken with its button.
 - The way to everybody in the call in milliseconds, at the bottom left; pointing at it shows each of them, with what is lost and how the
   shared screen comes in.
@@ -32,6 +33,10 @@
 - Settings are one sheet in MoonCall itself. The list, the chat and the call are made larger and smaller by their edges, and words from 90 to
   130 %.
 - Files up to 10 GB straight from PC to PC, with the time that is left, pause and resume.
+
+### Updates of the apps
+- An app that something starts again as soon as it closes (MoonFiles with its dock) is updated all the same. The update was given up when it
+  was not gone within a few seconds.
 
 ### Liquid glass
 - What shines and bends inside a window's edge turns the corner in a curve, as round as the look is. It met there at a right angle.
