@@ -6,6 +6,7 @@
 :root[data-tbar] #root{flex:1;min-height:0;height:auto}
 :root[data-tbar] body .slab{background:none}
 .tbar{position:relative;z-index:900;flex:none;display:flex;height:var(--tb);color:var(--ink2);user-select:none}
+:root[data-full] .tbar{display:none}
 .tbar span{flex:1;align-self:center;padding-left:16px;font:500 var(--f2) var(--font);pointer-events:none}
 .tbar button{display:grid;place-items:center;width:46px;height:100%;padding:0;border:0;background:none;color:var(--ink);transition:background var(--d1)}
 .tbar button:hover{background:rgb(var(--fill) / .1)}

@@ -47,6 +47,31 @@ impl Engine {
         Ok(())
     }
 
+    /// Files that wait for something: offered by a friend, on their way, broken off or paused, and those that came in within a day.
+    /// Newest first. What is told of them is enough to list and to steer them.
+    pub fn transfers(&self, since: u64) -> Vec<Value> {
+        let (st, day) = (self.st(), now().saturating_sub(86_400_000));
+        let mut out: Vec<(u64, Value)> = Vec::new();
+        for (conv, chat) in &st.chats {
+            for m in chat.recent().filter(|m| !m.gone && m.at >= since) {
+                let Some(f) = &m.file else { continue };
+                let moves: Vec<_> = st.moving.iter().filter(|((id, _), _)| *id == m.id).map(|(_, x)| x.at).collect();
+                let mine = m.from.is_empty();
+                let shown = if mine { !moves.is_empty() } else { !moves.is_empty() || matches!(f.way, Way::Offered | Way::Asked | Way::Stopped | Way::Failed) || (f.way == Way::Done && m.at >= day) };
+                if !shown {
+                    continue;
+                }
+                // to several at once: as far as the one who has the least
+                let at = moves.iter().copied().min().unwrap_or(if f.way == Way::Done { f.size } else { 0 });
+                let who = if mine { m.to.iter().find(|t| st.moving.contains_key(&(m.id.clone(), (*t).clone()))).cloned().unwrap_or_default() } else { m.from.clone() };
+                out.push((m.at, json!({"id": m.id, "conv": conv, "name": f.name, "size": f.size, "at": at, "way": f.way, "danger": f.danger, "out": mine, "moves": !moves.is_empty(), "who": st.name_of(&who), "path": f.path, "when": m.at})));
+            }
+        }
+        out.sort_by_key(|x| std::cmp::Reverse(x.0));
+        out.truncate(40);
+        out.into_iter().map(|x| x.1).collect()
+    }
+
     fn file_ask(&self, peer: &str, id: &str, size: u64) {
         let part = self.part(id);
         let mut from = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
@@ -252,6 +277,10 @@ impl Engine {
             }
         } else {
             let moving = self.file_end(&m.from, id);
+            // refused after it had begun: what came of it is not kept
+            if !moving && m.file.as_ref().is_some_and(|f| f.way != Way::Asked && f.way != Way::Done) {
+                let _ = std::fs::remove_file(self.part(id));
+            }
             self.edit(conv, id, |m| {
                 if let Some(f) = &mut m.file {
                     f.way = if moving || f.way == Way::Asked { Way::Stopped } else { Way::Refused };

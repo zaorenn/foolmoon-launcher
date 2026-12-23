@@ -7,7 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Output, type Timer, type PhoneState } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { pref, type TabId, withFriends, withInbox } from '../ui/look';
+import { pref, type TabId, withFriends, withInbox, withLoads } from '../ui/look';
 import { PalDrop, palAt, PalGive } from './friends';
 import { T as PW } from '../i18n/notch/friends';
 import type { Pal } from '../call/pals';
@@ -30,12 +30,12 @@ export type Panel = TabId;
  * The open notch's tabs in the order the wheel goes through them: the user's order, with MoonAgent
  * always one of them, and the shelf, the weather and the system panel only while they are on.
  */
-export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; sys: boolean; inbox?: boolean; friends?: boolean }, pals = false): Panel[] {
-  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : p === 'inbox' ? l.inbox !== false : p === 'friends' ? pals && l.friends !== false : true);
+export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; sys: boolean; inbox?: boolean; friends?: boolean; loads?: boolean }, pals = false): Panel[] {
+  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : p === 'inbox' ? l.inbox !== false : p === 'friends' ? pals && l.friends !== false : p === 'loads' ? l.loads !== false : true);
   const order = (l.tabs?.length ? l.tabs : ['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]).filter((p, i, a) => a.indexOf(p) === i && on(p));
   // a panel switched on somewhere else, not yet placed by the user, goes at the end
   for (const p of ['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]) if (on(p) && !order.includes(p) && (p === 'now' || p === 'agent' || !l.tabs?.length || p === 'sys')) order.push(p);
-  return withFriends(withInbox(order, on('inbox')), on('friends'));
+  return withLoads(withFriends(withInbox(order, on('inbox')), on('friends')), on('loads'));
 }
 
 /**
@@ -44,8 +44,8 @@ export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; 
  * A dot on Moon says MoonAgent is still at work while another panel is in front.
  */
 export function Pager({ panel, list, music, count, fresh = 0, waves = 0, busy, keys, side, top, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; fresh?: number; waves?: number; busy?: boolean; keys?: boolean; side?: false | 'row' | 'grid' | 'col'; top?: boolean; pick?: (p: Panel) => void }) {
-  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', inbox: 'chats', friends: 'people', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
-  const label = { now: T.now, agent: T.agent, inbox: T.inbox, friends: T.friends, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
+  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', inbox: 'chats', friends: 'people', loads: 'down', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
+  const label = { now: T.now, agent: T.agent, inbox: T.inbox, friends: T.friends, loads: T.loads, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
   const showAllLabels = side === 'grid' || side === 'col' || !!top;
   return (
     <div className={'pager' + (side ? ' side side-' + side : top ? ' top' : '')} title={T.wheel}>
@@ -499,7 +499,7 @@ const copyText = (s: string) => navigator.clipboard.writeText(s).catch(() => {})
  * window only takes a drop while the pointer is over the pill, so a drag elsewhere on the screen
  * never reaches it.
  */
-export function useShelf(on: boolean, dropped: () => void, toPal?: (pal: string, paths: string[]) => void) {
+export function useShelf(on: boolean, dropped: () => void, toPal?: (pal: string, paths: string[], words?: string[]) => void) {
   const [aim, setAim] = useState('');
   const palRef = useRef(toPal);
   palRef.current = toPal;
@@ -513,22 +513,24 @@ export function useShelf(on: boolean, dropped: () => void, toPal?: (pal: string,
     invoke<ShelfItem[]>('shelf_list').then(setItems, () => {});
     // something put on the shelf elsewhere (a part of the screen from Lens)
     const off = onEvent('shelf-changed', () => invoke<ShelfItem[]>('shelf_list').then(setItems, () => {}));
-    const un = getCurrentWebview().onDragDropEvent(e => {
+    type Drag = { type: 'enter' | 'over' | 'leave' | 'drop'; paths: string[]; words?: string; position: { x: number; y: number } };
+    // from the notch's own receiver (src-tauri/src/drops.rs), and from the browser part's where that one could not be put
+    const own = onEvent<Drag>('notch-drop', p => heard(p)), un = getCurrentWebview().onDragDropEvent(e => heard(e.payload as Drag));
+    const heard = (p: Drag) => {
       if (!onRef.current) return;
-      const p = e.payload;
       // the friend's moon it is over, if it is over one
       const pal = p.type === 'over' || p.type === 'drop' ? palAt(p.position.x / devicePixelRatio, p.position.y / devicePixelRatio) : '';
       setAim(p.type === 'over' ? pal : '');
-      if (p.type === 'drop' && pal && p.paths.length && palRef.current) { setOver(null); palRef.current(pal, p.paths); return; }
+      if (p.type === 'drop' && pal && (p.paths.length || p.words) && palRef.current) { setOver(null); palRef.current(pal, p.paths, p.words ? [p.words] : []); return; }
       if (p.type === 'enter') setOver(p.paths.length || 1);
       else if (p.type === 'leave') setOver(null);
       else if (p.type === 'drop') {
         setOver(null);
-        if (p.paths.length) invoke<ShelfItem[]>('shelf_add', { paths: p.paths }).then(v => { cue('drop'); setItems(v); }, () => {});
+        if (p.paths.length || p.words) (p.paths.length ? invoke<ShelfItem[]>('shelf_add', { paths: p.paths }) : invoke<ShelfItem[]>('shelf_note', { text: p.words })).then(v => { cue('drop'); setItems(v); }, () => {});
         droppedRef.current();
       }
-    });
-    return () => { un.then(f => f()); off.then(f => f()); };
+    };
+    return () => { un.then(f => f()); own.then(f => f()); off.then(f => f()); };
   }, []);
   return {
     items,

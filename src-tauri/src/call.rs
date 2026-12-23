@@ -43,7 +43,7 @@ fn downloads() -> PathBuf {
     home.join("Downloads").join("MoonCall")
 }
 
-fn engine() -> Option<Arc<Engine>> {
+pub(crate) fn engine() -> Option<Arc<Engine>> {
     ON.guard().as_ref().map(|o| o.engine.clone())
 }
 
@@ -87,6 +87,7 @@ fn doing() -> Option<Doing> {
 /// Goes offline. Those in a call with this PC are told.
 pub fn stop() {
     hush();
+    crate::quiet::call(false);
     crate::hear::over();
     let Some(on) = ON.guard().take() else { return };
     on.rt.block_on(async {
@@ -131,13 +132,19 @@ fn heard(app: &AppHandle, v: Value) {
             }
             return;
         }
-        "call" => ring_for(&v["ringing"], &v["call"]),
+        "call" => {
+            crate::quiet::call(!v["call"].is_null());
+            ring_for(&v["ringing"], &v["call"]);
+        }
         "call-over" => {
             if let Some(q) = EARLY.guard().as_mut() {
                 q.clear();
             }
         }
-        "msg" => card(app, &v),
+        "msg" => {
+            card(app, &v);
+            welcome(&v);
+        }
         "hear" | "song" | "gone" => {
             if let Some(e) = engine() {
                 crate::hear::heard(&e, app, &v);
@@ -147,6 +154,7 @@ fn heard(app: &AppHandle, v: Value) {
                 return;
             }
         }
+        "moved" => crate::loads::wake(),
         "pool-new" | "room-in" => news(app, &v),
         _ => {}
     }
@@ -190,6 +198,28 @@ fn ring_for(ringing: &Value, call: &Value) {
                 std::thread::sleep(Duration::from_millis(60));
             }
         }
+    });
+}
+
+/// The largest file that comes in without a question.
+const WELCOME: u64 = 200 * 1024 * 1024;
+
+/// Whether a file that was just offered is one the user said yes to beforehand: from a friend and not a group, not something
+/// that runs or changes the PC, and not a large one.
+fn is_welcome(v: &Value) -> bool {
+    let (m, f) = (&v["msg"], &v["msg"]["file"]);
+    let from = m["from"].as_str().unwrap_or_default();
+    !from.is_empty() && v["conv"] == from && f["danger"] == false && f["way"] == "offered" && f["size"].as_u64().is_some_and(|n| n <= WELCOME)
+}
+
+fn welcome(v: &Value) {
+    if !settings::stored().call_take || !is_welcome(v) {
+        return;
+    }
+    let (Some(conv), Some(id)) = (v["conv"].as_str().map(String::from), v["msg"]["id"].as_str().map(String::from)) else { return };
+    // not from in here: the engine is still telling about it
+    std::thread::spawn(move || {
+        let _ = does(Do::Take { conv, id });
     });
 }
 
@@ -345,10 +375,10 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
         tauri::WindowEvent::Destroyed => *EARLY.guard() = Some(vec![]),
         tauri::WindowEvent::DragDrop(d) => {
             let v = match d {
-                tauri::DragDropEvent::Enter { paths, .. } => json!({"over": true, "n": paths.len()}),
-                tauri::DragDropEvent::Drop { paths, .. } => json!({"over": false, "paths": paths}),
-                tauri::DragDropEvent::Leave => json!({"over": false}),
-                _ => return,
+                tauri::DragDropEvent::Enter { paths, position: p } => json!({"over": true, "n": paths.len(), "x": p.x, "y": p.y}),
+                tauri::DragDropEvent::Over { position: p } => json!({"over": true, "x": p.x, "y": p.y}),
+                tauri::DragDropEvent::Drop { paths, position: p } => json!({"over": false, "paths": crate::giving::keep(paths), "x": p.x, "y": p.y}),
+                _ => json!({"over": false}),
             };
             let _ = w2.emit_to(LABEL, "call-drop", v);
         }
@@ -398,6 +428,8 @@ pub enum Do {
     RoomCodeCancel { id: String },
     Status { mood: String, line: String, until: u64 },
     Share { music: bool, focus: bool },
+    /// Files from friends come in by themselves, or ask first.
+    Welcome { on: bool },
     Nudge { to: String, kind: String },
     /// Listen along with a friend, or stop.
     Hear { who: String, on: bool },
@@ -455,7 +487,7 @@ pub fn about(id: &str, name: &str) -> String {
     }
 }
 
-fn does(what: Do) -> Result<Value, String> {
+pub(crate) fn does(what: Do) -> Result<Value, String> {
     let (e, rt) = {
         let on = ON.guard();
         let on = on.as_ref().ok_or("off")?;
@@ -476,6 +508,7 @@ fn does(what: Do) -> Result<Value, String> {
         Do::Check { id } => json!(e.check_words(&id)),
         Do::Say { conv, text, re } => to(e.say(&conv, &text, re))?,
         Do::Offer { conv, path } => {
+            let path = crate::giving::ready(&path)?;
             let v = to(e.offer(&conv, &path))?;
             crate::sent::note(&path, &conv, &called(&conv));
             v
@@ -504,6 +537,12 @@ fn does(what: Do) -> Result<Value, String> {
             settings::set(s);
             json!(e.set_doing(doing()))
         }
+        Do::Welcome { on } => {
+            let mut s = settings::stored();
+            s.call_take = on;
+            settings::set(s);
+            json!(on)
+        }
         Do::Nudge { to, kind } => json!(e.nudge(&to, &kind)?),
         Do::Hear { who, on } => json!(crate::hear::along(&e, APP.get().ok_or("off")?, &who, on)?),
         Do::HearNot { who } => json!(crate::hear::drop_ear(&e, APP.get().ok_or("off")?, &who)),
@@ -513,6 +552,10 @@ fn does(what: Do) -> Result<Value, String> {
         }
         Do::Give { conv, kind, name, code } => to(e.give(&conv, Gift { kind, name, code }))?,
         Do::Pool { conv } => e.pool_list(&conv),
+        Do::PoolAdd { conv, kind, name, about, what } if kind == "file" => {
+            let what = crate::giving::ready(&what)?;
+            json!(e.pool_add(&conv, &kind, &name, &about, &what)?)
+        }
         Do::PoolAdd { conv, kind, name, about, what } => json!(e.pool_add(&conv, &kind, &name, &about, &what)?),
         Do::PoolTake { conv, id } => json!(e.pool_take(&conv, &id)?),
         Do::PoolStop { conv, id } => json!(e.pool_stop(&conv, &id)),
@@ -536,6 +579,7 @@ pub async fn call_state() -> Value {
         v["folder"] = json!(downloads());
         let s = settings::stored();
         v["share"] = json!({"music": s.call_music, "focus": s.call_focus});
+        v["welcome"] = json!(s.call_take);
         v["hearing"] = crate::hear::snapshot();
         v
     })
@@ -614,15 +658,43 @@ pub async fn call_open(app: AppHandle, conv: Option<String>) -> Result<(), Strin
     open(&app, conv)
 }
 
-/// Lets the user choose a file to offer; it is offered only by what they pick here.
+/// Lets the user choose files to offer, as many as they mark; only what they pick here is offered.
 #[tauri::command]
-pub async fn call_pick(app: AppHandle) -> Option<String> {
-    let owner = app.get_webview_window(LABEL).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
-    let tr = crate::tools::tr();
-    tauri::async_runtime::spawn_blocking(move || crate::dialog::pick_file(owner, if tr { "Gönderilecek dosya" } else { "File to send" }, if tr { "Bütün dosyalar" } else { "All files" }, "*"))
-        .await
-        .ok()?
-        .map(|p| p.display().to_string())
+pub async fn call_pick(window: tauri::WebviewWindow) -> Vec<String> {
+    let owner = window.hwnd().ok().filter(|_| window.label() == LABEL).map(|h| h.0 as isize).unwrap_or(0);
+    let title = crate::tools::t("Gönderilecek dosyalar", "Files to send");
+    tauri::async_runtime::spawn_blocking(move || crate::dialog::pick_files(owner, &title)).await.unwrap_or_default()
+}
+
+/// What Ctrl+V in the composer sends when no words were copied: files copied in Explorer, or a picture, kept as a file first.
+#[tauri::command]
+pub async fn call_paste() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(|| match crate::clipboard::things() {
+        Some(crate::clipboard::Things::Files(l)) => l,
+        Some(crate::clipboard::Things::Picture(png)) => {
+            let dir = crate::tools::pictures().join("FoolMoon");
+            let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+            let p = dir.join(format!("MoonCall {ms}.png"));
+            let kept = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&p, png));
+            kept.map(|_| vec![p.display().to_string()]).unwrap_or_default()
+        }
+        None => vec![],
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// A small picture of a photo or a film that was sent or came in.
+#[tauri::command]
+pub async fn call_thumb(path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = std::path::Path::new(&path);
+        let kind = p.extension()?.to_string_lossy().to_lowercase();
+        let looks = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "heic", "avif", "mp4", "mov", "mkv", "webm"].contains(&kind.as_str());
+        (looks && p.is_absolute() && !path.starts_with(r"\\") && p.is_file()).then(|| crate::icons::render_name(&path, 480, false)).flatten().map(|png| crate::icons::data_url(&png))
+    })
+    .await
+    .ok()?
 }
 
 /// Friends, conversations and this PC's key are never plain on disk: what an earlier version left so is sealed.
@@ -634,5 +706,21 @@ fn seal_files(d: &std::path::Path) {
         } else if p.extension().is_some_and(|x| x == "json") {
             vault::seal_old(&p);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_friends_harmless_small_file_comes_in_without_a_question() {
+        let v = |from: &str, danger: bool, size: u64| json!({"t": "msg", "conv": "elif", "msg": {"id": "1", "from": from, "file": {"name": "a", "size": size, "way": "offered", "danger": danger}}});
+        assert!(is_welcome(&v("elif", false, 5_000)));
+        assert!(!is_welcome(&v("elif", true, 5_000)), "it could run");
+        assert!(!is_welcome(&v("elif", false, WELCOME + 1)), "large");
+        assert!(!is_welcome(&v("can", false, 5_000)), "from a group");
+        assert!(!is_welcome(&v("", false, 5_000)), "one's own");
+        assert!(!is_welcome(&json!({"t": "msg", "conv": "elif", "msg": {"id": "1", "from": "elif", "text": "x"}})), "no file");
     }
 }

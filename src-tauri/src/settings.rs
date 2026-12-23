@@ -118,6 +118,8 @@ pub struct Settings {
     /// Friends see what plays here, and that a focus session runs. Off until switched on in MoonCall.
     pub call_music: bool,
     pub call_focus: bool,
+    /// Files a friend sends come in without a question, unless they can run or are large. Off until switched on in MoonCall.
+    pub call_take: bool,
     /// The Moon Pet was turned off.
     pub pet_off: bool,
     /// Where the pet lives: "" on the taskbar, "notch" docked in the notch.

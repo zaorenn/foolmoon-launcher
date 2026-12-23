@@ -1,9 +1,9 @@
-// A shared screen in a call, with what everybody points at on it. Pressing it makes a ripple there, dragging draws; both also
-// show on the desktop of the one who shares.
+// A shared screen in a call, with what everybody points at on it. It is only looked at until the pen is taken: with it, pressing
+// makes a ripple there and dragging draws; both also show on the desktop of the one who shares.
 import { useEffect, useRef } from 'react';
 import { draw, fitted, type Mark, type Marks } from './marks';
 
-export function Shared({ s, of, marks, say, note, can }: { s: MediaStream; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string }) {
+export function Shared({ s, of, marks, say, note, can, onBig }: { s: MediaStream; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
   const vid = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null), pic = useRef<HTMLCanvasElement>(null);
   const held = useRef<{ i: number; from: [number, number]; at: [number, number]; q: [number, number][]; on: boolean } | null>(null);
   const timer = useRef(0);
@@ -63,7 +63,7 @@ export function Shared({ s, of, marks, say, note, can }: { s: MediaStream; of: s
     held.current = null;
   };
   return (
-    <div ref={box} className={'scr' + (can && say ? ' can' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className={'scr' + (can && say ? ' can' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={() => { if (!can) onBig?.(); }}>
       <video ref={vid} muted autoPlay playsInline disablePictureInPicture />
       <canvas ref={pic} aria-hidden />
       <small>{note}{can && say && <i>{can}</i>}</small>

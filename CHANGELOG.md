@@ -10,11 +10,37 @@
 - A file you uploaded with MoonBrowser, or gave a friend in MoonCall, and changed afterwards: the notch says once that the old one is there,
   with a button to open the page or to send the new one.
 
+- **Files can be dropped on the shelf again.** The notch takes what is dragged onto it by itself instead of leaving it to the browser part,
+  which had stopped listening. Links and selected words can be dropped as well. While something is dragged out, the empty part of the
+  notch's window no longer takes what was meant for the window under it.
+- A new tab, Downloads: what MoonGet fetches and what friends send over MoonCall, in one list with the same buttons for pause, resume, cancel
+  and accept. A link put into it is downloaded.
+- During a call an island of MoonCall's own stands beside the notch: who speaks, how long, microphone, deafen and hang up. The same buttons
+  are in the notch's Friends tab, and a file can be sent to a friend from there.
+
+### MoonCall
+- **A shared game stays smooth.** The picture was made for reading text: when it did not fit, pictures were left out, down to one or two a
+  second. Now it gets smaller instead of slower, up to 1080 lines and 60 pictures a second, and never asks for fewer than 30. While a call goes
+  on, MoonCall is no longer slowed down behind a game that fills the screen. For text, "Sharp" is in the settings, with resolution and FPS.
+- "File not found": a folder is packed into one file and sent, and a file dragged out of an archive or a browser is kept before it is gone.
+  What went wrong is said with the file's name.
+- The chat can be opened over a call that fills the screen. The pen is only taken with its button.
+- The way to everybody in the call in milliseconds, at the bottom left; pointing at it shows each of them, with what is lost and how the
+  shared screen comes in.
+- Who speaks lights up. The microphone opens at a loudness that is found by itself or set by hand on a live bar; how loud you and the others
+  are can be set too.
+- Settings are one sheet in MoonCall itself. The list, the chat and the call are made larger and smaller by their edges, and words from 90 to
+  130 %.
+- Files up to 10 GB straight from PC to PC, with the time that is left, pause and resume.
+
 ### Liquid glass
 - What shines and bends inside a window's edge turns the corner in a curve, as round as the look is. It met there at a right angle.
 
 ### The dock
 - **What you choose for the dock stays.** A new setting could be written into the middle of a list in MoonFiles' settings file. MoonFiles then could not read the file, put it aside (`settings.toml.bozuk-…`) and lost the choice. Settings now land where they belong, in one step, and never while MoonFiles is writing.
+- **One bar, one set of settings.** FoolMoon's page and MoonFiles' own Dock page now have the same settings, and what is changed in one shows in
+  the other at once. A MoonFiles that was open used to keep its old values and could start a bar again that had been switched off here
+  (needs MoonFiles 1.4.0-beta.5).
 - Start's logo is chosen: the four squares, the moon, or a picture of yours. The preview shows the one the dock wears.
 - The preview shows only what the MoonFiles on this PC draws. With one from before the capsules it says so, with a button for the update; until
   now the preview showed capsules, a rim and line icons the real dock did not have.

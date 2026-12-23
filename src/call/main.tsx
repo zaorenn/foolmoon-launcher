@@ -5,11 +5,12 @@
 import { mount } from '../ui/safe';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import '../ui/native';
 import '../ui/tokens.css';
 import './call.css';
 import { titleBar } from '../ui/titlebar';
-import { on } from '../ui/bridge';
+import { emit, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { watchLook } from '../ui/look';
 import { composing, loose } from '../ui/text';
@@ -20,18 +21,22 @@ import { Mood } from './mood';
 import { Plus } from './plus';
 import { PoolPage } from './pool';
 import { Push } from './push';
+import { Moves } from './moves';
+import { Setup, wordsNow } from './setup';
 import { Info, Invite, Join, NewRoom } from './sheets';
 import { Home, Me, Rail, Room, Voice } from './side';
+import { Grip, styleOf, useSizes } from './size';
 import { Stage } from './stage';
+import { useTalks } from './talks';
 import { Who } from './who';
 import { HearBar, useHearing } from './hear';
 import { Call, LINE } from './rtc';
-import { ask, Avatar, brief, clock, type Conv, dayName, doing, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, pushSign, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
+import { ask, Avatar, brief, clock, type Conv, dayName, type Desk, doing, Face, Faces, Hue, HUES, L, type Live, type Move, moved, type Msg, nameOf, pushSign, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
 
 document.documentElement.lang = L;
 watchLook();
 
-type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | { k: 'mood' } | null;
+type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | { k: 'mood' } | { k: 'setup' } | null;
 
 /* ── the first time ───────────────────────────────────────────────────────── */
 function Hello({ onDone }: { onDone: () => void }) {
@@ -82,10 +87,18 @@ function Window() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [menu, setMenu] = useState(false);
   const [typing, setTyping] = useState<{ conv: string; from: string } | null>(null);
-  const [moving, setMoving] = useState<Record<string, { at: number; size: number }>>({});
+  const [moving, setMoving] = useState<Record<string, Move>>({});
   const [over, setOver] = useState(false);
   const [bad, setBad] = useState('');
   const [big, setBig] = useState(false);
+  // while the call is large, the conversation stands beside it, or is put away
+  const [chat, setChat] = useState(() => kept('call.chat', true));
+  /** The whole screen is the call's. */
+  const [full, setFull] = useState(false);
+  /** Which conversation of the list a dragged file is over. */
+  const [aim, setAim] = useState('');
+  const { sizes, size: sizeTo, reset: sizesBack } = useSizes();
+  const [words, setWords] = useState(wordsNow);
   const [gone, setGone] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab | ''>('');
   const [emo, setEmo] = useState(false);
@@ -100,8 +113,10 @@ function Window() {
   const [deaf, setDeaf] = useState(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const call = useRef<Call | null>(null);
-  const now = useRef({ open, snap, pool });
-  now.current = { open, snap, pool };
+  useTalks(call.current, who => { emit('call-talks', who).catch(() => {}); });
+  const bigNow = big && !!snap?.call && snap.call.conv === open;
+  const now = useRef({ open, snap, pool, hid: false });
+  now.current = { open, snap, pool, hid: bigNow && !chat };
   const scroll = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const find = useRef<HTMLInputElement>(null);
@@ -109,7 +124,7 @@ function Window() {
   const [low, setLow] = useState(false);
 
   const load = useCallback(() => invoke<Snap>('call_state').then(setSnap, () => {}), []);
-  const seen = useCallback(() => { const c = now.current.open; if (c && !now.current.pool && document.hasFocus()) ask({ do: 'read', conv: c }).catch(() => {}); }, []);
+  const seen = useCallback(() => { const c = now.current.open; if (c && !now.current.pool && !now.current.hid && document.hasFocus()) ask({ do: 'read', conv: c }).catch(() => {}); }, []);
 
   useEffect(() => {
     load();
@@ -129,7 +144,7 @@ function Window() {
       if (e.t === 'msg') soon();
       if (e.t === 'edit' && e.conv === now.current.open) setMsgs(l => l.map(m => (m.id === e.msg.id ? e.msg : m)));
       if (e.t === 'typing') { setTyping({ conv: e.conv, from: e.from }); clearTimeout(quiet); quiet = window.setTimeout(() => setTyping(null), 5000); }
-      if (e.t === 'moved') setMoving(m => ({ ...m, [e.id]: { at: e.at, size: e.size } }));
+      if (e.t === 'moved') setMoving(m => ({ ...m, [e.id]: moved(m[e.id], e.at, e.size, performance.now()) }));
       if (e.t === 'call-wait') setGone(g => [...g, e.peer]);
       if (e.t === 'call' && e.call) setGone([]);
       if (e.t === 'call') setSnap(s => (s ? { ...s, call: e.call, ringing: e.ringing } : s));
@@ -137,7 +152,11 @@ function Window() {
     const un = [
       on<any>('call', heard),
       on<string>('call-show', c => { setOpen(c); setPool(false); }),
-      on<{ over: boolean; paths?: string[] }>('call-drop', d => { setOver(d.over); if (d.paths) send(d.paths); }),
+      on<{ over: boolean; paths?: string[]; x?: number; y?: number }>('call-drop', d => {
+        const to = d.x === undefined ? '' : document.elementFromPoint(d.x / devicePixelRatio, d.y! / devicePixelRatio)?.closest<HTMLElement>('[data-conv]')?.dataset.conv ?? '';
+        setOver(d.over); setAim(d.over ? to : '');
+        if (d.paths) send(d.paths, to);
+      }),
     ];
     // listening first, then what was said before is handed over; nothing falls between
     Promise.all(un).then(() => invoke<any[]>('call_ready')).then(q => { early.current = [...(q ?? [])]; redraw(); }, () => {});
@@ -146,13 +165,15 @@ function Window() {
   }, []);
   const early = useRef<any[] | null>(null);
 
+  // the row a file is held over says so
+  useEffect(() => { if (!aim) return; const l = document.querySelectorAll(`[data-conv="${CSS.escape(aim)}"]`); l.forEach(e => e.classList.add('aimed')); return () => l.forEach(e => e.classList.remove('aimed')); }, [aim]);
   // files that are done or let go of have no bar any more
   useEffect(() => { const live = new Set(snap?.moving?.map(m => m.id)); setMoving(m => { const k = Object.entries(m).filter(([id]) => live.has(id)); return k.length === Object.keys(m).length ? m : Object.fromEntries(k); }); }, [snap?.moving]);
 
   // the call's sound and picture follow what the engine says about the call
   const c = snap?.call;
   useEffect(() => {
-    if (!c) { call.current?.end(); if (call.current) { call.current = null; setBig(false); redraw(); } return; }
+    if (!c) { call.current?.end(); if (call.current) { call.current = null; setBig(false); fullTo(false); redraw(); } return; }
     if (!early.current || !snap?.me) return;
     if (!now.current.open) setOpen(c.conv);
     if (!call.current) { call.current = new Call(snap.me.id, redraw); if (!mic || deaf) call.current.mute(true); if (want.current) { want.current = false; call.current.cam(true); } }
@@ -171,6 +192,16 @@ function Window() {
   }, [snap, !!early.current]);
   useEffect(() => () => call.current?.end(), []);
   const want = useRef(false);
+  const fullTo = (yes: boolean) => { if (yes) setBig(true); setFull(was => { if (was !== yes) getCurrentWindow().setFullscreen(yes).catch(() => {}); return yes; }); };
+  useEffect(() => { document.documentElement.toggleAttribute('data-full', full); }, [full]);
+  const keys = useRef((_: KeyboardEvent) => {});
+  keys.current = e => {
+    if (e.key === 'F11' && c) { e.preventDefault(); fullTo(!full); }
+    if (e.key === 'Escape' && full && !e.defaultPrevented && !sheet && !menu && !emo && !re) fullTo(false);
+  };
+  useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  // the conversation is there to read again
+  useEffect(() => { if (!now.current.hid) seen(); }, [chat, bigNow]);
 
   const people = useMemo(() => {
     const m = new Map<string, { name: string; hue: number; live: Live }>();
@@ -212,7 +243,7 @@ function Window() {
     const el = scroll.current;
     if (!el) return;
     if (older.current) { el.scrollTop += el.scrollHeight - older.current.h; older.current = null; } else if (stick.current) el.scrollTop = el.scrollHeight;
-  }, [msgs, typing, !!c, big]);
+  }, [msgs, typing, !!c, bigNow, chat]);
   // the page got shorter or taller (a call opened above it, the window changed): its end stays in sight
   useEffect(() => {
     const el = scroll.current;
@@ -220,7 +251,7 @@ function Window() {
     const o = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
     o.observe(el);
     return () => o.disconnect();
-  }, [open, !!here, big]);
+  }, [open, !!here, bigNow, chat]);
   useLayoutEffect(() => { const a = area.current; if (a) { a.style.height = 'auto'; a.style.height = Math.min(180, a.scrollHeight) + 'px'; } }, [text, open]);
 
   const told = useRef(0);
@@ -235,14 +266,15 @@ function Window() {
     ask({ do: 'say', conv: here.id, text: was, re: to?.id ?? null }).catch(e => { setText(was); setRe(to); setBad(say(e)); });
   };
   const put_ = (conv: string, path: string) => ask({ do: 'pool-add', conv, kind: 'file', name: '', about: '', what: path }).then(() => {}, e => setBad(say(e)));
-  const pick = () => invoke<string | null>('call_pick').then(p => { if (p) send([p]); }, () => {});
-  const pickPool = () => { const conv = now.current.open; invoke<string | null>('call_pick').then(p => { if (p) put_(conv, p).then(() => setPool(true)); }, () => {}); };
-  const send = (paths: string[]) => {
-    const conv = now.current.open;
+  const pick = () => { const to = now.current.open; invoke<string[]>('call_pick').then(l => { if (l?.length) send(l, to); }, () => {}); };
+  const pickPool = () => { const conv = now.current.open; invoke<string[]>('call_pick').then(l => { if (l?.length) l.slice(0, 20).reduce((p, path) => p.then(() => put_(conv, path)), Promise.resolve()).then(() => setPool(true)); }, () => {}); };
+  /** Offers files where they were let go: on somebody in the list, or in the open conversation. */
+  const send = (paths: string[], to = '') => {
+    const conv = to || now.current.open;
     if (!conv) return;
     stick.current = true; setBad('');
-    if (now.current.pool) { paths.slice(0, 20).reduce((p, path) => p.then(() => put_(conv, path)), Promise.resolve()); return; }
-    paths.slice(0, 20).reduce((p, path) => p.then(() => ask({ do: 'offer', conv, path }).then(() => {}, e => setBad(say(e)))), Promise.resolve());
+    if (to && to !== now.current.open) { setPool(false); setOpen(to); } else if (now.current.pool) { paths.slice(0, 20).reduce((p, path) => p.then(() => put_(conv, path)), Promise.resolve()); return; }
+    paths.slice(0, 20).reduce((p, path) => p.then(() => ask({ do: 'offer', conv, path }).then(() => {}, e => setBad(`${path.split(/[\\/]/).pop()}: ${say(e)}`))), Promise.resolve());
   };
   const ring = (video: boolean, conv = here?.id) => { if (!conv) return; setBad(''); want.current = video; ask({ do: 'start', conv }).catch(e => { want.current = false; setBad(say(e)); }); };
   const answer = (yes: boolean) => { const r = snap?.ringing; if (r && yes) setOpen(r.conv); ask({ do: 'answer', yes }).catch(() => {}); };
@@ -250,6 +282,17 @@ function Window() {
   const go = (id: string) => { setOpen(id); setEmo(false); setPool(false); };
   const micTo = (yes: boolean) => { setMic(yes); localStorage.setItem('call.micon', yes ? '1' : '0'); if (yes) setDeaf(false); call.current?.mute(!yes); };
   const deafTo = (yes: boolean) => { setDeaf(yes); call.current?.mute(yes || !mic); };
+  // the notch shows the call while this window is out of sight, and has the same switches
+  const desk = useRef<Desk | null>(null);
+  desk.current = c && snap?.me ? { mic: mic && !deaf && call.current?.trouble !== 'mic', deaf, me: snap.me.id, name: convs.find(x => x.id === c.conv)?.name ?? '', who: c.peers.map(id => ({ id, name: names(id), hue: people.get(id)?.hue ?? 0 })) } : null;
+  const deskNow = JSON.stringify(desk.current);
+  useEffect(() => { emit('call-desk', desk.current).catch(() => {}); }, [deskNow]);
+  const act = useRef((_: string) => {});
+  act.current = what => { if (what === 'mic') micTo(!desk.current?.mic); if (what === 'deaf') deafTo(!deaf); };
+  useEffect(() => {
+    const un = [on<string>('call-act', what => act.current(what)), on('call-desk-ask', () => { emit('call-desk', desk.current).catch(() => {}); })];
+    return () => un.forEach(u => u.then(f => f()));
+  }, []);
   const sideTo = (yes: boolean) => { setSide(yes); localStorage.setItem('call.people', yes ? '1' : '0'); };
   const put = (e: string) => {
     const a = area.current; if (!a) return;
@@ -258,9 +301,19 @@ function Window() {
     requestAnimationFrame(() => { a.focus(); a.setSelectionRange(at + e.length, at + e.length); });
   };
 
+  // words are pasted as always; copied files and pictures are sent
+  const paste = (e: React.ClipboardEvent) => {
+    if (e.clipboardData.getData('text/plain')) return;
+    if (![...e.clipboardData.items].some(i => i.kind === 'file') && !e.clipboardData.types.includes('Files')) return;
+    e.preventDefault();
+    const to = now.current.open;
+    invoke<string[]>('call_paste').then(l => { if (l?.length) send(l, to); }, () => {});
+  };
+
   const key = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { if (menu) setMenu(false); else if (emo) { setEmo(false); area.current?.focus(); } else if (re) setRe(null); }
     if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (here?.group) setOpen(''); requestAnimationFrame(() => find.current?.focus()); }
+    if (e.ctrlKey && !e.altKey && e.key === ',') { e.preventDefault(); setSheet({ k: 'setup' }); }
     if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); setSheet({ k: 'invite' }); }
   };
 
@@ -295,19 +348,21 @@ function Window() {
   const leave = () => ask({ do: 'leave' }).catch(() => {});
 
   return (
-    <div className="cw slab" onKeyDown={key}>
+    <div className={'cw slab' + (full && bigNow ? ' wide' : '')} style={{ ...styleOf(sizes), ['--words' as string]: words / 100 }} onKeyDown={key}>
       <Rail convs={convs} open={open} home={!here?.group} c={c} onHome={() => go('')} onOpen={go} menu={menu} setMenu={setMenu} canRoom
         onInvite={() => setSheet({ k: 'invite' })} onJoin={() => setSheet({ k: 'join' })} onRoom={() => setSheet({ k: 'room' })} />
       <div className="side">
         {here?.group && joined
           ? <Room x={here} c={c} me={me.id} people={people} pool={pool} onPool={setPool} onTop={() => setSheet({ k: 'info', id: here.id })} onVoice={() => ring(false)} />
           : <Home convs={dms} open={here ? open : ''} q={q} setQ={setQ} find={find} waits={waits} line={line} onOpen={go} onFriends={() => go('')} />}
-        {c && call.current && <Voice call={call.current} name={callName} waits={!c.since} onShow={() => go(c.conv)} onLeave={leave} />}
+        {c && call.current && <Voice call={call.current} people={people} name={callName} waits={!c.since} onShow={() => go(c.conv)} onLeave={leave} />}
+        <Moves list={snap.moving ?? []} live={moving} people={people} onOpen={go} />
         <HearBar h={hearing} hue={me.hue} />
-        <Me me={me} online={snap.online !== false} mic={micOn} deaf={deaf} onMic={() => micTo(!micOn)} onDeaf={() => deafTo(!deaf)} onMood={() => setSheet({ k: 'mood' })} />
+        <Me me={me} online={snap.online !== false} mic={micOn} deaf={deaf} onMic={() => micTo(!micOn)} onDeaf={() => deafTo(!deaf)} onMood={() => setSheet({ k: 'mood' })} onSetup={() => setSheet({ k: 'setup' })} />
       </div>
+      <Grip k="list" label={T.zList} value={sizes.list} onSize={sizeTo} />
 
-      <main className={(c ? 'incall' : '') + (big ? ' big' : '')}>
+      <main className={(c ? 'incall' : '') + (bigNow ? ' large' + (chat ? '' : ' nochat') : '')}>
         {ringing && (
           <div className="ringbar" role="alert">
             <Face hue={people.get(ringing.from)?.hue ?? 0} on size={80} talk />
@@ -327,14 +382,15 @@ function Window() {
             <button className="ttl2" onClick={() => setSheet({ k: 'info', id: here.id })} title={T.details}>
               {here.group ? <Ic n={pool ? 'box' : 'hash'} size={20} /> : <Avatar hue={here.friend!.hue} on={here.live} size={26} />}
               <b>{here.group ? (pool ? T.pool : T.general) : here.name}</b><i className="vl" />
-              <small>{here.friend ? (here.friend.blocked ? T.blocked : here.live ? wayName(here.friend.live) : here.friend.seen ? T.seen(when(here.friend.seen)) : T.never) : here.group!.members.filter(m => m.id !== me.id).map(m => m.name).join(', ')}</small>
+              <small>{here.friend ? (here.friend.blocked ? T.blocked : here.live ? wayName(here.friend.live) + (here.friend.live!.ms ? ` · ${here.friend.live!.ms} ms` : '') : here.friend.seen ? T.seen(when(here.friend.seen)) : T.never) : here.group!.members.filter(m => m.id !== me.id).map(m => m.name).join(', ')}</small>
             </button>
             {!c && !ringing && (here.group?.going ? <button className="act ok" onClick={() => ring(false)}><Ic n="phone" size={15} />{T.comeIn}</button> : <><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.call : T.e.offline} aria-label={T.call} onClick={() => ring(false)}><Ic n="phone" size={20} /></button><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.video : T.e.offline} aria-label={T.video} onClick={() => ring(true)}><Ic n="cam" size={20} /></button></>)}
             {here.friend && here.live && !here.friend.blocked && <Push to={here.id} name={here.name} className="hb" onBad={setBad} />}
             <button className={'hb' + (pool ? ' on' : '')} aria-pressed={pool} title={T.poolOf} aria-label={T.poolOf} onClick={() => setPool(p => !p)}><Ic n="box" size={20} />{!pool && !!(here.friend ?? here.group)?.pool?.new && <em>{(here.friend ?? here.group)!.pool!.new}</em>}</button>
             <button className={'hb' + (side ? ' on' : '')} aria-pressed={side} title={T.people} aria-label={T.people} onClick={() => sideTo(!side)}><Ic n="people" size={20} /></button>
           </header>
-          {c && c.conv === here.id && call.current && <Stage call={call.current} c={c} me={me} people={people} gone={gone} big={big} deaf={deaf} mic={micOn} onMic={micTo} onBig={() => setBig(b => !b)} name={callName} onLeave={leave} />}
+          {c && c.conv === here.id && call.current && <Stage call={call.current} c={c} me={me} people={people} gone={gone} big={big} full={full} chat={chat} unread={here.unread} onFull={() => fullTo(!full)} onChat={() => { setChat(!chat); localStorage.setItem('call.chat', chat ? '0' : '1'); }} deaf={deaf} mic={micOn} onMic={micTo} onBig={() => { if (full) fullTo(false); else setBig(b => !b); }} name={callName} onLeave={leave} />}
+          {c && c.conv === here.id && call.current && (bigNow ? chat && <Grip k="chat" after label={T.zChat} value={sizes.chat} onSize={sizeTo} /> : <Grip k="stage" label={T.zStage} value={sizes.stage} onSize={sizeTo} />)}
           <div className="under">
             {pool ? <PoolPage x={here} ago={when} moving={moving} onBad={setBad} bad={bad} /> : <div className="convo">
               <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
@@ -361,7 +417,7 @@ function Window() {
                   {re && <div className="reb"><Ic n="answer" size={14} /><b>{re.from ? names(re.from) : T.you}</b><span>{re.text || re.file?.name}</span><button type="button" onClick={() => setRe(null)} aria-label={T.no} title={T.no}><Ic n="x" sw={2} size={13} /></button></div>}
                   <div className="cb">
                     <Plus conv={here.id} off={!!here.friend?.blocked} onFile={pick} onPool={pickPool} onBad={setBad} />
-                    <textarea ref={area} rows={1} value={text} maxLength={8000} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } }} />
+                    <textarea ref={area} rows={1} value={text} maxLength={8000} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onPaste={paste} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } }} />
                     <span className="emow" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setEmo(false); }}>
                       <button type="button" className={'rb' + (emo ? ' on' : '')} title={T.emoji} aria-label={T.emoji} aria-expanded={emo} disabled={here.friend?.blocked} onClick={() => setEmo(x => !x)}><Ic n="smile" size={21} /></button>
                       {emo && <span className="emos" role="group" aria-label={T.emoji}>{EMO.map(e => <button key={e} type="button" onClick={() => put(e)}>{e}</button>)}</span>}
@@ -372,14 +428,16 @@ function Window() {
                 <div className={'note' + (bad ? ' on' : '')} role="status">{bad || (typing?.conv === here.id ? <span className="typ"><i /><i /><i /><b>{T.typing(names(typing.from))}</b></span> : '\u00a0')}</div>
               </div>
             </div>}
-            {side && <Who x={here} me={me.id} hue={me.hue} hearing={hearing} onBad={setBad} when={when} onInfo={() => setSheet({ k: 'info', id: here.id })} onPool={() => setPool(true)} />}
+            {side && !bigNow && <Grip k="people" after label={T.zPeople} value={sizes.people} onSize={sizeTo} />}
+            {side && !bigNow && <Who x={here} me={me.id} hue={me.hue} hearing={hearing} onBad={setBad} when={when} onInfo={() => setSheet({ k: 'info', id: here.id })} onPool={() => setPool(true)} />}
           </div>
         </>}
-        {over && here && joined && <div className="dropv"><span><Ic n={pool ? 'box' : 'upload'} size={34} />{pool ? T.dropPool : T.dropHere}</span></div>}
+        {over && (aim || (here && joined)) && <div className="dropv"><span><Ic n={pool && !aim ? 'box' : 'upload'} size={34} />{pool && !aim ? T.dropPool : T.dropTo(convs.find(x => x.id === aim)?.name ?? here?.name ?? '')}</span></div>}
       </main>
 
       {nudged && <div className={'nudged ' + nudged.kind} key={nudged.n} role="status"><i aria-hidden="true">{pushSign(nudged.kind)}</i><span><Face hue={nudged.hue} on size={26} /><b>{T.pushed[nudged.kind]?.(nudged.name) ?? nudged.name}</b></span></div>}
       {sheet?.k === 'mood' && <Mood snap={snap} onClose={() => setSheet(null)} />}
+      {sheet?.k === 'setup' && <Setup snap={snap} call={call.current} load={load} onClose={() => setSheet(null)} words={words} onWords={n => { setWords(n); localStorage.setItem('call.words', String(n)); }} onSizes={sizesBack} />}
       {sheet?.k === 'invite' && <Invite snap={snap} onClose={() => setSheet(null)} />}
       {sheet?.k === 'join' && <Join onClose={() => setSheet(null)} />}
       {sheet?.k === 'room' && <NewRoom friends={friends.filter(x => !x.blocked)} onClose={() => setSheet(null)} onMade={id => { setSheet(null); go(id); }} />}

@@ -1,11 +1,11 @@
 // One message: whose it is on the left, what it says beside it, and what can be done with it over
 // its right corner. Messages of one person that follow each other stand under one name.
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { GiftCard } from './gift';
-import { ask, CALLS, clock, Face, type FileInfo, Hold, type Msg, say, size, span, T } from './parts';
+import { ask, CALLS, clock, Face, type FileInfo, Hold, type Move, type Msg, pace, say, size, span, T } from './parts';
 
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 /** Addresses in a message open in the browser, whole and as they were written. */
@@ -15,31 +15,44 @@ function Words({ text }: { text: string }) {
 /** A message that is nothing but a few emoji is set large. */
 const onlyEmoji = (t: string) => t.length <= 24 && /^(?:[\p{Extended_Pictographic}\u200d\ufe0f\u{1f3fb}-\u{1f3ff}]|\s)+$/u.test(t);
 
-function FileCard({ m, conv, mine, moving }: { m: Msg; conv: string; mine: boolean; moving?: { at: number; size: number } }) {
-  const f = m.file as FileInfo;
+const LOOKS = /\.(png|jpe?g|webp|bmp|gif|heic|avif|mp4|mov|mkv|webm)$/i;
+const FILM = /\.(mp4|mov|mkv|webm)$/i;
+/** A photo or a film that is on this PC, small; a press opens it. */
+function Pic({ path, name }: { path: string; name: string }) {
+  const [src, set] = useState('');
+  useEffect(() => { let on = true; invoke<string | null>('call_thumb', { path }).then(s => { if (on && s) set(s); }, () => {}); return () => { on = false; }; }, [path]);
+  if (!src) return null;
+  return <button type="button" className="pic" title={T.fOpen} aria-label={`${T.fOpen}: ${name}`} onClick={() => api.open(path).catch(() => {})}><img src={src} alt="" draggable={false} />{FILM.test(name) && <i><Ic n="play" size={18} /></i>}</button>;
+}
+
+function FileCard({ m, conv, mine, moving }: { m: Msg; conv: string; mine: boolean; moving?: Move }) {
+  const f = m.file as FileInfo, there = f.path && (mine || f.way === 'done') ? f.path : '';
   const [bad, setBad] = useState('');
   const take = () => { setBad(''); ask({ do: 'take', conv, id: m.id }).catch(e => setBad(say(e))); };
   const stop = () => ask({ do: 'cancel', conv, id: m.id }).catch(() => {});
   const everyone = mine && !!m.to?.length && f.taken?.length === m.to.length;
-  const st = moving ? T.left(size(Math.max(0, moving.size - moving.at))) : mine ? (everyone ? T.fSent : f.way === 'refused' ? T.fRefused : T.fOffered) : { offered: '', asked: T.fAsked, done: T.fDone, refused: T.fRefused, stopped: T.fStopped, failed: T.fFailed }[f.way];
+  const st = moving ? pace(moving) : mine ? (everyone ? T.fSent : f.way === 'refused' ? T.fRefused : T.fOffered) : { offered: '', asked: T.fAsked, done: T.fDone, refused: T.fRefused, stopped: T.fStopped, failed: T.fFailed }[f.way];
   return (
     <div className={'file' + (f.danger ? ' danger' : '')}>
+      {there && LOOKS.test(f.name) && <Pic path={there} name={f.name} />}
       <span className="fi"><Ic n={f.danger ? 'alert' : 'doc'} size={20} /></span>
       <div className="ft"><b title={f.name}>{f.name}</b><small>{size(f.size)}{st && ' · ' + st}</small></div>
       {!mine && f.danger && f.way !== 'done' && <p className="warn">{T.fDanger}</p>}
       {moving && <div className="prog" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((moving.at / moving.size) * 100)}><i style={{ transform: `scaleX(${moving.at / moving.size})` }} /></div>}
       <div className="fa">
-        {!mine && !moving && f.way === 'offered' && <Hold label={T.fHold} holding={T.fHolding} onDone={take} />}
+        {!mine && !moving && f.way === 'offered' && (f.danger ? <Hold label={T.fHold} holding={T.fHolding} onDone={take} /> : <button className="act main" onClick={take}><Ic n="down" size={15} />{T.fTake}</button>)}
+        {!mine && !moving && f.way === 'offered' && <button className="act" onClick={stop}>{T.fNo}</button>}
         {!mine && !moving && (f.way === 'stopped' || f.way === 'failed') && <button className="act" onClick={take}>{T.fGo}</button>}
         {(moving || (!mine && f.way === 'asked')) && <button className="act" onClick={stop}>{T.fCancel}</button>}
-        {f.path && (mine || f.way === 'done') && <button className="act" onClick={() => api.reveal(f.path!).catch(() => {})}>{T.fShow}</button>}
+        {there && !f.danger && <button className="act" onClick={() => api.open(there).catch(() => setBad(T.e.missing))}>{T.fOpen}</button>}
+        {there && <button className="act" onClick={() => api.reveal(there).catch(() => setBad(T.e.missing))}>{T.fShow}</button>}
       </div>
       {bad && <p className="bad" role="alert">{bad}</p>}
     </div>
   );
 }
 
-export type Shown = { m: Msg; conv: string; who: { name: string; hue: number; on: boolean }; head: boolean; when: string; reTo?: { who: string; hue: number; text: string }; moving?: { at: number; size: number }; me: string; note?: string; name: (id: string) => string; onReply: (m: Msg) => void };
+export type Shown = { m: Msg; conv: string; who: { name: string; hue: number; on: boolean }; head: boolean; when: string; reTo?: { who: string; hue: number; text: string }; moving?: Move; me: string; note?: string; name: (id: string) => string; onReply: (m: Msg) => void };
 
 export const Message = memo(function Message({ m, conv, who, head, when, reTo, moving, me, note, name, onReply }: Shown) {
   const mine = !m.from;

@@ -178,8 +178,10 @@ They stay under your windows, let clicks between them through, and rest while th
 MoonCall is messages, files, voice and video calls and screen sharing that go straight from your PC to a
 friend's. There is no account: you send a code that works once, they paste it, and you are in each other's
 list. Groups stand down the left edge, each with a place to write and a voice room to walk into. A call rings
-in the notch and is answered there. A file is taken by holding its button down, so nothing
-arrives by a stray click. Off until you turn it on in Settings ▸ MoonCall.
+in the notch and is answered there; during a call a small island beside the notch has the microphone
+and the red button. A shared game keeps moving: when the line is short the picture gets smaller, not
+slower. A file that could run something is taken by holding its button down, so nothing arrives by a
+stray click. Off until you turn it on in Settings ▸ MoonCall.
 
 Every conversation has a pool where files, notes, links, looks and widgets stay for everybody in it, and come
 from whoever has them, with no server that keeps a copy. Focus together, see what a friend is listening to,

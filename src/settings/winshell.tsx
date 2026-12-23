@@ -16,6 +16,7 @@ const SWITCHES = {
   look: ['showDesktop', 'clockSeconds', 'batteryLevel', 'appBadges', 'sideTall', 'handle', 'thinWhenMaximized', 'minimizeFlight'],
   items: ['hidePlaces', 'hideDownloads', 'hideRecycleBin', 'pinsLeft', 'lockIcons', 'trayAllIcons', 'trayTwoRows'],
   use: ['hoverPreviews', 'scrollVolume', 'startGrow', 'allMonitors', 'performance'],
+  more: ['reserve', 'autohideWindows', 'thinOnHover', 'compactWhenThin', 'backdropHideMaximized', 'barAppTheme', 'gapMenu', 'appMenu', 'previewMiddleClose', 'showTaskManager', 'moontask', 'startMainOnly', 'startRecommended', 'startAppOverview', 'searchHypersearch', 'winSearch', 'switcherGlass', 'switcherHoverSelects', 'volumeMixer', 'volumePreviewSound', 'ownNotifications', 'languageHint'],
 } as const;
 type SwitchId = (typeof SWITCHES)[keyof typeof SWITCHES][number];
 const SWITCH_IDS = Object.values(SWITCHES).flat() as SwitchId[];
@@ -190,7 +191,7 @@ function LiveDockStage({ d, old, set, dirty, apply }: { d: DockSettings; old?: b
   };
   const pulled = (part: Part): React.CSSProperties => (pull && (pull.part === part || d.backdropAlways) ? { transform: `translate(${pull.x}px,${pull.y}px)`, transition: 'none', zIndex: 3 } : {});
   const sized = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); const v0 = d.sizePct; follow(e, (dx, dy) => { const v = Math.round(Math.min(150, Math.max(50, v0 + (d.position === 'right' ? -dx : -dy) * 0.7)) / 5) * 5; set({ sizePct: v }); setHint(`${v} %`); }, () => setHint('')); };
-  const cornered = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); const v0 = d.cornerRadius; follow(e, dx => { const v = Math.round(Math.min(28, Math.max(0, v0 + dx / 3))); set({ cornerRadius: v }); setHint(`${v} px`); }, () => setHint('')); };
+  const cornered = (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); const v0 = d.cornerRadius; follow(e, dx => { const v = Math.round(Math.min(32, Math.max(0, v0 + dx / 3))); set({ cornerRadius: v }); setHint(`${v} px`); }, () => setHint('')); };
   /** A number of the look pulled by hand: how far a pull of one pixel takes it. */
   const drawn = (k: 'gap' | 'float', min: number, max: number, by: (dx: number, dy: number) => number) => (e: React.PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -233,7 +234,7 @@ function LiveDockStage({ d, old, set, dirty, apply }: { d: DockSettings; old?: b
   if (hid.current !== d.autohide) { hid.current = d.autohide; turned.current = true; }
   const isBar = d.backdropAlways;
   const fill = dockFill(d), pale = fill.color !== '#f4f6fb';
-  const surfStyle: React.CSSProperties = { ...fill, ...rimLine(d.rim), borderRadius: Math.max(0, Math.min(28, d.cornerRadius)) };
+  const surfStyle: React.CSSProperties = { ...fill, ...rimLine(d.rim), borderRadius: Math.max(0, Math.min(32, d.cornerRadius)) };
   const icSz = Math.round(18.8 * d.sizePct / 100);
   const showLabels = !isRight && (d.labels || d.windowTitles);
   const clock = new Date().toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit', ...(d.clockSeconds ? { second: '2-digit' } : {}) });
@@ -364,6 +365,16 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
     setDraft(next.dock);
   };
 
+  // the bar changed elsewhere (MoonFiles' own page): what is shown follows, except for what was changed here and not applied yet
+  const shown = useRef<WinShellStatus | null>(null);
+  shown.current = ws;
+  const followed = () => {
+    invoke<WinShellStatus>('winshell_status').then(next => {
+      const was = shown.current?.dock;
+      setWs(next);
+      setDraft(prev => (prev && was ? { ...next.dock, ...Object.fromEntries(EDIT_KEYS.filter(k => !same(prev[k], was[k])).map(k => [k, prev[k]])) } as DockSettings : next.dock));
+    }, () => {});
+  };
   const refresh = (resetDraft = false) => {
     invoke<WinShellStatus>('winshell_status').then(next => {
       setWs(next);
@@ -381,7 +392,8 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
     refresh(true);
     let stop: (() => void) | undefined;
     on('family', () => refresh(false)).then(u => { stop = u; }, () => {});
-    return () => { stop?.(); };
+    const file = on('winshell-file', () => followed());
+    return () => { stop?.(); file.then(f => f(), () => {}); };
   }, []);
 
   const dirty = useMemo(() => {
@@ -615,7 +627,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
               </div></div>
             </div>
             {slide(T.dockOpacity, 20, 100, 1, view.opacity, T.pct(view.opacity), v => patchDraft({ opacity: v }))}
-            {slide(T.dockRadius, 0, 28, 1, view.cornerRadius, T.px(view.cornerRadius), v => patchDraft({ cornerRadius: v }))}
+            {slide(T.dockRadius, 0, 32, 1, view.cornerRadius, T.px(view.cornerRadius), v => patchDraft({ cornerRadius: v }))}
             {segRow(T.dockMagnify, [['off', T.magOff], ['highlight', T.magHighlight], ['subtle', T.magSubtle], ['full', T.magFull]], view.magnify || 'subtle', v => patchDraft({ magnify: v }))}
             {segRow(T.dockAlign, [['center', T.alignCenter], ['left', T.alignLeft]], view.appsLeft ? 'left' : 'center', v => patchDraft({ appsLeft: v === 'left' }))}
             {segRow(T.dockSearch, [['field', T.searchField], ['icon', T.searchIcon], ['hidden', T.searchHidden]], view.search || 'field', v => patchDraft({ search: v }))}
@@ -646,6 +658,8 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
           <div className="ws-card">
             <div className="ws-head"><h3>{T.useTitle}</h3></div>
             {switches(SWITCHES.use)}
+            <div className="ws-head"><div><h3>{T.moreTitle}</h3><p>{T.moreSub}</p></div></div>
+            {switches(SWITCHES.more)}
           </div>
           <div className="ws-card">
             <div className="ws-head"><h3>{T.parts}</h3></div>

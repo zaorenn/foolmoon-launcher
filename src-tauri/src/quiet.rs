@@ -58,11 +58,78 @@ pub fn stay_quick() {
     set_info(unsafe { GetCurrentProcess() }, ProcessPowerThrottling, &quick);
 }
 
+/// The pages of this program (WebView2's own processes, which make a call's sound and pictures).
+fn pages() -> Vec<u32> {
+    let all = tree();
+    let mut mine = vec![std::process::id()];
+    // the browser process is this program's child, and all the others are its children
+    for _ in 0..3 {
+        let more: Vec<u32> = all.iter().filter(|(p, up, n)| mine.contains(up) && !mine.contains(p) && n.eq_ignore_ascii_case("msedgewebview2.exe")).map(|x| x.0).collect();
+        mine.extend(more);
+    }
+    mine.remove(0);
+    mine
+}
+
+/// While a call goes on its pages run at full speed, a little ahead of the others: behind a game that fills the screen Windows slows
+/// down what has no window in front, and the shared picture came in jerks.
+fn hurry(pid: u32, on: bool) {
+    use windows::core::{s, w};
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+    use windows::Win32::System::Threading::{SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS};
+    let Ok(h) = (unsafe { OpenProcess(PROCESS_SET_INFORMATION, false, pid) }) else { return };
+    let quick = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: if on { PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION } else { 0 },
+        StateMask: 0,
+    };
+    set_info(h, ProcessPowerThrottling, &quick);
+    unsafe {
+        let _ = SetPriorityClass(h, if on { ABOVE_NORMAL_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS });
+        // and its turn on the graphics card, which a game would keep to itself (2: as always, 3: above; Windows grants that to anybody)
+        if let Ok(gdi) = GetModuleHandleW(w!("gdi32.dll")).or_else(|_| LoadLibraryW(w!("gdi32.dll"))) {
+            if let Some(f) = GetProcAddress(gdi, s!("D3DKMTSetProcessSchedulingPriorityClass")) {
+                // SAFETY: NTSTATUS D3DKMTSetProcessSchedulingPriorityClass(HANDLE, D3DKMT_SCHEDULINGPRIORITYCLASS), as in d3dkmthk.h
+                let f: unsafe extern "system" fn(HANDLE, i32) -> i32 = std::mem::transmute(f);
+                f(h, if on { 3 } else { 2 });
+            }
+        }
+        let _ = CloseHandle(h);
+    }
+}
+
+static CALLS: AtomicBool = AtomicBool::new(false);
+
+/// A call began or ended.
+pub fn call(on: bool) {
+    if CALLS.swap(on, Ordering::SeqCst) == on || !on {
+        return;
+    }
+    std::thread::spawn(|| {
+        // looked at again: the browser starts processes when it needs them, and sets their pace by itself
+        while CALLS.load(Ordering::SeqCst) {
+            pages().into_iter().for_each(|p| hurry(p, true));
+            for _ in 0..8 {
+                std::thread::sleep(Duration::from_millis(500));
+                if !CALLS.load(Ordering::SeqCst) {
+                    break;
+                }
+            }
+        }
+        pages().into_iter().for_each(|p| hurry(p, false));
+    });
+}
+
 fn all(on: bool, dock: bool) -> usize {
     pids().into_iter().filter(|(_, n)| wants(n, dock)).filter(|(p, _)| ease(*p, on)).count()
 }
 
 fn pids() -> Vec<(u32, String)> {
+    tree().into_iter().map(|(p, _, n)| (p, n)).collect()
+}
+
+/// Every program that runs: its number, the one that started it, and its name.
+fn tree() -> Vec<(u32, u32, String)> {
     use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
     let mut out = vec![];
     unsafe {
@@ -71,7 +138,7 @@ fn pids() -> Vec<(u32, String)> {
         let mut more = Process32FirstW(s, &mut e).is_ok();
         while more {
             let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
-            out.push((e.th32ProcessID, String::from_utf16_lossy(&e.szExeFile[..n])));
+            out.push((e.th32ProcessID, e.th32ParentProcessID, String::from_utf16_lossy(&e.szExeFile[..n])));
             more = Process32NextW(s, &mut e).is_ok();
         }
         let _ = CloseHandle(s);

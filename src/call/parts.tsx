@@ -1,4 +1,5 @@
 // The small pieces MoonCall's window, its card in the notch and its page in Settings share.
+import type { Move } from './move';
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { lang } from '../ui/bridge';
@@ -31,8 +32,11 @@ export type Snap = {
   on: boolean; runs: boolean; folder: string;
   me?: { id: string; name: string; hue: number; status?: Status }; share?: { music: boolean; focus: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
-  hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean }[];
+  hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean; conv?: string; name?: string; pool?: boolean }[]; /** Files friends send come in without a question. */ welcome?: boolean;
 };
+
+/** "12 MB/s · 40 s left", as far as it is known. */
+export const pace = (m: Move) => (m.v && m.v > 1 ? `${T.perSec(size(m.v))} · ${T.eta(Math.max(1, Math.round((m.size - m.at) / m.v)))}` : T.left(size(Math.max(0, m.size - m.at))));
 
 /** One conversation of the list: a friend, or a group. */
 export type Conv = { id: string; name: string; group?: Group; friend?: Friend; live: boolean; last: Msg | null; unread: number; muted: boolean };
@@ -61,6 +65,9 @@ export const say = (why: unknown) => T.e[String(why)] ?? T.e.other;
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString(loc, { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' });
 export const dayName = (ms: number) => new Date(ms).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
 export const shortDay = (ms: number) => new Date(ms).toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+/** How the call stands, as the window it lives in tells the notch. */
+export type Desk = { mic: boolean; deaf: boolean; me: string; name: string; who: { id: string; name: string; hue: number }[] };
+export { type Move, moved } from './move';
 export const size = (b: number) => (b < 1000 ? `${b} B` : b < 1e6 ? `${Math.round(b / 1000)} KB` : b < 1e9 ? `${(b / 1e6).toLocaleString(loc, { maximumFractionDigits: 1 })} MB` : `${(b / 1e9).toLocaleString(loc, { maximumFractionDigits: 2 })} GB`);
 export const span = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s) % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 

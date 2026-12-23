@@ -51,6 +51,29 @@ const DOCK_SWITCHES: &[(&str, &str, bool)] = &[
     ("leftCentre", "dock_left_centre", false),
     ("rightCentre", "dock_right_centre", false),
     ("handle", "dock_handle", false),
+    // the rest of MoonFiles' own Dock page: one bar, one set of settings, whichever of the two programs is open
+    ("reserve", "dock_reserve", true),
+    ("autohideWindows", "dock_autohide_windows", false),
+    ("thinOnHover", "dock_keep_thin_on_hover", false),
+    ("compactWhenThin", "dock_compact_when_thin", false),
+    ("backdropHideMaximized", "dock_backdrop_hide_maximized", false),
+    ("barAppTheme", "dock_bar_app_theme", false),
+    ("gapMenu", "dock_gap_menu", false),
+    ("appMenu", "dock_app_menu", true),
+    ("previewMiddleClose", "dock_preview_middle_close", false),
+    ("showTaskManager", "dock_show_task_manager", false),
+    ("moontask", "dock_moontask", false),
+    ("startMainOnly", "dock_start_main_only", false),
+    ("startRecommended", "dock_start_recommended", true),
+    ("startAppOverview", "dock_start_app_overview", false),
+    ("searchHypersearch", "dock_search_hypersearch", false),
+    ("winSearch", "dock_win_search", false),
+    ("switcherGlass", "dock_switcher_glass", true),
+    ("switcherHoverSelects", "dock_switcher_hover_selects", false),
+    ("volumeMixer", "dock_volume_mixer", false),
+    ("volumePreviewSound", "dock_volume_preview_sound", false),
+    ("ownNotifications", "dock_own_notifications", true),
+    ("languageHint", "dock_language_hint", false),
 ];
 
 /// The dock's plain numbers: the name Settings calls them, MoonFiles' key, what it is unless chosen, the least and the most.
@@ -751,7 +774,7 @@ fn read_dock() -> DockSettings {
         autohide_slide: parse_toml_bool(&text, "dock_autohide_slide", false),
         backdrop_always: parse_toml_bool(&text, "dock_backdrop_always", false),
         maximized_backdrop: parse_toml_str(&text, "dock_maximized_backdrop", "off"),
-        corner_radius: parse_toml_u32(&text, "dock_corner_radius", 24).clamp(0, 28),
+        corner_radius: parse_toml_u32(&text, "dock_corner_radius", 24).clamp(0, 32),
         opaque: parse_toml_bool(&text, "dock_opaque", false),
         opacity: parse_toml_u32(&text, "dock_opacity", 50).clamp(20, 100),
         adaptive_tone: parse_toml_bool(&text, "dock_adaptive_tone", true),
@@ -852,6 +875,17 @@ fn write_pairs(path: &std::path::Path, pairs: &[(&str, String)]) -> Result<(), S
     })
 }
 
+/// Tells Settings when MoonFiles' settings file was written, by MoonFiles itself or by hand: the page shows what is so.
+pub fn watch(app: tauri::AppHandle) {
+    use tauri::Emitter;
+    // (only where MoonFiles is: its folder is not made for it)
+    let Some(dir) = moonfiles_settings_path().and_then(|p| p.parent().map(Path::to_path_buf)).filter(|d| d.is_dir()) else { return };
+    match foolmoon_core::shared::watch_in(&dir, &["settings.toml"], move |_| drop(app.emit("winshell-file", ()))) {
+        Ok(w) => std::mem::forget(w), // for as long as FoolMoon runs
+        Err(e) => crate::logs::write("foolmoon", &format!("the bar's settings are not watched: {e}")),
+    }
+}
+
 /// Whether the dock stands in for the taskbar.
 pub fn dock_on() -> bool {
     read_dock().enabled
@@ -937,7 +971,7 @@ pub async fn winshell_set_dock(patch: DockPatch) -> Result<WinShellStatus, Strin
             let norm = match mb.as_str() { "off" => "off", "blur" => "blur", "solid" => "solid", _ => "merge_bar" };
             pairs.push(("dock_maximized_backdrop", format!("\"{norm}\"")));
         }
-        if let Some(r) = patch.corner_radius { pairs.push(("dock_corner_radius", r.clamp(0, 28).to_string())); }
+        if let Some(r) = patch.corner_radius { pairs.push(("dock_corner_radius", r.clamp(0, 32).to_string())); }
         if let Some(v) = patch.opaque { pairs.push(("dock_opaque", bool_lit(v))); }
         if let Some(o) = patch.opacity { pairs.push(("dock_opacity", o.clamp(20, 100).to_string())); }
         if let Some(v) = patch.adaptive_tone { pairs.push(("dock_adaptive_tone", bool_lit(v))); }

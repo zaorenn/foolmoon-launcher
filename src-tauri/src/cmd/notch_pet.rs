@@ -182,6 +182,12 @@ pub fn notch_hit(x: f64, y: f64, w: f64, h: f64) {
     *notch::HIT.guard() = (x, y, w, h);
 }
 
+/// Where the call's own small island is; without a width there is none.
+#[tauri::command]
+pub fn notch_beside(x: f64, y: f64, w: f64, h: f64) {
+    *notch::BESIDE.guard() = (x, y, w, h);
+}
+
 /// The glass the notch lies on, and where (page pixels: x, y, w, h, radius); without a width nothing of it shows.
 #[tauri::command]
 pub fn notch_glass(window: tauri::WebviewWindow, glass: Option<foolmoon_core::theme::Glass>, rect: [f64; 5]) -> bool {

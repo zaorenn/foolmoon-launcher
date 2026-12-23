@@ -47,7 +47,7 @@ test('the pool keeps what was put there: found, taken, opened, and taken out by 
 });
 
 test('notes, links and dropped files go into the pool that is open', async ({ page }) => {
-  const o = await start(page, { call_do: { ...DO, map: { ...DO.map, pool: [] } }, call_pick: 'C:\\a\\film.mkv' });
+  const o = await start(page, { call_do: { ...DO, map: { ...DO.map, pool: [] } }, call_pick: ['C:\\a\\film.mkv'] });
   await page.locator('.rl[title="Film gecesi"]').click();
   await page.getByRole('button', { name: /^Pool/ }).first().click();
   await expect(page.getByText('The pool is empty')).toBeVisible();

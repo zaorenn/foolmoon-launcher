@@ -112,9 +112,13 @@ test('a file dragged over the notch goes to the friend whose moon it is let go o
   await expect.poll(async () => (await did(w, 'offer')).at(-1)).toEqual({ do: 'offer', conv: CAN, path: paths[0] });
   await expect(page.locator('.palcard')).toContainText('Goes when Can is here');
   // anywhere else it is put on the shelf as before
-  await w.emit('tauri://drag-enter', { paths, position: { x: 2, y: 2 } });
-  await w.emit('tauri://drag-drop', { paths, position: { x: 2, y: 2 } });
+  await w.emit('notch-drop', { type: 'enter', paths, position: { x: 2, y: 2 } });
+  await w.emit('notch-drop', { type: 'drop', paths, position: { x: 2, y: 2 } });
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'shelf_add').length).toBe(1);
+  // so are an address and words
+  await w.emit('notch-drop', { type: 'enter', paths: [], position: { x: 2, y: 2 } });
+  await w.emit('notch-drop', { type: 'drop', paths: [], words: 'https://a.example', position: { x: 2, y: 2 } });
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'shelf_note').map(c => c.args)).toEqual([{ text: 'https://a.example' }]);
 });
 
 test('a push comes down as a card, and is given back with one press', async ({ page }) => {

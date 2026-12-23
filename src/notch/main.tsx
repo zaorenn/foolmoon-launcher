@@ -15,6 +15,7 @@ import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
 import { BesideChip, FilmChip, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
+import { CallIsle, useDesk } from './callisle';
 import { useMusic, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
 import { LiveWords } from './words';
 import { composing } from '../ui/text';
@@ -24,6 +25,7 @@ import { useHearing } from '../call/hear';
 import { HearRow, NudgeCard, PalsPanel, sendTo, useNudge } from './friends';
 import { usePals } from '../call/pals';
 import { say as palSay } from '../call/parts';
+import { LoadsPanel } from './loads';
 import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
 import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useAwake, useStats, useWeather, type Panel } from './panels';
@@ -201,7 +203,7 @@ const PERM = {
 /** The pill's corner radius in each mode, in pixels, scaled from the user's resting notchRadius. */
 const cornerOf = (mode: string, base = 18) => {
   const r = Math.min(32, Math.max(10, Math.round(base || 18)));
-  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'due' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'nudge'
+  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'due' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'loads' || mode === 'nudge'
     ? Math.min(32, r + 6)
     : mode === 'dict'
       ? Math.min(32, r + 3)
@@ -472,6 +474,8 @@ function Notch() {
   const setTalk = (v: boolean) => { if (talkRef.current !== v) emit('talk-state', v); talkRef.current = v; setTalkState(v); };
   /** Moon Live: MoonAgent sees the screen with every message; shown here, with a click to stop. */
   const calls = useCalls();
+  const desk = useDesk(!!calls.call);
+  const isleRef = useRef<HTMLDivElement>(null);
   const [live, setLiveState] = useState(false);
   const liveRef = useRef(false);
   liveRef.current = live;
@@ -940,7 +944,7 @@ function Notch() {
       volumeBy(e.deltaY < 0 ? 2 : -2);
       return;
     }
-    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent', 'clip', 'focus', 'inbox', 'friends'].includes(mode) || shelf.over !== null) return;
+    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent', 'clip', 'focus', 'inbox', 'friends', 'loads'].includes(mode) || shelf.over !== null) return;
     if (!opens) { setRolled(true); return; }
     // One panel per notch of a mouse wheel; a touchpad's small steps add up to one.
     const s = spin.current;
@@ -1068,7 +1072,7 @@ function Notch() {
     was.current = mode;
     const g = goo.current, el = pill.current;
     if (from === mode || reduce === 'always' || !g || !el) return;
-    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'due' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus' || m === 'inbox' || m === 'friends' || m === 'nudge';
+    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'due' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus' || m === 'inbox' || m === 'friends' || m === 'loads' || m === 'nudge';
     // the notch's size setting zooms the page: what is measured is in the window's pixels, what is drawn in the page's
     const z = notchZoom(look.notchScale);
     const box = () => { const r = el.getBoundingClientRect(); return new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
@@ -1114,6 +1118,7 @@ function Notch() {
     if (!el) return;
     const report = () => {
       // held by the slingshot the whole window is its own; thrown away only the grip at the edge is
+      if (fling.pulling || fling.grip || away) api.notchBeside(0, 0, 0, 0);
       if (fling.pulling || fling.grip) lay(el, notchGlass(look), null);
       if (fling.pulling) return api.notchHit(0, 0, innerWidth, innerHeight);
       if (fling.grip) return api.notchHit(innerWidth / 2 - 56, look.place === 'bottom' ? innerHeight - 20 : 0, 112, 20);
@@ -1139,6 +1144,9 @@ function Notch() {
       if (low) pt -= dh; else pb += dh;
       const h = aim?.h ?? el.offsetHeight;
       if (h > 0) setPillH(prev => (Math.abs(prev - h) > 2 ? h : prev));
+      // the call's island goes along at its other side
+      const il = isleRef.current;
+      if (il) { const [a, y1, x2, y2] = box(il); api.notchBeside(a - dw, y1, x2 - a, y2 - y1); } else api.notchBeside(0, 0, 0, 0);
       const sd = sideRef.current;
       let l = pl, t = pt, r = pr, b = pb;
       if (sd) {
@@ -1153,11 +1161,12 @@ function Notch() {
     };
     reportHit.current = report;
     report();
-    if (!sideRef.current) return;
+    const beside = [sideRef.current, isleRef.current].filter(e => !!e);
+    if (!beside.length) return;
     const ro = new ResizeObserver(report);
-    ro.observe(sideRef.current);
+    beside.forEach(e => ro.observe(e));
     return () => ro.disconnect();
-  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, fling.pulling, fling.grip, look.notch, look.material, look.finish, look.stone]);
+  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, !!calls.call && !!desk, fling.pulling, fling.grip, look.notch, look.material, look.finish, look.stone]);
 
   /** The keyboard goes back to the window that had it; the notch closes as when the pointer leaves. */
   const leaveKeys = () => {
@@ -1254,7 +1263,7 @@ function Notch() {
   const sideTabs = look.tabsPlace === 'side';
   const topTabs = look.tabsPlace === 'top';
   const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 23 + 12 ? 'grid' : 'col';
-  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || (mode === 'agent' && opens));
+  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'loads' || (mode === 'agent' && opens));
   const [awake, setAwake] = useAwake();
   const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} waves={pals.reduce((n, p) => n + p.unread + p.fresh, 0)} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
@@ -1303,6 +1312,7 @@ function Notch() {
       <button className="hc-no" aria-label={T.flowNo} title={T.flowNo} onClick={() => setFlowHidden(h => [...h, flowNow.app + flowNow.at])}><Ic n="x" sw={2.2} size={11} /></button>
     </span>
   ) : null;
+  const toLoads = () => { if (look.loads !== false) setPanel('loads'); else invoke('family_open', { id: 'moonget' }).catch(() => {}); };
   const dlChip = !rang && !next && (dlDone || dlLive) ? (
     <span
       className={'tmr dl' + (dlDone ? ' got' : '')}
@@ -1310,8 +1320,8 @@ function Notch() {
       tabIndex={0}
       style={{ cursor: 'pointer' }}
       title={dlDone ? `${T.downloaded}: ${dlDone}` : dlSpeed}
-      onClick={e => { e.stopPropagation(); invoke('family_open', { id: 'moonget' }).catch(() => {}); }}
-      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); invoke('family_open', { id: 'moonget' }).catch(() => {}); } }}
+      onClick={e => { e.stopPropagation(); toLoads(); }}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toLoads(); } }}
     >
       {dlDone ? <Ic n="check" sw={2.4} size={12} /> : <PartRing part={dlPart ?? 0} spin={dlPart == null} />}
       <span className="dlt">{dlDone || (dlPart == null ? `${T.downloading} · ${dlSpeed}` : `${pct(Math.floor(dlPart * 100))} · ${dlSpeed}`)}</span>
@@ -1406,7 +1416,7 @@ function Notch() {
                 <Ic n={ears ? 'ear' : 'earoff'} sw={2} size={13} />
               </button>
             )}
-            {!petNear && calls.call && <CallChip c={calls.call} now={nowMs} />}
+            {!petNear && calls.call && !desk && <CallChip c={calls.call} now={nowMs} />}
             {!petNear && filmed != null && <FilmChip since={filmed} />}
             {mode === 'idle' && !petNear && over && <BesideChip b={over} />}
             {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
@@ -1437,7 +1447,8 @@ function Notch() {
         {mode === 'shelf' && <Shelf {...shelf} phone={phone} pals={pals} give={toPal} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
-        {mode === 'friends' && <PalsPanel pals={pals} focus={inboxKeys} note={palNote} pet={petAt(18)} hearing={hearing} />}
+        {mode === 'loads' && <LoadsPanel focus={inboxKeys} pet={petAt(18)} />}
+        {mode === 'friends' && <PalsPanel pals={pals} focus={inboxKeys} note={palNote} pet={petAt(18)} hearing={hearing} call={calls.call} desk={desk} />}
         {mode === 'inbox' && <InboxPanel list={news.list} phone={phone} now={nowMs} focus={inboxKeys} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel waits={waits} making={making} make={setMaking} list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
@@ -1560,6 +1571,7 @@ function Notch() {
         {!sideTabs && !topTabs && pager}
         </div>
       </div>
+      {calls.call && desk && <CallIsle c={calls.call} d={desk} box={isleRef} radius={look.place === 'top' ? 0 : Math.min(16, cornerOf('idle', look.notchRadius))} />}
       {sideTabs && pagerOn && (
         <motion.div
           className={'side-pager s-' + sideShape}

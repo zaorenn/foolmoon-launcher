@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 /// The largest file, straight between two PCs.
-pub const LARGEST: u64 = 500 * 1024 * 1024;
+pub const LARGEST: u64 = 10 * 1024 * 1024 * 1024;
 /// The largest through a helper server, which others share.
 pub const LARGEST_HELPED: u64 = 25 * 1024 * 1024;
 const STEP: usize = 64 * 1024;

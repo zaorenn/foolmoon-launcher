@@ -57,6 +57,7 @@ export const api = {
   prompt: (agent: string, text: string) => invoke<string>('agent_prompt', { agent, text }),
   cancel: (agent: string) => invoke<void>('agent_cancel', { agent }),
   permission: (agent: string, id: unknown, option: string | null) => invoke<void>('agent_permission', { agent, id, option }),
+  notchBeside: (x: number, y: number, w: number, h: number) => invoke<void>('notch_beside', { x, y, w, h }),
   notchHit: (x: number, y: number, w: number, h: number) => invoke<void>('notch_hit', { x, y, w, h }),
   notchFocus: () => invoke<void>('notch_focus'),
   /** Gives the keyboard back to the window that had it before the notch took it. */

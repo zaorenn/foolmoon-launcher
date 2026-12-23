@@ -90,6 +90,9 @@ mod vault;
 mod res;
 mod guard;
 mod hear;
+mod drops;
+mod giving;
+mod loads;
 mod pals;
 mod habits;
 mod jobs;
@@ -594,6 +597,7 @@ pub fn run() {
             quiet::stay_quick();
             quiet::refresh();
             shelf::watch(handle.clone());
+            winshell::watch(handle.clone());
             notch::watch_downloads(handle.clone());
             notch::watch_spaces(handle.clone());
             media::start(handle.clone());
@@ -636,11 +640,11 @@ pub fn run() {
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
-            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, day::day_today, desks::desks_list, desks::desk_now, desks::desk_save, desks::desk_open, desks::desk_back, desks::desk_change, desks::desk_lay, desks::desk_delete, awake::awake_state, awake::awake_set, waits::waits_list, waits::wait_drop, waits::wait_meant, waits::wait_make, waits::wait_add, waits::wait_off, waits::wait_choices, away::away_agent, away::away_again, afar::afar_ask, afar::afar_over, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, loads::loads_list, loads::loads_do, loads::loads_add, day::day_today, desks::desks_list, desks::desk_now, desks::desk_save, desks::desk_open, desks::desk_back, desks::desk_change, desks::desk_lay, desks::desk_delete, awake::awake_state, awake::awake_set, waits::waits_list, waits::wait_drop, waits::wait_meant, waits::wait_make, waits::wait_add, waits::wait_off, waits::wait_choices, away::away_agent, away::away_again, afar::afar_ask, afar::afar_over, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
             postcard::postcard_qr, postcard::postcard_make, postcard::postcard_read, remake::remake_ways, remake::remake, remake::remake_stop, snap::snap_start, snap::snap_draw, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_private, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
             cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
             cmd::finder::file_preview, cmd::finder::file_model, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,
-            cmd::finder::shelf_list, cmd::finder::shelf_add, cmd::finder::shelf_remove, cmd::finder::shelf_clear, cmd::finder::shelf_copy,
+            cmd::finder::shelf_list, cmd::finder::shelf_add, cmd::finder::shelf_note, cmd::finder::shelf_remove, cmd::finder::shelf_clear, cmd::finder::shelf_copy,
             cmd::finder::shelf_drag,
             cmd::agent::jobs_list, cmd::agent::job_cancel, cmd::agent::agent_tool_groups, cmd::agent::talk_send, cmd::agent::servers_list,
             cmd::agent::server_save, cmd::agent::server_remove, cmd::agent::server_probe, cmd::agent::moon_undo, cmd::agent::moon_history,
@@ -667,12 +671,12 @@ pub fn run() {
             cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
             cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
-            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
+            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_beside, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
             cmd::app::winkey_enable,
-            call::call_do, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_pick,
+            call::call_do, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
             cloud::cloud_status, cloud::cloud_set_url, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,

@@ -23,7 +23,7 @@ export const T = {
     dockTint: 'Dock rengi', dockTintSub: 'Camı da düz zemini de boyar; yazılar kendiliğinden okunur renge geçer.', tintNone: 'Renksiz', tintOwn: 'Kendi rengin',
     dockShadow: 'Simge gölgesi', dockLively: 'Yaylı hareket', dockLivelySub: 'Simgeler büyürken ve yer değiştirirken hafifçe salınır.',
     dockBand: 'Adaların arkasındaki şerit', bandOff: 'Yok', bandGlass: 'Cam', bandBlur: 'Buzlu', bandSolid: 'Düz',
-    itemsTitle: 'Dock’ta neler dursun', useTitle: 'Kullanım',
+    itemsTitle: 'Dock’ta neler dursun', useTitle: 'Kullanım', moreTitle: 'Daha fazlası', moreSub: 'MoonFiles’ın kendi Dock sayfasındaki ayarların aynısı: hangisinden değiştirirsen değiştir, ikisi de aynı çubuğu gösterir.',
     sw: {
       handle: ['Üstte tutamak çizgisi', 'Ortadaki adanın üstünde ince, açık renk bir çizgi durur.'],
       showDesktop: ['Masaüstünü göster şeridi', 'Sağ uçta ince bir şerit; tıklayınca masaüstü açılır.'], clockSeconds: ['Saatte saniye', ''], batteryLevel: ['Pil yüzdesi', ''],
@@ -31,6 +31,7 @@ export const T = {
       minimizeFlight: ['Pencere simgesine uçarak küçülsün', ''], hidePlaces: ['Klasörleri gizle', ''], hideDownloads: ['İndirilenleri gizle', ''], hideRecycleBin: ['Çöp kutusunu gizle', ''],
       pinsLeft: ['Sabitlenenler Başlat’ın yanında', ''], lockIcons: ['Simgeleri kilitle', 'Yanlışlıkla sürüklenip yer değiştirmezler.'], trayAllIcons: ['Tüm tepsi simgeleri görünsün', ''], trayTwoRows: ['Tepsi iki sıra', ''],
       hoverPreviews: ['Üstüne gelince pencere önizlemesi', ''], scrollVolume: ['Tekerlekle ses', 'Sağ adanın üstünde tekerlek sesi değiştirir.'], startGrow: ['Başlat adanın içinden büyüsün', ''],
+      reserve: ['Pencereler çubuğun altına girmesin', 'Büyütülmüş pencereler çubuğun üstünde biter.'], autohideWindows: ['Yalnızca pencere üstüne gelince gizlen', 'Otomatik gizleme açıkken geçerli.'], thinOnHover: ['İmleç üstündeyken de ince kalsın', ''], compactWhenThin: ['İncelirken daralsın', ''], backdropHideMaximized: ['Büyütülmüş pencerede çubuk opak olsun', ''], barAppTheme: ['Tek çubuk MoonFiles temasını izlesin', ''], gapMenu: ['Adaların arasında çubuğun menüsü', 'Boşluğa sağ tıklayınca masaüstününki yerine çubuğun menüsü açılır.'], appMenu: ['Simgelerde kendi sağ tık menüsü', ''], previewMiddleClose: ['Önizlemede orta tık pencereyi kapatsın', ''], showTaskManager: ['Görev Yöneticisi simgesi', ''], moontask: ['Görev Yöneticisi yerine MoonTask', ''], startMainOnly: ['Başlat yalnızca ana ekranda', ''], startRecommended: ['Başlat’ta son açılanlar', ''], startAppOverview: ['Başlat’ta tüm uygulamalar birlikte', ''], searchHypersearch: ['Arama kutusu FoolMoon’u açsın', ''], winSearch: ['Win+S ve Win+Q çubuğun aramasını açsın', ''], switcherGlass: ['Alt+Tab cam zeminli', ''], switcherHoverSelects: ['Alt+Tab’da fare kart seçsin', ''], volumeMixer: ['Ses düğmesi uygulama seslerini açsın', ''], volumePreviewSound: ['Ses değişince örnek ses', ''], ownNotifications: ['Kendi bildirim paneli', ''], languageHint: ['Klavye dili değişince göster', ''],
       allMonitors: ['Her ekranda', ''], performance: ['Hafif mod', 'Hareket ve cam yok: oyun oynarken en az yük.'],
     } as Record<string, [string, string]>,
     styles: {
@@ -175,7 +176,7 @@ export const T = {
     dockTint: 'Dock colour', dockTintSub: 'Colours the glass and the solid fill alike; the text turns to what can be read on it.', tintNone: 'No colour', tintOwn: 'Your own colour',
     dockShadow: 'Icon shadow', dockLively: 'Springy motion', dockLivelySub: 'Icons swing a little as they grow and change places.',
     dockBand: 'Strip behind the islands', bandOff: 'None', bandGlass: 'Glass', bandBlur: 'Frosted', bandSolid: 'Solid',
-    itemsTitle: 'What stands on the dock', useTitle: 'How it is used',
+    itemsTitle: 'What stands on the dock', useTitle: 'How it is used', moreTitle: 'More', moreSub: 'The same settings as on MoonFiles’ own Dock page: change them in either, both show the same bar.',
     sw: {
       handle: ['Handle line on top', 'A thin light line above the middle island.'],
       showDesktop: ['Show desktop strip', 'A thin strip at the right end; a click shows the desktop.'], clockSeconds: ['Seconds in the clock', ''], batteryLevel: ['Battery percentage', ''],
@@ -183,6 +184,7 @@ export const T = {
       minimizeFlight: ['Windows fly into their icon', ''], hidePlaces: ['Hide the folders', ''], hideDownloads: ['Hide Downloads', ''], hideRecycleBin: ['Hide the Recycle Bin', ''],
       pinsLeft: ['Pinned apps beside Start', ''], lockIcons: ['Lock the icons', 'They cannot be dragged out of place by accident.'], trayAllIcons: ['Show every tray icon', ''], trayTwoRows: ['Tray in two rows', ''],
       hoverPreviews: ['Window previews on hover', ''], scrollVolume: ['Volume with the wheel', 'The wheel over the right island changes the volume.'], startGrow: ['Start grows out of its island', ''],
+      reserve: ['Windows do not go under the bar', 'Maximized windows end above it.'], autohideWindows: ['Hide only when a window covers it', 'While hiding by itself is on.'], thinOnHover: ['Stay slim under the pointer', ''], compactWhenThin: ['Get narrower while slim', ''], backdropHideMaximized: ['Solid while a window is maximized', ''], barAppTheme: ['One bar follows MoonFiles’ theme', ''], gapMenu: ['The bar’s menu between the islands', 'A right click in the gap opens it instead of the desktop’s.'], appMenu: ['Own right-click menu on icons', ''], previewMiddleClose: ['Middle click closes a previewed window', ''], showTaskManager: ['Task Manager icon', ''], moontask: ['MoonTask instead of Task Manager', ''], startMainOnly: ['Start on the main screen only', ''], startRecommended: ['Recent documents in Start', ''], startAppOverview: ['All apps together in Start', ''], searchHypersearch: ['The search box opens FoolMoon', ''], winSearch: ['Win+S and Win+Q open the bar’s search', ''], switcherGlass: ['Alt+Tab on glass', ''], switcherHoverSelects: ['The mouse chooses in Alt+Tab', ''], volumeMixer: ['Volume button opens the app volumes', ''], volumePreviewSound: ['A sound when the volume changes', ''], ownNotifications: ['Own notification panel', ''], languageHint: ['Show the keyboard language when it changes', ''],
       allMonitors: ['On every screen', ''], performance: ['Light mode', 'No motion and no glass: the least work while you play.'],
     } as Record<string, [string, string]>,
     styles: {

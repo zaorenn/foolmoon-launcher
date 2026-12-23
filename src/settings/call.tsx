@@ -7,14 +7,34 @@ import { ask, Face, Hue, say, type Snap, T } from '../call/parts';
 import './call.css';
 
 type Helpers = 'free' | 'own' | 'off';
+
+/** How two PCs find each other; the engine starts again with it, so not during a call. */
+export function Ways({ snap, load, onBad, Field, Toggle }: Parts & { snap: Snap; load: () => void; onBad: (t: string) => void }) {
+  const w = snap.ways!;
+  const [own, setOwn] = useState(w.own);
+  const [busy, setBusy] = useState(false);
+  const ways = (helpers: Helpers, hide: boolean) => { setBusy(true); invoke('call_ways', { helpers, own, hide }).then(load, e => onBad(say(e))).finally(() => setBusy(false)); };
+  const pick = (h: Helpers, title: string, sub: string) => (
+    <button key={h} role="radio" aria-checked={w.helpers === h} disabled={busy} className={'cw-way' + (w.helpers === h ? ' on' : '')} onClick={() => ways(h, h !== 'off' && w.hide)}><i /><span><b>{title}</b><small>{sub}</small></span></button>
+  );
+  return <>
+    <h3>{T.sWays}</h3>
+    <p className="cw-sub">{T.sWaysSub}</p>
+    <div className="cw-ways" role="radiogroup" aria-label={T.sWays}>{pick('free', T.wFree, T.wFreeSub)}
+      <button role="radio" aria-checked={w.helpers === 'own'} disabled={busy || !own.trim()} className={'cw-way' + (w.helpers === 'own' ? ' on' : '')} onClick={() => ways('own', w.hide)}><i /><span><b>{T.wOwn}</b><small>{T.wOwnSub}</small></span></button>
+      <label className="cw-own"><input value={own} placeholder="https://relay.example.com" aria-label={T.wOwnSub} spellCheck={false} onChange={e => setOwn(e.target.value)} />{w.helpers === 'own' && own.trim() !== w.own && <button className="btn" disabled={busy} onClick={() => ways('own', w.hide)}>{T.apply}</button>}</label>
+      {pick('off', T.wOff, T.wOffSub)}
+    </div>
+    <Field title={T.sHide} sub={T.sHideSub}><Toggle on={w.hide} label={T.sHide} onChange={v => { if (!busy && w.helpers !== 'off') ways(w.helpers, v); }} /></Field>
+  </>;
+}
 type Parts = { Field: (p: { title: string; sub?: string; warn?: string; children: React.ReactNode }) => React.ReactNode; Toggle: (p: { on: boolean; onChange: (v: boolean) => void; label?: string }) => React.ReactNode };
 
 export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: (v: boolean) => void; flash: (t: string, bad?: boolean) => void }) {
   const [snap, setSnap] = useState<Snap | null>(null);
   const [name, setName] = useState('');
-  const [own, setOwn] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = () => invoke<Snap | null>('call_state').then(s => { setSnap(s); if (s?.me) setName(s.me.name); if (s?.ways) setOwn(s.ways.own); }, () => {});
+  const load = () => invoke<Snap | null>('call_state').then(s => { setSnap(s); if (s?.me) setName(s.me.name); }, () => {});
   useEffect(() => {
     load();
     let t = 0;
@@ -23,12 +43,8 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
   }, []);
   const turn = (v: boolean) => { setBusy(true); invoke('call_switch', { on: v }).then(() => onSwitch(v), () => flash(T.hiFail, true)).then(load).finally(() => setBusy(false)); };
   const me = (n: string, hue: number) => ask({ do: 'me', name: n, hue }).then(load, e => flash(say(e), true));
-  const ways = (helpers: Helpers, hide: boolean) => { setBusy(true); invoke('call_ways', { helpers, own, hide }).then(load, e => flash(say(e), true)).finally(() => setBusy(false)); };
   const share = (p: Partial<{ music: boolean; focus: boolean }>) => ask({ do: 'share', music: false, focus: false, ...snap?.share, ...p }).then(load, e => flash(say(e), true));
   const w = snap?.ways, runs = !!snap?.on && !!snap.runs;
-  const pick = (h: Helpers, title: string, sub: string) => (
-    <button key={h} role="radio" aria-checked={w?.helpers === h} disabled={busy} className={'cw-way' + (w?.helpers === h ? ' on' : '')} onClick={() => ways(h, h !== 'off' && !!w?.hide)}><i /><span><b>{title}</b><small>{sub}</small></span></button>
-  );
   return (
     <>
       <Field title={T.sOn} sub={T.sOnSub}><Toggle on={!!snap?.on} label={T.sOn} onChange={v => { if (!busy) turn(v); }} /></Field>
@@ -42,14 +58,8 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
         <Field title={T.sColour}><Hue value={snap.me.hue} onChange={h => me(snap.me!.name, h)} /></Field>
         <Field title={T.mMusic} sub={T.mMusicSub}><Toggle on={!!snap.share?.music} label={T.mMusic} onChange={v => share({ music: v })} /></Field>
         <Field title={T.mFocus} sub={T.mFocusSub}><Toggle on={!!snap.share?.focus} label={T.mFocus} onChange={v => share({ focus: v })} /></Field>
-        <h3>{T.sWays}</h3>
-        <p className="cw-sub">{T.sWaysSub}</p>
-        <div className="cw-ways" role="radiogroup" aria-label={T.sWays}>{pick('free', T.wFree, T.wFreeSub)}
-          <button role="radio" aria-checked={w.helpers === 'own'} disabled={busy || !own.trim()} className={'cw-way' + (w.helpers === 'own' ? ' on' : '')} onClick={() => ways('own', w.hide)}><i /><span><b>{T.wOwn}</b><small>{T.wOwnSub}</small></span></button>
-          <label className="cw-own"><input value={own} placeholder="https://relay.example.com" aria-label={T.wOwnSub} spellCheck={false} onChange={e => setOwn(e.target.value)} />{w.helpers === 'own' && own.trim() !== w.own && <button className="btn" disabled={busy} onClick={() => ways('own', w.hide)}>{T.apply}</button>}</label>
-          {pick('off', T.wOff, T.wOffSub)}
-        </div>
-        <Field title={T.sHide} sub={T.sHideSub}><Toggle on={w.hide} label={T.sHide} onChange={v => { if (!busy && w.helpers !== 'off') ways(w.helpers, v); }} /></Field>
+        <Ways snap={snap} load={load} onBad={t => flash(t, true)} Field={Field} Toggle={Toggle} />
+        <Field title={T.sTake} sub={T.sTakeSub}><Toggle on={!!snap.welcome} label={T.sTake} onChange={v => ask({ do: 'welcome', on: v }).then(load, e => flash(say(e), true))} /></Field>
         <Field title={T.sFolder} sub={snap.folder}><button className="btn" onClick={() => api.open(snap.folder).catch(e => flash(String(e), true))}>{T.sFolderShow}</button></Field>
         <p className="cw-sub">{T.sKept}</p>
       </>}

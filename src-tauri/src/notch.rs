@@ -14,6 +14,14 @@ use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetFo
 /// Pill rectangle in CSS pixels relative to the notch window: x, y, w, h.
 pub static HIT: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
 
+/// The small island of the call that goes on, beside the notch. Its buttons take clicks, but a pointer on it does not open the notch.
+pub static BESIDE: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
+
+/// Whether a point lies on a rectangle, or no more than `m` past its edge.
+fn lies_on((x, y, w, h): (f64, f64, f64, f64), cx: f64, cy: f64, m: f64) -> bool {
+    w > 0.0 && h > 0.0 && cx >= x - m && cx <= x + w + m && cy >= y - m && cy <= y + h + m
+}
+
 /// Wide enough for the open notch plus the side pager beside it, even at 120% scale ((600/2 + 8 + ~168) * 1.2 ≈ 1143 px).
 pub const W: f64 = 1160.0;
 /// Tall enough for the assistant's whole conversation, even at 120% scale; everything outside the pill lets clicks through.
@@ -291,6 +299,24 @@ fn next_look(still: Duration, near: bool) -> Duration {
     Duration::from_millis(if still < Duration::from_millis(400) { 12 } else if near { 45 } else { 100 })
 }
 
+fn button_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    [VK_LBUTTON, VK_RBUTTON].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
+}
+
+/// Lets the mouse through the window, or not, at once.
+fn pass(h: HWND, on: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT};
+    unsafe {
+        let was = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        let bits = (WS_EX_TRANSPARENT | WS_EX_LAYERED).0 as isize;
+        let now = if on { was | bits } else { was & !(WS_EX_TRANSPARENT.0 as isize) };
+        if now != was {
+            SetWindowLongPtrW(h, GWL_EXSTYLE, now);
+        }
+    }
+}
+
 /// Whether the cursor over the notch has come to it: it slows down there, or it stays. One that shoots across on its way to a tab of
 /// the browser does not open it. `step`: how far it went since the last look. Pure.
 fn comes(step: f64, over: Duration) -> bool {
@@ -304,6 +330,8 @@ pub fn start(app: AppHandle) {
         let mut was_at = POINT::default();
         let mut moved = Instant::now();
         let mut through: Option<bool> = None;
+        // (the call's island beside it takes clicks as well)
+        let mut clicks: Option<bool> = None;
         let mut last_check = Instant::now();
         let mut full: Option<bool> = None;
         let mut front: &str = "";
@@ -316,6 +344,7 @@ pub fn start(app: AppHandle) {
         let mut over: Option<Instant> = None;
         let mut out: Option<Instant> = None;
         let mut corners = crate::corners::Watch::default();
+        let mut held = false;
         let mut wait = Duration::from_millis(33);
         loop {
             std::thread::sleep(wait);
@@ -426,10 +455,28 @@ pub fn start(app: AppHandle) {
             if within != inside || corners.counting() {
                 wait = Duration::from_millis(12);
             }
+            let beside = !away && !inside && lies_on(*BESIDE.guard(), cx, cy, if clicks == Some(true) { 4.0 } else { 1.0 });
+            if beside {
+                wait = Duration::from_millis(12);
+            }
+            // something may be on its way here with the button held down: the windows that take it are looked at first
+            let press = near && button_down();
+            if press && !held {
+                crate::drops::arm(&app);
+            }
+            held = press;
+            if clicks != Some(inside || beside) {
+                clicks = Some(inside || beside);
+                // while something is dragged out of the notch its window's thread is busy with that and hears of this only
+                // afterwards: until then the large, empty window kept taking what was meant for the one under it
+                if button_down() {
+                    pass(hwnd, !(inside || beside));
+                }
+                let _ = win.set_ignore_cursor_events(!(inside || beside));
+            }
             if through != Some(!inside) {
                 through = Some(!inside);
                 *CAME.guard() = inside.then(Instant::now);
-                let _ = win.set_ignore_cursor_events(!inside);
                 let _ = app.emit_to("notch", "notch-hover", inside);
             }
         }
@@ -445,6 +492,14 @@ mod tests {
         let ms = Duration::from_millis;
         assert!(next_look(ms(0), false) <= ms(16) && next_look(ms(300), true) <= ms(16));
         assert!(next_look(ms(2000), false) >= ms(90) && next_look(ms(2000), true) >= ms(40));
+    }
+
+    #[test]
+    fn the_calls_island_is_only_there_where_it_is_drawn() {
+        let at = (300.0, 6.0, 170.0, 32.0);
+        assert!(lies_on(at, 301.0, 10.0, 0.0) && lies_on(at, 298.0, 10.0, 4.0));
+        assert!(!lies_on(at, 298.0, 10.0, 0.0) && !lies_on(at, 400.0, 60.0, 4.0));
+        assert!(!lies_on((0.0, 0.0, 0.0, 0.0), 0.0, 0.0, 4.0), "there is none");
     }
 
     #[test]

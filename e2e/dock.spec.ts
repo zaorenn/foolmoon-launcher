@@ -72,6 +72,24 @@ test('Start wears what was chosen: squares, the moon or a picture', async ({ pag
   expect(sent.patch).toEqual({ startIcon: 'C:/pics/ship.png' });
 });
 
+test('what is changed on MoonFiles\' own page shows here at once, and what was changed here and not applied stays', async ({ page }) => {
+  const w = await page0(page);
+  const ws = structuredClone(ANSWERS.winshell_status) as { dock: Record<string, unknown> };
+  const seconds = page.getByRole('switch', { name: /Seconds in the clock/ }), grow = page.getByRole('switch', { name: /Middle click closes/ });
+  await grow.scrollIntoViewIfNeeded();
+  await grow.click();
+  const was = await seconds.getAttribute('aria-checked');
+  await w.answer('winshell_status', { ...ws, dock: { ...ws.dock, clockSeconds: was !== 'true', reserve: false } });
+  await w.emit('winshell-file', null);
+  await expect(seconds).not.toHaveAttribute('aria-checked', was!);
+  await expect(page.getByRole('switch', { name: /Windows do not go under/ })).toHaveAttribute('aria-checked', 'false');
+  await expect(grow).toHaveAttribute('aria-checked', 'true');
+  // only that one is sent
+  await page.locator('.ws-applybar .btn:not(.ghost)').click();
+  const sent = (await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> };
+  expect(sent.patch).toEqual({ previewMiddleClose: true });
+});
+
 test('with an older MoonFiles the preview keeps to what it draws, and says why', async ({ page }) => {
   const ws = structuredClone(ANSWERS.winshell_status) as Record<string, unknown>;
   const app = { id: 'moonfiles', name: 'MoonFiles', installed: true, newer: true, version: '1.4.0-beta.4', running: true, memory: 0, latest: { version: '1.4.0-beta.5' }, why: '', error: '', retired: false };

@@ -82,6 +82,16 @@ pub fn add(paths: &[String]) -> Vec<Item> {
     list()
 }
 
+/// Words let go on the notch: an address is kept as a link.
+pub fn note(text: &str) -> Vec<Item> {
+    if let Some(i) = family::Item::new("link", text, "foolmoon").or_else(|| family::Item::new("text", text, "foolmoon")) {
+        if let Err(e) = family::add(vec![i]) {
+            crate::logs::write("foolmoon", &format!("shelf: {e}"));
+        }
+    }
+    list()
+}
+
 /// Takes off what `keys` name (a file's path, a text, an address).
 pub fn remove(keys: &[String]) -> Vec<Item> {
     let ats: Vec<u64> = family::all().into_iter().filter(|i| keys.iter().any(|k| if i.kind == "file" { k.eq_ignore_ascii_case(&i.value) } else { *k == i.value })).map(|i| i.at).collect();

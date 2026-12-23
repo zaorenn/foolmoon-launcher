@@ -230,6 +230,24 @@ pub fn open() -> Option<Held> {
     None
 }
 
+/// What is on the clipboard now that is not words.
+pub enum Things {
+    Files(Vec<String>),
+    /// As PNG.
+    Picture(Vec<u8>),
+}
+pub fn things() -> Option<Things> {
+    let held = open()?;
+    unsafe {
+        if IsClipboardFormatAvailable(CF_HDROP).is_ok() {
+            return read_files().map(Things::Files);
+        }
+        let b = read_dib()?;
+        drop(held);
+        dib_png(&b).map(|p| Things::Picture(p.0))
+    }
+}
+
 /// Everything that was on the clipboard, format by format, to put back after borrowing it (to copy
 /// the selected text, or to paste a result over it). Only its text was put back before: a picture,
 /// files copied in Explorer or formatted text were lost, and an empty clipboard kept the selection.

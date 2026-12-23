@@ -4,7 +4,7 @@ import { Ic } from '../ui/icons';
 import { composing } from '../ui/text';
 import { ask, clock, type Conv, Face, type Friend, nameOf, say, shortDay, type Snap, T } from './parts';
 
-export function SheetBox({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function SheetBox({ title, onClose, children, wide = false }: { wide?: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const back = useRef<Element | null>(null);
   useEffect(() => {
@@ -15,12 +15,12 @@ export function SheetBox({ title, onClose, children }: { title: string; onClose:
   const key = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
     if (e.key !== 'Tab') return;
-    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input,textarea')], at = all.indexOf(document.activeElement as HTMLElement);
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]),input,textarea,select')], at = all.indexOf(document.activeElement as HTMLElement);
     if (e.shiftKey ? at <= 0 : at === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0]?.focus(); }
   };
   return (
     <div className="veil" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-label={title} onKeyDown={key}>
+      <div className={'sheet' + (wide ? ' wide' : '')} ref={ref} role="dialog" aria-modal="true" aria-label={title} onKeyDown={key}>
         <header><h2>{title}</h2><button className="ib sx" onClick={onClose} aria-label={T.close} title={T.close}><Ic n="x" sw={2} size={14} /></button></header>
         {children}
       </div>

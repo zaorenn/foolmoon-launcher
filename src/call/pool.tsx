@@ -72,7 +72,7 @@ export function PoolPage({ x, ago, moving, onBad, bad }: { x: Conv; ago: (ms: nu
     return () => { clearTimeout(t); un.then(f => f()); ask({ do: 'pool-seen', conv: x.id }).catch(() => {}); };
   }, [x.id, load]);
   const add = (kind: Kind, what: string, name = '') => ask({ do: 'pool-add', conv: x.id, kind, name, about: '', what }).then(() => { onBad(''); return true; }, e => { onBad(say(e)); return false; });
-  const file = () => { setMore(false); invoke<string | null>('call_pick').then(p => { if (p) add('file', p); }, () => {}); };
+  const file = () => { setMore(false); invoke<string[]>('call_pick').then(l => (l ?? []).slice(0, 20).reduce((p, x) => p.then(() => add('file', x)), Promise.resolve() as Promise<unknown>), () => {}); };
   const words = (e: React.FormEvent) => {
     e.preventDefault();
     const t = text.trim(), link = /^https?:\/\/\S+$/i.test(t);

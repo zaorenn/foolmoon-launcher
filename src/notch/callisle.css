@@ -1,0 +1,20 @@
+/* The call that goes on, beside the notch and in its friends' part */
+.side-pager.isle{left:auto;right:calc(100% + 6px);bottom:auto;height:32px;gap:4px;padding:0 5px 0 6px}
+.stage.low .side-pager.isle{top:auto;bottom:0}
+.cwho{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 5px 0 2px;border:0;border-radius:13px;background:none;color:inherit;font:500 var(--f2) var(--font);cursor:pointer}
+.cwho time{font-variant-numeric:tabular-nums;color:var(--ok);transition:color .12s}
+.cwho.me time{color:#3fd08a}
+.cf{display:inline-flex}
+.cf>span{display:inline-flex;border-radius:50%;transition:box-shadow .12s}
+.cf>span+span{margin-left:-7px}
+.cf>.says{z-index:1;box-shadow:0 0 0 2px #3fd08a,0 0 8px #3fd08a88}
+.ckeys{display:inline-flex;gap:3px}
+.ckeys button{width:26px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:12px;background:var(--bump);color:var(--ink);cursor:pointer;transition:background var(--d1),color var(--d1)}
+.ckeys button:hover{filter:brightness(1.2)}
+.ckeys button:disabled{opacity:.45;cursor:default}
+.ckeys .off{background:color-mix(in srgb,#e0454d 26%,transparent);color:color-mix(in srgb,#e0454d 70%,var(--ink))}
+.ckeys .end{background:#c8323a;color:#fff}
+:is(.ckeys button,.cwho):focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+.callrow{display:flex;align-items:center;gap:8px;margin:2px 0 8px;padding:5px 7px;border-radius:var(--r2);background:color-mix(in srgb,#2fae6e 14%,transparent)}
+.callrow b{flex:1;min-width:0;font:600 var(--f3) var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.callrow .ckeys button{width:32px;height:28px;border-radius:14px}

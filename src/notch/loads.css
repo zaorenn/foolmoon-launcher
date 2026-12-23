@@ -1,0 +1,10 @@
+/* Downloads and files from friends in the notch (the rows are friends.css' own) */
+.pill.loads{width:440px;padding:12px 14px 12px}
+.loadp{display:flex;flex-direction:column;gap:9px}
+.loadl{display:flex;flex-direction:column;gap:6px;max-height:270px;margin:0 -4px;padding:0 4px;overflow-y:auto;scrollbar-width:thin}
+.load{flex:none}
+.load .pt small{font-variant-numeric:tabular-nums}
+.load.complete>svg{color:var(--ok)}
+.load.error .pt small,.loade.bad{color:var(--bad)}
+.load .ib{width:28px;height:28px}
+.loade{margin:0;padding:4px 2px;font-size:var(--f2);color:var(--ink2)}

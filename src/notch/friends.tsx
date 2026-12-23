@@ -7,7 +7,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { api, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { composing } from '../ui/text';
-import { ask, brief, doing, doingIcon, Face, type FileInfo, Hold, type Hearing, type Msg, PUSH, pushSign, RoomIcon, say, size, T, type Thing } from '../call/parts';
+import { CallRow } from './callisle';
+import { ask, brief, type CallNow, type Desk, doing, doingIcon, Face, type FileInfo, Hold, type Hearing, type Msg, PUSH, pushSign, RoomIcon, say, size, T, type Thing } from '../call/parts';
 import { Duo, hearLine, listen } from '../call/hear';
 import type { Pal } from '../call/pals';
 import { T as W } from '../i18n/notch/friends';
@@ -83,11 +84,11 @@ function useMoved(id: string): [number | null, () => void] {
   return [at, () => set(null)];
 }
 /** A long name is cut before its ending: what kind of file it is always shows. */
-function FileName({ name }: { name: string }) {
+export function FileName({ name }: { name: string }) {
   const i = name.lastIndexOf('.'), cut = i > 0 && name.length - i <= 9 ? i : name.length;
   return <b className="fname" title={name}><span>{name.slice(0, cut)}</span>{name.slice(cut)}</b>;
 }
-/** A file a friend offers: taken from here the way it is in MoonCall, by holding on. */
+/** A file a friend offers: taken from here the way it is in MoonCall; one that can run, by holding on. */
 function PalFile({ m, conv, who }: { m: Msg; conv: string; who?: string }) {
   const f = m.file as FileInfo;
   const [at, still] = useMoved(m.id);
@@ -98,7 +99,7 @@ function PalFile({ m, conv, who }: { m: Msg; conv: string; who?: string }) {
     <div className={'palfile' + (f.danger ? ' danger' : '')}>
       <Ic n={f.danger ? 'alert' : 'doc'} size={18} />
       <span className="pt"><FileName name={f.name} /><small role="status">{bad || [who, size(f.size), st].filter(Boolean).join(' · ')}</small></span>
-      {f.way === 'offered' && !moves && <Hold className="ichip" label={T.fHold} holding={T.fHolding} onDone={() => go('take')} />}
+      {f.way === 'offered' && !moves && (f.danger ? <Hold className="ichip" label={T.fHold} holding={T.fHolding} onDone={() => go('take')} /> : <button className="ichip" onClick={() => go('take')}>{T.fTake}</button>)}
       {(f.way === 'stopped' || f.way === 'failed') && !moves && <button className="ichip" onClick={() => go('take')}>{T.fGo}</button>}
       {(moves || f.way === 'asked') && <button className="ichip" onClick={() => go('cancel')}>{T.fCancel}</button>}
       {f.way === 'done' && f.path && <button className="ichip" onClick={() => api.reveal(f.path!).catch(() => {})}>{T.fShow}</button>}
@@ -203,7 +204,7 @@ export function CardThing({ conv, text, found, children }: { conv: string; text:
 }
 
 /** What just went to whom, or came from whom, for a moment. */
-export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearing; pals: Pal[]; focus: () => void; note: string; pet?: React.ReactNode }) {
+export function PalsPanel({ pals, focus, note, pet, hearing, call, desk }: { call: CallNow | null; desk: Desk | null; hearing: Hearing; pals: Pal[]; focus: () => void; note: string; pet?: React.ReactNode }) {
   const [sel, setSel] = useState('');
   const [text, setText] = useState('');
   const [told, setTold] = useState('');
@@ -230,6 +231,7 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
   return (
     <motion.div className="pals" key="pals" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="shead">{pet ?? <Ic n="people" sw={2} size={14} />}<b>{N.title}</b><small>{pals.filter(x => x.on && !x.group).length || ''}</small><span className="sp" /><button className="sbtn" onClick={() => open(p.id)}>{N.open}</button></div>
+      {call && <CallRow c={call} d={desk} />}
       <div className="palrow" ref={row} role="listbox" aria-label={N.title} onWheel={e => { const r = row.current; if (r && r.scrollWidth > r.clientWidth && e.deltaY) { r.scrollLeft += e.deltaY; e.stopPropagation(); } }}>
         {pals.slice(0, 24).map(x => (
           <button key={x.id} role="option" aria-selected={x.id === p.id} data-pal={x.id} className={'pal' + (x.id === p.id ? ' on' : '') + (x.on ? '' : ' away')} title={x.name} onClick={() => setSel(x.id)} onDoubleClick={() => open(x.id)}>
@@ -242,6 +244,7 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
         <span className="pt"><b>{p.name}</b><small className={told || note ? 'told' : ''} role="status">{!told && !note && doingIcon(p.status) && <Ic n={doingIcon(p.status)} sw={2} size={11} />}{told || note || (along ? hearLine(along) : ear ? T.hYou(p.name) : line)}</small></span>
         {!p.group && p.on && (along || (p.status?.doing?.kind === 'music' && !ear)) && <button className={'ib' + (along ? ' on' : '')} aria-pressed={!!along} title={along ? T.hLeave : T.hear} aria-label={along ? T.hLeave : T.hear} onClick={hear}><Ic n="phones" sw={2} /></button>}
         {!p.group && p.on && <span className="pushes" role="group" aria-label={T.push}>{PUSH.slice(0, 5).map(([k, e]) => <button key={k} title={T.pushes[k]} aria-label={T.pushes[k]} onClick={() => push(k)}>{e}</button>)}</span>}
+        <button className="ib" title={T.attach} aria-label={T.attach} onClick={() => invoke<string[]>('call_pick').then(l => { if (l?.length) sendTo(p.id, l).then(() => tell(p.on ? N.sent : N.later), e => tell(say(e))); }, () => {})}><Ic n="attach" sw={2} /></button>
         <button className="ib" disabled={!p.on} title={p.going ? T.comeIn : T.call} aria-label={p.going ? T.comeIn : T.call} onClick={() => ask({ do: 'start', conv: p.id }).then(() => open(p.id), e => tell(say(e)))}><Ic n="phone" sw={2} /></button>
         {fly && <i key={fly.n} className="flown" aria-hidden="true">{fly.e}</i>}
       </div>

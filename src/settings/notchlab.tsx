@@ -10,7 +10,7 @@ import { motion, Reorder, useDragControls } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../ui/icons';
 import { Moon } from '../ui/moon';
-import { TAB_IDS, withFriends, withInbox, type Look, type TabId } from '../ui/look';
+import { TAB_IDS, withFriends, withInbox, withLoads, type Look, type TabId } from '../ui/look';
 import { DRESS_KEYS, EDGES, FACE, FACES, NOTCH_LOOKS, PATTERNS, SPRINGS, decoClass, dressVars, glowOf, paleNotch, springOf, widthOf, worn, type NotchLook } from '../ui/ndress';
 import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
 import { NOTCHES } from '../ui/look';
@@ -24,17 +24,17 @@ const IDLE: Look['idleShow'][] = ['clock', 'date', 'moon'];
 /** Paints beside the notch's own colours; one dropped on another mixes a new one. */
 const PAINTS = ['#a81f2b', '#d9632f', '#e0b23c', '#3f7d4e', '#1d6f78', '#2f55b0', '#6a3fa0', '#b8487a', '#f1efec', '#8a8f98'];
 const LOCKED: TabId[] = ['now', 'agent'];
-const ICON: Record<TabId, string> = { now: 'moon', agent: 'sparkle', inbox: 'chats', friends: 'people', shelf: 'box', weather: 'sun', clip: 'clip', focus: 'timer', sys: 'chip' };
+const ICON: Record<TabId, string> = { now: 'moon', agent: 'sparkle', inbox: 'chats', friends: 'people', loads: 'down', shelf: 'box', weather: 'sun', clip: 'clip', focus: 'timer', sys: 'chip' };
 /** Where each place puts the small notch on the small desk, from its top (px). */
 const Y: Record<Look['place'], number> = { island: 34, top: 0, bottom: 128 };
 
 /** The tabs that are on, in order, as the look says them (the old switches included). */
 export function tabsOf(l: Look): TabId[] {
-  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : p === 'inbox' ? l.inbox !== false : p === 'friends' ? l.friends !== false : true);
+  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : p === 'inbox' ? l.inbox !== false : p === 'friends' ? l.friends !== false : p === 'loads' ? l.loads !== false : true);
   const base = l.tabs?.length ? l.tabs : (['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]);
   const out = base.filter((p, i) => base.indexOf(p) === i && on(p));
   for (const p of LOCKED) if (!out.includes(p)) out.unshift(p);
-  return withFriends(withInbox(out, on('inbox')), on('friends'));
+  return withLoads(withFriends(withInbox(out, on('inbox')), on('friends')), on('loads'));
 }
 
 export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>) => void; L: 'tr' | 'en' }) {
@@ -56,7 +56,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
 
   // where a drop of the notch lands: the nearest of the three places
   const nearest = (y: number) => PLACES.reduce((a, b) => (Math.abs(Y[b] - y) < Math.abs(Y[a] - y) ? b : a));
-  const setTabs = (t: TabId[]) => upd({ tabs: t, shelf: t.includes('shelf'), weather: t.includes('weather'), sys: t.includes('sys'), inbox: t.includes('inbox'), friends: t.includes('friends') });
+  const setTabs = (t: TabId[]) => upd({ tabs: t, shelf: t.includes('shelf'), weather: t.includes('weather'), sys: t.includes('sys'), inbox: t.includes('inbox'), friends: t.includes('friends'), loads: t.includes('loads') });
   const toggle = (p: TabId) => { if (!LOCKED.includes(p)) setTabs(tabs.includes(p) ? tabs.filter(x => x !== p) : [...tabs, p]); };
 
   // the corner: dragged sideways, it rounds the notch from 10 to 32 px

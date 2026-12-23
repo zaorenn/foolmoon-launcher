@@ -118,6 +118,12 @@ pub async fn shelf_add(paths: Vec<String>) -> Vec<shelf::Item> {
     tauri::async_runtime::spawn_blocking(move || shelf::add(&paths)).await.unwrap_or_default()
 }
 
+/// Words or an address let go on the notch.
+#[tauri::command]
+pub async fn shelf_note(text: String) -> Vec<shelf::Item> {
+    tauri::async_runtime::spawn_blocking(move || shelf::note(&text)).await.unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn shelf_remove(paths: Vec<String>) -> Vec<shelf::Item> {
     tauri::async_runtime::spawn_blocking(move || shelf::remove(&paths)).await.unwrap_or_default()

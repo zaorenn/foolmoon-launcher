@@ -239,7 +239,8 @@ impl Engine {
             .max_concurrent_uni_streams(VarInt::from_u32(4))
             .datagram_receive_buffer_size(Some(1024 * 1024))
             // a call's picture that cannot go out in time is better dropped than late
-            .datagram_send_buffer_size(192 * 1024)
+            // (a whole picture of a game has to fit: cut off, it was asked for again, and again)
+            .datagram_send_buffer_size(512 * 1024)
             .build();
         let mode = relay_mode(&book);
         let mut b = Endpoint::builder(presets::Minimal).secret_key(key.clone()).alpns(vec![ALPN.to_vec()]).relay_mode(mode).transport_config(transport);
@@ -621,7 +622,11 @@ impl Engine {
             "waiting": st.book.waiting.iter().filter(|w| w.until > t).map(|w| json!({"id": w.id, "until": w.until})).collect::<Vec<_>>(),
             "call": st.call.as_ref().map(|c| json!({"id": c.id, "conv": c.conv, "peers": c.peers, "asked": c.asked, "since": c.since})),
             "ringing": st.ringing.as_ref().map(|r| json!({"id": r.id, "conv": r.conv, "from": r.from, "name": st.name_of(&r.from)})),
-            "moving": st.moving.iter().map(|((id, _), m)| json!({"id": id, "peer": m.peer, "at": m.at, "size": m.size, "out": m.part.is_none()})).collect::<Vec<_>>(),
+            "moving": st.moving.iter().map(|((id, _), m)| {
+                let said = m.pool.is_none().then(|| st.chats.iter().find_map(|(c, l)| l.recent().find(|x| x.id == *id).and_then(|x| x.file.as_ref()).map(|f| (c.clone(), f.name.clone())))).flatten();
+                let (conv, name) = said.unwrap_or_else(|| (m.pool.clone().unwrap_or_default(), String::new()));
+                json!({"id": id, "peer": m.peer, "at": m.at, "size": m.size, "out": m.part.is_none(), "conv": conv, "name": name, "pool": m.pool.is_some()})
+            }).collect::<Vec<_>>(),
         })
     }
 }

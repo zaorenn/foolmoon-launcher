@@ -49,6 +49,11 @@ pub fn has_app(id: &str) -> bool {
     member(id).is_some_and(|m| m.program().is_some())
 }
 
+/// Where an app's program is, when it is on this PC.
+pub(crate) fn program_of(id: &str) -> Option<PathBuf> {
+    member(id).and_then(Member::program)
+}
+
 /// The version of an app that is on this PC, or nothing.
 pub fn version_of(id: &str) -> String {
     member(id).filter(|m| m.program().is_some()).map(Member::version).unwrap_or_default()
