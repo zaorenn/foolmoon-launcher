@@ -226,7 +226,10 @@ export function notchGlass(l: Look): Glass | null {
   if (calm || !LIQUID.includes(l.material) || (l.notch !== 'glass' && l.notch !== 'perch')) return null;
   // the notch is dark by day too, and its words white
   const { clear, blur, ...rest } = l.finish, night = l.material === 'glass';
-  const x = resolve({ ...choice(l, theme), material: 'glass', ...(night ? {} : { stone: '' }), finish: night ? l.finish : rest });
+  const c = choice(l, theme), stone = night ? c.stone : '';
+  // glass nobody picked a colour for has none: what is behind it, dimmed as far as the words need it
+  const finish = { ...(stone ? {} : { tint: 0 }), ...(night ? l.finish : rest) };
+  const x = resolve({ ...c, material: 'glass', stone, finish });
   return x.finish.clear > 0.01 ? x.glass : null;
 }
 /** What the notch is cut from: polished black, or glass, or paper, whatever the windows are. */

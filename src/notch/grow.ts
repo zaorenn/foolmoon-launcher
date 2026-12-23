@@ -43,6 +43,8 @@ export class Grow {
   set: GrowSet = { spring: { stiffness: 520, damping: 42, mass: 0.9 }, still: false, px: 1, low: false, topTabs: false };
   /** Told whenever `aim` changes. */
   told = () => {};
+  /** Told whenever it was drawn at another size. */
+  drawn = () => {};
   private now: Size | null = null;
   private from: Size = { w: 0, h: 0 };
   private v: Size = { w: 0, h: 0 };
@@ -121,6 +123,7 @@ export class Grow {
     this.pill.style.height = h + 'px';
     const left = to.h - h;
     if (this.tabs) this.tabs.style.top = (this.set.low ? left : -left) + 'px';
+    this.drawn();
     if (this.beside) this.beside.style.clipPath = left <= 0 ? '' : this.set.low ? `inset(${left}px -40px 0 -40px)` : `inset(0 -40px ${left}px -40px)`;
   }
 

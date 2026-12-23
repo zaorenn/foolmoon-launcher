@@ -11,7 +11,7 @@ import { Ic } from '../ui/icons';
 import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
 import { watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
-import { lay } from './pane';
+import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
 import { BesideChip, FilmChip, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
@@ -432,6 +432,8 @@ function Notch() {
   const held = useRef<number[] | null>(null);
   const lastBox = useRef<number[] | null>(null);
   const reportHit = useRef(() => {});
+  /** Where the glass under the notch belongs while it is drawn at this size. */
+  const glassBox = useRef<(el: HTMLElement) => Lain>(() => [0, 0, 0, 0, 0]);
   const inputRef = useRef<HTMLInputElement>(null);
   const sp = useRef<Speaker | null>(null);
   const answerRef = useRef('');
@@ -1093,6 +1095,7 @@ function Notch() {
     if (!pill.current || !pin.current) return;
     const g = (grow.current = new Grow(pill.current, pin.current));
     g.told = () => reportHit.current();
+    g.drawn = () => { if (pill.current) follow(pill.current, () => glassBox.current(pill.current!)); };
     return g.follow();
   }, []);
   useLayoutEffect(() => {
@@ -1122,6 +1125,12 @@ function Notch() {
         for (let n: HTMLElement | null = e; n; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
         return [x * z, y * z, (x + e.offsetWidth) * z, (y + e.offsetHeight) * z];
       };
+      // flush with the edge of the screen the corners there are square: the glass goes on past it
+      const under = ([l, t, r, b]: number[], h: number): Lain => {
+        const c = getComputedStyle(el), rd = Math.min(parseFloat(look.place === 'bottom' ? c.borderTopLeftRadius : c.borderBottomLeftRadius) || 0, h / 2) * z, over = look.place === 'top' ? rd : 0;
+        return [l, t - over, r - l, b - t + over, rd];
+      };
+      glassBox.current = e => under(box(e), e.offsetHeight);
       let [pl, pt, pr, pb] = box(el);
       const aim = grow.current?.aim, low = look.place === 'bottom';
       // (it stays where its middle and its edge at the screen are)
@@ -1137,9 +1146,7 @@ function Notch() {
         l = Math.min(l, sl + dw); t = Math.min(t, low ? st - dh : st); r = Math.max(r, sr + dw); b = Math.max(b, low ? sb : sb + dh);
       }
       lastBox.current = [l, t, r, b];
-      // flush with the edge of the screen the corners there are square: the glass goes on past it
-      const c = getComputedStyle(el), rd = Math.min(parseFloat(low ? c.borderTopLeftRadius : c.borderBottomLeftRadius) || 0, h / 2) * z, over = look.place === 'top' ? rd : 0;
-      lay(el, notchGlass(look), 'growing' in el.dataset ? null : [pl, pt - over, pr - pl, pb - pt + over, rd]);
+      lay(el, notchGlass(look), 'growing' in el.dataset ? glassBox.current(el) : under([pl, pt, pr, pb], h));
       const k = held.current;
       if (k) api.notchHit(Math.min(l, k[0]), Math.min(t, k[1]), Math.max(r, k[2]) - Math.min(l, k[0]), Math.max(b, k[3]) - Math.min(t, k[1]));
       else api.notchHit(l, t, r - l, b - t);

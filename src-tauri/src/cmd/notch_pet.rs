@@ -182,7 +182,7 @@ pub fn notch_hit(x: f64, y: f64, w: f64, h: f64) {
     *notch::HIT.guard() = (x, y, w, h);
 }
 
-/// The glass the notch lies on, and where (page pixels: x, y, w, h, radius); nothing of it shows while the notch moves (no width).
+/// The glass the notch lies on, and where (page pixels: x, y, w, h, radius); without a width nothing of it shows.
 #[tauri::command]
 pub fn notch_glass(window: tauri::WebviewWindow, glass: Option<foolmoon_core::theme::Glass>, rect: [f64; 5]) -> bool {
     match glass {
@@ -191,6 +191,14 @@ pub fn notch_glass(window: tauri::WebviewWindow, glass: Option<foolmoon_core::th
             crate::liquid::take(&window);
             false
         }
+    }
+}
+
+/// The notch is on its way to another size and is drawn here now: its glass goes along.
+#[tauri::command]
+pub fn notch_glass_at(window: tauri::WebviewWindow, rect: [f64; 5]) {
+    if window.label() == "notch" {
+        crate::liquid::fit(&window, Some(crate::liquid::Lie::Rect(rect)));
     }
 }
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Next
+
+### The notch
+- Of liquid glass it is one glass all the way: resting, on its way and open. While it opened and closed, a see-through pane without any blur
+  stood in for the glass, and what was behind it showed through sharply.
+- The glass has no colour but what is behind it. The colour of a song's cover no longer lies over it, and glass nobody picked a colour for is
+  neutral.
+
 ## 0.9.0-beta.15
 
 ### Notifications in the notch

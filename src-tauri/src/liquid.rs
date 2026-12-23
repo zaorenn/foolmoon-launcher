@@ -7,7 +7,7 @@
 
 use crate::Lock;
 use foolmoon_core::theme::Glass;
-use rf_glass::{GlassOptions, GlassState, Material};
+use rf_glass::{GlassOptions, GlassState, Material, Shadow};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -51,10 +51,12 @@ fn options(w: &WebviewWindow, dark: bool, lie: Lie) -> GlassOptions {
             ([room, room, (w - 2. * room).max(0.), (h - 2. * room).max(0.)], r * s)
         }
         // (nothing to show: a speck outside the window, so that the glass is there at once when it is wanted again)
-        Lie::Rect([_, _, w, h, _]) if w < 1. || h < 1. => ([-9., -9., 1., 1.], 0.),
+        Lie::Rect([_, _, w, h, _]) if w < 1. || h < 1. => ([-400., -400., 1., 1.], 0.),
         Lie::Rect([x, y, w, h, r]) => ([x * s, y * s, w * s, h * s], r * s),
     };
-    GlassOptions { dark, radius_px: Some(radius as f32), cut_corners: true, shape: Some(shape.map(|v| v as f32)), shadow: None }
+    // a glass that moves throws its own shadow: one drawn by the page would be a frame ahead of it
+    let shadow = matches!(lie, Lie::Rect(_)).then_some(Shadow { opacity: 0.3, dy: 6., blur: 26. });
+    GlassOptions { dark, radius_px: Some(radius as f32), cut_corners: true, shape: Some(shape.map(|v| v as f32)), shadow }
 }
 
 /// Puts glass under the window, or changes the glass it has. False when there is none to be had.
