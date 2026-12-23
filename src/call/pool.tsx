@@ -7,11 +7,10 @@ import { Ic } from '../ui/icons';
 import { loose } from '../ui/text';
 import { tryOut } from '../settings/try';
 import { LookView, WidgetPic } from './gift';
-import { ask, type Conv, Face, Hold, say, size, T } from './parts';
+import { ask, type Conv, Face, Hold, say, size, T, type Thing } from './parts';
 import './pool.css';
 
-type Kind = 'file' | 'look' | 'widget' | 'link' | 'note';
-export type Thing = { id: string; by: string; who: string; hue: number; at: number; kind: Kind; name: string; about?: string; size: number; code: string; danger: boolean; mine: boolean; canRemove: boolean; new: boolean; path: string | null; has: string[]; wanted: boolean; got: number | null };
+type Kind = Thing['kind'];
 const KINDS: Kind[] = ['file', 'look', 'widget', 'link', 'note'];
 const PIC = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
 const icon = (n: string) => (PIC.test(n) ? 'image' : /\.(mp4|mkv|mov|webm|avi)$/i.test(n) ? 'play' : /\.(mp3|flac|wav|ogg|m4a|opus)$/i.test(n) ? 'note' : /\.(zip|7z|rar|tar|gz)$/i.test(n) ? 'box' : /\.(tsx?|jsx?|rs|py|json|css|html|c|cpp|cs|sh|ps1)$/i.test(n) ? 'term' : 'doc');

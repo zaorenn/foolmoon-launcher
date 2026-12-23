@@ -11,6 +11,8 @@ export const T = i18n.T[L];
 const loc = L === 'tr' ? 'tr-TR' : 'en-US';
 
 export type Live = { way: 'home' | 'direct' | 'helped'; ms: number } | null;
+/** One thing in a pool. */
+export type Thing = { id: string; by: string; who: string; hue: number; at: number; kind: 'file' | 'look' | 'widget' | 'link' | 'note'; name: string; about?: string; size: number; code: string; danger: boolean; mine: boolean; canRemove: boolean; new: boolean; path: string | null; has: string[]; wanted: boolean; got: number | null };
 export type FileInfo = { name: string; size: number; path?: string; way: 'offered' | 'asked' | 'done' | 'refused' | 'stopped' | 'failed'; danger: boolean; taken?: string[] };
 /** How a friend says they are: a sign, a line, and what they do right now if they let it be seen. */
 export type Status = { mood?: string; line?: string; until?: number; doing?: { kind: 'music' | 'focus' | 'play'; a?: string; b?: string; until?: number } | null };
