@@ -72,6 +72,18 @@ test('a file dragged over the notch goes to the friend whose moon it is let go o
   await expect.poll(() => did(w, 'offer')).toEqual([{ do: 'offer', conv: ELIF, path: paths[0] }]);
   expect((await w.calls()).some(c => c.cmd === 'shelf_add')).toBe(false);
   await expect(page.locator('.palcard')).toContainText('Sent to Elif');
+  // for one who is away it waits until they come
+  await w.emit('tauri://drag-enter', { paths, position: { x: 340, y: 60 } });
+  const can = page.locator('.paldrop [data-pal]', { hasText: 'Can' });
+  await expect(can).toHaveClass(/\baway\b/);
+  await page.waitForTimeout(500);
+  const c = (await can.boundingBox())!, there = { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+  await w.emit('tauri://drag-over', { position: there });
+  await expect(can).toHaveClass(/\bon\b/);
+  await shot(page, 'n2b-away');
+  await w.emit('tauri://drag-drop', { paths, position: there });
+  await expect.poll(async () => (await did(w, 'offer')).at(-1)).toEqual({ do: 'offer', conv: CAN, path: paths[0] });
+  await expect(page.locator('.palcard')).toContainText('Goes when Can is here');
   // anywhere else it is put on the shelf as before
   await w.emit('tauri://drag-enter', { paths, position: { x: 2, y: 2 } });
   await w.emit('tauri://drag-drop', { paths, position: { x: 2, y: 2 } });

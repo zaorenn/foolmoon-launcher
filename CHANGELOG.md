@@ -88,7 +88,7 @@
   are focusing show only when you switch that on.
 - Small pushes: nudge, wave, a heart, a coffee, a laugh. They come down in the notch and are given back with one press.
 - The notch has a tab for friends: their moons, what they are up to, a word or a call from there. Drag a file over the notch and let go on
-  somebody's moon, and it goes to them.
+  somebody's moon, and it goes to them; for one who is away it waits until they come.
 - What a friend wrote is read in the notch, on that tab, and answered there: in words, or with one of the short answers that fit it. MoonCall need not be
   opened, and a message counts as read only after it stood there for a moment.
 - Discover and Widgets have a "send to a friend" button.

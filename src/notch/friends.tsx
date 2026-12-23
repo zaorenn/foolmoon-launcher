@@ -19,11 +19,11 @@ import './friends.css';
 const N = W[L];
 const Head = ({ p, size, talk }: { p: Pal; size: number; talk?: boolean }) => (p.group ? <RoomIcon name={p.name} size={size} /> : <Face hue={p.hue} on={p.on} size={size} talk={talk} />);
 
-/** The moons a dragged file can be let go on. The one under the pointer is known by its data-pal. */
+/** The moons a dragged file can be let go on; for one who is away it waits until they come. The one under the pointer is known by its data-pal. */
 export function PalDrop({ pals, aim }: { pals: Pal[]; aim: string }) {
-  const l = pals.filter(p => p.on).slice(0, 6);
+  const l = pals.slice(0, 6);
   if (!l.length) return null;
-  return <div className="paldrop" aria-label={N.dropOn}>{l.map(p => <span key={p.id} data-pal={p.id} className={aim === p.id ? 'on' : ''}><Head p={p} size={38} talk={aim === p.id} /><b>{p.name}</b></span>)}</div>;
+  return <div className="paldrop" aria-label={N.dropOn}>{l.map(p => <span key={p.id} data-pal={p.id} className={(aim === p.id ? 'on' : '') + (p.on ? '' : ' away')}><Head p={p} size={38} talk={aim === p.id} /><b>{p.name}</b></span>)}</div>;
 }
 /** Which friend's moon lies under a point of the window (in its own pixels). */
 export const palAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-pal]')?.dataset.pal ?? '';
@@ -84,7 +84,7 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
       <div className="shead">{pet ?? <Ic n="people" sw={2} size={14} />}<b>{N.title}</b><small>{pals.filter(x => x.on && !x.group).length || ''}</small><span className="sp" /><button className="sbtn" onClick={() => open(p.id)}>{N.open}</button></div>
       <div className="palrow" ref={row} role="listbox" aria-label={N.title} onWheel={e => { const r = row.current; if (r && r.scrollWidth > r.clientWidth && e.deltaY) { r.scrollLeft += e.deltaY; e.stopPropagation(); } }}>
         {pals.slice(0, 24).map(x => (
-          <button key={x.id} role="option" aria-selected={x.id === p.id} data-pal={x.on ? x.id : undefined} className={'pal' + (x.id === p.id ? ' on' : '') + (x.on ? '' : ' away')} title={x.name} onClick={() => setSel(x.id)} onDoubleClick={() => open(x.id)}>
+          <button key={x.id} role="option" aria-selected={x.id === p.id} data-pal={x.id} className={'pal' + (x.id === p.id ? ' on' : '') + (x.on ? '' : ' away')} title={x.name} onClick={() => setSel(x.id)} onDoubleClick={() => open(x.id)}>
             <span className="pf"><Head p={x} size={42} />{x.status?.mood && <i>{x.status.mood}</i>}{x.unread + x.fresh > 0 && <em>{x.unread + x.fresh > 9 ? '9+' : x.unread + x.fresh}</em>}</span>
             <b>{x.name}</b>
           </button>

@@ -837,9 +837,9 @@ function Notch() {
   const push = useNudge(focusOn);
   const [palNote, setPalNote] = useState('');
   const toPal = (pal: string, paths: string[]) => {
-    const n = pals.find(p => p.id === pal)?.name ?? '';
+    const to = pals.find(p => p.id === pal), n = to?.name ?? '';
     setPanel('friends');
-    sendTo(pal, paths).then(() => { cue('drop'); setPalNote(PN.gave(n)); }, e => setPalNote(palSay(e))).finally(() => window.setTimeout(() => setPalNote(''), 3200));
+    sendTo(pal, paths).then(() => { cue('drop'); setPalNote(to?.on ? PN.gave(n) : PN.kept(n)); }, e => setPalNote(palSay(e))).finally(() => window.setTimeout(() => setPalNote(''), 3200));
   };
   const shelf = useShelf(look.shelf, () => setPanel('shelf'), toPal);
   // Which tab the notch opens on next time: MoonAgent while it works; otherwise the last one seen,

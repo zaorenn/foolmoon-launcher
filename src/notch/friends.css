@@ -42,6 +42,7 @@
 .paldrop span[data-pal]>*{pointer-events:none}
 .paldrop span[data-pal] b{max-width:100%;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .paldrop .on{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink);transform:translateY(-3px) scale(1.09)}
+.paldrop .away:not(.on){opacity:.55}
 /* a small push */
 .pill.nudge{width:370px;padding:12px 14px}
 .nudgec{flex-direction:row;align-items:center;gap:13px;min-height:46px}
