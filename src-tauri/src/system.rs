@@ -320,8 +320,28 @@ pub fn media_key(action: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Win and a key, pressed for the user.
+fn with_win(vk: u16) {
+    let k = |vk: u16, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, time: 0, dwExtraInfo: crate::winkey::OURS } },
+    };
+    unsafe { SendInput(&[k(0x5B, false), k(vk, false), k(vk, true), k(0x5B, true)], std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// The screens go dark until the mouse or a key is touched; the PC goes on.
+fn screens_off() -> Result<(), String> {
+    use tauri::Manager;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SC_MONITORPOWER, WM_SYSCOMMAND};
+    let w = crate::moon::app().and_then(|a| a.get_webview_window("notch")).and_then(|w| w.hwnd().ok()).ok_or("no window")?;
+    // the hand is still on its way off the mouse
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    unsafe { PostMessageW(Some(windows::Win32::Foundation::HWND(w.0)), WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(2)) }.map_err(|e| e.message())
+}
+
 /// Runs a launcher/hotkey system command: "lock", "sleep", "restart", "shutdown", "sign-out",
-/// "empty-trash", "dark-mode", "volume-up", "volume-down", "mute", "volume:40", media keys.
+/// "empty-trash", "desktop", "tasks", "screen-off", "dark-mode", "volume-up", "volume-down", "mute", "volume:40", media keys.
 pub fn run(action: &str) -> Result<(), String> {
     if let Some(v) = action.strip_prefix("volume:") {
         return set_volume(v.trim().parse().map_err(|_| "bad volume")?);
@@ -329,6 +349,15 @@ pub fn run(action: &str) -> Result<(), String> {
     match action {
         "lock" | "sleep" | "restart" | "shutdown" | "sign-out" => power(action),
         "empty-trash" => empty_recycle_bin(),
+        "desktop" => {
+            with_win(0x44);
+            Ok(())
+        }
+        "tasks" => {
+            with_win(0x09);
+            Ok(())
+        }
+        "screen-off" => screens_off(),
         "wake" => {
             crate::wake::toggle();
             Ok(())

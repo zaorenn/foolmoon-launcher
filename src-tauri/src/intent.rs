@@ -918,6 +918,11 @@ const KEYS: &[(&str, &[&str])] = &[
         "win+d",
         &["masaustunu goster", "masaustune don", "masaustune gec", "tum pencereleri kucult", "butun pencereleri kucult", "show desktop", "go to desktop", "minimize all windows", "minimize all"],
     ),
+    // no keys of Windows' for it: FoolMoon turns them off itself (system.rs)
+    (
+        "screen-off",
+        &["ekrani kapat", "ekranlari kapat", "monitoru kapat", "monitorleri kapat", "turn off screen", "turn screen off", "turn off screens", "turn off monitor", "turn monitor off", "turn off monitors", "turn off display", "screen off"],
+    ),
     (
         "win+shift+s",
         &[
@@ -1128,10 +1133,16 @@ fn keys_said(combo: &str, tr: bool) -> (String, String, String) {
     let t = |a: &str, b: &str| if tr { a.to_string() } else { b.to_string() };
     match combo {
         "win+d" => (t("Masaüstü", "Desktop"), t("Masaüstü gösterildi.", "Here's the desktop."), t("Masaüstünü gösterir (Win+D)", "Shows the desktop (Win+D)")),
+        "screen-off" => (t("Ekran", "Screen"), t("Ekran kapanıyor; fareyi oynatınca açılır.", "The screen goes off; move the mouse and it is back."), t("Ekranı kapatır, bilgisayar çalışmaya devam eder", "Turns the screen off; the PC goes on")),
         "win+shift+r" => (
             t("Ekran kaydı", "Screen recording"),
             t("Filme alınacak yeri seç; kayıt sürüyorsa bitti.", "Choose what to record; if one was running, it has ended."),
             t("Ekranı kaydeder, ikincisinde durdurur (Win+Shift+R)", "Records the screen, and stops it the second time (Win+Shift+R)"),
+        ),
+        "win+shift+d" => (
+            t("Ekrana çizim", "Drawing on the screen"),
+            t("Çizebilirsin; Esc bitirir.", "Draw away; Esc ends it."),
+            t("Ekranın üstüne çizdirir (Win+Shift+D)", "Lets you draw over the screen (Win+Shift+D)"),
         ),
         _ => (
             t("Ekran görüntüsü", "Screenshot"),
@@ -2958,7 +2969,8 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
                 crate::fg::restore();
                 std::thread::sleep(std::time::Duration::from_millis(180));
             }
-            (title, crate::computer::hotkey(combo).map(|_| said))
+            let done = if combo == "screen-off" { crate::system::run(combo) } else { crate::computer::hotkey(combo) };
+            (title, done.map(|_| said))
         }
     })
 }
@@ -2993,7 +3005,7 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
-    const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out"];
+    const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out", "desktop", "tasks", "screen-off"];
     const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:draw"];
     id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || id.starts_with("desk:") || VIEWS.contains(&id)
 }
@@ -3350,7 +3362,7 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
             ("Kilit ve tema", "Lock and theme", &["bilgisayarı kilitle", "karanlık moda geç", "aydınlık moda geç"], &["lock the computer", "dark mode", "light mode"]),
             ("Pano ve çöp", "Clipboard and bin", &["panoda ne var", "geri dönüşüm kutusunu boşalt"], &["what's on the clipboard", "empty the recycle bin"]),
             ("Disk, bellek ve ağ", "Disk, memory and network", &["disk ne kadar dolu", "RAM kullanımı", "IP adresim ne", "bilgisayar ne zamandır açık"], &["how much disk space is left", "memory usage", "what's my IP address", "uptime"]),
-            ("Pencereler", "Windows", &["pencereyi sola yasla", "tam ekran yap", "pencereyi küçült", "masaüstünü göster"], &["snap window left", "maximize the window", "minimize the window", "show desktop"]),
+            ("Pencereler", "Windows", &["pencereyi sola yasla", "tam ekran yap", "pencereyi küçült", "masaüstünü göster", "ekranı kapat"], &["snap window left", "maximize the window", "minimize the window", "show desktop", "turn off the screen"]),
             ("Masalar: pencereler yerleriyle", "Desks: windows and their places", &["bunu iş masası olarak kaydet", "iş masasını aç", "önceki masaya dön"], &["save this as my work desk", "open my work desk", "go back to the previous desk"]),
             ("Ekrandaki QR kodu", "The QR code on the screen", &["ekrandaki QR kodunu oku", "QR kodunu aç"], &["read the QR code", "open the QR code on the screen"]),
             ("Üstte tutmak, uyanık tutmak", "Keeping on top, keeping awake", &["bu pencereyi üstte tut", "bilgisayarı iki saat uyanık tut", "artık uyuyabilirsin"], &["keep this window on top", "keep the PC awake for 2 hours", "you can sleep now"]),
@@ -3803,8 +3815,10 @@ mod tests {
         ] {
             assert_eq!(parse(s), Some(Intent::WinSettings(k)), "{s}");
         }
-        for (s, k) in [("masaüstünü göster", "win+d"), ("show desktop", "win+d"), ("ekran görüntüsü al", "win+shift+s"), ("take a screenshot", "win+shift+s"), ("ekranı kaydet", "win+shift+r"), ("stop the screen recording", "win+shift+r"), ("ekrana çiz", "win+shift+d"), ("draw on my screen", "win+shift+d")] {
+        for (s, k) in [("masaüstünü göster", "win+d"), ("show desktop", "win+d"), ("ekranı kapat", "screen-off"), ("turn off the screen", "screen-off"), ("ekran görüntüsü al", "win+shift+s"), ("take a screenshot", "win+shift+s"), ("ekranı kaydet", "win+shift+r"), ("stop the screen recording", "win+shift+r"), ("ekrana çiz", "win+shift+d"), ("draw on my screen", "win+shift+d")] {
             assert_eq!(parse(s), Some(Intent::Keys(k)), "{s}");
+            // each says what it does itself, and only the capture speaks of the snipping tool
+            assert_eq!(keys_said(k, false).0 == "Screenshot", k == "win+shift+s", "{s}");
         }
         for (s, a) in [
             ("bilgisayarı yeniden başlat", "restart"), ("restart the computer", "restart"), ("bilgisayarı kapat", "shutdown"), ("shut down the computer", "shutdown"),

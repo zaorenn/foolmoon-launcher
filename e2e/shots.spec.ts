@@ -293,6 +293,19 @@ test.describe('readme', () => {
     await shot(page, 'readme-desks');
   });
 
+  test('corners and keys', async ({ page }) => {
+    const settings_get = { ...SETTINGS, corners: { tl: 'sys:tasks', tr: 'clip', br: 'sys:desktop' }, keymap: { CapsLock: { tap: 'key:Escape', hold: 'ctrl' }, Insert: { tap: 'clip', hold: '' }, Pause: { tap: 'sys:lock', hold: '' } } };
+    await open(page, 'settings', { size: [1100, 860], answers: { ...RICH, ...NONE, settings_get } });
+    await toPage(page, 'Windows');
+    await page.locator('.cr').evaluate(e => e.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(700);
+    await shot(page, 'readme-corners');
+    await toPage(page, 'Shortcuts');
+    await page.locator('.km').evaluate(e => e.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(700);
+    await shot(page, 'readme-keys');
+  });
+
   test('waits', async ({ page }) => {
     const wait_choices = { downloads: true, song: null, battery: null, plugged: true, net: false, phone: false, friends: [{ id: ELIF, name: 'Elif' }], programs: ['Blender', 'DaVinci Resolve', 'Visual Studio Code', 'Steam'].map(name => ({ exe: name + '.exe', name })) };
     const w = await open(page, 'notch', { size: [760, 300], answers: { ...RICH, wait_choices } });

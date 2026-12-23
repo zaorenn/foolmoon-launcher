@@ -132,6 +132,19 @@ get a minute to stop it.
   <img src="docs/waits.webp" width="760" alt="The notch waiting for Blender to finish its work, and shutting the PC down then">
 </p>
 
+### Give the corners and the idle keys a job
+
+Leave the pointer in a corner of the screen and it shows the desktop, opens the clipboard or locks
+the PC. Caps Lock becomes Esc when it is tapped and Ctrl when it is held, or the key that opens the
+search. Nothing to install and no driver.
+
+<p align="center">
+  <img src="docs/corners.webp" width="760" alt="A small desktop in Settings: three of its corners have a job, and a box of others stands below">
+</p>
+<p align="center">
+  <img src="docs/keys.webp" width="760" alt="The keyboard in Settings: Caps Lock is Esc and Ctrl, Insert opens the clipboard, Pause locks the PC">
+</p>
+
 ### Dress the desktop by playing with it
 
 The notch and the dock each have a workshop in Settings: a small desktop where the real thing is
@@ -342,6 +355,8 @@ and one focus session, straight from one another on this PC, with no server betw
 - 24 window layouts: halves, thirds, quarters, centre, next display and more. Any window can be kept
   on top, and whole arrangements kept as desks, each with its own shortcut if you like.
 - "Awake 2h" keeps the PC and its screen from sleeping for as long as you say.
+- Screen corners with a job each, and idle keys that get one: Caps Lock as Esc when tapped and Ctrl when held, or
+  as the key that opens the search.
 - The waiting pocket: "when Blender is done, shut the PC down", "tell me when Elif comes online". It waits for a render, a
   download, a song, a friend, a message, the battery or your phone, and gives you a minute to stop it before the PC goes off.
 - System commands: lock, sleep, restart, shut down, sign out, empty the Recycle Bin, dark mode,

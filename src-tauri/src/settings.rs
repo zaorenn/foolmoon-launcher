@@ -212,6 +212,12 @@ pub struct Settings {
     /// Windows' own combinations FoolMoon answers instead (combos.rs): switch -> on. Left out: as it
     /// comes, which is on for all but Win+E.
     pub win_keys: BTreeMap<String, bool>,
+    /// Keys that do something else (keymap.rs): the key's name -> what it does when tapped and when held.
+    pub keymap: BTreeMap<String, crate::keymap::Job>,
+    /// The screen's corners (corners.rs): "tl", "tr", "bl", "br" -> a command, as a shortcut has one.
+    pub corners: BTreeMap<String, String>,
+    /// How long the pointer rests in one before it counts, in milliseconds; 0 = as it comes.
+    pub corner_ms: u32,
     /// What is taken from the screen is copied but not kept in the Screenshots folder.
     pub snap_no_file: bool,
     /// No card with the picture after something was taken.
@@ -272,6 +278,8 @@ pub fn apply_basic(s: &Settings) {
     crate::tools::LANG.store(match s.lang.as_str() { "tr" => 1, "en" => 2, _ => 0 }, Ordering::Relaxed);
     crate::dictation::set_gain(s.mic_gain);
     crate::vault::set_plain(s.plain_files);
+    crate::keymap::apply(&s.keymap);
+    crate::corners::apply(s);
 }
 
 /// Virtual key for the dictation key name (0 = off).

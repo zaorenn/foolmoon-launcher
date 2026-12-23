@@ -27,6 +27,7 @@ mod components;
 mod dialog;
 mod computer;
 mod convert;
+mod corners;
 mod dictation;
 mod dictpolish;
 mod whisper;
@@ -90,6 +91,7 @@ mod hear;
 mod pals;
 mod habits;
 mod jobs;
+mod keymap;
 mod perms;
 mod evals;
 mod music;
@@ -697,6 +699,11 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
         return;
     }
     // Lens: freeze the screen and search a part of it
+    if cmd == "launcher" {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || toggle_launcher(&a));
+        return;
+    }
     if cmd == "live" {
         live::start(app);
         return;

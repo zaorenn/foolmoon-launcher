@@ -1,0 +1,34 @@
+/* Settings ▸ Shortcuts ▸ Idle keys */
+.km{margin:4px 0 26px}
+.km-board{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:var(--r4);background:var(--sunk);box-shadow:var(--sink-1);container-type:inline-size}
+.km-row{display:flex}
+.km-row:first-child{margin-bottom:6px}
+/* every row is 18.3 keys wide */
+.km-row>*{flex:none;width:calc(var(--w) * 100cqw / 18.3 - 4px);margin:0 2px;height:clamp(24px,5.1cqw,40px)}
+.km-row i,.km-row button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;overflow:hidden;border:0;border-radius:7px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink3);font:500 10px/1.1 var(--font);font-style:normal;transition:background 90ms,transform 90ms,box-shadow 90ms,color 90ms}
+.km-row i{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 5%,transparent)}
+.km-row button{background:var(--bump);box-shadow:var(--raise-1);color:var(--ink)}
+.km-row button:hover{box-shadow:var(--raise-2)}
+.km-row b{font-weight:600}
+.km-row small{max-width:100%;overflow:hidden;white-space:nowrap;font-size:9px;opacity:.9}
+.km-row button.did{background:var(--acc);color:var(--on-acc)}
+.km-row button.did b{font-weight:500;font-size:9px;opacity:.78}
+.km-row button.did small{font-size:10.5px;font-weight:600;opacity:1}
+.km-row button.on{box-shadow:0 0 0 2px var(--raise),0 0 0 4px var(--ink)}
+.km-row button:focus-visible{outline:2px solid var(--acc2);outline-offset:4px}
+.km-row .lit{background:var(--acc2);color:var(--canvas);transform:translateY(1.5px);box-shadow:0 0 16px color-mix(in srgb,var(--acc2) 55%,transparent)}
+.km-job{display:flex;flex-direction:column;gap:13px;margin-top:12px;padding:15px 16px;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-1)}
+.km-job header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.km-job header b{font-size:var(--f3);font-weight:600}
+.km-job header span{font-size:var(--f2);color:var(--ink2)}
+.km-ready{display:flex;flex-wrap:wrap;gap:6px}
+.km-ready .chip{height:28px;padding:0 12px;border:0;border-radius:99px;background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink2);font:500 var(--f2) var(--font)}
+.km-ready .chip:hover{color:var(--ink)}
+.km-ready .chip.on{background:var(--acc);box-shadow:none;color:var(--on-acc)}
+.km-two{display:flex;flex-wrap:wrap;gap:14px 24px}
+.km-two>*{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.km-two>* >span{font-size:var(--f2);color:var(--ink2)}
+.km-two select{width:230px;max-width:100%}
+.km-job footer{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px}
+.km-job footer small{font-size:var(--f2);color:var(--ink3)}
+.km-job .btn.ghost{margin:0}

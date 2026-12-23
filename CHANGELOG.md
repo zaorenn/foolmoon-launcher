@@ -61,6 +61,15 @@
 - The launcher says what a sentence will do while you type it, for everything MoonAgent does without a model.
 - After one letter the apps you use come first, no longer the commands that happen to begin with it.
 
+### Corners and idle keys
+- The corners of the screen do something: leave the pointer in one for a moment and it shows the desktop, locks the PC, opens the clipboard, sets a
+  desk up, or does whatever else a shortcut can do. Settings ▸ Windows has a small desktop whose corners the jobs are thrown at. They rest in
+  games, in films and while something is dragged.
+- A key that lies idle gets a job: Caps Lock is Esc when tapped and Ctrl when held, opens the search, deletes, or does nothing at all. The same
+  goes for Insert, Scroll Lock, Pause, Num Lock, the menu key, the right Ctrl and Shift, and F1 to F12. Settings ▸ Shortcuts shows the keyboard and lights up
+  what you press. With Shift the key is itself again, and no driver or second program is needed.
+- "Turn off the screen", "show the desktop" and "show the open windows" can have a shortcut too.
+
 ### On the screen
 - Win+Shift+T reads QR codes too. The code's address stands there before you open it; the code of a Wi-Fi gives its name and password. "Read the QR
   code" and "open the QR code on the screen" do it without a hand.

@@ -61,6 +61,8 @@ import { DevicesTab } from './devices';
 import { useCards } from './sharecard';
 import { NoticesTab } from './notices';
 import { TEXT as NOTICES_T } from '../i18n/settings/notices';
+import { Corners } from './corners';
+import { Keymap } from './keymap';
 import { Desks, type Desk } from './desks';
 import { TEXT as DESKS_T } from '../i18n/settings/desks';
 import { Home } from './home';
@@ -527,7 +529,9 @@ function App() {
 
   const dropped = useCards(p => { setQ(''); setTab(p); }, flash);
   const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'snap:film', title: T.filmCmd, icon: 'cam' }, { id: 'snap:draw', title: T.drawCmd, icon: 'pen' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'call', title: 'MoonCall', icon: 'phone' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
-  const sysCmds = [['lock', T.lock, 'lock'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['awake', T.awakeCmd, 'cup'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
+  const sysCmds = [['desktop', T.deskShow, 'desk'], ['tasks', T.tasksCmd, 'win'], ['lock', T.lock, 'lock'], ['screen-off', T.screenOff, 'screen'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['awake', T.awakeCmd, 'cup'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
+  /** All a corner of the screen or an idle key can be given. */
+  const jobs = [{ id: 'launcher', title: T.openLauncher, icon: 'search' }, ...launcherCmds, { id: 'notch', title: T.notchKeys, icon: 'keyb' }, { id: 'lens', title: T.lensKey, icon: 'search' }, { id: 'live', title: T.liveKey, icon: 'eye' }, ...sysCmds, ...desks.map(d => ({ id: 'desk:' + d.id, title: T.deskCmd(d.name), icon: 'desk' })), ...(desks.length ? [{ id: 'desk-back', title: T.deskBack, icon: 'undo' }] : [])];
   const cmdTitle = (id: string) => [...launcherCmds, ...sysCmds].find(c => c.id === id)?.title
     ?? (id === 'desk-back' ? T.deskBack : id.startsWith('desk:') ? T.deskCmd(desks.find(d => 'desk:' + d.id === id)?.name ?? '?') : undefined)
     ?? WM.find(w => 'wm:' + w.id === id)?.title ?? ({ notch: T.notchKeys, lens: T.lensKey, live: T.liveKey } as Record<string, string>)[id] ?? id;
@@ -917,6 +921,7 @@ function App() {
             {row('lens', T.lensKey, 'search')}
             {row('live', T.liveKey, 'eye')}
           </div>
+          <Keymap L={L} s={s} save={save} cmds={jobs} />
           <WinKeysCard s={s} save={save} Field={Field} Toggle={Toggle} />
           <div className="grp">{T.sysGrp}</div>
           <div className="card">{sysCmds.map(c => row(c.id, c.title, c.icon))}</div>
@@ -927,6 +932,7 @@ function App() {
         {tab === 'dock' && <WinShellHub page="dock" look={look} updLook={upd} flash={flash} />}
         {tab === 'windows' && s && <>
           <Desks L={L} flash={flash} toKeys={() => setTab('keys')} />
+          <Corners L={L} s={s} save={save} look={look} cmds={jobs} />
           <WinShellHub page="windows" look={look} updLook={upd} flash={flash} quiet={!!s.quiet_shell} setQuiet={v => save({ ...s, quiet_shell: v })} />
           <p className="lead">{T.wmLead}</p>
           <Field title={T.gap} sub={T.gapSub}>

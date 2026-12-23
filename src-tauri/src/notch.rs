@@ -315,6 +315,7 @@ pub fn start(app: AppHandle) {
         // since when the cursor is over the notch, and since when it is not
         let mut over: Option<Instant> = None;
         let mut out: Option<Instant> = None;
+        let mut corners = crate::corners::Watch::default();
         let mut wait = Duration::from_millis(33);
         loop {
             std::thread::sleep(wait);
@@ -378,6 +379,7 @@ pub fn start(app: AppHandle) {
             if p != was_at {
                 (was_at, moved) = (p, Instant::now());
             }
+            corners.look(&app, p, full == Some(true));
             let (x, y, w, h) = *HIT.guard();
             let cx = (p.x - pos.left) as f64 / scale;
             let cy = (p.y - pos.top) as f64 / scale;
@@ -420,8 +422,8 @@ pub fn start(app: AppHandle) {
             }
             let near = near || (!is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
             wait = next_look(moved.elapsed(), near);
-            // (on its way in or out: the next look decides)
-            if within != inside {
+            // (on its way in or out, or in a corner of the screen: the next look decides)
+            if within != inside || corners.counting() {
                 wait = Duration::from_millis(12);
             }
             if through != Some(!inside) {

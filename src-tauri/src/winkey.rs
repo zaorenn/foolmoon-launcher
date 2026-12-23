@@ -451,6 +451,7 @@ pub fn health() -> serde_json::Value {
 /// A take that is talking goes on until its key really comes up, which the hook or the watch on
 /// Space (arm_talk) still sees: forgetting it here left it listening until Esc.
 unsafe fn forget_held() {
+    crate::keymap::forget();
     HELD.store(false, Ordering::Relaxed);
     PASSED.store(false, Ordering::Relaxed);
     WIN_PHYS.store(false, Ordering::Relaxed);
@@ -902,13 +903,21 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
             injected = false;
         }
         // typed on the keyboard of the PC beside this one (MoonFiles, `remote_input.rs`): the user's own hand
-        if kb.dwExtraInfo == TYPED_BESIDE {
+        // (and what a key with another job became, keymap.rs: Esc from Caps Lock closes the capture as Esc does)
+        let mapped = kb.dwExtraInfo == crate::keymap::MAPPED;
+        if kb.dwExtraInfo == TYPED_BESIDE || mapped {
             injected = false;
         }
         let vk = kb.vkCode as u16;
         let msg = wparam.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+        if !injected && !mapped && (down || up) {
+            let talks = vk == DICT_VK.load(Ordering::Relaxed) || vk == AGENT_VK.load(Ordering::Relaxed);
+            if crate::keymap::key(vk, down, kb.time, talks) {
+                return LRESULT(1);
+            }
+        }
         if !injected && vk == VK_ESCAPE.0 && task_key(down) {
             return LRESULT(1);
         }
