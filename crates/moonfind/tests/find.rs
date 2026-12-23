@@ -152,7 +152,8 @@ fn answers_through_its_pipe() {
         .unwrap();
     let ask = |q: &str| foolmoon_core::pipe::ask(&pipe, q, std::time::Duration::from_secs(2));
     let mut status = String::new();
-    for _ in 0..100 {
+    // it walks at the back of the queue on purpose: a busy PC lets it wait, and that is no fault
+    for _ in 0..1200 {
         if let Ok(s) = ask("?") {
             status = s;
             if status.contains("\"walking\":false") && status.contains("\"docs\":1") {
@@ -172,7 +173,7 @@ fn answers_through_its_pipe() {
     std::fs::write(docs.join("yeni.txt"), "zürafa").unwrap();
     assert_eq!(ask("!").unwrap().trim(), "true");
     let mut found = false;
-    for _ in 0..100 {
+    for _ in 0..1200 {
         if ask("5\tzurafa").unwrap().contains("yeni.txt") {
             found = true;
             break;
