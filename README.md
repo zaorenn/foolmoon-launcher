@@ -173,10 +173,14 @@ account. Scan a code, compare six digits, done. The phone's notifications come t
 there, its calls ring there, and files and copied text go both ways. The phone can be this PC's touchpad and
 keyboard. Say "find my phone", or "open this page on my phone" and go on reading on the sofa.
 
+Two PCs on one desk need one mouse and one keyboard: push the pointer over the edge of the screen and it goes on
+on the other PC, with everything you type.
+
 ### A whole look at once
 
 Settings ▸ Discover shows whole desktops, ready-made or shared by others, over your own wallpaper
-before anything changes. Windows, notch and dock change together or one by one.
+before anything changes. Windows, notch and dock change together or one by one. **Make a card** turns
+yours into a picture that carries the look itself: drop it on Settings, or paste it there, to try it.
 
 <p align="center">
   <img src="docs/discover.webp" width="760" alt="Settings ▸ Discover: a look tried on a small desktop, and the list to pick from">
@@ -361,7 +365,8 @@ and one focus session, straight from one another on this PC, with no server betw
 ### Widgets
 
 - 30 ready ones, 15 themes, 8 layouts, and a workshop. A widget is a line of text to share, and holds
-  only words, numbers and colours, so one from somebody else cannot run anything.
+  only words, numbers and colours, so one from somebody else cannot run anything. It can be sent as a
+  picture that carries it, and the community's are on a shelf of their own.
 
 ### MoonCall
 
@@ -385,6 +390,8 @@ and one focus session, straight from one another on this PC, with no server betw
   the phone and, if you want one clipboard for all, to your other PCs. What a password manager marks as private goes nowhere.
 - Notifications are answered from the notch and put away on both sides; calls can be answered or refused.
 - The phone as a touchpad, a keyboard, a sound wheel and a slide clicker, once you allow it here.
+- One mouse and keyboard for the PCs beside this one: drag them to their side in Settings, then push the pointer over that edge. A
+  locked PC lets nothing in, and Ctrl+Alt+Backspace always brings the mouse home.
 
 ### MoonAgent
 

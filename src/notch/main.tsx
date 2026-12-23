@@ -12,6 +12,7 @@ import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
 import { watchLook, motionMode, getLook, pref, type Look } from '../ui/look';
 import { cue } from '../ui/sound';
+import { BesideChip, FilmChip, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
 import { useMusic, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
 import { LiveWords } from './words';
@@ -806,6 +807,7 @@ function Notch() {
   const pals = usePals();
   const list = panelsOf(look, pals.length > 0);
   const phone = usePhone();
+  const filmed = useFilm(), over = useBeside(phone);
   const news = useInbox(opens && panel === 'inbox');
   const push = useNudge(focusOn);
   const [palNote, setPalNote] = useState('');
@@ -1277,7 +1279,7 @@ function Notch() {
     </span>
   ) : null;
   /** Resting with nothing to show but the moon. */
-  const bare = mode === 'idle' && !playing && !rang && !next && look.idleShow === 'moon';
+  const bare = mode === 'idle' && !playing && !rang && !next && filmed == null && !over && look.idleShow === 'moon';
 
   return (
     // Motion measures in the window's pixels and moves in the page's; unscaled, the notch jumped off its place while it opened
@@ -1363,13 +1365,15 @@ function Notch() {
               </button>
             )}
             {!petNear && calls.call && <CallChip c={calls.call} now={nowMs} />}
+            {!petNear && filmed != null && <FilmChip since={filmed} />}
+            {mode === 'idle' && !petNear && over && <BesideChip b={over} />}
             {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
             {mode === 'idle' && !petNear && news.fresh > 0 && <span className="newn" title={T.freshTip(news.fresh)}><i />{news.fresh > 9 ? '9+' : news.fresh}</span>}
             {mode === 'idle' && !petNear && dlChip}
             {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
             {mode === 'peek' && !petNear && (hogCard || flowCard)}
             {playing && !petNear && <MusicBar track={music.track!} cover={music.cover} line={sung} />}
-            {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && !calls.call && look.idleShow !== 'moon' && (
+            {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && !calls.call && filmed == null && !over && look.idleShow !== 'moon' && (
               <span className="clock">
                 {look.weather && <WeatherChip w={weather} />}
                 {look.idleShow === 'date' && <em>{now.toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' })}</em>}

@@ -49,3 +49,59 @@ test('what others shared is listed, and a shelf not open yet says so', async ({ 
   await page.locator('.mk-card', { hasText: 'Tide' }).click();
   await expect(page.locator('.mk-name')).toContainText('Ece');
 });
+
+const TIDE = { moonpack: 2, name: 'Tide', author: 'Ece', theme: { base: 'new', colors: { acc: '#3aa6d8' }, look: { notch: 'perch' } } };
+/** A QR code's rows, for the picture's sake: the real ones come from the app. */
+const QR = Array.from({ length: 105 }, (_, y) => Array.from({ length: 105 }, (_, x) => (x < 4 || y < 4 || x > 100 || y > 100 ? '0' : (x * 7 + y * 13 + x * y) % 5 < 2 ? '1' : '0')).join(''));
+
+test('the desktop becomes a card: a picture to copy or keep, with its code', async ({ page }) => {
+  const w = await go(page, { pack_share_encode: 'foolmoon://pack/abc', postcard_qr: QR, postcard_make: 'C:/x.png', wallpaper_thumb: null });
+  await page.getByLabel('Name of your look').fill('Midnight sea');
+  await page.getByLabel('Your name (optional)').fill('Ada');
+  await page.getByRole('button', { name: 'Make a card' }).click();
+  const box = page.getByRole('dialog', { name: 'Card' });
+  await expect(box.locator('.pc-name')).toContainText('Midnight sea');
+  await expect(box.locator('.pc-qr svg')).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/card.png` });
+  await box.getByRole('button', { name: 'Copy the picture' }).click();
+  await expect(box).toHaveCount(0);
+  const made = (await w.calls()).filter(c => c.cmd === 'postcard_make').map(c => c.args as { at: number[]; scale: number; code: string; name: string; keep: boolean });
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({ name: 'Midnight sea', keep: false });
+  // as large a picture from a small window as from a big one
+  expect(made[0].at[2] * made[0].scale).toBeCloseTo(1776, 0);
+  // from the card to the public shelf: the form is filled in, the user sends it
+  await page.getByRole('button', { name: 'Make a card' }).click();
+  await box.getByRole('button', { name: 'Put it on the community shelf' }).click();
+  await box.getByLabel('Say it in a sentence (optional)').fill('Calm at night');
+  await box.getByRole('button', { name: 'Calm', exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/card-send.png` });
+  await box.getByRole('button', { name: 'Send on GitHub' }).click();
+  await expect(box).toHaveCount(0);
+  const url = new URL(JSON.stringify((await w.calls()).map(c => c.args)).match(/https:\/\/github\.com[^"\\]+/)![0]);
+  expect(url.searchParams.get('title')).toBe('[market] Midnight sea');
+  expect(url.searchParams.get('body')).toBe('foolmoon://pack/abc\n\nabout: Calm at night\ntags: calm');
+  // Esc puts it away, and the button has the focus again
+  await page.getByRole('button', { name: 'Make a card' }).click();
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Make a card' })).toBeFocused();
+});
+
+test('a card let go on Settings or pasted there opens what it carries, on whatever page', async ({ page }) => {
+  const w = await open(page, 'settings', { size: [960, 800], answers: { winshell_status: ws, market_peek: TIDE, postcard_read: 'foolmoon://pack/abc' } });
+  await w.emit('tauri://drag-enter', { paths: ['C:/kart.png'], position: { x: 10, y: 10 } });
+  await expect(page.locator('.pc-drop')).toBeVisible();
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/card-drop.png` });
+  await w.emit('tauri://drag-drop', { paths: ['C:/kart.png'], position: { x: 10, y: 10 } });
+  await expect(page.locator('.pc-drop')).toHaveCount(0);
+  await expect(page.locator('.mk-name b')).toHaveText('Tide');
+  // the same page is open already: another one shows there too
+  await w.answer('market_peek', { ...TIDE, name: 'Ebb' });
+  await page.locator('h1').click();
+  await page.evaluate(() => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array([1, 2, 3])], 'x.png', { type: 'image/png' })); window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, cancelable: true })); });
+  await expect(page.locator('.mk-name b')).toHaveText('Ebb');
+  expect((await w.calls()).filter(c => c.cmd === 'postcard_read').map(c => c.args)).toEqual([{ path: 'C:/kart.png' }, { data: 'AQID' }]);
+});

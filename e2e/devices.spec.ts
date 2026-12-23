@@ -89,9 +89,66 @@ test('another PC: how it is added, the open page goes there, and one clipboard',
   await expect.poll(() => said(w)).toEqual([{ peer: null, what: { do: 'refresh' } }, { peer: null, what: { do: 'everyone' } }, { peer: null, what: { do: 'clips_on' } }]);
 });
 
+test('a PC is dragged to where it stands, moved with the keys, and one that stood there steps back', async ({ page }) => {
+  const LAP = { id: 'l1', name: 'Laptop', os: 'windows', here: true, side: '', battery: null }, TV = { id: 't1', name: 'Living room', os: 'windows', here: false, side: 'left', battery: null };
+  const state = { ...ON, devices: [LAP, TV, PIXEL] };
+  const w = await page_(page, state);
+  const desk = page.getByRole('group', { name: 'One mouse, one keyboard' });
+  await expect(desk.locator('.bs-pc')).toHaveCount(2);
+  const lap = desk.locator('.bs-pc', { hasText: 'Laptop' });
+  await lap.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  const [me, at] = [(await desk.locator('.bs-me').boundingBox())!, (await lap.boundingBox())!];
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(me.x + me.width / 2 + 90, me.y + 30, { steps: 8 });
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/beside-drag.png` });
+  await page.mouse.move(me.x + me.width / 2 + 150, me.y + 44, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await said(w)).at(-1)).toEqual({ peer: 'l1', what: { do: 'beside:right' } });
+  await w.emit('phone', { ...state, devices: [{ ...LAP, side: 'right' }, TV, PIXEL] });
+  await expect(page.locator('.bs-say')).toContainText('right edge');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/beside.png` });
+  // the arrow keys do it too; the PC that stood on the left steps back
+  await lap.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await said(w)).at(-1)).toEqual({ peer: 'l1', what: { do: 'beside:left' } });
+  await expect(desk.getByRole('button', { name: /^Living room: not beside/ })).toBeVisible();
+  // a click alone moves nothing
+  const n = (await said(w)).length;
+  await lap.click();
+  expect((await said(w)).length).toBe(n);
+  // it said no over there: the page says what to do
+  await w.emit('phone', { ...state, devices: [{ ...LAP, side: 'left' }, { ...TV, side: '' }, PIXEL], beside: { id: 'l1', name: 'Laptop', side: 'left', state: 'off', at: Date.now() } });
+  await expect(page.locator('.bs-say')).toContainText('doesn’t allow it');
+});
+
+test('the notch shows that the mouse is on the other PC, and a recording that a click ends', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: {} });
+  const there = { id: 'l1', name: 'Laptop', side: 'right', state: 'there' };
+  await w.emit('phone', { ...ON, beside: there });
+  await expect(page.locator('.bsc')).toHaveText('Laptop');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notch-beside.png` });
+  await w.emit('phone', { ...ON, beside: null });
+  await expect(page.locator('.bsc')).toHaveCount(0);
+  // why it did not get in stays a few seconds; an old reason is not shown at all
+  await w.emit('phone', { ...ON, beside: { ...there, state: 'off', at: Date.now() - 4500 } });
+  await expect(page.locator('.bsc')).toHaveText('Laptop doesn’t allow it');
+  await expect(page.locator('.bsc')).toHaveCount(0, { timeout: 4000 });
+  await w.emit('film', true);
+  await expect(page.locator('.filmc')).toHaveText('0:01', { timeout: 4000 });
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notch-film.png` });
+  await page.locator('.filmc').click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'snap_start').map(c => c.args)).toEqual([{ cmd: 'snap:film' }]);
+  await w.emit('film', false);
+  await expect(page.locator('.filmc')).toHaveCount(0);
+});
+
 test('an older MoonFiles shows no switch for what it cannot do', async ({ page }) => {
   await page_(page, { ...ON, devices: [PIXEL] });
-  await expect(page.getByRole('switch', { name: 'Phone as a remote' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Let my devices use this PC' })).toBeVisible();
   await expect(page.getByRole('switch', { name: 'One clipboard for my PCs' })).toHaveCount(0);
 });
 

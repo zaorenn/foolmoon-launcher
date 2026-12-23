@@ -242,12 +242,14 @@ export const inbox = {
   clear: () => invoke<void>('inbox_clear').catch(() => {}),
   ask: (peer: string | null, what: object) => invoke<void>('phone_ask', { peer, what }),
 };
-export type Device = { id: string; name: string; os: string; here: boolean; battery?: { percent: number; charging: boolean } | null };
+export type Device = { id: string; name: string; os: string; here: boolean; /** Where the PC stands beside this one ('' for nowhere); missing: this MoonFiles cannot do it. */ side?: string | null; battery?: { percent: number; charging: boolean } | null };
 /** Ay Köprüsü as MoonFiles keeps it (src-tauri/src/phone.rs). */
 export type PhoneState = {
   installed: boolean; on: boolean; problem: string | null; name: string | null; link: string | null; remote: boolean;
   /** Whether copied text goes to the paired PCs too; missing: this MoonFiles cannot do it. */
   clips?: boolean | null;
+  /** The PC beside this one that has the pointer now, or that did not let it in at `at`. */
+  beside?: { id: string; name: string; side: string; state: 'there' | 'off' | 'lost'; at?: number } | null;
   /** The link as a QR code's rows of 0s and 1s, with its quiet zone. */
   qr?: string[] | null;
   asks?: { key: string; kind: 'pair' | 'offer'; title: string; lines: string[]; code: string | null; no: string; yes: string }[] | null;

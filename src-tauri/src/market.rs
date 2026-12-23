@@ -1,8 +1,9 @@
-//! The market: looks people made, in one public list anyone can add to.
+//! The market: looks and widgets people made, in one public list anyone can add to.
 //!
 //! The list is a plain file (market/index.json in this repository); each entry carries a share code, the same one that is
 //! pasted by hand (packs.rs). A code is only colours, numbers and choices from fixed lists, and is checked
-//! here like any other pack, so nothing from the market can run or point anywhere.
+//! here like any other pack, so nothing from the market can run or point anywhere. A widget's code is only handed on: the page that
+//! draws it checks it (src/widgets/spec.ts).
 
 use crate::packs::{self, Pack};
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,9 @@ struct RawItem {
     tags: Vec<String>,
     #[serde(default)]
     code: String,
+    /// Who made it; a look's code says so itself.
+    #[serde(default)]
+    by: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -38,9 +42,18 @@ pub struct Item {
     pub pack: Pack,
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Widget {
+    pub id: String,
+    pub by: String,
+    pub about: String,
+    pub code: String,
+}
+
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Market {
     pub items: Vec<Item>,
+    pub widgets: Vec<Widget>,
     /// "" as fetched now; "offline" from the copy kept last time; "closed" when there is no list yet.
     pub state: String,
 }
@@ -49,21 +62,26 @@ fn line(s: &str, max: usize) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
+const WIDGET: &str = "foolmoon://widget/";
+
 /// The entries that are whole; a spoilt one is passed over, not the list with it.
-fn parse(bytes: &[u8]) -> Option<Vec<Item>> {
+fn parse(bytes: &[u8]) -> Option<(Vec<Item>, Vec<Widget>)> {
     let raw: Raw = serde_json::from_slice(bytes).ok()?;
     let mut seen = std::collections::HashSet::new();
-    Some(
-        raw.items
+    let (widgets, looks): (Vec<_>, Vec<_>) = raw.items.into_iter().take(MAX_ITEMS).partition(|r| r.code.starts_with(WIDGET));
+    let letters = |c: &str| c.len() > WIDGET.len() && c.len() <= 40_000 && c[WIDGET.len()..].bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let widgets = widgets.into_iter().filter(|r| letters(&r.code)).map(|r| Widget { id: packs::id_of(&r.id), by: line(&r.by, 60), about: line(&r.about, 140), code: r.code }).collect();
+    Some((
+        looks
             .into_iter()
-            .take(MAX_ITEMS)
             .filter_map(|r| {
                 let pack = packs::decode_share(&r.code).ok()?;
                 let id = packs::id_of(if r.id.is_empty() { &pack.name } else { &r.id });
                 seen.insert(id.clone()).then(|| Item { id, name: pack.name.clone(), author: pack.author.clone(), about: line(&r.about, 140), tags: r.tags.iter().take(6).map(|x| line(x, 20).to_lowercase()).filter(|x| !x.is_empty()).collect(), pack })
             })
             .collect(),
-    )
+        widgets,
+    ))
 }
 
 fn kept() -> std::path::PathBuf {
@@ -77,10 +95,10 @@ pub fn list() -> Market {
         match r.status().as_u16() {
             200 => {
                 if let Ok(b) = r.body_mut().with_config().limit(MAX).read_to_vec() {
-                    if let Some(items) = parse(&b) {
+                    if let Some((items, widgets)) = parse(&b) {
                         let _ = std::fs::create_dir_all(crate::store::dir());
                         let _ = std::fs::write(kept(), &b);
-                        return Market { items, state: String::new() };
+                        return Market { items, widgets, state: String::new() };
                     }
                 }
             }
@@ -88,8 +106,8 @@ pub fn list() -> Market {
             _ => {}
         }
     }
-    let items = std::fs::read(kept()).ok().and_then(|b| parse(&b)).unwrap_or_default();
-    Market { items, state: state.into() }
+    let (items, widgets) = std::fs::read(kept()).ok().and_then(|b| parse(&b)).unwrap_or_default();
+    Market { items, widgets, state: state.into() }
 }
 
 #[tauri::command]
@@ -146,9 +164,12 @@ mod tests {
             { "id": "tide", "about": " calm\n sea ", "tags": ["Glass", ""], "code": code },
             { "id": "tide", "code": code },
             { "id": "bad", "code": "foolmoon://pack/!!!" },
-            { "id": "none" }
+            { "id": "none" },
+            { "id": "dial", "by": "Ada", "about": "Noon", "code": "foolmoon://widget/eyJ2IjoxfQ" },
+            { "id": "odd", "code": "foolmoon://widget/<b>" }
         ] });
-        let v = parse(list.to_string().as_bytes()).unwrap();
+        let (v, w) = parse(list.to_string().as_bytes()).unwrap();
+        assert_eq!(w, [Widget { id: "dial".into(), by: "Ada".into(), about: "Noon".into(), code: "foolmoon://widget/eyJ2IjoxfQ".into() }]);
         assert_eq!(v.len(), 1);
         assert_eq!((v[0].id.as_str(), v[0].about.as_str(), v[0].tags.clone()), ("tide", "calm sea", vec!["glass".to_string()]));
         let t = v[0].pack.theme.as_ref().unwrap();

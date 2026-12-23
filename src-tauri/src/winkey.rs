@@ -301,6 +301,8 @@ unsafe fn hold_for_launcher(vk: u16, down: bool, up: bool, kb: &KBDLLHOOKSTRUCT)
     true
 }
 
+/// On the keys of the PC beside this one, as MoonFiles brings them here (`TYPED_BESIDE` in its `remote_input.rs`).
+const TYPED_BESIDE: usize = 0x464D_4B42;
 /// On every key FoolMoon sends itself, to tell its own mask key (0xE8) from another program's.
 pub(crate) const OURS: usize = 0x464D_4F4E;
 /// A key nothing uses. Pressed while Win or Alt is down, letting that go is no lone tap any more:
@@ -894,10 +896,13 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
 unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-        #[allow(unused_mut)]
         let mut injected = kb.flags.0 & LLKHF_INJECTED.0 != 0;
         #[cfg(any(debug_assertions, test))]
         if injected && kb.dwExtraInfo == TEST_MARK {
+            injected = false;
+        }
+        // typed on the keyboard of the PC beside this one (MoonFiles, `remote_input.rs`): the user's own hand
+        if kb.dwExtraInfo == TYPED_BESIDE {
             injected = false;
         }
         let vk = kb.vkCode as u16;

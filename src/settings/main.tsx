@@ -58,6 +58,7 @@ import { GuideTab } from './guide';
 import { WinShellHub } from './winshell';
 import { T as WS_T } from '../i18n/settings/winshell';
 import { DevicesTab } from './devices';
+import { useCards } from './sharecard';
 import { Home } from './home';
 import { TEXT as HOME_T } from '../i18n/settings/home';
 import { T as DEVICES_T } from '../i18n/settings/devices';
@@ -477,6 +478,7 @@ function App() {
     if (!s.roots.includes(p)) save({ ...s, roots: [...s.roots, p] });
   };
 
+  const dropped = useCards(p => { setQ(''); setTab(p); }, flash);
   const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'snap:film', title: T.filmCmd, icon: 'cam' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'call', title: 'MoonCall', icon: 'phone' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
   const sysCmds = [['lock', T.lock, 'lock'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
   const cmdTitle = (id: string) => [...launcherCmds, ...sysCmds].find(c => c.id === id)?.title
@@ -923,6 +925,7 @@ function App() {
           </More>
         </>}
       </main>
+      {dropped}
     </div>
   );
 }

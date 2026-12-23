@@ -11,7 +11,7 @@ import { SKIN } from '../widgets/skins';
 import { WidgetView } from '../widgets/view';
 import { useWallpaper } from './stage';
 import { onTry } from './entry';
-import { GiveTo } from '../call/give';
+import { ShareCard } from './sharecard';
 import './widgets.css';
 
 type L10n = 'tr' | 'en';
@@ -42,7 +42,10 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
   const [own, setOwnState] = useState<Spec[]>(() => readOwn(localStorage.getItem('fm.widgets.own')));
   const [was, setWas] = useState<Desk | null>(null);
   const [sel, setSel] = useState('');
-  const [group, setGroup] = useState<Group | '' | 'mine'>('');
+  const [group, setGroup] = useState<Group | '' | 'mine' | 'people'>('');
+  const [people, setPeople] = useState<{ list: { spec: Spec; by: string; about: string }[]; state: string } | null>(null);
+  const loadPeople = () => { setPeople(null); invoke<{ widgets?: { id: string; by: string; about: string; code: string }[]; state: string } | null>('market_list').then(m => setPeople({ list: (m?.widgets ?? []).flatMap(w => { const x = decode(w.code); return x ? [{ spec: { ...x, id: 'shelf-' + w.id }, by: w.by, about: w.about }] : []; }), state: m ? m.state : 'closed' }), () => setPeople({ list: [], state: 'offline' })); };
+  useEffect(() => { if (group === 'people' && !people) loadPeople(); }, [group]);
   const [skin, setSkin] = useState<SkinId | ''>('');
   const [draft, setDraft] = useState<{ spec: Spec; from: string } | null>(null);
   const [code, setCode] = useState(''), [err, setErr] = useState(''), [ask, setAsk] = useState('');
@@ -76,7 +79,8 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
     flash(T.saved(x.name));
   };
 
-  const shown = group === 'mine' ? own : PRESETS.filter(p => !group || p.group === group).map(p => named(p.spec, W10));
+  const [card, setCard] = useState<Spec | null>(null);
+  const shown = group === 'mine' ? own : group === 'people' ? (people?.list ?? []).map(w => w.spec) : PRESETS.filter(p => !group || p.group === group).map(p => named(p.spec, W10));
   const wear = (x: Spec): Spec => (skin && group !== 'mine' ? { ...x, skin, accent: undefined } : x);
 
   if (draft) return <Workshop key={draft.spec.id + draft.from} T={T} start={draft.spec} wall={wall} onSave={save} onClose={() => setDraft(null)} />;
@@ -114,18 +118,20 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
         <button type="button" className={'mk-tag' + (!group ? ' on' : '')} aria-pressed={!group} onClick={() => setGroup('')}>{T.all}</button>
         {GROUPS.map(g => <button key={g} type="button" className={'mk-tag' + (group === g ? ' on' : '')} aria-pressed={group === g} onClick={() => setGroup(g)}>{T.groups[g]}</button>)}
         <button type="button" className={'mk-tag' + (group === 'mine' ? ' on' : '')} aria-pressed={group === 'mine'} onClick={() => setGroup('mine')}>{T.mine}</button>
+        <button type="button" className={'mk-tag' + (group === 'people' ? ' on' : '')} aria-pressed={group === 'people'} onClick={() => setGroup('people')}>{T.people}</button>
       </div>
       {group !== 'mine' && <Skins T={T} any value={skin} onPick={setSkin} />}
       {group === 'mine' && !own.length && <p className="muted">{T.mineEmpty}</p>}
+      {group === 'people' && !people && <p className="muted" role="status">{T.loading}</p>}
+      {group === 'people' && people && (people.state || !people.list.length) && <div className="mk-note"><span>{people.state === 'offline' ? T.offline : T.peopleEmpty}</span><button type="button" className="btn ghost sm" onClick={loadPeople}>{T.again}</button></div>}
       <div className="wp-shelf" style={wall ? { backgroundImage: `url("${wall}")` } : undefined}>
         {shown.map(x => { const v = wear(x), z = x.size === 'l' ? .62 : .78; return (
           <div key={x.id} className="wp-item">
             <button type="button" className="wp-pick" aria-label={T.add(x.name)} title={T.add(x.name)} onClick={() => add(v)}><WidgetView spec={v} z={z} /></button>
-            <span className="wp-cap"><b>{x.name}</b>
+            <span className="wp-cap"><b title={group === 'people' ? people?.list.find(w => w.spec === x)?.about || undefined : undefined}>{x.name}{group === 'people' && people?.list.find(w => w.spec === x)?.by && <small>{people.list.find(w => w.spec === x)!.by}</small>}</b>
               <button type="button" className="wp-ic" aria-label={`${x.name}: ${T.edit}`} title={T.edit} onClick={() => { setDraft({ spec: group === 'mine' ? x : { ...v, id: 'own-' + fresh() }, from: '' }); top(); }}><Ic n="pen" sw={1.8} size={13} /></button>
               {group === 'mine' && <>
-                <button type="button" className="wp-ic" aria-label={`${x.name}: ${T.share}`} title={T.share} onClick={() => { store.copy(encode(x)).then(() => flash(T.copied), e => flash(String(e), true)); }}><Ic n="copy" sw={1.8} size={13} /></button>
-                <GiveTo kind="widget" small name={x.name} make={async () => ({ name: x.name, code: encode(x) })} flash={flash} />
+                <button type="button" className="wp-ic" aria-label={`${x.name}: ${T.share}`} title={T.share} onClick={() => setCard(x)}><Ic n="send" sw={1.8} size={13} /></button>
                 <button type="button" className={'wp-ic' + (ask === x.id ? ' sure' : '')} aria-label={`${x.name}: ${ask === x.id ? T.sure : T.forget}`} title={ask === x.id ? T.sure : T.forget} onBlur={() => setAsk('')} onClick={() => { if (ask !== x.id) return setAsk(x.id); setOwn(own.filter(o => o.id !== x.id)); setAsk(''); }}><Ic n={ask === x.id ? 'check' : 'trash'} sw={1.8} size={13} /></button>
               </>}
             </span>
@@ -136,6 +142,7 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
       <div className="field"><div className="ft"><b>{T.make}</b><small>{T.makeSub}</small></div><div className="fc"><button type="button" className="btn sm" onClick={() => { setDraft({ spec: { v: 1, id: 'own-' + fresh(), name: T.newName, size: 's', skin: 'smoke', layers: [{ k: 'text', x: 16, y: 56, w: 128, h: 48, t: '{time}', size: 40, weight: 600, align: 'c', font: 'display' }] }, from: '' }); top(); }}><Ic n="plus" sw={2} size={13} />{T.blank}</button></div></div>
       <div className="field"><div className="ft"><b>{T.codeTitle}</b><small>{T.codeSub}</small>{err && <small className="warn" role="alert">{err}</small>}</div>
         <div className="fc mk-code"><input className="inp" value={code} placeholder={T.codePh} aria-label={T.codeTitle} spellCheck={false} onChange={e => { setCode(e.target.value); setErr(''); }} onKeyDown={e => { if (e.key === 'Enter' && code.trim()) openCode(); }} /><button type="button" className="btn ghost sm" disabled={!code.trim()} onClick={() => openCode()}>{T.open}</button></div></div>
+      {card && <ShareCard card={{ kind: 'widget', name: card.name, author: '', code: encode(card), acc: card.accent || SKIN[card.skin].acc }} wall={wall} art={w => <div className="pc-wall" style={w ? { backgroundImage: `url("${w}")` } : undefined}><WidgetView spec={card} z={card.size === 's' ? 1.5 : card.size === 'm' ? 1.3 : .82} /></div>} onClose={() => setCard(null)} flash={flash} />}
     </div>
   );
 }

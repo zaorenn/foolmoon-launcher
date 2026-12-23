@@ -739,6 +739,15 @@ button.pg:not(.on):hover{color:var(--ink2)}
 :root:is([data-anim=off],[data-anim=reduced]) :is(.tmr.dl,.tmr.dl *){animation:none!important;transition:none!important}
 
 /* MoonTask's quiet watch: one busy program, said once, with a way to close it */
+.tmr.filmc{height:24px;padding:0 9px;border:0;border-radius:12px;background:color-mix(in srgb,#e5484d 15%,transparent);color:var(--ink);cursor:default}
+.tmr.filmc:hover{background:color-mix(in srgb,#e5484d 28%,transparent)}
+.tmr.filmc:focus-visible{outline:2px solid var(--acc2)}
+.tmr.filmc i{width:8px;height:8px;border-radius:50%;background:#e5484d;animation:strip-breathe 1.6s var(--beat-slow) infinite}
+.tmr.filmc:hover i{border-radius:2px;animation:none}
+.tmr.bsc{color:var(--acc2);animation:bsc-in .42s var(--spring)}
+.tmr.bsc.no{color:var(--ink2)}
+.tmr.bsc.no svg{color:var(--warn,#d98a1c)}
+@keyframes bsc-in{from{opacity:0;transform:translateX(-10px)}}
 .tmr.hogc{color:var(--ink2)}
 .tmr.hogc svg{color:var(--warn,#d98a1c)}
 .tmr.hogc em{font-style:normal;font-weight:500;opacity:.7}

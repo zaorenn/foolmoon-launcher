@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { api, packs, store, type DockLook, type Pack, type PackInfo } from '../ui/bridge';
+import { packs, type DockLook, type Pack, type PackInfo } from '../ui/bridge';
 import { LOOK, choosePackTheme, pref, readTheme, themePack, type Look, type PackColors } from '../ui/look';
 import { loose } from '../ui/text';
 import { Ic } from '../ui/icons';
@@ -8,7 +8,7 @@ import { TEXT } from '../i18n/settings/market';
 import { NOTCH_KEYS, SCENES, TAGS, WINDOW_KEYS, only, type Tag } from './scenes';
 import { DeskStage, useWallpaper } from './stage';
 import { buildMoonpackV2, ofPack, onTry, type Entry } from './entry';
-import { GiveTo } from '../call/give';
+import { ShareCard, type Card } from './sharecard';
 import './market.css';
 
 type Shelf = { items: { id: string; name: string; author: string; about: string; tags: string[]; pack: Pack }[]; state: '' | 'offline' | 'closed' };
@@ -98,12 +98,9 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
   });
 
   const own = (): Pack => ({ ...buildMoonpackV2(name, theme, look, author.trim()), ...(canDock ? { dock: nowDock } : {}) });
-  const copy = () => doing(async () => { await store.copy(await packs.encodeShare(own())); flash(T.copied); });
+  const [card, setCard] = useState<{ card: Card; look: Look; theme: Entry['theme']; dock: DockLook } | null>(null);
+  const share = () => doing(async () => { const p = own(); setCard({ card: { kind: 'look', name: p.name, author: p.author ?? '', code: await packs.encodeShare(p), acc: p.theme?.colors?.acc }, look, theme: readTheme(theme), dock: nowDock }); });
   const keep = () => doing(async () => { const i = await packs.saveLocal(own()); setFrom('mine'); flash(T.kept(i.name)); });
-  const send = () => doing(async () => {
-    const p = own(), c = await packs.encodeShare(p);
-    api.open('https://github.com/zaorenn/foolmoon-launcher/issues/new?' + new URLSearchParams({ title: '[market] ' + p.name, body: c }));
-  });
   const peek = (c = code) => doing(async () => { const p = await invoke<Pack>('market_peek', { code: c.trim() }); setCode(''); choose({ ...ofPack('code', p), about: T.fromCode }); });
   useEffect(() => onTry('look', c => { peek(c); }), []);
 
@@ -156,13 +153,12 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
       <div className="mk-line">
         <input className="inp" value={name} maxLength={60} placeholder={T.name} aria-label={T.name} spellCheck={false} onChange={e => setName(e.target.value)} />
         <input className="inp" value={author} maxLength={60} placeholder={T.author} aria-label={T.author} spellCheck={false} onChange={e => setAuthor(e.target.value)} />
-        <button type="button" className="btn ghost sm" disabled={busy} onClick={copy}><Ic n="copy" sw={1.8} size={13} />{T.copy}</button>
+        <button type="button" className="btn sm" disabled={busy} onClick={share}><Ic n="image" sw={1.8} size={13} />{T.card}</button>
         <button type="button" className="btn ghost sm" disabled={busy} onClick={keep}><Ic n="box" sw={1.8} size={13} />{T.keep}</button>
-        <GiveTo kind="look" make={async () => ({ name: own().name, code: await packs.encodeShare(own()) })} flash={flash} />
-        {shelf && shelf.state === '' && <button type="button" className="btn ghost sm" disabled={busy || !name.trim()} onClick={send}><Ic n="upload" sw={1.8} size={13} />{T.send}</button>}
       </div>
       <div className="field"><div className="ft"><b>{T.codeTitle}</b><small>{T.codeSub}</small></div>
         <div className="fc mk-code"><input className="inp" value={code} placeholder={T.codePh} aria-label={T.codeTitle} spellCheck={false} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && code.trim()) peek(); }} /><button type="button" className="btn ghost sm" disabled={busy || !code.trim()} onClick={() => peek()}>{T.show}</button></div></div>
+      {card && <ShareCard card={card.card} wall={wallpaper} art={w => <DeskStage look={card.look} theme={card.theme} dock={card.dock} wallpaper={w} />} onClose={() => setCard(null)} flash={flash} />}
     </div>
   );
 }

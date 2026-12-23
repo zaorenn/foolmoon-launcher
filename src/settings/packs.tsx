@@ -67,6 +67,8 @@ export function PacksCard({ L, s, list, theme, look, pickTheme, pickPet, flash }
       else if (p.type === 'leave') setDrag(false);
       else if (p.type === 'drop') {
         setDrag(false);
+        // (a picture may be a card: sharecard.tsx looks into it)
+        if (p.paths.every(x => /\.(png|jpe?g|webp|bmp)$/i.test(x))) return;
         const files = p.paths.filter(x => x.toLowerCase().endsWith('.moonpack'));
         if (!files.length) { setErr(T.notPack); return; }
         files.reduce((all, f) => all.then(() => add(f)), Promise.resolve());

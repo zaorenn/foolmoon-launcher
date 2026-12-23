@@ -270,7 +270,7 @@ fn is_image(v: &str) -> bool {
     !body.is_empty() && (!head.ends_with("base64,") || body.chars().all(|c| c.is_ascii_alphanumeric() || "+/=".contains(c)))
 }
 
-fn b64_decode(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn b64_decode(s: &str) -> Option<Vec<u8>> {
     let val = |c: u8| match c {
         b'A'..=b'Z' => Some(c - b'A'),
         b'a'..=b'z' => Some(c - b'a' + 26),
@@ -532,7 +532,7 @@ fn keep_clean(p: Pack) -> Result<Info, String> {
     Ok(info(id, &p))
 }
 
-fn b64url_encode(data: &[u8]) -> String {
+pub(crate) fn b64url_encode(data: &[u8]) -> String {
     const TAB: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
@@ -552,7 +552,7 @@ fn b64url_encode(data: &[u8]) -> String {
     out
 }
 
-fn b64url_decode(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn b64url_decode(s: &str) -> Option<Vec<u8>> {
     let std = s.trim().replace('-', "+").replace('_', "/");
     b64_decode(&std)
 }

@@ -1,0 +1,47 @@
+name: shelf
+
+# A look or a widget somebody sent goes on the shelf when its issue gets the label "shelf", which only those who look after this
+# repository can give. The issue's words are read from the event's file by scripts/shelf.mjs and never put into a command.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: shelf
+
+jobs:
+  add:
+    if: github.event.label.name == 'shelf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: add
+        run: node --import ./tests/resolve.mjs scripts/shelf.mjs
+      - name: Keep it
+        if: steps.add.outputs.ok == 'true'
+        run: |
+          git add market/index.json
+          if ! git diff --cached --quiet; then
+            git -c user.name="FoolMoon shelf" -c user.email="noreply@github.com" commit -q -m "shelf: from #$NUMBER"
+            git push -q origin HEAD:main
+          fi
+      - name: Tell whoever sent it
+        env:
+          TEXT: ${{ steps.add.outputs.text }}
+          OK: ${{ steps.add.outputs.ok }}
+        run: |
+          gh issue comment "$NUMBER" --body "$TEXT"
+          if [ "$OK" = true ]; then gh issue close "$NUMBER"; fi

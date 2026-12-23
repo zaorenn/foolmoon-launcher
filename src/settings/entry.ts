@@ -18,6 +18,11 @@ export function tryOut(t: Try) {
   localStorage.setItem('fm.try', JSON.stringify(t));
   return invoke('settings_open', { page: t.kind === 'look' ? 'market' : 'widgets' }).catch(() => {});
 }
+/** The same from inside Settings: the page it belongs to may be open already. */
+export function offer(t: Try) {
+  localStorage.setItem('fm.try', JSON.stringify(t));
+  window.dispatchEvent(new Event('fm-try'));
+}
 /** Takes what waits for this page, now and while it stays open. */
 export function onTry(kind: Try['kind'], got: (code: string) => void) {
   const look = () => {
@@ -29,7 +34,8 @@ export function onTry(kind: Try['kind'], got: (code: string) => void) {
   look();
   const on = (e: StorageEvent) => { if (e.key === 'fm.try' && e.newValue) look(); };
   window.addEventListener('storage', on);
-  return () => window.removeEventListener('storage', on);
+  window.addEventListener('fm-try', look);
+  return () => { window.removeEventListener('storage', on); window.removeEventListener('fm-try', look); };
 }
 
 /** The look as a pack to keep, send or write to a file. */

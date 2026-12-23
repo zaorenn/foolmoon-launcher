@@ -8,6 +8,7 @@ import { api, clip as clips, family, inbox, lang, on, type Device, type PhoneSta
 import { Ic } from '../ui/icons';
 import * as i18n from '../i18n/settings/devices';
 import { Field, Toggle } from './field';
+import { Beside } from './beside';
 import './devices.css';
 
 const T = i18n.T[lang()];
@@ -140,7 +141,7 @@ export function DevicesTab({ flash }: { flash: (t: string, bad?: boolean) => voi
           </motion.section>
         ))}
       </AnimatePresence>
-      {st.devices.length ? [mine, add] : [add, mine]}
+      {st.devices.length ? [mine, <Beside key="beside" st={st} flash={flash} />, add] : [add, mine]}
       {st.nearby.length > 0 && <section>
         <h3>{T.near}</h3>
         <p className="dv-none">{T.nearSub}</p>

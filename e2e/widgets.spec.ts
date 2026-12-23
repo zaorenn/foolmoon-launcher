@@ -71,12 +71,17 @@ test('the workshop: a new widget gets parts and live text, is undone a step, sav
   await expect(page.locator('.wk-card .wg-text')).toHaveText('Now: 21°');
   await page.locator('.wk-head').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.wp-item')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Harbour: Copy its code' }).click();
+  await page.getByRole('button', { name: 'Harbour: Share' }).click();
+  await expect(page.getByRole('dialog', { name: 'Card' }).locator('.pc-name')).toContainText('Harbour');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/card-widget.png` });
+  await page.getByRole('button', { name: 'Copy only the code' }).click();
   const code = JSON.stringify((await w.calls()).map(c => c.args)).match(/foolmoon:\/\/widget\/[\w-]+/)![0];
-  await page.getByLabel('A widget code you were sent').fill('hello');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('A widget you were sent').fill('hello');
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('This is not a widget code.');
-  await page.getByLabel('A widget code you were sent').fill(code);
+  await page.getByLabel('A widget you were sent').fill(code);
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByLabel('Name')).toHaveValue('Harbour');
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -129,4 +134,20 @@ test('covered by a window, the meters stop asking; seen again, they ask at once'
   const m = await asked();
   await w.emit('widgets-rest', false);
   await expect.poll(asked).toBeGreaterThan(m);
+});
+
+test('widgets others made are tried from the community shelf like any other', async ({ page }) => {
+  const code = 'foolmoon://widget/' + Buffer.from(JSON.stringify({ v: 1, id: 'own-1', name: 'Harbour', size: 's', skin: 'smoke', layers: [{ k: 'dial', x: 30, y: 30, w: 100, h: 100 }] })).toString('base64url');
+  const w = await open(page, 'settings', { size: [1000, 760], answers: { market_list: { items: [], widgets: [], state: '' } } });
+  await page.locator('nav > button', { hasText: 'Widgets' }).click();
+  await page.getByRole('button', { name: 'Community', exact: true }).click();
+  await expect(page.locator('.mk-note')).toContainText('No widget on the shelf yet');
+  await w.answer('market_list', { items: [], widgets: [{ id: 'harbour', by: 'Ada', about: 'Noon at sea', code }, { id: 'bad', by: '', about: '', code: 'foolmoon://widget/aGk' }], state: '' });
+  await page.locator('.mk-note button').click();
+  await expect(page.locator('.wp-item')).toHaveCount(1);
+  await expect(page.locator('.wp-cap')).toContainText('Ada');
+  await page.locator('.wp-item').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/widgets-people.png` });
+  await page.locator('.wp-pick').click();
+  await expect(page.locator('.wp-w')).toHaveCount(1);
 });

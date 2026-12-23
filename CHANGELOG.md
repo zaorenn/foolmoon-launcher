@@ -17,6 +17,9 @@
 - Go on reading on another device: the page open in the browser opens on the phone or the other PC, from the launcher, from Devices, or by
   saying "open this page on my phone". The address is read at that moment only.
 - "Find my phone", "my phone's battery" and "send the clipboard to my phone" are understood without a model.
+- One mouse and keyboard for your PCs. Put the other PC where it stands on your desk, in Settings ▸ Devices, and push the mouse over that
+  edge: the pointer goes on there, and the keyboard with it. Pushed back, or with Ctrl+Alt+Backspace, it comes home. The Windows key and
+  Alt+Tab work over there too. The other PC has to allow it, and no other program is needed.
 - One clipboard for your PCs, when you switch it on. What a password manager marks as private no longer goes to any device; until now it went
   to the phone.
 - How to add a second PC is shown step by step beside the phone's QR code.
@@ -36,9 +39,16 @@
   somebody's moon, and it goes to them.
 - Discover and Widgets have a "send to a friend" button.
 
+### Looks and widgets as cards
+- Your desktop or a widget of yours becomes a picture to send: a small view of it, its name and a QR code. The picture carries the look
+  itself; whoever gets it drops it on Settings, or pastes it there, and tries it. A chat that shrinks the picture does not spoil it.
+- Your own wallpaper is on the card only when you ask for it.
+- The community shelf takes widgets too. A card goes on it from the card's own window, through an issue on GitHub that is looked at first.
+
 ### The screen as a film
 - Win+Shift+R records a window, a part of the screen or all of it, with what is heard and, if you like, the microphone. A small strip pauses
   and stops it; it is not on the film, and a red outline shows what is. The film is an MP4 in Videos ▸ Screen Recordings.
+- The notch shows that it is recording and for how long; a click on it ends it.
 - The graphics card does the work, so a game or a call beside it goes on as before. No other program is needed.
 - The card afterwards plays it, copies it, makes a GIF of it for a chat, or throws it away.
 

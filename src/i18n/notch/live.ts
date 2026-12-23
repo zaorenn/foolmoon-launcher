@@ -1,0 +1,14 @@
+// The words of src/notch/live.tsx, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+
+export const T = {
+  tr: {
+    stop: 'Kaydı bitir', back: 'Fare ve klavye orada. Dönmek için geri it ya da Ctrl+Alt+Backspace',
+    short: { off: (n: string) => `${n} izin vermiyor`, lost: (n: string) => `${n} yanıt vermedi` },
+    why: { off: (n: string) => `${n} bilgisayarında Ayarlar ▸ Cihazlar’dan “Cihazlarım bu bilgisayarı kullanabilsin”i aç`, lost: (n: string) => `${n} ağda değil ya da uykuda` },
+  },
+  en: {
+    stop: 'Stop recording', back: 'The mouse and keyboard are there. Push back or press Ctrl+Alt+Backspace to return',
+    short: { off: (n: string) => `${n} doesn’t allow it`, lost: (n: string) => `${n} didn’t answer` },
+    why: { off: (n: string) => `On ${n}, turn on “Let my devices use this PC” in Settings ▸ Devices`, lost: (n: string) => `${n} is off the network or asleep` },
+  },
+};

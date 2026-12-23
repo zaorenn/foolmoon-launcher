@@ -154,7 +154,7 @@ fn state_of(v: &Value) -> Value {
         .iter()
         .map(|d| {
             let id = s(d, "id");
-            json!({ "id": id, "name": d["name"], "os": d["os"], "here": on && d["here"] == true, "battery": batteries.get(&id) })
+            json!({ "id": id, "name": d["name"], "os": d["os"], "here": on && d["here"] == true, "battery": batteries.get(&id), "side": d.get("side") })
         })
         .collect();
     json!({
@@ -169,6 +169,7 @@ fn state_of(v: &Value) -> Value {
         // (an older MoonFiles does not know of it: no switch is shown)
         "clips": ferry.get("clips"),
         "devices": devices,
+        "beside": if on { v["beside"].clone() } else { Value::Null },
         "nearby": if on { v["nearby"].clone() } else { json!([]) },
         "media": if on { v["media"].clone() } else { Value::Null },
     })
