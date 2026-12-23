@@ -4,10 +4,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { invoke } from '@tauri-apps/api/core';
-import { on } from '../ui/bridge';
+import { api, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { composing } from '../ui/text';
-import { ask, brief, doing, doingIcon, Face, type Hearing, type Msg, PUSH, pushSign, RoomIcon, say, T } from '../call/parts';
+import { ask, brief, doing, doingIcon, Face, type FileInfo, Hold, type Hearing, type Msg, PUSH, pushSign, RoomIcon, say, size, T } from '../call/parts';
 import { Duo, hearLine, listen } from '../call/hear';
 import type { Pal } from '../call/pals';
 import { T as W } from '../i18n/notch/friends';
@@ -46,13 +46,39 @@ function useWords(p: Pal | undefined): Msg[] {
     const t = setTimeout(() => { ask({ do: 'read', conv: id }).catch(() => {}); }, 1200);
     return () => clearTimeout(t);
   }, [shown, unread, id]);
-  // what is said while one looks joins them, one's own answer too
+  // what is said while one looks joins them, one's own answer too; so does what becomes of a file
   const now = useRef({ id, shown }); now.current = { id, shown };
   useEffect(() => {
-    const un = on<{ t: string; conv?: string }>('call', e => { if (e.t === 'msg' && now.current.shown && e.conv === now.current.id) load.current(now.current.id, 3); });
+    const un = on<{ t: string; conv?: string }>('call', e => { if (['msg', 'edit', 'file'].includes(e.t) && now.current.shown && e.conv === now.current.id) load.current(now.current.id, 3); });
     return () => { un.then(f => f()); };
   }, []);
   return words.of === id ? words.list : [];
+}
+
+/** A file a friend offers: taken from here the way it is in MoonCall, by holding on. */
+function PalFile({ m, conv, who }: { m: Msg; conv: string; who?: string }) {
+  const f = m.file as FileInfo;
+  const [at, setAt] = useState(-1);
+  const [bad, setBad] = useState('');
+  useEffect(() => {
+    const un = on<{ t: string; id?: string; at?: number }>('call', e => { if (e.t === 'moved' && e.id === m.id) setAt(e.at ?? 0); });
+    return () => { un.then(x => x()); };
+  }, [m.id]);
+  useEffect(() => { if (f.way !== 'asked') setAt(-1); }, [f.way]);
+  const go = (what: 'take' | 'cancel') => { setBad(''); ask({ do: what, conv, id: m.id }).catch(e => setBad(say(e))); };
+  const moves = at >= 0, st = moves ? T.left(size(Math.max(0, f.size - at))) : { offered: '', asked: T.fAsked, done: T.fDone, refused: T.fRefused, stopped: T.fStopped, failed: T.fFailed }[f.way];
+  return (
+    <div className={'palfile' + (f.danger ? ' danger' : '')}>
+      <Ic n={f.danger ? 'alert' : 'doc'} size={18} />
+      <span className="pt"><b title={f.name}>{f.name}</b><small role="status">{bad || [who, size(f.size), st].filter(Boolean).join(' · ')}</small></span>
+      {f.way === 'offered' && !moves && <Hold className="ichip" label={T.fHold} holding={T.fHolding} onDone={() => go('take')} />}
+      {(f.way === 'stopped' || f.way === 'failed') && !moves && <button className="ichip" onClick={() => go('take')}>{T.fGo}</button>}
+      {(moves || f.way === 'asked') && <button className="ichip" onClick={() => go('cancel')}>{T.fCancel}</button>}
+      {f.way === 'done' && f.path && <button className="ichip" onClick={() => api.reveal(f.path!).catch(() => {})}>{T.fShow}</button>}
+      {f.danger && f.way !== 'done' && <p>{T.fDanger}</p>}
+      {moves && <i className="palbar" style={{ transform: `scaleX(${Math.min(1, at / f.size)})` }} />}
+    </div>
+  );
 }
 
 /** What just went to whom, or came from whom, for a moment. */
@@ -100,7 +126,7 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
       <AnimatePresence initial={false}>
         {words.length > 0 && (
           <motion.div key={p.id} className="palwords" role="log" aria-label={N.wrote(p.name)} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
-            {words.map(m => <button key={m.id} className={m.from ? '' : 'me'} title={brief(m)} onClick={() => open(p.id)}>{p.group && m.from && <b>{p.names?.[m.from] ?? '?'}</b>}{m.file && <Ic n="file" sw={2} size={12} />}<span>{brief(m)}</span></button>)}
+            {words.map(m => m.file && m.from ? <PalFile key={m.id} m={m} conv={p.id} who={p.group ? p.names?.[m.from] : undefined} /> : <button key={m.id} className={m.from ? '' : 'me'} title={brief(m)} onClick={() => open(p.id)}>{p.group && m.from && <b>{p.names?.[m.from] ?? '?'}</b>}{m.file && <Ic n="doc" sw={2} size={12} />}<span>{brief(m)}</span></button>)}
           </motion.div>
         )}
       </AnimatePresence>

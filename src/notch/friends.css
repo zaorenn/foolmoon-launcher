@@ -28,13 +28,25 @@
 .palsay .ib:disabled,.palcard .ib:disabled{opacity:.35}
 /* what was written, read here */
 .palwords{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:0 2px}
-.palwords button{display:flex;align-items:baseline;gap:6px;max-width:86%;padding:6px 11px 7px;border:0;border-radius:15px 15px 15px 5px;background:rgb(var(--fill) / .1);color:var(--ink);font:var(--f3)/1.35 var(--font);text-align:left;transition:background var(--d1)}
-.palwords button:hover{background:rgb(var(--fill) / .16)}
+.palwords>button{display:flex;align-items:baseline;gap:6px;max-width:86%;padding:6px 11px 7px;border:0;border-radius:15px 15px 15px 5px;background:rgb(var(--fill) / .1);color:var(--ink);font:var(--f3)/1.35 var(--font);text-align:left;transition:background var(--d1)}
+.palwords>button:hover{background:rgb(var(--fill) / .16)}
 .palwords .me{align-self:flex-end;border-radius:15px 15px 5px;background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .palwords .me:hover{background:color-mix(in srgb,var(--acc) 32%,transparent)}
-.palwords b{flex:none;color:var(--ink2);font-size:var(--f1);font-weight:600}
-.palwords svg{flex:none;align-self:center}
-.palwords span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;user-select:text}
+.palwords>button b{flex:none;color:var(--ink2);font-size:var(--f1);font-weight:600}
+.palwords>button svg{flex:none;align-self:center}
+.palwords>button span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;user-select:text}
+.palfile{position:relative;overflow:hidden;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;width:100%;padding:8px 9px 8px 12px;border-radius:15px;background:rgb(var(--fill) / .1);color:var(--ink)}
+.palfile .pt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.palfile .pt b{color:var(--ink);font-size:var(--f3)}
+.palfile.danger>svg{color:#e08a2e}
+.palfile p{flex-basis:100%;margin:0;color:var(--ink2);font:var(--f2)/1.35 var(--font)}
+.palfile .hold{position:relative;overflow:hidden;touch-action:none}
+.palfile .hold i{position:absolute;inset:0;background:var(--acc);transform:scaleX(0);transform-origin:left;transition:transform var(--d3) var(--out)}
+.palfile .hold.held i{transform:none;transition:transform var(--hold) linear}
+.palfile .hold span{position:relative;display:inline}
+.palfile .hold.held{color:var(--on-acc)}
+.palbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--acc);transform-origin:left;transition:transform .3s linear}
+@media (forced-colors:active){.palfile .hold.held i,.palbar{background:Highlight;forced-color-adjust:none}}
 /* where a dragged file can go */
 .paldrop{display:flex;justify-content:center;gap:4px;animation:pal-in var(--d3) var(--out)}
 @keyframes pal-in{from{opacity:0;transform:translateY(-8px)}}

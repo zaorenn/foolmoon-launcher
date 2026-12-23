@@ -57,6 +57,30 @@ test('what a friend wrote is read and answered in the notch, and then counts as 
   await expect(page.getByRole('log')).toHaveCount(0);
 });
 
+test('a file a friend offers is taken in the notch by holding on, and a program is pointed out', async ({ page }) => {
+  const at = Date.UTC(2026, 11, 22, 9, 0), file = { name: 'kurulum.exe', size: 12_400_000, way: 'offered', danger: true };
+  const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: { ...DO, map: { ...DO.map, page: [{ id: '2', from: ELIF, at, file }] } } } });
+  await expect(async () => { await w.emit('notch-keys'); await expect(page.locator('.pager')).toBeVisible({ timeout: 500 }); }).toPass();
+  await page.getByRole('button', { name: 'Friends', exact: true }).click();
+  const card = page.locator('.palfile');
+  await expect(card).toContainText('kurulum.exe');
+  await expect(card).toContainText('This file is a program');
+  await shot(page, 'n1c-file');
+  // a plain click takes nothing
+  const hold = card.getByRole('button', { name: 'Hold to accept' });
+  await hold.click();
+  await page.waitForTimeout(300);
+  expect(await did(w, 'take')).toEqual([]);
+  await hold.hover();
+  await page.mouse.down();
+  await expect.poll(() => did(w, 'take'), { timeout: 4000 }).toEqual([{ do: 'take', conv: ELIF, id: '2' }]);
+  await page.mouse.up();
+  // on its way it says how much is left, and can be stopped
+  await w.emit('call', { t: 'moved', id: '2', at: 6_200_000, size: 12_400_000 });
+  await card.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => did(w, 'cancel')).toEqual([{ do: 'cancel', conv: ELIF, id: '2' }]);
+});
+
 test('a file dragged over the notch goes to the friend whose moon it is let go on', async ({ page }) => {
   const w = await friends(page);
   const paths = ['C:\\Users\\ada\\plan.pdf'];
