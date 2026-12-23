@@ -10,7 +10,8 @@ const PIXEL = { id: 'p1', name: 'Pixel 9', os: 'android', here: true, battery: {
 const said = async (w: { calls: () => Promise<{ cmd: string; args: unknown }[]> }) => (await w.calls()).filter(c => c.cmd === 'phone_ask').map(c => c.args);
 const page_ = async (page: import('@playwright/test').Page, st: object, lang: 'tr' | 'en' = 'en') => {
   const w = await open(page, 'settings', { size: [1000, 780], lang, answers: { phone_state: st, phone_send: 2 } });
-  await page.getByRole('button', { name: lang === 'tr' ? 'Cihazlar' : 'Devices', exact: true }).click();
+  await page.getByRole('button', { name: lang === 'tr' ? 'Yan yana' : 'Together', exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: lang === 'tr' ? 'Cihazlar' : 'Devices', exact: true }).click();
   return w;
 };
 

@@ -94,7 +94,11 @@ pub fn watch(app: AppHandle) {
     let first = read();
     SEEN.store(first.as_ref().map(|v| notes(v).iter().filter_map(|n| n.get("at")?.as_u64()).max().unwrap_or(0)).unwrap_or(0), Ordering::Relaxed);
     let mut before = first.as_ref().map(there).unwrap_or_default();
+    if let Some(v) = &first {
+        crate::afar::start(v);
+    }
     let mut shown = first.map(|v| state_of(&v)).unwrap_or_default();
+    crate::afar::phones(&shown);
     let mut asked: Vec<(String, u64)> = vec![];
     // Ferry leaves its questions to the notch while this program runs
     let _ = shared::update(&shared::path("phone-out.json"), |m| m.insert("listens".into(), std::process::id().into()) != Some(std::process::id().into()));
@@ -129,7 +133,9 @@ pub fn watch(app: AppHandle) {
             }
         }
         let state = state_of(&v);
+        crate::afar::said(&app, &v);
         if state != shown {
+            crate::afar::phones(&state);
             let _ = app.emit("phone", &state);
             shown = state;
         }
@@ -171,8 +177,17 @@ fn state_of(v: &Value) -> Value {
         "devices": devices,
         "beside": if on { v["beside"].clone() } else { Value::Null },
         "nearby": if on { v["nearby"].clone() } else { json!([]) },
-        "media": if on { v["media"].clone() } else { Value::Null },
+        "media": if on { song(&v["media"]) } else { Value::Null },
     })
+}
+
+/// What the phone plays, its cover as an address the page can show. Pure.
+fn song(m: &Value) -> Value {
+    let mut m = m.clone();
+    if m.is_object() {
+        m["cover"] = m["cover"].as_str().and_then(picture).into();
+    }
+    m
 }
 
 /// Puts words into `phone-out.json` for Ferry; gives their id.
@@ -250,9 +265,9 @@ pub fn phone_icons(pkgs: Vec<String>) -> std::collections::HashMap<String, Strin
     pkgs.into_iter().filter_map(|p| Some((picture(all.get(&p)?.get("data")?.as_str()?)?, p))).map(|(d, p)| (p, d)).collect()
 }
 
-/// A picture's base64 as an address the page can show: PNG or WebP, nothing else. Pure.
+/// A picture's base64 as an address the page can show: PNG, WebP or JPEG, nothing else. Pure.
 fn picture(data: &str) -> Option<String> {
-    let kind = if data.starts_with("iVBOR") { "png" } else if data.starts_with("UklGR") { "webp" } else { return None };
+    let kind = if data.starts_with("iVBOR") { "png" } else if data.starts_with("UklGR") { "webp" } else if data.starts_with("/9j/") { "jpeg" } else { return None };
     data.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b)).then(|| format!("data:image/{kind};base64,{data}"))
 }
 

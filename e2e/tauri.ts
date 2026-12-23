@@ -180,3 +180,14 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
     answer: (cmd, value) => page.evaluate(([c, v]) => (window as unknown as { __fm: { answer: (c: string, v: unknown) => void } }).__fm.answer(c as string, v), [cmd, value] as const),
   };
 }
+
+/** Every page of Settings (English), in the order Ctrl+Tab goes through them, and the group each is in. */
+const GROUPS: Record<string, string[]> = { Desktop: ['Appearance', 'Notch', 'Taskbar', 'Widgets'], Moon: ['MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections'], Together: ['Notifications', 'Devices', 'MoonCall'], 'This PC': ['Windows', 'Shortcuts', 'File Search', 'Components'] };
+export const PAGES = ['Home', 'Discover', ...Object.values(GROUPS).flat(), 'Account', 'Guide', 'About'];
+
+/** Opens a page of Settings from the left, through its group where that is folded. */
+export async function toPage(page: Page, name: string) {
+  const line = page.locator('nav > button').filter({ hasText: new RegExp(`^${name}$`) });
+  if (!(await line.count())) await page.locator('nav > button.gr', { hasText: Object.keys(GROUPS).find(g => GROUPS[g].includes(name)) ?? name }).click();
+  await line.click();
+}

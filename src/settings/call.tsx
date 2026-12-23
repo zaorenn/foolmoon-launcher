@@ -24,6 +24,7 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
   const turn = (v: boolean) => { setBusy(true); invoke('call_switch', { on: v }).then(() => onSwitch(v), () => flash(T.hiFail, true)).then(load).finally(() => setBusy(false)); };
   const me = (n: string, hue: number) => ask({ do: 'me', name: n, hue }).then(load, e => flash(say(e), true));
   const ways = (helpers: Helpers, hide: boolean) => { setBusy(true); invoke('call_ways', { helpers, own, hide }).then(load, e => flash(say(e), true)).finally(() => setBusy(false)); };
+  const share = (p: Partial<{ music: boolean; focus: boolean }>) => ask({ do: 'share', music: false, focus: false, ...snap?.share, ...p }).then(load, e => flash(say(e), true));
   const w = snap?.ways, runs = !!snap?.on && !!snap.runs;
   const pick = (h: Helpers, title: string, sub: string) => (
     <button key={h} role="radio" aria-checked={w?.helpers === h} disabled={busy} className={'cw-way' + (w?.helpers === h ? ' on' : '')} onClick={() => ways(h, h !== 'off' && !!w?.hide)}><i /><span><b>{title}</b><small>{sub}</small></span></button>
@@ -39,6 +40,8 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
           <button className="btn" onClick={() => invoke('call_open', { conv: null }).catch(() => {})}><Ic n="phone" size={14} />{T.sOpen}</button>
         </div>
         <Field title={T.sColour}><Hue value={snap.me.hue} onChange={h => me(snap.me!.name, h)} /></Field>
+        <Field title={T.mMusic} sub={T.mMusicSub}><Toggle on={!!snap.share?.music} label={T.mMusic} onChange={v => share({ music: v })} /></Field>
+        <Field title={T.mFocus} sub={T.mFocusSub}><Toggle on={!!snap.share?.focus} label={T.mFocus} onChange={v => share({ focus: v })} /></Field>
         <h3>{T.sWays}</h3>
         <p className="cw-sub">{T.sWaysSub}</p>
         <div className="cw-ways" role="radiogroup" aria-label={T.sWays}>{pick('free', T.wFree, T.wFreeSub)}

@@ -615,7 +615,7 @@ fn uptime_said(d: u64, h: u64, m: u64, tr: bool) -> String {
 
 /// The battery: how full it is, whether the charger is in, and how many seconds it lasts when
 /// Windows can tell. None on a PC with no battery.
-fn power() -> Option<(u8, bool, Option<u32>)> {
+pub(crate) fn power() -> Option<(u8, bool, Option<u32>)> {
     let mut p = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut p) }.ok()?;
     (p.BatteryFlag != 128 && p.BatteryLifePercent <= 100).then(|| (p.BatteryLifePercent, p.ACLineStatus == 1, (p.BatteryLifeTime != u32::MAX).then_some(p.BatteryLifeTime)))

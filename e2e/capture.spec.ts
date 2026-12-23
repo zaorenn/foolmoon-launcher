@@ -1,6 +1,6 @@
 // What comes after a capture: the list of screenshots, the window for drawing on one, and the
 // switches for the Windows shortcuts FoolMoon answers.
-import { test, expect, open } from './tauri';
+import { test, expect, open, toPage } from './tauri';
 import type { Page } from '@playwright/test';
 
 const SIZE: [number, number] = [750, 474];
@@ -142,7 +142,7 @@ test('what is covered is gone from the saved picture, which is as large as what 
 
 test('each Windows shortcut has its switch, and what happens to a picture is chosen there', async ({ page }) => {
   const w = await open(page, 'settings', { size: [900, 900] });
-  await page.locator('nav button', { hasText: 'Shortcuts' }).first().click();
+  await toPage(page, 'Shortcuts');
   const row = page.locator('.krow', { hasText: 'Open the clipboard history' });
   await expect(row.locator('.kb')).toHaveText(['Win', 'V']);
   await row.locator('.sw').click();

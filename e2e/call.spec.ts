@@ -3,7 +3,7 @@
 import { chromium, type Page } from '@playwright/test';
 import { createSocket, type RemoteInfo } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
-import { expect, open, test } from './tauri';
+import { expect, open, test, toPage } from './tauri';
 import { clear } from './clear';
 import { DO, ELIF, friend, GOING, ME, ROOM, SNAP, t0 } from './callers';
 
@@ -196,7 +196,7 @@ test('a call rings in the notch and is answered there; a message is too', async 
 
 test('Settings has all of it: on and off, the name, and how PCs find each other', async ({ page }) => {
   const o = await open(page, 'settings', { answers: { call_state: { ...SNAP, on: false, runs: false, me: undefined, ways: undefined } }, size: [960, 720] });
-  await page.getByRole('button', { name: 'MoonCall', exact: true }).click();
+  await toPage(page, 'MoonCall');
   await expect(page.locator('main')).toContainText('there is no connection at all');
   await o.answer('call_state', SNAP);
   await page.getByRole('switch', { name: 'MoonCall is on' }).or(page.getByRole('checkbox', { name: 'MoonCall is on' })).or(page.getByRole('button', { name: 'MoonCall is on' })).first().click();
@@ -204,6 +204,9 @@ test('Settings has all of it: on and off, the name, and how PCs find each other'
   await expect(page.getByRole('radio', { name: /Free helpers/ })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('radio', { name: /No helper/ }).click();
   await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'call_ways')?.args).toEqual({ helpers: 'off', own: '', hide: false });
+  // what friends may see of this PC is switched here too
+  await page.getByRole('switch', { name: 'Show the song I am listening to' }).click();
+  await expect.poll(async () => await did(o, 'share')).toEqual([{ do: 'share', music: true, focus: false }]);
   await page.screenshot({ path: test.info().outputPath('settings.png') });
 });
 

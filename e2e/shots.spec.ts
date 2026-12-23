@@ -1,6 +1,6 @@
 // Pictures of every window and page with believable content, in both languages, for looking the
 // app over by eye: `$env:SHOTS=1; npm run test:ui -- shots` writes them to test-results/shots.
-import { test, expect, open, SETTINGS } from './tauri';
+import { test, expect, open, SETTINGS, PAGES, toPage } from './tauri';
 import { CAN, DO, ELIF, friend, SNAP, t0 } from './callers';
 import type { Page } from '@playwright/test';
 
@@ -108,10 +108,8 @@ for (const lang of ['en', 'tr'] as const) {
 
   test(`settings ${lang}`, async ({ page }) => {
     await open(page, 'settings', { size: [960, 680], lang, answers: RICH });
-    const tabs = page.locator('nav > button');
-    const n = await tabs.count();
-    for (let i = 0; i < n; i++) {
-      await tabs.nth(i).click();
+    for (let i = 0; i < PAGES.length; i++) {
+      if (i) await page.keyboard.press('Control+Tab');
       await shot(page, `settings-${lang}-${String(i).padStart(2, '0')}`);
       const more = page.locator('main .more:not(.open) .moreb');
       if (await more.count()) {
@@ -242,7 +240,7 @@ test.describe('readme', () => {
 
   test('server', async ({ page }) => {
     await open(page, 'settings', { size: [1100, 820], answers: { ...RICH, ...NONE, server_probe: { ok: true, models: ['qwen3.5-9b', 'gemma-4-e4b'], error: '' } } });
-    await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+    await toPage(page, 'MoonAgent');
     await page.getByRole('button', { name: 'Add a server' }).click();
     const form = page.locator('.srvform');
     await form.locator('select').first().selectOption('lms');
@@ -272,7 +270,7 @@ test.describe('readme', () => {
   test('settings', async ({ page }) => {
     await open(page, 'settings', { size: [1100, 820], answers: { ...RICH, ...NONE, winshell_set_dock: null, family_list: [] } });
     for (const [tab, name] of [['Notch', 'notch'], ['Taskbar', 'dock'], ['MoonAgent', 'settings-models'], ['Discover', 'discover']]) {
-      await page.locator('nav > button', { hasText: tab }).first().click();
+      await toPage(page, tab);
       await page.waitForTimeout(700);
       await shot(page, `readme-${name}`);
     }
@@ -282,7 +280,7 @@ test.describe('readme', () => {
     const weather = { place: 'Istanbul', temp: 14.2, feels: 13, humidity: 55, wind: 9, code: 2, text: 'Partly cloudy', day: true, days: [{ date: '2026-12-22', code: 2, text: '', max: 15, min: 8, rain: 10 }, { date: '2026-12-23', code: 61, text: '', max: 13, min: 7, rain: 80 }] };
     const track = { app: 'Spotify.exe', title: 'Clair de Lune', artist: 'Debussy', album: '', playing: true, pos: 60_000, dur: 300_000, at: Date.now() };
     await open(page, 'settings', { size: [1100, 820], answers: { ...RICH, ...NONE, weather_now: weather, media_now: { track, cover: null }, settings_get: { ...SETTINGS, widgets: true } } });
-    await page.locator('nav > button', { hasText: 'Widgets' }).click();
+    await toPage(page, 'Widgets');
     await page.locator('.wp-set').nth(2).click();
     await page.waitForTimeout(700);
     await page.locator('main').evaluate(m => m.scrollTo(0, 0));

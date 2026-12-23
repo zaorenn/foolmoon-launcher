@@ -702,6 +702,10 @@ pub fn now() -> Option<Track> {
     NOW.guard().clone()
 }
 
+pub(crate) fn cover_now() -> Option<String> {
+    COVER.guard().clone()
+}
+
 /// The track and its cover, for a notch that just opened.
 pub fn snapshot() -> Value {
     json!({"track": now(), "cover": COVER.guard().clone()})
@@ -937,6 +941,7 @@ pub fn start(app: AppHandle) {
                     if changed {
                         *NOW.guard() = Some(t.clone());
                         let _ = app.emit("media", &t);
+                        crate::afar::song();
                         last = Some(t);
                     }
                     if cover_reads > 0 {
@@ -945,6 +950,7 @@ pub fn start(app: AppHandle) {
                         if url.is_some() && url != *COVER.guard() {
                             *COVER.guard() = url.clone();
                             let _ = app.emit("media-cover", json!({"key": cover_key, "url": url}));
+                            crate::afar::song();
                         }
                     }
                 }
@@ -954,6 +960,7 @@ pub fn start(app: AppHandle) {
                         *COVER.guard() = None;
                         cover_key.clear();
                         let _ = app.emit("media", Value::Null);
+                        crate::afar::song();
                     }
                 }
             }

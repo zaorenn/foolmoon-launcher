@@ -1,6 +1,6 @@
 // MoonWidgets: the page in Settings that puts them on the desktop, the workshop that makes them,
 // and the desktop window that draws them.
-import { expect, open, test, SETTINGS } from './tauri';
+import { expect, open, test, SETTINGS, toPage } from './tauri';
 
 const weather = { place: 'İzmir, Republic of Türkiye', temp: 21.4, feels: 20, humidity: 55, wind: 9, code: 2, text: 'Parçalı bulutlu', day: true, days: [{ date: '2026-12-22', code: 2, text: '', max: 23, min: 14, rain: 10 }, { date: '2026-12-23', code: 61, text: '', max: 17, min: 11, rain: 80 }] };
 const track = { app: 'Spotify.exe', title: 'Clair de Lune', artist: 'Debussy', album: '', playing: true, pos: 60_000, dur: 300_000, at: Date.now() };
@@ -139,7 +139,7 @@ test('covered by a window, the meters stop asking; seen again, they ask at once'
 test('widgets others made are tried from the community shelf like any other', async ({ page }) => {
   const code = 'foolmoon://widget/' + Buffer.from(JSON.stringify({ v: 1, id: 'own-1', name: 'Harbour', size: 's', skin: 'smoke', layers: [{ k: 'dial', x: 30, y: 30, w: 100, h: 100 }] })).toString('base64url');
   const w = await open(page, 'settings', { size: [1000, 760], answers: { market_list: { items: [], widgets: [], state: '' } } });
-  await page.locator('nav > button', { hasText: 'Widgets' }).click();
+  await toPage(page, 'Widgets');
   await page.getByRole('button', { name: 'Community', exact: true }).click();
   await expect(page.locator('.mk-note')).toContainText('No widget on the shelf yet');
   await w.answer('market_list', { items: [], widgets: [{ id: 'harbour', by: 'Ada', about: 'Noon at sea', code }, { id: 'bad', by: '', about: '', code: 'foolmoon://widget/aGk' }], state: '' });

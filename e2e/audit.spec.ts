@@ -1,6 +1,6 @@
 // Every window in every material, looked over by the machine: words that cannot be read on what is behind them,
 // words cut off without a sign, and things that stick out of the window.
-import { test, expect, open, SETTINGS } from './tauri';
+import { test, expect, open, SETTINGS, PAGES } from './tauri';
 import { DO, SNAP } from './callers';
 import type { Page } from '@playwright/test';
 
@@ -81,14 +81,13 @@ for (const material of MATERIALS) for (const base of ['blood', 'new']) {
     await page.addInitScript(([m, b]) => { localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: m, anim: 'off', accent: b === 'new' ? '#B65C86' : '' })); localStorage.setItem('fm.theme', b); }, [material, base]);
     const wrong: string[] = [];
     await open(page, 'settings', { size: [960, 680], lang: base === 'new' ? 'tr' : 'en', answers: { settings_get: { ...SETTINGS, widgets: true } } });
-    const tabs = page.locator('nav > button');
-    await expect(tabs.first()).toBeVisible();
-    for (let i = 0; i < await tabs.count(); i++) {
-      await tabs.nth(i).click();
+    await expect(page.locator('nav > button').first()).toBeVisible();
+    for (let i = 0; i < PAGES.length; i++) {
+      if (i) await page.keyboard.press('Control+Tab');
       await page.waitForTimeout(120);
       const more = page.locator('main .more:not(.open) .moreb');
       if (await more.count()) await more.first().click();
-      const at = await tabs.nth(i).textContent();
+      const at = await page.locator('nav > button.on').textContent();
       const found = await look(page);
       expect(found.seen, `${at}: words looked at`).toBeGreaterThan(5);
       for (const l of found.wrong) wrong.push(`${at}: ${l}`);

@@ -28,7 +28,20 @@
 - One clipboard for your PCs, when you switch it on. What a password manager marks as private no longer goes to any device; until now it went
   to the phone.
 - How to add a second PC is shown step by step beside the phone's QR code.
-- The shelf sends its files to a paired device; the notch plays and pauses what the phone plays.
+- The shelf sends its files to a paired device; the notch plays and pauses what the phone plays, and shows its cover.
+- Tell Moon from your phone. Write or say it in the Moon Bridge app, from the sofa or the kitchen: Moon does it on the PC and the answer comes
+  back to the phone. It works only while "Let my devices use this PC" is on.
+- When Moon needs your leave for a step and you are not at the PC, the question goes to the phone as well, with everything it is about. Whichever
+  is answered first counts.
+- While nobody is at the PC the phone hears of a timer that rang, a download that came, a MoonCall message or missed call, and a task Moon
+  finished. Sitting at the PC, it stays quiet.
+- What this PC plays shows on the phone and its lock screen, with the cover, and is paused and skipped from there. So does a laptop's battery.
+- The phone's app wears this PC's look and changes with it. New photos and screenshots can come over by themselves.
+
+### Settings
+- The left side has nine lines at most instead of twenty-one: the pages stand in four groups (Desktop, Moon, Together, This PC), and the group you
+  are in is open. Search, Ctrl+Tab and links to a page work as before.
+- What friends may see of you (the song that plays, that you are focusing) is in Settings ▸ MoonCall too, not only in your status.
 
 ### Side by side with friends (MoonCall)
 - Every conversation and group has a pool: files, notes, links, looks and widgets that stay there for everybody in it. A file comes from

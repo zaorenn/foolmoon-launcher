@@ -206,7 +206,7 @@ function PhoneRow({ d, media }: { d: Dev; media: PhoneState['media'] }) {
       <Ic n="mobile" sw={2} size={14} />
       <b>{d.name}</b>
       {p != null && <span className={'ibat' + (p <= 20 && !d.battery?.charging ? ' low' : '') + (d.battery?.charging ? ' chg' : '')} title={`${p}%${d.battery?.charging ? ' · ' + T.charging : ''}`}><i style={{ width: `${Math.max(6, p)}%` }} /><em>{p}</em></span>}
-      <span className="inote">{note || (media && media.title ? <span className="imed" title={[media.title, media.artist].filter(Boolean).join(' · ')}><Ic n="note" sw={2} size={11} />{media.title}</span> : '')}</span>
+      <span className="inote">{note || (media && media.title ? <span className="imed" title={[media.title, media.artist].filter(Boolean).join(' · ')}>{media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Ic n="note" sw={2} size={11} />}{media.title}</span> : '')}</span>
       {media?.title && !note && <>
         <button className="ib" onClick={() => player('play_pause')} title={T.play} aria-label={T.play}><Ic n={media.playing ? 'pause' : 'play'} sw={2} /></button>
         <button className="ib" onClick={() => player('next')} title={T.next} aria-label={T.next}><Ic n="next" sw={2} /></button>

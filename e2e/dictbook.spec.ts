@@ -1,12 +1,12 @@
 // Settings ▸ Dictation: the word book and the history of what was dictated.
-import { test, expect, open } from './tauri';
+import { test, expect, open, toPage } from './tauri';
 
 const saved = async (w: { calls: () => Promise<{ cmd: string; args: unknown }[]> }) =>
   (await w.calls()).filter(c => c.cmd === 'settings_set').map(c => (c.args as { value: Record<string, unknown> }).value).at(-1);
 
 test('words are added with Enter and taken out by their ×, and thinking sounds can be kept', async ({ page }) => {
   const w = await open(page, 'settings', { size: [960, 900] });
-  await page.locator('nav > button', { hasText: 'Dictation' }).click();
+  await toPage(page, 'Dictation');
   const add = page.getByLabel('Add a word');
   await add.fill('FoolMoon'); await add.press('Enter');
   await add.fill('zaorenn'); await add.press('Enter');
@@ -22,7 +22,7 @@ test('the history copies a dictation, forgets one or all, and can be turned off'
   const list = [{ at: 1_765_000_000, text: 'Toplantı cuma saat onda', to: 'type', engine: 'whisper' }, { at: 1_764_990_000, text: 'yarın hava nasıl', to: 'agent', engine: 'windows' }];
   const w = await open(page, 'settings', { size: [960, 900], answers: { dictated: list } });
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.locator('nav > button', { hasText: 'Dictation' }).click();
+  await toPage(page, 'Dictation');
   const items = page.locator('.dhist li');
   await expect(items).toHaveCount(2);
   await expect(items.nth(1)).toContainText('To MoonAgent');

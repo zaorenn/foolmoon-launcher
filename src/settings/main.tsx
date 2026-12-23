@@ -1,5 +1,5 @@
 import { mount } from '../ui/safe';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '../ui/native';
 import '../ui/tokens.css';
 import './settings.css';
@@ -71,16 +71,54 @@ const L = lang();
 const T = i18n.T[L];
 
 type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
-const PAGES: { id: Tab; icon: string; part?: boolean }[] = [
-  { id: 'general', icon: 'home' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'widgets', icon: 'app' }, { id: 'windows', icon: 'win' }, { id: 'notices', icon: 'bell' },
+// Four of the eight lines on the left are groups. The one the open page belongs to stands open; the others are a line each,
+// so what is on the left can be read at a glance.
+type Group = 'desk' | 'moonset' | 'near' | 'pc';
+const GROUPS: Record<Group, string> = { desk: 'palette', moonset: 'chip', near: 'chats', pc: 'win' };
+const PAGES: { id: Tab; icon: string; group?: Group; part?: boolean }[] = [
+  { id: 'general', icon: 'home' }, { id: 'market', icon: 'shop' },
+  { id: 'look', icon: 'palette', group: 'desk' }, { id: 'notch', icon: 'notch', group: 'desk' }, { id: 'dock', icon: 'dock', group: 'desk' }, { id: 'widgets', icon: 'app', group: 'desk' },
+  { id: 'moon', icon: 'chip', group: 'moonset' }, { id: 'speech', icon: 'vol', group: 'moonset' }, { id: 'voice', icon: 'mic', group: 'moonset' }, { id: 'cmds', icon: 'talk', group: 'moonset' }, { id: 'links', icon: 'link', group: 'moonset' },
+  { id: 'notices', icon: 'bell', group: 'near' }, { id: 'devices', icon: 'mobile', group: 'near' }, { id: 'call', icon: 'phone', group: 'near' },
+  { id: 'windows', icon: 'win', group: 'pc' }, { id: 'keys', icon: 'keyb', group: 'pc' }, { id: 'search', icon: 'search', group: 'pc' }, { id: 'comps', icon: 'box', group: 'pc' },
   // `part`: a little room above it, where another kind of page begins
-  { id: 'moon', icon: 'chip', part: true }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'links', icon: 'link' }, { id: 'devices', icon: 'mobile' }, { id: 'call', icon: 'phone' },
-  { id: 'keys', icon: 'keyb', part: true }, { id: 'search', icon: 'search' }, { id: 'comps', icon: 'box' },
   { id: 'account', icon: 'shield', part: true }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
 ];
+const groupOf = (t: Tab) => PAGES.find(p => p.id === t)?.group;
 // Accounts open in a later version: until a build has the service behind it, or somebody is signed in, there is
 // no Account page, and nothing in Settings speaks of one.
 let TABS = PAGES.filter(p => p.id !== 'account').map(p => p.id === 'guide' ? { ...p, part: true } : p);
+
+/** The lines on the left. A group that opens lets its pages in from above, and the lines under it make room. */
+function Pages({ nav, tab, off, go }: { nav: React.RefObject<HTMLElement | null>; tab: Tab; off: boolean; go: (t: Tab) => void }) {
+  const open = groupOf(tab), last = useRef<Partial<Record<Group, Tab>>>({}), was = useRef(new Map<string, number>());
+  if (open) last.current[open] = tab;
+  useLayoutEffect(() => {
+    const now = new Map<string, number>(), lines = [...nav.current?.querySelectorAll<HTMLElement>(':scope > button') ?? []];
+    const move = was.current.size > 0 && getLook().anim === 'full';
+    let i = 0;
+    for (const el of lines) {
+      const k = el.dataset.k!, y = el.offsetTop, y0 = was.current.get(k);
+      now.set(k, y);
+      if (!move || y0 === y) continue;
+      if (y0 === undefined) el.animate([{ opacity: 0, transform: 'translateY(-7px)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay: 22 * i++, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      else el.animate([{ transform: `translateY(${y0 - y}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+    was.current = now;
+  });
+  const lines: React.ReactNode[] = [];
+  let g: Group | undefined;
+  for (const t of TABS) {
+    if (t.group && t.group !== g) {
+      const k = t.group, first = t.id;
+      lines.push(<button key={k} data-k={k} aria-expanded={open === k} className={'gr' + (open === k ? ' open' : '')} onClick={() => go(open === k ? first : last.current[k] ?? first)}><Ic n={GROUPS[k]} sw={1.8} size={16} /><span>{T[k]}</span><Ic n="chevd" sw={2} size={12} /></button>);
+    }
+    g = t.group;
+    if (t.group && t.group !== open) continue;
+    lines.push(<button key={t.id} data-k={t.id} aria-current={tab === t.id && !off ? 'page' : undefined} className={[tab === t.id && !off && 'on', t.part && 'part', t.group && 'in'].filter(Boolean).join(' ')} onClick={() => go(t.id)}>{!t.group && <Ic n={t.icon} sw={1.8} size={16} />}{T[t.id]}</button>);
+  }
+  return <>{lines}</>;
+}
 
 watchLook();
 
@@ -175,7 +213,7 @@ const INDEX: Record<Tab, Key[]> = {
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
   ['notices', NOTICES_T[L], ['chats', 'all', 'phone', 'closeTitle', 'quietTitle', 'laterTitle']],
-  ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
+  ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'mMusic', 'mFocus', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
@@ -196,13 +234,13 @@ function findSettings(q: string): Hit[] {
   const words = loose(q.trim()).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const out: Hit[] = [];
-  for (const { id } of TABS) {
-    const page = text(id);
+  for (const { id, group } of TABS) {
+    const page = text(id), of = group ? text(group) : '';
     const entries: [Record<string, unknown>, string][] = [[T as Record<string, unknown>, ''], ...INDEX[id].map(k => [T, k] as [Record<string, unknown>, string]), ...CARDS.filter(c => c[0] === id).flatMap(([, from, keys]) => keys.map(k => [from, k] as [Record<string, unknown>, string]))];
     for (const [from, k] of entries) {
       const title = k ? word(from, k) : page, sub = k ? word(from, k + 'Sub') : '';
       if (!title) continue;
-      const hay = loose([page, title, sub, AKA[k || id] ?? ''].join(' '));
+      const hay = loose([page, of, title, sub, AKA[k || id] ?? ''].join(' '));
       if (words.every(w => hay.includes(w))) out.push({ tab: id, title, sub });
     }
   }
@@ -535,7 +573,7 @@ function App() {
             }} />
           <span className="kb">Ctrl F</span>
         </label>
-        {TABS.map(t => <button key={t.id} aria-current={tab === t.id && !hits ? 'page' : undefined} className={[tab === t.id && !hits && 'on', t.part && 'part'].filter(Boolean).join(' ')} onClick={() => { setQ(''); setTab(t.id); }}><Ic n={t.icon} sw={1.8} size={16} />{T[t.id]}</button>)}
+        <Pages nav={nav} tab={tab} off={!!hits} go={t => { setQ(''); setTab(t); }} />
         <span className="sp" />
         <Jobs />
         {toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role={toast.bad ? 'alert' : 'status'}>{toast.t}</div>}

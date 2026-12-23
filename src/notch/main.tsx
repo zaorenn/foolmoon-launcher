@@ -449,6 +449,7 @@ function Notch() {
   const leaveKeysRef = useRef<() => void>(() => {});
   const permRef = useRef(perm);
   permRef.current = perm;
+  const permAnswer = useRef<(opt: string | null) => void>(() => {});
   /** The reply box of a message card took the keyboard; the app gets it back when the card goes. */
   const msgKeys = useRef(false);
   /** The list's reply box took it: the notch stays on the tab it is in. */
@@ -625,6 +626,13 @@ function Notch() {
       on('settings-changed', () => loadPet()),
       on<boolean>('moon-intro', v => { intro.current = v; }),
       on<Permission>('acp-permission', p => { cue('ask'); setPerm(p); setPanel('agent'); if (!document.hasFocus()) permKeys.current = true; api.notchFocus(); }),
+      on<{ id: unknown; yes: boolean }>('afar-allow', p => {
+        const q = permRef.current;
+        if (!q || q.wait || q.id !== p.id) return;
+        const o = q.options.find(o => o.kind === (p.yes ? 'allow_once' : 'reject_once'));
+        // (no "just this once" among them: the user looks at it here)
+        if (o || !p.yes) permAnswer.current(o?.optionId ?? null);
+      }),
       // a wait card that finished by itself (the user signed in) goes away
       on<{ id: unknown }>('acp-permission-done', p => {
         if (permRef.current?.id !== p.id) return;
@@ -733,6 +741,8 @@ function Notch() {
     }
   };
 
+  // the phone hears it when it asked, or when nobody is at the PC (afar.rs)
+  const toPhone = (text: string, answer: string, failed = false) => { invoke('away_agent', { text: text.trim(), answer: answer.split('\n').map(plain).filter(Boolean).join('\n'), failed }).catch(() => {}); };
   const run = async (id: string, text: string, voice = false) => {
     if (!id || !text.trim()) return;
     const seq = ++runSeq.current;
@@ -752,12 +762,13 @@ function Notch() {
       finished.current = true;
       if (answerRef.current.trim()) log?.push({ role: 'assistant', text: answerRef.current.trim() });
       sp.current!.feed(answerRef.current, true);
-      if (stop === 'cancelled') { setPh('done'); setErr(T.stopped); }
-      else { invoke('away_agent', { text: text.trim() }).catch(() => {}); deliver.current = true; cue('done'); if (!sp.current!.speaking) setPh('done'); }
+      if (stop === 'cancelled') { toPhone(text, T.stopped, true); setPh('done'); setErr(T.stopped); }
+      else { toPhone(text, answerRef.current); deliver.current = true; cue('done'); if (!sp.current!.speaking) setPh('done'); }
       if (!sp.current!.speaking) scheduleCollapse();
     } catch (e) {
       if (seq !== runSeq.current) return;
       finished.current = true;
+      toPhone(text, String(e), true);
       setErr(String(e)); setPh('failed'); scheduleCollapse();
     }
   };
@@ -780,6 +791,13 @@ function Notch() {
     if (kbRef.current || (permKeys.current && document.hasFocus())) leaveKeys();
     permKeys.current = false;
   };
+  // what is asked here can be answered on the phone too, and goes from it once it is answered
+  permAnswer.current = answerPerm;
+  useEffect(() => {
+    if (!perm) return;
+    invoke('afar_ask', { id: perm.id, title: perm.toolCall.title ?? '', detail: perm.toolCall.detail ?? null, wait: !!perm.wait }).catch(() => {});
+    return () => { invoke('afar_over', { id: perm.id }).catch(() => {}); };
+  }, [perm]);
   const undo = () => {
     clearTimeout(collapse.current);
     setUndoable(null); undoRef.current = false;

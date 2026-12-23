@@ -1,6 +1,6 @@
 // What makes the everyday easier: nothing hidden runs from an empty bar, a card for what happened while
 // one was away, moving the sound, a look for the day and one for the night, and undo in Settings.
-import { test, expect, open, SETTINGS } from './tauri';
+import { test, expect, open, SETTINGS, toPage } from './tauri';
 import type { Page } from '@playwright/test';
 
 const APPS = [{ name: 'Spotify', id: 'spotify', uses: 31 }, { name: 'Notepad', id: 'notepad', uses: 4 }];
@@ -116,7 +116,7 @@ test('Settings: a colour, a switch and a slider are taken back with Ctrl+Z and d
   await expect(undo).toBeDisabled();
   await page.getByRole('switch', { name: 'Start with Windows' }).click();
   await expect(undo).toBeEnabled();
-  await page.locator('nav button', { hasText: 'Appearance' }).click();
+  await toPage(page, 'Appearance');
   await page.locator('main button.swc[title="#4F9D69"]').click();
   expect((await look(page)).accent).toBe('#4F9D69');
   await page.waitForTimeout(950);
@@ -125,7 +125,7 @@ test('Settings: a colour, a switch and a slider are taken back with Ctrl+Z and d
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
   const big = (await look(page)).font;
   expect(big).toBeGreaterThan(100);
-  await page.locator('nav button', { hasText: 'Notch' }).click();
+  await toPage(page, 'Notch');
   // back to the page it was changed on, the slider in one step
   await page.keyboard.press('Control+z');
   await expect(page.locator('main h1')).toHaveText('Appearance');
@@ -143,7 +143,7 @@ test('Settings: a look for the day and one for the night, each keeping what was 
   await page.clock.setFixedTime(new Date(2026, 11, 22, 12, 0));
   await page.addInitScript(() => { if (!localStorage.getItem('fm.look')) { localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'ceramic', accent: '#B65C86' })); localStorage.setItem('fm.theme', 'new'); } });
   await open(page, 'settings', { size: [1000, 680] });
-  await page.locator('nav button', { hasText: 'Appearance' }).click();
+  await toPage(page, 'Appearance');
   await page.getByRole('switch', { name: 'Day and night' }).click();
   await expect(page.locator('.dn-slot')).toHaveCount(2);
   await expect(page.locator('.dn-slot.on')).toContainText('Day');

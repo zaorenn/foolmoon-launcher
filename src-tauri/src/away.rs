@@ -59,6 +59,7 @@ static LAST: Mutex<Option<Digest>> = Mutex::new(None);
 static HERE: AtomicU64 = AtomicU64::new(0);
 
 pub fn note(kind: Kind, who: &str, app: &str, text: &str, conv: Option<String>) {
+    crate::afar::news(kind, who, app, text);
     let short = |s: &str, n: usize| s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(n).collect::<String>();
     let mut l = SEEN.guard();
     l.push(Thing { kind, at: crate::notes::now(), n: 1, who: short(who, 80), app: app.into(), text: short(text, 200), conv });
@@ -98,7 +99,7 @@ fn back(before: u64, touched: u64) -> Option<(u64, u64)> {
     (before > 0 && touched >= before + AWAY_MS).then_some((before, touched))
 }
 
-fn idle_ms() -> u64 {
+pub(crate) fn idle_ms() -> u64 {
     unsafe {
         let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
         if GetLastInputInfo(&mut li).as_bool() { GetTickCount().wrapping_sub(li.dwTime) as u64 } else { 0 }
@@ -108,6 +109,7 @@ fn idle_ms() -> u64 {
 /// Looks whether somebody came back; every second or two, from the notch's own thread.
 pub fn look(app: &AppHandle, full_screen: bool) {
     let now = crate::notes::now();
+    crate::afar::tick(now);
     let touched = if full_screen { now } else { now.saturating_sub(idle_ms()) };
     // (the two clocks drift by a few milliseconds: an older moment is the same touch)
     let before = HERE.fetch_max(touched, Ordering::Relaxed);
@@ -122,10 +124,13 @@ pub fn look(app: &AppHandle, full_screen: bool) {
     }
 }
 
-/// MoonAgent finished what it was asked (the notch knows when).
+/// MoonAgent finished what it was asked, or could not (the notch knows when).
 #[tauri::command]
-pub fn away_agent(text: String) {
-    note(Kind::Agent, &text, "MoonAgent", "", None);
+pub fn away_agent(text: String, answer: String, failed: bool) {
+    if !failed {
+        note(Kind::Agent, &text, "MoonAgent", "", None);
+    }
+    crate::afar::answered(&text, &answer, failed);
 }
 
 /// The last card again. False when there was none since FoolMoon started.

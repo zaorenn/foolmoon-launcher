@@ -171,7 +171,9 @@ wave from the notch, or drop a file on their moon.
 Settings ▸ Devices joins them over your own network, encrypted between the devices, with no server and no
 account. Scan a code, compare six digits, done. The phone's notifications come to the notch and are answered
 there, its calls ring there, and files and copied text go both ways. The phone can be this PC's touchpad and
-keyboard. Say "find my phone", or "open this page on my phone" and go on reading on the sofa.
+keyboard. Say "find my phone", or "open this page on my phone" and go on reading on the sofa. Tell Moon from
+the phone what to do on the PC, and answer there when it asks for your leave. The phone wears the PC's look, shows
+what it plays, and hears of a finished download or timer while you are away.
 
 Two PCs on one desk need one mouse and one keyboard: push the pointer over the edge of the screen and it goes on
 on the other PC, with everything you type.
@@ -390,7 +392,10 @@ and one focus session, straight from one another on this PC, with no server betw
 - The page open in the browser opens on the other device; files go from the shelf, from Settings or by dragging; copied text goes to
   the phone and, if you want one clipboard for all, to your other PCs. What a password manager marks as private goes nowhere.
 - Notifications are answered from the notch and put away on both sides; calls can be answered or refused.
-- The phone as a touchpad, a keyboard, a sound wheel and a slide clicker, once you allow it here.
+- The phone as a touchpad, a keyboard, a sound wheel and a slide clicker, once you allow it here. What you say to Moon there is done here,
+  and what Moon asks can be answered there.
+- What the PC plays on the phone's lock screen, and what the phone plays in the notch, both with their covers. New photos come over by
+  themselves if you want that.
 - One mouse and keyboard for the PCs beside this one: drag them to their side in Settings, then push the pointer over that edge. A
   locked PC lets nothing in, and Ctrl+Alt+Backspace always brings the mouse home.
 

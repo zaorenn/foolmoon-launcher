@@ -20,18 +20,26 @@ nav{position:relative;width:212px;flex:none;display:flex;flex-direction:column;g
 .fhit .ki{width:30px;height:30px}
 :is(.field,.hm-t,.hm-wt).found{animation:found 1.6s var(--out)}
 @keyframes found{0%,30%{background:color-mix(in srgb,var(--acc) 14%,transparent);box-shadow:inset 3px 0 0 var(--acc)}100%{background:transparent;box-shadow:inset 3px 0 0 transparent}}
-nav button{display:flex;align-items:center;gap:11px;height:31px;flex:none;padding:0 11px;border:0;border-radius:var(--r2);background:none;color:var(--ink2);font-size:var(--f3);text-align:left;transition:color var(--d1)}
+nav button{position:relative;display:flex;align-items:center;gap:11px;height:33px;flex:none;padding:0 11px;border:0;border-radius:var(--r2);background:none;color:var(--ink2);font-size:var(--f3);text-align:left;transition:color var(--d1)}
 nav button:hover{color:var(--ink)}
 nav button.part{margin-top:11px}
 nav button.on{color:var(--ink);font-weight:600}
 nav button.on svg{--ic2:var(--acc2)}
+/* a group: one line that opens onto its pages, which hang from a thin line */
+nav button.gr span{flex:1}
+nav button.gr svg:last-child{color:var(--ink3);transform:rotate(-90deg);transition:transform var(--d2) var(--out)}
+nav button.gr.open{color:var(--ink)}
+nav button.gr.open svg:last-child{transform:none}
+nav button.in{height:29px;padding-left:38px}
+nav button.in::before{content:"";position:absolute;left:18.5px;top:0;bottom:-1px;width:1px;background:var(--line)}
+nav button.in.on::before{width:2px;left:18px;border-radius:1px;top:7px;bottom:7px;background:var(--acc)}
 nav .sp{flex:1}
 .steps{display:flex;gap:2px;margin-left:auto}
 nav .steps button{width:26px;height:26px;padding:0;justify-content:center;border-radius:var(--r1)}
 nav .steps button:hover:not(:disabled){background:var(--bump);box-shadow:var(--raise-1)}
 nav .steps button:disabled{opacity:.3}
 /* a lower window: every page still in view, down to the last */
-@media (max-height:760px){.brand{padding-bottom:11px}.find{margin-bottom:8px}nav button{height:28px}nav button.part{margin-top:7px}}
+@media (max-height:760px){.brand{padding-bottom:11px}.find{margin-bottom:8px}nav button{height:31px}nav button.part{margin-top:7px}}
 .fth{display:flex;align-items:center;gap:8px;min-width:0}
 .more{margin-top:14px}
 .moreb{display:inline-flex;align-items:center;gap:7px;background:none;border:0;padding:6px 2px;font:500 var(--f2) var(--font);color:var(--ink3);border-radius:var(--r1)}

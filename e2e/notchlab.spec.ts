@@ -1,12 +1,12 @@
 // The notch workshop in Settings: handling the small notch sets the real one's look, as it happens.
-import { test, expect, open } from './tauri';
+import { test, expect, open, toPage } from './tauri';
 import type { Page } from '@playwright/test';
 
 const lookOf = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.look') || '{}'));
 
 async function workshop(page: Page) {
   await open(page, 'settings', { size: [960, 900] });
-  await page.locator('nav > button', { hasText: 'Notch' }).click();
+  await toPage(page, 'Notch');
   const lab = page.locator('.nlab');
   await lab.scrollIntoViewIfNeeded();
   return lab;

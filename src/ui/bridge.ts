@@ -266,7 +266,7 @@ export type PhoneState = {
   qr?: string[] | null;
   asks?: { key: string; kind: 'pair' | 'offer'; title: string; lines: string[]; code: string | null; no: string; yes: string }[] | null;
   devices: Device[]; nearby: { id: string; name: string; os?: string }[];
-  media: { peer: string; title: string; artist: string; playing: boolean } | null;
+  media: { peer: string; title: string; artist: string; playing: boolean; cover?: string | null } | null;
 };
 export const notes = {
   list: () => invoke<Note[]>('notes_list'),

@@ -1,5 +1,5 @@
 // Settings ▸ Discover: a whole desktop is looked at first, taken in parts, and can be taken back.
-import { test, expect, open, ANSWERS } from './tauri';
+import { test, expect, open, ANSWERS, toPage } from './tauri';
 import type { Page } from '@playwright/test';
 
 const ws = structuredClone(ANSWERS.winshell_status) as { moonfilesInstalled: boolean; dock: Record<string, unknown> };
@@ -7,7 +7,7 @@ ws.moonfilesInstalled = true;
 const lookOf = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.look') || '{}'));
 const go = async (page: Page, answers: Record<string, unknown> = {}) => {
   const w = await open(page, 'settings', { size: [960, 800], answers: { winshell_status: ws, winshell_set_dock: ws, ...answers } });
-  await page.locator('nav > button', { hasText: 'Discover' }).click();
+  await toPage(page, 'Discover');
   return w;
 };
 

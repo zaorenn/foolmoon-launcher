@@ -338,7 +338,7 @@ pub fn thumb(url: &str, px: u32) -> Result<String, String> {
 }
 
 /// The picture at most `px` on its longer side, as a JPEG.
-fn shrink(bytes: &[u8], px: u32) -> Result<Vec<u8>, String> {
+pub(crate) fn shrink(bytes: &[u8], px: u32) -> Result<Vec<u8>, String> {
     let img = image::load_from_memory(bytes).map_err(|e| format!("not a picture: {e}"))?;
     let img = if img.width() > px || img.height() > px { img.thumbnail(px, px) } else { img };
     // transparent parts on white, as a page shows a product photo

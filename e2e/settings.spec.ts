@@ -1,14 +1,14 @@
-import { test, expect, open, SETTINGS } from './tauri';
+import { test, expect, open, SETTINGS, PAGES as TABS, toPage } from './tauri';
 
 const SIZE: [number, number] = [960, 680];
-const TABS = ['Home', 'Discover', 'Appearance', 'Notch', 'Taskbar', 'Widgets', 'Windows', 'Notifications', 'MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections', 'Devices', 'MoonCall', 'Shortcuts', 'File Search', 'Components', 'Account', 'Guide', 'About'];
 
 test('every page opens', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
   const nav = page.locator('nav > button');
-  await expect(nav).toHaveText(TABS);
+  // eight lines: the pages belong together in four groups, and only the open page's group shows them
+  await expect(nav).toHaveText(['Home', 'Discover', 'Desktop', 'Moon', 'Together', 'This PC', 'Account', 'Guide', 'About']);
   for (const name of TABS) {
-    await nav.filter({ hasText: name }).click();
+    await toPage(page, name);
     await expect(nav.filter({ hasText: name })).toHaveClass(/\bon\b/);
     await expect(page.locator('main h1').first()).toBeVisible();
     await expect(page.locator('.fm-crash')).toHaveCount(0);
@@ -19,7 +19,7 @@ test('a new version’s notes read as headings and a list, wrapped lines joined'
   const notes = '### Voice\n- A spoken goodbye ends conversation mode again;\n  it had stopped matching.\n\n### Pet\n- Its menu closes on a click **anywhere** off it.';
   const latest = { version: '1.6.2', notes, page: '', url: '', name: 'FoolMoon_1.6.2.exe', size: 1, beta: false };
   await open(page, 'settings', { size: SIZE, answers: { update_status: { current: '1.6.1', latest, checking: false, progress: null, error: '', checked: 1_765_000_000_000, held: null } } });
-  await page.locator('nav > button', { hasText: 'About' }).click();
+  await toPage(page, 'About');
   const box = page.locator('.updnotes');
   await expect(box.locator('h4')).toHaveText(['Voice', 'Pet']);
   await expect(box.locator('li').first()).toHaveText('A spoken goodbye ends conversation mode again; it had stopped matching.');
@@ -30,7 +30,7 @@ test('a new version’s notes read as headings and a list, wrapped lines joined'
 test('every setting is offered as finished: none carries a mark that it may still change', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
   for (const tab of ['MoonAgent', 'Dictation']) {
-    await page.locator('nav > button', { hasText: tab }).click();
+    await toPage(page, tab);
     for (const more of await page.locator('main .moreb[aria-expanded="false"]').all()) await more.click();
     await expect(page.locator('main .field').first()).toBeVisible();
     await expect(page.locator('main .exp')).toHaveCount(0);
@@ -51,13 +51,13 @@ test('a search finds a setting folded under Advanced, unfolds it and lights it',
 
 test('Advanced opens and closes, and remembers', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
-  await page.locator('nav > button', { hasText: 'Shortcuts' }).click();
+  await toPage(page, 'Shortcuts');
   const fold = page.locator('main .more');
   await expect(fold).not.toHaveClass(/\bopen\b/);
   await fold.locator('.moreb').click();
   await expect(fold).toHaveClass(/\bopen\b/);
   await page.reload();
-  await page.locator('nav > button', { hasText: 'Shortcuts' }).click();
+  await toPage(page, 'Shortcuts');
   await expect(page.locator('main .more')).toHaveClass(/\bopen\b/);
 });
 
@@ -76,7 +76,7 @@ test('Ctrl+F goes to the search and Escape clears it', async ({ page }) => {
 test('in Turkish the pages and the marks are Turkish', async ({ page }) => {
   await open(page, 'settings', { size: SIZE, lang: 'tr' });
   await expect(page.locator('nav > button').first()).toHaveText('Ana sayfa');
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   await expect(page.locator('main .field b', { hasText: 'Fare ve klavyeyi kullanabilsin' })).toBeVisible();
   await page.locator('nav > button', { hasText: 'Hakkında' }).click();
   await expect(page.locator('main .moreb')).toContainText('Gelişmiş');
@@ -84,7 +84,7 @@ test('in Turkish the pages and the marks are Turkish', async ({ page }) => {
 
 test('every shortcut lines up, set or not', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
-  await page.locator('nav > button', { hasText: 'Shortcuts' }).click();
+  await toPage(page, 'Shortcuts');
   const rights = await page.locator('main .krow .rec').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().right)));
   expect(rights.length).toBeGreaterThan(10);
   expect(new Set(rights).size).toBe(1);
@@ -92,7 +92,7 @@ test('every shortcut lines up, set or not', async ({ page }) => {
 
 test('a shortcut another command has moves to the one recorded, and Settings says which one lost it', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE });
-  await page.locator('nav > button', { hasText: 'Shortcuts' }).click();
+  await toPage(page, 'Shortcuts');
   await page.locator('main .krow', { hasText: 'Search Emoji' }).locator('.rec').click();
   await page.keyboard.press('Control+Shift+V');
   await expect(page.locator('.toast')).toContainText('Clipboard History has no shortcut any more');
@@ -107,7 +107,7 @@ test('a shortcut another command has moves to the one recorded, and Settings say
 
 test('the Windows page shows the gap and leads to the layout shortcuts', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
-  await page.locator('nav > button', { hasText: 'Windows' }).click();
+  await toPage(page, 'Windows');
   await expect(page.locator('main .lead')).toContainText('left half');
   await expect(page.locator('.wmprev i')).toHaveCount(3);
   await page.locator('main .field', { hasText: 'Layouts' }).locator('button').click();
@@ -121,7 +121,7 @@ test('a connection that cannot be changed says why, in red, long enough to read'
     mcp_list: [{ name: 'files', config: { command: 'npx' }, state: 'ready', error: '', tools: ['read_file'] }],
     mcp_remove: { __err: why },
   } });
-  await page.locator('nav > button', { hasText: 'Connections' }).click();
+  await toPage(page, 'Connections');
   // removing asks once more
   await page.locator('.lk-srv', { hasText: 'files' }).locator('button.x').click();
   await page.locator('.lk-srv', { hasText: 'files' }).getByRole('button', { name: 'Remove it?' }).click();
@@ -135,9 +135,8 @@ test('a connection that cannot be changed says why, in red, long enough to read'
 
 test('every switch and button says what it is to a screen reader', async ({ page }) => {
   await open(page, 'settings', { size: SIZE, answers: { mcp_list: [{ name: 'files', config: { command: 'npx' }, state: 'ready', error: '', tools: [] }] } });
-  const nav = page.locator('nav > button');
   for (const name of TABS) {
-    await nav.filter({ hasText: name }).click();
+    await toPage(page, name);
     for (const more of await page.locator('main .moreb[aria-expanded="false"]').all()) await more.click();
     const nameless = await page.locator('main button, main [role="switch"], main input, main select, main textarea').evaluateAll(els => els
       .filter(e => (e as HTMLElement).offsetParent !== null)
@@ -152,7 +151,7 @@ test('every switch and button says what it is to a screen reader', async ({ page
       .map(e => e.outerHTML.slice(0, 120)));
     expect(nameless, name).toEqual([]);
   }
-  await nav.filter({ hasText: 'Home' }).click();
+  await toPage(page, 'Home');
   const sw = page.locator('main [role="switch"]').first();
   const label = await sw.evaluate(e => e.getAttribute('aria-label') ?? document.getElementById(e.getAttribute('aria-labelledby') ?? '')?.textContent);
   expect(label?.length).toBeGreaterThan(2);
@@ -160,7 +159,7 @@ test('every switch and button says what it is to a screen reader', async ({ page
 
 test('a model scan that fails says why and can be tried again', async ({ page }) => {
   await open(page, 'settings', { size: SIZE, answers: { moon_detect: { __err: 'the scan broke' } } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   await expect(page.locator('nav .toast.bad')).toHaveText('the scan broke');
   await expect(page.getByRole('button', { name: 'Scan again' })).toBeEnabled();
 });
@@ -169,7 +168,7 @@ test('Start next to a model server starts only that one; opening the page only l
   const lms = { kind: 'lmstudio', name: 'LM Studio', base: 'http://127.0.0.1:1234/v1', models: [], running: false, installed: true };
   const oll = { kind: 'ollama', name: 'Ollama', base: 'http://127.0.0.1:11434/v1', models: [], running: false, installed: true };
   const w = await open(page, 'settings', { size: SIZE, answers: { moon_detect: [lms, oll] } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   const row = page.locator('.prov', { hasText: 'Ollama' });
   await expect(row).toBeVisible();
   const scans = () => w.calls().then(c => c.filter(x => x.cmd === 'moon_detect').map(x => x.args as { start?: boolean; kind?: string }));
@@ -188,10 +187,9 @@ test('the search finds a slider by its name', async ({ page }) => {
 test('every setting on every page can be found by its title', async ({ page }) => {
   test.slow(); // a hundred searches, one after another
   await open(page, 'settings', { size: SIZE });
-  const nav = page.locator('nav > button');
   const titles: string[] = [];
   for (const name of TABS) {
-    await nav.filter({ hasText: name }).click();
+    await toPage(page, name);
     for (const more of await page.locator('main .moreb[aria-expanded="false"]').all()) await more.click();
     titles.push(...(await page.locator('main .field .ft b').allTextContents()).map(t => t.trim()).filter(Boolean));
   }
@@ -215,7 +213,7 @@ test('every setting on every page can be found by its title', async ({ page }) =
 
 test('File Search offers Everything, says why an install failed, and says when it is connected', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE, answers: { files_status: { ready: true, count: 52310, everything: false }, everything_install: { __err: 'Windows’ app installer (winget) isn’t here. Everything can be downloaded from voidtools.com.' } } });
-  await page.locator('nav > button', { hasText: 'File Search' }).click();
+  await toPage(page, 'File Search');
   const field = page.locator('main .field', { hasText: 'Whole-PC search (Everything)' });
   await expect(page.locator('main .field', { hasText: 'Searched folders' })).toContainText('52,310 files indexed');
   await field.getByRole('button', { name: 'Install Everything' }).click();
@@ -232,7 +230,7 @@ test('File Search offers Everything, says why an install failed, and says when i
 test('a hosted service is added with a link to its key page, its newest good model picked and every model listed', async ({ page }) => {
   const claude = ['claude-3-5-haiku-20241022', 'claude-haiku-4-5-20251001', 'claude-opus-4-1-20250805', 'claude-sonnet-4-20250514', 'claude-sonnet-4-5-20250929'];
   const app = await open(page, 'settings', { size: SIZE, answers: { server_probe: { ok: true, models: claude, error: '' } } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   await page.getByRole('button', { name: 'Add a server' }).click();
   const form = page.locator('.srvform');
   await form.locator('select').first().selectOption({ label: 'Anthropic' });
@@ -259,7 +257,7 @@ test('a hosted service is added with a link to its key page, its newest good mod
 test('OpenAI starts on its newest small model; a service with no list asks for the name', async ({ page }) => {
   const gpt = ['chatgpt-4o-latest', 'gpt-4.1-mini', 'gpt-4o-mini', 'gpt-5-mini', 'gpt-5-mini-2025-08-07', 'gpt-5.1-mini', 'o3'];
   const app = await open(page, 'settings', { size: SIZE, answers: { server_probe: { ok: true, models: gpt, error: '' } } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   await page.getByRole('button', { name: 'Add a server' }).click();
   const form = page.locator('.srvform');
   await form.locator('select').first().selectOption({ label: 'OpenAI' });
@@ -311,7 +309,7 @@ test('all notifications can be allowed: found by search, it turns reading on wit
 
 test('Everything installed but still loading its index is not offered again, and shows as connected once it answers', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE, answers: { files_status: { ready: true, count: 52310, everything: false, installed: true } } });
-  await page.locator('nav > button', { hasText: 'File Search' }).click();
+  await toPage(page, 'File Search');
   const field = page.locator('main .field', { hasText: 'Whole-PC search (Everything)' });
   await expect(field).toContainText('Installed; loading its index…');
   await expect(field.getByRole('button', { name: 'Install Everything' })).toHaveCount(0);
@@ -354,7 +352,7 @@ test('an agent that is not installed offers the current command to install it', 
   });
   const agents = [{ id: 'claude', name: 'Claude Code', installed: false }, { id: 'codex', name: 'Codex', installed: false }, { id: 'gemini', name: 'Gemini CLI', installed: true }];
   await open(page, 'settings', { size: SIZE, answers: { agents_list: agents } });
-  await page.locator('nav > button', { hasText: 'Connections' }).click();
+  await toPage(page, 'Connections');
   const row = (name: string) => page.locator('.prov', { hasText: name });
   await expect(row('Gemini CLI').locator('button')).toHaveCount(0);
   await row('Claude Code').locator('button').click();
@@ -366,7 +364,7 @@ test('an agent that is not installed offers the current command to install it', 
 test('MoonAgent’s permissions: a preset sets every kind that changes something, and one changed by hand makes it Custom', async ({ page }) => {
   const groups = ['files', 'read_files', 'apps', 'web', 'media', 'clipboard', 'system', 'messages', 'commands', 'memory', 'code', 'services'].map(g => [g, []]);
   const w = await open(page, 'settings', { size: SIZE, answers: { agent_tool_groups: groups } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   const modes = () => w.calls().then(c => c.filter(x => x.cmd === 'settings_set').map(x => (x.args as { value: { tool_modes?: Record<string, string> } }).value.tool_modes).at(-1));
   const preset = page.locator('.field', { hasText: 'MoonAgent’s permissions' }).locator('select');
   await expect(preset).toHaveValue('balanced');
@@ -391,7 +389,7 @@ test('Memory: Forget them all asks once more, and a single fact is forgotten by 
     { text: 'The report is D:\\Work\\report.docx', at: 3, kind: 'lesson' },
   ];
   const w = await open(page, 'settings', { size: SIZE, answers: { memory_list: facts } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   await expect(page.locator('.fact')).toHaveCount(3);
   await expect(page.locator('.fact.lesson')).toContainText('report.docx');
   const all = page.getByRole('button', { name: 'Forget them all' });
@@ -412,7 +410,7 @@ test('Speech: a cloned voice removed is no longer used by any engine, and the en
     components_list: [comp('moss'), comp('chatterbox')], voice_clips: [clip],
     voice_hardware: { gpu: '', vram_mb: 0, ram_mb: 16384, cores: 8, suggest: 'windows' },
   } });
-  await page.locator('nav > button', { hasText: 'Speech' }).click();
+  await toPage(page, 'Speech');
   await page.locator('.eng').filter({ has: page.locator('.eh b', { hasText: /^Chatterbox$/ }) }).click();
   // Chatterbox is not the one speaking, so none of its voices is ticked
   await expect(page.locator('.vrow.on')).toHaveCount(0);
@@ -428,7 +426,7 @@ test('a downloaded model that could not be deleted says why, and the next try cl
     models: [model('qwen3.5:9b', 'Qwen3.5 9B'), model('qwen3.5:4b', 'Qwen3.5 4B')] };
   const busy = 'The process cannot access the file because it is being used by another process. (os error 32)';
   const w = await open(page, 'settings', { size: SIZE, answers: { models_advice: advice, model_remove: { __err: busy }, settings_get: { ...SETTINGS, moon_model: 'qwen3.5:9b' } } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   await page.getByRole('button', { name: 'All models' }).click();
   const row = page.locator('.mrow2', { hasText: 'Qwen3.5 4B' });
   await row.getByRole('button', { name: 'Delete' }).click();
@@ -448,7 +446,7 @@ test('Components: a double click on Install installs and does not cancel, and Re
     { id: 'ytdlp', name: 'yt-dlp', source: 'https://github.com/yt-dlp/yt-dlp', size: '18 MB', installed: false, path: '', recommended: false },
   ];
   const w = await open(page, 'settings', { size: SIZE, answers: { components_list: comps, component_install: { __wait: 'installed' }, component_remove: { __err: 'The file is in use by another program.' } } });
-  await page.locator('nav > button', { hasText: 'Components' }).click();
+  await toPage(page, 'Components');
   const ytdlp = page.locator('.comp', { hasText: 'yt-dlp' });
   await ytdlp.getByRole('button', { name: 'Install' }).dblclick();
   await expect(ytdlp.getByRole('button', { name: 'Cancel' })).toBeVisible();
@@ -473,7 +471,7 @@ test('a pack and a linked service are removed only when asked twice, and a remov
   const mail = { name: 'mail', config: {}, state: 'ready', error: '', tools: ['mail_list'] };
   const w = await open(page, 'settings', { size: SIZE, answers: { packs_list: [pack], mcp_list: [mail], settings_get: { ...SETTINGS, pet_pack: 'p1' } } });
   const calls = (cmd: string) => w.calls().then(c => c.filter(x => x.cmd === cmd).map(x => x.args));
-  await page.locator('nav > button', { hasText: 'Appearance' }).click();
+  await toPage(page, 'Appearance');
   const row = page.locator('.pack', { hasText: 'Autumn' });
   await row.hover();
   await row.getByRole('button', { name: 'Remove' }).click();
@@ -483,7 +481,7 @@ test('a pack and a linked service are removed only when asked twice, and a remov
   await expect.poll(() => calls('pack_remove')).toEqual([{ id: 'p1' }]);
   const saved = (await w.calls()).filter(c => c.cmd === 'settings_set').map(c => (c.args as { value: { pet_pack: string } }).value.pet_pack);
   expect(saved.at(-1)).toBe('');
-  await page.locator('nav > button', { hasText: 'Connections' }).click();
+  await toPage(page, 'Connections');
   const link = page.locator('.lk-srv', { hasText: 'mail' });
   await link.getByRole('button', { name: 'Remove' }).click();
   await expect(link.getByRole('button', { name: 'Remove it?' })).toBeVisible();
@@ -495,7 +493,7 @@ test('a pack and a linked service are removed only when asked twice, and a remov
 test('a backup whose look was spoilt by hand is still restored, and the look on screen stays as it was', async ({ page }) => {
   await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('fm.look', JSON.stringify({ accent: '#ff6b6b' })); } });
   const w = await open(page, 'settings', { size: SIZE, answers: { backup_import: { prefs: { 'fm.look': '{"accent": ', 'fm.theme': 'dark' }, items: 4 } } });
-  await page.locator('nav > button', { hasText: 'About' }).click();
+  await toPage(page, 'About');
   const gets = async () => (await w.calls()).filter(c => c.cmd === 'settings_get').length;
   const before = await gets();
   await page.getByRole('button', { name: 'Import' }).click();
@@ -506,7 +504,7 @@ test('a backup whose look was spoilt by hand is still restored, and the look on 
 
 test('a backup in the other language turns the windows to it; one in the same language leaves them be', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE, answers: { backup_import: { prefs: { 'fm.lang': 'tr' }, items: 0 } } });
-  await page.locator('nav > button', { hasText: 'About' }).click();
+  await toPage(page, 'About');
   const langs = async () => (await w.calls()).filter(c => c.cmd === 'plugin:event|emit' && (c.args as { event: string; payload: { k: string } }).event === 'fm-pref' && (c.args as { payload: { k: string } }).payload.k === 'lang').map(c => (c.args as { payload: unknown }).payload);
   await w.answer('backup_import', { prefs: { 'fm.lang': 'en' }, items: 0 });
   await page.getByRole('button', { name: 'Import' }).click();
@@ -519,7 +517,7 @@ test('a backup in the other language turns the windows to it; one in the same la
 
 test('a restored backup passes on the agent picked, the Win key and the pet, as picking them here does', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE, answers: { backup_import: { prefs: { 'fm.agent': 'claude', 'fm.winkey': '0', 'fm.pet': '{"size":"L"}' }, items: 0 } } });
-  await page.locator('nav > button', { hasText: 'About' }).click();
+  await toPage(page, 'About');
   await page.getByRole('button', { name: 'Import' }).click();
   await expect(page.locator('.toast')).toContainText('Restored');
   const calls = await w.calls();
@@ -534,7 +532,7 @@ test('a model download stopped part way shows, to continue or to delete what cam
   const advice = { pc: { gpu: 'NVIDIA GeForce RTX 4070', vram_mb: 12282, ram_mb: 32768, cores: 16 }, agent: 'qwen3.5:9b', vision: '', dir: 'D:\\models', free: 2e11, pulling: [], loaded: null,
     models: [model('qwen3.5:9b', 'Qwen3.5 9B', { installed: true, source: 'foolmoon', partial: 0 }), model('qwen3.5:4b', 'Qwen3.5 4B', { installed: false, source: '', partial: 2.1e9 })] };
   const w = await open(page, 'settings', { size: SIZE, answers: { models_advice: advice, settings_get: { ...SETTINGS, moon_model: 'qwen3.5:9b' } } });
-  await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
+  await toPage(page, 'MoonAgent');
   await page.getByRole('button', { name: 'All models' }).click();
   const row = page.locator('.mrow2', { hasText: 'Qwen3.5 4B' });
   await expect(row.getByRole('button', { name: 'Continue' })).toHaveAttribute('title', '2.1 GB is here; it continues from there.');
@@ -550,7 +548,7 @@ test('a model download stopped part way shows, to continue or to delete what cam
 test('Components: what downloads stopped part way hold is shown and deleted when asked twice', async ({ page }) => {
   const comps = [{ id: 'model-turbo', name: 'Whisper turbo', source: 'https://huggingface.co/ggerganov/whisper.cpp', size: '1.6 GB', installed: false, path: '', recommended: true }];
   const w = await open(page, 'settings', { size: SIZE, answers: { components_list: comps, components_leftovers: 1.2e9, components_clear: 1.2e9 } });
-  await page.locator('nav > button', { hasText: 'Components' }).click();
+  await toPage(page, 'Components');
   const line = page.locator('.leftover');
   await expect(line).toContainText('Downloads stopped part way take 1.2 GB; Install continues them from there.');
   await line.getByRole('button', { name: 'Remove' }).click();
@@ -567,7 +565,7 @@ test('a screen reader hears which page is open and which option is chosen', asyn
   await open(page, 'settings', { size: SIZE });
   const nav = page.locator('nav > button');
   await expect(nav.filter({ hasText: 'Home' })).toHaveAttribute('aria-current', 'page');
-  await nav.filter({ hasText: 'Appearance' }).click();
+  await toPage(page, 'Appearance');
   await expect(nav.filter({ hasText: 'Appearance' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.filter({ hasText: 'Home' })).not.toHaveAttribute('aria-current');
   // in a row of options, the chosen one says so, and choosing another moves it
@@ -590,7 +588,7 @@ test('Voice commands: what works with no model is in one place, tried before it 
   } };
   const w = await open(page, 'settings', { size: SIZE, answers: { voice_catalog: catalog, voice_explain: explain, apps_list: [{ name: 'Spotify', id: 'spotify', uses: 3 }] } });
   const saved = async () => (await w.calls()).filter(c => c.cmd === 'settings_set').map(c => (c.args as { value: { voice_cmds?: unknown[] } }).value.voice_cmds).at(-1);
-  await page.locator('nav > button', { hasText: 'Voice commands' }).click();
+  await toPage(page, 'Voice commands');
   await expect(page.locator('main h1')).toHaveText('Voice commands');
   await expect(page.getByText('You have no commands of your own yet.')).toBeVisible();
 
@@ -661,7 +659,7 @@ test('Voice commands: one being edited keeps its place when another is removed, 
   ];
   const w = await open(page, 'settings', { size: SIZE, answers: { settings_get: { ...SETTINGS, voice_cmds: cmds } } });
   const saved = async () => (await w.calls()).filter(c => c.cmd === 'settings_set').map(c => (c.args as { value: { voice_cmds?: unknown[] } }).value.voice_cmds).at(-1);
-  await page.locator('nav > button', { hasText: 'Voice commands' }).click();
+  await toPage(page, 'Voice commands');
   const second = page.locator('.vc-row', { hasText: 'second' });
   await second.getByRole('button', { name: 'Edit' }).click();
   await page.getByLabel('Open a site or folder').fill('example.net');
@@ -678,7 +676,7 @@ test('Voice commands: one being edited keeps its place when another is removed, 
 
 test('with no account service behind it, Settings has no Account page and never speaks of one', async ({ page }) => {
   await open(page, 'settings', { size: SIZE, answers: { cloud_status: { configured: false, signedIn: false } } });
-  await page.locator('nav > button', { hasText: 'Guide' }).click();
+  await toPage(page, 'Guide');
   await expect(page.locator('.guide-chip')).toHaveText(['All', 'Notch', 'Launcher', 'MoonBrowser', 'Apps', 'Security']);
   await expect(page.locator('nav > button', { hasText: 'Account' })).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('FoolMoon Account');
@@ -688,7 +686,7 @@ test('with no account service behind it, Settings has no Account page and never 
 
 test('a forgotten password: the code from the email and a new password sign in', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE, answers: { cloud_reset: { configured: true, signedIn: true, email: 'a@b.co', username: 'ay', displayName: 'Ay', emailVerified: true, lastSyncMs: 0 } } });
-  await page.locator('nav > button', { hasText: 'Account' }).click();
+  await toPage(page, 'Account');
   await page.locator('main .acct-seg').getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Forgot password' }).click();
   await page.locator('main input[type=email]').fill('a@b.co');
@@ -727,7 +725,7 @@ test('Home has the looks, how much FoolMoon may take, and the switches used most
 test('Notifications: who gets through, who is silenced and what waits, all in one place', async ({ page }) => {
   const m = { id: 9, app: 'WhatsApp', from: 'Ece', text: 'Did you read it?', time: Date.now() };
   const w = await open(page, 'settings', { size: SIZE, answers: { notices: { quiet: [{ app: 'Mail', from: '', until: 0 }], close: [{ app: 'WhatsApp', from: 'Ada', until: 0 }], later: [{ at: Date.now() + 3_600_000, m }] } } });
-  await page.locator('nav > button', { hasText: 'Notifications' }).click();
+  await toPage(page, 'Notifications');
   await expect(page.locator('.nt-list li')).toHaveCount(3);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notices.png` });

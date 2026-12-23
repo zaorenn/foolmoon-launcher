@@ -1,10 +1,10 @@
-import { test, expect, open } from './tauri';
+import { test, expect, open, toPage } from './tauri';
 
 const saved = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.look') || '{}'));
 
 test('a ready look dresses the notch whole, and one press brings back what was there', async ({ page }) => {
   await open(page, 'settings', { size: [1100, 1500] });
-  await page.locator('nav >> text=/Notch/').first().click();
+  await toPage(page, 'Notch');
   await expect(page.locator('.nl-look')).toHaveCount(24);
   const before = await saved(page);
   await page.locator('.nl-look', { hasText: 'Blueprint' }).click();
@@ -19,7 +19,7 @@ test('a ready look dresses the notch whole, and one press brings back what was t
 
 test('a ready dock look stays in the preview until it is applied, and brings its colour', async ({ page }) => {
   const w = await open(page, 'settings', { size: [1100, 1500], answers: { winshell_set_dock: null } });
-  await page.locator('nav >> text=/Taskbar/').first().click();
+  await toPage(page, 'Taskbar');
   const card = page.locator('.ws-stcard', { hasText: 'Red Lacquer' });
   await page.waitForTimeout(600); // the page has come in
   const at = await card.boundingBox();
@@ -38,7 +38,7 @@ test('a ready dock look stays in the preview until it is applied, and brings its
 
 test('the dock is set by hand on its stage: carried right and back, joined, pushed away, painted, and the star applies it', async ({ page }) => {
   const w = await open(page, 'settings', { size: [1100, 1500], answers: { winshell_set_dock: null } });
-  await page.locator('nav >> text=/Taskbar/').first().click();
+  await toPage(page, 'Taskbar');
   await page.waitForTimeout(600);
   const stage = page.locator('.ws-stage'), isl = page.locator('.ws-st-isl');
   const b = (await stage.boundingBox())!;
