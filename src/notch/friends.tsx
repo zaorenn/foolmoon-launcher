@@ -158,6 +158,38 @@ function PoolRow({ x, conv, open }: { x: Thing; conv: string; open: () => void }
   );
 }
 
+/** On the card of a message from MoonCall: the file it speaks of, or what was put into the pool, to be taken
+ *  on the spot. Until it is found, and for any other message, the words themselves. */
+export function CardThing({ conv, text, found, children }: { conv: string; text: string; found: (yes: boolean) => void; children: React.ReactNode }) {
+  const [file, setFile] = useState<Msg | null>(null);
+  const [thing, setThing] = useState<Thing | null>(null);
+  useEffect(() => {
+    let live = true, id = '', kind: '' | 'file' | 'pool' = '';
+    const look = async () => {
+      if (kind !== 'pool') {
+        const m = (await ask<Msg[]>({ do: 'page', conv }).catch(() => null))?.filter(x => (id ? x.id === id : x.from)).pop();
+        if (!live) return;
+        // only the last thing they sent: words that name an older file stay words
+        if (m && (id || (m.file && text.endsWith(`: ${m.file.name}`)))) { kind = 'file'; id = m.id; return setFile(m.gone ? null : m); }
+      }
+      if (kind !== 'file') {
+        const x = (await ask<Thing[]>({ do: 'pool', conv }).catch(() => null))?.find(x => (id ? x.id === id : x.new && text.includes(`: ${x.name}`)));
+        if (!live) return;
+        if (x) { kind = 'pool'; id = x.id; }
+        if (x || id) setThing(x ?? null);
+      }
+    };
+    look();
+    const un = on<{ t: string; conv?: string }>('call', e => { if (id && ['edit', 'file', 'pool'].includes(e.t) && e.conv === conv) look(); });
+    return () => { live = false; un.then(f => f()); };
+  }, [conv, text]);
+  const has = !!(file || thing);
+  useEffect(() => { found(has); }, [has]);
+  if (file) return <PalFile m={file} conv={conv} />;
+  if (thing) return <PoolRow x={thing} conv={conv} open={() => invoke('call_open', { conv }).catch(() => {})} />;
+  return <>{children}</>;
+}
+
 /** What just went to whom, or came from whom, for a moment. */
 export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearing; pals: Pal[]; focus: () => void; note: string; pet?: React.ReactNode }) {
   const [sel, setSel] = useState('');

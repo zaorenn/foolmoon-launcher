@@ -129,6 +129,30 @@ test('a push comes down as a card, and is given back with one press', async ({ p
   await expect(page.locator('.nudgec')).toHaveCount(0, { timeout: 4000 });
 });
 
+test('the card of a file that is offered, and of what came into a pool, has what it takes to get it', async ({ page }) => {
+  const at = Date.UTC(2026, 11, 22, 9, 0), file = { name: 'kurulum.exe', size: 12_400_000, way: 'offered', danger: true };
+  const map = { ...DO.map, page: [{ id: '2', from: ELIF, at, file }], pool: [thing('p1', 'file', 'plan.pdf', { size: 2_400_000, new: true })] };
+  const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: { ...DO, map } } });
+  const card = (id: number, text: string) => w.emit('message', { id, app: 'MoonCall', from: 'Elif', text, time: Date.now(), conv: ELIF, reply: true, buttons: [], kind: '' });
+  await card(1, 'Wants to send a file: kurulum.exe');
+  const row = page.locator('.msg .palfile');
+  await expect(row).toContainText('This file is a program');
+  // no short "OK" beside it: that would look like taking the file
+  await expect(page.locator('.msg .ichips')).toHaveCount(0);
+  await shot(page, 'n8-card');
+  await row.getByRole('button', { name: 'Hold to accept' }).hover();
+  await page.mouse.down();
+  await expect.poll(() => did(w, 'take'), { timeout: 4000 }).toEqual([{ do: 'take', conv: ELIF, id: '2' }]);
+  await page.mouse.up();
+  await card(2, 'Put into the pool: plan.pdf');
+  await row.getByRole('button', { name: 'Get' }).click();
+  await expect.poll(() => did(w, 'pool-take')).toEqual([{ do: 'pool-take', conv: ELIF, id: 'p1' }]);
+  // words that only look like it stay words
+  await card(3, 'Bak: yok.pdf');
+  await expect(page.locator('.msg .mtext')).toHaveText('Bak: yok.pdf');
+  await expect(row).toHaveCount(0);
+});
+
 test('what is new in the pool is seen in the notch, and taken there', async ({ page }) => {
   const pool = [
     thing('p1', 'file', 'Tatil planı.pdf', { size: 2_400_000, has: ['Elif'], new: true }),

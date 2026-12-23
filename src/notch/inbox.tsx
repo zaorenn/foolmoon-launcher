@@ -11,6 +11,7 @@ import * as i18n from '../i18n/notch/inbox';
 import { codeIn, linkIn, quick, refuses } from './smart';
 import { PutOff, useNotices, Waiting } from './putoff';
 import { T as PUT } from '../i18n/notch/putoff';
+import { CardThing } from './friends';
 import './inbox.css';
 
 const L = lang();
@@ -94,11 +95,11 @@ export function useAnswer(m: Message | null, after: (how: 'reply' | 'press') => 
 }
 export type Answer = ReturnType<typeof useAnswer>;
 
-export function AnswerRow({ m, a, box, onFocus, chips = true }: { m: Message; a: Answer; box?: React.Ref<HTMLInputElement>; onFocus?: () => void; chips?: boolean }) {
+export function AnswerRow({ m, a, box, onFocus, chips = true, thing = false }: { m: Message; a: Answer; /** A file with its own buttons: a short "OK" would look like taking it. */ thing?: boolean; box?: React.Ref<HTMLInputElement>; onFocus?: () => void; chips?: boolean }) {
   const [copied, setCopied] = useState(false);
   const code = useMemo(() => codeIn(m.from + ' ' + m.text), [m.id]);
   const link = useMemo(() => linkIn(m.text), [m.id]);
-  const short = useMemo(() => (m.reply ? quick(m.text, L) : []), [m.id]);
+  const short = useMemo(() => (m.reply && !thing ? quick(m.text, L) : []), [m.id, thing]);
   const off = a.state === 'sending' || a.state === 'sent';
   const err = a.state && !off ? a.state : '';
   // somebody waits for one of two buttons: a call, a pairing, files offered
@@ -134,6 +135,7 @@ export function AnswerRow({ m, a, box, onFocus, chips = true }: { m: Message; a:
 export function MsgCard({ m, a, held, pet, box, close, hold, focus }: { m: Message; a: Answer; held: string; pet: ReactNode; box: React.Ref<HTMLInputElement>; close: (put: boolean) => void; hold: (on: boolean) => void; focus: () => void }) {
   const ring = m.kind === 'call', asks = m.kind === 'pair' || m.kind === 'offer';
   const [more, setMore] = useState(false);
+  const [thing, setThing] = useState(false);
   const rules = useNotices();
   return (
     <motion.div className={'msg' + (ring ? ' mring' : '')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)} onClick={e => e.stopPropagation()}>
@@ -147,8 +149,8 @@ export function MsgCard({ m, a, held, pet, box, close, hold, focus }: { m: Messa
         <button className="ib" onClick={() => close(true)} title={T.close + ' · Esc'} aria-label={T.close}><Ic n="x" sw={2} /></button>
       </div>
       {m.code && <p className="mcode" aria-label={m.code}>{m.code}</p>}
-      {m.text && <p className="mtext">{m.text}</p>}
-      <AnswerRow m={m} a={a} box={box} onFocus={focus} chips={!more} />
+      {m.text && (m.conv && m.text.includes(': ') ? <CardThing conv={m.conv} text={m.text} found={setThing}><p className="mtext">{m.text}</p></CardThing> : <p className="mtext">{m.text}</p>)}
+      <AnswerRow m={m} a={a} box={box} onFocus={focus} chips={!more} thing={thing} />
       {more && <PutOff m={m} rules={rules} gone={() => close(false)} />}
     </motion.div>
   );
