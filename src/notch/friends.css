@@ -26,6 +26,15 @@
 .palsay input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--ink);font:var(--f3) var(--font)}
 .palsay input::placeholder{color:var(--ink3)}
 .palsay .ib:disabled,.palcard .ib:disabled{opacity:.35}
+/* what was written, read here */
+.palwords{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:0 2px}
+.palwords button{display:flex;align-items:baseline;gap:6px;max-width:86%;padding:6px 11px 7px;border:0;border-radius:15px 15px 15px 5px;background:rgb(var(--fill) / .1);color:var(--ink);font:var(--f3)/1.35 var(--font);text-align:left;transition:background var(--d1)}
+.palwords button:hover{background:rgb(var(--fill) / .16)}
+.palwords .me{align-self:flex-end;border-radius:15px 15px 5px;background:color-mix(in srgb,var(--acc) 24%,transparent)}
+.palwords .me:hover{background:color-mix(in srgb,var(--acc) 32%,transparent)}
+.palwords b{flex:none;color:var(--ink2);font-size:var(--f1);font-weight:600}
+.palwords svg{flex:none;align-self:center}
+.palwords span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;user-select:text}
 /* where a dragged file can go */
 .paldrop{display:flex;justify-content:center;gap:4px;animation:pal-in var(--d3) var(--out)}
 @keyframes pal-in{from{opacity:0;transform:translateY(-8px)}}

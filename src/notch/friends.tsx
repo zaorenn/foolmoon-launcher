@@ -2,17 +2,18 @@
 // opens one: a small push, a message, a call. A file dragged over the notch can be let go on a moon,
 // and goes to that friend.
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { invoke } from '@tauri-apps/api/core';
 import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { composing } from '../ui/text';
-import { ask, doing, doingIcon, Face, type Hearing, PUSH, pushSign, RoomIcon, say, T } from '../call/parts';
+import { ask, brief, doing, doingIcon, Face, type Hearing, type Msg, PUSH, pushSign, RoomIcon, say, T } from '../call/parts';
 import { Duo, hearLine, listen } from '../call/hear';
 import type { Pal } from '../call/pals';
 import { T as W } from '../i18n/notch/friends';
 import { L } from '../call/parts';
 import { cue } from '../ui/sound';
+import { quick } from './smart';
 import './friends.css';
 
 const N = W[L];
@@ -28,6 +29,32 @@ export function PalDrop({ pals, aim }: { pals: Pal[]; aim: string }) {
 export const palAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-pal]')?.dataset.pal ?? '';
 export const sendTo = (pal: string, paths: string[]) => paths.slice(0, 20).reduce((p, path) => p.then(() => ask({ do: 'offer', conv: pal, path })), Promise.resolve() as Promise<unknown>);
 
+/** What a friend wrote since one last looked, and what is said back from here: read without opening MoonCall.
+ *  They count as read once they stood here for a moment. */
+function useWords(p: Pal | undefined): Msg[] {
+  const [words, set] = useState<{ of: string; list: Msg[] }>({ of: '', list: [] });
+  const id = p?.id ?? '', unread = p?.unread ?? 0, shown = words.of === id && words.list.length > 0;
+  const asks = useRef(0);
+  const load = useRef((_: string, _n: number) => {});
+  load.current = (of, n) => {
+    const k = ++asks.current;
+    ask<Msg[]>({ do: 'page', conv: of }).then(l => { if (k === asks.current) set({ of, list: (l ?? []).filter(m => !m.gone && !m.call).slice(-Math.min(3, Math.max(1, n))) }); }, () => {});
+  };
+  useEffect(() => { if (id && unread) load.current(id, unread); }, [id, unread]);
+  useEffect(() => {
+    if (!shown || !unread) return;
+    const t = setTimeout(() => { ask({ do: 'read', conv: id }).catch(() => {}); }, 1200);
+    return () => clearTimeout(t);
+  }, [shown, unread, id]);
+  // what is said while one looks joins them, one's own answer too
+  const now = useRef({ id, shown }); now.current = { id, shown };
+  useEffect(() => {
+    const un = on<{ t: string; conv?: string }>('call', e => { if (e.t === 'msg' && now.current.shown && e.conv === now.current.id) load.current(now.current.id, 3); });
+    return () => { un.then(f => f()); };
+  }, []);
+  return words.of === id ? words.list : [];
+}
+
 /** What just went to whom, or came from whom, for a moment. */
 export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearing; pals: Pal[]; focus: () => void; note: string; pet?: React.ReactNode }) {
   const [sel, setSel] = useState('');
@@ -37,11 +64,17 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
   const row = useRef<HTMLDivElement>(null);
   const t = useRef(0);
   useEffect(() => () => clearTimeout(t.current), []);
-  const p = pals.find(x => x.id === sel) ?? pals.find(x => x.on) ?? pals[0];
+  // whoever wrote comes first, and stays while they are read
+  const first = useRef('');
+  first.current ||= (pals.find(x => x.unread) ?? pals.find(x => x.on) ?? pals[0])?.id ?? '';
+  const p = pals.find(x => x.id === (sel || first.current)) ?? pals.find(x => x.on) ?? pals[0];
+  const words = useWords(p);
   const tell = (s: string) => { setTold(s); clearTimeout(t.current); t.current = window.setTimeout(() => setTold(''), 2600); };
   if (!p) return null;
   const push = (kind: string) => ask({ do: 'nudge', to: p.id, kind }).then(() => { setFly({ e: pushSign(kind), n: Date.now() }); tell(N.pushed(p.name)); }, e => tell(say(e)));
-  const post = () => { const v = text.trim(); if (!v) return; setText(''); ask({ do: 'say', conv: p.id, text: v, re: null }).then(() => { cue('done'); tell(p.on ? N.sent : N.later); }, e => { setText(v); tell(say(e)); }); };
+  const post = (short?: string) => { const v = (short ?? text).trim(); if (!v) return; if (!short) setText(''); ask({ do: 'say', conv: p.id, text: v, re: null }).then(() => { cue('done'); tell(p.on ? N.sent : N.later); }, e => { if (!short) setText(v); tell(say(e)); }); };
+  // short answers to what was said last, until something is written
+  const last = words[words.length - 1], fits = !text && last?.from && last.text ? quick(last.text, L === 'tr' ? 'tr' : 'en') : [];
   const along = hearing.along?.who.id === p.id ? hearing.along : null, ear = hearing.ears.some(x => x.id === p.id);
   const hear = () => listen(p.id, !along).then(() => {}, e => tell(say(e)));
   const open = (conv: string) => invoke('call_open', { conv }).catch(() => {});
@@ -64,9 +97,17 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
         <button className="ib" disabled={!p.on} title={p.going ? T.comeIn : T.call} aria-label={p.going ? T.comeIn : T.call} onClick={() => ask({ do: 'start', conv: p.id }).then(() => open(p.id), e => tell(say(e)))}><Ic n="phone" sw={2} /></button>
         {fly && <i key={fly.n} className="flown" aria-hidden="true">{fly.e}</i>}
       </div>
+      <AnimatePresence initial={false}>
+        {words.length > 0 && (
+          <motion.div key={p.id} className="palwords" role="log" aria-label={N.wrote(p.name)} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
+            {words.map(m => <button key={m.id} className={m.from ? '' : 'me'} title={brief(m)} onClick={() => open(p.id)}>{p.group && m.from && <b>{p.names?.[m.from] ?? '?'}</b>}{m.file && <Ic n="file" sw={2} size={12} />}<span>{brief(m)}</span></button>)}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {fits.length > 0 && <div className="ichips" role="group" aria-label={N.short}>{fits.map(x => <button key={x} className="ichip" onClick={() => post(x)}>{x}</button>)}</div>}
       <div className="palsay">
         <input value={text} maxLength={2000} placeholder={T.write(p.name)} aria-label={T.write(p.name)} onPointerDown={focus} onFocus={focus} onChange={e => setText(e.target.value)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !composing(e)) { e.preventDefault(); post(); } if (e.key === 'Escape') e.currentTarget.blur(); }} />
-        <button className="ib" disabled={!text.trim()} title={T.send} aria-label={T.send} onClick={post}><Ic n="send" sw={2} /></button>
+        <button className="ib" disabled={!text.trim()} title={T.send} aria-label={T.send} onClick={() => post()}><Ic n="send" sw={2} /></button>
       </div>
     </motion.div>
   );

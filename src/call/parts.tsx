@@ -41,6 +41,8 @@ export const wayName = (l: Live) => (l ? T[l.way] : T.away);
 export const CALLS: Record<string, string> = { missed: T.nMissed, declined: T.nDeclined, busy: T.nBusy, 'no-answer': T.nNo };
 
 export const ask = <R = null,>(what: { do: string } & Record<string, unknown>) => invoke<R>('call_do', { what });
+/** A message in one line, for a list. */
+export const brief = (m: Msg) => (m.gone ? T.dropped : m.call ? (m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed) : m.file ? m.file.name : m.gift ? `${m.gift.kind === 'focus' ? T.gFocus : m.gift.kind === 'look' ? T.gLook : T.gWidget} · ${m.gift.name}` : m.text ?? '');
 /** The status in one line, what is done right now first: that is what changes. */
 export const doing = (s: Status | null | undefined, now = Date.now()) => {
   const d = s?.doing;

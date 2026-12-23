@@ -26,7 +26,7 @@ import { Stage } from './stage';
 import { Who } from './who';
 import { HearBar, useHearing } from './hear';
 import { Call, LINE } from './rtc';
-import { ask, Avatar, CALLS, clock, type Conv, dayName, doing, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, pushSign, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
+import { ask, Avatar, brief, clock, type Conv, dayName, doing, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, pushSign, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
 
 document.documentElement.lang = L;
 watchLook();
@@ -281,7 +281,7 @@ function Window() {
     // what a friend does now is worth more than the last thing said, once that was read
     if (x.live && !x.unread && doing(x.friend?.status)) return doing(x.friend!.status);
     if (!m) return x.friend ? (x.live ? T.here : T.away) : T.members(x.group!.members.length);
-    const t = m.gone ? T.dropped : m.call ? (m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed) : m.file ? m.file.name : m.gift ? `${m.gift.kind === 'focus' ? T.gFocus : m.gift.kind === 'look' ? T.gLook : T.gWidget} · ${m.gift.name}` : m.text ?? '';
+    const t = brief(m);
     return m.call || m.gone ? t : !m.from ? `${T.you}: ${t}` : x.group ? `${names(m.from)}: ${t}` : t;
   };
   const when = (ms: number) => (daysAgo(ms, Date.now()) === 0 ? clock(ms) : shortDay(ms));

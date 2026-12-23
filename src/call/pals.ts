@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { on } from '../ui/bridge';
 import { nameOf, type Snap, type Status } from './parts';
 
-export type Pal = { id: string; name: string; hue: number; on: boolean; group: boolean; status?: Status | null; unread: number; fresh: number; going: number };
+export type Pal = { id: string; name: string; hue: number; on: boolean; group: boolean; status?: Status | null; unread: number; fresh: number; going: number; /** Who writes in a group, by id. */ names?: Record<string, string> };
 /** Who can be reached: friends that are here first, then the groups, then the rest. */
 export function usePals(): Pal[] {
   const [list, set] = useState<Pal[]>([]);
@@ -15,7 +15,7 @@ export function usePals(): Pal[] {
       if (!s?.runs) return set([]);
       set([
         ...(s.friends ?? []).filter(f => !f.blocked).map(f => ({ id: f.id, name: nameOf(f), hue: f.hue, on: !!f.live, group: false, status: f.live ? f.status : null, unread: f.unread, fresh: f.pool?.new ?? 0, going: 0 })),
-        ...(s.groups ?? []).filter(g => g.joined).map(g => ({ id: g.id, name: g.name, hue: 0, on: g.members.some(m => m.id !== s.me?.id && m.live), group: true, unread: g.unread, fresh: g.pool?.new ?? 0, going: g.going ?? 0 })),
+        ...(s.groups ?? []).filter(g => g.joined).map(g => ({ id: g.id, name: g.name, hue: 0, on: g.members.some(m => m.id !== s.me?.id && m.live), group: true, unread: g.unread, fresh: g.pool?.new ?? 0, going: g.going ?? 0, names: Object.fromEntries(g.members.map(m => [m.id, m.name])) })),
       ].sort((a, b) => Number(b.on) - Number(a.on) || Number(a.group) - Number(b.group) || a.name.localeCompare(b.name)));
     }, () => {});
     load();

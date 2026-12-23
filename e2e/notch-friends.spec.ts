@@ -38,6 +38,25 @@ test('friends show what they are up to, and get a push or a word from the notch'
   await expect(page.getByRole('textbox', { name: 'Write to Can…' })).toBeVisible();
 });
 
+test('what a friend wrote is read and answered in the notch, and then counts as read', async ({ page }) => {
+  const w = await friends(page);
+  const log = page.getByRole('log', { name: 'What Elif wrote' });
+  await expect(log.getByRole('button')).toHaveText(['Akşam konuşalım mı?']);
+  await shot(page, 'n1b-words');
+  await expect.poll(() => did(w, 'read')).toEqual([{ do: 'read', conv: ELIF }]);
+  // an answer that fits, with one press; it is Turkish because the message is
+  await page.getByRole('group', { name: 'Short answers' }).getByRole('button', { name: 'Evet' }).click();
+  await expect.poll(() => did(w, 'say')).toEqual([{ do: 'say', conv: ELIF, text: 'Evet', re: null }]);
+  // more words join them while one looks; those of others do not
+  await w.emit('call', { t: 'msg', conv: CAN });
+  await w.emit('call', { t: 'msg', conv: ELIF });
+  await expect.poll(async () => (await did(w, 'page')).length).toBe(2);
+  await expect(log.getByRole('button')).toHaveCount(3);
+  // somebody who wrote nothing has no such lines
+  await page.getByRole('option', { name: 'Can' }).click();
+  await expect(page.getByRole('log')).toHaveCount(0);
+});
+
 test('a file dragged over the notch goes to the friend whose moon it is let go on', async ({ page }) => {
   const w = await friends(page);
   const paths = ['C:\\Users\\ada\\plan.pdf'];
