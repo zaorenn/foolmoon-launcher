@@ -73,6 +73,7 @@ const P: Record<string, string> = {
   box: '<path d="M4.5 7.5h15V18a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"/><path d="M4.5 7.5L7 4h10l2.5 3.5"/><g class="i2"><path d="M12 4v8"/></g>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M9.5 2h5"/><g class="i2"><path d="M12 8.5V13l3 2.5"/></g>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><g class="i2"><path d="M12 15v2"/></g>',
+  home: '<path d="M4 11.2 12 4.4l8 6.8V19a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19z"/><g class="i2"><path d="M9.6 20.4v-5.2a2.4 2.4 0 0 1 4.8 0v5.2" class="f"/></g>',
   sun: '<path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><g class="i2"><circle cx="12" cy="12" r="4" class="f"/></g>',
   down: '<path d="M4.5 16v2a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-2"/><g class="i2"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/></g>',
   chevd: '<path d="M6 9l6 6 6-6"/>',

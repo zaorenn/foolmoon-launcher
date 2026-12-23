@@ -8,10 +8,10 @@ import { TEXT } from '../i18n/settings/studio';
 import { buildMoonpackV2 } from './entry';
 import './studio.css';
 
-type Preset = { id: string; name: string; base: 'blood' | 'new'; look: Partial<Look> };
+export type Preset = { id: string; name: string; base: 'blood' | 'new'; look: Partial<Look> };
 
 // Each is a whole: stone, light, finish and the notch that goes with them.
-const PRESETS: Preset[] = [
+export const PRESETS: Preset[] = [
   { id: 'blood', name: 'Blood Moon', base: 'blood', look: { accent: '', material: 'moonstone', stone: '', finish: {}, notch: 'pill', notchColor: '', notchRadius: 18 } },
   { id: 'new', name: 'New Moon', base: 'new', look: { accent: '', material: 'moonstone', stone: '', finish: { gloss: 0.5 }, notch: 'pill', notchColor: '', notchRadius: 18 } },
   { id: 'tide', name: 'Low Tide', base: 'new', look: { accent: '#3E8E9C', material: 'glass', stone: '#14201d', finish: { clear: 0.3 }, notch: 'glass', notchColor: '', notchRadius: 20 } },

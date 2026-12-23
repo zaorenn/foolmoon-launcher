@@ -83,7 +83,7 @@ pub(super) const SETTINGS_PAGES: &[&str] = &["general", "market", "look", "notch
 /// A page of Settings as its tab is titled ("" for a page that does not exist).
 pub(crate) fn page_name(page: &str, tr: bool) -> &'static str {
     let (a, b) = match page {
-        "general" => ("Genel", "General"),
+        "general" => ("Ana sayfa", "Home"),
         "market" => ("Keşfet", "Discover"),
         "look" => ("Görünüm", "Appearance"),
         "notch" => ("Notch", "Notch"),

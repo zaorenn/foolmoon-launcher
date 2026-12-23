@@ -213,6 +213,8 @@ export const readTheme = (t: string | null, pack = themePack()): Theme => {
 const inkOf = (c: Record<string, string>) => ({ t: c.t, t2: c.t2, t3: c.t3, ok: c.ok, bad: c.bad });
 /** What the windows are made of. */
 export const choice = (l: Look, t: Theme): Choice => ({ base: t.base, material: l.material, accent: l.accent || t.colors.acc, stone: l.stone || t.colors.tint || t.colors.glass, finish: l.finish, ink: inkOf(t.colors) });
+/** The two colours that tell a ready look apart at a glance: its accent and its stone. */
+export const resolveLook = (l: Partial<Look>, base: 'blood' | 'new') => { const t = resolve(choice({ ...LOOK, ...l }, { base, colors: {} })).tokens; return { acc: t.accent, stone: t.stone }; };
 /** What the notch is cut from: polished black, or glass, or paper, whatever the windows are. */
 export function notchChoice(l: Look, t: Theme): Choice {
   const own = l.notchColor || t.colors.notch || '', base = { base: t.base, accent: l.accent || t.colors.acc, ink: inkOf(t.colors) };

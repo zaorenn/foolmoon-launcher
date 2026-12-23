@@ -18,7 +18,7 @@ nav{position:relative;width:212px;flex:none;display:flex;flex-direction:column;g
 .fhit{display:flex;align-items:center;gap:13px;width:100%;padding:10px 12px;border:0;border-radius:var(--r2);background:none;color:inherit;text-align:left;font:inherit}
 .fhit:hover,.fhit:focus-visible{background:var(--bump);box-shadow:var(--raise-1);outline:0}
 .fhit .ki{width:30px;height:30px}
-.field.found{animation:found 1.6s var(--out)}
+:is(.field,.hm-t,.hm-wt).found{animation:found 1.6s var(--out)}
 @keyframes found{0%,30%{background:color-mix(in srgb,var(--acc) 14%,transparent);box-shadow:inset 3px 0 0 var(--acc)}100%{background:transparent;box-shadow:inset 3px 0 0 transparent}}
 nav button{display:flex;align-items:center;gap:11px;height:31px;flex:none;padding:0 11px;border:0;border-radius:var(--r2);background:none;color:var(--ink2);font-size:var(--f3);text-align:left;transition:color var(--d1)}
 nav button:hover{color:var(--ink)}

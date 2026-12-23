@@ -58,6 +58,8 @@ import { GuideTab } from './guide';
 import { WinShellHub } from './winshell';
 import { T as WS_T } from '../i18n/settings/winshell';
 import { DevicesTab } from './devices';
+import { Home } from './home';
+import { TEXT as HOME_T } from '../i18n/settings/home';
 import { T as DEVICES_T } from '../i18n/settings/devices';
 import { T as ACCT_T } from '../i18n/settings/account';
 import { T as GUIDE_T } from '../i18n/settings/guide';
@@ -67,7 +69,7 @@ const T = i18n.T[L];
 
 type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
 const PAGES: { id: Tab; icon: string; part?: boolean }[] = [
-  { id: 'general', icon: 'moon' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'widgets', icon: 'app' }, { id: 'windows', icon: 'win' },
+  { id: 'general', icon: 'home' }, { id: 'market', icon: 'shop' }, { id: 'look', icon: 'palette' }, { id: 'notch', icon: 'notch' }, { id: 'dock', icon: 'dock' }, { id: 'widgets', icon: 'app' }, { id: 'windows', icon: 'win' },
   // `part`: a little room above it, where another kind of page begins
   { id: 'moon', icon: 'chip', part: true }, { id: 'speech', icon: 'vol' }, { id: 'voice', icon: 'mic' }, { id: 'cmds', icon: 'talk' }, { id: 'links', icon: 'link' }, { id: 'devices', icon: 'mobile' }, { id: 'call', icon: 'phone' },
   { id: 'keys', icon: 'keyb', part: true }, { id: 'search', icon: 'search' }, { id: 'comps', icon: 'box' },
@@ -158,7 +160,7 @@ const asTab = (id: string) => TABS.find(t => t.id === id)?.id;
 type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Record<Tab, Key[]> = {
-  general: ['autostart', 'language', 'theme', 'winkey', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
+  general: ['language', 'theme', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
   market: [], dock: [], widgets: [], call: [], devices: [], notch: ['notchColor', 'hoverOpen', 'fling', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
@@ -168,6 +170,7 @@ const INDEX: Record<Tab, Key[]> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
+  ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
   ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
   ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
@@ -177,7 +180,7 @@ const AKA: Record<string, string> = {
   devices: 'phone telefon android bridge köprü pair eşleştir qr karekod kumanda touchpad pc bilgisayar bağla connect ferry', call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
   widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
-  accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', autostart: 'startup başlangıç açılış', winkey: 'start menu başlat windows tuşu',
+  accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', start: 'startup başlangıç açılış autostart oturum', win: 'start menu başlat launcher key', weight: 'hafif dengeli tam light full ram bellek memory performans performance hız speed',
   quiet: 'ram cpu memory bellek performance performans explorer uyku sleep background arka plan', shellGuard: 'explorer shell kabuk', taskReplace: 'task manager görev yöneticisi', noAds: 'ads reklam öneri', dockAutohide: 'gizle hide', dockOpacity: 'saydam transparent',
   dictKey: 'mikrofon microphone voice typing', backup: 'yedek sync', roots: 'folder klasör index', classicMenu: 'context menu sağ tık', fastStartup: 'boot açılış', noTransparency: 'blur bulanık saydam',
 };
@@ -225,7 +228,7 @@ function App() {
   useEffect(() => {
     if (!want) return;
     const id = window.setTimeout(() => {
-      const el = [...document.querySelectorAll<HTMLElement>('main .field')].find(f => f.querySelector('.ft b')?.textContent === want);
+      const el = [...document.querySelectorAll<HTMLElement>('main .field, main .hm-t, main .hm-wt')].find(f => f.querySelector('.ft b, .hm-w b, .hm-wh b')?.textContent === want);
       // one folded away under Advanced is unfolded first
       const fold = el?.closest<HTMLElement>('.more:not(.open)');
       fold?.dispatchEvent(new Event('fm-open'));
@@ -548,7 +551,8 @@ function App() {
       <main key={tab} hidden={!!hits}>
         <h1>{T[tab]}</h1>
         {tab === 'general' && s && <>
-          <Field title={T.autostart} sub={T.autostartSub}><Toggle on={s.autostart} onChange={v => save({ ...s, autostart: v })} /></Field>
+          <Home L={L} s={s} setS={setS} save={save} look={look} upd={upd} theme={theme} pickTheme={pickTheme} winkey={winkey} setWinkey={setWinkey} go={p => setTab(p)} flash={flash} />
+          <div className="grp">{HOME_T[L].rest}</div>
           <Field title={T.language} sub={T.languageSub}>
             <select className="sel" value={s.lang} onChange={e => { const v = e.target.value; save({ ...s, lang: v }).finally(() => pref.set('lang', v)); }}>
               <option value="">{T.sysLang}</option><option value="tr">Türkçe</option><option value="en">English</option>
@@ -560,7 +564,6 @@ function App() {
               {packList.filter(p => p.theme).map(p => <button key={p.id} aria-pressed={theme === 'pack:' + p.id} className={theme === 'pack:' + p.id ? 'on' : ''} onClick={() => pickTheme('pack:' + p.id)}><span className="dotc pk" style={{ ['--c' as string]: p.swatch[0] ?? 'var(--acc)' }} />{p.name}</button>)}
             </div>
           </Field>
-          <Field title={T.winkey} sub={T.winkeySub}><Toggle on={winkey} onChange={v => { setWinkey(v); api.winkey(v); pref.set('winkey', v ? '1' : '0'); }} /></Field>
           <Field title={T.setup} sub={T.setupSub}><button className="btn ghost sm" onClick={() => invoke('onboarding_open')}><Ic n="sparkle" sw={1.8} size={14} />{T.run}</button></Field>
           <Field title={T.agent} sub={T.agentSub}>
             {agents.length ? <select className="sel" value={agentId || agents[0].id} onChange={e => { setAgentId(e.target.value); pref.set('agent', e.target.value); }}>{agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <span className="muted">{T.noAgent}</span>}

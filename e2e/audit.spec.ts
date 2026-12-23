@@ -101,7 +101,8 @@ for (const material of MATERIALS) test(`the launcher, the chat and the first run
   test.setTimeout(90_000);
   await page.addInitScript(m => { localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: m, anim: 'off' })); localStorage.setItem('fm.theme', 'new'); }, material);
   const wrong: string[] = [];
-  const check = async (at: string) => { await page.waitForTimeout(250); for (const l of (await look(page)).wrong) wrong.push(`${at}: ${l}`); };
+  // a step that still fades in is not judged by how pale it is meanwhile
+  const check = async (at: string) => { await page.waitForTimeout(250); await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), undefined, { timeout: 5000 }).catch(() => {}); for (const l of (await look(page)).wrong) wrong.push(`${at}: ${l}`); };
   const now = Date.now();
   const w = await open(page, 'launcher', { size: [750, 474], answers: { todos_list: [{ id: 't1', text: 'Call the dentist', done: false, due: null, created: now, done_at: null }, { id: 't2', text: 'Buy milk', done: true, due: null, created: now, done_at: now }] } });
   await check('launcher');

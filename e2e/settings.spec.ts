@@ -1,7 +1,7 @@
 import { test, expect, open, SETTINGS } from './tauri';
 
 const SIZE: [number, number] = [960, 680];
-const TABS = ['General', 'Discover', 'Appearance', 'Notch', 'Taskbar', 'Widgets', 'Windows', 'MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections', 'Devices', 'MoonCall', 'Shortcuts', 'File Search', 'Components', 'Account', 'Guide', 'About'];
+const TABS = ['Home', 'Discover', 'Appearance', 'Notch', 'Taskbar', 'Widgets', 'Windows', 'MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections', 'Devices', 'MoonCall', 'Shortcuts', 'File Search', 'Components', 'Account', 'Guide', 'About'];
 
 test('every page opens', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
@@ -75,7 +75,7 @@ test('Ctrl+F goes to the search and Escape clears it', async ({ page }) => {
 
 test('in Turkish the pages and the marks are Turkish', async ({ page }) => {
   await open(page, 'settings', { size: SIZE, lang: 'tr' });
-  await expect(page.locator('nav > button').first()).toHaveText('Genel');
+  await expect(page.locator('nav > button').first()).toHaveText('Ana sayfa');
   await page.locator('nav > button', { hasText: 'MoonAgent' }).click();
   await expect(page.locator('main .field b', { hasText: 'Fare ve klavyeyi kullanabilsin' })).toBeVisible();
   await page.locator('nav > button', { hasText: 'Hakkında' }).click();
@@ -152,9 +152,9 @@ test('every switch and button says what it is to a screen reader', async ({ page
       .map(e => e.outerHTML.slice(0, 120)));
     expect(nameless, name).toEqual([]);
   }
-  await nav.filter({ hasText: 'General' }).click();
+  await nav.filter({ hasText: 'Home' }).click();
   const sw = page.locator('main [role="switch"]').first();
-  const label = await sw.evaluate(e => document.getElementById(e.getAttribute('aria-labelledby') ?? '')?.textContent);
+  const label = await sw.evaluate(e => e.getAttribute('aria-label') ?? document.getElementById(e.getAttribute('aria-labelledby') ?? '')?.textContent);
   expect(label?.length).toBeGreaterThan(2);
 });
 
@@ -566,10 +566,10 @@ test('Components: what downloads stopped part way hold is shown and deleted when
 test('a screen reader hears which page is open and which option is chosen', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
   const nav = page.locator('nav > button');
-  await expect(nav.filter({ hasText: 'General' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.filter({ hasText: 'Home' })).toHaveAttribute('aria-current', 'page');
   await nav.filter({ hasText: 'Appearance' }).click();
   await expect(nav.filter({ hasText: 'Appearance' })).toHaveAttribute('aria-current', 'page');
-  await expect(nav.filter({ hasText: 'General' })).not.toHaveAttribute('aria-current');
+  await expect(nav.filter({ hasText: 'Home' })).not.toHaveAttribute('aria-current');
   // in a row of options, the chosen one says so, and choosing another moves it
   const group = page.locator('.seg').filter({ has: page.getByRole('button', { name: 'Reduced' }) }).first();
   const pressed = group.getByRole('button', { pressed: true });
@@ -698,4 +698,28 @@ test('a forgotten password: the code from the email and a new password sign in',
   await page.getByRole('button', { name: 'Change password and sign in' }).click();
   await expect(page.locator('main [role=status]')).toContainText('signed in');
   expect((await w.calls()).find(c => c.cmd === 'cloud_reset')?.args).toEqual({ email: 'a@b.co', token: '123456', password: 'new-pass-9' });
+});
+
+test('Home has the looks, how much FoolMoon may take, and the switches used most', async ({ page }) => {
+  const w = await open(page, 'settings', { size: [1100, 760], answers: { settings_get: { ...SETTINGS, wake_word: true, widgets: false, engines_idle: 10 } } });
+  const saved = async () => (await w.calls()).filter(c => c.cmd === 'settings_set').map(c => (c.args as { value: Record<string, unknown> }).value);
+  // the three add up to what is on: these are the balanced ones
+  await expect(page.getByRole('radio', { name: 'Balanced' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: 'Light', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Light', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ pet_off: true, widgets: false, wake_word: false, engines_idle: 5 });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fm.look')!).anim)).toBe('reduced');
+  await w.answer('settings_get', (await saved()).at(-1));
+  // hearing a wake word is not switched on by asking for more
+  await page.getByRole('radio', { name: 'Full', exact: true }).click();
+  await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ pet_off: false, widgets: true, wake_word: false, engines_idle: 60 });
+  // a ready look is on with one press, and one step back
+  await page.getByRole('button', { name: 'Harbour' }).click();
+  await expect(page.getByRole('button', { name: 'Harbour' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fm.look')!).material)).toBe('titanium');
+  // a tile's switch does it there; its name opens the page with all of it
+  await page.getByRole('switch', { name: 'Messages in the notch' }).click();
+  await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ msg_watch: true });
+  await page.getByRole('button', { name: /^MoonCall/ }).last().click();
+  await expect(page.locator('nav button', { hasText: 'MoonCall' })).toHaveAttribute('aria-current', 'page');
 });

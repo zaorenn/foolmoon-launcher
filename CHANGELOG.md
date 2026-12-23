@@ -30,6 +30,11 @@
   somebody's moon, and it goes to them.
 - Discover and Widgets have a "send to a friend" button.
 
+### Simpler
+- Settings opens on Home: your desktop as it is, eight ready looks one press away, and the ten switches used most.
+- Light, Balanced or Full: one choice for how much of this PC FoolMoon may take, with what it uses right now beside it. Listening for a wake
+  word is never switched on by it.
+
 ### Steadier
 - FoolMoon comes back by itself after a crash, and without its effects when it happens again at once.
 - Two parts of FoolMoon reading the clipboard at the same moment could end it. They take turns now.
