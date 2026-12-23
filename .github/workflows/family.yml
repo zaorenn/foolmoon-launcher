@@ -76,7 +76,8 @@ jobs:
               cp target/release/moonnotes-app.exe dist/app/; notes ;;
             moonterm)
               cargo build --release -p moonterm
-              (cd target/release && cp moonterm.exe Microsoft.UI.Xaml.dll resources.pri moonterm.manifest ../../dist/app/); notes ;;
+              (cd target/release && cp moonterm.exe Microsoft.UI.Xaml.dll resources.pri moonterm.manifest ../../dist/app/); notes
+              if [ -f scripts/conpty.mjs ]; then node scripts/conpty.mjs dist/app; fi ;;
           esac
 
       - name: NSIS
