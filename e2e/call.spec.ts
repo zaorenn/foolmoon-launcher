@@ -5,7 +5,7 @@ import { createSocket, type RemoteInfo } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
 import { expect, open, test, toPage } from './tauri';
 import { clear } from './clear';
-import { DO, ELIF, friend, GOING, ME, ROOM, SNAP, t0 } from './callers';
+import { CAN, DO, ELIF, friend, GOING, ME, ROOM, SNAP, t0 } from './callers';
 
 const did = async (o: { calls: () => Promise<{ cmd: string; args: unknown }[]> }, what: string) => (await o.calls()).filter(c => c.cmd === 'call_do' && (c.args as { what: { do: string } }).what.do === what).map(c => (c.args as { what: Record<string, unknown> }).what);
 
@@ -275,4 +275,64 @@ test('a call is drawn when something happens in it, not over and over; the micro
   expect(await page.locator('audio').evaluateAll(l => l.map(a => (a as HTMLAudioElement).volume))).toEqual([0, 0]);
   await page.locator('.meb').getByRole('button', { name: 'Hear again' }).click();
   expect(await page.locator('audio').evaluateAll(l => l.map(a => (a as HTMLAudioElement).volume))).toEqual([1, 1]);
+});
+
+test('a song on two PCs: listening along from the card, and what the other side sees', async ({ page }) => {
+  const music = { doing: { kind: 'music', a: 'Uzun İnce Bir Yoldayım', b: 'Aşık Veysel' } };
+  const snap = { ...SNAP, friends: [{ ...SNAP.friends[0], status: music }, SNAP.friends[1]], hearing: { along: null, ears: [] } };
+  const o = await open(page, 'call', { answers: { call_state: snap, call_do: DO }, size: [1240, 760] });
+  await page.getByRole('button', { name: /Elif/ }).first().click();
+  const card = page.locator('.whos');
+  await card.getByRole('button', { name: 'Listen together' }).click();
+  expect(await did(o, 'hear')).toEqual([{ do: 'hear', who: ELIF, on: true }]);
+  const who = { id: ELIF, name: 'Elif', hue: 350 };
+  await o.emit('call', { t: 'hearing', now: { along: { who, state: 'finding', a: 'Uzun İnce Bir Yoldayım', b: 'Aşık Veysel' }, ears: [] } });
+  await expect(card.getByRole('status')).toHaveText('Looking for the song…');
+  await o.emit('call', { t: 'hearing', now: { along: { who, state: 'playing', a: 'Uzun İnce Bir Yoldayım', b: 'Aşık Veysel' }, ears: [] } });
+  await expect(card).toContainText('Listening with Elif');
+  await expect(page.locator('.hearb')).toContainText('Uzun İnce Bir Yoldayım · Aşık Veysel');
+  expect(await clear(page)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('along.png') });
+  await page.locator('.hearb').getByRole('button', { name: 'Stop listening' }).click();
+  expect((await did(o, 'hear')).at(-1)).toEqual({ do: 'hear', who: ELIF, on: false });
+  // the other way round: she listens here, and can be sent away
+  await o.emit('call', { t: 'hearing', now: { along: null, ears: [who, { id: CAN, name: 'Can', hue: 95 }] } });
+  await expect(page.locator('.hearb')).toContainText('2 people listen with you');
+  await page.locator('.hearb').getByRole('button', { name: 'End listening together' }).click();
+  expect((await did(o, 'hear-not')).map(x => x.who)).toEqual([ELIF, CAN]);
+  await o.emit('call', { t: 'hear-over', from: ELIF });
+  await expect(page.getByText('Listening together is over')).toBeVisible();
+  // the song as a card in the conversation, played from there
+  await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+  await page.getByRole('menuitem', { name: /Send what I hear/ }).click();
+  expect((await did(o, 'give-song'))[0]).toMatchObject({ conv: ELIF });
+  await o.answer('youtube_search', [{ id: 'dQw4w9WgXcQ', title: 'x', channel: '', duration: '', views: '', thumb: '' }]);
+  await o.emit('call', { t: 'msg', conv: ELIF, msg: { id: '9', from: ELIF, at: t0 + 300_000, text: 'Uzun İnce Bir Yoldayım · Aşık Veysel', gift: { kind: 'song', name: 'Uzun İnce Bir Yoldayım · Aşık Veysel', code: 'q:A%C5%9F%C4%B1k%20Veysel' } }, muted: false });
+  // the newest is whole in view, however tall it is
+  await expect.poll(() => page.locator('.msgs').evaluate(el => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))).toBeLessThan(2);
+  await page.locator('.g-song').getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('.g-song')).toHaveClass(/ on/);
+  expect((await o.calls()).find(c => c.cmd === 'youtube_search')?.args).toEqual({ query: 'Aşık Veysel', limit: 1 });
+  expect((await o.calls()).find(c => c.cmd === 'youtube_play_now')?.args).toMatchObject({ id: 'dQw4w9WgXcQ', music: true });
+  expect(await clear(page)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('song.png') });
+});
+
+test('in the notch: who hears the same song, and a button to listen along', async ({ page }) => {
+  const music = { doing: { kind: 'music', a: 'Uzun İnce Bir Yoldayım', b: 'Aşık Veysel' } };
+  const snap = { ...SNAP, friends: [{ ...SNAP.friends[0], status: music }, SNAP.friends[1]], hearing: { along: null, ears: [] } };
+  const track = { app: 'Spotify.exe', title: 'Uzun İnce Bir Yoldayım', artist: 'Aşık Veysel', album: '', playing: true, pos: 40_000, dur: 214_000, at: Date.now() };
+  const o = await open(page, 'notch', { answers: { call_state: snap, call_do: DO, media_now: { track, cover: null } } });
+  const who = { id: ELIF, name: 'Elif', hue: 350 };
+  await o.emit('call', { t: 'nudge', from: ELIF, name: 'Elif', hue: 350, kind: 'hear' });
+  await expect(page.locator('.nudgec')).toContainText('is listening with you');
+  await expect(page.locator('.nudgec .nb')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: test.info().outputPath('nudge.png'), clip: { x: 380, y: 0, width: 520, height: 120 } });
+  await o.emit('call', { t: 'hearing', now: { along: null, ears: [who] } });
+  await expect(page.locator('.nudgec')).toHaveCount(0, { timeout: 9000 });
+  await expect(async () => { await o.emit('notch-hover', true); await expect(page.locator('.hrow')).toBeVisible({ timeout: 600 }); }).toPass();
+  await expect(page.locator('.hrow')).toHaveText('Elif is listening with you');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: test.info().outputPath('row.png'), clip: { x: 380, y: 0, width: 520, height: 260 } });
 });

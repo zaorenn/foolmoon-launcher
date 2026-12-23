@@ -86,6 +86,7 @@ fn doing() -> Option<Doing> {
 /// Goes offline. Those in a call with this PC are told.
 pub fn stop() {
     hush();
+    crate::hear::over();
     let Some(on) = ON.guard().take() else { return };
     on.rt.block_on(async {
         let _ = tokio::time::timeout(Duration::from_secs(4), on.engine.stop()).await;
@@ -110,7 +111,7 @@ pub fn init(app: AppHandle) {
     });
 }
 
-fn tell(app: &AppHandle, v: Value) {
+pub(crate) fn tell(app: &AppHandle, v: Value) {
     let _ = app.emit("call", v);
 }
 
@@ -136,6 +137,15 @@ fn heard(app: &AppHandle, v: Value) {
             }
         }
         "msg" => card(app, &v),
+        "hear" | "song" | "gone" => {
+            if let Some(e) = engine() {
+                crate::hear::heard(&e, app, &v);
+            }
+            // where in the song they are is of no use to the pages
+            if v["t"] == "song" {
+                return;
+            }
+        }
         "pool-new" | "room-in" => news(app, &v),
         _ => {}
     }
@@ -200,6 +210,8 @@ fn card(app: &AppHandle, v: &Value) {
         match (k, tr) {
             ("focus", true) => format!("Birlikte odaklanmaya çağırıyor: {n}"),
             ("focus", false) => format!("Asks you to focus together: {n}"),
+            ("song", true) => format!("Bir şarkı gönderdi: {n}"),
+            ("song", false) => format!("Sent a song: {n}"),
             (_, true) => format!("Sana bir hediye: {n}"),
             (_, false) => format!("A gift for you: {n}"),
         }
@@ -374,6 +386,12 @@ pub enum Do {
     Status { mood: String, line: String, until: u64 },
     Share { music: bool, focus: bool },
     Nudge { to: String, kind: String },
+    /// Listen along with a friend, or stop.
+    Hear { who: String, on: bool },
+    /// Send away somebody who listens along here.
+    HearNot { who: String },
+    /// The song that plays here, as a card with a play button.
+    GiveSong { conv: String },
     Give { conv: String, kind: String, name: String, code: String },
     Pool { conv: String },
     PoolAdd { conv: String, kind: String, name: String, about: String, what: String },
@@ -430,6 +448,12 @@ fn does(what: Do) -> Result<Value, String> {
             json!(e.set_doing(doing()))
         }
         Do::Nudge { to, kind } => json!(e.nudge(&to, &kind)?),
+        Do::Hear { who, on } => json!(crate::hear::along(&e, APP.get().ok_or("off")?, &who, on)?),
+        Do::HearNot { who } => json!(crate::hear::drop_ear(&e, APP.get().ok_or("off")?, &who)),
+        Do::GiveSong { conv } => {
+            let (name, code) = crate::hear::card().ok_or("nothing")?;
+            to(e.give(&conv, Gift { kind: "song".into(), name, code }))?
+        }
         Do::Give { conv, kind, name, code } => to(e.give(&conv, Gift { kind, name, code }))?,
         Do::Pool { conv } => e.pool_list(&conv),
         Do::PoolAdd { conv, kind, name, about, what } => json!(e.pool_add(&conv, &kind, &name, &about, &what)?),
@@ -455,6 +479,7 @@ pub async fn call_state() -> Value {
         v["folder"] = json!(downloads());
         let s = settings::stored();
         v["share"] = json!({"music": s.call_music, "focus": s.call_focus});
+        v["hearing"] = crate::hear::snapshot();
         v
     })
     .await

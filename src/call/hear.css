@@ -1,0 +1,23 @@
+/* two moons, one song: MoonCall's window and the notch */
+.duo{display:inline-flex;align-items:center;gap:5px;flex:none}
+.duo .waves{display:inline-flex;align-items:center;gap:2px;height:14px;color:var(--acc2)}
+.duo .waves i{width:2px;height:100%;border-radius:1px;background:currentColor;transform:scaleY(.3);animation:duo-wave 1.15s var(--beat,ease-in-out) infinite;will-change:transform}
+.duo .waves i:nth-child(2){animation-delay:-.86s}
+.duo .waves i:nth-child(3){animation-delay:-.41s}
+.duo .waves i:nth-child(4){animation-delay:-.68s}
+.duo .waves i:nth-child(5){animation-delay:-.2s}
+@keyframes duo-wave{0%,to{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+.duo.still .waves{color:var(--ink3)}
+.duo.still .waves i{animation-play-state:paused}
+.duo .ears{display:inline-flex;align-items:center}
+.duo .ears .face+.face{margin-left:-9px}
+.duo .ears em{margin-left:4px;font:600 var(--f1)/1 var(--font);color:var(--ink2)}
+.hearb{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 6px 8px 10px;background:var(--in0);box-shadow:0 -1px 0 var(--line);animation:rise var(--d2) var(--out)}
+.hearw{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.hearw :is(b,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hearw b{font-size:var(--f2);font-weight:600;color:var(--ink)}
+.hearw small{font-size:var(--f2);color:var(--ink2)}
+.hx{display:grid;place-items:center;flex:none;width:28px;height:28px;border:0;border-radius:var(--r1);background:none;color:var(--ink2)}
+.hx:hover{background:rgb(var(--fill) / .1);color:var(--ink)}
+:root[data-anim=off] .duo .waves i{animation:none}
+@media (prefers-reduced-motion:reduce){.duo .waves i{animation:none}}

@@ -47,7 +47,7 @@ impl Track {
         format!("{}\u{1f}{}", self.artist.fold(), self.title.fold())
     }
     /// Where the track should be now.
-    fn pos_now(&self, now: u64) -> u64 {
+    pub(crate) fn pos_now(&self, now: u64) -> u64 {
         if self.playing {
             self.pos + now.saturating_sub(self.at)
         } else {
@@ -69,7 +69,7 @@ static COVER: Mutex<Option<String>> = Mutex::new(None);
 /// here from the play, pause and seek changes seen. (song, position, as of, playing)
 static CLOCK: Mutex<Option<(String, u64, u64, bool)>> = Mutex::new(None);
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 

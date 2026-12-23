@@ -146,6 +146,10 @@ pub enum Frame {
     Status { status: Status },
     /// A tap on the shoulder. One that comes while its receiver is away is not kept.
     Nudge { kind: String },
+    /// I would like to hear what you hear, or no longer.
+    Hear { on: bool },
+    /// What plays here and where in it, for a friend who listens along. Without a song that is over.
+    Song { #[serde(default, skip_serializing_if = "Option::is_none")] song: Option<crate::side::Song> },
     /// Entries of a conversation's pool this PC knows.
     Pool { #[serde(default, skip_serializing_if = "Option::is_none")] group: Option<String>, items: Vec<crate::pool::Item> },
     /// The pool's files this PC can hand out.

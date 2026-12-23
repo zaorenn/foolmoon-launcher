@@ -23,6 +23,7 @@ import { Info, Invite, Join, NewRoom } from './sheets';
 import { Home, Me, Rail, Room, Voice } from './side';
 import { Stage } from './stage';
 import { Who } from './who';
+import { HearBar, useHearing } from './hear';
 import { Call, LINE } from './rtc';
 import { ask, Avatar, CALLS, clock, type Conv, dayName, doing, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, pushSign, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
 
@@ -89,6 +90,7 @@ function Window() {
   const [emo, setEmo] = useState(false);
   /** The pool of the open conversation is in front, not what was written there. */
   const [pool, setPool] = useState(false);
+  const hearing = useHearing();
   const [nudged, setNudged] = useState<{ n: number; name: string; hue: number; kind: string } | null>(null);
   // the people on the right: there when there is room, and as it was left
   const [side, setSide] = useState(() => kept('call.people', true) && innerWidth >= 1000);
@@ -117,6 +119,7 @@ function Window() {
     const heard = (e: { t: string } & Record<string, any>) => {
       if (e.t === 'state' || e.t === 'call' || e.t === 'friend' || e.t === 'pool') soon();
       if (e.t === 'nudge') { setNudged({ n: Date.now(), name: e.name, hue: e.hue ?? 0, kind: e.kind }); clearTimeout(poked); poked = window.setTimeout(() => setNudged(null), 3400); }
+      if (e.t === 'hear-over') { setBad(T.hOver); setTimeout(() => setBad(b => (b === T.hOver ? '' : b)), 7000); }
       if (e.t === 'room-in' || e.t === 'room-open') soon();
       if (e.t === 'room-open') { setSheet(null); setPool(false); setOpen(e.conv); }
       if (e.t === 'rtc') call.current?.heard(e.from, e.data);
@@ -298,6 +301,7 @@ function Window() {
           ? <Room x={here} c={c} me={me.id} people={people} pool={pool} onPool={setPool} onTop={() => setSheet({ k: 'info', id: here.id })} onVoice={() => ring(false)} />
           : <Home convs={dms} open={here ? open : ''} q={q} setQ={setQ} find={find} waits={waits} line={line} onOpen={go} onFriends={() => go('')} />}
         {c && call.current && <Voice call={call.current} name={callName} waits={!c.since} onShow={() => go(c.conv)} onLeave={leave} />}
+        <HearBar h={hearing} hue={me.hue} />
         <Me me={me} online={snap.online !== false} mic={micOn} deaf={deaf} onMic={() => micTo(!micOn)} onDeaf={() => deafTo(!deaf)} onMood={() => setSheet({ k: 'mood' })} />
       </div>
 
@@ -366,7 +370,7 @@ function Window() {
                 <div className={'note' + (bad ? ' on' : '')} role="status">{bad || (typing?.conv === here.id ? <span className="typ"><i /><i /><i /><b>{T.typing(names(typing.from))}</b></span> : '\u00a0')}</div>
               </div>
             </div>}
-            {side && <Who x={here} me={me.id} when={when} onInfo={() => setSheet({ k: 'info', id: here.id })} onPool={() => setPool(true)} />}
+            {side && <Who x={here} me={me.id} hue={me.hue} hearing={hearing} onBad={setBad} when={when} onInfo={() => setSheet({ k: 'info', id: here.id })} onPool={() => setPool(true)} />}
           </div>
         </>}
         {over && here && joined && <div className="dropv"><span><Ic n={pool ? 'box' : 'upload'} size={34} />{pool ? T.dropPool : T.dropHere}</span></div>}

@@ -15,3 +15,8 @@
 .gf-moon small{position:relative;color:var(--ink2);font-size:var(--f3)}
 .gf-moon i{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 40%,transparent);opacity:var(--k);animation:gift-breath 6s ease-in-out infinite}
 @keyframes gift-breath{50%{transform:scale(1.35);opacity:calc(var(--k) * .25)}}
+.g-song{grid-template-columns:auto 1fr auto}
+.gf-disc{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--acc2);background:radial-gradient(circle,var(--in2,rgb(0 0 0 / .4)) 0 5px,transparent 6px),repeating-radial-gradient(circle,color-mix(in srgb,var(--acc) 26%,transparent) 0 1px,transparent 2px 4px),color-mix(in srgb,var(--acc) 14%,transparent)}
+.g-song.on .gf-disc{animation:gift-turn 5s linear infinite}
+@keyframes gift-turn{to{transform:rotate(1turn)}}
+:root[data-anim=off] .g-song.on .gf-disc{animation:none}

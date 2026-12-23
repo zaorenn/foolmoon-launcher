@@ -390,6 +390,7 @@ and one focus session, straight from one another on this PC, with no server betw
   a code to come in by; up to eight in one call.
 - A pool for every conversation: signed, kept on everybody's PC, and fetched from whoever has the file and is nearest.
 - Looks and widgets as presents, focus sessions together, a status line, and small pushes that come down in the notch.
+- Listen together: a friend's song plays on your PC at the same second, whatever they listen in. Nothing is streamed between you.
 - On a screen a friend shares, click or draw to show them where: it appears on their real screen and fades by itself.
 - Two PCs connect to each other directly and everything between them is encrypted from end to end. When there is no direct way (two
   strict home networks), a helper server passes on what is already encrypted; then files are limited to 25 MB.
@@ -806,6 +807,7 @@ src-tauri/src/        Rust back end
   winshell.rs         the dock and the other parts of Windows FoolMoon can stand in for
   widgets.rs, market.rs  the widgets' window, the shared looks
   call.rs             holds MoonCall's engine while it is on, rings, passes its events to the windows
+  hear.rs             listening along with a friend: keeps the player here level with theirs
   snap/               screenshots, recordings, text and colours from the screen
   remake/             a file as something else: pictures, PDFs, films, GIFs, sound
   vcrt.rs             the Visual C++ runtime shipped for the engines

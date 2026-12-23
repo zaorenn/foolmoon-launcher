@@ -19,7 +19,8 @@ import { LiveWords } from './words';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { isGoodbye } from './bye';
-import { NudgeCard, PalsPanel, sendTo, useNudge, usePals } from './friends';
+import { useHearing } from '../call/hear';
+import { HearRow, NudgeCard, PalsPanel, sendTo, useNudge, usePals } from './friends';
 import { say as palSay } from '../call/parts';
 import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
@@ -824,6 +825,7 @@ function Notch() {
   // Files dragged over it open the shelf.
   const [panel, setPanel] = useState<Panel>('now');
   const pals = usePals();
+  const hearing = useHearing();
   const list = panelsOf(look, pals.length > 0);
   const phone = usePhone();
   const filmed = useFilm(), over = useBeside(phone);
@@ -1411,11 +1413,11 @@ function Notch() {
           </motion.div>
         )}
 
-        {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
+        {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} foot={<HearRow h={hearing} />} />}
         {mode === 'shelf' && <Shelf {...shelf} phone={phone} pals={pals} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
-        {mode === 'friends' && <PalsPanel pals={pals} focus={inboxKeys} note={palNote} pet={petAt(18)} />}
+        {mode === 'friends' && <PalsPanel pals={pals} focus={inboxKeys} note={palNote} pet={petAt(18)} hearing={hearing} />}
         {mode === 'inbox' && <InboxPanel list={news.list} phone={phone} now={nowMs} focus={inboxKeys} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}

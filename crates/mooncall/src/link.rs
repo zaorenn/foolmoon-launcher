@@ -412,6 +412,7 @@ impl Engine {
             st.status.remove(peer);
             st.have.remove(peer);
         }
+        self.tell(json!({"t": "gone", "from": peer}));
         self.call_lost(peer, shut);
     }
 
@@ -525,6 +526,8 @@ impl Engine {
             Frame::Going { call, group } => self.call_goes(peer, &call, &group),
             Frame::Status { status } => self.status_heard(peer, status),
             Frame::Nudge { kind } => self.nudged(peer, &kind),
+            Frame::Hear { on } => self.hears(peer, on),
+            Frame::Song { song } => self.sung(peer, song),
             Frame::Pool { group, items } => self.pool_heard(peer, group, items),
             Frame::Have { group, ids } => self.pool_has(peer, group, ids),
             Frame::Want { id, group, from } => self.pool_asked(peer, id, group, from),

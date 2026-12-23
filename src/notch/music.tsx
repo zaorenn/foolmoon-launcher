@@ -320,13 +320,15 @@ function AllLyrics({ lines, idx, plain }: { lines: LyricLine[]; idx: number; pla
 }
 
 /** The player the notch opens into on hover: cover, title, progress, controls and lyrics. */
-export function MusicCard({ track, cover, lines, plain, cap, lyricsOn, big, onBig, vol, volCtl, T, pet }: {
+export function MusicCard({ track, cover, lines, plain, cap, lyricsOn, big, onBig, vol, volCtl, T, pet, foot }: {
   track: Track; cover: string | null; lines: LyricLine[]; plain: string; cap?: string; lyricsOn: boolean; vol: Vol | null; volCtl: VolCtl;
   /** All the lyrics, larger, instead of the line being sung and the two around it. */
   big: boolean; onBig: (big: boolean) => void;
   T: { play: string; pause: string; next: string; prev: string; noLyrics: string; showPlayer: string; closePlayer: string; lyrAll: string; lyrLess: string };
   /** The docked pet, sitting on the cover and bobbing to the music. */
   pet?: ReactNode;
+  /** Who listens along. */
+  foot?: ReactNode;
 }) {
   const full = lyricsOn && (lines.length > 0 || !!plain);
   const wide = big && full;
@@ -401,6 +403,7 @@ export function MusicCard({ track, cover, lines, plain, cap, lyricsOn, big, onBi
       )}
       {lyricsOn && !show && !wide && !cap && plain && <p className="mplain">{plain.split('\n').slice(0, 2).join(' / ')}</p>}
       {wide && <AllLyrics lines={lines} idx={idx} plain={plain} />}
+      {foot}
       {full && <button className="ib lyrbtn" onClick={() => onBig(!wide)} title={wide ? T.lyrLess : T.lyrAll} aria-pressed={wide}><Ic n={wide ? 'shrink' : 'grow'} sw={2} /></button>}
     </motion.div>
   );

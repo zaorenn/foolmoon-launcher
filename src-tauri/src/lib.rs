@@ -86,6 +86,7 @@ mod undo;
 mod vault;
 mod res;
 mod guard;
+mod hear;
 mod habits;
 mod jobs;
 mod perms;
@@ -634,7 +635,7 @@ pub fn run() {
             winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,
             system::quick_controls_get, system::quick_volume_set, system::quick_mute_toggle, system::quick_dark_toggle, system::system_dark, system::quick_open_uri
         ])
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while running FoolMoon")
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
@@ -799,4 +800,8 @@ fn open_onboarding(app: &AppHandle) {
         style_frame(&w, 0x0016_1014, 0x000C_0B0E); // #141016 border, #0E0B0C caption: the backdrop
         let _ = w.set_focus();
     }
+}
+
+fn context() -> tauri::Context {
+    tauri::generate_context!()
 }

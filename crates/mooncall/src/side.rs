@@ -12,14 +12,38 @@ pub const PUSHES: &[&str] = &["poke", "wave", "heart", "coffee", "focus", "laugh
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Gift {
-    /// look, widget, focus
+    /// look, widget, focus, song
     pub kind: String,
     pub name: String,
     pub code: String,
 }
 
+/// What somebody hears and where in it they are, for a friend who listens along.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Song {
+    /// The video on YouTube, when it is known.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// Its name, and who sings it.
+    pub a: String,
+    pub b: String,
+    /// In milliseconds; 0 when it is not known how long it is.
+    pub dur: u64,
+    pub pos: u64,
+    pub on: bool,
+}
+
+fn tidy_song(s: Song) -> Option<Song> {
+    const DAY: u64 = 86_400_000;
+    let line = |s: &str| wire::text(s).replace('\n', " ").chars().take(160).collect::<String>();
+    let id = if s.id.len() == 11 && s.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { s.id } else { String::new() };
+    let s = Song { id, a: line(&s.a), b: line(&s.b), dur: s.dur.min(DAY), pos: s.pos.min(DAY), on: s.on };
+    (!s.a.is_empty()).then_some(s)
+}
+
 pub(crate) fn gift_ok(g: &Gift) -> bool {
-    matches!(g.kind.as_str(), "look" | "widget" | "focus") && !g.code.is_empty() && g.code.len() <= 64 * 1024 && g.code.bytes().all(|b| b.is_ascii_graphic())
+    matches!(g.kind.as_str(), "look" | "widget" | "focus" | "song") && !g.code.is_empty() && g.code.len() <= 64 * 1024 && g.code.bytes().all(|b| b.is_ascii_graphic())
 }
 
 pub(crate) fn tidy(s: Status) -> Status {
@@ -136,6 +160,46 @@ impl Engine {
             (st.name_of(peer), st.book.friends.iter().find(|f| f.id == peer).map(|f| f.hue), st.muted(peer))
         };
         self.tell(json!({"t": "nudge", "from": peer, "name": name, "hue": hue, "kind": kind, "muted": muted}));
+    }
+
+    /// Asks a friend who is here to be told what they hear, or no longer.
+    pub fn hear(&self, who: &str, on: bool) -> Result<(), String> {
+        let here = {
+            let st = self.st();
+            st.friend(who) && st.links.contains_key(who)
+        };
+        if here && self.send(who, Frame::Hear { on }) { Ok(()) } else { Err("offline".into()) }
+    }
+
+    /// Tells one who listens along what plays here now; None sends them away.
+    pub fn song(&self, to: &str, song: Option<Song>) -> bool {
+        self.st().friend(to) && self.send(to, Frame::Song { song: song.and_then(tidy_song) })
+    }
+
+    /// The name and colour of a friend who is here.
+    pub fn about(&self, who: &str) -> Option<(String, u16)> {
+        let st = self.st();
+        if !st.links.contains_key(who) {
+            return None;
+        }
+        st.book.friends.iter().find(|f| f.id == who && !f.blocked).map(|f| (st.name_of(who), f.hue))
+    }
+
+    pub(crate) fn hears(&self, peer: &str, on: bool) {
+        let Some((name, hue)) = self.about(peer) else { return };
+        self.tell(json!({"t": "hear", "from": peer, "name": name, "hue": hue, "on": on}));
+    }
+
+    pub(crate) fn sung(&self, peer: &str, song: Option<Song>) {
+        let late = {
+            let st = self.st();
+            if !st.friend(peer) {
+                return;
+            }
+            // half of there and back: how old the word is when it comes
+            st.links.get(peer).map_or(0, |l| l.ms / 2)
+        };
+        self.tell(json!({"t": "song", "from": peer, "song": song.and_then(tidy_song), "late": late}));
     }
 
     /// A look, a widget, an invitation to be quiet together. An older MoonCall shows its name.

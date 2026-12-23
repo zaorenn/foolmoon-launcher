@@ -1,7 +1,7 @@
 // What friends give each other besides words and files: a look on a small desktop, a widget as it
 // will hang there, an hour of quiet to sit through together. Seen here, tried in Settings.
 import { useEffect, useState } from 'react';
-import { timers } from '../ui/bridge';
+import { timers, youtube } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { LOOK, type Look } from '../ui/look';
 import { type Entry, peek, tryOut } from '../settings/entry';
@@ -33,10 +33,31 @@ export async function sit(until: number) {
   return true;
 }
 
+/** Plays a song a friend sent, here, with more like it after it. */
+export async function playSong(code: string) {
+  let id = code.startsWith('yt:') ? code.slice(3) : '';
+  if (!id && code.startsWith('q:')) id = (await youtube.search(decodeURIComponent(code.slice(2)), 1))[0]?.id ?? '';
+  if (!id) throw 'nothing';
+  await youtube.playNow(id, true);
+}
+function SongCard({ g }: { g: Gift }) {
+  const [on, setOn] = useState<'' | 'wait' | 'plays' | 'bad'>('');
+  const [a, ...b] = g.name.split(' · ');
+  const go = () => { setOn('wait'); playSong(g.code).then(() => setOn('plays'), () => setOn('bad')); };
+  return (
+    <div className={'gift g-song' + (on === 'plays' ? ' on' : '')}>
+      <span className="gf-disc"><Ic n="note" sw={2} size={18} /></span>
+      <span className="gf-t"><small>{T.gSong}</small><b title={a}>{a}</b><small title={b.join(' · ')}>{on === 'bad' ? T.hState.missing : b.join(' · ')}</small></span>
+      <button className="act main" disabled={on === 'wait'} onClick={go}><Ic n="play" sw={2} size={13} />{T.gPlay}</button>
+    </div>
+  );
+}
+
 export function GiftCard({ g, conv, id, mine, me, react }: { g: Gift; conv: string; id: string; mine: boolean; me: string; react?: Record<string, string> }) {
   const [, tick] = useState(0);
   const until = Number(g.code), focus = g.kind === 'focus', left = Math.ceil((until - Date.now()) / 60_000), on = focus && left > 0, joined = !!react?.[me];
   useEffect(() => { if (!on) return; const t = setInterval(() => tick(n => n + 1), 20_000); return () => clearInterval(t); }, [on]);
+  if (g.kind === 'song') return <SongCard g={g} />;
   const join = () => { sit(until).then(ok => { if (ok) ask({ do: 'react', conv, id, emoji: '🌙' }).catch(() => {}); }, () => {}); };
   const with_ = Object.keys(react ?? {}).length;
   return (

@@ -14,7 +14,10 @@ export type Live = { way: 'home' | 'direct' | 'helped'; ms: number } | null;
 export type FileInfo = { name: string; size: number; path?: string; way: 'offered' | 'asked' | 'done' | 'refused' | 'stopped' | 'failed'; danger: boolean; taken?: string[] };
 /** How a friend says they are: a sign, a line, and what they do right now if they let it be seen. */
 export type Status = { mood?: string; line?: string; until?: number; doing?: { kind: 'music' | 'focus' | 'play'; a?: string; b?: string; until?: number } | null };
-export type Gift = { kind: 'look' | 'widget' | 'focus'; name: string; code: string };
+/** Who listens along here, and the friend whose music plays here (src-tauri/src/hear.rs). */
+export type Ear = { id: string; name: string; hue: number };
+export type Hearing = { along: { who: Ear; state: 'asking' | 'finding' | 'starting' | 'playing' | 'paused' | 'advert' | 'missing'; a?: string | null; b?: string | null } | null; ears: Ear[] };
+export type Gift = { kind: 'look' | 'widget' | 'focus' | 'song'; name: string; code: string };
 export type Pool = { n: number; new: number } | null;
 export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; gift?: Gift; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; gone?: boolean };
 export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number; status?: Status | null; pool?: Pool };
@@ -26,7 +29,7 @@ export type Snap = {
   on: boolean; runs: boolean; folder: string;
   me?: { id: string; name: string; hue: number; status?: Status }; share?: { music: boolean; focus: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
-  call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean }[];
+  hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean }[];
 };
 
 /** One conversation of the list: a friend, or a group. */

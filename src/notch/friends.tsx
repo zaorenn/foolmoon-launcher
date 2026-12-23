@@ -7,7 +7,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { composing } from '../ui/text';
-import { ask, doing, doingIcon, Face, nameOf, PUSH, pushSign, RoomIcon, say, type Snap, type Status, T } from '../call/parts';
+import { ask, doing, doingIcon, Face, type Hearing, nameOf, PUSH, pushSign, RoomIcon, say, type Snap, type Status, T } from '../call/parts';
+import { Duo, hearLine, listen } from '../call/hear';
 import { T as W } from '../i18n/notch/friends';
 import { L } from '../call/parts';
 import { cue } from '../ui/sound';
@@ -48,7 +49,7 @@ export const palAt = (x: number, y: number) => document.elementFromPoint(x, y)?.
 export const sendTo = (pal: string, paths: string[]) => paths.slice(0, 20).reduce((p, path) => p.then(() => ask({ do: 'offer', conv: pal, path })), Promise.resolve() as Promise<unknown>);
 
 /** What just went to whom, or came from whom, for a moment. */
-export function PalsPanel({ pals, focus, note, pet }: { pals: Pal[]; focus: () => void; note: string; pet?: React.ReactNode }) {
+export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearing; pals: Pal[]; focus: () => void; note: string; pet?: React.ReactNode }) {
   const [sel, setSel] = useState('');
   const [text, setText] = useState('');
   const [told, setTold] = useState('');
@@ -61,6 +62,8 @@ export function PalsPanel({ pals, focus, note, pet }: { pals: Pal[]; focus: () =
   if (!p) return null;
   const push = (kind: string) => ask({ do: 'nudge', to: p.id, kind }).then(() => { setFly({ e: pushSign(kind), n: Date.now() }); tell(N.pushed(p.name)); }, e => tell(say(e)));
   const post = () => { const v = text.trim(); if (!v) return; setText(''); ask({ do: 'say', conv: p.id, text: v, re: null }).then(() => { cue('done'); tell(p.on ? N.sent : N.later); }, e => { setText(v); tell(say(e)); }); };
+  const along = hearing.along?.who.id === p.id ? hearing.along : null, ear = hearing.ears.some(x => x.id === p.id);
+  const hear = () => listen(p.id, !along).then(() => {}, e => tell(say(e)));
   const open = (conv: string) => invoke('call_open', { conv }).catch(() => {});
   const line = p.group ? (p.going ? T.goes(p.going) : p.on ? T.online : T.offline) : p.on ? doing(p.status) || T.online : T.away;
   return (
@@ -75,7 +78,8 @@ export function PalsPanel({ pals, focus, note, pet }: { pals: Pal[]; focus: () =
         ))}
       </div>
       <div className="palcard">
-        <span className="pt"><b>{p.name}</b><small className={told || note ? 'told' : ''} role="status">{!told && !note && doingIcon(p.status) && <Ic n={doingIcon(p.status)} sw={2} size={11} />}{told || note || line}</small></span>
+        <span className="pt"><b>{p.name}</b><small className={told || note ? 'told' : ''} role="status">{!told && !note && doingIcon(p.status) && <Ic n={doingIcon(p.status)} sw={2} size={11} />}{told || note || (along ? hearLine(along) : ear ? T.hYou(p.name) : line)}</small></span>
+        {!p.group && p.on && (along || (p.status?.doing?.kind === 'music' && !ear)) && <button className={'ib' + (along ? ' on' : '')} aria-pressed={!!along} title={along ? T.hLeave : T.hear} aria-label={along ? T.hLeave : T.hear} onClick={hear}><Ic n="phones" sw={2} /></button>}
         {!p.group && p.on && <span className="pushes" role="group" aria-label={T.push}>{PUSH.slice(0, 5).map(([k, e]) => <button key={k} title={T.pushes[k]} aria-label={T.pushes[k]} onClick={() => push(k)}>{e}</button>)}</span>}
         <button className="ib" disabled={!p.on} title={p.going ? T.comeIn : T.call} aria-label={p.going ? T.comeIn : T.call} onClick={() => ask({ do: 'start', conv: p.id }).then(() => open(p.id), e => tell(say(e)))}><Ic n="phone" sw={2} /></button>
         {fly && <i key={fly.n} className="flown" aria-hidden="true">{fly.e}</i>}
@@ -109,14 +113,28 @@ export function useNudge(quiet: boolean): { nudge: Pushed | null; close: () => v
 }
 export function NudgeCard({ n, close, hold }: { n: Pushed; close: () => void; hold: (v: boolean) => void }) {
   const [back, setBack] = useState('');
+  const hears = n.kind === 'hear';
   const give = () => ask({ do: 'nudge', to: n.from, kind: n.kind }).then(() => { setBack(N.back); setTimeout(close, 1100); }, e => setBack(say(e)));
   return (
     <motion.div className={'msg nudgec ' + n.kind} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }} onClick={e => e.stopPropagation()} onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)} role="status">
-      <span className="nf"><Face hue={n.hue} on size={40} /><i aria-hidden="true">{pushSign(n.kind)}</i></span>
+      <span className="nf"><Face hue={n.hue} on size={40} /><i aria-hidden="true">{hears ? '🎧' : pushSign(n.kind)}</i></span>
       <div className="who"><b>{n.name}</b><small>{back || T.pushed[n.kind]?.(n.name).replace(n.name, '').trim() || ''}</small></div>
       <span className="sp" />
-      <button className="nb" onClick={give} disabled={!!back}>{pushSign(n.kind)}<span>{N.giveBack}</span></button>
+      {!hears && <button className="nb" onClick={give} disabled={!!back}>{pushSign(n.kind)}<span>{N.giveBack}</span></button>}
       <button className="ib" title={T.toMsg} aria-label={T.toMsg} onClick={() => { invoke('call_open', { conv: n.from }).catch(() => {}); close(); }}><Ic n="chats" sw={2} /></button>
     </motion.div>
+  );
+}
+
+/** Under the song in the notch: who hears it at the same second. */
+export function HearRow({ h }: { h: Hearing }) {
+  const a = h.along, e = h.ears;
+  if (!a && !e.length) return null;
+  return (
+    <div className="hrow" role="status">
+      <Duo hues={a ? [a.who.hue, ...e.map(x => x.hue)] : e.map(x => x.hue)} still={!!a && a.state !== 'playing'} size={18} />
+      <span>{a ? T.hWith(a.who.name) : e.length > 1 ? T.hMany(e.length) : T.hYou(e[0].name)}</span>
+      {a && <button onClick={() => listen(a.who.id, false).catch(() => {})}>{T.hLeave}</button>}
+    </div>
   );
 }

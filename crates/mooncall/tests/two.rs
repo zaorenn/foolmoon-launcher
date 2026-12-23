@@ -463,3 +463,28 @@ async fn a_status_a_push_and_a_gift() {
     let b = boot(dir, "Bora").await;
     b.until("the moon", |p| status(p)["mood"] == "🌙").await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friend_listens_along() {
+    use mooncall::side::Song;
+    let (a, b) = (pc("hear", "Ada").await, pc("hear", "Bora").await);
+    friends(&a, &b).await;
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+
+    b.e.hear(&ia, true).unwrap();
+    let h = a.event("hear").await;
+    assert_eq!((h["from"].as_str().unwrap(), h["name"].as_str().unwrap(), h["on"].as_bool().unwrap()), (ib.as_str(), "Bora", true));
+
+    // what cannot be a video is not passed on as one, and a name stays on its line
+    assert!(a.e.song(&ib, Some(Song { id: "../../evil".into(), a: "Uzun\nİnce".into(), b: "Veysel".into(), dur: 200_000, pos: 41_000, on: true })));
+    let s = b.event("song").await;
+    assert_eq!((s["from"].as_str().unwrap(), s["song"]["a"].as_str().unwrap(), s["song"]["pos"].as_u64().unwrap()), (ia.as_str(), "Uzun İnce", 41_000));
+    assert!(s["song"].get("id").is_none());
+    a.e.song(&ib, None);
+    assert!(b.event("song").await["song"].is_null());
+
+    // somebody who is not here cannot be listened along with, and the one who leaves is said to be gone
+    assert_eq!(b.e.hear("nobody", true).unwrap_err(), "offline");
+    b.e.stop().await;
+    assert_eq!(a.event("gone").await["from"].as_str().unwrap(), ib);
+}

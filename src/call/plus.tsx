@@ -32,6 +32,7 @@ export function Plus({ conv, off, onFile, onPool, onBad }: { conv: string; off: 
         {item('box', T.toPool, T.toPoolSub, () => { setOpen(''); onPool(); })}
         {item('palette', T.giveLook, T.giveLookSub, look)}
         {item('square', T.giveWidget, T.giveWidgetSub, () => setOpen('widget'))}
+        {item('note', T.giveSong, T.giveSongSub, () => { setOpen(''); ask({ do: 'give-song', conv }).catch(e => onBad(say(e))); })}
         {item('timer', T.gFocus, T.giveFocusSub, () => setOpen('focus'))}
       </span>}
       {open === 'focus' && <span className="pmenu row3" role="menu" aria-label={T.gFocus}>{[25, 50, 90].map((m, i) => <button key={m} type="button" role="menuitem" autoFocus={!i} onClick={() => focus(m)}><b>{m}</b><small>{T.gMin}</small></button>)}</span>}

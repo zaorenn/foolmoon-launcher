@@ -25,23 +25,27 @@ const SCRIPT: &str = r#"(() => {
   if (!(host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'consent.google.com')) return;
   window.__fm = true;
   window.__fmHold = false;
+  // held by the user, not because the friend they listen along with paused
+  window.__fmHand = false;
+  // one song for a friend's sake: nothing comes after it by itself
+  window.__fmAlone = /[?&]fm=along/.test(location.search);
   // Pausing the video in the player window must hold it too: a pause right after a click or a
   // key press there is the user's, not YouTube's.
   let touched = 0;
   const touch = e => { if (e.isTrusted) touched = Date.now(); };
   document.addEventListener('pointerdown', touch, true);
   document.addEventListener('keydown', touch, true);
-  document.addEventListener('pause', e => { if (e.target instanceof HTMLVideoElement && Date.now() - touched < 1500) window.__fmHold = true; }, true);
-  document.addEventListener('play', e => { if (e.target instanceof HTMLVideoElement && Date.now() - touched < 1500) window.__fmHold = false; }, true);
+  document.addEventListener('pause', e => { if (e.target instanceof HTMLVideoElement && Date.now() - touched < 1500) window.__fmHold = window.__fmHand = true; }, true);
+  document.addEventListener('play', e => { if (e.target instanceof HTMLVideoElement && Date.now() - touched < 1500) window.__fmHold = window.__fmHand = false; }, true);
   // Pausing from Windows' media controls (the notch, the flyout, a media key) must hold the
   // song: otherwise the loop below would start it again a moment later.
   const ms = navigator.mediaSession;
   if (ms && ms.setActionHandler) {
     const set = ms.setActionHandler.bind(ms);
-    const hold = action => { if (action === 'pause' || action === 'stop') window.__fmHold = true; if (action === 'play') window.__fmHold = false; };
+    const hold = action => { if (action === 'pause' || action === 'stop') window.__fmHold = window.__fmHand = true; if (action === 'play') window.__fmHold = window.__fmHand = false; };
     const ours = {
-      pause: () => { window.__fmHold = true; document.querySelector('video')?.pause(); },
-      play: () => { window.__fmHold = false; document.querySelector('video')?.play(); },
+      pause: () => { window.__fmHold = window.__fmHand = true; document.querySelector('video')?.pause(); },
+      play: () => { window.__fmHold = window.__fmHand = false; document.querySelector('video')?.play(); },
     };
     ms.setActionHandler = (action, handler) => set(action, handler ? d => { hold(action); return handler(d); } : ours[action] || null);
     set('pause', ours.pause);
@@ -87,6 +91,7 @@ const SCRIPT: &str = r#"(() => {
       title: h ? h.textContent.trim() : '',
       url: location.href,
       cap: caps(),
+      hand: !!window.__fmHand,
     };
     const next = 'fm:' + JSON.stringify(s);
     if (document.title !== next) document.title = next;
@@ -105,6 +110,7 @@ const SCRIPT: &str = r#"(() => {
   setInterval(() => {
     refuse();
     const v = document.querySelector('video');
+    if (window.__fmAlone && v && v.ended) document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button')?.click();
     if (v && v.paused && !v.ended && !window.__fmHold && v.readyState > 1) v.play().catch(() => {});
     report();
   }, 700);
@@ -129,6 +135,29 @@ struct Report {
     /// The subtitle shown on the video now, when FoolMoon asked for subtitles.
     #[serde(default)]
     cap: String,
+    /// The user paused it themselves.
+    #[serde(default)]
+    hand: bool,
+}
+
+/// What the player does this moment, for listening along with a friend.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Here {
+    pub id: String,
+    pub playing: bool,
+    pub pos: u64,
+    pub dur: u64,
+    pub ad: bool,
+    pub held: bool,
+}
+
+pub fn here() -> Option<Here> {
+    let guard = STATE.guard();
+    // a page that stands still has nothing new to say, and says nothing
+    let (r, at) = guard.as_ref().filter(|(r, at)| !r.p || at.elapsed() < Duration::from_secs(5))?;
+    let id = r.url.parse::<tauri::Url>().ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "v").map(|(_, v)| v.to_string())).unwrap_or_default();
+    let gone = if r.p { at.elapsed().as_millis() as u64 } else { 0 };
+    Some(Here { id, playing: r.p, pos: r.t_ms + gone, dur: r.dur_ms, ad: r.ad, held: r.hand })
 }
 
 /// The page's latest report and when it came. Kept until the player closes or opens another page:
@@ -311,6 +340,32 @@ pub fn start_id(app: &AppHandle, id: &str, music: bool) -> Result<(), String> {
     open(app, &url)
 }
 
+/// Opens a video at a place in it, with nothing after it, for listening along with a friend.
+pub fn start_at(app: &AppHandle, id: &str, secs: u64) -> Result<(), String> {
+    if crate::media::now().is_some_and(|m| m.playing && !is_ours(&m.app)) {
+        let _ = crate::media::control("play-pause", None);
+    }
+    open(app, &format!("https://www.youtube.com/watch?v={id}&t={secs}s&fm=along"))
+}
+
+/// Pauses or goes on because the friend did; a pause of the user's own stays theirs.
+pub fn still(app: &AppHandle, on: bool) -> bool {
+    let Some(w) = window(app) else { return false };
+    let act = if on { "pause()" } else { "play()?.catch(()=>{})" };
+    w.eval(format!("window.__fmHold={on};window.__fmHand=false;document.querySelector('video')?.{act}")).is_ok()
+}
+
+/// A little faster or slower until it is level with the friend's; 1.0 is as it was made.
+pub fn rate(app: &AppHandle, r: f64) -> bool {
+    let Some(w) = window(app) else { return false };
+    w.eval(format!("(()=>{{const v=document.querySelector('video');if(v)v.playbackRate={r}}})()")).is_ok()
+}
+
+/// The friend is not followed any more: the player is the user's own again.
+pub fn own(app: &AppHandle) -> bool {
+    window(app).is_some_and(|w| w.eval("window.__fmAlone=false;(()=>{const v=document.querySelector('video');if(v)v.playbackRate=1})()").is_ok())
+}
+
 /// Plays the first YouTube match for `query`, followed by a mix of similar songs, and waits until
 /// it really plays. Whatever else was playing is paused first.
 pub fn play(app: &AppHandle, query: &str) -> Result<String, String> {
@@ -397,9 +452,9 @@ pub fn shows(app: &str, title: &str) -> bool {
 pub fn control(app: &AppHandle, action: &str) -> bool {
     let Some(w) = window(app) else { return false };
     let js = match action {
-        "play" => "window.__fmHold=false;document.querySelector('video')?.play()",
-        "pause" => "window.__fmHold=true;document.querySelector('video')?.pause()",
-        "play-pause" => "(()=>{const v=document.querySelector('video');if(!v)return;window.__fmHold=!v.paused;v.paused?v.play():v.pause()})()",
+        "play" => "window.__fmHold=window.__fmHand=false;document.querySelector('video')?.play()",
+        "pause" => "window.__fmHold=window.__fmHand=true;document.querySelector('video')?.pause()",
+        "play-pause" => "(()=>{const v=document.querySelector('video');if(!v)return;window.__fmHold=window.__fmHand=!v.paused;v.paused?v.play():v.pause()})()",
         "next" => "document.querySelector('.ytp-next-button')?.click()",
         "previous" => "(()=>{const b=document.querySelector('.ytp-prev-button');b&&b.offsetParent?b.click():history.back()})()",
         "stop" => {
@@ -449,6 +504,14 @@ mod tests {
         assert!(report().is_none(), "too old to say whether it plays");
         assert!(shows("308046B0AF4A39CB", "Gel Gör Beni Aşk Neyledi"), "but still the player's song");
         assert!(!shows("Spotify.exe", "Another Song"));
+    }
+
+    #[test]
+    fn the_page_says_which_song_and_where() {
+        // not through STATE: the report is one for the whole app and other tests use it
+        let r: Report = serde_json::from_str(r#"{"p":true,"t_ms":12500,"dur_ms":200000,"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3s&fm=along","hand":true}"#).unwrap();
+        assert!(r.hand && r.t_ms == 12_500);
+        assert!(SCRIPT.contains("hand: !!window.__fmHand") && SCRIPT.contains("fm=along"));
     }
 
     #[test]

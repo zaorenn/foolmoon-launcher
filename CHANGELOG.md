@@ -70,6 +70,10 @@
 - The notch has a tab for friends: their moons, what they are up to, a word or a call from there. Drag a file over the notch and let go on
   somebody's moon, and it goes to them.
 - Discover and Widgets have a "send to a friend" button.
+- Listen together: a friend's song plays on your PC too, at the same second (within a tenth of one when tried). Each PC plays it itself, in
+  FoolMoon's own player, so nothing is streamed between you; a song from Spotify or anywhere else is looked up on YouTube by name and length.
+  Their pauses, jumps and next songs come along. Pause or pick something else yourself and you are on your own again.
+- Send the song you hear as a card with a play button.
 - Point at things on a screen a friend shares: a click makes a ripple, a drag draws a line in your colour. They see it on their real screen,
   over whatever they are doing; it fades by itself, takes no click from them, and one switch in the call turns it off.
 
