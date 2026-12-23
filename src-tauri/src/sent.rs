@@ -274,7 +274,7 @@ mod tests {
         said.told.insert(s.key(), s.at);
         assert_eq!(stale(&[s.clone()], &said, now), [], "once is enough");
         let again = Sent { at: s.at + 1, ..s.clone() };
-        assert_eq!(stale(&[again.clone()], &said, now), [again.clone()], "sent again, it is asked about again");
+        assert_eq!(stale(std::slice::from_ref(&again), &said, now), std::slice::from_ref(&again), "sent again, it is asked about again");
         said.mute.push("okul.edu.tr".into());
         assert_eq!(stale(&[again], &said, now), []);
         std::fs::remove_dir_all(d).unwrap();
