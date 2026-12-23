@@ -121,6 +121,7 @@ function Window() {
       if (e.t === 'state' || e.t === 'call' || e.t === 'friend' || e.t === 'pool') soon();
       if (e.t === 'nudge') { setNudged({ n: Date.now(), name: e.name, hue: e.hue ?? 0, kind: e.kind }); clearTimeout(poked); poked = window.setTimeout(() => setNudged(null), 3400); }
       if (e.t === 'hear-over') { setBad(T.hOver); setTimeout(() => setBad(b => (b === T.hOver ? '' : b)), 7000); }
+      if (e.t === 'pool-bad' && e.conv === now.current.open) setBad(T.pDisk);
       if (e.t === 'room-in' || e.t === 'room-open') soon();
       if (e.t === 'room-open') { setSheet(null); setPool(false); setOpen(e.conv); }
       if (e.t === 'rtc') call.current?.heard(e.from, e.data);

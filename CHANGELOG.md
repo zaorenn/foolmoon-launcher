@@ -94,6 +94,7 @@
   opened, and a message counts as read only after it stood there for a moment. A file they offer is taken there too, by holding on.
   What was put into your pool since you last looked stands there as well: get it, open it or copy it on the spot.
   The card that comes down when a file is offered, or something is put into a pool, has the same buttons.
+  When a file on its way breaks off, the notch says it waits again; when the disk is full, that is said there and in MoonCall.
 - Discover and Widgets have a "send to a friend" button.
 - Listen together: a friend's song plays on your PC too, at the same second (within a tenth of one when tried). Each PC plays it itself, in
   FoolMoon's own player, so nothing is streamed between you; a song from Spotify or anywhere else is looked up on YouTube by name and length.

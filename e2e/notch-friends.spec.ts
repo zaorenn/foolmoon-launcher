@@ -76,6 +76,9 @@ test('a file a friend offers is taken in the notch by holding on, and a program 
   await expect.poll(() => did(w, 'take'), { timeout: 4000 }).toEqual([{ do: 'take', conv: ELIF, id: '2' }]);
   await page.mouse.up();
   // on its way it says how much is left, and can be stopped
+  await w.answer('call_do', { ...DO, map: { ...DO.map, page: [{ id: '2', from: ELIF, at, file: { ...file, way: 'asked' } }] } });
+  await w.emit('call', { t: 'edit', conv: ELIF });
+  await expect(card).toContainText('starts when the sender is online');
   await w.emit('call', { t: 'moved', id: '2', at: 6_200_000, size: 12_400_000 });
   await card.getByRole('button', { name: 'Cancel' }).click();
   await expect.poll(() => did(w, 'cancel')).toEqual([{ do: 'cancel', conv: ELIF, id: '2' }]);
@@ -179,7 +182,20 @@ test('what is new in the pool is seen in the notch, and taken there', async ({ p
   await box.getByRole('button', { name: 'Get' }).click();
   await expect.poll(() => did(w, 'pool-take')).toEqual([{ do: 'pool-take', conv: ELIF, id: 'p1' }]);
   await w.emit('call', { t: 'moved', id: 'p1', at: 1_200_000, size: 2_400_000 });
+  // it moves only once it was asked for
+  await expect(box).not.toContainText('left');
+  const now = (more: object) => w.answer('call_do', { ...DO, map: { ...DO.map, pool: pool.map(x => ({ ...x, new: false, ...(x.id === 'p1' ? more : {}) })) } }).then(() => w.emit('call', { t: 'pool', conv: ELIF }));
+  await now({ wanted: true });
+  await expect(box).toContainText('Waiting');
+  await w.emit('call', { t: 'moved', id: 'p1', at: 1_200_000, size: 2_400_000 });
   await expect(box).toContainText('1.2 MB left');
+  // broken off: nothing is heard of it, and it waits again
+  await expect(box).toContainText('Waiting', { timeout: 6000 });
+  // no room on the disk
+  await w.emit('call', { t: 'pool-bad', conv: ELIF, why: 'disk' });
+  await now({ wanted: false });
+  await expect(box).toContainText('The disk may be full');
+  await expect(box.getByRole('button', { name: 'Get' })).toBeVisible();
   await box.getByRole('button', { name: 'Open', exact: true }).click();
   expect((await w.calls()).find(c => c.cmd === 'open_link')?.args).toEqual({ target: 'https://letterboxd.com/films/' });
 });

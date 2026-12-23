@@ -67,6 +67,22 @@ function useWords(p: Pal | undefined): Msg[] {
   return words.of === id ? words.list : [];
 }
 
+/** How far a file on its way is, or null. It is told a few times a second while it moves: when nothing is heard
+ *  for a while the way broke off, and the row says it waits again instead of standing still. */
+function useMoved(id: string): [number | null, () => void] {
+  const [at, set] = useState<number | null>(null);
+  useEffect(() => {
+    let t = 0;
+    const un = on<{ t: string; id?: string; at?: number }>('call', e => {
+      if (e.t !== 'moved' || e.id !== id) return;
+      set(e.at ?? 0);
+      clearTimeout(t);
+      t = window.setTimeout(() => set(null), 4000);
+    });
+    return () => { clearTimeout(t); un.then(f => f()); };
+  }, [id]);
+  return [at, () => set(null)];
+}
 /** A long name is cut before its ending: what kind of file it is always shows. */
 function FileName({ name }: { name: string }) {
   const i = name.lastIndexOf('.'), cut = i > 0 && name.length - i <= 9 ? i : name.length;
@@ -75,15 +91,10 @@ function FileName({ name }: { name: string }) {
 /** A file a friend offers: taken from here the way it is in MoonCall, by holding on. */
 function PalFile({ m, conv, who }: { m: Msg; conv: string; who?: string }) {
   const f = m.file as FileInfo;
-  const [at, setAt] = useState(-1);
+  const [at, still] = useMoved(m.id);
   const [bad, setBad] = useState('');
-  useEffect(() => {
-    const un = on<{ t: string; id?: string; at?: number }>('call', e => { if (e.t === 'moved' && e.id === m.id) setAt(e.at ?? 0); });
-    return () => { un.then(x => x()); };
-  }, [m.id]);
-  useEffect(() => { if (f.way !== 'asked') setAt(-1); }, [f.way]);
-  const go = (what: 'take' | 'cancel') => { setBad(''); ask({ do: what, conv, id: m.id }).catch(e => setBad(say(e))); };
-  const moves = at >= 0, st = moves ? T.left(size(Math.max(0, f.size - at))) : { offered: '', asked: T.fAsked, done: T.fDone, refused: T.fRefused, stopped: T.fStopped, failed: T.fFailed }[f.way];
+  const go = (what: 'take' | 'cancel') => { setBad(''); still(); ask({ do: what, conv, id: m.id }).catch(e => setBad(say(e))); };
+  const moves = at !== null && f.way === 'asked', st = moves ? T.left(size(Math.max(0, f.size - at))) : { offered: '', asked: T.fAsked, done: T.fDone, refused: T.fRefused, stopped: T.fStopped, failed: T.fFailed }[f.way];
   return (
     <div className={'palfile' + (f.danger ? ' danger' : '')}>
       <Ic n={f.danger ? 'alert' : 'doc'} size={18} />
@@ -131,15 +142,17 @@ function useFresh(p: Pal | undefined): Thing[] {
 }
 const KIND: Record<Thing['kind'], string> = { file: 'doc', look: 'palette', widget: 'box', link: 'globe', note: 'pen' };
 function PoolRow({ x, conv, open }: { x: Thing; conv: string; open: () => void }) {
-  const [at, setAt] = useState<number | null>(null);
+  const [at, still] = useMoved(x.id);
   const [bad, setBad] = useState('');
   const [did, setDid] = useState(false);
   useEffect(() => {
-    const un = on<{ t: string; id?: string; at?: number }>('call', e => { if (e.t === 'moved' && e.id === x.id) setAt(e.at ?? 0); });
+    if (!x.wanted) return;
+    // no room for it on this PC: it is not waited for any more
+    const un = on<{ t: string; conv?: string }>('call', e => { if (e.t === 'pool-bad' && e.conv === conv) { still(); setBad(T.pDisk); } });
     return () => { un.then(f => f()); };
-  }, [x.id]);
-  const go = (what: 'pool-take' | 'pool-stop') => { setBad(''); setAt(null); ask({ do: what, conv, id: x.id }).catch(e => setBad(say(e))); };
-  const got = x.path ? null : at ?? x.got, moves = got !== null, danger = x.danger && !x.path;
+  }, [x.wanted, conv]);
+  const go = (what: 'pool-take' | 'pool-stop') => { setBad(''); still(); ask({ do: what, conv, id: x.id }).catch(e => setBad(say(e))); };
+  const got = x.path || !x.wanted ? null : at ?? x.got, moves = got !== null, danger = x.danger && !x.path;
   const copy = () => navigator.clipboard.writeText(x.code).then(() => { setDid(true); setTimeout(() => setDid(false), 1600); }, () => {});
   return (
     <div className={'palfile' + (danger ? ' danger' : '')}>
