@@ -23,7 +23,7 @@ import { Info, Invite, Join, NewRoom } from './sheets';
 import { Home, Me, Rail, Room, Voice } from './side';
 import { Stage } from './stage';
 import { Who } from './who';
-import { Call } from './rtc';
+import { Call, LINE } from './rtc';
 import { ask, Avatar, CALLS, clock, type Conv, dayName, doing, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, pushSign, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
 
 document.documentElement.lang = L;
@@ -151,6 +151,16 @@ function Window() {
     if (!early.current || !snap?.me) return;
     if (!now.current.open) setOpen(c.conv);
     if (!call.current) { call.current = new Call(snap.me.id, redraw); if (!mic || deaf) call.current.mute(true); if (want.current) { want.current = false; call.current.cam(true); } }
+    // what friends point at on this PC's screen shows on the desktop itself, and in the picture of it here
+    call.current.marked = (from, m) => {
+      const w = people.get(from), t = call.current?.mine[LINE.SCREEN];
+      if (!w || !call.current) return;
+      if (m.of === snap.me!.id && (!t || !call.current.pointing)) return;
+      call.current.marks.add({ id: from, ...w }, m);
+      if (m.of !== snap.me!.id || !t) return;
+      const { width: pw = 0, height: ph = 0 } = t.getSettings();
+      invoke('call_mark', { on: { label: t.label, w: pw, h: ph }, who: from, name: w.name, hue: w.hue, mark: { i: m.i, p: m.p, ping: !!m.ping, end: !!m.end } }).catch(() => {});
+    };
     call.current.sync(c.peers, id => wayOf(id) === 'helped');
     early.current.splice(0).forEach(e => call.current!.heard(e.from, e.data));
   }, [snap, !!early.current]);

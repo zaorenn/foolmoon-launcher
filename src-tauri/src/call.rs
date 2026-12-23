@@ -461,6 +461,13 @@ pub async fn call_state() -> Value {
     .unwrap_or_default()
 }
 
+/// What a friend points at on the screen this PC shares. False when it is not known where that picture is; then it is only in
+/// the call's own window.
+#[tauri::command]
+pub fn call_mark(on: crate::snap::marks::Shown, who: String, name: String, hue: u16, mark: crate::snap::marks::Put) -> bool {
+    crate::snap::marks::put(&on, &who, &name, hue, mark)
+}
+
 /// The page listens from here on; what was said before is handed over.
 #[tauri::command]
 pub fn call_ready() -> Vec<Value> {

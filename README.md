@@ -390,6 +390,7 @@ and one focus session, straight from one another on this PC, with no server betw
   a code to come in by; up to eight in one call.
 - A pool for every conversation: signed, kept on everybody's PC, and fetched from whoever has the file and is nearest.
 - Looks and widgets as presents, focus sessions together, a status line, and small pushes that come down in the notch.
+- On a screen a friend shares, click or draw to show them where: it appears on their real screen and fades by itself.
 - Two PCs connect to each other directly and everything between them is encrypted from end to end. When there is no direct way (two
   strict home networks), a helper server passes on what is already encrypted; then files are limited to 25 MB.
 - What you write to a friend who is away waits on your PC and goes out when you are both on.

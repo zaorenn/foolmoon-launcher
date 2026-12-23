@@ -6,9 +6,11 @@
 // camera, screen and the screen's sound. Switching one on puts a track into its line, so nothing
 // has to be agreed on again. Of two people, the one with the smaller id makes the offers.
 import { invoke } from '@tauri-apps/api/core';
+import { type Mark, mark, Marks } from './marks';
 
-export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean };
-type Word = { n: string; hi?: boolean; again?: boolean; st?: Shows; type?: RTCSdpType; sdp?: string };
+/** `marks`: friends may point at something on the screen that is shared. */
+export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean; marks: boolean };
+type Word = { n: string; hi?: boolean; again?: boolean; st?: Shows; type?: RTCSdpType; sdp?: string; pt?: Mark };
 const VOICE = 0, CAM = 1, SCREEN = 2, SOUND = 3;
 const KINDS = ['audio', 'video', 'video', 'audio'] as const;
 
@@ -24,7 +26,8 @@ class Peer {
   pc: RTCPeerConnection | null = null;
   tracks: (MediaStreamTrack | null)[] = [null, null, null, null];
   streams = KINDS.map(() => new MediaStream());
-  shows: Shows = { mic: true, cam: false, screen: false, see: true };
+  shows: Shows = { mic: true, cam: false, screen: false, see: true, marks: false };
+  private marked = { at: 0, n: 0 };
   state: 'connecting' | 'on' | 'broken' = 'connecting';
   helped = false;
   private queue: Promise<unknown> = Promise.resolve();
@@ -44,12 +47,19 @@ class Peer {
 
   /** One word after the other, however they arrive. */
   heard(w: Word) {
+    // a mark waits for nothing; more than a hand can make is left out
+    if (w?.pt) {
+      const m = mark(w.pt), s = Math.floor(performance.now() / 1000);
+      if (s !== this.marked.at) this.marked = { at: s, n: 0 };
+      if (m && this.marked.n++ < 40) this.call.marked(this.id, m);
+      return;
+    }
     this.queue = this.queue.then(() => (this.closed ? undefined : this.take(w))).catch(() => { this.state = 'broken'; this.call.changed(); });
   }
 
   private async take(w: Word) {
     if (typeof w?.n !== 'string') return;
-    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false }; this.tune(); this.call.changed(); }
+    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false, marks: w.st.marks === true }; this.tune(); this.call.changed(); }
     if (w.hi && w.n !== this.theirs) {
       this.theirs = w.n;
       // a new page of theirs knows nothing of what was agreed on
@@ -187,6 +197,11 @@ export class Call {
   mine: (MediaStreamTrack | null)[] = [null, null, null, null];
   muted = false;
   trouble: '' | 'mic' | 'cam' | 'screen' = '';
+  marks = new Marks();
+  /** Whether friends may point on this PC's screen. */
+  pointing = localStorage.getItem('call.marks') !== '0';
+  /** A friend's mark came: the window knows their name and colour. */
+  marked: (from: string, m: Mark) => void = () => {};
   private over = false;
   private seen = !document.hidden;
   private look = () => { this.seen = !document.hidden; this.tell(); };
@@ -196,9 +211,13 @@ export class Call {
     this.mic();
   }
 
-  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen }; }
+  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen, marks: this.pointing }; }
   private tell() { this.peers.forEach(p => p.tellShows()); this.changed(); }
   private put(i: number, t: MediaStreamTrack | null) { this.mine[i] = t; this.peers.forEach(p => p.put(i, t)); }
+
+  /** Something pointed at here, for everybody in the call. */
+  point(m: Mark) { this.peers.forEach(p => p.say({ pt: m })); }
+  allow(on: boolean) { this.pointing = on; localStorage.setItem('call.marks', on ? '1' : '0'); this.tell(); }
 
   /** Follows who is in the call, and how the way to each of them is. */
   sync(peers: string[], helped: (id: string) => boolean) {

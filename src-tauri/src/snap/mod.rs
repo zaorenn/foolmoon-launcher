@@ -10,12 +10,14 @@
 //! | `hush.rs` | what on a picture had better not be shared |
 //! | `card.rs` | what stays afterwards: the card, a pinned picture, a word that it was copied |
 //! | `film.rs` | a part of the screen as a film, and `sound.rs` what is heard with it |
+//! | `marks.rs` | what friends point at on a shared screen |
 //! | `shots.rs` | the screenshots on this PC, found by what is written on them |
 
 mod card;
 mod film;
 mod hush;
 mod letters;
+pub mod marks;
 mod over;
 pub mod read;
 mod scene;

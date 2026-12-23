@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../ui/icons';
 import { type Call, devices, LINE } from './rtc';
+import { Shared } from './shared';
 import { type CallNow, Face, type People, span, T } from './parts';
 
 /** A stream's picture; its sound is played on its own (`Sound`), so a tile that goes away takes nothing with it. */
@@ -66,7 +67,8 @@ export function Stage({ call, c, me, people, gone, big, deaf, mic, name, onMic, 
   return (
     <section className={'stage' + (shown || mine.screen ? ' shows' : '')} aria-label={name}>
       <div className="sthead"><b>{name}</b><small>{say}</small><span className="grow" /><button className="ib" onClick={onBig} title={big ? T.small : T.big} aria-label={big ? T.small : T.big}><Ic n={big ? 'shrink' : 'grow'} size={14} /></button></div>
-      {shown ? <div className="scr"><Video s={shown.streams[LINE.SCREEN]} /><small>{T.theirScreen(people.get(shown.id)?.name ?? '')}</small></div> : mine.screen && <div className="scr"><Video s={mine.screen} /><small>{T.myScreen}</small></div>}
+      {shown ? <Shared key={shown.id} s={shown.streams[LINE.SCREEN]} of={shown.id} marks={call.marks} note={T.theirScreen(people.get(shown.id)?.name ?? '')} can={shown.shows.marks ? T.pointHere : undefined} say={m => { call.marks.add({ ...me, name: '' }, m); call.point(m); }} />
+        : mine.screen && <Shared key="me" s={mine.screen} of={me.id} marks={call.marks} note={T.myScreen} />}
       <div className="tiles" style={{ ['--n' as string]: Math.min(4, peers.length + c.asked.length + 1) }}>
         {peers.map(p => {
           const w = people.get(p.id), talk = talks.split(' ').includes(p.id);
@@ -94,6 +96,7 @@ export function Stage({ call, c, me, people, gone, big, deaf, mic, name, onMic, 
             {([['mic', T.dMic, 'audioinput'], ['cam', T.dCam, 'videoinput'], ['out', T.dOut, 'audiooutput']] as const).map(([k, label, kind], i) => (
               <label key={k}><span>{label}</span><select autoFocus={i === 0} value={dev[k]} onChange={e => pick(k, e.target.value)}><option value="">{T.dAuto}</option>{list.filter(d => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId)).map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || d.deviceId.slice(0, 8)}</option>)}</select></label>
             ))}
+            <label className="devsw"><input type="checkbox" checked={call.pointing} onChange={e => call.allow(e.target.checked)} /><span>{T.pointMe}</span></label>
           </span>}
         </span>
         <button className="cbtn leave" title={T.leave} aria-label={T.leave} onClick={onLeave}><Ic n="hang" size={20} /></button>

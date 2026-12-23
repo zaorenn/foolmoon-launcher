@@ -141,7 +141,6 @@ test('two windows in a call hear and see each other, and find each other again',
     const snap = { ...SNAP, groups: [], me: { id: w.me, name: i ? 'Elif' : 'Serra', hue: i ? 350 : 224 }, friends: [friend(w.other, i ? 'Serra' : 'Elif', i ? 224 : 350)], call: { ...call, conv: w.other, peers: [w.other] } };
     return open(w.page, 'call', { answers: { call_state: snap, call_do: { __node: true }, call_media: { __node: true } }, size: [1040, 700] });
   }));
-  void o;
   const [a, b] = who.map(w => w.page);
   for (const p of [a, b]) await expect(p.locator('.tile').first().locator('.face')).toHaveClass(/on/, { timeout: 15_000 });
   // the made-up microphone beeps: the other side hears it
@@ -160,6 +159,27 @@ test('two windows in a call hear and see each other, and find each other again',
   await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
   await expect.poll(() => a.locator('.scr video').evaluate((x: HTMLVideoElement) => x.videoWidth), { timeout: 10_000 }).toBeGreaterThan(100);
   await a.screenshot({ path: test.info().outputPath('call.png') });
+  // pointed at from here, it lands on the desktop over there: a press, then a line, in shares of the picture
+  const marks = async () => (await o[1].calls()).filter(c => c.cmd === 'call_mark').map(c => c.args as { on: { label: string }; name: string; mark: { p: number[][]; ping: boolean; end: boolean } });
+  await expect(a.locator('.scr')).toContainText('Click or draw to point');
+  const box = (await a.locator('.scr').boundingBox())!, mid = [box.x + box.width / 2, box.y + box.height / 2];
+  await a.mouse.click(mid[0], mid[1]);
+  await expect.poll(marks).toHaveLength(1);
+  const [one] = await marks();
+  expect(one).toMatchObject({ on: { label: expect.stringMatching(/^screen:/) }, name: 'Serra', mark: { ping: true, end: true } });
+  expect(Math.abs(one.mark.p[0][0] - 0.5) + Math.abs(one.mark.p[0][1] - 0.5)).toBeLessThan(0.02);
+  await a.mouse.move(mid[0] - 60, mid[1]);
+  await a.mouse.down();
+  await a.mouse.move(mid[0] + 60, mid[1] + 30, { steps: 12 });
+  await a.screenshot({ path: test.info().outputPath('marks.png') });
+  await a.mouse.up();
+  await expect.poll(async () => (await marks()).at(-1)?.mark.end).toBe(true);
+  expect((await marks()).slice(1).flatMap(m => m.mark.p).length).toBeGreaterThan(8);
+  // not wanted any more: the picture is only looked at
+  await b.locator('.stage').getByRole('button', { name: 'Sound and picture' }).click();
+  await b.getByLabel('Friends may point on my screen').uncheck();
+  await expect(a.locator('.scr')).not.toContainText('Click or draw');
+  await b.keyboard.press('Escape');
   // one of them starts over (the window was opened anew): the call goes on by itself
   await a.reload();
   await expect(b.locator('.tile').first()).not.toContainText('Connecting', { timeout: 20_000 });

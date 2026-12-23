@@ -70,6 +70,8 @@
 - The notch has a tab for friends: their moons, what they are up to, a word or a call from there. Drag a file over the notch and let go on
   somebody's moon, and it goes to them.
 - Discover and Widgets have a "send to a friend" button.
+- Point at things on a screen a friend shares: a click makes a ripple, a drag draws a line in your colour. They see it on their real screen,
+  over whatever they are doing; it fades by itself, takes no click from them, and one switch in the call turns it off.
 
 ### Looks and widgets as cards
 - Your desktop or a widget of yours becomes a picture to send: a small view of it, its name and a QR code. The picture carries the look
