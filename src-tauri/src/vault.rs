@@ -116,6 +116,29 @@ pub fn write(path: &Path, plain: &[u8]) -> std::io::Result<()> {
     }
 }
 
+/// Writes a file that is never plain, whatever the setting says: MoonCall's key, its friends and its
+/// conversations. When Windows will not seal it nothing is written, and it stays in memory for the next try.
+pub fn write_sealed(path: &Path, plain: &[u8]) -> std::io::Result<()> {
+    match seal(plain) {
+        Some(sealed) => crate::store::write(path, &sealed),
+        None => {
+            if !WARNED.swap(true, Ordering::Relaxed) {
+                note("Windows would not seal a file that is never kept plain; it was not written");
+            }
+            Err(std::io::Error::other("not sealed"))
+        }
+    }
+}
+
+/// Seals a file of that kind an earlier version, or the setting, left plain.
+pub fn seal_old(path: &Path) {
+    if let Ok(b) = std::fs::read(path) {
+        if !b.is_empty() && !is_sealed(&b) {
+            let _ = write_sealed(path, &b);
+        }
+    }
+}
+
 /// Rewrites every private file the way the setting now says, sealed or plain.
 pub fn rewrite_all() {
     crate::chats::resave();
@@ -125,7 +148,6 @@ pub fn rewrite_all() {
     crate::clipboard::resave();
     crate::undo::resave();
     crate::habits::resave();
-    crate::call::resave();
 }
 
 #[cfg(test)]
@@ -146,6 +168,25 @@ mod tests {
         let body = &sealed[MAGIC.len()..];
         let mut out = CRYPT_INTEGER_BLOB::default();
         assert!(unsafe { CryptUnprotectData(&blob(body), None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.is_err());
+    }
+
+    #[test]
+    fn what_is_never_plain_is_sealed_also_when_it_was_left_plain() {
+        let d = std::env::temp_dir().join(format!("foolmoon-vault-always-{}", std::process::id()));
+        let f = d.join("book.json");
+        std::fs::create_dir_all(&d).unwrap();
+        // left plain by an earlier version
+        std::fs::write(&f, br#"{"friends":["Elif"]}"#).unwrap();
+        seal_old(&f);
+        assert!(is_sealed(&std::fs::read(&f).unwrap()));
+        assert_eq!(read(&f).unwrap(), br#"{"friends":["Elif"]}"#);
+        let was = std::fs::read(&f).unwrap();
+        seal_old(&f);
+        assert_eq!(std::fs::read(&f).unwrap(), was, "a sealed one is left alone");
+        write_sealed(&f, b"[1]").unwrap();
+        assert!(is_sealed(&std::fs::read(&f).unwrap()));
+        assert_eq!(read(&f).unwrap(), b"[1]");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

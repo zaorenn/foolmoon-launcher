@@ -698,7 +698,7 @@ something you ask for:
   be turned off in Settings ▸ Appearance.
 - **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see
   internet addresses, never what is written or said. Friends see your internet address unless you hide it. Conversations are kept on
-  the PCs of those in them only, sealed for your Windows account, and MoonAgent does not read them.
+  the PCs of those in them only, always sealed for your Windows account like the list of friends and this PC's key, and MoonAgent does not read them.
 - **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
   address of the page in your browser is read only when you ask to open it on another device.
 - **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those

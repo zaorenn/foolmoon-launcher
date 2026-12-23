@@ -54,8 +54,9 @@ fn start(app: &AppHandle) -> Result<(), String> {
     }
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("mooncall").enable_all().build().map_err(|e| e.to_string())?;
     let name = Some(settings::stored().user_name).filter(|n| !n.trim().is_empty()).or_else(|| std::env::var("USERNAME").ok()).unwrap_or_else(|| "Moon".into());
+    seal_files(&dir());
     let a = app.clone();
-    let cfg = Config { disk: Disk { dir: dir(), read: |p| vault::read(p), write: vault::write }, downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
+    let cfg = Config { disk: Disk { dir: dir(), read: |p| vault::read(p), write: vault::write_sealed }, downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
     let engine = rt.block_on(Engine::start(cfg))?;
     let weak = Arc::downgrade(&engine);
     *on = Some(On { engine, rt });
@@ -609,33 +610,14 @@ pub async fn call_pick(app: AppHandle) -> Option<String> {
         .map(|p| p.display().to_string())
 }
 
-/// Writes MoonCall's own files again the way the setting now says, sealed or plain. The engine is
-/// away meanwhile, so nothing it saves is written over.
-pub fn resave() {
-    fn walk(d: &std::path::Path) {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                walk(&p);
-            } else if p.extension().is_some_and(|x| x == "json") {
-                if let Some(b) = vault::read(&p) {
-                    let _ = vault::write(&p, &b);
-                }
-            }
+/// Friends, conversations and this PC's key are never plain on disk: what an earlier version left so is sealed.
+fn seal_files(d: &std::path::Path) {
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            seal_files(&p);
+        } else if p.extension().is_some_and(|x| x == "json") {
+            vault::seal_old(&p);
         }
-    }
-    let Some(app) = APP.get() else { return };
-    // during a call the files are written the new way as they change
-    if in_call() {
-        return;
-    }
-    let ran = engine().is_some();
-    if ran {
-        stop();
-    }
-    walk(&dir());
-    if ran {
-        let _ = start(app);
-        tell(app, json!({"t": "state"}));
     }
 }

@@ -382,7 +382,9 @@ fn lasts(w: &Wait, now: u64) -> bool {
 pub fn init(app: AppHandle) {
     let _ = APP.set(app);
     let now = crate::notes::now();
-    let kept: Vec<Wait> = crate::store::read::<Vec<Wait>>(&file()).unwrap_or_default().into_iter().filter(|w| lasts(w, now)).collect();
+    // the names of friends stand in it
+    crate::vault::seal_old(&file());
+    let kept: Vec<Wait> = crate::vault::read(&file()).and_then(|b| serde_json::from_slice::<Vec<Wait>>(&b).ok()).unwrap_or_default().into_iter().filter(|w| lasts(w, now)).collect();
     if kept.is_empty() {
         return;
     }
@@ -429,7 +431,7 @@ fn changed() {
     if keep.is_empty() && !file().exists() {
         // nothing to write
     } else if let Ok(b) = serde_json::to_vec_pretty(&keep) {
-        let _ = crate::store::write(&file(), &b);
+        let _ = crate::vault::write_sealed(&file(), &b);
     }
     if let Some(a) = APP.get() {
         let _ = a.emit("waits", shown());

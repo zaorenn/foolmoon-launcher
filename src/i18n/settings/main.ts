@@ -61,7 +61,7 @@ export const T = {
     betaFind: 'Beta sürümleri', betaFindSub: 'Güncellemeler: yeni sürümleri herkesten önce al, kendiliğinden denetleme, kademeli dağıtım.',
     more: 'Gelişmiş',
     resFind: 'Kaynak kullanımı', resFindSub: 'Bellek ve işlemci: FoolMoon, pencereler, model sunucusu, Whisper, sesli yanıt; kullanılmayan motorları kapatma süresi.',
-    sealFiles: 'Özel dosyaları şifrele', sealFilesSub: 'MoonAgent’ın sohbetleri ve hafızası, pano geçmişi (resimleriyle) ve notlar diskte bu Windows hesabına kilitli durur: başka bir hesap ya da başka bilgisayara takılan disk yalnızca anlamsız bayt görür. Hatırlanacak bir parola yok, Windows oturumun açılınca anahtar hazırdır. Kapatırsan dosyalar düz JSON olarak yeniden yazılır. Bildirimlerden okunan mesajlar diske hiç yazılmaz.',
+    sealFiles: 'Özel dosyaları şifrele', sealFilesSub: 'MoonAgent’ın sohbetleri ve hafızası, pano geçmişi (resimleriyle) ve notlar diskte bu Windows hesabına kilitli durur: başka bir hesap ya da başka bilgisayara takılan disk yalnızca anlamsız bayt görür. Hatırlanacak bir parola yok, Windows oturumun açılınca anahtar hazırdır. Kapatırsan dosyalar düz JSON olarak yeniden yazılır. MoonCall’ın dostları ve mesajları bu ayardan etkilenmez, hep şifreli durur. Bildirimlerden okunan mesajlar diske hiç yazılmaz.',
   },
   en: {
     rightAlt: 'Right Alt', rightCtrl: 'Right Ctrl',
@@ -123,6 +123,6 @@ export const T = {
     betaFind: 'Beta versions', betaFindSub: 'Updates: get new versions before everyone, checking by itself, gradual rollout.',
     more: 'Advanced',
     resFind: 'Resource use', resFindSub: 'Memory and processor: FoolMoon, windows, the model server, Whisper, spoken replies; how long unused engines are kept.',
-    sealFiles: 'Encrypt private files', sealFilesSub: 'MoonAgent’s chats and memory, the clipboard history (with its pictures) and notes are locked to this Windows account on disk: another account, or the disk in another PC, sees only noise. There is no password to remember; the key is ready once you sign in to Windows. Turned off, the files are written again as plain JSON. Messages read from notifications never reach the disk.',
+    sealFiles: 'Encrypt private files', sealFilesSub: 'MoonAgent’s chats and memory, the clipboard history (with its pictures) and notes are locked to this Windows account on disk: another account, or the disk in another PC, sees only noise. There is no password to remember; the key is ready once you sign in to Windows. Turned off, the files are written again as plain JSON. MoonCall’s friends and messages do not follow this switch: they are always encrypted. Messages read from notifications never reach the disk.',
   },
 };

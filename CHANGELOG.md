@@ -107,6 +107,8 @@
   Elif listening to". This is done at once, without a model.
 - Point at things on a screen a friend shares: a click makes a ripple, a drag draws a line in your colour. They see it on their real screen,
   over whatever they are doing; it fades by itself, takes no click from them, and one switch in the call turns it off.
+- Needs no account. Friends, messages and this PC's key are always encrypted on disk, also when encrypting private files is switched off in
+  Settings; so are the names in what waits for a friend.
 
 ### Looks and widgets as cards
 - Your desktop or a widget of yours becomes a picture to send: a small view of it, its name and a QR code. The picture carries the look
