@@ -3,17 +3,26 @@ import { test, expect, open, SETTINGS } from './tauri';
 const first = { size: [1000, 680] as [number, number], answers: { settings_get: { ...SETTINGS, onboarded: false } } };
 
 test('the first run opens like the website: asleep without colour, the hit, then the colour', async ({ page }) => {
+  // (written down as it happens: on a busy PC the opening is over before the first look at it)
+  await page.addInitScript(() => {
+    const seen: string[] = ((window as unknown as { tones: string[] }).tones = []);
+    new MutationObserver(() => {
+      const t = document.querySelector('.marklayer')?.getAttribute('data-tone');
+      if (t != null && seen.at(-1) !== t) seen.push(t);
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-tone'] });
+  });
   await open(page, 'onboarding', first);
-  const mark = page.locator('.marklayer');
-  await expect(mark).toHaveAttribute('data-tone', 'mono');
-  await expect(mark).toHaveAttribute('data-tone', '', { timeout: 4000 });
+  await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', '', { timeout: 8000 });
+  const tones = await page.evaluate(() => (window as unknown as { tones: string[] }).tones);
+  // without colour, the hit's flashes, in colour
+  expect(tones).toEqual(['mono', 'ink', 'inv', 'ink', '']);
   await expect(page.locator('.hero .btn.cta')).toBeVisible();
   await expect(page.locator('.hero .ctawrap')).toHaveCSS('opacity', '1', { timeout: 6000 });
 });
 
 test('a key ends the opening at once and does not press anything', async ({ page }) => {
   await open(page, 'onboarding', first);
-  await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', 'mono');
+  await page.locator('.marklayer').waitFor();
   await page.keyboard.press('Enter');
   await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', '', { timeout: 400 });
   await expect(page.locator('.hero')).toBeVisible();

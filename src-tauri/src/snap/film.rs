@@ -584,4 +584,39 @@ mod tests {
         }
         println!("{} bytes, {:?}", std::fs::metadata(&path).unwrap().len(), talk.long());
     }
+
+    /// What the whole screen costs: five seconds of it, measured and thrown away unseen.
+    #[test]
+    #[ignore]
+    fn film_the_screen() {
+        use windows::Win32::Foundation::{FILETIME, POINT};
+        use windows::Win32::Graphics::Gdi::*;
+        use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+        let Ok(out) = std::env::var("FOOLMOON_OUT") else { return };
+        let path = std::path::PathBuf::from(out).join("screen.mp4");
+        let mon = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
+        let mut i = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = unsafe { GetMonitorInfoW(mon, &mut i) };
+        let (w, h) = (i.rcMonitor.right - i.rcMonitor.left, i.rcMonitor.bottom - i.rcMonitor.top);
+        let cpu = || unsafe {
+            let (mut a, mut b, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+            let _ = GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut k, &mut u);
+            let n = |f: FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
+            (n(k) + n(u)) as f64 / 1e7
+        };
+        let talk = std::sync::Arc::new(Talk::default());
+        talk.sound.store(true, Relaxed);
+        let t2 = talk.clone();
+        let stop = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5400));
+            t2.stop.store(true, Relaxed);
+        });
+        let (c0, t0) = (cpu(), Instant::now());
+        let r = film(mon, RECT { left: 0, top: 0, right: w, bottom: h }, &path, &talk);
+        let (c, t) = (cpu() - c0, t0.elapsed().as_secs_f64());
+        let _ = stop.join();
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        let _ = std::fs::remove_file(&path);
+        println!("{w}x{h}: {r:?}, {:.1} s, {c:.2} s of one core ({:.1} % of it), {} KB, long {:?}", t, c / t * 100., size >> 10, talk.long());
+    }
 }

@@ -28,7 +28,7 @@ use foolmoon_core::paint::Pic;
 use foolmoon_core::Color;
 pub use over::key;
 use scene::Mode;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -83,7 +83,12 @@ fn run(app: &AppHandle, cmd: &str) {
             let mid = (at.0 + pic.w / 2, at.1 + pic.h / 2);
             taken(app, pic, &from, mid);
         }
-        over::Got::Film(at) => roll(app, at),
+        over::Got::Film(at) => {
+            let app = app.clone();
+            roll(at, &films(), &|on| {
+                let _ = app.emit("film", on);
+            });
+        }
         over::Got::Text(s, c) => {
             if crate::snippets::set_clipboard(&s) {
                 said(if c.is_some() { s } else { t("Yazı kopyalandı", "The words are copied") }, c);
@@ -186,7 +191,8 @@ fn films() -> PathBuf {
     names.iter().map(|n| videos.join(n)).find(|p| p.is_dir()).unwrap_or_else(|| videos.join(t(names[0], names[1])))
 }
 
-fn roll(app: &AppHandle, at: windows::Win32::Foundation::RECT) {
+/// Records `at` into `dir` until it is stopped; `on` hears when it begins and ends.
+fn roll(at: windows::Win32::Foundation::RECT, dir: &Path, on: &dyn Fn(bool)) {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     let talk = Arc::new(film::Talk::default());
@@ -248,16 +254,15 @@ fn roll(app: &AppHandle, at: windows::Win32::Foundation::RECT) {
             });
         });
     }
-    let dir = films();
-    let _ = std::fs::create_dir_all(&dir);
-    let path = shots::free(&dir, &shots::name("").replace(".png", ".mp4"));
+    let _ = std::fs::create_dir_all(dir);
+    let path = shots::free(dir, &shots::name("").replace(".png", ".mp4"));
     let local = windows::Win32::Foundation::RECT { left: at.left - all.left, top: at.top - all.top, right: at.right - all.left, bottom: at.bottom - all.top };
-    let _ = app.emit("film", true);
+    on(true);
     // a fault in it ends the film, not the strip's wait for its end
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| film::film(mon, local, &path, &talk))).unwrap_or_else(|_| Err("panic".into()));
     talk.done.store(true, Relaxed);
     *FILM.guard() = None;
-    let _ = app.emit("film", false);
+    on(false);
     match r {
         Err(e) => said(e, None),
         Ok(()) if talk.drop.load(Relaxed) => {}
@@ -553,6 +558,88 @@ fn percent(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// The whole way on the real screen, over a window of its own: the strip comes, is pressed (by a message: the mouse stays where
+    /// it is), the film ends, the card comes and goes. FOOLMOON_OUT=<dir> cargo test the_whole_recording -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn the_whole_recording() {
+        use windows::core::w;
+        use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let Ok(out) = std::env::var("FOOLMOON_OUT") else { return };
+        let dir = PathBuf::from(out).join("roll");
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = RECT { left: 80, top: 80, right: 720, bottom: 440 };
+        // (its own class: the running FoolMoon's cards are left alone)
+        let me = std::process::id();
+        let windows = move || {
+            let (mut all, mut h) = (Vec::new(), HWND::default());
+            while let Ok(n) = unsafe { FindWindowExW(None, Some(h), w!("FoolMoonCard"), None) } {
+                let mut pid = 0;
+                unsafe { GetWindowThreadProcessId(n, Some(&mut pid)) };
+                if pid == me && unsafe { IsWindowVisible(n) }.as_bool() {
+                    let mut r = RECT::default();
+                    let _ = unsafe { GetWindowRect(n, &mut r) };
+                    all.push((n.0 as isize, r));
+                }
+                h = n;
+            }
+            all
+        };
+        let press = |h: isize, x: f32, y: f32| unsafe {
+            let p = LPARAM((x as isize & 0xFFFF) | (y as isize) << 16);
+            let _ = PostMessageW(Some(HWND(h as _)), WM_LBUTTONDOWN, WPARAM(1), p);
+            let _ = PostMessageW(Some(HWND(h as _)), WM_LBUTTONUP, WPARAM(0), p);
+        };
+        unsafe {
+            let stage = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Static"), w!(""), WS_POPUP | WS_VISIBLE | WINDOW_STYLE(4), 80, 80, 640, 360, None, None, None, None).unwrap();
+            let turn = |ms: u64| {
+                let t0 = std::time::Instant::now();
+                while t0.elapsed() < Duration::from_millis(ms) {
+                    let mut m = MSG::default();
+                    while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                        DispatchMessageW(&m);
+                    }
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+            };
+            turn(100);
+            let d2 = dir.clone();
+            let t0 = std::time::Instant::now();
+            let job = std::thread::spawn(move || roll(at, &d2, &|on| println!("film {on} at {} ms", t0.elapsed().as_millis())));
+            turn(1200);
+            let seen = windows();
+            println!("while it runs: {:?}", seen.iter().map(|(_, r)| (r.left, r.top, r.right - r.left, r.bottom - r.top)).collect::<Vec<_>>());
+            assert_eq!(seen.len(), 2, "the red edge and the strip");
+            let k = card::around((400, 260)).1;
+            let (strip, r) = seen.iter().copied().min_by_key(|(_, r)| r.bottom - r.top).unwrap();
+            let pad = (card::AROUND * k).round();
+            let (w, h) = ((r.right - r.left) as f32 - 2. * pad, (r.bottom - r.top) as f32 - 2. * pad);
+            // pause, on again, stop: the strip's third and fourth buttons
+            let cell = |i: f32| w - 6. * k - 36. * k * i - 4. * k * (i - 1.) + 18. * k + pad;
+            press(strip, cell(3.), h / 2. + pad);
+            turn(800);
+            press(strip, cell(3.), h / 2. + pad);
+            turn(900);
+            press(strip, cell(2.), h / 2. + pad);
+            turn(1600);
+            let seen = windows();
+            println!("after it: {:?}, {} ms", seen.iter().map(|(_, r)| (r.left, r.top, r.right - r.left, r.bottom - r.top)).collect::<Vec<_>>(), t0.elapsed().as_millis());
+            assert_eq!(seen.len(), 1, "only the card");
+            assert!(FILM.guard().is_none());
+            // put away with the other button
+            let _ = PostMessageW(Some(HWND(seen[0].0 as _)), WM_RBUTTONUP, WPARAM(0), LPARAM(0));
+            turn(600);
+            assert!(windows().is_empty() && job.is_finished());
+            let _ = DestroyWindow(stage);
+        }
+        let films: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| (f.path(), f.metadata().unwrap().len())).collect();
+        println!("{films:?}");
+        assert!(films.len() == 1 && films[0].1 > 10_000);
+    }
+
     #[test]
     fn a_name_comes_back_whole_from_a_header() {
         assert_eq!(super::percent("C:%5CEkran%20g%C3%B6r%C3%BCnt%C3%BCs%C3%BC%205%.png"), "C:\\Ekran görüntüsü 5%.png");

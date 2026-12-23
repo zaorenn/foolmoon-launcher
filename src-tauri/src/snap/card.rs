@@ -26,7 +26,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime as double_t
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Room around the stone for its shadow.
-const AROUND: f32 = 44.;
+pub(super) const AROUND: f32 = 44.;
 
 /// What a little window does with the pointer.
 #[derive(Clone, PartialEq, Debug)]

@@ -114,7 +114,7 @@ test('Settings: a colour, a switch and a slider are taken back with Ctrl+Z and d
   const w = await open(page, 'settings', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, autostart: false }, settings_set: [] } });
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeDisabled();
-  await page.getByRole('switch', { name: 'Start at sign-in' }).or(page.locator('main .field').first().getByRole('switch')).first().click();
+  await page.getByRole('switch', { name: 'Start with Windows' }).click();
   await expect(undo).toBeEnabled();
   await page.locator('nav button', { hasText: 'Appearance' }).click();
   await page.locator('main button.swc[title="#4F9D69"]').click();
