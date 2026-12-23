@@ -10,6 +10,7 @@ import { composing } from '../ui/text';
 import { ask, brief, doing, doingIcon, Face, type FileInfo, Hold, type Hearing, type Msg, PUSH, pushSign, RoomIcon, say, size, T } from '../call/parts';
 import { Duo, hearLine, listen } from '../call/hear';
 import type { Pal } from '../call/pals';
+import type { Thing } from '../call/pool';
 import { T as W } from '../i18n/notch/friends';
 import { L } from '../call/parts';
 import { cue } from '../ui/sound';
@@ -92,6 +93,66 @@ function PalFile({ m, conv, who }: { m: Msg; conv: string; who?: string }) {
   );
 }
 
+/** What was put into the pool since one last looked. It stays here while one looks, and counts as seen after a moment. */
+function useFresh(p: Pal | undefined): Thing[] {
+  const [got, set] = useState<{ of: string; list: Thing[] }>({ of: '', list: [] });
+  const id = p?.id ?? '', fresh = p?.fresh ?? 0;
+  const kept = useRef({ of: '', ids: new Set<string>() });
+  const load = useRef(() => {});
+  load.current = () => {
+    if (!id) return;
+    ask<Thing[]>({ do: 'pool', conv: id }).then(l => {
+      if (now.current !== id) return;
+      if (kept.current.of !== id) kept.current = { of: id, ids: new Set() };
+      for (const x of l ?? []) if (x.new) kept.current.ids.add(x.id);
+      set({ of: id, list: (l ?? []).filter(x => kept.current.ids.has(x.id)) });
+    }, () => {});
+  };
+  const now = useRef(id); now.current = id;
+  useEffect(() => { if (fresh) load.current(); }, [id, fresh]);
+  const shown = got.of === id && got.list.length > 0;
+  useEffect(() => {
+    if (!shown || !fresh) return;
+    const t = setTimeout(() => { ask({ do: 'pool-seen', conv: id }).catch(() => {}); }, 1600);
+    return () => clearTimeout(t);
+  }, [shown, fresh, id]);
+  useEffect(() => {
+    if (!shown) return;
+    let t = 0;
+    const un = on<{ t: string; conv?: string }>('call', e => { if (e.t === 'pool' && e.conv === id) { clearTimeout(t); t = window.setTimeout(() => load.current(), 90); } });
+    return () => { clearTimeout(t); un.then(f => f()); };
+  }, [shown, id]);
+  return got.of === id ? got.list : [];
+}
+const KIND: Record<Thing['kind'], string> = { file: 'doc', look: 'palette', widget: 'box', link: 'globe', note: 'pen' };
+function PoolRow({ x, conv, open }: { x: Thing; conv: string; open: () => void }) {
+  const [at, setAt] = useState<number | null>(null);
+  const [bad, setBad] = useState('');
+  const [did, setDid] = useState(false);
+  useEffect(() => {
+    const un = on<{ t: string; id?: string; at?: number }>('call', e => { if (e.t === 'moved' && e.id === x.id) setAt(e.at ?? 0); });
+    return () => { un.then(f => f()); };
+  }, [x.id]);
+  const go = (what: 'pool-take' | 'pool-stop') => { setBad(''); setAt(null); ask({ do: what, conv, id: x.id }).catch(e => setBad(say(e))); };
+  const got = x.path ? null : at ?? x.got, moves = got !== null, danger = x.danger && !x.path;
+  const copy = () => navigator.clipboard.writeText(x.code).then(() => { setDid(true); setTimeout(() => setDid(false), 1600); }, () => {});
+  return (
+    <div className={'palfile' + (danger ? ' danger' : '')}>
+      <Ic n={danger ? 'alert' : KIND[x.kind]} size={18} />
+      <span className="pt"><b title={x.name}>{x.name}</b><small role="status">{bad || [x.who, moves ? T.left(size(Math.max(0, x.size - got))) : x.wanted ? T.pWaits : N.inPool, !moves && x.size > 0 && size(x.size)].filter(Boolean).join(' · ')}</small></span>
+      {x.kind === 'file' && (x.path ? <button className="ichip" onClick={() => api.reveal(x.path!).catch(() => {})}>{T.fShow}</button>
+        : moves || x.wanted ? <button className="ichip" onClick={() => go('pool-stop')}>{T.fCancel}</button>
+        : danger ? <Hold className="ichip" label={T.fHold} holding={T.fHolding} onDone={() => go('pool-take')} />
+        : <button className="ichip" onClick={() => go('pool-take')}>{T.pTake}</button>)}
+      {x.kind === 'link' && <button className="ichip" onClick={() => invoke('open_link', { target: x.code }).catch(() => {})}>{T.pOpen}</button>}
+      {x.kind === 'note' && <button className="ichip" onClick={copy}>{did ? T.copied : T.copy}</button>}
+      {(x.kind === 'look' || x.kind === 'widget') && <button className="ichip" onClick={open}>{T.pOpen}</button>}
+      {danger && <p>{T.fDanger}</p>}
+      {moves && <i className="palbar" style={{ transform: `scaleX(${Math.min(1, got / x.size)})` }} />}
+    </div>
+  );
+}
+
 /** What just went to whom, or came from whom, for a moment. */
 export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearing; pals: Pal[]; focus: () => void; note: string; pet?: React.ReactNode }) {
   const [sel, setSel] = useState('');
@@ -106,6 +167,7 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
   first.current ||= (pals.find(x => x.unread) ?? pals.find(x => x.on) ?? pals[0])?.id ?? '';
   const p = pals.find(x => x.id === (sel || first.current)) ?? pals.find(x => x.on) ?? pals[0];
   const words = useWords(p);
+  const fresh = useFresh(p);
   const tell = (s: string) => { setTold(s); clearTimeout(t.current); t.current = window.setTimeout(() => setTold(''), 2600); };
   if (!p) return null;
   const push = (kind: string) => ask({ do: 'nudge', to: p.id, kind }).then(() => { setFly({ e: pushSign(kind), n: Date.now() }); tell(N.pushed(p.name)); }, e => tell(say(e)));
@@ -142,6 +204,12 @@ export function PalsPanel({ pals, focus, note, pet, hearing }: { hearing: Hearin
         )}
       </AnimatePresence>
       {fits.length > 0 && <div className="ichips" role="group" aria-label={N.short}>{fits.map(x => <button key={x} className="ichip" onClick={() => post(x)}>{x}</button>)}</div>}
+      {fresh.length > 0 && (
+        <div className="palpool" role="group" aria-label={N.newIn}>
+          {fresh.slice(0, 2).map(x => <PoolRow key={x.id} x={x} conv={p.id} open={() => open(p.id)} />)}
+          {fresh.length > 2 && <button className="ichip" onClick={() => open(p.id)}>{N.more(fresh.length - 2)}</button>}
+        </div>
+      )}
       <div className="palsay">
         <input value={text} maxLength={2000} placeholder={T.write(p.name)} aria-label={T.write(p.name)} onPointerDown={focus} onFocus={focus} onChange={e => setText(e.target.value)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !composing(e)) { e.preventDefault(); post(); } if (e.key === 'Escape') e.currentTarget.blur(); }} />
         <button className="ib" disabled={!text.trim()} title={T.send} aria-label={T.send} onClick={() => post()}><Ic n="send" sw={2} /></button>

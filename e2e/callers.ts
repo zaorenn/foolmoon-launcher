@@ -20,7 +20,7 @@ export const PAGE = [
 /** A widget as its code carries it (src/widgets/spec.ts). */
 export const WIDGET = { v: 1, id: 'own-1', name: 'Ay saati', size: 's', skin: 'smoke', layers: [{ k: 'text', x: 16, y: 56, w: 128, h: 48, t: '{time}', size: 40, weight: 600, align: 'c', font: 'display' }] };
 export const LOOK_PACK = { moonpack: 2, name: 'Bakır Gece', author: 'Elif', theme: { base: 'new', colors: { acc: '#D98A3A' }, look: { accent: '#D98A3A', material: 'frost', stone: '#2a1d12' } } };
-const thing = (id: string, kind: string, name: string, more = {}) => ({ id, by: ELIF, who: 'Elif', hue: 350, at: t0, kind, name, about: '', size: 0, code: '', danger: false, mine: false, canRemove: false, new: false, path: null, has: [], wanted: false, got: null, ...more });
+export const thing = (id: string, kind: string, name: string, more = {}) => ({ id, by: ELIF, who: 'Elif', hue: 350, at: t0, kind, name, about: '', size: 0, code: '', danger: false, mine: false, canRemove: false, new: false, path: null, has: [], wanted: false, got: null, ...more });
 /** What a pool has: one of each kind, one on this PC, one on its way. */
 export const POOL = [
   thing('p1', 'file', 'Tatil planı.pdf', { size: 2_400_000, has: ['Elif', 'Can'], new: true }),

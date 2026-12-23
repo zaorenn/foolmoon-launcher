@@ -92,6 +92,7 @@
   From the shelf, files, text and links go to a friend with a button: choose what goes, then press their moon.
 - What a friend wrote is read in the notch, on that tab, and answered there: in words, or with one of the short answers that fit it. MoonCall need not be
   opened, and a message counts as read only after it stood there for a moment. A file they offer is taken there too, by holding on.
+  What was put into your pool since you last looked stands there as well: get it, open it or copy it on the spot.
 - Discover and Widgets have a "send to a friend" button.
 - Listen together: a friend's song plays on your PC too, at the same second (within a tenth of one when tried). Each PC plays it itself, in
   FoolMoon's own player, so nothing is streamed between you; a song from Spotify or anywhere else is looked up on YouTube by name and length.

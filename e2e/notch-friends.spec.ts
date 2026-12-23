@@ -1,7 +1,7 @@
 // MoonCall's friends in the notch: who is there and what they do, a small push, words, a file let go
 // on somebody's moon, and the push that comes from them.
 import { test, expect, open } from './tauri';
-import { CAN, DO, ELIF, GOING, ROOM, SNAP } from './callers';
+import { CAN, DO, ELIF, GOING, ROOM, SNAP, thing } from './callers';
 
 const SNAPS = { ...GOING,
   friends: [{ ...SNAP.friends[0], status: { mood: '🎧', line: '', doing: { kind: 'music', a: 'Gülümse', b: 'Sezen Aksu' } }, pool: { n: 4, new: 2 } }, SNAP.friends[1]] };
@@ -62,7 +62,7 @@ test('a file a friend offers is taken in the notch by holding on, and a program 
   const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: { ...DO, map: { ...DO.map, page: [{ id: '2', from: ELIF, at, file }] } } } });
   await expect(async () => { await w.emit('notch-keys'); await expect(page.locator('.pager')).toBeVisible({ timeout: 500 }); }).toPass();
   await page.getByRole('button', { name: 'Friends', exact: true }).click();
-  const card = page.locator('.palfile');
+  const card = page.locator('.palwords .palfile');
   await expect(card).toContainText('kurulum.exe');
   await expect(card).toContainText('This file is a program');
   await shot(page, 'n1c-file');
@@ -127,6 +127,37 @@ test('a push comes down as a card, and is given back with one press', async ({ p
   await page.getByRole('button', { name: 'Back at you' }).click();
   await expect.poll(() => did(w, 'nudge')).toEqual([{ do: 'nudge', to: ELIF, kind: 'coffee' }]);
   await expect(page.locator('.nudgec')).toHaveCount(0, { timeout: 4000 });
+});
+
+test('what is new in the pool is seen in the notch, and taken there', async ({ page }) => {
+  const pool = [
+    thing('p1', 'file', 'Tatil planı.pdf', { size: 2_400_000, has: ['Elif'], new: true }),
+    thing('p2', 'link', 'Film listesi', { code: 'https://letterboxd.com/films/', new: true }),
+    thing('p3', 'note', 'Oda kuralları', { code: 'Sessiz olalım', new: true }),
+    thing('p4', 'file', 'eski.txt', { size: 10 }),
+  ];
+  const w = await open(page, 'notch', { size: [680, 520], answers: { call_state: SNAPS, call_do: { ...DO, map: { ...DO.map, pool } } } });
+  await expect(async () => { await w.emit('notch-keys'); await expect(page.locator('.pager')).toBeVisible({ timeout: 500 }); }).toPass();
+  await page.getByRole('button', { name: 'Friends', exact: true }).click();
+  const box = page.getByRole('group', { name: 'New in the pool' });
+  await expect(box.locator('.palfile')).toHaveCount(2);
+  await expect(box).toContainText('Tatil planı.pdf');
+  await expect(box).toContainText('Elif · put into the pool');
+  await expect(box).not.toContainText('eski.txt');
+  await expect(box.getByRole('button', { name: '1 more new in the pool' })).toBeVisible();
+  await shot(page, 'n6-pool');
+  // it counts as seen after a moment, and still stands there
+  await expect.poll(() => did(w, 'pool-seen')).toEqual([{ do: 'pool-seen', conv: ELIF }]);
+  await w.answer('call_do', { ...DO, map: { ...DO.map, pool: pool.map(x => ({ ...x, new: false })) } });
+  await w.emit('call', { t: 'pool', conv: ELIF });
+  await page.waitForTimeout(400);
+  await expect(box.locator('.palfile')).toHaveCount(2);
+  await box.getByRole('button', { name: 'Get' }).click();
+  await expect.poll(() => did(w, 'pool-take')).toEqual([{ do: 'pool-take', conv: ELIF, id: 'p1' }]);
+  await w.emit('call', { t: 'moved', id: 'p1', at: 1_200_000, size: 2_400_000 });
+  await expect(box).toContainText('1.2 MB left');
+  await box.getByRole('button', { name: 'Open', exact: true }).click();
+  expect((await w.calls()).find(c => c.cmd === 'open_link')?.args).toEqual({ target: 'https://letterboxd.com/films/' });
 });
 
 test('what is chosen on the shelf goes to a friend: files are offered, text is written', async ({ page }) => {
