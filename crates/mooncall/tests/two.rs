@@ -212,6 +212,33 @@ async fn a_file_moves_only_after_a_yes_and_goes_on_after_a_break() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_file_for_one_who_is_away_waits_for_both_of_them() {
+    let (a, b) = (pc("later", "Ada").await, pc("later", "Bora").await);
+    friends(&a, &b).await;
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+    let dir = b.dir.clone();
+    b.e.stop().await;
+    a.until("b is gone", |p| !p.live(&ib)).await;
+    let src = a.dir.join("plan.pdf");
+    std::fs::write(&src, vec![7u8; 300_000]).unwrap();
+    let m = a.e.offer(&ib, src.to_str().unwrap()).unwrap();
+    // it is there when b comes, still only offered
+    let b2 = boot(dir.clone(), "Bora").await;
+    b2.until("the offer", |p| p.e.page(&ia, None).iter().any(|x| x.id == m.id)).await;
+    assert_eq!(b2.msg(&ia, &m.id).file.unwrap().way, Way::Offered);
+    // b says yes while a is away; it comes once a is back
+    let home = a.dir.clone();
+    a.e.stop().await;
+    b2.until("a is gone", |p| !p.live(&ia)).await;
+    b2.e.take(&ia, &m.id).unwrap();
+    assert_eq!(b2.msg(&ia, &m.id).file.unwrap().way, Way::Asked);
+    let a2 = boot(home, "Ada").await;
+    b2.until("the file", |p| p.msg(&ia, &m.id).file.unwrap().way == Way::Done).await;
+    assert_eq!(std::fs::metadata(dir.join("down/plan.pdf")).unwrap().len(), 300_000);
+    a2.until("the sender knows", |p| p.msg(&ib, &m.id).file.unwrap().taken == [ib.clone()]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_call_rings_connects_carries_and_ends() {
     let (a, b) = (pc("call", "Ada").await, pc("call", "Bora").await);
     friends(&a, &b).await;
