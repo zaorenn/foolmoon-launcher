@@ -105,7 +105,7 @@ export const live = {
   get: () => invoke<boolean>('live_get'),
 };
 
-/** Takes something from the screen: 'snap' a part or a window, 'snap:text' words, 'snap:color', 'snap:full', 'snap:film' (again: stop). */
+/** Takes something from the screen: 'snap' a part or a window, 'snap:text' words, 'snap:color', 'snap:full', 'snap:film' (again: stop), 'snap:draw' draws over it. */
 export const snap = { start: (cmd: string) => invoke<void>('snap_start', { cmd }) };
 
 /** A screenshot on this PC (src-tauri/src/snap/shots.rs); `text` is what is written on it, once `read`. */

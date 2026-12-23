@@ -186,6 +186,11 @@ impl Scene {
     fn mark_all(&mut self) {
         self.dirty = self.pic.rect();
     }
+    /// A screen that Windows shows darker than it was meant to be: its part of the picture as it was.
+    pub fn lift(&mut self, at: [i32; 4], left: super::dim::Left) {
+        super::dim::lift(&mut self.pic, at, left);
+        self.mark_all();
+    }
     fn screen(&self) -> usize {
         let (x, y) = self.ptr;
         self.screens.iter().position(|s| s.at.holds(x, y)).unwrap_or(0)

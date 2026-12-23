@@ -51,14 +51,31 @@ pub struct Put {
 
 /// A line's cover, grown as the line does: how much of each pixel it takes, with its glow.
 #[derive(Default)]
-struct Cover {
+pub(super) struct Cover {
     x: i32,
     y: i32,
     m: Mask,
 }
 impl Cover {
+    pub fn bounds(&self) -> Rect {
+        Rect::new(self.x as f32, self.y as f32, self.m.w as f32, self.m.h as f32)
+    }
+    pub fn paint(&self, c: &mut Canvas, ink: Color) {
+        c.mask(&self.m, self.x as f32, self.y as f32, ink);
+    }
+    /// Whether anything of it is within `d` pixels of here.
+    pub fn near(&self, p: (f32, f32), d: i32) -> bool {
+        let (x, y) = (p.0 as i32 - self.x, p.1 as i32 - self.y);
+        ((y - d).max(0)..(y + d + 1).min(self.m.h)).any(|y| ((x - d).max(0)..(x + d + 1).min(self.m.w)).any(|x| self.m.a[(y * self.m.w + x) as usize] > 90))
+    }
+    /// Room for all of it at once, where it is known beforehand.
+    pub fn room(&mut self, r: &Rect) {
+        let (x, y) = (r.x.floor() as i32, r.y.floor() as i32);
+        let (w, h) = ((r.right().ceil() as i32 - x).max(1), (r.bottom().ceil() as i32 - y).max(1));
+        (self.x, self.y, self.m) = (x, y, Mask { w, h, a: vec![0; (w * h) as usize] });
+    }
     /// One more piece of the line. `half` is half its width, `glow` how far its light reaches.
-    fn add(&mut self, a: (f32, f32), b: (f32, f32), half: f32, glow: f32) {
+    pub fn add(&mut self, a: (f32, f32), b: (f32, f32), half: f32, glow: f32) {
         let r = Rect::span(a, b).grow(half + glow + 1.);
         let need = [r.x.floor() as i32, r.y.floor() as i32, r.right().ceil() as i32, r.bottom().ceil() as i32];
         let have = [self.x, self.y, self.x + self.m.w, self.y + self.m.h];
@@ -84,7 +101,7 @@ impl Cover {
                 let t = ((px * dx + py * dy) / long).clamp(0., 1.);
                 let d = ((px - t * dx).powi(2) + (py - t * dy).powi(2)).sqrt() - half;
                 let v = if d < 0.5 {
-                    (0.5 - d).clamp(0.3, 1.)
+                    (0.5 - d).clamp(if glow > 0. { 0.3 } else { 0. }, 1.)
                 } else if d < glow {
                     0.3 * (1. - d / glow).powi(2)
                 } else {

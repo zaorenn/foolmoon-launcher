@@ -449,6 +449,7 @@ function Launcher() {
       cmd('c-color', T.colorCmd, 'drop', '#9c1d2a', () => { snap.start('snap:color'); }, 'snap:color'),
       cmd('c-full', T.fullCmd, 'full', '#9c1d2a', () => { snap.start('snap:full'); }, 'snap:full'),
       cmd('c-film', T.filmCmd, 'cam', '#9c1d2a', () => { snap.start('snap:film'); }, 'snap:film'),
+      cmd('c-draw', T.drawCmd, 'pen', '#9c1d2a', () => { snap.start('snap:draw'); }, 'snap:draw'),
       cmd('c-shots', T.shotsCmd, 'image', '#9c1d2a', () => setView({ k: 'shots' }), 'shots'),
       cmd('c-time', T.timeCmd, 'timer', '#3f4650', () => setView({ k: 'time' }), 'time'),
       cmd('c-notes', T.notesCmd, 'pen', '#9c1d2a', () => setView({ k: 'notes', tab: 'notes' }), 'notes'),

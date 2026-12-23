@@ -8,7 +8,7 @@ import * as i18n from '../i18n/settings/winkeys';
 
 const T = i18n.T[lang()];
 type Switch = { id: string; keys: string[][]; on: boolean };
-const ICON: Record<string, string> = { snap: 'crop', print: 'crop', full: 'full', words: 'type', color: 'drop', film: 'cam', clip: 'clip', emoji: 'smile', files: 'folder' };
+const ICON: Record<string, string> = { snap: 'crop', print: 'crop', full: 'full', words: 'type', color: 'drop', film: 'cam', draw: 'pen', clip: 'clip', emoji: 'smile', files: 'folder' };
 
 export function WinKeysCard({ s, save, Field, Toggle }: {
   s: Settings;

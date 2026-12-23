@@ -319,6 +319,8 @@ and one focus session, straight from one another on this PC, with no server betw
   `20% of 150`, and `port 3000` to see (and end) the program holding a port.
 - Screen recording (Win+Shift+R) of a window, a part or the whole screen, with sound and the
   microphone, on the graphics card; the film can go into a chat as a GIF right away.
+- Drawing over the live screen (Win+Shift+D): pen, marker, arrow, box, circle and a light that goes
+  out by itself. Those who watch in a call see it, and a wobbly circle held still becomes a round one.
 - Screenshots the moment the keys are pressed, text copied from anything on the screen, and a list
   that finds a screenshot by the words on it. Windows reads the words, on this PC; no model does.
 - Previews beside the results: folders, archives, documents, PDF pages, pictures, code and 3D models

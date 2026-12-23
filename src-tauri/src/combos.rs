@@ -25,13 +25,14 @@ pub struct Combo {
 const fn c(id: &'static str, mods: u8, vk: u16, cmd: &'static str, own: bool, keys: &'static [&'static str]) -> Combo {
     Combo { id, mods, vk, cmd, own, keys }
 }
-pub const ALL: [Combo; 10] = [
+pub const ALL: [Combo; 11] = [
     c("snap", WIN | SHIFT, b'S' as u16, "snap", true, &["Win", "Shift", "S"]),
     c("print", 0, 0x2C, "snap", true, &["PrtSc"]),
     c("full", WIN, 0x2C, "snap:full", true, &["Win", "PrtSc"]),
     c("words", WIN | SHIFT, b'T' as u16, "snap:text", true, &["Win", "Shift", "T"]),
     c("color", WIN | SHIFT, b'C' as u16, "snap:color", true, &["Win", "Shift", "C"]),
     c("film", WIN | SHIFT, b'R' as u16, "snap:film", true, &["Win", "Shift", "R"]),
+    c("draw", WIN | SHIFT, b'D' as u16, "snap:draw", true, &["Win", "Shift", "D"]),
     c("clip", WIN, b'V' as u16, "clip", true, &["Win", "V"]),
     c("emoji", WIN, 0xBE, "emoji", true, &["Win", "."]),
     c("emoji", WIN, 0xBA, "emoji", true, &["Win", ";"]),

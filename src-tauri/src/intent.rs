@@ -928,6 +928,10 @@ const KEYS: &[(&str, &[&str])] = &[
             "record the screen", "record my screen", "record screen", "screen record", "start a screen recording", "start screen recording", "stop the screen recording", "stop screen recording", "stop recording",
         ],
     ),
+    (
+        "win+shift+d",
+        &["ekrana ciz", "ekranda ciz", "ekrana cizeyim", "ekrana cizim yap", "ekranda cizim yap", "ekranin ustune ciz", "draw on the screen", "draw on my screen", "draw on screen", "let me draw on the screen"],
+    ),
 ];
 
 /// What is asked of a paired device, by the word `phone::asked` knows it by; true: of the other PC.
@@ -2978,7 +2982,7 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
     const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out"];
-    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film"];
+    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:draw"];
     id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || id.starts_with("desk:") || VIEWS.contains(&id)
 }
 
@@ -3337,7 +3341,7 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
             ("Üstte tutmak, uyanık tutmak", "Keeping on top, keeping awake", &["bu pencereyi üstte tut", "bilgisayarı iki saat uyanık tut", "artık uyuyabilirsin"], &["keep this window on top", "keep the PC awake for 2 hours", "you can sleep now"]),
             ("Yeniden başlatma, kapatma, uyku (önce sorar)", "Restart, shut down, sleep (asks first)", &["bilgisayarı yeniden başlat", "bilgisayarı kapat", "bilgisayarı uyku moduna al"], &["restart the computer", "shut down the computer", "put the computer to sleep"]),
             ("Windows ayarları", "Windows settings", &["bluetooth'u aç", "wifi'yi kapat", "rahatsız etme modunu aç", "parlaklığı artır", "gece ışığını aç"], &["turn on bluetooth", "turn off wifi", "turn on do not disturb", "brightness up", "turn on night light"]),
-            ("Ekran görüntüsü ve listeler", "Screenshot and lists", &["ekran görüntüsü al", "notlarımı oku", "yapılacaklar listemde ne var", "hangi uygulamalar açık"], &["take a screenshot", "read my notes", "what's on my to-do list", "what apps are open"]),
+            ("Ekran görüntüsü ve listeler", "Screenshot and lists", &["ekran görüntüsü al", "ekrana çiz", "notlarımı oku", "yapılacaklar listemde ne var", "hangi uygulamalar açık"], &["take a screenshot", "draw on the screen", "read my notes", "what's on my to-do list", "what apps are open"]),
         ],
     ),
     (
@@ -3784,7 +3788,7 @@ mod tests {
         ] {
             assert_eq!(parse(s), Some(Intent::WinSettings(k)), "{s}");
         }
-        for (s, k) in [("masaüstünü göster", "win+d"), ("show desktop", "win+d"), ("ekran görüntüsü al", "win+shift+s"), ("take a screenshot", "win+shift+s"), ("ekranı kaydet", "win+shift+r"), ("stop the screen recording", "win+shift+r")] {
+        for (s, k) in [("masaüstünü göster", "win+d"), ("show desktop", "win+d"), ("ekran görüntüsü al", "win+shift+s"), ("take a screenshot", "win+shift+s"), ("ekranı kaydet", "win+shift+r"), ("stop the screen recording", "win+shift+r"), ("ekrana çiz", "win+shift+d"), ("draw on my screen", "win+shift+d")] {
             assert_eq!(parse(s), Some(Intent::Keys(k)), "{s}");
         }
         for (s, a) in [

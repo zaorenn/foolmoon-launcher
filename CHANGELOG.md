@@ -88,6 +88,13 @@
 - Your own wallpaper is on the card only when you ask for it.
 - The community shelf takes widgets too. A card goes on it from the card's own window, through an issue on GitHub that is looked at first.
 
+### Drawing on the screen
+- Win+Shift+D lays a clear sheet over the live screen: pen, marker, arrow, box, circle, and a light that goes out by itself. A line held still
+  for a moment becomes the straight line, circle or box it was meant to be; Shift keeps it straight, the wheel changes its width.
+- In a call or a film those who watch see the drawing. Space leaves it standing while you go on working under it, the other mouse button rubs
+  out what it is on, Ctrl+Z takes back, Ctrl+C takes a screenshot with the drawing, Esc puts it all away.
+- A screen whose brightness is turned down in software no longer comes out dark on screenshots: how much is missing is measured, and put back.
+
 ### The screen as a film
 - Win+Shift+R records a window, a part of the screen or all of it, with what is heard and, if you like, the microphone. A small strip pauses
   and stops it; it is not on the film, and a red outline shows what is. The film is an MP4 in Videos ▸ Screen Recordings.

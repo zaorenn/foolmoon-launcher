@@ -10,10 +10,14 @@
 //! | `hush.rs` | what on a picture had better not be shared |
 //! | `card.rs` | what stays afterwards: the card, a pinned picture, a word that it was copied |
 //! | `film.rs` | a part of the screen as a film, and `sound.rs` what is heard with it |
+//! | `dim.rs` | a screen that Windows makes darker, measured, so that pictures of it are not |
+//! | `draw.rs` | drawing over the live screen |
 //! | `marks.rs` | what friends point at on a shared screen |
 //! | `shots.rs` | the screenshots on this PC, found by what is written on them |
 
 mod card;
+mod dim;
+mod draw;
 mod film;
 mod hush;
 mod letters;
@@ -28,7 +32,6 @@ mod sound;
 use crate::Lock;
 use foolmoon_core::paint::Pic;
 use foolmoon_core::Color;
-pub use over::key;
 use scene::Mode;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -40,7 +43,12 @@ pub(crate) fn t(tr: &str, en: &str) -> String {
     if crate::tools::tr() { tr.into() } else { en.into() }
 }
 
-/// "snap", "snap:text", "snap:color", "snap:full" or "snap:film", from a key, a command or a voice command.
+/// Whether a key the hook saw belongs to what is up here.
+pub fn key(vk: u16, win: bool) -> bool {
+    over::key(vk, win) || draw::key(vk, win)
+}
+
+/// "snap", "snap:text", "snap:color", "snap:full", "snap:film" or "snap:draw", from a key, a command or a voice command.
 pub fn start(app: &AppHandle, cmd: &str) {
     let app = app.clone();
     let cmd = cmd.to_string();
@@ -63,6 +71,12 @@ fn run(app: &AppHandle, cmd: &str) {
         // the same keys end it
         "snap:film" if stop_film(false) => return,
         "snap:film" => Mode::Film,
+        "snap:draw" => {
+            let left = || said(t("Çizim duruyor. Win+Shift+D ile sürdür", "The drawing stays. Win+Shift+D goes on with it"), None);
+            return draw::run(&|pic, at| taken(app, pic, "", at), &|| {
+                std::thread::spawn(left);
+            });
+        }
         "snap:full" => {
             let mut p = windows::Win32::Foundation::POINT::default();
             unsafe {
@@ -70,7 +84,7 @@ fn run(app: &AppHandle, cmd: &str) {
             }
             let all = over::monitors();
             let m = all.iter().map(|m| m.0).find(|r| p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom).or(all.first().map(|m| m.0));
-            if let Some(pic) = m.and_then(|r| over::grab(r.left, r.top, r.right - r.left, r.bottom - r.top)) {
+            if let Some(pic) = m.and_then(dim::shot) {
                 taken(app, pic, "", (p.x, p.y));
             }
             return;

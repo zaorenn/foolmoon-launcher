@@ -24,6 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const WM_KEY: u32 = WM_APP + 1;
 const WM_WORDS: u32 = WM_APP + 2;
 const WM_MODE: u32 = WM_APP + 3;
+const WM_DIM: u32 = WM_APP + 4;
 
 /// The window while it is up, for the keyboard hook.
 static UP: AtomicIsize = AtomicIsize::new(0);
@@ -251,6 +252,18 @@ unsafe fn show(mode: Mode) -> Option<Got> {
     let _ = DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &off as *const _ as *const _, 4);
     UP.store(hwnd.0 as isize, Ordering::Release);
     crate::logs::write("capture", &format!("up in {} ms ({w}x{h})", t0.elapsed().as_millis()));
+    // a screen Windows darkens is as dark on the copy, and would be darkened once more here
+    let to = hwnd.0 as isize;
+    std::thread::spawn(move || {
+        let all: Vec<RECT> = monitors().iter().map(|m| m.0).collect();
+        let dim: Dim = all.iter().zip(super::dim::left_on(&all)).filter_map(|(r, l)| Some(([r.left - x, r.top - y, r.right - r.left, r.bottom - r.top], l?))).collect();
+        if !dim.is_empty() {
+            let b = Box::into_raw(Box::new(dim));
+            if UP.load(Ordering::Acquire) != to || PostMessageW(Some(HWND(to as _)), WM_DIM, WPARAM(0), LPARAM(b as isize)).is_err() {
+                drop(Box::from_raw(b));
+            }
+        }
+    });
     // with the hook switched off the keys have to come the ordinary way
     if crate::winkey::health()["on"] != true {
         crate::fg::activate(hwnd);
@@ -263,14 +276,17 @@ unsafe fn show(mode: Mode) -> Option<Got> {
     // what the window still had waiting (words read too late) must not be lost in memory
     let mut m = MSG::default();
     while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
-        if m.message == WM_WORDS {
-            drop(Box::from_raw(m.lParam.0 as *mut Words));
+        match m.message {
+            WM_WORDS => drop(Box::from_raw(m.lParam.0 as *mut Words)),
+            WM_DIM => drop(Box::from_raw(m.lParam.0 as *mut Dim)),
+            _ => {}
         }
     }
     Some(got)
 }
 
 type Words = (usize, Result<read::Page, String>);
+type Dim = Vec<([i32; 4], super::dim::Left)>;
 
 unsafe fn turn(hwnd: HWND, o: (i32, i32), t0: Instant) -> Got {
     let front = GetForegroundWindow();
@@ -456,6 +472,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     point(s.scene.pointer());
                 }
             });
+        }
+        WM_DIM => {
+            let mut b = Some(*Box::from_raw(lp.0 as *mut Dim));
+            with(&mut |s| b.take().into_iter().flatten().for_each(|(at, l)| s.scene.lift(at, l)));
         }
         WM_MODE => with(&mut |s| {
             let m = [Mode::Area, Mode::Text, Mode::Color, Mode::Film][wp.0.min(3)];
