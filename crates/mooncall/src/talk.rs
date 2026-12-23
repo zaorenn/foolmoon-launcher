@@ -36,7 +36,7 @@ impl Engine {
         found
     }
 
-    fn write(&self, conv: &str, text: String, re: Option<String>, file: Option<FileInfo>) -> Result<Message, String> {
+    pub(crate) fn write(&self, conv: &str, text: String, re: Option<String>, file: Option<FileInfo>, gift: Option<side::Gift>) -> Result<Message, String> {
         let to = {
             let st = self.st();
             st.people(&self.me, conv)
@@ -44,7 +44,7 @@ impl Engine {
         if to.is_empty() {
             return Err("nobody".into());
         }
-        let m = Message { id: new_id(), at: now(), text, re: re.filter(|r| store::plain_id(r)), file, to: to.clone(), ..Default::default() };
+        let m = Message { id: new_id(), at: now(), text, re: re.filter(|r| store::plain_id(r)), file, gift, to: to.clone(), ..Default::default() };
         self.put(conv, m.clone());
         for p in to {
             self.flush(&p);
@@ -60,7 +60,7 @@ impl Engine {
         if text.is_empty() {
             return Err("empty".into());
         }
-        self.write(conv, text, re, None)
+        self.write(conv, text, re, None, None)
     }
 
     /// Offers a file. It moves when they say yes.
@@ -75,11 +75,11 @@ impl Engine {
         }
         let name = files::safe_name(p.file_name().and_then(|n| n.to_str()).unwrap_or("file"));
         let danger = files::risky(&name);
-        self.write(conv, String::new(), None, Some(FileInfo { name, size, path: Some(path.into()), danger, stamp: Some(stamp), ..Default::default() }))
+        self.write(conv, String::new(), None, Some(FileInfo { name, size, path: Some(path.into()), danger, stamp: Some(stamp), ..Default::default() }), None)
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn said(&self, peer: &str, id: String, group: Option<String>, at: u64, text: String, re: Option<String>, file: Option<wire::Offer>) {
+    pub(crate) fn said(&self, peer: &str, id: String, group: Option<String>, at: u64, text: String, re: Option<String>, file: Option<wire::Offer>, gift: Option<side::Gift>) {
         let conv = self.st().conv(&self.me, peer, group.as_deref());
         let Some(conv) = conv else { return };
         if !store::plain_id(&id) {
@@ -92,13 +92,14 @@ impl Engine {
                 let name = files::safe_name(&f.name);
                 FileInfo { danger: files::risky(&name), name, size: f.size, way: if f.size == 0 || f.size > files::LARGEST { Way::Refused } else { Way::Offered }, ..Default::default() }
             });
+            let gift = gift.filter(|g| !text.is_empty() && side::gift_ok(g)).map(|g| side::Gift { name: text.replace('\n', " ").chars().take(80).collect(), ..g });
             if text.is_empty() && file.is_none() {
                 return;
             }
             // their clock may be wrong; a message is never from tomorrow, and never before the last one read
             let read = self.st().book.read.get(&conv).copied().unwrap_or(0);
             let at = at.min(now()).max(read + 1);
-            self.put(&conv, Message { id: id.clone(), from: peer.into(), at, text, re: re.filter(|r| store::plain_id(r)), file, ..Default::default() });
+            self.put(&conv, Message { id: id.clone(), from: peer.into(), at, text, re: re.filter(|r| store::plain_id(r)), file, gift, ..Default::default() });
             // on this disk before the other PC lets go of it
             self.flush_disk();
         }
@@ -256,7 +257,7 @@ impl Engine {
 }
 
 /// One emoji, or nothing.
-fn sign(s: &str) -> String {
+pub(crate) fn sign(s: &str) -> String {
     let s: String = s.chars().take(12).collect();
     if s.chars().any(|c| c.is_ascii() || c.is_control()) { String::new() } else { s }
 }
@@ -265,6 +266,7 @@ fn clear(m: &mut Message) {
     m.gone = true;
     m.text.clear();
     m.file = None;
+    m.gift = None;
     m.re = None;
     m.react.clear();
 }

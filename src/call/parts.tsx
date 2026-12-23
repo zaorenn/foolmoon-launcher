@@ -12,15 +12,19 @@ const loc = L === 'tr' ? 'tr-TR' : 'en-US';
 
 export type Live = { way: 'home' | 'direct' | 'helped'; ms: number } | null;
 export type FileInfo = { name: string; size: number; path?: string; way: 'offered' | 'asked' | 'done' | 'refused' | 'stopped' | 'failed'; danger: boolean; taken?: string[] };
-export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; gone?: boolean };
-export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number };
+/** How a friend says they are: a sign, a line, and what they do right now if they let it be seen. */
+export type Status = { mood?: string; line?: string; until?: number; doing?: { kind: 'music' | 'focus' | 'play'; a?: string; b?: string; until?: number } | null };
+export type Gift = { kind: 'look' | 'widget' | 'focus'; name: string; code: string };
+export type Pool = { n: number; new: number } | null;
+export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; gift?: Gift; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; gone?: boolean };
+export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number; status?: Status | null; pool?: Pool };
 export type Member = { id: string; name: string; hue: number; joined: boolean; live: Live };
-export type Group = { id: string; name: string; owner: string; joined: boolean; muted: boolean; members: Member[]; last: Msg | null; unread: number; going?: number };
+export type Group = { id: string; name: string; owner: string; joined: boolean; muted: boolean; members: Member[]; last: Msg | null; unread: number; going?: number; pool?: Pool; code?: { code: string; until: number } | null };
 export type CallNow = { id: string; conv: string; peers: string[]; asked: string[]; since: number };
 export type Ring = { id: string; conv: string; from: string; name: string; hue?: number | null; room?: string | null; muted?: boolean };
 export type Snap = {
   on: boolean; runs: boolean; folder: string;
-  me?: { id: string; name: string; hue: number }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
+  me?: { id: string; name: string; hue: number; status?: Status }; share?: { music: boolean; focus: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
   call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean }[];
 };
@@ -34,6 +38,17 @@ export const wayName = (l: Live) => (l ? T[l.way] : T.away);
 export const CALLS: Record<string, string> = { missed: T.nMissed, declined: T.nDeclined, busy: T.nBusy, 'no-answer': T.nNo };
 
 export const ask = <R = null,>(what: { do: string } & Record<string, unknown>) => invoke<R>('call_do', { what });
+/** The status in one line, what is done right now first: that is what changes. */
+export const doing = (s: Status | null | undefined, now = Date.now()) => {
+  const d = s?.doing;
+  if (d?.kind === 'focus' && (d.until ?? 0) > now) return T.sFocus(Math.max(1, Math.round((d.until! - now) / 60_000)));
+  if (d?.kind === 'music' && d.a) return d.b ? `${d.a} · ${d.b}` : d.a;
+  return s?.line ?? '';
+};
+export const doingIcon = (s: Status | null | undefined, now = Date.now()) => (s?.doing?.kind === 'focus' && (s.doing.until ?? 0) > now ? 'timer' : s?.doing?.kind === 'music' && s.doing.a ? 'note' : '');
+/** The small pushes, and what each looks like. */
+export const PUSH: [string, string][] = [['poke', '👉'], ['wave', '👋'], ['heart', '❤️'], ['coffee', '☕'], ['laugh', '😂'], ['focus', '🌙']];
+export const pushSign = (kind: string) => PUSH.find(p => p[0] === kind)?.[1] ?? '👋';
 export const say = (why: unknown) => T.e[String(why)] ?? T.e.other;
 
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString(loc, { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' });

@@ -1,11 +1,13 @@
-//! Groups of up to eight. Whoever makes one decides who is in it and tells everyone; each member
+//! Groups. Whoever makes one decides who is in it and tells everyone; each member
 //! says yes for themselves, and messages go from each PC straight to every other.
 
 use super::*;
 use wire::{Group, Member};
 
-/// The most people in a group: everyone's PC sends to everyone's.
-const ROOM: usize = 8;
+/// The most people in a group: everyone's PC is connected to everyone's.
+pub const ROOM: usize = 24;
+/// How long a group's code opens it.
+const CODE: u64 = 7 * 24 * 3600 * 1000;
 
 fn fits(g: &Group) -> bool {
     g.id.starts_with("g-") && g.id.len() == 34 && store::plain_id(&g.id) && (1..=ROOM).contains(&g.members.len()) && g.members.iter().all(|m| endpoint_of(&m.id).is_some())
@@ -37,9 +39,6 @@ impl Engine {
                     }
                 }
             }
-            if members.len() < 2 {
-                return Err("nobody".into());
-            }
             if members.len() > ROOM || st.book.rooms.len() >= 50 {
                 return Err("many".into());
             }
@@ -55,6 +54,81 @@ impl Engine {
         self.touch();
         self.changed();
         Ok(group.id)
+    }
+
+    /// A code that lets anyone who has it into this group for a week, or the one that already does.
+    pub fn room_code(&self, id: &str, new: bool) -> Result<String, String> {
+        let mut st = self.st();
+        let t = now();
+        st.book.room_codes.retain(|c| c.until > t && !(new && c.room == id));
+        if !st.book.rooms.iter().any(|r| r.group.id == id && r.group.owner == self.me) {
+            return Err("owner".into());
+        }
+        if let Some(c) = st.book.room_codes.iter().find(|c| c.room == id) {
+            return Ok(c.code.clone());
+        }
+        let (secret, until) = (random::<16>(), t + CODE);
+        self.where_now(&mut st);
+        let code = self.code_for(&st, secret, until);
+        st.book.room_codes.push(store::RoomCode { room: id.into(), secret: hex(&secret), code: code.clone(), until });
+        drop(st);
+        self.touch();
+        self.changed();
+        Ok(code)
+    }
+
+    /// The code opens nothing any more. Those who came with it stay.
+    pub fn room_code_cancel(&self, id: &str) {
+        self.st().book.room_codes.retain(|c| c.room != id);
+        self.touch();
+        self.changed();
+    }
+
+    /// Someone came with this group's code. What they are told of it; None when it is full or gone.
+    pub(crate) fn room_enter(&self, peer: &str, hello: &wire::Hello, id: &str) -> Option<wire::Door> {
+        let (group, new) = {
+            let mut st = self.st();
+            let me = self.me.clone();
+            let r = st.book.rooms.iter_mut().find(|r| r.group.id == id && r.group.owner == me)?;
+            let full = r.group.members.len() >= ROOM;
+            let new = match r.group.members.iter_mut().find(|m| m.id == peer) {
+                Some(m) => !std::mem::replace(&mut m.joined, true),
+                None if full => return None,
+                None => {
+                    r.group.members.push(Member { id: peer.into(), name: wire::name(&hello.name), hue: hello.hue % 360, relay: None, addrs: vec![], joined: true });
+                    true
+                }
+            };
+            (r.group.clone(), new)
+        };
+        if new {
+            let name = self.st().name_of(peer);
+            self.tell(json!({"t": "room-in", "conv": id, "room": group.name, "name": name}));
+            self.room_tell(&group);
+        }
+        Some(wire::Door { id: group.id, name: group.name })
+    }
+
+    /// This PC's code was a group's: it is in it now, and hears who else is.
+    pub(crate) fn room_found(&self, owner: &str, hello: &wire::Hello, door: wire::Door) {
+        {
+            let mut st = self.st();
+            let him = Member { id: owner.into(), name: wire::name(&hello.name), hue: hello.hue % 360, relay: None, addrs: vec![], joined: true };
+            let group = tidy(Group { id: door.id.clone(), name: door.name, owner: owner.into(), members: vec![him, self.as_member(&st)] });
+            if !fits(&group) || st.book.rooms.len() >= 50 {
+                return;
+            }
+            match st.book.rooms.iter_mut().find(|r| r.group.id == group.id) {
+                Some(r) if r.group.owner == owner => r.joined = true,
+                Some(_) => return,
+                None => st.book.rooms.push(store::Room { group, joined: true, muted: false }),
+            }
+            let chat = Chat::open(&self.disk, &door.id);
+            st.chats.insert(door.id.clone(), chat);
+        }
+        self.touch();
+        self.tell(json!({"t": "room-open", "conv": door.id}));
+        self.changed();
     }
 
     /// Its maker adds a friend, or takes someone out.
@@ -131,6 +205,7 @@ impl Engine {
             let r = st.book.rooms.remove(at);
             st.chats.remove(id);
             st.book.read.remove(id);
+            st.book.room_codes.retain(|c| c.room != id);
             r.group.members
         };
         for m in members.iter().filter(|m| m.id != self.me) {

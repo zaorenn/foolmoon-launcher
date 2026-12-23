@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, packs, store, type DockLook, type Pack, type PackInfo } from '../ui/bridge';
-import { LOOK, choosePackTheme, pref, readTheme, themePack, upgrade, type Look, type PackColors } from '../ui/look';
+import { LOOK, choosePackTheme, pref, readTheme, themePack, type Look, type PackColors } from '../ui/look';
 import { loose } from '../ui/text';
 import { Ic } from '../ui/icons';
 import { TEXT } from '../i18n/settings/market';
 import { NOTCH_KEYS, SCENES, TAGS, WINDOW_KEYS, only, type Tag } from './scenes';
-import { DeskStage, useWallpaper, type StageTheme } from './stage';
-import { buildMoonpackV2 } from './studio';
+import { DeskStage, useWallpaper } from './stage';
+import { buildMoonpackV2, ofPack, onTry, type Entry } from './entry';
+import { GiveTo } from '../call/give';
 import './market.css';
 
-type Entry = { key: string; name: string; author: string; about: string; tags: string[]; look: Partial<Look>; theme: StageTheme; dock: DockLook | null; pack?: Pack; base?: string };
 type Shelf = { items: { id: string; name: string; author: string; about: string; tags: string[]; pack: Pack }[]; state: '' | 'offline' | 'closed' };
 type Status = { moonfilesInstalled: boolean; dock: DockLook & { enabled: boolean } };
 type Part = 'win' | 'notch' | 'dock';
@@ -18,8 +18,6 @@ type Before = { theme: string; pack: PackColors | null; look: Look; dock: DockLo
 
 const DOCK_KEYS: (keyof DockLook)[] = ['tint', 'position', 'size', 'autohide', 'backdropAlways', 'maximizedBackdrop', 'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland', 'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'runningDivider'];
 const dockOf = (d: DockLook): DockLook => Object.fromEntries(DOCK_KEYS.filter(k => d[k] !== undefined).map(k => [k, d[k]]));
-const packTheme = (p: Pack): StageTheme => ({ base: p.theme?.base === 'new' ? 'new' : 'blood', colors: p.theme?.colors ?? {} });
-const ofPack = (key: string, p: Pack, about = '', tags: string[] = []): Entry => ({ key, name: p.name, author: p.author ?? '', about, tags, look: { accent: '', stone: '', finish: {}, ...upgrade(p.theme?.look) }, theme: packTheme(p), dock: p.dock ?? null, pack: p });
 const READY: Entry[] = SCENES.map(s => ({ key: 'scene:' + s.id, name: s.name, author: '', about: '', tags: s.tags, look: s.look, theme: { base: s.base, colors: {} }, dock: s.dock, base: s.base }));
 const kept = (): Before | null => { try { return JSON.parse(sessionStorage.getItem('fm.before') || 'null'); } catch { return null; } };
 
@@ -106,7 +104,8 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
     const p = own(), c = await packs.encodeShare(p);
     api.open('https://github.com/zaorenn/foolmoon-launcher/issues/new?' + new URLSearchParams({ title: '[market] ' + p.name, body: c }));
   });
-  const peek = () => doing(async () => { const p = await invoke<Pack>('market_peek', { code: code.trim() }); setCode(''); choose({ ...ofPack('code', p), about: T.fromCode }); });
+  const peek = (c = code) => doing(async () => { const p = await invoke<Pack>('market_peek', { code: c.trim() }); setCode(''); choose({ ...ofPack('code', p), about: T.fromCode }); });
+  useEffect(() => onTry('look', c => { peek(c); }), []);
 
   const chip = (p: Part, label: string, off?: string) => (
     <button key={p} type="button" className={'mk-part' + (parts[p] && !off ? ' on' : '')} aria-pressed={parts[p] && !off} disabled={!!off} title={off} onClick={() => setParts(x => ({ ...x, [p]: !x[p] }))}><Ic n={parts[p] && !off ? 'check' : 'plus'} sw={2.2} size={12} />{label}</button>
@@ -159,10 +158,11 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
         <input className="inp" value={author} maxLength={60} placeholder={T.author} aria-label={T.author} spellCheck={false} onChange={e => setAuthor(e.target.value)} />
         <button type="button" className="btn ghost sm" disabled={busy} onClick={copy}><Ic n="copy" sw={1.8} size={13} />{T.copy}</button>
         <button type="button" className="btn ghost sm" disabled={busy} onClick={keep}><Ic n="box" sw={1.8} size={13} />{T.keep}</button>
+        <GiveTo kind="look" make={async () => ({ name: own().name, code: await packs.encodeShare(own()) })} flash={flash} />
         {shelf && shelf.state === '' && <button type="button" className="btn ghost sm" disabled={busy || !name.trim()} onClick={send}><Ic n="upload" sw={1.8} size={13} />{T.send}</button>}
       </div>
       <div className="field"><div className="ft"><b>{T.codeTitle}</b><small>{T.codeSub}</small></div>
-        <div className="fc mk-code"><input className="inp" value={code} placeholder={T.codePh} aria-label={T.codeTitle} spellCheck={false} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && code.trim()) peek(); }} /><button type="button" className="btn ghost sm" disabled={busy || !code.trim()} onClick={peek}>{T.show}</button></div></div>
+        <div className="fc mk-code"><input className="inp" value={code} placeholder={T.codePh} aria-label={T.codeTitle} spellCheck={false} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && code.trim()) peek(); }} /><button type="button" className="btn ghost sm" disabled={busy || !code.trim()} onClick={() => peek()}>{T.show}</button></div></div>
     </div>
   );
 }

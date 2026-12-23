@@ -56,16 +56,17 @@ impl Engine {
                 return None;
             }
         };
-        if !self.welcome(&peer, &hello) {
+        let Some(room) = self.welcome(&peer, &hello) else {
             conn.close(NOBODY, b"");
             return None;
-        }
-        wire::send(&mut tx, &Frame::Hello(self.hello(None))).await.ok()?;
+        };
+        wire::send(&mut tx, &Frame::Hello(Hello { room, ..self.hello(None) })).await.ok()?;
         Some((conn, hello, tx, rx))
     }
 
-    /// Whether this one may come in: someone in the book, or with a code that still opens.
-    fn welcome(&self, peer: &str, hello: &Hello) -> bool {
+    /// Whether this one may come in: someone in the book, or with a code that still opens. With a
+    /// group's code, the group they are in now.
+    fn welcome(&self, peer: &str, hello: &Hello) -> Option<Option<wire::Door>> {
         let mut st = self.st();
         let t = now();
         st.book.invites.retain(|i| i.until > t);
@@ -77,10 +78,19 @@ impl Engine {
                 Self::befriend(&mut st, peer, hello);
                 drop(st);
                 self.met(peer);
-                return true;
+                return Some(None);
             }
         }
-        st.known(peer)
+        st.book.room_codes.retain(|c| c.until > t);
+        let room = hello.invite.as_deref().filter(|_| !blocked).and_then(|s| st.book.room_codes.iter().find(|c| same(&c.secret, s))).map(|c| c.room.clone());
+        if let Some(room) = room {
+            drop(st);
+            if let Some(door) = self.room_enter(peer, hello, &room) {
+                return Some(Some(door));
+            }
+            st = self.st();
+        }
+        st.known(peer).then_some(None)
     }
 
     fn befriend(st: &mut State, peer: &str, hello: &Hello) {
@@ -102,7 +112,7 @@ impl Engine {
 
     fn hello(&self, invite: Option<String>) -> Hello {
         let st = self.st();
-        Hello { v: 1, boot: self.boot, name: st.book.name.clone(), hue: st.book.hue, relay: st.relay.clone(), addrs: st.addrs.clone(), invite }
+        Hello { v: 1, boot: self.boot, name: st.book.name.clone(), hue: st.book.hue, relay: st.relay.clone(), addrs: st.addrs.clone(), invite, room: None }
     }
 
     // ---- reaching out ----
@@ -214,11 +224,16 @@ impl Engine {
             let new = {
                 let mut st = self.st();
                 let still = st.book.waiting.iter().any(|w| w.id == peer);
-                let new = still && !st.friend(peer);
+                let door = hello.room.clone().filter(|_| still);
+                let new = still && !st.friend(peer) && door.is_none();
                 if new {
                     Self::befriend(&mut st, peer, &hello);
                 }
                 st.book.waiting.retain(|w| w.id != peer);
+                if let Some(d) = door {
+                    drop(st);
+                    self.room_found(peer, &hello, d);
+                }
                 new
             };
             if new {
@@ -329,6 +344,7 @@ impl Engine {
         };
         if mine {
             self.lost(&peer, false);
+            self.pool_go();
             self.touch();
             self.wake.notify_one();
             self.changed();
@@ -382,6 +398,8 @@ impl Engine {
         }
         self.flush(peer);
         self.files_resume(peer);
+        self.status_say(Some(peer));
+        self.pool_arrived(peer);
         self.rooms_arrived(peer);
         self.call_arrived(peer);
     }
@@ -389,6 +407,11 @@ impl Engine {
     /// A connection ended, or was ended (`shut`).
     pub(crate) fn lost(&self, peer: &str, shut: bool) {
         self.files_lost(peer);
+        {
+            let mut st = self.st();
+            st.status.remove(peer);
+            st.have.remove(peer);
+        }
         self.call_lost(peer, shut);
     }
 
@@ -445,6 +468,7 @@ impl Engine {
                     text: m.text.clone(),
                     re: m.re.clone(),
                     file: m.file.as_ref().map(|f| wire::Offer { name: f.name.clone(), size: f.size }),
+                    gift: m.gift.clone(),
                 });
             }
         }
@@ -478,7 +502,7 @@ impl Engine {
                 self.placed(peer, relay, addrs);
                 self.touch();
             }
-            Frame::Say { id, group, at, text, re, file } => self.said(peer, id, group, at, text, re, file),
+            Frame::Say { id, group, at, text, re, file, gift } => self.said(peer, id, group, at, text, re, file, gift),
             Frame::Got { id } => self.got(peer, &id),
             Frame::Seen { id } => self.seen(peer, &id),
             Frame::React { id, emoji } => self.reacted(peer, &id, &emoji),
@@ -499,6 +523,11 @@ impl Engine {
             Frame::Join { call, here } => self.call_joined(peer, &call, here),
             Frame::Leave { call, why } => self.call_left(peer, &call, &why),
             Frame::Going { call, group } => self.call_goes(peer, &call, &group),
+            Frame::Status { status } => self.status_heard(peer, status),
+            Frame::Nudge { kind } => self.nudged(peer, &kind),
+            Frame::Pool { group, items } => self.pool_heard(peer, group, items),
+            Frame::Have { group, ids } => self.pool_has(peer, group, ids),
+            Frame::Want { id, group, from } => self.pool_asked(peer, id, group, from),
             Frame::Rtc { call, data } => {
                 let in_it = self.st().call.as_ref().is_some_and(|c| c.id == call && c.peers.contains(peer));
                 if in_it {

@@ -7,6 +7,8 @@ use media::Shim;
 const RING: Duration = Duration::from_secs(40);
 /// How long someone whose connection broke is waited for.
 const BACK: Duration = Duration::from_secs(25);
+/// The most in one call: everyone's sound and picture goes to everyone.
+const MOST_IN: usize = 8;
 
 impl State {
     /// Somebody is in a call of this group that this PC is not in.
@@ -43,10 +45,13 @@ impl Engine {
                 return Err("nobody".into());
             }
             // one goes on there already: into that one, without ringing anybody
+            if st.going.get(conv).is_some_and(|g| g.who.len() >= MOST_IN) {
+                return Err("full".into());
+            }
             if let Some(g) = st.going.remove(conv) {
                 let peers: BTreeSet<String> = people.iter().filter(|p| g.who.contains(*p) && st.links.contains_key(*p)).cloned().collect();
                 if !peers.is_empty() {
-                    st.call = Some(Call { id: g.call.clone(), conv: conv.into(), peers, asked: BTreeSet::new(), since: 0, mine: false });
+                    st.call = Some(Call { id: g.call.clone(), conv: conv.into(), peers, asked: BTreeSet::new(), open: false, since: 0, mine: false });
                     drop(st);
                     for p in people {
                         self.send(&p, Frame::Join { call: g.call.clone(), here: false });
@@ -60,7 +65,17 @@ impl Engine {
                 return Err("offline".into());
             }
             let id = hex(&random::<16>());
-            st.call = Some(Call { id: id.clone(), conv: conv.into(), peers: BTreeSet::new(), asked: asked.clone(), since: 0, mine: true });
+            // in a big group nobody's PC rings: they see that somebody sits there, and come
+            if asked.len() >= MOST_IN {
+                st.call = Some(Call { id: id.clone(), conv: conv.into(), peers: BTreeSet::new(), asked: BTreeSet::new(), open: true, since: 0, mine: true });
+                drop(st);
+                for p in asked {
+                    self.send(&p, Frame::Going { call: id.clone(), group: conv.into() });
+                }
+                self.call_now();
+                return Ok(id);
+            }
+            st.call = Some(Call { id: id.clone(), conv: conv.into(), peers: BTreeSet::new(), asked: asked.clone(), open: false, since: 0, mine: true });
             let group = st.book.rooms.iter().any(|r| r.group.id == conv).then(|| conv.to_string());
             (id, asked, group)
         };
@@ -181,7 +196,7 @@ impl Engine {
             let r = st.ringing.take().ok_or("over")?;
             if yes {
                 st.going.remove(&r.conv);
-                st.call = Some(Call { id: r.id.clone(), conv: r.conv.clone(), peers: BTreeSet::from([r.from.clone()]), asked: BTreeSet::new(), since: now(), mine: false });
+                st.call = Some(Call { id: r.id.clone(), conv: r.conv.clone(), peers: BTreeSet::from([r.from.clone()]), asked: BTreeSet::new(), open: false, since: now(), mine: false });
             }
             let people = st.people(&self.me, &r.conv);
             (r, people)
@@ -205,7 +220,7 @@ impl Engine {
             let people = st.call.as_ref().map(|c| c.conv.clone()).map(|c| st.people(&self.me, &c)).unwrap_or_default();
             match st.call.as_mut() {
                 // after both rang at once, theirs may name the other of the two ids
-                Some(c) if (c.id == call || (here && c.mine && c.peers.is_empty() && c.asked.contains(peer) && call < c.id.as_str())) && people.iter().any(|p| p == peer) => {
+                Some(c) if (c.id == call || (here && c.mine && c.peers.is_empty() && c.asked.contains(peer) && call < c.id.as_str())) && people.iter().any(|p| p == peer) && (c.peers.contains(peer) || c.peers.len() + 1 < MOST_IN) => {
                     c.id = call.into();
                     c.asked.remove(peer);
                     c.peers.insert(peer.into());
@@ -287,7 +302,7 @@ impl Engine {
         let over = {
             let mut st = self.st();
             match &st.call {
-                Some(c) if c.peers.is_empty() && c.asked.is_empty() => st.call.take(),
+                Some(c) if c.peers.is_empty() && c.asked.is_empty() && !c.open => st.call.take(),
                 _ => None,
             }
         };
@@ -341,7 +356,7 @@ impl Engine {
             st.call.as_ref().and_then(|c| match c.peers.contains(peer) {
                 true => Some(Frame::Join { call: c.id.clone(), here: false }),
                 // one who comes online in the middle of a group's call
-                false if c.conv != peer && !c.peers.is_empty() && st.people(&self.me, &c.conv).iter().any(|p| p == peer) => Some(Frame::Going { call: c.id.clone(), group: c.conv.clone() }),
+                false if c.conv != peer && (!c.peers.is_empty() || c.open) && st.people(&self.me, &c.conv).iter().any(|p| p == peer) => Some(Frame::Going { call: c.id.clone(), group: c.conv.clone() }),
                 false => None,
             })
         };

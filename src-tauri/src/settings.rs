@@ -115,6 +115,9 @@ pub struct Settings {
     pub widgets: bool,
     /// MoonCall is on: this PC can be reached by friends.
     pub call: bool,
+    /// Friends see what plays here, and that a focus session runs. Off until switched on in MoonCall.
+    pub call_music: bool,
+    pub call_focus: bool,
     /// The Moon Pet was turned off.
     pub pet_off: bool,
     /// Where the pet lives: "" on the taskbar, "notch" docked in the notch.

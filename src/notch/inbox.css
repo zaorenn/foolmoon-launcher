@@ -79,4 +79,4 @@
 /* how many came since the list was last looked at */
 .newn{display:inline-flex;align-items:center;gap:5px;font:600 var(--f2) var(--font);color:var(--ink);font-variant-numeric:tabular-nums}
 .newn i{width:7px;height:7px;border-radius:50%;background:var(--acc)}
-.pg em.new{background:var(--acc);color:var(--on-acc)}
+.pg em.new{min-width:15px;height:15px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--acc);color:var(--on-acc);font-size:10px;line-height:15px;text-align:center}

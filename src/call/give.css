@@ -1,0 +1,10 @@
+.giveto{position:relative;display:inline-flex}
+.givel{position:absolute;right:0;bottom:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;width:230px;max-height:260px;overflow:auto;padding:5px;border-radius:var(--r3);background:var(--float);box-shadow:var(--lift),inset 0 0 0 1px var(--line);animation:give-in var(--d2) var(--out)}
+@keyframes give-in{from{opacity:0;transform:translateY(5px) scale(.98)}}
+.giver{display:flex;gap:2px}
+.giver button{display:flex;align-items:center;gap:9px;min-width:0;height:36px;padding:0 8px;border:0;border-radius:var(--r2);background:none;color:var(--ink);font:500 var(--f3) var(--font);text-align:left}
+.giver button:first-child{flex:1}
+.giver b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.giver button:hover:not(:disabled){background:rgb(var(--fill) / .09)}
+.giver .gp{justify-content:center;width:36px;padding:0;color:var(--ink2)}
+.giver .gp:hover{color:var(--ink)}

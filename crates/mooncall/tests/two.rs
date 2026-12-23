@@ -54,6 +54,9 @@ impl Pc {
     fn texts(&self, conv: &str) -> Vec<String> {
         self.e.page(conv, None).iter().filter(|m| m.call.is_none()).map(|m| m.text.clone()).collect()
     }
+    fn pool(&self, conv: &str) -> Vec<Value> {
+        self.e.pool_list(conv).as_array().unwrap().clone()
+    }
     fn msg(&self, conv: &str, id: &str) -> Message {
         self.e.page(conv, None).into_iter().find(|m| m.id == id).expect("the message is there")
     }
@@ -337,4 +340,126 @@ async fn a_group_introduces_its_members_and_rings_them_all() {
     c.until("c no longer has b", |p| p.e.snapshot()["groups"][0]["members"].as_array().unwrap().len() == 2).await;
     b.until("b is alone in it", |p| p.e.say(&g, "still here?", None).is_err()).await;
     assert!(b.texts(&g).contains(&"hi all".to_string()), "what was written stays readable");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_code_opens_a_group_for_many_and_its_pool_is_handed_on() {
+    let (a, b, c) = (pc("pool", "Ada").await, pc("pool", "Bora").await, pc("pool", "Can").await);
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+    // a group with nobody in it yet, and a code anyone may use
+    let g = a.e.room_new("Moon makers", &[]).unwrap();
+    let code = a.e.room_code(&g, false).unwrap();
+    assert_eq!(a.e.room_code(&g, false).unwrap(), code, "one code stays the code");
+    b.e.join(&code).unwrap();
+    c.e.join(&code).unwrap();
+    for p in [&b, &c] {
+        assert_eq!(p.event("room-open").await["conv"], g.as_str());
+        p.until("everyone sees everyone", |p| p.e.snapshot()["groups"][0]["members"].as_array().is_some_and(|m| m.len() == 3 && m.iter().filter(|m| !m["live"].is_null()).count() == 2)).await;
+        assert!(p.e.snapshot()["friends"].as_array().unwrap().is_empty(), "the code of a group makes no friends");
+        assert_eq!(p.e.snapshot()["groups"][0]["name"], "Moon makers");
+    }
+    assert_eq!(b.e.room_code(&g, false).unwrap_err(), "owner");
+
+    // a file, a link and a look
+    let src = a.dir.join("wall.png");
+    let bytes: Vec<u8> = (0..3_000_000u32).map(|i| (i.wrapping_mul(2654435761) >> 11) as u8).collect();
+    std::fs::write(&src, &bytes).unwrap();
+    let id = a.e.pool_add(&g, "file", "", "the red one", src.to_str().unwrap()).unwrap();
+    assert_eq!(a.e.pool_add(&g, "file", "", "", src.to_str().unwrap()).unwrap_err(), "already");
+    assert_eq!(a.e.pool_add(&g, "link", "x", "", "javascript:alert(1)").unwrap_err(), "empty");
+    b.e.pool_add(&g, "look", "Ay ışığı", "", "FM1-abc").unwrap();
+    for p in [&a, &b, &c] {
+        p.until("both are in the pool", |p| p.pool(&g).len() == 2).await;
+    }
+    assert_eq!(c.e.snapshot()["groups"][0]["pool"]["new"], 2);
+    assert_eq!(c.event("pool-new").await["room"], "Moon makers");
+    c.e.pool_seen(&g);
+    assert_eq!(c.e.snapshot()["groups"][0]["pool"]["new"], 0);
+
+    // b takes it, a goes away, and c still gets it: from b
+    let one = |p: &Pc| p.pool(&g).into_iter().find(|i| i["id"] == id.as_str()).unwrap();
+    b.e.pool_take(&g, &id).unwrap();
+    b.until("b has the file", |p| one(p)["path"].is_string()).await;
+    assert_eq!(std::fs::read(one(&b)["path"].as_str().unwrap()).unwrap(), bytes);
+    assert!(one(&b)["path"].as_str().unwrap().contains("Moon makers"));
+    c.until("c hears that b has it too", |p| one(p)["has"].as_array().unwrap().len() == 2).await;
+    a.e.stop().await;
+    c.until("only b is there", |p| one(p)["has"].as_array().unwrap().len() == 1).await;
+    c.e.pool_take(&g, &id).unwrap();
+    c.until("c has it from b", |p| one(p)["path"].is_string()).await;
+    assert_eq!(std::fs::read(one(&c)["path"].as_str().unwrap()).unwrap(), bytes);
+
+    // only who made an entry takes it out, or who made the group; who was away hears of it
+    assert_eq!(c.e.pool_remove(&g, &id).unwrap_err(), "owner");
+    let look = b.pool(&g).into_iter().find(|i| i["kind"] == "look").unwrap()["id"].as_str().unwrap().to_string();
+    b.e.pool_remove(&g, &look).unwrap();
+    c.until("the look is gone", |p| p.pool(&g).len() == 1).await;
+    let a = boot(a.dir.clone(), "Ada").await;
+    a.until("gone for a too", |p| p.pool(&g).len() == 1).await;
+    a.e.pool_remove(&g, &id).unwrap();
+    for p in [&b, &c] {
+        p.until("all of it is gone", |p| p.pool(&g).is_empty()).await;
+    }
+    assert_ne!(ia, ib);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_speaks_for_another_in_a_pool() {
+    use mooncall::pool::Item;
+    let (a, b) = (pc("forge", "Ada").await, pc("forge", "Bora").await);
+    friends(&a, &b).await;
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+    a.e.pool_add(&ib, "note", "", "", "buy the \u{202e}bread").unwrap();
+    b.until("the note", |p| p.pool(&ia).len() == 1).await;
+    assert_eq!(b.pool(&ia)[0]["code"], "buy the bread");
+    assert_eq!(b.pool(&ia)[0]["who"], "Ada");
+    // b's own disk says a wrote something else: the signature no longer fits, and a does not take it back
+    let saved: mooncall::pool::Pool = serde_json::from_slice(&std::fs::read(b.dir.join("pools").join(format!("{ia}.json"))).unwrap()).unwrap();
+    let forged = Item { code: "buy a car".into(), ..saved.items[0].clone() };
+    assert!(b.e.say(&ia, &serde_json::to_string(&forged).unwrap(), None).is_ok());
+    let dir = b.dir.clone();
+    b.e.stop().await;
+    let bad = mooncall::pool::Pool { items: vec![Item { id: "00".repeat(16), ..forged.clone() }, forged], ..Default::default() };
+    std::fs::write(dir.join("pools").join(format!("{ia}.json")), serde_json::to_vec(&bad).unwrap()).unwrap();
+    let b = boot(dir, "Bora").await;
+    b.until("a is back", |p| p.live(&ia)).await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    assert_eq!(a.pool(&ib).len(), 1);
+    assert_eq!(a.pool(&ib)[0]["code"], "buy the bread");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_status_a_push_and_a_gift() {
+    use mooncall::side::Gift;
+    use mooncall::wire::Doing;
+    let (a, b) = (pc("side", "Ada").await, pc("side", "Bora").await);
+    friends(&a, &b).await;
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+    a.e.set_status("☕", "coffee\nbreak", 0);
+    let status = |p: &Pc| p.e.snapshot()["friends"][0]["status"].clone();
+    b.until("the status", |p| status(p)["line"] == "coffee break" && status(p)["mood"] == "☕").await;
+    a.e.set_doing(Some(Doing { kind: "music".into(), a: "Song".into(), b: "Band".into(), until: 0 }));
+    b.until("the song", |p| status(p)["doing"]["a"] == "Song" && status(p)["line"] == "coffee break").await;
+    a.e.set_status("", "", 0);
+    a.e.set_doing(None);
+    b.until("nothing any more", |p| status(p)["doing"].is_null() && status(p)["line"].is_null()).await;
+
+    b.e.nudge(&ia, "wave").unwrap();
+    let n = a.event("nudge").await;
+    assert_eq!((n["name"].as_str(), n["kind"].as_str()), (Some("Bora"), Some("wave")));
+    assert_eq!(b.e.nudge(&ia, "wave").unwrap_err(), "soon");
+    assert_eq!(b.e.nudge(&ia, "bomb").unwrap_err(), "empty");
+
+    let m = a.e.give(&ib, Gift { kind: "look".into(), name: "Kan ayı".into(), code: "FM1-abc".into() }).unwrap();
+    b.until("the gift", |p| !p.e.page(&ia, None).is_empty()).await;
+    let got = b.msg(&ia, &m.id);
+    assert_eq!(got.gift, Some(Gift { kind: "look".into(), name: "Kan ayı".into(), code: "FM1-abc".into() }));
+    assert_eq!(got.text, "Kan ayı", "an older MoonCall shows the name");
+    assert_eq!(a.e.give(&ib, Gift { kind: "exe".into(), name: "x".into(), code: "y".into() }).unwrap_err(), "empty");
+    // a status is told again to one who comes back
+    a.e.set_status("🌙", "", 0);
+    let dir = b.dir.clone();
+    b.e.stop().await;
+    let b = boot(dir, "Bora").await;
+    b.until("the moon", |p| status(p)["mood"] == "🌙").await;
 }

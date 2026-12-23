@@ -5,6 +5,8 @@
 use crate::Lock;
 use crate::{messages, settings, vault};
 use mooncall::store::{Disk, Helpers};
+use mooncall::side::Gift;
+use mooncall::wire::Doing;
 use mooncall::{Config, Engine};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -55,8 +57,30 @@ fn start(app: &AppHandle) -> Result<(), String> {
     let a = app.clone();
     let cfg = Config { disk: Disk { dir: dir(app), read: |p| vault::read(p), write: vault::write }, downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
     let engine = rt.block_on(Engine::start(cfg))?;
+    let weak = Arc::downgrade(&engine);
     *on = Some(On { engine, rt });
+    std::thread::spawn(move || {
+        // ends with the engine; what it looks at is already in memory
+        while let Some(e) = weak.upgrade() {
+            e.set_doing(doing());
+            e.status_due();
+            drop(e);
+            std::thread::sleep(Duration::from_secs(4));
+        }
+    });
     Ok(())
+}
+
+/// What friends may see that is done here right now, as far as it was switched on.
+fn doing() -> Option<Doing> {
+    let s = settings::stored();
+    if s.call_focus {
+        if let Some(until) = crate::system::focus_until() {
+            return Some(Doing { kind: "focus".into(), until, ..Default::default() });
+        }
+    }
+    let t = crate::media::now().filter(|t| s.call_music && t.playing && !t.title.is_empty())?;
+    Some(Doing { kind: "music".into(), a: t.title, b: t.artist, until: 0 })
 }
 
 /// Goes offline. Those in a call with this PC are told.
@@ -112,6 +136,7 @@ fn heard(app: &AppHandle, v: Value) {
             }
         }
         "msg" => card(app, &v),
+        "pool-new" | "room-in" => news(app, &v),
         _ => {}
     }
     tell(app, v);
@@ -170,7 +195,17 @@ fn card(app: &AppHandle, v: &Value) {
     }
     let tr = crate::tools::tr();
     let name = v["name"].as_str().unwrap_or_default();
+    let gift = m["gift"]["kind"].as_str().map(|k| {
+        let n = m["gift"]["name"].as_str().unwrap_or_default();
+        match (k, tr) {
+            ("focus", true) => format!("Birlikte odaklanmaya çağırıyor: {n}"),
+            ("focus", false) => format!("Asks you to focus together: {n}"),
+            (_, true) => format!("Sana bir hediye: {n}"),
+            (_, false) => format!("A gift for you: {n}"),
+        }
+    });
     let text = match m["file"]["name"].as_str() {
+        _ if gift.is_some() => gift.unwrap_or_default(),
         Some(f) if tr => format!("Bir dosya gönderiyor: {f}"),
         Some(f) => format!("Wants to send a file: {f}"),
         None => m["text"].as_str().unwrap_or_default().chars().take(400).collect(),
@@ -180,6 +215,26 @@ fn card(app: &AppHandle, v: &Value) {
         None => name.to_string(),
     };
     messages::from_call(app, &from, &text, v["conv"].as_str().unwrap_or_default());
+}
+
+/// Somebody put something into a pool, or came into a group with its code.
+fn news(app: &AppHandle, v: &Value) {
+    let looking = app.get_webview_window(LABEL).is_some_and(|w| w.is_focused().unwrap_or(false));
+    if looking || v["muted"].as_bool().unwrap_or(false) {
+        return;
+    }
+    let (name, conv) = (v["name"].as_str().unwrap_or_default(), v["conv"].as_str().unwrap_or_default());
+    let from = v["room"].as_str().map(|r| if v["t"] == "room-in" { r.to_string() } else { format!("{name} · {r}") }).unwrap_or_else(|| name.to_string());
+    let (item, more) = (v["item"].as_str().unwrap_or_default(), v["n"].as_u64().unwrap_or(1).saturating_sub(1));
+    let text = match (v["t"] == "room-in", crate::tools::tr(), more) {
+        (true, true, _) => format!("{name} katıldı"),
+        (true, false, _) => format!("{name} joined"),
+        (_, true, 0) => format!("Havuza koydu: {item}"),
+        (_, true, n) => format!("Havuza koydu: {item} ve {n} şey daha"),
+        (_, false, 0) => format!("Put into the pool: {item}"),
+        (_, false, n) => format!("Put into the pool: {item} and {n} more"),
+    };
+    messages::from_call(app, &from, &text, conv);
 }
 
 /// Sends what was written in the notch's card.
@@ -314,6 +369,18 @@ pub enum Do {
     Answer { yes: bool },
     Leave,
     Rtc { peer: String, data: Value },
+    RoomCode { id: String, new: bool },
+    RoomCodeCancel { id: String },
+    Status { mood: String, line: String, until: u64 },
+    Share { music: bool, focus: bool },
+    Nudge { to: String, kind: String },
+    Give { conv: String, kind: String, name: String, code: String },
+    Pool { conv: String },
+    PoolAdd { conv: String, kind: String, name: String, about: String, what: String },
+    PoolTake { conv: String, id: String },
+    PoolStop { conv: String, id: String },
+    PoolRemove { conv: String, id: String },
+    PoolSeen { conv: String },
 }
 
 /// Runs in the engine's own runtime: some of it starts work that goes on.
@@ -353,6 +420,23 @@ fn does(what: Do) -> Result<Value, String> {
         Do::Answer { yes } => json!(e.call_answer(yes)?),
         Do::Leave => json!(e.call_leave()),
         Do::Rtc { peer, data } => json!(e.rtc(&peer, data)?),
+        Do::RoomCode { id, new } => json!(e.room_code(&id, new)?),
+        Do::RoomCodeCancel { id } => json!(e.room_code_cancel(&id)),
+        Do::Status { mood, line, until } => json!(e.set_status(&mood, &line, until)),
+        Do::Share { music, focus } => {
+            let mut s = settings::stored();
+            (s.call_music, s.call_focus) = (music, focus);
+            settings::set(s);
+            json!(e.set_doing(doing()))
+        }
+        Do::Nudge { to, kind } => json!(e.nudge(&to, &kind)?),
+        Do::Give { conv, kind, name, code } => to(e.give(&conv, Gift { kind, name, code }))?,
+        Do::Pool { conv } => e.pool_list(&conv),
+        Do::PoolAdd { conv, kind, name, about, what } => json!(e.pool_add(&conv, &kind, &name, &about, &what)?),
+        Do::PoolTake { conv, id } => json!(e.pool_take(&conv, &id)?),
+        Do::PoolStop { conv, id } => json!(e.pool_stop(&conv, &id)),
+        Do::PoolRemove { conv, id } => json!(e.pool_remove(&conv, &id)?),
+        Do::PoolSeen { conv } => json!(e.pool_seen(&conv)),
     })
 }
 
@@ -369,6 +453,8 @@ pub async fn call_state() -> Value {
         v["on"] = json!(settings::stored().call);
         v["runs"] = json!(engine().is_some());
         v["folder"] = json!(downloads());
+        let s = settings::stored();
+        v["share"] = json!({"music": s.call_music, "focus": s.call_focus});
         v
     })
     .await

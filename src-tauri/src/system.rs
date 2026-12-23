@@ -384,6 +384,12 @@ fn in_focus(list: &[Timer], now: u64) -> bool {
     list.iter().any(|t| !t.alarm && t.ends > now && matches!(t.label.as_str(), "Odak" | "Focus"))
 }
 
+/// When the focus session that runs ends, in Unix ms.
+pub fn focus_until() -> Option<u64> {
+    let now = crate::notes::now();
+    timers().into_iter().filter(|t| in_focus(std::slice::from_ref(t), now)).map(|t| t.ends).max()
+}
+
 /// Akıllı Odak: the kind of focus session the next one is (and the running one, when changed meanwhile): work, game or present.
 /// Kept in focus-kind.json; the notch's Focus tab chooses it.
 static FOCUS_KIND: Mutex<Option<foolmoon_core::focus::Mode>> = Mutex::new(None);

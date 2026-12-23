@@ -4,6 +4,7 @@ import { memo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api } from '../ui/bridge';
 import { Ic } from '../ui/icons';
+import { GiftCard } from './gift';
 import { ask, CALLS, clock, Face, type FileInfo, Hold, type Msg, say, size, span, T } from './parts';
 
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -57,7 +58,7 @@ export const Message = memo(function Message({ m, conv, who, head, when, reTo, m
       <div className="mb">
         {head && <div className="mh"><b style={{ ['--hue' as string]: who.hue }}>{who.name}</b><time>{when}</time></div>}
         <div className={'bub' + (m.gone ? ' gone' : '') + (m.text && !m.gone && onlyEmoji(m.text) ? ' jumbo' : '')}>
-          {m.gone ? T.gone : m.file ? <FileCard m={m} conv={conv} mine={mine} moving={moving} /> : <Words text={m.text ?? ''} />}
+          {m.gone ? T.gone : m.gift ? <GiftCard g={m.gift} conv={conv} id={m.id} mine={mine} me={me} react={m.react} /> : m.file ? <FileCard m={m} conv={conv} mine={mine} moving={moving} /> : <Words text={m.text ?? ''} />}
         </div>
         {did.length > 0 && <div className="did">{Object.entries(count).map(([e, ids]) => <button key={e} className={ids.includes(me) ? 'on' : ''} title={ids.map(i => (i === me ? T.you : name(i))).join(', ')} onClick={() => react(e)}>{e}<b>{ids.length}</b></button>)}</div>}
         {note && <small className="rcpt">{note}</small>}

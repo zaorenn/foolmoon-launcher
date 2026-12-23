@@ -16,6 +16,20 @@
   come to the notch. Everything stays on the home network, encrypted between the devices.
 - The shelf sends its files to a paired device; the notch plays and pauses what the phone plays.
 
+### Side by side with friends (MoonCall)
+- Every conversation and group has a pool: files, notes, links, looks and widgets that stay there for everybody in it. A file comes from
+  whoever has it and is nearest, so it is still there when the one who brought it is away. What is put in is signed; nobody can add
+  something in another's name, and a file whose content does not match is thrown away.
+- Groups are communities now: up to 24 people, and a code that lets anyone who has it in for seven days, without becoming your friend.
+- Give a friend the look that is on, or a widget of yours. They see it in the conversation and try it in Settings with one press.
+- Focus together: 25, 50 or 90 minutes that end at the same moment for everyone who joins.
+- How you are, for friends to see: a sign and a line, for an hour, today, or until you clear it. The song you are listening to and that you
+  are focusing show only when you switch that on.
+- Small pushes: nudge, wave, a heart, a coffee, a laugh. They come down in the notch and are given back with one press.
+- The notch has a tab for friends: their moons, what they are up to, a word or a call from there. Drag a file over the notch and let go on
+  somebody's moon, and it goes to them.
+- Discover and Widgets have a "send to a friend" button.
+
 ### Steadier
 - FoolMoon comes back by itself after a crash, and without its effects when it happens again at once.
 - Two parts of FoolMoon reading the clipboard at the same moment could end it. They take turns now.

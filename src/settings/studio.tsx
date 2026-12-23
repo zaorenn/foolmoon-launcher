@@ -5,6 +5,7 @@ import { MATERIALS, cssVars, finishOf, resolve, type Finish, type MaterialId, ty
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
 import { TEXT } from '../i18n/settings/studio';
+import { buildMoonpackV2 } from './entry';
 import './studio.css';
 
 type Preset = { id: string; name: string; base: 'blood' | 'new'; look: Partial<Look> };
@@ -20,26 +21,6 @@ const PRESETS: Preset[] = [
   { id: 'letter', name: 'Old Letter', base: 'blood', look: { accent: '#A8412E', material: 'paper', stone: '#efe8da', finish: {}, notch: 'paper', notchColor: '', notchRadius: 14 } },
   { id: 'harvest', name: 'Harvest Moon', base: 'blood', look: { accent: '#D98A3A', material: 'frost', stone: '#2a1d12', finish: { gloss: 0.55 }, notch: 'frost', notchColor: '', notchRadius: 18 } },
 ];
-
-/** The look as a pack to keep, send or write to a file. */
-export function buildMoonpackV2(name: string, theme: string, look: Look, author = ''): Pack {
-  const tp = theme.startsWith('pack:') ? themePack() : null;
-  const colors: Record<string, string> = { ...(tp?.colors ?? {}) };
-  if (look.accent) { colors.acc = look.accent; delete colors.acc2; delete colors.sel; }
-  if (look.stone) colors.tint = look.stone;
-  if (look.notchColor) colors.notch = look.notchColor;
-  const { notchEdge, notchGlow, notchPattern, notchSpring, notchFace, notchWidth, notch, notchColor, notchRadius, notchScale, tabsPlace, place, idleShow, hoverOpen, wheel, music, lyrics, musicTint, shelf, weather, sys, compact, width, font, anim, material, stone, finish } = look;
-  return {
-    moonpack: 2,
-    name: name.trim() || tp?.name || (theme === 'new' ? 'New Moon' : 'Blood Moon'),
-    author,
-    theme: {
-      base: tp ? tp.base : theme === 'new' ? 'new' : 'blood',
-      colors,
-      look: { material, ...(stone ? { stone } : {}), finish, notch, ...(notchColor ? { notchColor } : {}), notchRadius, notchScale, tabsPlace, place, idleShow, notchEdge, notchGlow, notchPattern, notchSpring, notchFace, notchWidth, hoverOpen, wheel, music, lyrics, musicTint, shelf, weather, sys, compact, width, font, anim },
-    },
-  };
-}
 
 const vars = (x: Resolved) => cssVars(x) as CSSProperties;
 

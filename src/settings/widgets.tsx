@@ -10,6 +10,8 @@ import { FONTS, KINDS, MAX_ITEMS, MAX_LAYERS, SIZES, SKINS, SOURCES, TOKENS, cle
 import { SKIN } from '../widgets/skins';
 import { WidgetView } from '../widgets/view';
 import { useWallpaper } from './stage';
+import { onTry } from './entry';
+import { GiveTo } from '../call/give';
 import './widgets.css';
 
 type L10n = 'tr' | 'en';
@@ -65,7 +67,8 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
     flash(T.added(spec.name));
   };
   const useSet = (x: (typeof SETS)[number]) => { setWas(desk); setDesk({ ...desk, items: layout(x, ...area, W10) }); setSel(''); if (!s.widgets) show(true); flash(T.cleared); };
-  const openCode = () => { const x = decode(code); if (!x) return setErr(T.bad); setErr(''); setCode(''); setDraft({ spec: { ...x, id: 'own-' + fresh() }, from: '' }); top(); };
+  const openCode = (c = code) => { const x = decode(c); if (!x) return setErr(T.bad); setErr(''); setCode(''); setDraft({ spec: { ...x, id: 'own-' + fresh() }, from: '' }); top(); };
+  useEffect(() => onTry('widget', c => openCode(c)), []);
   const save = (x: Spec) => {
     if (draft?.from) change(draft.from, p => ({ ...p, spec: x }));
     else { setOwn([x, ...own.filter(o => o.id !== x.id)]); setGroup('mine'); }
@@ -122,6 +125,7 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
               <button type="button" className="wp-ic" aria-label={`${x.name}: ${T.edit}`} title={T.edit} onClick={() => { setDraft({ spec: group === 'mine' ? x : { ...v, id: 'own-' + fresh() }, from: '' }); top(); }}><Ic n="pen" sw={1.8} size={13} /></button>
               {group === 'mine' && <>
                 <button type="button" className="wp-ic" aria-label={`${x.name}: ${T.share}`} title={T.share} onClick={() => { store.copy(encode(x)).then(() => flash(T.copied), e => flash(String(e), true)); }}><Ic n="copy" sw={1.8} size={13} /></button>
+                <GiveTo kind="widget" small name={x.name} make={async () => ({ name: x.name, code: encode(x) })} flash={flash} />
                 <button type="button" className={'wp-ic' + (ask === x.id ? ' sure' : '')} aria-label={`${x.name}: ${ask === x.id ? T.sure : T.forget}`} title={ask === x.id ? T.sure : T.forget} onBlur={() => setAsk('')} onClick={() => { if (ask !== x.id) return setAsk(x.id); setOwn(own.filter(o => o.id !== x.id)); setAsk(''); }}><Ic n={ask === x.id ? 'check' : 'trash'} sw={1.8} size={13} /></button>
               </>}
             </span>
@@ -131,7 +135,7 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
       <div className="grp">{T.make}</div>
       <div className="field"><div className="ft"><b>{T.make}</b><small>{T.makeSub}</small></div><div className="fc"><button type="button" className="btn sm" onClick={() => { setDraft({ spec: { v: 1, id: 'own-' + fresh(), name: T.newName, size: 's', skin: 'smoke', layers: [{ k: 'text', x: 16, y: 56, w: 128, h: 48, t: '{time}', size: 40, weight: 600, align: 'c', font: 'display' }] }, from: '' }); top(); }}><Ic n="plus" sw={2} size={13} />{T.blank}</button></div></div>
       <div className="field"><div className="ft"><b>{T.codeTitle}</b><small>{T.codeSub}</small>{err && <small className="warn" role="alert">{err}</small>}</div>
-        <div className="fc mk-code"><input className="inp" value={code} placeholder={T.codePh} aria-label={T.codeTitle} spellCheck={false} onChange={e => { setCode(e.target.value); setErr(''); }} onKeyDown={e => { if (e.key === 'Enter' && code.trim()) openCode(); }} /><button type="button" className="btn ghost sm" disabled={!code.trim()} onClick={openCode}>{T.open}</button></div></div>
+        <div className="fc mk-code"><input className="inp" value={code} placeholder={T.codePh} aria-label={T.codeTitle} spellCheck={false} onChange={e => { setCode(e.target.value); setErr(''); }} onKeyDown={e => { if (e.key === 'Enter' && code.trim()) openCode(); }} /><button type="button" className="btn ghost sm" disabled={!code.trim()} onClick={() => openCode()}>{T.open}</button></div></div>
     </div>
   );
 }

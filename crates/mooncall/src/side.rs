@@ -1,0 +1,149 @@
+//! What makes friends feel near without a word: how they are, what they hear, a small push, and things given to each other.
+
+use super::*;
+use serde::{Deserialize, Serialize};
+use wire::Status;
+
+/// One push this often, both ways: it is a tap on the shoulder, not a hammer.
+const PUSH: Duration = Duration::from_secs(4);
+pub const PUSHES: &[&str] = &["poke", "wave", "heart", "coffee", "focus", "laugh"];
+
+/// A look, a widget or an hour of quiet, sent like a message.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Gift {
+    /// look, widget, focus
+    pub kind: String,
+    pub name: String,
+    pub code: String,
+}
+
+pub(crate) fn gift_ok(g: &Gift) -> bool {
+    matches!(g.kind.as_str(), "look" | "widget" | "focus") && !g.code.is_empty() && g.code.len() <= 64 * 1024 && g.code.bytes().all(|b| b.is_ascii_graphic())
+}
+
+pub(crate) fn tidy(s: Status) -> Status {
+    let line = |s: &str, n: usize| wire::text(s).replace('\n', " ").chars().take(n).collect::<String>();
+    Status {
+        mood: talk::sign(&s.mood),
+        line: line(&s.line, 80),
+        until: s.until,
+        doing: s.doing.filter(|d| matches!(d.kind.as_str(), "music" | "focus" | "play")).map(|d| wire::Doing { kind: d.kind, a: line(&d.a, 120), b: line(&d.b, 120), until: d.until }).filter(|d| d.kind == "focus" || !d.a.is_empty()),
+    }
+}
+
+impl Engine {
+    /// What friends see beside this PC's name. The words go by themselves after `until`; 0 keeps them.
+    pub fn set_status(&self, mood: &str, line: &str, until: u64) {
+        {
+            let mut st = self.st();
+            let doing = st.book.status.doing.take();
+            st.book.status = tidy(Status { mood: mood.into(), line: line.into(), until, doing });
+        }
+        self.status_say(None);
+        self.touch();
+        self.changed();
+    }
+
+    /// What plays or that one is in a focus session, when its owner lets it be seen.
+    pub fn set_doing(&self, doing: Option<wire::Doing>) {
+        {
+            let mut st = self.st();
+            let new = tidy(Status { doing, ..Default::default() }).doing;
+            if st.book.status.doing == new {
+                return;
+            }
+            st.book.status.doing = new;
+        }
+        self.status_say(None);
+        self.changed();
+    }
+
+    /// Words that were for a while go when it is over. Asked now and then by the app.
+    pub fn status_due(&self) {
+        let due = {
+            let st = self.st();
+            st.book.status.until > 0 && st.book.status.until < now()
+        };
+        if due {
+            self.status_say(None);
+            self.touch();
+            self.changed();
+        }
+    }
+
+    pub(crate) fn status_say(&self, only: Option<&str>) {
+        let (to, status) = {
+            let mut st = self.st();
+            if st.book.status.until > 0 && st.book.status.until < now() {
+                st.book.status = Status { doing: st.book.status.doing.take(), ..Default::default() };
+            }
+            let to: Vec<String> = st.book.friends.iter().filter(|f| !f.blocked && only.is_none_or(|o| o == f.id) && st.links.contains_key(&f.id)).map(|f| f.id.clone()).collect();
+            (to, st.book.status.clone())
+        };
+        // to someone who just came, only when there is something to see
+        if only.is_some() && status == Status::default() {
+            return;
+        }
+        for p in to {
+            self.send(&p, Frame::Status { status: status.clone() });
+        }
+    }
+
+    pub(crate) fn status_heard(&self, peer: &str, status: Status) {
+        {
+            let mut st = self.st();
+            if !st.friend(peer) {
+                return;
+            }
+            let new = tidy(status);
+            if st.status.get(peer) == Some(&new) {
+                return;
+            }
+            st.status.insert(peer.into(), new);
+        }
+        self.changed();
+    }
+
+    /// A small push to a friend who is there.
+    pub fn nudge(&self, to: &str, kind: &str) -> Result<(), String> {
+        if !PUSHES.contains(&kind) {
+            return Err("empty".into());
+        }
+        {
+            let mut st = self.st();
+            if !st.friend(to) || !st.links.contains_key(to) {
+                return Err("offline".into());
+            }
+            if st.pushed.get(to).is_some_and(|t| t.elapsed() < PUSH) {
+                return Err("soon".into());
+            }
+            st.pushed.insert(to.into(), Instant::now());
+        }
+        self.send(to, Frame::Nudge { kind: kind.into() });
+        Ok(())
+    }
+
+    pub(crate) fn nudged(&self, peer: &str, kind: &str) {
+        let (name, hue, muted) = {
+            let mut st = self.st();
+            let key = format!("<{peer}");
+            // a little less than the sender waits, so one that travelled fast still counts
+            if !st.friend(peer) || !PUSHES.contains(&kind) || st.pushed.get(&key).is_some_and(|t| t.elapsed() < PUSH / 2) {
+                return;
+            }
+            st.pushed.insert(key, Instant::now());
+            (st.name_of(peer), st.book.friends.iter().find(|f| f.id == peer).map(|f| f.hue), st.muted(peer))
+        };
+        self.tell(json!({"t": "nudge", "from": peer, "name": name, "hue": hue, "kind": kind, "muted": muted}));
+    }
+
+    /// A look, a widget, an invitation to be quiet together. An older MoonCall shows its name.
+    pub fn give(&self, conv: &str, gift: Gift) -> Result<store::Message, String> {
+        let gift = Gift { name: wire::text(&gift.name).replace('\n', " ").chars().take(80).collect(), ..gift };
+        if gift.name.is_empty() || !gift_ok(&gift) {
+            return Err(if gift.code.len() > 64 * 1024 { "large" } else { "empty" }.into());
+        }
+        self.write(conv, gift.name.clone(), None, None, Some(gift))
+    }
+}

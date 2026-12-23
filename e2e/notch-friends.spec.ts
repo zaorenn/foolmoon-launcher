@@ -1,0 +1,82 @@
+// MoonCall's friends in the notch: who is there and what they do, a small push, words, a file let go
+// on somebody's moon, and the push that comes from them.
+import { test, expect, open } from './tauri';
+import { CAN, DO, ELIF, GOING, ROOM, SNAP } from './callers';
+
+const SNAPS = { ...GOING,
+  friends: [{ ...SNAP.friends[0], status: { mood: '🎧', line: '', doing: { kind: 'music', a: 'Gülümse', b: 'Sezen Aksu' } }, pool: { n: 4, new: 2 } }, SNAP.friends[1]] };
+const shot = async (page: import('@playwright/test').Page, n: string) => { if (process.env.SHOTS) { await page.waitForTimeout(600); await page.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); } };
+const did = async (w: { calls: () => Promise<{ cmd: string; args: unknown }[]> }, what: string) => (await w.calls()).filter(c => c.cmd === 'call_do').map(c => (c.args as { what: Record<string, unknown> }).what).filter(x => x.do === what);
+
+async function friends(page: import('@playwright/test').Page) {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: DO } });
+  await expect(async () => {
+    await w.emit('notch-keys');
+    await expect(page.locator('.pager')).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await page.getByRole('button', { name: 'Friends', exact: true }).click();
+  await expect(page.locator('.pals')).toBeVisible();
+  return w;
+}
+
+test('friends show what they are up to, and get a push or a word from the notch', async ({ page }) => {
+  const w = await friends(page);
+  await expect(page.locator('.pal')).toHaveCount(3);
+  await expect(page.locator('.palcard .pt')).toContainText('Gülümse · Sezen Aksu');
+  await shot(page, 'n1-friends');
+  await page.getByRole('button', { name: 'Wave' }).click();
+  await expect.poll(() => did(w, 'nudge')).toEqual([{ do: 'nudge', to: ELIF, kind: 'wave' }]);
+  await expect(page.locator('.palcard')).toContainText('Elif saw it');
+  const box = page.getByRole('textbox', { name: 'Write to Elif…' });
+  await box.fill('Geliyorum');
+  await box.press('Enter');
+  await expect.poll(() => did(w, 'say')).toEqual([{ do: 'say', conv: ELIF, text: 'Geliyorum', re: null }]);
+  // someone who is away is written to as well; the words wait for them
+  await page.getByRole('option', { name: 'Can' }).click();
+  await expect(page.locator('.palcard .pt')).toContainText('not here');
+  await expect(page.getByRole('button', { name: 'Wave' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Write to Can…' })).toBeVisible();
+});
+
+test('a file dragged over the notch goes to the friend whose moon it is let go on', async ({ page }) => {
+  const w = await friends(page);
+  const paths = ['C:\\Users\\ada\\plan.pdf'];
+  await w.emit('tauri://drag-enter', { paths, position: { x: 340, y: 60 } });
+  const elif = page.locator('.paldrop [data-pal]', { hasText: 'Elif' });
+  await expect(elif).toBeVisible();
+  await page.waitForTimeout(500);
+  const b = (await elif.boundingBox())!, at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await w.emit('tauri://drag-over', { position: at });
+  await expect(elif).toHaveClass(/\bon\b/);
+  await shot(page, 'n2-drop');
+  await w.emit('tauri://drag-drop', { paths, position: at });
+  await expect.poll(() => did(w, 'offer')).toEqual([{ do: 'offer', conv: ELIF, path: paths[0] }]);
+  expect((await w.calls()).some(c => c.cmd === 'shelf_add')).toBe(false);
+  await expect(page.locator('.palcard')).toContainText('Sent to Elif');
+  // anywhere else it is put on the shelf as before
+  await w.emit('tauri://drag-enter', { paths, position: { x: 2, y: 2 } });
+  await w.emit('tauri://drag-drop', { paths, position: { x: 2, y: 2 } });
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'shelf_add').length).toBe(1);
+});
+
+test('a push comes down as a card, and is given back with one press', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: DO } });
+  await expect.poll(async () => (await w.calls()).some(c => c.cmd === 'call_state')).toBe(true);
+  await page.waitForTimeout(400);
+  await w.emit('call', { t: 'nudge', from: CAN, name: 'Can', hue: 95, kind: 'coffee', muted: true });
+  await page.waitForTimeout(300);
+  await expect(page.locator('.nudgec')).toHaveCount(0);
+  await w.emit('call', { t: 'nudge', from: ELIF, name: 'Elif', hue: 350, kind: 'coffee', muted: false });
+  await expect(page.locator('.nudgec')).toContainText('asks you for a coffee');
+  await shot(page, 'n3-nudge');
+  await page.getByRole('button', { name: 'Back at you' }).click();
+  await expect.poll(() => did(w, 'nudge')).toEqual([{ do: 'nudge', to: ELIF, kind: 'coffee' }]);
+  await expect(page.locator('.nudgec')).toHaveCount(0, { timeout: 4000 });
+});
+
+test('without MoonCall there is no such tab', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: { on: false, runs: false, folder: '' } } });
+  await expect(async () => { await w.emit('notch-keys'); await expect(page.locator('.pager')).toBeVisible({ timeout: 500 }); }).toPass();
+  await expect(page.getByRole('button', { name: 'Friends', exact: true })).toHaveCount(0);
+  void ROOM;
+});

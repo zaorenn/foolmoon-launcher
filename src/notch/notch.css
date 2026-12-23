@@ -334,6 +334,7 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .shead small{font-size:var(--f1);color:var(--ink3);font-variant-numeric:tabular-nums}
 .shead svg{color:var(--ink)}
 .szone{height:92px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--ink2);text-align:center;padding:0 24px;transition:background var(--d2),color var(--d2)}
+.szone.dim{opacity:.45}
 .szone b{font-size:var(--f3);font-weight:600;color:var(--ink)}
 .szone small{font-size:var(--f2);color:var(--ink3);line-height:1.35}
 .shelf.over .szone{background:color-mix(in srgb,var(--acc) 14%,var(--sunk));color:var(--acc2)}
@@ -548,10 +549,10 @@ button.pg:not(.on):hover{color:var(--ink2)}
 /* Motion that says what happened, and which way. */
 /* Panels come in from the side the wheel or the arrow keys went; when the notch opens or a card
    arrives (a task, a message, dictation), its content comes down out of the notch's edge. */
-.pill[data-slide="1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb){animation:pan-r var(--d3) var(--out) both}
-.pill[data-slide="-1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb){animation:pan-l var(--d3) var(--out) both}
-.pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb),.pin>:is(.msg,.dict){animation:drop-in var(--d3) var(--out) both}
-.stage.low .pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb),.stage.low .pin>:is(.msg,.dict){animation-name:rise-in}
+.pill[data-slide="1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals){animation:pan-r var(--d3) var(--out) both}
+.pill[data-slide="-1"]>.pin>:is(.bar,.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals){animation:pan-l var(--d3) var(--out) both}
+.pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals),.pin>:is(.msg,.dict){animation:drop-in var(--d3) var(--out) both}
+.stage.low .pill[data-slide="0"]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals),.stage.low .pin>:is(.msg,.dict){animation-name:rise-in}
 @keyframes pan-r{from{transform:translateX(30px);opacity:0}}
 @keyframes pan-l{from{transform:translateX(-30px);opacity:0}}
 @keyframes drop-in{from{transform:translateY(-10px);opacity:0}}

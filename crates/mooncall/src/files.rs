@@ -98,8 +98,8 @@ pub async fn send(path: &Path, size: u64, from: u64, out: &mut SendStream, mut m
     Ok(())
 }
 
-/// Takes a file into `part`, after whatever is in it already. Never more than was offered.
-pub async fn take(part: &Path, size: u64, from: u64, src: &mut RecvStream, mut moved: impl FnMut(u64)) -> Result<(), String> {
+/// Takes a file into `part`, after whatever is in it already. Never more than was offered. Gives the fingerprint of the whole.
+pub async fn take(part: &Path, size: u64, from: u64, src: &mut RecvStream, mut moved: impl FnMut(u64)) -> Result<blake3::Hash, String> {
     let mut f = tokio::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(part).await.map_err(|_| "disk")?;
     let (mut hash, mut at, mut b) = (blake3::Hasher::new(), 0u64, vec![0; STEP]);
     while at < from {
@@ -131,11 +131,12 @@ pub async fn take(part: &Path, size: u64, from: u64, src: &mut RecvStream, mut m
     drop(f);
     let mut sum = [0; 32];
     src.read_exact(&mut sum).await.map_err(|_| "stopped")?;
-    if blake3::Hash::from_bytes(sum) != hash.finalize() {
+    let hash = hash.finalize();
+    if blake3::Hash::from_bytes(sum) != hash {
         let _ = tokio::fs::remove_file(part).await;
         return Err("broken".into());
     }
-    Ok(())
+    Ok(hash)
 }
 
 #[cfg(test)]

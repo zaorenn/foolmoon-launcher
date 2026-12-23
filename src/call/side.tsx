@@ -3,7 +3,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
-import { ask, Avatar, type CallNow, type Conv, type People, RoomIcon, type Snap, T } from './parts';
+import { ask, Avatar, type CallNow, type Conv, doing, doingIcon, type People, RoomIcon, type Snap, T } from './parts';
 import { LINE, type Call } from './rtc';
 
 const badge = (n: number) => (n > 99 ? '99+' : n);
@@ -44,7 +44,7 @@ export function Home({ convs, open, q, setQ, onFriends, onOpen, line, waits, fin
       {convs.map(x => (
         <button key={x.id} className={'who' + (x.id === open ? ' on' : '') + (x.unread && !x.muted ? ' new' : '') + (x.live || x.group ? '' : ' away')} aria-current={x.id === open} onClick={() => onOpen(x.id)}>
           {x.group ? <RoomIcon name={x.name} size={32} /> : <Avatar hue={x.friend!.hue} on={x.live} />}
-          <span className="wt"><b>{x.name}{x.muted && <Ic n="mute" size={12} />}</b><small>{line(x)}</small></span>
+          <span className="wt"><b>{x.name}{x.live && x.friend?.status?.mood && <i className="mk">{x.friend.status.mood}</i>}{x.muted && <Ic n="mute" size={12} />}</b><small>{line(x)}</small></span>
           {x.unread > 0 && <em>{badge(x.unread)}</em>}
         </button>
       ))}
@@ -54,13 +54,14 @@ export function Home({ convs, open, q, setQ, onFriends, onOpen, line, waits, fin
 }
 
 /** What a group has: a place to write, and a place to talk that is walked into. */
-export function Room({ x, c, me, people, onTop, onVoice }: { x: Conv; c?: CallNow | null; me: string; people: People; onTop: () => void; onVoice: () => void }) {
+export function Room({ x, c, me, people, pool, onPool, onTop, onVoice }: { x: Conv; c?: CallNow | null; me: string; people: People; pool: boolean; onPool: (v: boolean) => void; onTop: () => void; onVoice: () => void }) {
   const g = x.group!, mine = c?.conv === x.id, n = mine ? c.peers.length + 1 : g.going ?? 0;
   return <>
     <button className="roomtop" onClick={onTop} title={T.details}><b>{x.name}</b><Ic n="chevd" sw={2} size={16} /></button>
     <div className="list">
       <h2>{T.textRooms}</h2>
-      <div className="row on" aria-current="true"><Ic n="hash" size={18} /><span>{T.general}</span>{x.muted && <Ic n="mute" size={14} />}</div>
+      <button className={'row' + (pool ? '' : ' on')} aria-current={!pool} onClick={() => onPool(false)}><Ic n="hash" size={18} /><span>{T.general}</span>{x.muted && <Ic n="mute" size={14} />}</button>
+      <button className={'row' + (pool ? ' on' : '')} aria-current={pool} onClick={() => onPool(true)}><Ic n="box" size={18} /><span>{T.pool}</span>{!!g.pool?.new && <em>{badge(g.pool.new)}</em>}</button>
       <h2>{T.voiceRooms}</h2>
       <button className={'row' + (mine ? ' in' : '')} disabled={!g.joined || mine} title={mine ? undefined : g.going ? T.comeIn : T.call} onClick={onVoice}><Ic n="vol" size={18} /><span>{T.voice}</span></button>
       {mine ? [me, ...c.peers].map(id => <div key={id} className="invoice"><Avatar hue={people.get(id)?.hue ?? 0} on size={24} /><span>{people.get(id)?.name ?? '?'}</span></div>) : n > 0 && <button className="invoice go" onClick={onVoice}><Ic n="people" size={15} /><span>{T.inside(n)}</span><b>{T.comeIn}</b></button>}
@@ -82,10 +83,10 @@ export function Voice({ call, name, waits, onShow, onLeave }: { call: Call; name
   );
 }
 
-export function Me({ me, online, mic, deaf, onMic, onDeaf }: { me: NonNullable<Snap['me']>; online: boolean; mic: boolean; deaf: boolean; onMic: () => void; onDeaf: () => void }) {
+export function Me({ me, online, mic, deaf, onMic, onDeaf, onMood }: { onMood: () => void; me: NonNullable<Snap['me']>; online: boolean; mic: boolean; deaf: boolean; onMic: () => void; onDeaf: () => void }) {
   return (
     <div className="meb">
-      <Avatar hue={me.hue} on={online} /><span className="wt"><b>{me.name}</b><small>{online ? T.online : T.joining}</small></span>
+      <button className="mewho" onClick={onMood} title={T.mTitle} aria-label={T.mTitle}><Avatar hue={me.hue} on={online} /><span className="wt"><b>{me.name}{me.status?.mood && <i className="mk">{me.status.mood}</i>}</b><small>{doingIcon(me.status) && <Ic n={doingIcon(me.status)} size={11} />}{doing(me.status) || (online ? T.online : T.joining)}</small></span></button>
       <button className={'sb' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={onMic}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
       <button className={'sb' + (deaf ? ' off' : '')} aria-pressed={!deaf} title={deaf ? T.deafOff : T.deafOn} aria-label={deaf ? T.deafOff : T.deafOn} onClick={onDeaf}><Ic n={deaf ? 'phonesoff' : 'phones'} size={18} /></button>
       <button className="sb" title={T.settings} aria-label={T.settings} onClick={() => invoke('settings_open', { page: 'call' }).catch(() => {})}><Ic n="tune" size={18} /></button>

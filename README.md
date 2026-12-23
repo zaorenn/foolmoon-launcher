@@ -158,6 +158,10 @@ list. Groups stand down the left edge, each with a place to write and a voice ro
 in the notch and is answered there. A file is taken by holding its button down, so nothing
 arrives by a stray click. Off until you turn it on in Settings ▸ MoonCall.
 
+Every conversation has a pool where files, notes, links, looks and widgets stay for everybody in it, and come
+from whoever has them, with no server that keeps a copy. Focus together, see what a friend is listening to,
+wave from the notch, or drop a file on their moon.
+
 <p align="center">
   <img src="docs/mooncall.webp" width="760" alt="MoonCall: groups down the edge, friends as moons, a conversation with a file and an answer, and the friend's card on the right">
 </p>
@@ -319,7 +323,8 @@ and one focus session, straight from one another on this PC, with no server betw
   files themselves stay where they are.
 - A weather tab with the weather now and the days ahead, and the temperature next to the clock
   when nothing is playing.
-- Incoming chat messages with a reply box right under them.
+- Notifications of this PC and of a paired phone in one list, answered in place; a one-time code is one click from the clipboard.
+- MoonCall's friends as a row of moons: what they are up to, a push, a word, a call; a dragged file let go on one goes to them.
 - Back after ten minutes or more, one card says who called and wrote, what MoonAgent finished, which
   timers rang and what was downloaded meanwhile.
 - A system panel, if you want it: processor, memory, graphics load and memory, the loaded model,
@@ -348,7 +353,10 @@ and one focus session, straight from one another on this PC, with no server betw
 
 ### MoonCall
 
-- Messages with replies, reactions and taking back; files up to 500 MB; voice, video and screen sharing; groups of up to eight.
+- Messages with replies, reactions and taking back; files up to 500 MB; voice, video and screen sharing; groups of up to 24, with
+  a code to come in by; up to eight in one call.
+- A pool for every conversation: signed, kept on everybody's PC, and fetched from whoever has the file and is nearest.
+- Looks and widgets as presents, focus sessions together, a status line, and small pushes that come down in the notch.
 - Two PCs connect to each other directly and everything between them is encrypted from end to end. When there is no direct way (two
   strict home networks), a helper server passes on what is already encrypted; then files are limited to 25 MB.
 - What you write to a friend who is away waits on your PC and goes out when you are both on.

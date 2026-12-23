@@ -17,3 +17,4 @@
 .hues button.on{background:var(--sunk);box-shadow:var(--sink-1),0 0 0 1.5px var(--acc2)}
 .hues button:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 @media (forced-colors: active){.fl{fill:CanvasText}.fd{fill:GrayText}}
+.room{display:grid;place-items:center;flex:none;border-radius:50%;background:light-dark(hsl(var(--hue,0) 38% 82%),hsl(var(--hue,0) 26% 27%));color:light-dark(hsl(var(--hue,0) 60% 24%),hsl(var(--hue,0) 70% 88%));font-weight:600;letter-spacing:-.01em;transition:border-radius var(--d3) var(--out),background var(--d2)}

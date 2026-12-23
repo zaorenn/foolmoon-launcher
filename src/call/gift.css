@@ -1,0 +1,17 @@
+/* a present in a conversation, and the same pictures on a pool's cards */
+.gift{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 12px;width:320px;max-width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:var(--r3);background:var(--in0,rgb(0 0 0 / .2));animation:gift-in var(--d4) var(--out)}
+@keyframes gift-in{from{opacity:0;transform:translateY(8px) scale(.96)}}
+.gift>:is(.gf-look,.gf-wid,.gf-moon,.gf-bad){grid-column:1/-1}
+.gf-look{display:block;overflow:hidden;border-radius:var(--r2);aspect-ratio:16/9;background:rgb(0 0 0 / .25)}
+.gf-look .dstage{width:100%}
+.gf-wid{display:grid;place-items:center;height:170px;overflow:hidden;border-radius:var(--r2);background:linear-gradient(140deg,#3a2a33,#1a1620) center/cover}
+.gf-bad{display:flex;align-items:center;justify-content:center;gap:8px;height:80px;border-radius:var(--r2);background:rgb(0 0 0 / .2);color:var(--ink3);font-size:var(--f2)}
+.gf-t{display:flex;flex-direction:column;min-width:0;line-height:1.35}
+.gf-t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gf-t small{color:var(--ink2);font-size:var(--f2)}
+.gf-moon{position:relative;display:flex;align-items:baseline;justify-content:center;gap:5px;height:92px;overflow:hidden;border-radius:var(--r2);background:radial-gradient(circle at 50% 120%,color-mix(in srgb,var(--acc) 42%,transparent),transparent 62%),rgb(0 0 0 / .26);line-height:92px}
+.gf-moon b{position:relative;font:600 34px/92px var(--font);font-variant-numeric:tabular-nums}
+.gf-moon b svg{vertical-align:-3px}
+.gf-moon small{position:relative;color:var(--ink2);font-size:var(--f3)}
+.gf-moon i{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 40%,transparent);opacity:var(--k);animation:gift-breath 6s ease-in-out infinite}
+@keyframes gift-breath{50%{transform:scale(1.35);opacity:calc(var(--k) * .25)}}

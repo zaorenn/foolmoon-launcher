@@ -53,6 +53,16 @@ pub struct Invite {
     pub until: u64,
 }
 
+/// A code that opens a group for more than one person, until it is over or taken back.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RoomCode {
+    pub room: String,
+    pub secret: String,
+    pub code: String,
+    pub until: u64,
+}
+
 /// Someone else's code this PC is trying to use; they may be offline for now.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -102,6 +112,8 @@ pub struct Book {
     pub owed: HashMap<String, Vec<serde_json::Value>>,
     /// The last message looked at in each conversation.
     pub read: HashMap<String, u64>,
+    pub room_codes: Vec<RoomCode>,
+    pub status: crate::wire::Status,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +173,8 @@ pub struct Message {
     pub file: Option<FileInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<CallNote>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift: Option<crate::side::Gift>,
     /// For what was written here: who it is for, who has it and who looked at it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub to: Vec<String>,

@@ -15,17 +15,21 @@ import { composing, loose } from '../ui/text';
 import { daysAgo } from '../ui/time';
 import { Friends, type Tab } from './friends';
 import { Message } from './message';
+import { Mood } from './mood';
+import { Plus } from './plus';
+import { PoolPage } from './pool';
+import { Push } from './push';
 import { Info, Invite, Join, NewRoom } from './sheets';
 import { Home, Me, Rail, Room, Voice } from './side';
 import { Stage } from './stage';
 import { Who } from './who';
 import { Call } from './rtc';
-import { ask, Avatar, CALLS, clock, type Conv, dayName, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
+import { ask, Avatar, CALLS, clock, type Conv, dayName, doing, Face, Faces, Hue, HUES, L, type Live, type Msg, nameOf, pushSign, type Ring, RoomIcon, say, shortDay, type Snap, span, T, wayName } from './parts';
 
 document.documentElement.lang = L;
 watchLook();
 
-type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | null;
+type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | { k: 'mood' } | null;
 
 /* ── the first time ───────────────────────────────────────────────────────── */
 function Hello({ onDone }: { onDone: () => void }) {
@@ -83,6 +87,9 @@ function Window() {
   const [gone, setGone] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab | ''>('');
   const [emo, setEmo] = useState(false);
+  /** The pool of the open conversation is in front, not what was written there. */
+  const [pool, setPool] = useState(false);
+  const [nudged, setNudged] = useState<{ n: number; name: string; hue: number; kind: string } | null>(null);
   // the people on the right: there when there is room, and as it was left
   const [side, setSide] = useState(() => kept('call.people', true) && innerWidth >= 1000);
   // the microphone and what is heard, as they were left; they hold for the next call as well
@@ -90,8 +97,8 @@ function Window() {
   const [deaf, setDeaf] = useState(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const call = useRef<Call | null>(null);
-  const now = useRef({ open, snap });
-  now.current = { open, snap };
+  const now = useRef({ open, snap, pool });
+  now.current = { open, snap, pool };
   const scroll = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const find = useRef<HTMLInputElement>(null);
@@ -99,16 +106,19 @@ function Window() {
   const [low, setLow] = useState(false);
 
   const load = useCallback(() => invoke<Snap>('call_state').then(setSnap, () => {}), []);
-  const seen = useCallback(() => { const c = now.current.open; if (c && document.hasFocus()) ask({ do: 'read', conv: c }).catch(() => {}); }, []);
+  const seen = useCallback(() => { const c = now.current.open; if (c && !now.current.pool && document.hasFocus()) ask({ do: 'read', conv: c }).catch(() => {}); }, []);
 
   useEffect(() => {
     load();
     let later = 0;
     // what comes in a burst is asked about once
     const soon = () => { clearTimeout(later); later = window.setTimeout(load, 70); };
-    let quiet = 0;
+    let quiet = 0, poked = 0;
     const heard = (e: { t: string } & Record<string, any>) => {
-      if (e.t === 'state' || e.t === 'call' || e.t === 'friend') soon();
+      if (e.t === 'state' || e.t === 'call' || e.t === 'friend' || e.t === 'pool') soon();
+      if (e.t === 'nudge') { setNudged({ n: Date.now(), name: e.name, hue: e.hue ?? 0, kind: e.kind }); clearTimeout(poked); poked = window.setTimeout(() => setNudged(null), 3400); }
+      if (e.t === 'room-in' || e.t === 'room-open') soon();
+      if (e.t === 'room-open') { setSheet(null); setPool(false); setOpen(e.conv); }
       if (e.t === 'rtc') call.current?.heard(e.from, e.data);
       if (e.t === 'msg' && e.conv === now.current.open) { setMsgs(l => (l.some(m => m.id === e.msg.id) ? l : [...l, e.msg])); setTyping(null); seen(); }
       if (e.t === 'msg') soon();
@@ -121,13 +131,13 @@ function Window() {
     };
     const un = [
       on<any>('call', heard),
-      on<string>('call-show', c => setOpen(c)),
+      on<string>('call-show', c => { setOpen(c); setPool(false); }),
       on<{ over: boolean; paths?: string[] }>('call-drop', d => { setOver(d.over); if (d.paths) send(d.paths); }),
     ];
     // listening first, then what was said before is handed over; nothing falls between
     Promise.all(un).then(() => invoke<any[]>('call_ready')).then(q => { early.current = [...(q ?? [])]; redraw(); }, () => {});
     window.addEventListener('focus', seen);
-    return () => { un.forEach(u => u.then(f => f())); window.removeEventListener('focus', seen); clearTimeout(later); clearTimeout(quiet); };
+    return () => { un.forEach(u => u.then(f => f())); window.removeEventListener('focus', seen); clearTimeout(later); clearTimeout(quiet); clearTimeout(poked); };
   }, []);
   const early = useRef<any[] | null>(null);
 
@@ -172,6 +182,8 @@ function Window() {
     area.current?.focus();
     return () => { on = false; };
   }, [open, !!here, joined]);
+  // back from the pool: what came meanwhile is read now
+  useEffect(() => { setBad(''); if (!pool) { seen(); stick.current = true; } }, [pool]);
   useEffect(() => { if (open) DRAFTS.set(open, text); }, [text]);
 
   const older = useRef<{ h: number } | null>(null);
@@ -207,16 +219,20 @@ function Window() {
     setText(''); setRe(null); setBad(''); stick.current = true; told.current = 0;
     ask({ do: 'say', conv: here.id, text: was, re: to?.id ?? null }).catch(e => { setText(was); setRe(to); setBad(say(e)); });
   };
+  const put_ = (conv: string, path: string) => ask({ do: 'pool-add', conv, kind: 'file', name: '', about: '', what: path }).then(() => {}, e => setBad(say(e)));
+  const pick = () => invoke<string | null>('call_pick').then(p => { if (p) send([p]); }, () => {});
+  const pickPool = () => { const conv = now.current.open; invoke<string | null>('call_pick').then(p => { if (p) put_(conv, p).then(() => setPool(true)); }, () => {}); };
   const send = (paths: string[]) => {
     const conv = now.current.open;
     if (!conv) return;
     stick.current = true; setBad('');
+    if (now.current.pool) { paths.slice(0, 20).reduce((p, path) => p.then(() => put_(conv, path)), Promise.resolve()); return; }
     paths.slice(0, 20).reduce((p, path) => p.then(() => ask({ do: 'offer', conv, path }).then(() => {}, e => setBad(say(e)))), Promise.resolve());
   };
   const ring = (video: boolean, conv = here?.id) => { if (!conv) return; setBad(''); want.current = video; ask({ do: 'start', conv }).catch(e => { want.current = false; setBad(say(e)); }); };
   const answer = (yes: boolean) => { const r = snap?.ringing; if (r && yes) setOpen(r.conv); ask({ do: 'answer', yes }).catch(() => {}); };
 
-  const go = (id: string) => { setOpen(id); setEmo(false); };
+  const go = (id: string) => { setOpen(id); setEmo(false); setPool(false); };
   const micTo = (yes: boolean) => { setMic(yes); localStorage.setItem('call.micon', yes ? '1' : '0'); if (yes) setDeaf(false); call.current?.mute(!yes); };
   const deafTo = (yes: boolean) => { setDeaf(yes); call.current?.mute(yes || !mic); };
   const sideTo = (yes: boolean) => { setSide(yes); localStorage.setItem('call.people', yes ? '1' : '0'); };
@@ -248,8 +264,10 @@ function Window() {
     if (x.friend?.blocked) return T.blocked;
     if (typing?.conv === x.id) return T.typing(names(typing.from));
     if (x.group?.going) return T.goes(x.group.going);
+    // what a friend does now is worth more than the last thing said, once that was read
+    if (x.live && !x.unread && doing(x.friend?.status)) return doing(x.friend!.status);
     if (!m) return x.friend ? (x.live ? T.here : T.away) : T.members(x.group!.members.length);
-    const t = m.gone ? T.dropped : m.call ? (m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed) : m.file ? m.file.name : m.text ?? '';
+    const t = m.gone ? T.dropped : m.call ? (m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed) : m.file ? m.file.name : m.gift ? `${m.gift.kind === 'focus' ? T.gFocus : m.gift.kind === 'look' ? T.gLook : T.gWidget} · ${m.gift.name}` : m.text ?? '';
     return m.call || m.gone ? t : !m.from ? `${T.you}: ${t}` : x.group ? `${names(m.from)}: ${t}` : t;
   };
   const when = (ms: number) => (daysAgo(ms, Date.now()) === 0 ? clock(ms) : shortDay(ms));
@@ -263,14 +281,14 @@ function Window() {
 
   return (
     <div className="cw slab" onKeyDown={key}>
-      <Rail convs={convs} open={open} home={!here?.group} c={c} onHome={() => go('')} onOpen={go} menu={menu} setMenu={setMenu} canRoom={friends.some(x => !x.blocked)}
+      <Rail convs={convs} open={open} home={!here?.group} c={c} onHome={() => go('')} onOpen={go} menu={menu} setMenu={setMenu} canRoom
         onInvite={() => setSheet({ k: 'invite' })} onJoin={() => setSheet({ k: 'join' })} onRoom={() => setSheet({ k: 'room' })} />
       <div className="side">
         {here?.group && joined
-          ? <Room x={here} c={c} me={me.id} people={people} onTop={() => setSheet({ k: 'info', id: here.id })} onVoice={() => ring(false)} />
+          ? <Room x={here} c={c} me={me.id} people={people} pool={pool} onPool={setPool} onTop={() => setSheet({ k: 'info', id: here.id })} onVoice={() => ring(false)} />
           : <Home convs={dms} open={here ? open : ''} q={q} setQ={setQ} find={find} waits={waits} line={line} onOpen={go} onFriends={() => go('')} />}
         {c && call.current && <Voice call={call.current} name={callName} waits={!c.since} onShow={() => go(c.conv)} onLeave={leave} />}
-        <Me me={me} online={snap.online !== false} mic={micOn} deaf={deaf} onMic={() => micTo(!micOn)} onDeaf={() => deafTo(!deaf)} />
+        <Me me={me} online={snap.online !== false} mic={micOn} deaf={deaf} onMic={() => micTo(!micOn)} onDeaf={() => deafTo(!deaf)} onMood={() => setSheet({ k: 'mood' })} />
       </div>
 
       <main className={(c ? 'incall' : '') + (big ? ' big' : '')}>
@@ -291,16 +309,18 @@ function Window() {
         ) : <>
           <header>
             <button className="ttl2" onClick={() => setSheet({ k: 'info', id: here.id })} title={T.details}>
-              {here.group ? <Ic n="hash" size={20} /> : <Avatar hue={here.friend!.hue} on={here.live} size={26} />}
-              <b>{here.group ? T.general : here.name}</b><i className="vl" />
+              {here.group ? <Ic n={pool ? 'box' : 'hash'} size={20} /> : <Avatar hue={here.friend!.hue} on={here.live} size={26} />}
+              <b>{here.group ? (pool ? T.pool : T.general) : here.name}</b><i className="vl" />
               <small>{here.friend ? (here.friend.blocked ? T.blocked : here.live ? wayName(here.friend.live) : here.friend.seen ? T.seen(when(here.friend.seen)) : T.never) : here.group!.members.filter(m => m.id !== me.id).map(m => m.name).join(', ')}</small>
             </button>
             {!c && !ringing && (here.group?.going ? <button className="act ok" onClick={() => ring(false)}><Ic n="phone" size={15} />{T.comeIn}</button> : <><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.call : T.e.offline} aria-label={T.call} onClick={() => ring(false)}><Ic n="phone" size={20} /></button><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.video : T.e.offline} aria-label={T.video} onClick={() => ring(true)}><Ic n="cam" size={20} /></button></>)}
+            {here.friend && here.live && !here.friend.blocked && <Push to={here.id} name={here.name} className="hb" onBad={setBad} />}
+            <button className={'hb' + (pool ? ' on' : '')} aria-pressed={pool} title={T.poolOf} aria-label={T.poolOf} onClick={() => setPool(p => !p)}><Ic n="box" size={20} />{!pool && !!(here.friend ?? here.group)?.pool?.new && <em>{(here.friend ?? here.group)!.pool!.new}</em>}</button>
             <button className={'hb' + (side ? ' on' : '')} aria-pressed={side} title={T.people} aria-label={T.people} onClick={() => sideTo(!side)}><Ic n="people" size={20} /></button>
           </header>
           {c && c.conv === here.id && call.current && <Stage call={call.current} c={c} me={me} people={people} gone={gone} big={big} deaf={deaf} mic={micOn} onMic={micTo} onBig={() => setBig(b => !b)} name={callName} onLeave={leave} />}
           <div className="under">
-            <div className="convo">
+            {pool ? <PoolPage x={here} ago={when} moving={moving} onBad={setBad} bad={bad} /> : <div className="convo">
               <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
                 <div className="col" role="log" aria-live="polite">
                   {(top || !msgs.length) && <div className="began">{here.group ? <Faces list={here.group.members.filter(m => m.id !== me.id)} size={72} /> : <Face hue={here.friend!.hue} on={here.live} size={72} />}<h1>{here.name}</h1><p>{msgs.length ? T.begin(here.name) : T.empty(here.name)}</p></div>}
@@ -324,7 +344,7 @@ function Window() {
                 <form className="composer" onSubmit={e => { e.preventDefault(); post(); }}>
                   {re && <div className="reb"><Ic n="answer" size={14} /><b>{re.from ? names(re.from) : T.you}</b><span>{re.text || re.file?.name}</span><button type="button" onClick={() => setRe(null)} aria-label={T.no} title={T.no}><Ic n="x" sw={2} size={13} /></button></div>}
                   <div className="cb">
-                    <button type="button" className="rb plus" title={T.attach} aria-label={T.attach} disabled={here.friend?.blocked} onClick={() => invoke<string | null>('call_pick').then(p => { if (p) send([p]); }, () => {})}><Ic n="plus" sw={2.4} size={15} /></button>
+                    <Plus conv={here.id} off={!!here.friend?.blocked} onFile={pick} onPool={pickPool} onBad={setBad} />
                     <textarea ref={area} rows={1} value={text} maxLength={8000} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } }} />
                     <span className="emow" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setEmo(false); }}>
                       <button type="button" className={'rb' + (emo ? ' on' : '')} title={T.emoji} aria-label={T.emoji} aria-expanded={emo} disabled={here.friend?.blocked} onClick={() => setEmo(x => !x)}><Ic n="smile" size={21} /></button>
@@ -335,13 +355,15 @@ function Window() {
                 </form>
                 <div className={'note' + (bad ? ' on' : '')} role="status">{bad || (typing?.conv === here.id ? <span className="typ"><i /><i /><i /><b>{T.typing(names(typing.from))}</b></span> : '\u00a0')}</div>
               </div>
-            </div>
-            {side && <Who x={here} me={me.id} when={when} onInfo={() => setSheet({ k: 'info', id: here.id })} />}
+            </div>}
+            {side && <Who x={here} me={me.id} when={when} onInfo={() => setSheet({ k: 'info', id: here.id })} onPool={() => setPool(true)} />}
           </div>
         </>}
-        {over && here && joined && <div className="dropv"><span><Ic n="upload" size={34} />{T.dropHere}</span></div>}
+        {over && here && joined && <div className="dropv"><span><Ic n={pool ? 'box' : 'upload'} size={34} />{pool ? T.dropPool : T.dropHere}</span></div>}
       </main>
 
+      {nudged && <div className={'nudged ' + nudged.kind} key={nudged.n} role="status"><i aria-hidden="true">{pushSign(nudged.kind)}</i><span><Face hue={nudged.hue} on size={26} /><b>{T.pushed[nudged.kind]?.(nudged.name) ?? nudged.name}</b></span></div>}
+      {sheet?.k === 'mood' && <Mood snap={snap} onClose={() => setSheet(null)} />}
       {sheet?.k === 'invite' && <Invite snap={snap} onClose={() => setSheet(null)} />}
       {sheet?.k === 'join' && <Join onClose={() => setSheet(null)} />}
       {sheet?.k === 'room' && <NewRoom friends={friends.filter(x => !x.blocked)} onClose={() => setSheet(null)} onMade={id => { setSheet(null); go(id); }} />}

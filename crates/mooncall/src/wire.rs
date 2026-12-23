@@ -25,6 +25,46 @@ pub struct Hello {
     /// The secret of an invite, in hex, when this is the first time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invite: Option<String>,
+    /// The answer to a group's code: this is the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Door>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Door {
+    pub id: String,
+    pub name: String,
+}
+
+/// What a friend shows beside their name: a sign, a line, and what they do right now if they let it be seen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Status {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mood: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub line: String,
+    #[serde(skip_serializing_if = "none")]
+    pub until: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doing: Option<Doing>,
+}
+
+/// `music` with title and artist, `focus` with when it ends, `play` with the game.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Doing {
+    pub kind: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub a: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub b: String,
+    #[serde(skip_serializing_if = "none")]
+    pub until: u64,
+}
+
+fn none(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -77,6 +117,8 @@ pub enum Frame {
         re: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file: Option<Offer>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gift: Option<crate::side::Gift>,
     },
     /// The message is on the other PC's disk.
     Got { id: String },
@@ -101,6 +143,15 @@ pub enum Frame {
     Leave { call: String, #[serde(default)] why: String },
     /// A call goes on in this group, for a member who is not in it: nothing rings.
     Going { call: String, group: String },
+    Status { status: Status },
+    /// A tap on the shoulder. One that comes while its receiver is away is not kept.
+    Nudge { kind: String },
+    /// Entries of a conversation's pool this PC knows.
+    Pool { #[serde(default, skip_serializing_if = "Option::is_none")] group: Option<String>, items: Vec<crate::pool::Item> },
+    /// The pool's files this PC can hand out.
+    Have { #[serde(default, skip_serializing_if = "Option::is_none")] group: Option<String>, ids: Vec<String> },
+    /// One of them, from this byte on.
+    Want { id: String, #[serde(default, skip_serializing_if = "Option::is_none")] group: Option<String>, from: u64 },
     /// What the browser parts of a call tell each other.
     Rtc { call: String, data: serde_json::Value },
     #[serde(other)]
@@ -179,7 +230,7 @@ mod tests {
     fn a_newer_apps_frame_is_skipped_not_a_mistake() {
         assert_eq!(serde_json::from_str::<Frame>(r#"{"t":"hologram","x":1}"#).unwrap(), Frame::Unknown);
         assert_eq!(serde_json::from_str::<Frame>(r#"{"t":"got","id":"a","more":2}"#).unwrap(), Frame::Got { id: "a".into() });
-        let f = Frame::Say { id: "1".into(), group: None, at: 5, text: "hi".into(), re: None, file: None };
+        let f = Frame::Say { id: "1".into(), group: None, at: 5, text: "hi".into(), re: None, file: None, gift: None };
         assert_eq!(serde_json::from_str::<Frame>(&serde_json::to_string(&f).unwrap()).unwrap(), f);
     }
 

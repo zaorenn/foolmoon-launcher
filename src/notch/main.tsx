@@ -18,6 +18,9 @@ import { LiveWords } from './words';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { isGoodbye } from './bye';
+import { NudgeCard, PalsPanel, sendTo, useNudge, usePals } from './friends';
+import { say as palSay } from '../call/parts';
+import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
 import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
@@ -38,7 +41,7 @@ let setLookNow: (l: Look) => void = () => {};
 watchLook(l => { setMotion(motionMode(l)); setLookNow(l); });
 
 const L = lang();
-const T = i18n.T[L];
+const T = i18n.T[L], PN = PALS[L];
 
 type Step = { id: string; title: string; kind: string; status: string; detail?: string; t: number };
 type Said = { role: string; text: string; blocks?: Block[] };
@@ -193,7 +196,7 @@ const PERM = {
 /** The pill's corner radius in each mode, in pixels, scaled from the user's resting notchRadius. */
 const cornerOf = (mode: string, base = 18) => {
   const r = Math.min(32, Math.max(10, Math.round(base || 18)));
-  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox'
+  return mode === 'agent' || mode === 'msg' || mode === 'recap' || mode === 'callin' || mode === 'upd' || mode === 'music' || mode === 'shelf' || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'nudge'
     ? Math.min(32, r + 6)
     : mode === 'dict'
       ? Math.min(32, r + 3)
@@ -800,10 +803,18 @@ function Notch() {
   // opens on the clock or the player again after a moment closed (on MoonAgent while it works).
   // Files dragged over it open the shelf.
   const [panel, setPanel] = useState<Panel>('now');
-  const list = panelsOf(look);
+  const pals = usePals();
+  const list = panelsOf(look, pals.length > 0);
   const phone = usePhone();
   const news = useInbox(opens && panel === 'inbox');
-  const shelf = useShelf(look.shelf, () => setPanel('shelf'));
+  const push = useNudge(focusOn);
+  const [palNote, setPalNote] = useState('');
+  const toPal = (pal: string, paths: string[]) => {
+    const n = pals.find(p => p.id === pal)?.name ?? '';
+    setPanel('friends');
+    sendTo(pal, paths).then(() => { cue('drop'); setPalNote(PN.gave(n)); }, e => setPalNote(palSay(e))).finally(() => window.setTimeout(() => setPalNote(''), 3200));
+  };
+  const shelf = useShelf(look.shelf, () => setPanel('shelf'), toPal);
   // Which tab the notch opens on next time: MoonAgent while it works; otherwise the last one seen,
   // the first one, or (the default) the one that fits: the player while a song plays, focus while
   // a focus session runs, else the first.
@@ -832,7 +843,7 @@ function Notch() {
   // shelf and the weather stay a turn of the wheel away while it works; closed, it shows the work.
   const busy = active && (!opens || pan === 'agent');
   const recap = useRecap(look.recap !== false, focusOn);
-  const mode = dict ? 'dict' : calls.ring ? 'callin' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
+  const mode = dict ? 'dict' : calls.ring ? 'callin' : push.nudge && !busy && shelf.over === null ? 'nudge' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
   // An empty message box closes again when the pointer leaves, instead of holding the card open.
   useEffect(() => {
     if (hover || kb || !typing || draft.trim() || ph !== 'idle') return;
@@ -898,7 +909,7 @@ function Notch() {
       volumeBy(e.deltaY < 0 ? 2 : -2);
       return;
     }
-    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent', 'clip', 'focus', 'inbox'].includes(mode) || shelf.over !== null) return;
+    if (!['idle', 'peek', 'music', 'shelf', 'weather', 'sys', 'agent', 'clip', 'focus', 'inbox', 'friends'].includes(mode) || shelf.over !== null) return;
     if (!opens) { setRolled(true); return; }
     // One panel per notch of a mouse wheel; a touchpad's small steps add up to one.
     const s = spin.current;
@@ -1026,7 +1037,7 @@ function Notch() {
     was.current = mode;
     const g = goo.current, el = pill.current;
     if (from === mode || reduce === 'always' || !g || !el) return;
-    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus' || m === 'inbox';
+    const big = (m: string) => m === 'dict' || m === 'msg' || m === 'recap' || m === 'callin' || m === 'upd' || m === 'agent' || m === 'music' || m === 'shelf' || m === 'weather' || m === 'sys' || m === 'clip' || m === 'focus' || m === 'inbox' || m === 'friends' || m === 'nudge';
     // the notch's size setting zooms the page: what is measured is in the window's pixels, what is drawn in the page's
     const z = notchZoom(look.notchScale);
     const box = () => { const r = el.getBoundingClientRect(); return new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
@@ -1202,8 +1213,8 @@ function Notch() {
   const sideTabs = look.tabsPlace === 'side';
   const topTabs = look.tabsPlace === 'top';
   const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 23 + 12 ? 'grid' : 'col';
-  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || (mode === 'agent' && opens));
-  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
+  const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || (mode === 'agent' && opens));
+  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} waves={pals.reduce((n, p) => n + p.unread + p.fresh, 0)} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
   const name = agents.find(a => a.id === agent)?.name ?? agent;
   const label = { idle: '', starting: startNote || T.starting, thinking: T.thinking, working: T.working, speaking: T.speaking, done: T.done, failed: T.failed }[ph];
@@ -1310,6 +1321,7 @@ function Notch() {
           </motion.div>
         )}
         {mode === 'callin' && calls.ring && <RingCard key={'ring' + calls.ring.id} r={calls.ring} pet={petAt(22)} />}
+        {mode === 'nudge' && push.nudge && <NudgeCard key={'nudge' + push.nudge.n} n={push.nudge} close={push.close} hold={push.hold} />}
         {mode === 'msg' && msg && <MsgCard key={'msg' + msg.id} m={msg} a={ans} held={heldMore > 0 ? T.heldMore(heldMore) : ''} pet={petAt(22)} box={replyRef} hold={holdMsg} focus={() => { holdMsg(true); msgKeys.current = true; api.notchFocus(); }} close={put => { if (put) inbox.dismiss(msg.id); setMsg(null); }} />}
         {mode === 'recap' && recap.r && <RecapCard key="recap" r={recap.r} pet={petAt(22)} close={recap.close} hold={recap.hold} />}
         {mode === 'upd' && upd && (
@@ -1327,7 +1339,7 @@ function Notch() {
           </motion.div>
         )}
         {/* over the panel on every tab, the clock's too: the row is always the same one */}
-        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'callin' && mode !== 'upd' && pager}
+        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'callin' && mode !== 'nudge' && mode !== 'upd' && pager}
         {(mode === 'idle' || mode === 'peek') && (
       <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
@@ -1375,9 +1387,10 @@ function Notch() {
         )}
 
         {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} />}
-        {mode === 'shelf' && <Shelf {...shelf} phone={phone} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
+        {mode === 'shelf' && <Shelf {...shelf} phone={phone} pals={pals} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}
+        {mode === 'friends' && <PalsPanel pals={pals} focus={inboxKeys} note={palNote} pet={petAt(18)} />}
         {mode === 'inbox' && <InboxPanel list={news.list} phone={phone} now={nowMs} focus={inboxKeys} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}

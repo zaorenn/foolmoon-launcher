@@ -16,10 +16,12 @@ pub mod code;
 pub mod files;
 mod link;
 pub mod media;
+pub mod pool;
 mod rooms;
 mod calls;
 pub mod store;
 mod share;
+pub mod side;
 mod talk;
 pub mod wire;
 
@@ -28,12 +30,12 @@ use iroh::endpoint::{presets, Connection, QuicTransportConfig, RelayMode, VarInt
 use iroh::{Endpoint, EndpointId, RelayMap, RelayUrl, SecretKey, Watcher};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use store::{Book, Chat, Disk, Helpers, Invite, Waiting};
 use tokio::sync::{mpsc, watch, Notify};
-use wire::Frame;
+use wire::{Frame, Status};
 
 const ALPN: &[u8] = b"foolmoon/call/1";
 /// How long a code opens the door.
@@ -78,6 +80,8 @@ struct Call {
     /// Those in it now, besides this PC.
     peers: BTreeSet<String>,
     asked: BTreeSet<String>,
+    /// A big group's: it stands open while nobody else is in it, and rang nobody.
+    open: bool,
     /// When the first of them came.
     since: u64,
     mine: bool,
@@ -104,6 +108,8 @@ struct Moving {
     size: u64,
     stop: watch::Sender<bool>,
     told: Instant,
+    /// The conversation whose pool it belongs to; None for a file of a message.
+    pool: Option<String>,
 }
 
 #[derive(Default)]
@@ -122,6 +128,12 @@ struct State {
     addrs: Vec<String>,
     /// Those in the call whose connection broke, and until when they are waited for.
     gone: HashMap<String, (String, Instant)>,
+    /// How each friend who is here says they are.
+    status: HashMap<String, Status>,
+    /// Which files of which pool each of them can hand out.
+    have: HashMap<String, HashMap<String, HashSet<String>>>,
+    /// When a friend was pushed last, and (with a <) when they pushed.
+    pushed: HashMap<String, Instant>,
 }
 
 pub struct Engine {
@@ -130,8 +142,11 @@ pub struct Engine {
     sink: Sink,
     ep: Endpoint,
     me: String,
+    key: SecretKey,
     boot: u64,
     st: Mutex<State>,
+    /// By conversation, read when first needed.
+    pools: Mutex<HashMap<String, pool::Pool>>,
     media: Mutex<HashMap<String, Arc<media::Shim>>>,
     wake: Notify,
     save: Notify,
@@ -227,7 +242,7 @@ impl Engine {
             .datagram_send_buffer_size(192 * 1024)
             .build();
         let mode = relay_mode(&book);
-        let mut b = Endpoint::builder(presets::Minimal).secret_key(key).alpns(vec![ALPN.to_vec()]).relay_mode(mode).transport_config(transport);
+        let mut b = Endpoint::builder(presets::Minimal).secret_key(key.clone()).alpns(vec![ALPN.to_vec()]).relay_mode(mode).transport_config(transport);
         if book.hide {
             b = b.clear_ip_transports();
         } else {
@@ -243,6 +258,8 @@ impl Engine {
             sink: cfg.sink,
             ep,
             me,
+            key,
+            pools: Mutex::new(HashMap::new()),
             boot: u64::from_be_bytes(random()),
             st: Mutex::new(State { book, ..Default::default() }),
             media: Mutex::new(HashMap::new()),
@@ -406,7 +423,16 @@ impl Engine {
         let secret = random::<16>();
         let until = t + INVITE;
         self.where_now(&mut st);
-        let code = Code {
+        let code = self.code_for(&st, secret, until);
+        st.book.invites.push(Invite { secret: hex(&secret), code: code.clone(), until });
+        drop(st);
+        self.touch();
+        self.changed();
+        Ok(code)
+    }
+
+    fn code_for(&self, st: &State, secret: [u8; 16], until: u64) -> String {
+        Code {
             id: *self.ep.id().as_bytes(),
             secret,
             until: (until / 1000) as u32,
@@ -414,12 +440,7 @@ impl Engine {
             relay: if st.book.helpers == Helpers::Own { st.relay.clone() } else { None },
             addrs: st.addrs.iter().filter_map(|a| a.parse().ok()).take(4).collect(),
         }
-        .write();
-        st.book.invites.push(Invite { secret: hex(&secret), code: code.clone(), until });
-        drop(st);
-        self.touch();
-        self.changed();
-        Ok(code)
+        .write()
     }
 
     pub fn invite_cancel(&self, code: &str) {
@@ -535,6 +556,7 @@ impl Engine {
         if store::plain_id(conv) {
             let _ = std::fs::remove_dir_all(self.disk.dir.join("chats").join(conv));
         }
+        self.pool_forget(conv);
     }
 
     /// Thirty digits both friends see the same, to read to each other when they want to be sure
@@ -548,6 +570,13 @@ impl Engine {
     // ---- the overview ----
 
     pub fn snapshot(&self) -> Value {
+        let convs: Vec<String> = {
+            let st = self.st();
+            st.book.friends.iter().map(|f| f.id.clone()).chain(st.book.rooms.iter().map(|r| r.group.id.clone())).collect()
+        };
+        // before the state is held: the two are never held at once
+        let pools: HashMap<String, (usize, usize)> = convs.into_iter().map(|c| { let n = self.pool_new(&c); (c, n) }).collect();
+        let pool = |c: &str| pools.get(c).map(|n| json!({"n": n.0, "new": n.1}));
         let st = self.st();
         let t = now();
         let live = |id: &str| st.links.get(id).map(|l| json!({"way": l.way, "ms": l.ms}));
@@ -557,17 +586,18 @@ impl Engine {
             st.chats.get(c).map_or(0, |c| c.recent().rev().take_while(|m| m.at > read).filter(|m| !m.from.is_empty() && !m.gone).count())
         };
         json!({
-            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue},
+            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status},
             "ways": {"helpers": st.book.helpers, "own": st.book.own, "hide": st.book.hide},
             "online": st.relay.is_some(),
             "friends": st.book.friends.iter().map(|f| json!({
                 "id": f.id, "name": f.name, "nick": f.nick, "hue": f.hue, "seen": f.seen, "blocked": f.blocked, "muted": f.muted,
-                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id),
+                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "status": st.status.get(&f.id), "pool": pool(&f.id),
             })).collect::<Vec<_>>(),
             "groups": st.book.rooms.iter().map(|r| json!({
                 "id": r.group.id, "name": r.group.name, "owner": r.group.owner, "joined": r.joined, "muted": r.muted,
                 "members": r.group.members.iter().map(|m| json!({"id": m.id, "name": st.name_of(&m.id), "hue": m.hue, "joined": m.joined, "live": live(&m.id)})).collect::<Vec<_>>(),
-                "last": last(&r.group.id), "unread": unread(&r.group.id), "going": st.going.get(&r.group.id).map_or(0, |g| g.who.len()),
+                "last": last(&r.group.id), "unread": unread(&r.group.id), "pool": pool(&r.group.id),
+                "code": st.book.room_codes.iter().find(|c| c.room == r.group.id && c.until > t).map(|c| json!({"code": c.code, "until": c.until})), "going": st.going.get(&r.group.id).map_or(0, |g| g.who.len()),
             })).collect::<Vec<_>>(),
             "invites": st.book.invites.iter().filter(|i| i.until > t).map(|i| json!({"code": i.code, "until": i.until})).collect::<Vec<_>>(),
             "waiting": st.book.waiting.iter().filter(|w| w.until > t).map(|w| json!({"id": w.id, "until": w.until})).collect::<Vec<_>>(),

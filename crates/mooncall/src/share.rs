@@ -15,7 +15,7 @@ impl Engine {
         None
     }
 
-    fn part(&self, id: &str) -> PathBuf {
+    pub(crate) fn part(&self, id: &str) -> PathBuf {
         // named by the message, so it is found again; the real name comes at the end
         self.downloads.join(format!("{id}.moonpart"))
     }
@@ -59,7 +59,7 @@ impl Engine {
             if !st.links.contains_key(peer) || st.moving.contains_key(&(id.into(), peer.into())) {
                 return;
             }
-            let m = Moving { peer: peer.into(), part: Some(part), at: from, size, stop: watch::channel(false).0, told: Instant::now() };
+            let m = Moving { peer: peer.into(), part: Some(part), at: from, size, stop: watch::channel(false).0, told: Instant::now(), pool: None };
             st.moving.insert((id.into(), peer.into()), m);
         }
         self.send(peer, Frame::Take { id: id.into(), from });
@@ -102,12 +102,17 @@ impl Engine {
             self.send(peer, Frame::Stop { id, why: "missing".into() });
             return;
         }
+        self.serve(peer, id, path, f.size, from, None);
+    }
+
+    /// Sends a file of this PC to someone who may have it.
+    pub(crate) fn serve(self: &Arc<Self>, peer: &str, id: String, path: PathBuf, size: u64, from: u64, pool: Option<String>) {
         let (conn, stop) = {
             let mut st = self.st();
             let Some(conn) = st.links.get(peer).map(|l| l.conn.clone()) else { return };
             let stop = watch::channel(false).0;
             let quit = stop.subscribe();
-            if let Some(old) = st.moving.insert((id.clone(), peer.into()), Moving { peer: peer.into(), part: None, at: from, size: f.size, stop, told: Instant::now() }) {
+            if let Some(old) = st.moving.insert((id.clone(), peer.into()), Moving { peer: peer.into(), part: None, at: from, size, stop, told: Instant::now(), pool }) {
                 let _ = old.stop.send(true);
             }
             (conn, quit)
@@ -122,7 +127,7 @@ impl Engine {
                 let head = serde_json::to_vec(&json!({"id": id, "from": from})).unwrap_or_default();
                 out.write_all(&(head.len() as u32).to_le_bytes()).await.map_err(|_| "stopped")?;
                 out.write_all(&head).await.map_err(|_| "stopped")?;
-                files::send(&path, f.size, from, &mut out, |at| e.file_moved(&id, &peer, at)).await
+                files::send(&path, size, from, &mut out, |at| e.file_moved(&id, &peer, at)).await
             };
             let r = tokio::select! { r = sent => r, _ = quit.wait_for(|q| *q) => return };
             e.st().moving.remove(&(id.clone(), peer.clone()));
@@ -173,9 +178,9 @@ impl Engine {
         let key = (id.clone(), peer.clone());
         let wanted = {
             let st = self.st();
-            st.moving.get(&key).and_then(|m| Some((m.part.clone()?, m.size, m.at, m.stop.subscribe())))
+            st.moving.get(&key).and_then(|m| Some((m.part.clone()?, m.size, m.at, m.stop.subscribe(), m.pool.clone())))
         };
-        let Some((part, size, at, mut quit)) = wanted.filter(|w| w.2 == from) else {
+        let Some((part, size, at, mut quit, pool)) = wanted.filter(|w| w.2 == from) else {
             let _ = s.stop(VarInt::from_u32(1));
             return;
         };
@@ -185,9 +190,13 @@ impl Engine {
             _ = quit.wait_for(|q| *q) => { let _ = s.stop(VarInt::from_u32(1)); return }
         };
         self.st().moving.remove(&key);
+        if let Some(conv) = pool {
+            self.pool_done(&peer, &conv, &id, &part, r);
+            return;
+        }
         let Some((conv, m)) = self.file_msg(&peer, &id) else { return };
         let name = m.file.map(|f| f.name).unwrap_or_else(|| "file".into());
-        let done = r.and_then(|()| {
+        let done = r.and_then(|_| {
             let to = files::free_name(&self.downloads, &name);
             // marked before it has its name, so it never stands there unmarked
             files::from_outside(&part);
@@ -253,8 +262,12 @@ impl Engine {
         self.changed();
     }
 
-    pub(crate) fn file_stopped(&self, peer: &str, id: &str, why: &str) {
+    pub(crate) fn file_stopped(self: &Arc<Self>, peer: &str, id: &str, why: &str) {
+        let pool = self.st().moving.get(&(id.into(), peer.into())).is_some_and(|m| m.pool.is_some() && m.part.is_some());
         self.file_end(peer, id);
+        if pool {
+            return self.pool_not(peer, id);
+        }
         let Some((conv, m)) = self.file_msg(peer, id) else { return };
         if m.from.is_empty() {
             if why == "done" {

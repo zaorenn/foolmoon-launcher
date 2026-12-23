@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import { Ic } from '../ui/icons';
 import { loose } from '../ui/text';
-import { ask, Avatar, clock, type Conv, RoomIcon, say, shortDay, type Snap, T, wayName } from './parts';
+import { ask, Avatar, clock, type Conv, doing, doingIcon, RoomIcon, say, shortDay, type Snap, T, wayName } from './parts';
 import { stopWaiting } from './side';
+import { Push } from './push';
 
 export type Tab = 'on' | 'all' | 'wait' | 'add';
 
@@ -39,7 +40,8 @@ export function Friends({ snap, convs, tab, setTab, onOpen, onCall, onInfo, when
           <h2>{T.count(tab === 'on' ? T.tabOn : T.tabAll, list.length)}</h2>
           {list.map(x => (
             <div className="fr" key={x.id}>
-              <button className="open" onClick={() => onOpen(x.id)}><Avatar hue={x.friend!.hue} on={x.live} size={36} /><span className="wt"><b>{x.name}{x.muted && <Ic n="mute" size={12} />}</b><small>{x.friend!.blocked ? T.blocked : x.live ? wayName(x.friend!.live) : x.friend!.seen ? T.seen(when(x.friend!.seen)) : T.never}</small></span></button>
+              <button className="open" onClick={() => onOpen(x.id)}><Avatar hue={x.friend!.hue} on={x.live} size={36} /><span className="wt"><b>{x.name}{x.live && x.friend!.status?.mood && <i className="mk">{x.friend!.status!.mood}</i>}{x.muted && <Ic n="mute" size={12} />}</b><small>{x.live && doingIcon(x.friend!.status) && <Ic n={doingIcon(x.friend!.status)} size={12} />}{x.friend!.blocked ? T.blocked : x.live ? doing(x.friend!.status) || wayName(x.friend!.live) : x.friend!.seen ? T.seen(when(x.friend!.seen)) : T.never}</small></span></button>
+              {x.live && !x.friend!.blocked && <Push to={x.id} name={x.name} />}
               <button className="rnd" title={T.toMsg} aria-label={`${T.toMsg}: ${x.name}`} onClick={() => onOpen(x.id)}><Ic n="chats" size={18} /></button>
               <button className="rnd" disabled={!x.live || x.friend!.blocked} title={x.live ? T.call : T.e.offline} aria-label={`${T.call}: ${x.name}`} onClick={() => onCall(x.id)}><Ic n="phone" size={17} /></button>
               <button className="rnd" title={T.details} aria-label={`${T.details}: ${x.name}`} onClick={() => onInfo(x.id)}><Ic n="tune" size={17} /></button>

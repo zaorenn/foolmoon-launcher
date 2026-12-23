@@ -3,7 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { on, packs, type Pack, type PackInfo, type Settings } from '../ui/bridge';
 import { themePack, type Look } from '../ui/look';
 import { Ic } from '../ui/icons';
-import { buildMoonpackV2 } from './studio';
+import { buildMoonpackV2 } from './entry';
 import * as i18n from '../i18n/settings/packs';
 
 const TEXT = i18n.TEXT;

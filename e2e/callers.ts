@@ -17,4 +17,18 @@ export const PAGE = [
   { id: '3', from: ELIF, at: t0 + 180_000, text: 'Akşam konuşalım mı?', re: '1', react: { [ME]: '👍' } },
   { id: '4', from: ELIF, at: t0 + 240_000, call: { kind: 'missed', secs: 0 } },
 ];
-export const DO = { __by: 'what.do', map: { page: PAGE, invite: 'MOON-AAAA-BBBB-CCCC', check: '12345 67890 12345 67890 12345 67890', say: { id: '9', at: t0, text: 'x', to: [ELIF] } } };
+/** A widget as its code carries it (src/widgets/spec.ts). */
+export const WIDGET = { v: 1, id: 'own-1', name: 'Ay saati', size: 's', skin: 'smoke', layers: [{ k: 'text', x: 16, y: 56, w: 128, h: 48, t: '{time}', size: 40, weight: 600, align: 'c', font: 'display' }] };
+export const LOOK_PACK = { moonpack: 2, name: 'Bakır Gece', author: 'Elif', theme: { base: 'new', colors: { acc: '#D98A3A' }, look: { accent: '#D98A3A', material: 'frost', stone: '#2a1d12' } } };
+const thing = (id: string, kind: string, name: string, more = {}) => ({ id, by: ELIF, who: 'Elif', hue: 350, at: t0, kind, name, about: '', size: 0, code: '', danger: false, mine: false, canRemove: false, new: false, path: null, has: [], wanted: false, got: null, ...more });
+/** What a pool has: one of each kind, one on this PC, one on its way. */
+export const POOL = [
+  thing('p1', 'file', 'Tatil planı.pdf', { size: 2_400_000, has: ['Elif', 'Can'], new: true }),
+  thing('p2', 'look', 'Bakır Gece', { code: 'foolmoon://pack/x', about: 'Sıcak renkler, buzlu cam' }),
+  thing('p3', 'note', 'Oda kuralları', { code: 'Yayın saatinde sessiz olalım.\nMüzik listesi herkese açık.', by: ME, who: 'Serra', hue: 224, mine: true, canRemove: true }),
+  thing('p4', 'link', 'Film listesi', { code: 'https://letterboxd.com/films/' }),
+  thing('p5', 'file', 'oyun-kurulum.exe', { size: 88_000_000, danger: true, has: ['Elif'] }),
+  thing('p6', 'file', 'konser.mp4', { size: 200_000_000, has: ['Can'], wanted: true, got: 84_000_000 }),
+  thing('p7', 'file', 'liste.txt', { size: 4_000, path: 'C:\\Users\\someone\\Downloads\\MoonCall\\Film gecesi\\liste.txt' }),
+];
+export const DO = { __by: 'what.do', map: { pool: POOL, 'room-code': 'MOON-GRUP-AAAA-BBBB', page: PAGE, invite: 'MOON-AAAA-BBBB-CCCC', check: '12345 67890 12345 67890 12345 67890', say: { id: '9', at: t0, text: 'x', to: [ELIF] } } };
