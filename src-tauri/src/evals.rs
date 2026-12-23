@@ -70,6 +70,7 @@ pub fn quick_label(text: &str) -> Option<&'static str> {
         Intent::Own(_) => "own",
         Intent::Clock(_) => "clock",
         Intent::Battery => "battery",
+        Intent::Device(..) => "device",
         Intent::Day => "day",
         Intent::Weather { .. } => "weather",
         Intent::Calc { .. } => "calc",

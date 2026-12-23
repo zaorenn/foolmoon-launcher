@@ -99,6 +99,12 @@ fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
+/// The text copied last; nothing that was marked private is ever in the list.
+pub fn newest_text() -> Option<String> {
+    let l = HIST.get()?.items.guard();
+    l.iter().filter(|c| !c.text.is_empty()).max_by_key(|c| c.time).map(|c| c.text.clone())
+}
+
 impl History {
     fn file(&self) -> PathBuf {
         self.dir.join("history.json")

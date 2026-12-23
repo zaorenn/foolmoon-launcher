@@ -39,6 +39,7 @@ function DeviceRow({ d, flash }: { d: Device; flash: (t: string, bad?: boolean) 
   const run = (what: string, go: () => Promise<unknown>) => { setBusy(what); go().catch(e => flash(String(e), true)).finally(() => setBusy('')); };
   const files = () => run('files', () => invoke<number>('phone_send', { peer: d.id }).then(n => { if (n) flash(T.sent(n)); }));
   const clip = () => run('clip', () => clips.list().then(l => { const c = l[0]; if (!c || c.kind === 'image' || c.kind === 'files') { flash(T.noClip, true); return; } return inbox.ask(d.id, { msg: { type: 'clip', text: c.text } }).then(() => flash(T.clipSent)); }));
+  const page = () => run('page', () => invoke<string>('device_do', { what: 'page', id: d.id, name: d.name }).then(t => flash(t)));
   const ring = () => run('ring', () => inbox.ask(d.id, { msg: { type: 'ring', on: !ringing } }).then(() => setRinging(r => !r)));
   useEffect(() => { if (!ringing) return; const t = setTimeout(() => setRinging(false), 30_000); return () => clearTimeout(t); }, [ringing]);
   const p = d.battery?.percent;
@@ -52,6 +53,7 @@ function DeviceRow({ d, flash }: { d: Device; flash: (t: string, bad?: boolean) 
         <button className="btn ghost" onClick={() => setSure(false)}>{T.keep}</button>
       </> : <>
         {d.here && <button className="btn ghost" disabled={!!busy} onClick={files}><Ic n="upload" size={14} />{T.files}</button>}
+        {d.here && <button className="ib" disabled={!!busy} onClick={page} title={T.page} aria-label={T.page}><Ic n="globe" sw={1.9} size={15} /></button>}
         {d.here && <button className="ib" disabled={!!busy} onClick={clip} title={T.clip} aria-label={T.clip}><Ic n="clip" sw={1.9} size={15} /></button>}
         {d.here && isPhone(d) && <button className={'ib' + (ringing ? ' on' : '')} aria-pressed={ringing} disabled={!!busy} onClick={ring} title={ringing ? T.ringOff : T.ring} aria-label={ringing ? T.ringOff : T.ring}><Ic n="vol" sw={1.9} size={15} /></button>}
         <button className="ib" onClick={() => setSure(true)} title={T.forget} aria-label={`${T.forget}: ${d.name}`}><Ic n="trash" sw={1.9} size={15} /></button>
@@ -65,6 +67,7 @@ export function DevicesTab({ flash }: { flash: (t: string, bad?: boolean) => voi
   const [busy, setBusy] = useState('');
   const [copied, setCopied] = useState(false);
   const [seen, setSeen] = useState(false);
+  const [adds, setAdds] = useState<'phone' | 'pc'>('phone');
   const load = () => invoke<PhoneState | null>('phone_state').then(s => s && setSt(s), () => {});
   useEffect(() => {
     load();
@@ -92,12 +95,26 @@ export function DevicesTab({ flash }: { flash: (t: string, bad?: boolean) => voi
       <p className="dv-safe"><Ic n="lock" sw={1.8} size={13} />{T.safe}</p>
     </section>
   );
-  const phones = st.devices.some(isPhone);
-  const add = (
+  const show = () => { doing('everyone'); setSeen(true); setTimeout(() => setSeen(false), 600_000); };
+  const which = (
+    <div className="seg" role="group" aria-label={T.addTitle}>
+      {(['phone', 'pc'] as const).map(k => <button key={k} className={adds === k ? 'on' : ''} aria-pressed={adds === k} onClick={() => setAdds(k)}>{k === 'pc' ? T.aPc : T.aPhone}</button>)}
+    </div>
+  );
+  const add = adds === 'pc' ? (
+    <section className="dv-add" key="add">
+      <div className="dv-two" aria-hidden="true"><Ic n="screen" sw={1.5} size={52} /><i /><Ic n="screen" sw={1.5} size={52} /></div>
+      <div>
+        <div className="dv-head"><h3>{T.addTitle}</h3>{which}</div>
+        <ol><li>{T.c1}</li><li>{T.c2}</li><li>{T.c3}</li></ol>
+        <div className="dv-btns"><button className="btn ghost" disabled={seen || !!busy} onClick={show}><Ic n="eye" size={14} />{seen ? T.shown : T.show}</button></div>
+      </div>
+    </section>
+  ) : (
     <section className="dv-add" key="add">
       {st.qr?.length ? <Qr rows={st.qr} /> : <div className="dv-qr none">{T.noAddress}</div>}
       <div>
-        <h3>{T.addTitle}</h3>
+        <div className="dv-head"><h3>{T.addTitle}</h3>{which}</div>
         <ol><li>{T.s1}</li><li>{T.s2}</li><li>{T.s3}</li></ol>
         <div className="dv-btns">
           <button className="btn ghost" onClick={() => api.open(APP_PAGE).catch(e => flash(String(e), true))}><Ic n="down" size={14} />{T.getApp}</button>
@@ -123,7 +140,7 @@ export function DevicesTab({ flash }: { flash: (t: string, bad?: boolean) => voi
           </motion.section>
         ))}
       </AnimatePresence>
-      {phones ? [mine, add] : [add, mine]}
+      {st.devices.length ? [mine, add] : [add, mine]}
       {st.nearby.length > 0 && <section>
         <h3>{T.near}</h3>
         <p className="dv-none">{T.nearSub}</p>
@@ -131,7 +148,8 @@ export function DevicesTab({ flash }: { flash: (t: string, bad?: boolean) => voi
       </section>}
       <Field title={T.on} sub={st.name ? `${T.onSub}. ${T.name(st.name)}` : T.onSub}><Toggle on label={T.on} onChange={() => { if (!busy) doing('off'); }} /></Field>
       <Field title={T.remote} sub={T.remoteSub}><Toggle on={st.remote} label={T.remote} onChange={v => { if (!busy) doing(v ? 'remote_on' : 'remote_off'); }} /></Field>
-      <Field title={T.everyone} sub={T.everyoneSub}><button className="btn ghost" disabled={seen || !!busy} onClick={() => { doing('everyone'); setSeen(true); setTimeout(() => setSeen(false), 600_000); }}>{seen ? T.shown : T.show}</button></Field>
+      {st.clips != null && <Field title={T.clips} sub={T.clipsSub}><Toggle on={st.clips} label={T.clips} onChange={v => { if (!busy) doing(v ? 'clips_on' : 'clips_off'); }} /></Field>}
+      <Field title={T.everyone} sub={T.everyoneSub}><button className="btn ghost" disabled={seen || !!busy} onClick={show}>{seen ? T.shown : T.show}</button></Field>
       <p className="dv-safe"><Ic n="lock" sw={1.8} size={13} />{T.safe}</p>
     </>
   );

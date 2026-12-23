@@ -246,6 +246,8 @@ export type Device = { id: string; name: string; os: string; here: boolean; batt
 /** Ay Köprüsü as MoonFiles keeps it (src-tauri/src/phone.rs). */
 export type PhoneState = {
   installed: boolean; on: boolean; problem: string | null; name: string | null; link: string | null; remote: boolean;
+  /** Whether copied text goes to the paired PCs too; missing: this MoonFiles cannot do it. */
+  clips?: boolean | null;
   /** The link as a QR code's rows of 0s and 1s, with its quiet zone. */
   qr?: string[] | null;
   asks?: { key: string; kind: 'pair' | 'offer'; title: string; lines: string[]; code: string | null; no: string; yes: string }[] | null;

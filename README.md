@@ -166,6 +166,13 @@ wave from the notch, or drop a file on their moon.
   <img src="docs/mooncall.webp" width="760" alt="MoonCall: groups down the edge, friends as moons, a conversation with a file and an answer, and the friend's card on the right">
 </p>
 
+### Your phone and your other PC beside this one
+
+Settings ▸ Devices joins them over your own network, encrypted between the devices, with no server and no
+account. Scan a code, compare six digits, done. The phone's notifications come to the notch and are answered
+there, its calls ring there, and files and copied text go both ways. The phone can be this PC's touchpad and
+keyboard. Say "find my phone", or "open this page on my phone" and go on reading on the sofa.
+
 ### A whole look at once
 
 Settings ▸ Discover shows whole desktops, ready-made or shared by others, over your own wallpaper
@@ -370,6 +377,14 @@ and one focus session, straight from one another on this PC, with no server betw
 - A safety number both of you can read out; mute, block, a name of your own for each friend.
 - In Settings ▸ MoonCall: the free helper servers of the [iroh](https://iroh.computer) project, one of your own, or none; and hiding
   your internet address from friends.
+
+### Devices
+
+- Moon Bridge joins this PC with an Android phone and with your other PCs. It comes with MoonFiles and is off until you turn it on.
+- The page open in the browser opens on the other device; files go from the shelf, from Settings or by dragging; copied text goes to
+  the phone and, if you want one clipboard for all, to your other PCs. What a password manager marks as private goes nowhere.
+- Notifications are answered from the notch and put away on both sides; calls can be answered or refused.
+- The phone as a touchpad, a keyboard, a sound wheel and a slide clicker, once you allow it here.
 
 ### MoonAgent
 
@@ -611,6 +626,8 @@ something you ask for:
 - **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see
   internet addresses, never what is written or said. Friends see your internet address unless you hide it. Conversations are kept on
   the PCs of those in them only, sealed for your Windows account, and MoonAgent does not read them.
+- **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
+  address of the page in your browser is read only when you ask to open it on another device.
 - **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those
   tools for you.
 - **Updates** of FoolMoon and its apps, and the list of shared looks in Settings ▸ Discover, are read from

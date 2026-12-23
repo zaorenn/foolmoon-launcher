@@ -14,6 +14,12 @@
 - Settings ▸ Devices joins this PC with your phone and your other PCs (Moon Bridge, through MoonFiles): a QR code to pair, who is here, batteries,
   files, the clipboard, "ring my phone", and whether a phone may be this PC's touchpad and keyboard. The pairing's question and its six digits
   come to the notch. Everything stays on the home network, encrypted between the devices.
+- Go on reading on another device: the page open in the browser opens on the phone or the other PC, from the launcher, from Devices, or by
+  saying "open this page on my phone". The address is read at that moment only.
+- "Find my phone", "my phone's battery" and "send the clipboard to my phone" are understood without a model.
+- One clipboard for your PCs, when you switch it on. What a password manager marks as private no longer goes to any device; until now it went
+  to the phone.
+- How to add a second PC is shown step by step beside the phone's QR code.
 - The shelf sends its files to a paired device; the notch plays and pauses what the phone plays.
 
 ### Side by side with friends (MoonCall)

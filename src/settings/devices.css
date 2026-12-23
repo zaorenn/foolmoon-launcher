@@ -43,3 +43,8 @@
 .dv-safe svg{flex:none;margin-top:3px}
 @media (prefers-reduced-motion:reduce){.dv-art .moon{display:none}}
 :root[data-anim=off] .dv-art .moon{display:none}
+.dv-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dv-two{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--ink2);min-width:164px}
+.dv-two i{width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 14px var(--acc);animation:dv-hop 2.6s var(--beat,ease-in-out) infinite alternate}
+@keyframes dv-hop{from{transform:translateX(-7px)}to{transform:translateX(7px)}}
+@media (prefers-reduced-motion:reduce){.dv-two i{animation:none}}

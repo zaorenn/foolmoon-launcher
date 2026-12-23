@@ -71,3 +71,35 @@ test('in the notch the question waits through a focus session and goes when it i
   await page.locator('.ichips.asks .go').click();
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'inbox_press').map(c => c.args)).toEqual([{ id: 3, index: 1 }]);
 });
+
+test('another PC: how it is added, the open page goes there, and one clipboard', async ({ page }) => {
+  const LAP = { id: 'l1', name: 'Dizüstü', os: 'windows', here: true, battery: null };
+  const w = await page_(page, { ...ON, clips: false, devices: [LAP] });
+  await w.answer('device_do', 'Opened on Dizüstü: Learn Rust');
+  const row = page.locator('.dv-dev', { hasText: 'Dizüstü' });
+  await expect(row.getByRole('button', { name: 'Ring it' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Open the browser’s page there' }).click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'device_do').map(c => c.args)).toEqual([{ what: 'page', id: 'l1', name: 'Dizüstü' }]);
+  await page.getByRole('group', { name: 'Add a device' }).getByRole('button', { name: 'PC' }).click();
+  await expect(page.locator('.dv-add ol li')).toHaveCount(3);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/devices-pc.png` });
+  await page.locator('.dv-add').getByRole('button', { name: 'Show' }).click();
+  await page.getByRole('switch', { name: 'One clipboard for my PCs' }).click();
+  await expect.poll(() => said(w)).toEqual([{ peer: null, what: { do: 'refresh' } }, { peer: null, what: { do: 'everyone' } }, { peer: null, what: { do: 'clips_on' } }]);
+});
+
+test('an older MoonFiles shows no switch for what it cannot do', async ({ page }) => {
+  await page_(page, { ...ON, devices: [PIXEL] });
+  await expect(page.getByRole('switch', { name: 'Phone as a remote' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'One clipboard for my PCs' })).toHaveCount(0);
+});
+
+test('the launcher offers what a device that is here can do', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: [820, 560], answers: { phone_state: { ...ON, devices: [PIXEL, { id: 'off', name: 'Eski', os: 'android', here: false }] }, device_do: 'Opened on Pixel 9: Learn Rust' } });
+  await page.locator('input').first().fill('this page');
+  await expect(page.locator('.row', { hasText: 'Open This Page There: Pixel 9' })).toBeVisible();
+  await expect(page.locator('.row', { hasText: 'Eski' })).toHaveCount(0);
+  await page.locator('.row', { hasText: 'Open This Page There: Pixel 9' }).click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'device_do').map(c => c.args)).toEqual([{ what: 'page', id: 'p1', name: 'Pixel 9' }]);
+});

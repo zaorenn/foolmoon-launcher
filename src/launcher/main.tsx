@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -190,7 +190,7 @@ function Launcher() {
   const list = useRef<HTMLDivElement>(null);
 
   const reset = () => { freshDev(); setQ(''); setSel(0); setView({ k: 'root' }); setOnlySnips(false); setAi(false); setOpened(false); setMenu(''); list.current?.scrollTo(0, 0); };
-  const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => { setAliases(s.aliases ?? {}); setMusicPlayerBg(!!s.music_player); }); Tm.list().then(setTmr); api.habitsSnapshot().then(setHabits, () => {}); };
+  const load = () => { api.apps().then(setApps); store.snippets().then(setSnips); store.links().then(setLinks); settings.get().then(s => { setAliases(s.aliases ?? {}); setMusicPlayerBg(!!s.music_player); }); Tm.list().then(setTmr); invoke<PhoneState | null>('phone_state').then(s => setDevs((s?.devices ?? []).filter(d => d.here)), () => {}); api.habitsSnapshot().then(setHabits, () => {}); };
   // Back to root keeps the search text but selects it, so typing starts a fresh search.
   const back = () => { setView({ k: 'root' }); load(); requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); }); };
   useEffect(() => {
@@ -231,6 +231,7 @@ function Launcher() {
 
   const agent = agents.find(a => a.id === agentId) ?? agents[0];
   const hide = () => api.hideLauncher();
+  const [devs, setDevs] = useState<Device[]>([]);
   const say = (t: string) => { setToast(t); setTimeout(() => setToast(x => (x === t ? '' : x)), 1600); };
   const copyAndClose = (text: string) => { store.copy(text); say(T.copied); setTimeout(hide, 350); };
   // asking MoonAgent from here: its model loads and reads ahead while the question is typed
@@ -431,6 +432,13 @@ function Launcher() {
       cmd('c-away', T.awayCmd, 'timer', '#4b5563', () => { invoke<boolean>('away_again').then(ok => (ok ? hide() : say(T.awayNone)), () => say(T.awayNone)); }, 'away'),
       cmd('c-help', T.helpCmd, 'keyb', '#4b5563', () => setView({ k: 'help' }), 'help'),
     ];
+    // what a paired phone or PC that is here can be asked
+    for (const d of devs) {
+      const phone = d.os === 'android' || d.os === 'ios', icon = phone ? 'mobile' : 'screen';
+      const ask = (what: string) => () => { say(T.devBusy(d.name)); invoke<string>('device_do', { what, id: d.id, name: d.name }).then(t => { say(t); setTimeout(hide, 1100); }, e => say(String(e))); };
+      cmds.push(cmd('dev-page-' + d.id, T.devPage(d.name), icon, '#3b5bd8', ask('page')), cmd('dev-clip-' + d.id, T.devClip(d.name), icon, '#b8452f', ask('clip')));
+      if (phone) cmds.push(cmd('dev-ring-' + d.id, T.devRing(d.name), icon, '#1f8f5a', ask('ring')));
+    }
     const sys = [
       sysCmd('lock', T.lock, 'lock'), sysCmd('sleep', T.sleep, 'moon'), sysCmd('restart', T.restart, 'refresh', true), sysCmd('shutdown', T.shutdown, 'power', true),
       sysCmd('sign-out', T.signout, 'ext', true), sysCmd('empty-trash', T.trash, 'trash', true), sysCmd('dark-mode', T.dark, 'sun'),
@@ -705,7 +713,7 @@ function Launcher() {
     if (snips.length) out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {

@@ -49,6 +49,8 @@ pub enum Intent {
     Clock(bool),
     /// How full the battery is: "pil kaç", "şarj ne durumda".
     Battery,
+    /// Something asked of the paired phone, or (true) of the other PC: see `phone::asked`.
+    Device(&'static str, bool),
     /// What today held: focus, downloads, notes, the busiest program (Ay Saati).
     Day,
     /// The weather in a city, or where the user is when none is said ("İzmir'de hava nasıl",
@@ -911,6 +913,59 @@ const KEYS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// What is asked of a paired device, by the word `phone::asked` knows it by; true: of the other PC.
+const DEVICE_ASKS: &[(&str, bool, &[&str])] = &[
+    (
+        "ring",
+        false,
+        &[
+            "telefonum nerede", "telefonumu bul", "telefonumu caldir", "telefonu caldir", "telefonu bul", "telefonum nerde", "telefonumu bulamiyorum", "telefonumu cal", "telefonu cal", "telefonumu calar misin",
+            "find phone", "ring phone", "where is phone", "where's phone", "i can't find phone", "make phone ring", "call phone",
+        ],
+    ),
+    (
+        "battery",
+        false,
+        &[
+            "telefonumun sarji kac", "telefonun sarji kac", "telefonumun pili kac", "telefonun pili kac", "telefonumun sarji ne kadar", "telefonumun pili ne kadar", "telefonumun sarji ne durumda", "telefonda sarj var mi", "telefonumda sarj var mi",
+            "phone battery", "phone's battery", "how much battery does phone have", "how much battery is left on phone", "what is phone's battery", "what's phone's battery",
+        ],
+    ),
+    (
+        "page",
+        false,
+        &[
+            "bu sayfayi telefonumda ac", "bu sayfayi telefonda ac", "sayfayi telefonumda ac", "sayfayi telefonda ac", "bu sayfayi telefonuma gonder", "bu sayfayi telefona gonder", "sayfayi telefonuma gonder", "sayfayi telefona gonder", "bunu telefonumda ac",
+            "bu siteyi telefonumda ac", "bu siteyi telefonuma gonder", "telefonumda devam et",
+            "open this page on phone", "send this page to phone", "open this on phone", "send page to phone", "send this to phone", "continue on phone", "open this site on phone",
+        ],
+    ),
+    (
+        "clip",
+        false,
+        &[
+            "panoyu telefonuma gonder", "panoyu telefona gonder", "kopyaladigimi telefonuma gonder", "kopyaladigimi telefona gonder", "bunu telefonuma kopyala", "panodakini telefonuma gonder", "panodakini telefona gonder",
+            "send clipboard to phone", "copy this to phone", "send what i copied to phone",
+        ],
+    ),
+    (
+        "page",
+        true,
+        &[
+            "bu sayfayi diger bilgisayarda ac", "bu sayfayi diger bilgisayarimda ac", "sayfayi diger bilgisayarda ac", "bu sayfayi diger bilgisayara gonder", "bu sayfayi diger bilgisayarima gonder", "bu sayfayi laptopta ac", "diger bilgisayarda devam et",
+            "open this page on other pc", "open this page on other computer", "send this page to other pc", "send this page to other computer", "open this page on laptop", "continue on other pc", "continue on other computer",
+        ],
+    ),
+    (
+        "clip",
+        true,
+        &[
+            "panoyu diger bilgisayara gonder", "panoyu diger bilgisayarima gonder", "kopyaladigimi diger bilgisayara gonder", "panodakini diger bilgisayara gonder",
+            "send clipboard to other pc", "send clipboard to other computer", "copy this to other pc",
+        ],
+    ),
+];
+
 /// What is asked in so many words and needs no tool: the clock, the battery, a page of Windows'
 /// Settings, a Windows shortcut.
 fn said_intent(t: &[String]) -> Option<Intent> {
@@ -933,6 +988,9 @@ fn said_intent(t: &[String]) -> Option<Intent> {
     }
     if BATTERY_ASKS.contains(&s) {
         return Some(Intent::Battery);
+    }
+    if let Some((k, pc, _)) = DEVICE_ASKS.iter().find(|(_, _, l)| l.contains(&s)) {
+        return Some(Intent::Device(k, *pc));
     }
     // (asked as said, "my" and all: "my day" is not "day")
     if DAY_ASKS.contains(&s) || DAY_ASKS.contains(&t.join(" ").as_str()) {
@@ -2653,6 +2711,7 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         Intent::Nearby(what) => open_map(if tr { format!("Yakında: {what}") } else { format!("Nearby: {what}") }, &crate::tools::search_url("maps", &what)),
         Intent::DateOn(ahead) => (t("Tarih", "Date"), Ok(date_said(local_now().div_euclid(86_400_000), ahead, tr))),
         Intent::Battery => (t("Pil", "Battery"), Ok(crate::procs::battery_text(tr))),
+        Intent::Device(what, pc) => (if pc { t("Diğer bilgisayar", "The other PC") } else { t("Telefon", "Phone") }, crate::phone::asked(what, pc)),
         Intent::Day => (t("Bugün", "Today"), Ok(crate::day::told(&crate::day::day_today(), tr))),
         Intent::Convert { v, from, to } => (
             if matches!(from, crate::convert::Thing::Money(_)) { t("Döviz", "Exchange rate") } else { t("Çevirme", "Conversion") },
@@ -2954,6 +3013,15 @@ pub fn explain(text: &str) -> serde_json::Value {
         Some(Intent::Tool(name, args)) => crate::tools::describe(name, &args.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>().into()).0,
         Some(Intent::Clock(false)) => t("Saati söyler".into(), "Tells the time".into()),
         Some(Intent::Clock(true)) => t("Bugünün tarihini söyler".into(), "Tells today's date".into()),
+        Some(Intent::Device(what, pc)) => {
+            let (a, b) = if pc { ("Diğer bilgisayarınız", "your other PC") } else { ("Telefonunuz", "your phone") };
+            match what {
+                "ring" => t("Telefonunuzu çaldırır, bulasınız diye".into(), "Rings your phone, so you can find it".into()),
+                "battery" => t("Telefonunuzun pilini söyler".into(), "Tells your phone's battery".into()),
+                "page" => t(format!("{a} tarayıcıda açık sayfayı açar"), format!("Opens the page in your browser on {b}")),
+                _ => t(format!("{a} son kopyaladığınız metni panosuna alır"), format!("Puts the text you copied last on {b}")),
+            }
+        }
         Some(Intent::Battery) => t("Pilin ne kadar dolu olduğunu söyler".into(), "Tells how full the battery is".into()),
         Some(Intent::Day) => t("Bugünü özetler: odak, indirmeler, notlar".into(), "Sums up today: focus, downloads, notes".into()),
         Some(Intent::Weather { place, tomorrow }) => {
@@ -3085,6 +3153,14 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
         ],
     ),
     (
+        "Telefon ve diğer bilgisayarlar",
+        "The phone and other PCs",
+        &[
+            ("Telefon", "Phone", &["telefonumu çaldır", "telefonumun şarjı kaç"], &["find my phone", "my phone's battery"]),
+            ("Göndermek", "Sending", &["bu sayfayı telefonumda aç", "panoyu telefonuma gönder", "bu sayfayı diğer bilgisayarda aç"], &["open this page on my phone", "send the clipboard to my phone", "open this page on my other PC"]),
+        ],
+    ),
+    (
         "Mesajlar ve FoolMoon",
         "Messages and FoolMoon",
         &[
@@ -3155,6 +3231,18 @@ mod tests {
         assert_eq!(parse("Tokyo time"), at("Tokyo", "Asia/Tokyo"));
         assert_eq!(parse("Mars'ta saat kaç"), None);
         assert_eq!(parse("Tokyo'da hava nasıl"), Some(Intent::Weather { place: "Tokyo".into(), tomorrow: false }));
+    }
+
+    #[test]
+    fn a_paired_device_is_asked_without_a_model() {
+        for (s, k, pc) in [
+            ("telefonum nerede?", "ring", false), ("telefonumu çaldır lütfen", "ring", false), ("find my phone", "ring", false), ("telefonumun şarjı kaç", "battery", false), ("what's my phone's battery", "battery", false),
+            ("bu sayfayı telefonumda aç", "page", false), ("Open this page on my phone", "page", false), ("bu sayfayı diğer bilgisayarımda aç", "page", true), ("open this page on my other PC", "page", true),
+            ("panoyu telefonuma gönder", "clip", false), ("send the clipboard to my other computer", "clip", true),
+        ] {
+            assert_eq!(parse(s), Some(Intent::Device(k, pc)), "{s}");
+        }
+        assert_ne!(parse("telefonu kapat"), Some(Intent::Device("ring", false)));
     }
 
     #[test]

@@ -166,6 +166,8 @@ fn state_of(v: &Value) -> Value {
         "qr": if on { ferry["qr"].clone() } else { Value::Null },
         "asks": if on { ferry["asks"].clone() } else { Value::Null },
         "remote": ferry["remote"] == true,
+        // (an older MoonFiles does not know of it: no switch is shown)
+        "clips": ferry.get("clips"),
         "devices": devices,
         "nearby": if on { v["nearby"].clone() } else { json!([]) },
         "media": if on { v["media"].clone() } else { Value::Null },
@@ -205,7 +207,7 @@ fn said(tr: &str, en: &str) -> String {
 fn reason(e: &str) -> String {
     let has = |w: &str| e.contains(w);
     if has("not answer") || has("no answer") || has("timed out") || has("unknown") || has("no address") || e == "nobody" {
-        said("Telefon şu an ağda değil.", "The phone is not on the network right now.")
+        said("Cihaz şu an ağda değil.", "The device is not on the network right now.")
     } else if e == "over" {
         said("Bu sorunun süresi doldu.", "This question is no longer open.")
     } else if e == "off" {
@@ -282,6 +284,49 @@ pub async fn phone_ask(peer: Option<String>, what: Value) -> Result<(), String> 
     tauri::async_runtime::spawn_blocking(move || ask(&peer.unwrap_or_default(), what)).await.map_err(|e| e.to_string())?
 }
 
+/// The device meant by "my phone" or "my other PC": the one that is here. Pure.
+fn meant(state: &Value, pc: bool) -> Option<(String, String)> {
+    let phone = |d: &&Value| matches!(s(d, "os").as_str(), "android" | "ios");
+    let fit: Vec<&Value> = state["devices"].as_array()?.iter().filter(|d| phone(d) != pc).collect();
+    let d = fit.iter().find(|d| d["here"] == true).or(fit.first())?;
+    Some((s(d, "id"), s(d, "name")))
+}
+
+/// What can be asked of a device in words: "ring", "battery", "page" (the open page goes there), "clip" (what was copied last).
+/// Gives what to say.
+pub fn asked(what: &str, pc: bool) -> Result<String, String> {
+    let st = phone_state();
+    let Some((id, name)) = meant(&st, pc) else {
+        return Err(if pc { said("Eşleştirilmiş başka bir bilgisayar yok. Ayarlar ▸ Cihazlar'dan ekleyebilirsiniz.", "No other PC is paired. You can add one in Settings ▸ Devices.") } else { said("Eşleştirilmiş bir telefon yok. Ayarlar ▸ Cihazlar'dan ekleyebilirsiniz.", "No phone is paired. You can add one in Settings ▸ Devices.") });
+    };
+    to_device(what, &id, &name, &st)
+}
+fn to_device(what: &str, id: &str, name: &str, st: &Value) -> Result<String, String> {
+    match what {
+        "ring" => ask(id, json!({ "msg": { "type": "ring", "on": true } })).map(|()| said(&format!("{name} çalıyor."), &format!("{name} is ringing."))),
+        "battery" => {
+            let b = st["devices"].as_array().and_then(|l| l.iter().find(|d| d["id"] == id)).map(|d| &d["battery"]).filter(|b| b["percent"].is_u64());
+            let b = b.ok_or_else(|| said(&format!("{name} pilini henüz söylemedi."), &format!("{name} hasn't told its battery yet.")))?;
+            let (p, c) = (b["percent"].as_u64().unwrap_or(0), b["charging"] == true);
+            Ok(said(&format!("{name}: %{p}{}", if c { ", şarj oluyor" } else { "" }), &format!("{name}: {p}%{}", if c { ", charging" } else { "" })))
+        }
+        "page" => crate::page::send(id).map(|p| {
+            let t = if p.title.is_empty() { crate::cards::host(&p.url) } else { p.title };
+            said(&format!("{name} cihazında açıldı: {t}"), &format!("Opened on {name}: {t}"))
+        }),
+        "clip" => {
+            let text = crate::clipboard::newest_text().filter(|t| t.len() <= 64 << 10).ok_or_else(|| said("Gönderilecek kopyalanmış bir metin yok.", "There is no copied text to send."))?;
+            ask(id, json!({ "msg": { "type": "clip", "text": text } })).map(|()| said(&format!("Kopyalanan metin {name} panosunda."), &format!("The copied text is on {name}'s clipboard.")))
+        }
+        _ => Err("?".into()),
+    }
+}
+/// The launcher's commands for one device.
+#[tauri::command]
+pub async fn device_do(what: String, id: String, name: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || to_device(&what, &id, &name, &phone_state())).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,6 +348,20 @@ mod tests {
         assert!(news(&f, 30).is_empty());
         assert!(news(&json!({}), 0).is_empty());
         assert_eq!(there(&f).len(), 1);
+    }
+
+    #[test]
+    fn my_phone_is_the_one_that_is_here() {
+        let d = |id: &str, os: &str, here: bool| json!({ "id": id, "name": id, "os": os, "here": here });
+        let st = json!({ "devices": [d("old", "android", false), d("new", "android", true), d("lap", "windows", false)] });
+        assert_eq!(meant(&st, false).unwrap().0, "new");
+        // one that is away is still the one that is meant: the answer says it is not here
+        assert_eq!(meant(&st, true).unwrap().0, "lap");
+        assert_eq!(meant(&json!({ "devices": [d("old", "android", false)] }), true), None);
+        assert_eq!(meant(&json!({}), false), None);
+        let st = json!({ "devices": [{ "id": "a", "name": "Pixel", "battery": { "percent": 41, "charging": true } }, { "id": "b", "name": "Eski" }] });
+        assert!(to_device("battery", "a", "Pixel", &st).unwrap().contains("41"));
+        assert!(to_device("battery", "b", "Eski", &st).is_err());
     }
 
     #[test]
