@@ -13,7 +13,7 @@ use mooncall::{Config, Engine};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -30,6 +30,8 @@ static ON: Mutex<Option<On>> = Mutex::new(None);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 /// What the other pages said before this one was there to hear it; None once it listens.
 static EARLY: Mutex<Option<Vec<Value>>> = Mutex::new(Some(vec![]));
+/// A friend's call rings here (not one's own that waits for them).
+static COMES: AtomicBool = AtomicBool::new(false);
 /// Which ring is sounding; another number ends it.
 static RING: AtomicU64 = AtomicU64::new(0);
 /// The call that sounds now, so one ring is not started twice.
@@ -207,7 +209,10 @@ fn heard(app: &AppHandle, v: Value) {
 
 fn hush() {
     RING.fetch_add(1, Ordering::SeqCst);
-    RINGS.guard().clear();
+    // the phrase that sounds now does not run on into the call
+    if !std::mem::take(&mut *RINGS.guard()).is_empty() {
+        crate::cues::quiet();
+    }
 }
 
 /// Rings for a call that comes in, and the quiet tone while this PC waits for an answer.
@@ -217,8 +222,16 @@ fn ring_for(ringing: &Value, call: &Value) {
     let (id, cue, every) = match (ringing["id"].as_str(), call["id"].as_str()) {
         (Some(r), _) if !quiet => (r, "ring", 2400),
         (_, Some(c)) if waits => (c, "calling", 3200),
-        _ => return hush(),
+        _ => {
+            hush();
+            // declined, or they gave up: said here, for MoonCall's window may not be open
+            if COMES.swap(false, Ordering::SeqCst) && call.is_null() && !quiet && !settings::stored().call_hush {
+                crate::cues::play("missed");
+            }
+            return;
+        }
     };
+    COMES.store(cue == "ring", Ordering::SeqCst);
     {
         let mut now = RINGS.guard();
         if *now == id {
@@ -485,6 +498,7 @@ pub enum Do {
     Share { music: bool, focus: bool },
     /// Files from friends come in by themselves, or ask first.
     Welcome { on: bool },
+    Cues { on: bool },
     Nudge { to: String, kind: String },
     /// Listen along with a friend, or stop.
     Hear { who: String, on: bool },
@@ -618,6 +632,12 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
             settings::set(s);
             json!(on)
         }
+        Do::Cues { on } => {
+            let mut s = settings::stored();
+            s.call_hush = !on;
+            settings::set(s);
+            json!(on)
+        }
         Do::Nudge { to, kind } => json!(e.nudge(&to, &kind)?),
         Do::Hear { who, on } => json!(crate::hear::along(&e, APP.get().ok_or("off")?, &who, on)?),
         Do::HearNot { who } => json!(crate::hear::drop_ear(&e, APP.get().ok_or("off")?, &who)),
@@ -741,6 +761,7 @@ pub async fn call_state() -> Value {
         let s = settings::stored();
         v["share"] = json!({"music": s.call_music, "focus": s.call_focus});
         v["welcome"] = json!(s.call_take);
+        v["cues"] = json!(!s.call_hush);
         v["hearing"] = crate::hear::snapshot();
         v
     })

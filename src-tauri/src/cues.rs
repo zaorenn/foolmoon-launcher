@@ -8,8 +8,10 @@ use windows::core::PCWSTR;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
 const RATE: f32 = 22_050.0;
-const CUES: [&str; 10] = ["start", "stop", "ask", "drop", "done", "got", "focus", "held", "ring", "calling"];
-static MADE: [OnceLock<Vec<u8>>; 10] = [const { OnceLock::new() }; 10];
+const CUES: [&str; 20] = [
+    "start", "stop", "ask", "drop", "done", "got", "focus", "held", "ring", "calling", "up", "over", "missed", "join", "part", "micon", "micoff", "deaf", "hear", "share",
+];
+static MADE: [OnceLock<Vec<u8>>; CUES.len()] = [const { OnceLock::new() }; CUES.len()];
 
 /// (frequency Hz, start s, length s)
 fn notes(i: usize) -> &'static [(f32, f32, f32)] {
@@ -28,6 +30,22 @@ fn notes(i: usize) -> &'static [(f32, f32, f32)] {
         8 => &[(659.0, 0.0, 0.2), (784.0, 0.13, 0.2), (988.0, 0.26, 0.42), (784.0, 0.62, 0.2), (988.0, 0.75, 0.5)],
         // ringing at their end: one soft low note
         9 => &[(440.0, 0.0, 0.7), (554.0, 0.0, 0.7)],
+        // MoonCall. What opens goes up and what closes comes down, so that nobody has to learn them: a call is there, and is over
+        10 => &[(523.0, 0.0, 0.12), (659.0, 0.09, 0.12), (988.0, 0.18, 0.28)],
+        11 => &[(784.0, 0.0, 0.12), (587.0, 0.09, 0.12), (392.0, 0.18, 0.28)],
+        // nobody answered, or it was declined: the same low note twice
+        12 => &[(330.0, 0.0, 0.14), (330.0, 0.2, 0.26)],
+        // somebody comes in, somebody goes
+        13 => &[(587.0, 0.0, 0.1), (784.0, 0.08, 0.2)],
+        14 => &[(784.0, 0.0, 0.1), (587.0, 0.08, 0.2)],
+        // the microphone: short, for it is pressed often
+        15 => &[(880.0, 0.0, 0.05), (1175.0, 0.045, 0.09)],
+        16 => &[(880.0, 0.0, 0.05), (587.0, 0.045, 0.09)],
+        // hearing nobody, and everybody again: the same, lower
+        17 => &[(440.0, 0.0, 0.07), (294.0, 0.06, 0.14)],
+        18 => &[(294.0, 0.0, 0.07), (440.0, 0.06, 0.14)],
+        // a screen is shared
+        19 => &[(988.0, 0.0, 0.08), (1319.0, 0.08, 0.2)],
         _ => &[(523.0, 0.0, 0.09), (659.0, 0.07, 0.09), (784.0, 0.14, 0.2)],
     }
 }
@@ -49,10 +67,22 @@ fn samples(notes: &[(f32, f32, f32)]) -> Vec<i16> {
     s.iter().map(|v| (v.clamp(-1.0, 1.0) * 0.15 * i16::MAX as f32) as i16).collect()
 }
 
+/// A cue as a .wav, for a window that plays it out of speakers of its own choice.
+pub fn made(cue: &str) -> Option<&'static [u8]> {
+    let i = CUES.iter().position(|c| *c == cue)?;
+    Some(MADE[i].get_or_init(|| crate::focus::wav(&samples(notes(i)))))
+}
+
+/// Stops what plays now.
+pub fn quiet() {
+    unsafe {
+        let _ = PlaySoundW(PCWSTR::null(), None, SND_ASYNC);
+    }
+}
+
 /// Plays a cue; unknown names are ignored. Whether sounds are on is the caller's to check.
 pub fn play(cue: &str) {
-    let Some(i) = CUES.iter().position(|c| *c == cue) else { return };
-    let wav = MADE[i].get_or_init(|| crate::focus::wav(&samples(notes(i))));
+    let Some(wav) = made(cue) else { return };
     // SND_MEMORY reads the bytes while it plays; they live in MADE for good
     unsafe {
         let _ = PlaySoundW(PCWSTR(wav.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
@@ -74,5 +104,9 @@ mod tests {
             // it ends in silence, so it does not click
             assert!(s.last().is_some_and(|v| v.unsigned_abs() < 50));
         }
+        // each says something of its own
+        let all: std::collections::HashSet<_> = (0..CUES.len()).map(|i| samples(notes(i))).collect();
+        assert_eq!(all.len(), CUES.len());
+        assert!(made("up").is_some_and(|w| w.starts_with(b"RIFF")) && made("what").is_none());
     }
 }

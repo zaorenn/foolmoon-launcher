@@ -141,6 +141,7 @@ export function Setup({ first = 'me', snap, call, load, onClose, words, onWords,
             <Row title={T.dNoise} sub={T.dNoiseSub}><Sw on={v.noise} label={T.dNoise} onChange={on => sound('noise', on)} /></Row>
             <Row title={T.dEcho} sub={T.dEchoSub}><Sw on={v.echo} label={T.dEcho} onChange={on => sound('echo', on)} /></Row>
             <Row title={T.dLevel} sub={T.dLevelSub}><Sw on={v.level} label={T.dLevel} onChange={on => sound('level', on)} /></Row>
+            <Row title={T.dCues} sub={T.dCuesSub}><Sw on={snap.cues !== false} label={T.dCues} onChange={on => tell({ do: 'cues', on })} /></Row>
             <Row title={T.pointMe} sub={T.pointMeSub}><Sw on={points} label={T.pointMe} onChange={point} /></Row>
           </>}
           {page === 'chat' && <>

@@ -701,3 +701,55 @@ test('a voice is recorded, sent and heard; a poll is asked and voted on; what is
   await expect(page.locator('#m-3')).toBeInViewport();
   await page.screenshot({ path: `${process.env.S ?? '.'}/pins.png` });
 });
+
+test('what happens in a call is heard: it opens, somebody comes and goes, the microphone, its end; and it can be silent', async ({ page }) => {
+  // (a microphone, which this browser has none of)
+  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(); return c.createMediaStreamDestination().stream; }; });
+  const call = (more = {}) => ({ id: 'c', conv: ROOM, peers: [] as string[], asked: [ELIF], since: 0, ...more });
+  const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
+  // (no files here, so each one is handed to Windows by its name)
+  const heard = async () => (await o.calls()).filter(c => c.cmd === 'play_cue').map(c => (c.args as { cue: string }).cue);
+  const now = async (c: ReturnType<typeof call> | null, more = {}) => { await o.answer('call_state', { ...SNAP, ...more, call: c }); await o.emit('call', { t: 'call', call: c, ringing: null }); };
+  await expect(page.locator('.side')).toBeVisible();
+  await page.waitForTimeout(200);
+  expect(await heard()).toEqual([]);
+  await now(call());
+  await page.waitForTimeout(400);
+  expect(await heard()).toEqual([]);
+  await now(call({ peers: [ELIF], since: t0 }));
+  await expect.poll(heard).toEqual(['up']);
+  await now(call({ peers: [ELIF, CAN], since: t0 }));
+  await expect.poll(heard).toEqual(['up', 'join']);
+  await now(call({ peers: [ELIF], since: t0 }));
+  await expect.poll(heard).toEqual(['up', 'join', 'part']);
+  await page.locator('.meb').getByRole('button', { name: 'Turn the microphone off' }).click();
+  await expect.poll(async () => (await heard()).at(-1)).toBe('micoff');
+  await page.locator('.meb').getByRole('button', { name: 'Silence what you hear' }).click();
+  await expect.poll(async () => (await heard()).at(-1)).toBe('deaf');
+  await page.locator('.meb').getByRole('button', { name: 'Hear again' }).click();
+  await expect.poll(async () => (await heard()).at(-1)).toBe('hear');
+  // the last one goes and it is over: one sound
+  const n = (await heard()).length;
+  await now(call({ since: t0 })); await now(null);
+  await expect.poll(async () => (await heard()).slice(n)).toEqual(['over']);
+  await page.waitForTimeout(400);
+  expect((await heard()).slice(n)).toEqual(['over']);
+  // nobody answered
+  await now(call({ id: 'd' })); await now(null);
+  await expect.poll(async () => (await heard()).at(-1)).toBe('missed');
+  // switched off in the settings
+  await o.emit('call-setup', 'sound');
+  const sw = page.getByRole('switch', { name: 'Short sounds' });
+  await expect(sw).toBeChecked();
+  // (what was asked for after the last call has come)
+  await page.waitForTimeout(250);
+  await o.answer('call_state', { ...SNAP, cues: false });
+  await sw.click();
+  expect((await did(o, 'cues')).at(-1)).toEqual({ do: 'cues', on: false });
+  await expect(sw).not.toBeChecked();
+  expect(await clear(page)).toEqual([]);
+  const m = (await heard()).length;
+  await now(call({ id: 'e', peers: [ELIF], since: t0 }), { cues: false }); await now(null, { cues: false });
+  await page.waitForTimeout(500);
+  expect((await heard()).length).toBe(m);
+});

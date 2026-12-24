@@ -122,6 +122,8 @@ pub struct Settings {
     pub call_focus: bool,
     /// Files a friend sends come in without a question, unless they can run or are large. Off until switched on in MoonCall.
     pub call_take: bool,
+    /// No short sounds when a call opens or ends, somebody comes or goes, or the microphone is switched.
+    pub call_hush: bool,
     /// The Moon Pet was turned off.
     pub pet_off: bool,
     /// Where the pet lives: "" on the taskbar, "notch" docked in the notch.

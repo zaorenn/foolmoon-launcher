@@ -11,6 +11,11 @@
 - A shared screen can have the whole screen: its button, a double click or F11. The buttons lie on it and go away while the mouse rests.
 - A press on somebody, or on one of several shared screens, brings them to the front; another press shows everybody alike.
 
+### MoonCall is heard
+- A call that opens, ends or is not answered, somebody who comes or goes, a shared screen, and the microphone and the sound switched on or
+  off each have a short sound of their own, out of the speakers chosen for calls. The ring stops the moment it is answered. One switch in
+  MoonCall's settings turns them off.
+
 ### In with Google, Discord or GitHub
 - The optional FoolMoon account opens with an account you have already, in your own browser. No code to wait for, and no password of theirs
   is seen here. A password you choose locks the backup, so that nobody but you can open it.

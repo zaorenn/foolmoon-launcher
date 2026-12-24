@@ -329,6 +329,12 @@ pub fn play_cue(cue: String) {
     cues::play(&cue);
 }
 
+/// The same as a file, for MoonCall's window: a call has speakers of its own choice.
+#[tauri::command]
+pub fn cue_file(cue: String) -> Result<tauri::ipc::Response, String> {
+    cues::made(&cue).map(|b| tauri::ipc::Response::new(b.to_vec())).ok_or_else(|| "cue".to_string())
+}
+
 /// Soft brown noise for a focus session: on (until `timer` ends, when given) or off.
 #[tauri::command]
 pub async fn focus_noise(on: bool, timer: Option<u64>) -> Result<bool, String> {

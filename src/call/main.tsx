@@ -9,6 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import '../ui/native';
 import '../ui/tokens.css';
 import './call.css';
+import { cue, useCues } from './cues';
 import { learn } from './looks';
 import { titleBar } from '../ui/titlebar';
 import { emit, on } from '../ui/bridge';
@@ -322,8 +323,9 @@ function Window() {
   const answer = (yes: boolean) => { const r = snap?.ringing; if (r && yes) setOpen(r.conv); ask({ do: 'answer', yes }).catch(() => {}); };
 
   const go = (id: string) => { setOpen(id); setEmo(false); setPool(false); };
-  const micTo = (yes: boolean) => { setMic(yes); localStorage.setItem('call.micon', yes ? '1' : '0'); if (yes) setDeaf(false); call.current?.mute(!yes); };
-  const deafTo = (yes: boolean) => { setDeaf(yes); call.current?.mute(yes || !mic); };
+  const hung = useCues(c, [...(call.current?.peers.values() ?? [])].filter(p => p.shows.screen).map(p => p.id), snap?.cues !== false, deaf);
+  const micTo = (yes: boolean) => { cue(yes ? 'micon' : 'micoff'); setMic(yes); localStorage.setItem('call.micon', yes ? '1' : '0'); if (yes) setDeaf(false); call.current?.mute(!yes); };
+  const deafTo = (yes: boolean) => { cue(yes ? 'deaf' : 'hear'); setDeaf(yes); call.current?.mute(yes || !mic); };
   // the notch shows the call while this window is out of sight, and has the same switches
   const desk = useRef<Desk | null>(null);
   desk.current = c && snap?.me ? { mic: mic && !deaf && call.current?.trouble !== 'mic', deaf, me: snap.me.id, name: convs.find(x => x.id === c.conv)?.name ?? '', who: c.peers.map(id => ({ id, name: names(id), hue: people.get(id)?.hue ?? 0 })) } : null;
@@ -387,7 +389,7 @@ function Window() {
   const waits = (snap.waiting?.length ?? 0) + (snap.groups ?? []).filter(g => !g.joined).length;
   const micOn = mic && !deaf && call.current?.trouble !== 'mic';
   const callName = convs.find(x => x.id === c?.conv)?.name ?? '';
-  const leave = () => ask({ do: 'leave' }).catch(() => {});
+  const leave = () => { hung(); ask({ do: 'leave' }).catch(() => {}); };
 
   return (
     <div className={'cw slab' + (full && bigNow ? ' wide' : '')} style={{ ...styleOf(sizes), ['--words' as string]: words / 100 }} onKeyDown={key}>
