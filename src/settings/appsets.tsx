@@ -7,6 +7,7 @@ import { Ic } from '../ui/icons';
 import { on } from '../ui/bridge';
 import { APPSETS_T } from '../i18n/settings/appsets';
 import { Field, Toggle } from './field';
+import { basicsOf, changedOf, countOf } from './basics';
 import { past } from './undo';
 import './appsets.css';
 
@@ -134,6 +135,22 @@ function Row({ a, item, L, set }: { a: AppSet; item: AppItem; L: Lang; set: (v: 
   );
 }
 
+/** Whether the apps' pages show every setting, in this window's own store. */
+const ALL = 'fm.appsets.all';
+
+function Few({ a, few, T, row, whole }: { a: AppSet; few: AppItem[]; T: (typeof APPSETS_T)[Lang]; row: (i: AppItem) => React.ReactNode; whole: () => void }) {
+  // one that is put back to its default stays where it is until the page is opened again
+  const kept = useRef({ id: a.id, keys: new Set<string>() });
+  if (kept.current.id !== a.id) kept.current = { id: a.id, keys: new Set() };
+  for (const i of changedOf(a, few)) kept.current.keys.add(i.key);
+  const mine = a.sheet.pages.flatMap(p => p.items).filter(i => kept.current.keys.has(i.key));
+  return <>
+    <section className="as-page"><div className="grp">{T.basics}</div>{few.map(row)}</section>
+    {mine.length > 0 && <section className="as-page"><div className="grp">{T.mine}</div>{mine.map(row)}</section>}
+    <button className="btn as-all" onClick={whole}>{T.all(countOf(a))}</button>
+  </>;
+}
+
 export function AppSettings({ a, L, page, setPage, changed, flash, dock }: {
   a: AppSet; L: Lang; page: string; setPage: (id: string) => void;
   /** Shows the wish at once; the app's own answer follows. */
@@ -143,6 +160,7 @@ export function AppSettings({ a, L, page, setPage, changed, flash, dock }: {
 }) {
   const T = APPSETS_T[L];
   const [q, setQ] = useState('');
+  const [all, setAll] = useState(() => localStorage.getItem(ALL) === '1');
   const pages = a.sheet.pages;
   const now = pages.find(p => p.id === page) ?? pages[0];
   const words = useMemo(() => low(q).split(/\s+/).filter(Boolean), [q]);
@@ -172,6 +190,10 @@ export function AppSettings({ a, L, page, setPage, changed, flash, dock }: {
     </div>
   );
   const part = parts.find(p => p.pages.includes(now))!;
+  // the few most people look for come first; a page that was asked for (by a search, say) is shown as it is
+  const few = all || page || words.length ? null : basicsOf(a);
+  const whole = (on: boolean) => { localStorage.setItem(ALL, on ? '1' : '0'); setAll(on); setPage(''); };
+  const row = (i: AppItem) => <Row key={i.key} a={a} item={i} L={L} set={v => set(i, v)} />;
   const list = words.length ? pages.map(p => ({ p, items: p.items.filter(i => has(i, words)) })).filter(x => x.items.length) : [{ p: now, items: now.items }];
   return <>
     <div className="as-top">
@@ -182,20 +204,22 @@ export function AppSettings({ a, L, page, setPage, changed, flash, dock }: {
       <button className="btn ghost sm" onClick={() => open(words.length ? '' : now.id)}>{T.openIn}</button>
     </div>
     {!a.running && <p className="as-off">{T.off(a.name)}</p>}
-    {!words.length && parts.length > 1 && <div className="as-parts" role="tablist" aria-label={a.name}>
+    {few && <Few a={a} few={few} T={T} row={row} whole={() => whole(true)} />}
+    {!few && !words.length && parts.length > 1 && <div className="as-parts" role="tablist" aria-label={a.name}>
       {parts.map(p => <button key={p.name} role="tab" aria-selected={p === part} className={p === part ? 'on' : ''} onClick={() => setPage(p.pages[0].id)}>{p.name || a.name}</button>)}
     </div>}
-    {!words.length && part.pages.length > 1 && <div className="as-pages" role="tablist" aria-label={part.name}>
+    {!few && !words.length && part.pages.length > 1 && <div className="as-pages" role="tablist" aria-label={part.name}>
       {part.pages.map(p => <button key={p.id} role="tab" aria-selected={p === now} className={p === now ? 'on' : ''} onClick={() => setPage(p.id)}>{p.title}</button>)}
     </div>}
-    {a.id === 'moonfiles' && now.id.startsWith('shell/dock') && !words.length && <button className="as-link" onClick={dock}><Ic n="dock" sw={1.8} size={13} />{T.dock}</button>}
-    {list.map(({ p, items }) => (
+    {a.id === 'moonfiles' && now.id.startsWith('shell/dock') && !few && !words.length && <button className="as-link" onClick={dock}><Ic n="dock" sw={1.8} size={13} />{T.dock}</button>}
+    {!few && list.map(({ p, items }) => (
       <section key={p.id} className="as-page">
         {(words.length > 0 || part.pages.length > 1) && <div className="grp">{words.length ? `${p.part === p.title || !p.part ? '' : p.part + ' · '}${p.title}` : p.title}</div>}
-        {items.map(i => <Row key={i.key} a={a} item={i} L={L} set={v => set(i, v)} />)}
+        {items.map(row)}
       </section>
     ))}
     {!list.length && <p className="muted">{T.nothing}</p>}
+    {!few && !words.length && basicsOf(a) && <button className="as-link as-all" onClick={() => whole(false)}>{T.fewer}</button>}
   </>;
 }
 

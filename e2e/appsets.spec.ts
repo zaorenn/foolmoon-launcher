@@ -67,6 +67,34 @@ test('a closed app says when a change is applied, and one with no settings yet c
   expect((await called('appset_open')).map(c => c.app)).toEqual(['moonget']);
 });
 
+test('an app with a great many settings shows the most used first, and all of them when asked', async ({ page }) => {
+  const rest = Array.from({ length: 30 }, (_, n) => item(`rare${n}`, `Rare ${n}`, n === 7 ? { value: true } : {}));
+  const many = { ...term, running: true, wishes: {}, sheet: { ...term.sheet, pages: [
+    { id: 'look', title: 'Look', part: '', open: '', items: ['theme', 'font_size', 'cursor_style', 'copy_on_select'].map(k => item(k, `Known ${k}`)) },
+    { id: 'more', title: 'More', part: '', open: '', items: rest },
+  ] } };
+  await open(page, 'settings', { size: [960, 680], answers: { ...answers, appsets: [many] } });
+  await apps(page);
+  const rows = page.locator('main .field');
+  await expect(rows).toHaveCount(5);
+  // what one has changed is there too, and stays while it is put back
+  const mine = page.locator('main .field', { hasText: 'Rare 7' });
+  await mine.locator('.as-back').click();
+  await expect(mine.locator('.sw')).not.toHaveClass(/\bon\b/);
+  await page.locator('.as-find input').fill('rare 12');
+  await expect(rows).toHaveCount(1);
+  await page.locator('.as-find input').fill('');
+  await page.getByRole('button', { name: 'Show all 34 settings' }).click();
+  await expect(rows).toHaveCount(4);
+  await page.getByRole('tab', { name: 'More' }).click();
+  await expect(rows).toHaveCount(30);
+  await page.reload();
+  await apps(page);
+  await expect(page.getByRole('tab', { name: 'More' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show only the most used' }).click();
+  await expect(rows).toHaveCount(4 + 1);
+});
+
 test('the search finds a setting of another app and goes to its page', async ({ page }) => {
   await start(page);
   await page.locator('.find input').fill('two panes');

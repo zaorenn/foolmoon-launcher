@@ -7,6 +7,7 @@ export const APPSETS_T = {
     off: (app: string) => `${app} şu an kapalı. Yaptığın değişiklikler onu açtığında uygulanır.`,
     waits: (app: string) => `${app} açılınca uygulanır`, later: 'Uygulama yeniden açılınca geçerli olur', reset: 'Varsayılana dön',
     failed: (app: string) => `${app} ayarı kaydedilemedi.`, dock: 'Görev çubuğunun görünümünü canlı önizlemeyle ayarla',
+    basics: 'En çok kullanılanlar', mine: 'Senin değiştirdiklerin', all: (n: number) => `Bütün ayarları göster (${n})`, fewer: 'Yalnızca en çok kullanılanları göster',
   },
   en: {
     find: (app: string) => `Search ${app} settings`, nothing: 'No setting matches', openIn: 'Open in the app', openApp: (app: string) => `Open ${app}`,
@@ -14,5 +15,6 @@ export const APPSETS_T = {
     off: (app: string) => `${app} is closed. What you change is applied when you open it.`,
     waits: (app: string) => `Applied when ${app} opens`, later: 'Takes effect when the app is opened again', reset: 'Back to the default',
     failed: (app: string) => `The ${app} setting was not saved.`, dock: 'Style the taskbar with a live preview',
+    basics: 'Most used', mine: 'Changed by you', all: (n: number) => `Show all ${n} settings`, fewer: 'Show only the most used',
   },
 };

@@ -5,8 +5,8 @@
 <h1 align="center">FoolMoon</h1>
 
 <p align="center">
-  Your PC, one shortcut away.<br>
-  Find, launch and automate from your keyboard.
+  All the parts of your PC, talking to each other at last.<br>
+  One look and one place for every setting.
 </p>
 
 <p align="center">

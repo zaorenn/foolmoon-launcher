@@ -9,6 +9,8 @@
   never overwrite each other. What belongs to one folder, file or profile stays where it was.
 - Each app needs its newest version for this; until then its page says so.
 - Changing many settings one after the other no longer fills the memory, and a number is taken whether it is written 2 or 2.0.
+- The settings of an app with a great many show the most used first, with those you have changed. All of them are one press away, and the
+  search always looks through every one.
 - Ctrl+Shift+V pastes in MoonTerm and every other terminal again. The clipboard history, which has the same shortcut, lets go of it while a
   terminal is in front.
 

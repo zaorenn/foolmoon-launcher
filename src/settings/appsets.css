@@ -12,6 +12,7 @@
 .as-pages button.on{background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink)}
 .as-link{display:inline-flex;align-items:center;gap:8px;padding:4px 0;border:0;background:none;color:var(--acc2);font:var(--f3) var(--font)}
 .as-link:hover{text-decoration:underline}
+.as-all{margin-top:16px}
 .as-c{display:flex;align-items:center;gap:9px}
 .as-c .sel{max-width:240px}
 .as-c .inp{width:220px}
