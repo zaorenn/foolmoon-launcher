@@ -271,7 +271,7 @@ function paint() {
   // only what changed: setting a variable on the root makes the whole page look its styles up again
   for (const [k, v] of Object.entries(vars)) if (painted[k] !== v) r.style.setProperty(k, v);
   painted = vars;
-  const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', notch: l.notch, place: l.place, anim: calm && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
+  const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', notch: l.notch, place: l.place, anim: (calm || game) && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
   for (const [k, v] of Object.entries(data)) if (r.dataset[k] !== v) r.dataset[k] = v;
   r.style.colorScheme = x.tokens.light ? 'light' : 'dark';
   setPane(LIQUID.includes(x.material) && x.finish.clear > 0.01 ? x.glass : null);
@@ -304,6 +304,8 @@ let refused = false;
 
 /** On a battery that is being saved the windows move less, as if that had been chosen. */
 let calm = false;
+/** While a game or a film fills the screen nothing of ours moves more than it must: the graphics card is needed elsewhere. */
+let game = false;
 export function setCalm(on: boolean) { if (on !== calm) { calm = on; paint(); } }
 
 export const applyTheme = (t: string | null) => { theme = readTheme(t); paint(); };
@@ -338,6 +340,7 @@ export function watchLook(onChange?: (l: Look) => void) {
   theme = readTheme(pref.get('theme', 'blood'));
   applyLook(getLook());
   on<{ saver: boolean }>('power', p => setCalm(!!p?.saver));
+  on<boolean>('game', v => { if ((v === true) !== game) { game = v === true; paint(); } });
   invoke<boolean>('battery_saver').then(on => setCalm(on === true)).catch(() => {});
   // the first picture of the glass is on the screen: the page lets go of the pane it drew until then
   on<boolean>('liquid', there => {

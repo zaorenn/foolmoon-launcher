@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { voicing } from '../src/call/voicing.ts';
+import { buttonOf, heldKey, keyOf } from '../src/call/ptt.ts';
 import { Gate } from '../src/call/gate.worklet.js';
 import { FIRST, readSizes } from '../src/call/sizes.ts';
 import { moved } from '../src/call/move.ts';
@@ -58,4 +59,20 @@ test('how fast a file goes is evened out, and starts anew when it starts over', 
   m = moved(m, 500, 1000, 3000);
   assert.deepEqual(m.v, 175);
   assert.equal(moved(m, 10, 1000, 4000).v, undefined);
+});
+test('push to talk: which keys can be held, and what they are called', () => {
+  const key = (key: string, code: string, keyCode: number, location = 0) => keyOf({ key, code, keyCode, location });
+  assert.deepEqual(key('v', 'KeyV', 86), { vk: 86, name: 'V' });
+  assert.deepEqual(key('F8', 'F8', 119), { vk: 119, name: 'F8' });
+  assert.equal(key(' ', 'Space', 32)?.vk, 32);
+  // the left and the right one are two keys to Windows
+  assert.deepEqual([key('Control', 'ControlLeft', 17, 1)?.vk, key('Control', 'ControlRight', 17, 2)?.vk], [0xa2, 0xa3]);
+  assert.equal(key('Escape', 'Escape', 27), null);
+  assert.deepEqual([buttonOf(0), buttonOf(2), buttonOf(3)?.vk, buttonOf(4)?.vk], [null, null, 5, 6]);
+});
+test('with push to talk the key decides, not how loud it is; a broken setting is none', () => {
+  const store = (v: string) => (k: string) => (k === 'call.ptt' ? v : null);
+  assert.deepEqual(heldKey(store('{"vk":86,"name":"V"}')), { vk: 86, name: 'V' });
+  assert.equal(voicing(store('{"vk":86,"name":"V"}')).on, false);
+  for (const bad of ['', 'x', '{"vk":1}', '{"vk":"86"}', '{"vk":900}']) { assert.equal(heldKey(store(bad)), null, bad); assert.equal(voicing(store(bad)).on, true); }
 });

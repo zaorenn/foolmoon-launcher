@@ -6,6 +6,7 @@ import { Ic } from '../ui/icons';
 import { Ways } from '../settings/call';
 import { allTo, DeviceRows, ShareRows, useAll, useDevices } from './devices';
 import { Through } from './gate';
+import { buttonOf, type Held, heldKey, holdKey, keyOf } from './ptt';
 import { HIGH, LOW, voicing } from './voicing';
 import { Backup } from './backup';
 import { Profile } from './profile';
@@ -23,6 +24,25 @@ export const wordsNow = () => { const n = Number(localStorage.getItem('call.word
 const Sw = ({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) => <button type="button" className="sw2" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><i /></button>;
 const Row = ({ title, sub, children }: { title: string; sub?: string; warn?: string; children: React.ReactNode }) => <div className="srow"><span><b>{title}</b>{sub && <small>{sub}</small>}</span>{children}</div>;
 
+/** Push to talk: on, and the key it waits for. */
+function Ptt({ call, onKey }: { call: Call | null; onKey: (h: Held | null) => void }) {
+  const [key, setKey] = useState(heldKey);
+  const [ask, setAsk] = useState(false);
+  const put = (h: Held | null) => { holdKey(h); setKey(h); setAsk(false); call?.ptt(); onKey(h); };
+  useEffect(() => {
+    if (!ask) return;
+    const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+    const press = (e: KeyboardEvent) => { stop(e); if (e.key === 'Escape') { setAsk(false); return; } const h = keyOf(e); if (h) put(h); };
+    const click = (e: MouseEvent) => { const h = buttonOf(e.button); if (h) { stop(e); put(h); } };
+    addEventListener('keydown', press, true); addEventListener('mousedown', click, true);
+    return () => { removeEventListener('keydown', press, true); removeEventListener('mousedown', click, true); };
+  }, [ask]);
+  return <Row title={T.dPtt} sub={ask ? T.dPttAsk : key ? T.dPttHow(key.name) : T.dPttSub}>
+    {(key || ask) && <button className="act" aria-live="polite" onClick={() => setAsk(a => !a)}>{ask ? T.dPttPress : key!.name}</button>}
+    <Sw on={!!key || ask} label={T.dPtt} onChange={v => { if (v) setAsk(true); else put(null); }} />
+  </Row>;
+}
+
 /** The chosen microphone, listened to only while it is tried (or in a call) and only by this window: how loud it is, and from
  *  where on it is a voice. */
 function TryMic({ call }: { call: Call | null }) {
@@ -30,6 +50,7 @@ function TryMic({ call }: { call: Call | null }) {
   const [on, setOn] = useState(false);
   const [bad, setBad] = useState(false);
   const [how, setHow] = useState(voicing);
+  const [ptt, setPtt] = useState(heldKey);
   const bar = useRef<HTMLElement>(null), box = useRef<HTMLDivElement>(null), own = useRef<Through | null>(null);
   const part = (db: number) => Math.min(1, Math.max(0, (db - LOW) / (0 - LOW)));
   useEffect(() => {
@@ -52,7 +73,8 @@ function TryMic({ call }: { call: Call | null }) {
   const at = how.at ?? -48;
   return <>
     <label className="vol2"><span>{T.dGain}</span><input type="range" min={0} max={2} step={0.05} value={how.gain} onChange={e => set('gain', e.target.value)} /><output>{pct(Math.round(how.gain * 100))}</output></label>
-    <Row title={T.dGate} sub={T.dGateSub}><Sw on={how.on} label={T.dGate} onChange={v => set('gate', v ? '1' : '0')} /></Row>
+    <Ptt call={call} onKey={h => { setPtt(h); setHow(voicing()); (call?.line ?? own.current)?.set(); }} />
+    {!ptt && <Row title={T.dGate} sub={T.dGateSub}><Sw on={how.on} label={T.dGate} onChange={v => set('gate', v ? '1' : '0')} /></Row>}
     {how.on && <Row title={T.dGateAuto} sub={how.at === null ? T.dGateAutoSub : T.dGateOwn}><Sw on={how.at === null} label={T.dGateAuto} onChange={v => set('gateat', v ? '' : String(Math.round((call?.line ?? own.current)?.at ?? -48)))} /></Row>}
     <div className="gatew" ref={box} style={{ ['--at' as string]: part(at) }}>
       <span className="lvl" aria-hidden="true"><i ref={bar} /></span>

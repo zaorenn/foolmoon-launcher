@@ -354,6 +354,9 @@ main.large.nochat>.under{display:none}
 .tvol{position:absolute;z-index:1;top:10px;left:12px;right:12px;width:auto;opacity:0;accent-color:var(--acc2);transition:opacity var(--d2)}
 .tile:hover .tvol,.tvol:focus-visible{opacity:1}
 .stage p.bad{text-align:center}
+.stage .ptt{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;color:var(--t2);font-size:var(--f3)}
+.stage .ptt kbd{padding:1px 7px;border-radius:6px;background:var(--sel);font:600 var(--f3)/1.6 inherit}
+.stage .ptt.on{color:#35c07a}
 .ctl{display:flex;justify-content:center;gap:10px;flex:none}
 .cbtn{width:48px;height:48px;display:grid;place-items:center;border:0;border-radius:50%;background:#2c2c33;color:#fff;transition:background var(--d1),border-radius var(--d2) var(--out)}
 .cbtn:hover{background:#3a3a43}

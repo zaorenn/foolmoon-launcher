@@ -85,6 +85,7 @@ export function Stage({ call, c, me, people, gone, big, full, chat, unread, deaf
         {c.asked.map(id => <div key={id} className="tile asked" style={{ ['--hue' as string]: people.get(id)?.hue ?? 0 }}><Face who={id} hue={people.get(id)?.hue ?? 0} on={false} size={72} /><span className="tn"><b>{people.get(id)?.name ?? '?'}</b><small>{T.calling}</small></span></div>)}
         <div className="tile own" data-talk={me.id} style={{ ['--hue' as string]: me.hue }}>{mine.cam ? <Video s={mine.cam} mirror /> : <Face who={me.id} hue={me.hue} on size={72} />}<span className="tn">{!mic && <Ic n="micoff" size={12} />}<b>{T.you}</b></span></div>
       </div>
+      {call.hold && mic && <p className={'ptt' + (call.held ? ' on' : '')}><Ic n={call.held ? 'mic' : 'micoff'} size={14} /><span>{T.dPttNow}</span><kbd>{call.hold.name}</kbd></p>}
       {trouble && <p className="bad" role="alert">{trouble}</p>}
       <div className="ctl">
         <button className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => onMic(!mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>

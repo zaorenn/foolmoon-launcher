@@ -7,6 +7,8 @@
 // has to be agreed on again. Of two people, the one with the smaller id makes the offers.
 import { invoke } from '@tauri-apps/api/core';
 import { Through } from './gate';
+import { type Held, heldKey, watchKey } from './ptt';
+import { on } from '../ui/bridge';
 import { type Mark, mark, Marks } from './marks';
 import { codecRank, plan, sharing, startsAt } from './share';
 
@@ -255,6 +257,9 @@ export class Call {
   peers = new Map<string, Peer>();
   mine: (MediaStreamTrack | null)[] = [null, null, null, null];
   muted = false;
+  /** Push to talk: the key that has to be held, and whether it is. */
+  hold: Held | null = null;
+  held = false;
   /** The microphone on its way out: how loud it is, and whether it is let through. */
   line: Through | null = null;
   trouble: '' | 'mic' | 'cam' | 'screen' = '';
@@ -270,6 +275,8 @@ export class Call {
 
   constructor(readonly me: string, readonly changed: () => void) {
     document.addEventListener('visibilitychange', this.look);
+    this.unheld = on<boolean>('call-held', down => this.press(down === true));
+    this.ptt();
     this.mic();
   }
 
@@ -291,8 +298,29 @@ export class Call {
 
   heard(from: string, data: Word) { this.peers.get(from)?.heard(data); }
 
+  private unheld: Promise<() => void>;
+  private late = 0;
+  /** Whether the microphone lets anything out: not muted, and its key held where it has one. */
+  private goes() { return !this.muted && (!this.hold || this.held); }
+  /** Takes over the key that was set, or that there is none. */
+  ptt() {
+    clearTimeout(this.late);
+    this.hold = heldKey(); this.held = false;
+    watchKey(this.hold);
+    this.line?.set();
+    this.let();
+  }
+  private let() { const t = this.mine[VOICE]; if (t) t.enabled = this.goes(); this.changed(); }
+  private press(down: boolean) {
+    if (this.over || !this.hold) return;
+    clearTimeout(this.late);
+    if (down) { this.held = true; this.let(); return; }
+    // the end of the last word is still on its way when the finger is up already
+    this.late = window.setTimeout(() => { this.held = false; this.let(); }, 200);
+  }
+
   /** Whether this PC's own voice goes out now. */
-  talks() { return !this.muted && !!this.line?.open; }
+  talks() { return this.goes() && !!this.line?.open; }
 
   async mic() {
     // asked for again before it was there: only the last one counts
@@ -302,7 +330,7 @@ export class Call {
       if (this.over || turn !== this.asked) { line.stop(); return; }
       this.line?.stop();
       this.line = line;
-      line.out.enabled = !this.muted;
+      line.out.enabled = this.goes();
       line.raw.onended = () => { if (this.line === line) { line.stop(); this.line = null; this.put(VOICE, null); this.mic(); } };
       this.put(VOICE, line.out);
       if (this.trouble === 'mic') this.trouble = '';
@@ -313,7 +341,7 @@ export class Call {
   mute(on: boolean) {
     this.muted = on;
     const t = this.mine[VOICE];
-    if (t) t.enabled = !on; else if (!on) this.mic();
+    if (t) t.enabled = this.goes(); else if (!on) this.mic();
     this.tell();
   }
 
@@ -380,6 +408,9 @@ export class Call {
 
   end() {
     this.over = true;
+    clearTimeout(this.late);
+    watchKey(null);
+    this.unheld.then(f => f());
     clearInterval(this.eye);
     document.removeEventListener('visibilitychange', this.look);
     this.peers.forEach(p => p.close());

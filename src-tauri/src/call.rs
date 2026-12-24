@@ -19,7 +19,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::runtime::Runtime;
 
-const LABEL: &str = "call";
+pub(crate) const LABEL: &str = "call";
 
 struct On {
     engine: Arc<Engine>,

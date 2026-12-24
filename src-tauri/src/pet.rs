@@ -11,10 +11,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
 use windows::Win32::Foundation::{POINT, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON};
-use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect, SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
 
 pub const LABEL: &str = "pet";
 /// Window size in CSS pixels; the moon itself is smaller, the rest is room for hops,
@@ -159,32 +158,6 @@ pub fn spot(app: &AppHandle) -> f64 {
     let wa = work_area();
     let span = ((wa.right - wa.left) as f64 - SIZE * scale).max(1.0);
     w.outer_position().map(|p| ((p.x - wa.left) as f64 / span).clamp(0.0, 1.0)).unwrap_or(0.5)
-}
-
-/// A fullscreen window other than the desktop is in front.
-fn fullscreen_app() -> bool {
-    unsafe {
-        let fg = GetForegroundWindow();
-        if fg.is_invalid() {
-            return false;
-        }
-        let mut cls = [0u16; 64];
-        let n = GetClassNameW(fg, &mut cls);
-        let class = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
-        if class == "Progman" || class == "WorkerW" || class == "Shell_TrayWnd" {
-            return false;
-        }
-        let mut r = RECT::default();
-        if GetWindowRect(fg, &mut r).is_err() {
-            return false;
-        }
-        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if !GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
-            return false;
-        }
-        let m = mi.rcMonitor;
-        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
-    }
 }
 
 /// How long nobody touches the PC before the sleeping pet stops moving altogether: its breathing
@@ -398,7 +371,7 @@ pub fn start(app: AppHandle) {
                     was_still = still;
                     let _ = app.emit_to(LABEL, "pet-still", still);
                 }
-                let away = fullscreen_app();
+                let away = crate::notch::fills_a_screen(false);
                 if with(|s| std::mem::replace(&mut s.away, away)) != away {
                     let _ = if away { win.hide() } else { win.show() };
                 }

@@ -495,6 +495,35 @@ test('a call is drawn when something happens in it, not over and over; the micro
   expect(await page.locator('audio').evaluateAll(l => l.map(a => (a as HTMLAudioElement).volume))).toEqual([1, 1]);
 });
 
+test('push to talk: the key is chosen in the settings, held it opens the microphone, and the call\'s end lets go of it', async ({ page }) => {
+  // (a microphone, which this browser has none of)
+  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(); return c.createMediaStreamDestination().stream; }; });
+  const call = { id: 'c', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() };
+  const o = await open(page, 'call', { answers: { call_state: { ...SNAP, call }, call_do: DO, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
+  const asked = async () => (await o.calls()).filter(c => c.cmd === 'call_hold').map(c => (c.args as { key: number }).key);
+  await expect(page.locator('.stage')).toBeVisible();
+  await expect(page.locator('.stage .ptt')).toHaveCount(0);
+  await o.emit('call-setup', 'sound');
+  await page.getByRole('switch', { name: 'Push to talk' }).click();
+  await expect(page.getByRole('button', { name: 'Press a key' })).toBeVisible();
+  await page.keyboard.press('v');
+  await expect(page.getByRole('switch', { name: 'Push to talk' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'V', exact: true })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Send nothing while you do not speak' })).toHaveCount(0);
+  expect(await clear(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.stage .ptt')).toContainText('Hold to talk');
+  await o.emit('call-held', true);
+  await expect(page.locator('.stage .ptt.on')).toHaveCount(1);
+  await o.emit('call-held', false);
+  await expect(page.locator('.stage .ptt.on')).toHaveCount(0);
+  expect(await clear(page)).toEqual([]);
+  expect((await asked()).at(-1)).toBe(86);
+  await o.answer('call_state', { ...SNAP, call: null });
+  await o.emit('call', { t: 'call', call: null, ringing: null });
+  await expect.poll(async () => (await asked()).at(-1)).toBe(0);
+});
+
 test('a song on two PCs: listening along from the card, and what the other side sees', async ({ page }) => {
   const music = { doing: { kind: 'music', a: 'Uzun İnce Bir Yoldayım', b: 'Aşık Veysel' } };
   const snap = { ...SNAP, friends: [{ ...SNAP.friends[0], status: music }, SNAP.friends[1]], hearing: { along: null, ears: [] } };

@@ -24,6 +24,13 @@
   a note; "bunu resmileştir" reworks the selected text. Formal, e-mail, casual, shorter or only the spelling, in Turkish and English.
 - Settings, Dictation, Writing style does it for everything you dictate. Facts stay as you said them; without a model it is typed as said.
 
+### Push to talk in MoonCall
+- Settings, Sound: choose a key or a side button of the mouse, and you are heard only while you hold it, behind a game too. The end of the
+  last word is not cut. It is no keyboard hook: only that one key is looked at, and only during a call.
+
+### While a game fills the screen
+- Our windows on the other screens move as little as they can. The pet no longer hides when a maximised window covers a hidden taskbar.
+
 ### Starting after a crash
 - When FoolMoon had crashed or was ended by force, the web engine it left behind could keep the next one from starting. It is cleared away now.
 

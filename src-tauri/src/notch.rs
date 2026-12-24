@@ -75,10 +75,15 @@ pub fn pill_on_screen(app: &AppHandle) -> Option<(f64, f64, f64, f64)> {
     Some((left, top, left + w * s, top + h * s))
 }
 
-/// A game or a video covers the whole primary screen (where the notch lives). The desktop and the
-/// shell count as nothing, and so do FoolMoon's own windows. A maximised window with a title bar is
-/// not fullscreen, even when an auto-hidden taskbar lets it cover the screen.
+/// A game or a video covers the whole primary screen (where the notch lives).
 pub(crate) fn fullscreen_in_front() -> bool {
+    fills_a_screen(true)
+}
+
+/// A game or a video covers a whole screen, `primary`: the main one. The desktop and the shell count as nothing, and so do
+/// FoolMoon's own windows. A maximised window with a title bar is not fullscreen, even when an auto-hidden taskbar lets it
+/// cover the screen.
+pub(crate) fn fills_a_screen(primary: bool) -> bool {
     unsafe {
         let h = GetForegroundWindow();
         if h.is_invalid() {
@@ -101,7 +106,7 @@ pub(crate) fn fullscreen_in_front() -> bool {
         }
         let mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if !GetMonitorInfoW(mon, &mut mi).as_bool() || mi.dwFlags & 1 == 0 {
+        if !GetMonitorInfoW(mon, &mut mi).as_bool() || (primary && mi.dwFlags & 1 == 0) {
             return false; // not the primary monitor (MONITORINFOF_PRIMARY)
         }
         let mut r = RECT::default();
@@ -387,6 +392,9 @@ pub fn start(app: AppHandle) {
                 let fs = fullscreen_in_front();
                 if checks.is_multiple_of(3) {
                     crate::away::look(&app, fs);
+                }
+                if full != Some(fs) {
+                    let _ = app.emit("game", fs);
                 }
                 if full != Some(fs) || again {
                     full = Some(fs);
