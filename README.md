@@ -238,7 +238,7 @@ desk as a small picture of your screens, and the windows in it are moved by hand
 
 ### Everything you copied
 
-`Ctrl+Shift+V` opens the clipboard history: text, links, colours, files and images, each with a
+`Ctrl+Shift+V` (in a terminal it still pastes) opens the clipboard history: text, links, colours, files and images, each with a
 preview, and the ones you pin stay at the top. Copies from password managers are never kept,
 `Ctrl+Shift+H` pauses it for 15 minutes, and `Ctrl+T` reads the text in a copied picture.
 

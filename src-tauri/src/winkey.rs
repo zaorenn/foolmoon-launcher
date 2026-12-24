@@ -1162,6 +1162,10 @@ pub fn install(app: AppHandle) {
             }
             // Command hotkeys from the settings live on this thread too.
             crate::settings::register_all();
+            use windows::Win32::UI::Accessibility::SetWinEventHook;
+            use windows::Win32::UI::WindowsAndMessaging::{EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT};
+            let _fronts = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT);
+            crate::settings::front_changed(crate::fg::front_now());
             // A low-level hook needs a message loop on the thread that installed it.
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
                 if mind_hooks(msg.message, &second, &mut h) {
@@ -1210,6 +1214,11 @@ pub fn install(app: AppHandle) {
                 DispatchMessageW(&msg);
             }
         });
+}
+
+/// Called between two messages of the hook's own thread.
+unsafe extern "system" fn front_changed(_: windows::Win32::UI::Accessibility::HWINEVENTHOOK, _: u32, front: windows::Win32::Foundation::HWND, _: i32, _: i32, _: u32, _: u32) {
+    crate::settings::front_changed(front);
 }
 
 #[cfg(test)]

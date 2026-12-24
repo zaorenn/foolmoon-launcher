@@ -8,6 +8,8 @@
 - An app that is open changes at once; a closed one takes the change when you open it. Each app still writes its own settings, so two places
   never overwrite each other. What belongs to one folder, file or profile stays where it was.
 - Each app needs its newest version for this; until then its page says so.
+- Ctrl+Shift+V pastes in MoonTerm and every other terminal again. The clipboard history, which has the same shortcut, lets go of it while a
+  terminal is in front.
 
 ### MoonCall comes back after a wipe
 - Your profile, friends, settings and messages outlive the PC, with no account and nothing to install: up to five friends keep a sealed

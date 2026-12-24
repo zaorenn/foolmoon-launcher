@@ -399,7 +399,9 @@ pub fn register_all() {
             continue;
         };
         let id = BASE + ids.len() as i32;
-        if unsafe { RegisterHotKey(None, id, mods | MOD_NOREPEAT, vk) }.is_ok() {
+        // (with a terminal in front it waits for the next window)
+        let lent = combo == PASTES_THERE && LET_GO.load(Ordering::Relaxed);
+        if lent || unsafe { RegisterHotKey(None, id, mods | MOD_NOREPEAT, vk) }.is_ok() {
             ids.push(cmd.clone());
         } else {
             failed.push(cmd.clone());
@@ -409,6 +411,40 @@ pub fn register_all() {
     if let Some(tx) = REPLY.guard().take() {
         let _ = tx.send(failed);
     }
+}
+
+/// What every terminal pastes with.
+const PASTES_THERE: &str = "Ctrl+Shift+V";
+/// It is let go of while a terminal is in front.
+static LET_GO: AtomicBool = AtomicBool::new(false);
+
+/// Another window came to the front (on the hook thread). Clipboard history's own shortcut is the one terminals paste with, and a
+/// shortcut held for the whole of Windows never reaches them: while one is in front it is theirs.
+pub fn front_changed(front: windows::Win32::Foundation::HWND) {
+    let terminal = crate::procs::exe_of_window(front).is_some_and(|exe| is_terminal(&exe));
+    if LET_GO.swap(terminal, Ordering::Relaxed) == terminal {
+        return;
+    }
+    let hotkeys = stored().hotkeys;
+    for (i, cmd) in IDS.guard().iter().enumerate().filter(|(_, c)| hotkeys.get(*c).is_some_and(|k| k == PASTES_THERE)) {
+        let id = BASE + i as i32;
+        let back = match parse(PASTES_THERE) {
+            _ if terminal => unsafe { UnregisterHotKey(None, id) }.is_ok(),
+            Some((mods, vk)) => unsafe { RegisterHotKey(None, id, mods | MOD_NOREPEAT, vk) }.is_ok(),
+            None => false,
+        };
+        if !back {
+            log::warn!("{cmd}: {PASTES_THERE} could not be {}", if terminal { "let go of" } else { "taken back" });
+        }
+    }
+}
+
+fn is_terminal(exe: &str) -> bool {
+    const THEM: [&str; 18] = [
+        "moonterm", "windowsterminal", "conhost", "openconsole", "cmd", "powershell", "pwsh", "wezterm-gui", "alacritty", "kitty", "mintty", "tabby", "hyper", "warp", "rio", "putty", "conemu64", "termius",
+    ];
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or_default().to_ascii_lowercase();
+    THEM.contains(&name.trim_end_matches(".exe"))
 }
 
 /// A hotkey arrived on the hook thread. While Settings checks the shortcuts it is only counted.
@@ -566,6 +602,16 @@ fn set_autostart(on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_is_known_by_its_program() {
+        for exe in [r"C:\Program Files\MoonTerm\moonterm.exe", r"C:\Program Files\WindowsApps\x\WindowsTerminal.exe", "pwsh.exe"] {
+            assert!(is_terminal(exe), "{exe}");
+        }
+        for exe in [r"C:\MoonTerm\moonbrowser.exe", "notepad.exe", ""] {
+            assert!(!is_terminal(exe), "{exe}");
+        }
+    }
 
     #[test]
     fn reads_the_run_key_like_reg_exe() {
