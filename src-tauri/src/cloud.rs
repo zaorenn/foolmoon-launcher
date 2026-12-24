@@ -1,5 +1,6 @@
 //! The FoolMoon account: a verified email address, a second step for signing in, and a backup that only its owner can open.
 //!
+//! - Somebody can also come in through an account they have elsewhere (`crate::cloud_way`). Then a password of the backup's own locks it.
 //! - The password never leaves this PC. Two keys are made from it (Argon2id): one is sent as the password, the other locks the
 //!   backup's own key. The recovery code locks the same key once more, for a forgotten password.
 //! - The backup is sealed here (AES-256-GCM). What the server keeps is noise to whoever runs it.
@@ -7,7 +8,7 @@
 //! - The session and the keys are sealed on this PC with Windows' data protection (`crate::vault`).
 //! - The server gives each person their own rows only, and with the second step on, only after it (cloud/schema.sql).
 
-use crate::{backup, store, tools, vault, Lock};
+use crate::{backup, cloud_way, store, tools, vault, Lock};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::Aes256Gcm;
 use mooncall::look::{b64, unb64};
@@ -54,11 +55,13 @@ struct State {
     email: String,
     name: String,
     email_verified: bool,
+    /// Whose account opened this one (`cloud_way::WAYS`); empty for an email address and a password.
+    way: String,
     /// The second step's id, when it is on.
     factor: String,
     /// Which PC this is. It outlives a sign-in.
     pc: String,
-    /// Made from the password; opens `keys.pw`.
+    /// Made from the password; opens `keys.pw`, or `keys.own` with a password of the backup's own.
     lock: String,
     /// The backup's own key. Empty while it could not be opened yet (a new password).
     key: String,
@@ -86,6 +89,9 @@ pub struct Status {
     signed_in: bool,
     /// The password was right; the code of the second step is missing.
     step: bool,
+    way: String,
+    /// The backup's own password is missing: "make" one, or "open" the backup that is there with it.
+    need: &'static str,
     email: String,
     name: String,
     second: bool,
@@ -134,6 +140,12 @@ fn status(st: &State) -> Status {
         configured: !base().is_empty(),
         signed_in: !st.user_id.is_empty(),
         step: STEP.guard().is_some(),
+        way: st.way.clone(),
+        need: match (st.user_id.is_empty() || !st.lock.is_empty(), st.key.is_empty()) {
+            (true, _) => "",
+            (_, true) => "open",
+            _ => "make",
+        },
         email: st.email.clone(),
         name: st.name.clone(),
         second: !st.factor.is_empty(),
@@ -163,7 +175,7 @@ fn key_of(s: &str) -> Option<Key> {
     }
     Some(k)
 }
-fn random<const N: usize>() -> [u8; N] {
+pub(crate) fn random<const N: usize>() -> [u8; N] {
     let mut b = [0; N];
     getrandom::fill(&mut b).expect("Windows gives random numbers");
     b
@@ -177,6 +189,16 @@ fn from_password(email: &str, password: &str) -> Result<(String, Key), String> {
     argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params).hash_password_into(password.as_bytes(), &salt[..16], &mut master).map_err(|e| e.to_string())?;
     // the letters in front only please a server that wants every kind of character
     Ok((format!("Fm1!{}", hex(&blake3::derive_key("FoolMoon 2026 account sign-in", &master))), blake3::derive_key("FoolMoon 2026 account backup", &master)))
+}
+
+/// The keys of the password that locks this account's backup. An account from elsewhere can change its email address, so there the
+/// account's own id is what is mixed in.
+fn password_of(st: &State, password: &str) -> Result<(String, Key), String> {
+    from_password(if st.way.is_empty() { &st.email } else { &st.user_id }, password)
+}
+/// Where the backup's key lies, locked with that password. An account can have both.
+fn slot(st: &State) -> &'static str {
+    if st.way.is_empty() { "pw" } else { "own" }
 }
 
 fn seal(key: &Key, what: &str, plain: &[u8]) -> Vec<u8> {
@@ -230,7 +252,10 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
         .unwrap_or("")
         .to_string();
     let low = msg.to_ascii_lowercase();
-    let known: [(bool, &str, &str); 10] = [
+    let known: [(bool, &str, &str); 13] = [
+        (low.contains("unverified email") || low.contains("error getting user email"), "O hesabın doğrulanmış bir e-posta adresi yok. Önce orada doğrula, sonra yeniden dene.", "That account has no verified email address. Verify it there first, then try again."),
+        (low.contains("provider is not enabled") || low.contains("unsupported provider"), "Bu yolla giriş şu an kapalı.", "This way of signing in is off at the moment."),
+        (low.contains("access_denied") || low.contains("denied"), "Girişe izin verilmedi.", "The sign-in was not allowed."),
         (low.contains("email not confirmed"), "E-posta adresin henüz doğrulanmamış. Gelen kutunu (ve spam klasörünü) kontrol edip kodu gir.", "Your email address is not verified yet. Check your inbox (and spam folder) and enter the code."),
         (low.contains("invalid login credentials"), "E-posta veya şifre hatalı.", "Invalid email or password."),
         (low.contains("totp") || low.contains("mfa challenge"), "Kod yanlış ya da süresi geçti. Uygulamadaki yeni kodu yaz.", "The code is wrong or over. Enter the one the app shows now."),
@@ -293,11 +318,15 @@ fn enter(st: &mut State, v: &Value) {
     st.expires_at = crate::chats::now_ms() / 1000 + v["expires_in"].as_u64().unwrap_or(3600);
     let u = &v["user"];
     if u["id"].is_string() {
-        (st.user_id, st.email, st.name) = (s(&u["id"]), s(&u["email"]), s(&u["user_metadata"]["display_name"]));
+        (st.user_id, st.email, st.name) = (s(&u["id"]), s(&u["email"]), name_in(&u["user_metadata"]));
         st.email_verified = u["email_confirmed_at"].is_string() || u["confirmed_at"].is_string();
         st.factor = u["factors"].as_array().into_iter().flatten().find(|f| f["status"] == "verified" && f["factor_type"] == "totp").map(|f| s(&f["id"])).unwrap_or_default();
     }
     st.again = false;
+}
+/// What somebody is called: the name given here, or the one from where they came.
+fn name_in(m: &Value) -> String {
+    [&m["display_name"], &m["custom_claims"]["global_name"], &m["full_name"], &m["name"], &m["user_name"]].iter().filter_map(|v| v.as_str()).map(str::trim).find(|v| !v.is_empty()).unwrap_or_default().chars().take(40).collect()
 }
 fn refresh(st: &mut State) -> Result<(), String> {
     let v = ask("POST", "/auth/v1/token?grant_type=refresh_token", "", &json!({"refresh_token": st.refresh_token}))?;
@@ -376,7 +405,7 @@ fn arrive(st: &mut State) -> Result<(), String> {
         }
         Some(r) => {
             (st.keys, st.there) = (r.keys, r.at);
-            if let Some(k) = key_of(&st.lock).and_then(|l| unlock_with(st, &l, "pw")) {
+            if let Some(k) = key_of(&st.lock).and_then(|l| unlock_with(st, &l, slot(st))) {
                 st.key = k;
                 look_in(st, &r.payload);
             }
@@ -442,6 +471,9 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
     if st.key.is_empty() {
         return Err(t("Önce yedeğinin kilidini aç.", "Unlock your backup first."));
     }
+    if st.lock.is_empty() {
+        return Err(t("Önce yedeğin için bir şifre belirle.", "Set a password for your backup first."));
+    }
     let before = row(st)?;
     if before.is_none() && !st.there.is_empty() {
         return Err(over(st)); // it was there, and this session is not shown it: the second step is on since
@@ -481,8 +513,12 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
         }
     }
     let mut body = json!({"payload": box_up(st, &new)?});
-    if !st.keys["pw"].is_string() {
-        st.keys = json!({"pw": lock_with(st, &key_of(&st.lock).ok_or("locked")?, "pw")});
+    if !st.keys[slot(st)].is_string() {
+        if !st.keys.is_object() {
+            st.keys = json!({});
+        }
+        let slot = slot(st);
+        st.keys[slot] = lock_with(st, &key_of(&st.lock).ok_or("locked")?, slot);
         body["keys"] = st.keys.clone();
     }
     st.there = write(st, body)?;
@@ -531,6 +567,9 @@ async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 
 fn check(email: &str, password: &str) -> Result<(), String> {
     if email.contains('@') && password.chars().count() >= 8 { Ok(()) } else { Err(t("Geçerli bir e-posta ve en az 8 karakterli bir şifre gir.", "Enter a valid email and a password of at least 8 characters.")) }
 }
+fn long_enough(password: &str) -> Result<(), String> {
+    if password.chars().count() >= 8 { Ok(()) } else { Err(t("Şifre en az 8 karakter olmalı.", "The password needs at least 8 characters.")) }
+}
 fn digits(s: &str) -> Result<String, String> {
     let c: String = s.chars().filter(char::is_ascii_digit).collect();
     if c.len() >= 6 { Ok(c) } else { Err(t("E-postana gelen kodu yaz.", "Enter the code from the email.")) }
@@ -547,7 +586,7 @@ pub fn start() {
             {
                 let _turn = TURN.guard();
                 let mut st = load();
-                if !st.user_id.is_empty() && !st.key.is_empty() && !st.again {
+                if !st.user_id.is_empty() && !st.key.is_empty() && !st.lock.is_empty() && !st.again {
                     let prefs = PREFS.guard().clone();
                     if let Err(e) = push(&mut st, prefs.as_ref(), true, false) {
                         crate::logs::write("foolmoon", &format!("backup: {e}"));
@@ -605,6 +644,94 @@ pub async fn cloud_signin(email: String, password: String) -> Result<Status, Str
     work(move || {
         check(&email, &password)?;
         sign_in(&email, &password)
+    })
+    .await
+}
+
+/// How one can come in, as the server has it switched on now: "email" and the names in `cloud_way::WAYS`.
+#[tauri::command]
+pub async fn cloud_ways() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let v = ask("GET", "/auth/v1/settings", "", &Value::Null)?;
+        Ok(cloud_way::WAYS.into_iter().chain(["email"]).filter(|w| v["external"][w] == true).map(String::from).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+/// Opens the browser, waits for it to come back, and is in. `null`: the wait was given up.
+#[tauri::command]
+pub async fn cloud_way(app: tauri::AppHandle, way: String) -> Result<Option<Status>, String> {
+    use tauri::Manager;
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        let base = base();
+        if base.is_empty() || !cloud_way::WAYS.contains(&way.as_str()) {
+            return Err(t("Bu yolla giriş şu an kapalı.", "This way of signing in is off at the moment."));
+        }
+        let door = cloud_way::Door::open().map_err(|e| e.to_string())?;
+        crate::shell::open_web(&door.page(&base, &way))?;
+        match door.wait(tools::tr()) {
+            cloud_way::Came::Code(code) => {
+                let _turn = TURN.guard();
+                come_in(&way, &code, &door.secret).map(Some)
+            }
+            cloud_way::Came::No(why) => Err(friendly_error(400, &json!({"msg": why}).to_string(), tools::tr())),
+            cloud_way::Came::GivenUp => Ok(None),
+            cloud_way::Came::TooLate => Err(t("Tarayıcıdan yanıt gelmedi. Yeniden dene.", "Nothing came back from the browser. Try again.")),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if !matches!(r, Ok(None)) {
+        if let Some(w) = app.get_webview_window("settings") {
+            let _ = w.set_focus();
+        }
+    }
+    r
+}
+#[tauri::command]
+pub fn cloud_way_stop() {
+    cloud_way::give_up();
+}
+fn come_in(way: &str, code: &str, secret: &str) -> Result<Status, String> {
+    *STEP.guard() = None;
+    let v = ask("POST", "/auth/v1/token?grant_type=pkce", "", &json!({"auth_code": code, "code_verifier": secret}))?;
+    let mut st = load();
+    out(&mut st);
+    enter(&mut st, &v);
+    if st.user_id.is_empty() || st.access_token.is_empty() {
+        return Err(friendly_error(500, "", tools::tr()));
+    }
+    st.way = way.into();
+    go_on(st, None)
+}
+
+/// The backup's own password, for whoever came in through an account from elsewhere: makes one, or opens the backup with it.
+#[tauri::command]
+pub async fn cloud_lock(password: String) -> Result<Status, String> {
+    work(move || {
+        long_enough(&password)?;
+        let mut st = load();
+        if st.user_id.is_empty() || !st.lock.is_empty() {
+            return Ok(status(&st));
+        }
+        let lock = password_of(&st, &password)?.1;
+        if st.key.is_empty() {
+            let r = row(&mut st)?.ok_or_else(|| over(&mut st))?;
+            (st.keys, st.there) = (r.keys, r.at);
+            // an account that began with an email address and a password has its backup under that one
+            let found = unlock_with(&st, &lock, "own").or_else(|| unlock_with(&st, &from_password(&st.email, &password).ok()?.1, "pw"));
+            st.key = found.ok_or_else(|| t("Yedek şifresi yanlış.", "The backup password is wrong."))?;
+            look_in(&mut st, &r.payload);
+        }
+        st.lock = hex(&lock);
+        if !st.there.is_empty() && unlock_with(&st, &lock, "own").is_none() {
+            let r = row(&mut st)?.ok_or_else(|| over(&mut st))?;
+            st.keys = r.keys;
+            st.keys["own"] = lock_with(&st, &lock, "own");
+            st.there = write_keys(&mut st)?;
+        }
+        save(&st)?;
+        Ok(status(&st))
     })
     .await
 }
@@ -671,8 +798,12 @@ fn open_with_code(st: &mut State, code: &str) -> Result<(), String> {
     st.keys = r.keys;
     st.key = unlock_with(st, &from_code(code).0, "code").ok_or_else(|| t("Kurtarma kodu yanlış.", "The recovery code is wrong."))?;
     look_in(st, &r.payload);
-    st.keys["pw"] = lock_with(st, &key_of(&st.lock).ok_or("locked")?, "pw");
-    st.there = write_keys(st)?;
+    // with no password to lock it yet, one is asked for next
+    if let Some(lock) = key_of(&st.lock) {
+        let slot = slot(st);
+        st.keys[slot] = lock_with(st, &lock, slot);
+        st.there = write_keys(st)?;
+    }
     save(st)
 }
 /// A backup made under an older password: with the recovery code it opens again.
@@ -696,6 +827,9 @@ pub async fn cloud_fresh() -> Result<Status, String> {
         let tok = token(&mut st)?;
         ask("DELETE", &format!("/rest/v1/user_backups?user_id=eq.{}", st.user_id), &tok, &Value::Null)?;
         arrive(&mut st)?;
+        if st.lock.is_empty() {
+            return Ok(status(&st)); // a password for the new one comes first
+        }
         let prefs = PREFS.guard().clone();
         push(&mut st, prefs.as_ref(), false, true)?;
         Ok(status(&st))
@@ -786,20 +920,23 @@ pub async fn cloud_second_off(code: String) -> Result<Status, String> {
 pub async fn cloud_password(old: String, new: String) -> Result<Status, String> {
     work(move || {
         let mut st = load();
-        check(&st.email, &new)?;
-        if hex(&from_password(&st.email, &old)?.1) != st.lock {
+        long_enough(&new)?;
+        if hex(&password_of(&st, &old)?.1) != st.lock {
             return Err(t("Şu anki şifren yanlış.", "Your current password is wrong."));
         }
-        let pw = from_password(&st.email, &new)?;
-        let tok = token(&mut st)?;
-        ask("PUT", "/auth/v1/user", &tok, &json!({"password": pw.0}))?;
+        let pw = password_of(&st, &new)?;
+        if st.way.is_empty() {
+            let tok = token(&mut st)?;
+            ask("PUT", "/auth/v1/user", &tok, &json!({"password": pw.0}))?;
+        }
         st.lock = hex(&pw.1);
         save(&st)?;
         if !st.there.is_empty() && !st.key.is_empty() {
             let r = row(&mut st)?.ok_or_else(|| over(&mut st))?;
             let mine = st.seen == r.at;
             st.keys = r.keys;
-            st.keys["pw"] = lock_with(&st, &pw.1, "pw");
+            let slot = slot(&st);
+            st.keys[slot] = lock_with(&st, &pw.1, slot);
             st.there = write_keys(&mut st)?;
             if mine {
                 st.seen = st.there.clone();
@@ -830,7 +967,7 @@ pub async fn cloud_signout() -> Result<Status, String> {
 pub async fn cloud_delete(password: String) -> Result<Status, String> {
     work(move || {
         let mut st = load();
-        if hex(&from_password(&st.email, &password)?.1) != st.lock {
+        if hex(&password_of(&st, &password)?.1) != st.lock {
             return Err(t("Şifren yanlış.", "Your password is wrong."));
         }
         let tok = token(&mut st)?;
@@ -950,6 +1087,13 @@ mod tests {
             let open = strong || !self.factor;
             match (method, path.split('?').next().unwrap_or_default()) {
                 ("POST", "/auth/v1/token") if path.contains("refresh") => (200, session("one")),
+                ("POST", "/auth/v1/token") if path.contains("pkce") && b["auth_code"] == "good" && b["code_verifier"] == "secret" => (200, session("one")),
+                ("POST", "/auth/v1/token") if path.contains("pkce") => (404, json!({"msg": "invalid flow state, no valid flow state found"})),
+                ("GET", "/auth/v1/settings") => (200, json!({"external": {"google": true, "discord": true, "github": false, "email": false, "zoom": true}})),
+                ("DELETE", "/rest/v1/user_backups") => {
+                    self.row = None;
+                    (200, Value::Null)
+                }
                 ("POST", "/auth/v1/token") if b["password"] == self.password.as_str() => (200, session("one")),
                 ("POST", "/auth/v1/token") => (400, json!({"msg": "Invalid login credentials"})),
                 ("POST", "/auth/v1/verify") => (200, session("one")),
@@ -1074,6 +1218,48 @@ mod tests {
         let s = sign_in("ay@example.com", "a new password").unwrap();
         assert!(s.signed_in && !s.locked, "the new password opens the old backup from now on");
         assert_eq!(open_up(&load(), &payload).unwrap()["prefs"]["fm.look"], "the-look");
+
+        // the same person through an account elsewhere: the backup under the old password opens, and gets one of its own
+        assert_eq!(tauri::async_runtime::block_on(cloud_ways()).unwrap(), ["google", "discord"]);
+        assert!(come_in("google", "good", "guessed").is_err() && load().way.is_empty());
+        let s = come_in("google", "good", "secret").unwrap();
+        assert_eq!((s.signed_in, s.locked, s.need, s.way.as_str(), s.name.as_str()), (true, true, "open", "google", "Ay"));
+        assert!(push(&mut load(), None, false, false).is_err());
+        assert!(run(Box::pin(cloud_lock("not the password".into()))).is_err() && load().lock.is_empty());
+        let s = run(Box::pin(cloud_lock("a new password".into()))).unwrap();
+        assert!(s.signed_in && !s.locked && s.need.is_empty());
+        assert_eq!(open_up(&load(), &payload).unwrap()["prefs"]["fm.look"], "the-look");
+        let keys = server.guard().row.clone().unwrap()["keys"].clone();
+        assert!(keys["pw"].is_string() && keys["own"].is_string() && keys["code"].is_string());
+        // changed: only the backup's lock changes, the account's own password stays
+        let before = server.guard().password.clone();
+        run(Box::pin(cloud_password("a new password".into(), "third password".into()))).unwrap();
+        assert_eq!(server.guard().password, before);
+        come_in("google", "good", "secret").unwrap();
+        assert!(!run(Box::pin(cloud_lock("third password".into()))).unwrap().locked);
+        assert!(!sign_in("ay@example.com", "a new password").unwrap().locked, "the old way in still opens it");
+        // forgotten: the recovery code opens it, then a new one is made
+        come_in("google", "good", "secret").unwrap();
+        let s = run(Box::pin(cloud_unlock(code.clone()))).unwrap();
+        assert_eq!((s.locked, s.need), (false, "make"));
+        run(Box::pin(cloud_lock("fourth password".into()))).unwrap();
+        come_in("google", "good", "secret").unwrap();
+        assert!(!run(Box::pin(cloud_lock("fourth password".into()))).unwrap().locked);
+        // with no code either: the old one goes, and nothing is sent before there is a password
+        come_in("google", "good", "secret").unwrap();
+        let s = run(Box::pin(cloud_fresh())).unwrap();
+        assert_eq!((s.need, s.backup.as_str(), server.guard().row.is_none()), ("make", "", true));
+        run(Box::pin(cloud_lock("fifth password".into()))).unwrap();
+        push(&mut load(), Some(&prefs), false, false).unwrap();
+        // the second step is asked for on this way too
+        server.guard().factor = true;
+        assert!(come_in("discord", "good", "secret").unwrap().step);
+        let s = run(Box::pin(cloud_step("123456".into(), false))).unwrap();
+        assert_eq!((s.signed_in, s.second, s.need, s.way.as_str()), (true, true, "open", "discord"));
+        assert!(!run(Box::pin(cloud_lock("fifth password".into()))).unwrap().locked);
+        for secret in ["a new password", "third password", "fourth password", "fifth password"] {
+            assert!(!server.guard().seen.contains(secret), "{secret}");
+        }
         TEST_SERVER.guard().clear();
     }
 }

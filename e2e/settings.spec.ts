@@ -701,8 +701,47 @@ test('with no account service behind it, Settings has no Account page and never 
   await expect(page.locator('.fhit', { hasText: 'FoolMoon Account' })).toHaveCount(0);
 });
 
-const NOBODY = { configured: true, signedIn: false, step: false, email: '', name: '', second: false, locked: false, again: false, hasCode: false, backup: '', newer: false, call: false, callHere: false, callKnown: false, lastSyncMs: 0 };
+const NOBODY = { configured: true, signedIn: false, step: false, way: '', need: '', email: '', name: '', second: false, locked: false, again: false, hasCode: false, backup: '', newer: false, call: false, callHere: false, callKnown: false, lastSyncMs: 0 };
 const AY = { ...NOBODY, signedIn: true, email: 'a@b.co', name: 'Ay' }, KEPT = { ...AY, backup: '2026-12-24T01:00:00Z', lastSyncMs: 1782000000000 };
+
+test('in with an account from elsewhere: a password for the backup, then the first one is made', async ({ page }) => {
+  const IN = { ...AY, way: 'discord', need: 'make' };
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_ways: ['google', 'discord'], cloud_way: IN, cloud_lock: { ...IN, need: '' }, cloud_push: { ...KEPT, way: 'discord' } } });
+  await toPage(page, 'Account');
+  await expect(page.locator('main .acct-way')).toHaveText(['Continue with Google', 'Continue with Discord']);
+  // with email switched off there is no form for it
+  await expect(page.locator('main input')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue with Discord' }).click();
+  await expect(page.locator('main .acct-vhead h3')).toHaveText('Choose a password for your backup');
+  expect((await w.calls()).some(c => c.cmd === 'cloud_push')).toBe(false);
+  await page.locator('main input[type=password]').fill('moon-and-stars');
+  await page.getByRole('button', { name: 'Set the password' }).click();
+  await expect(page.locator('main .acct-shead')).toContainText('Last backup');
+  await expect(page.locator('main .acct-pinfo')).toContainText('Signed in with Discord');
+  expect((await w.calls()).filter(c => ['cloud_way', 'cloud_lock'].includes(c.cmd)).map(c => c.args)).toEqual([{ way: 'discord' }, { password: 'moon-and-stars' }]);
+});
+
+test('an account from elsewhere with a backup: its password opens it, or the recovery code does', async ({ page }) => {
+  const IN = { ...KEPT, way: 'google', need: 'open', locked: true, newer: true };
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_way: IN, cloud_unlock: { ...IN, locked: false, need: 'make' }, cloud_lock: { ...IN, locked: false, need: '' } } });
+  await toPage(page, 'Account');
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page.locator('main .acct-vhead h3')).toHaveText(['Your backup is waiting', 'I do not remember the password']);
+  await page.locator('main .acct-code').fill('abcd-efgh-jkmn-pqrs-tvwx');
+  await page.getByRole('button', { name: 'Open the backup' }).last().click();
+  await expect(page.locator('main .acct-vhead h3')).toHaveText('Choose a password for your backup');
+  await page.locator('main input[type=password]').fill('moon-and-stars');
+  await page.getByRole('button', { name: 'Set the password' }).click();
+  await expect(page.locator('main .acct-vhead h3')).toHaveText('You have a backup');
+  expect((await w.calls()).some(c => c.cmd === 'cloud_push')).toBe(false);
+});
+
+test('with every way in switched off, it says accounts are not open', async ({ page }) => {
+  await open(page, 'settings', { size: SIZE, answers: { cloud_ways: [] } });
+  await toPage(page, 'Account');
+  await expect(page.locator('main [role=status]')).toContainText('not open yet');
+  await expect(page.locator('main .acct-submit')).toHaveCount(0);
+});
 
 test('a new account: the code from the email, and the first backup is made by itself', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE, answers: { cloud_signup: null, cloud_verify_otp: AY, cloud_push: KEPT } });

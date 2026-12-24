@@ -2,6 +2,10 @@
 
 ## Next
 
+### In with Google, Discord or GitHub
+- The optional FoolMoon account opens with an account you have already, in your own browser. No code to wait for, and no password of theirs
+  is seen here. A password you choose locks the backup, so that nobody but you can open it.
+
 ### The licence
 - FoolMoon and MoonCall are now under the GNU AGPL-3.0-or-later instead of MIT. Anyone may use, change and pass them on; whoever passes on a
   changed version opens its source, says it is based on FoolMoon by zaorenn, marks what was changed, and uses a name and a logo of their own.

@@ -645,6 +645,13 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .acct-bars.s3 .acct-bar:nth-child(-n+3){background:var(--ok)}
 .acct-bars.s4 .acct-bar{background:var(--ok)}
 .acct-meter-lbl{font:600 var(--f1) var(--font);color:var(--ink2);min-width:58px;text-align:right}
+.acct-ways{display:flex;flex-direction:column;gap:8px}
+.acct-ways .acct-way{margin:0;justify-content:center;gap:10px;width:100%;height:40px;font-weight:600}
+.acct-way>span{display:flex}
+.acct-way svg{width:18px;height:18px}
+.acct-or{display:flex;align-items:center;gap:12px;margin-top:6px;color:var(--ink2);font-size:var(--f1)}
+.acct-or::before,.acct-or::after{content:'';flex:1;height:1px;background:var(--line)}
+.acct-note{margin:0;color:var(--ink2);font-size:var(--f2);text-align:center}
 .acct-submit{width:100%;height:40px;justify-content:center;font-weight:600;margin-top:2px}
 .acct-foot{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;padding-top:2px}
 .acct-link{padding:0;border:0;background:none;color:var(--ink2);font:500 var(--f2) var(--font);cursor:pointer;transition:color var(--d1)}

@@ -460,8 +460,11 @@ and one focus session, straight from one another on this PC, with no server betw
 ### Account
 
 - Only if you want one, and free: your profile, MoonCall friends, look and settings come along to a new PC. Chats are never sent.
-- The email address is verified with a code, and a second step with any authenticator app can be switched on.
-- The backup is sealed on your PC with a key made from your password, and the password itself is never sent. Whoever runs the server
+- Come in with the Google, Discord or GitHub account you have already: your own browser opens, you allow it there, and FoolMoon never
+  sees that account's password. Or with an email address, verified with a code. Which of these are on is said on the page itself.
+- A second step with any authenticator app can be switched on.
+- The backup is sealed on your PC with a key made from your password (with Google, Discord or GitHub, one you choose for the backup), and
+  the password itself is never sent. Whoever runs the server
   cannot read it.
 - A recovery code opens it when the password is forgotten, and gets you in when the phone is lost.
 - MoonCall lives on one PC at a time: when it moves to the new one, the old one lets go.
@@ -724,8 +727,8 @@ the foot of each page; searching Settings finds them too.
 
 ## Privacy
 
-FoolMoon needs no account and has no telemetry. (The optional account keeps your email address, the name you
-gave and a backup that is sealed on your PC before it is sent.) It goes online only for
+FoolMoon needs no account and has no telemetry. (The optional account keeps your email address, your name, what Google, Discord or
+GitHub say about you if you come in through them (your name and the address of your picture there) and a backup that is sealed on your PC before it is sent.) It goes online only for
 something you ask for:
 
 - **MoonAgent** with a model on this PC sends nothing out. With a model on another computer, your

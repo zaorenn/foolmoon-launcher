@@ -1,4 +1,5 @@
-// The account: sign up with a code from the email, sign in (with a second step if wanted), and the backup that only its owner opens.
+// The account: in through one somebody has already (Google, Discord, GitHub) or with an email address, a second step if wanted, and the
+// backup that only its owner opens.
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic } from '../ui/icons';
@@ -12,12 +13,18 @@ const L = lang();
 const T = ALL_T[L];
 
 type CloudStatus = {
-  configured: boolean; signedIn: boolean; step: boolean; email: string; name: string; second: boolean; locked: boolean; again: boolean; hasCode: boolean;
+  configured: boolean; signedIn: boolean; step: boolean; way?: string; need?: '' | 'make' | 'open'; email: string; name: string; second: boolean; locked: boolean; again: boolean; hasCode: boolean;
   backup: string; newer: boolean; call: boolean; callHere: boolean; callKnown: boolean; lastSyncMs: number;
 };
 type Mode = 'in' | 'up' | 'verify' | 'forgot' | 'reset';
 /** What is open under "safety". */
 type Panel = '' | 'code' | 'scan' | 'off' | 'password' | 'delete';
+/** The accounts elsewhere one can come in with; which of them are on, the service says. */
+const WAYS: Record<string, { name: string; art: React.ReactNode }> = {
+  google: { name: 'Google', art: <svg viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.63h6.45a5.5 5.5 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.8z" /><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-3c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.28v3.09A12 12 0 0 0 12 24z" /><path fill="#FBBC05" d="M5.27 14.28a7.2 7.2 0 0 1 0-4.56V6.62H1.28a12 12 0 0 0 0 10.76z" /><path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.43-3.43A11.97 11.97 0 0 0 1.28 6.62l3.99 3.1C6.22 6.87 8.87 4.76 12 4.76z" /></svg> },
+  discord: { name: 'Discord', art: <svg viewBox="0 0 24 24"><path fill="#5865F2" d="M20.32 4.37A19.8 19.8 0 0 0 15.43 2.86a.07.07 0 0 0-.08.04c-.21.37-.44.86-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.61-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.51.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42z" /></svg> },
+  github: { name: 'GitHub', art: <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.33-1.76-1.33-1.76-1.09-.75.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.11-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.66.24 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.82 1.1.82 2.22v3.29c0 .32.21.7.82.58A12 12 0 0 0 12 .3z" /></svg> },
+};
 type Scan = { size: number; path: string; secret: string };
 
 const when = (x: string | number) => new Date(x).toLocaleString(L === 'tr' ? 'tr-TR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -71,6 +78,9 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
   const [mine, setMine] = useState('');
   const [then, setThen] = useState(false);
   const [scan, setScan] = useState<Scan | null>(null);
+  const [ways, setWays] = useState<string[] | null>(null);
+  const [far, setFar] = useState('');
+  const [out, setOut] = useState('');
   const [callToo, setCallToo] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -79,6 +89,13 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
   const load = useCallback(() => { invoke<CloudStatus | null>('cloud_status').then(s => { if (s) setSt(s); }, () => {}); }, []);
   // a backup made by itself meanwhile shows when the window is looked at again
   useEffect(() => { load(); addEventListener('focus', load); return () => removeEventListener('focus', load); }, [load]);
+
+  // which ways in are on now; asked only while nobody is signed in
+  const asks = !!st && st.configured && !st.signedIn;
+  const askWays = useCallback(() => { setFar(''); invoke<string[]>('cloud_ways').then(w => setWays(w ?? []), e => setFar(String(e))); }, []);
+  useEffect(() => { if (asks) askWays(); }, [asks, askWays]);
+  // leaving the page ends the wait for the browser
+  useEffect(() => () => { invoke('cloud_way_stop').catch(() => {}); }, []);
 
   const clear = () => { setMsg(''); setErr(''); };
   const go = (m: Mode) => { setMode(m); setCode(''); clear(); };
@@ -95,8 +112,12 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
     setSt(s); setCode(''); setLost(false);
     if (!s.signedIn) return;
     setPw('');
-    if (!s.locked && !s.backup) setSt(await invoke<CloudStatus>('cloud_push', { prefs: collectPrefs() }));
+    if (!s.locked && !s.need && !s.backup) setSt(await invoke<CloudStatus>('cloud_push', { prefs: collectPrefs() }));
   };
+  const through = (way: string) => run(async () => {
+    setOut(way);
+    try { const s = await invoke<CloudStatus | null>('cloud_way', { way }); if (s) await came(s); } finally { setOut(''); }
+  });
   const push = () => run(async () => { setSt(await invoke<CloudStatus>('cloud_push', { prefs: collectPrefs() })); return T.pushed; });
   const pull = (call: boolean) => run(async () => {
     const r = await invoke<{ prefs: Record<string, string>; status: CloudStatus }>('cloud_pull', { call });
@@ -105,7 +126,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
     onRestored?.();
     return T.pulled;
   });
-  const signOut = (then?: Mode) => run(async () => { const was = st!.email; setSt(await invoke<CloudStatus>('cloud_signout')); setMode(then ?? 'in'); setEmail(was); setPanel(''); return then ? '' : T.signedOut; });
+  const signOut = (then?: Mode) => run(async () => { const was = st!.way ? '' : st!.email; setSt(await invoke<CloudStatus>('cloud_signout')); setMode(then ?? 'in'); setEmail(was); setPanel(''); return then ? '' : T.signedOut; });
   const startScan = async () => { setScan(await invoke<Scan>('cloud_second_start')); open('scan'); };
   const makeCode = (second: boolean) => run(async () => {
     const r = await invoke<{ code: string; status: CloudStatus }>('cloud_new_code');
@@ -123,7 +144,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
       <div className="acct-wrap">
         <div className="acct-profile">
           <div className="acct-avatar" aria-hidden="true">{title.slice(0, 2).toUpperCase()}</div>
-          <div className="acct-pinfo"><b>{title}</b>{st.name && <small>{st.email}</small>}</div>
+          <div className="acct-pinfo"><b>{title}</b>{(st.name || st.way) && <small>{st.name ? st.email : ''}{st.name && st.way ? ' · ' : ''}{st.way ? T.through(WAYS[st.way]?.name ?? st.way) : ''}</small>}</div>
           {st.second && <span className="acct-badge ok"><Ic n="shield" sw={2.2} size={12} />{T.second}</span>}
           <button type="button" className="btn ghost sm" disabled={busy} onClick={() => signOut()}>{T.signOut}</button>
         </div>
@@ -135,16 +156,23 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
           </div>
         )}
 
+        {!st.again && st.need && (
+          <form className="acct-card" onSubmit={form(async () => { const s = await invoke<CloudStatus>('cloud_lock', { password: pw }); await came(s); return st.need === 'open' ? T.unlocked : T.ownDone; })}>
+            <Head icon="lock" title={st.need === 'open' ? T.ownOpenTitle : T.ownTitle} sub={st.need === 'open' ? T.ownOpenSub : T.ownSub} />
+            <Password value={pw} onChange={setPw} label={T.own} fresh={st.need === 'make'} />
+            <button type="submit" className="btn acct-submit" disabled={busy}>{st.need === 'open' ? T.unlock : T.ownGo}</button>
+          </form>
+        )}
         {!st.again && st.locked && (
           <form className="acct-card" onSubmit={form(async () => { setSt(await invoke<CloudStatus>('cloud_unlock', { code })); setCode(''); return T.unlocked; })}>
-            <Head icon="lock" title={T.lockedTitle} sub={T.lockedSub} />
+            <Head icon="lock" title={st.need ? T.ownLost : T.lockedTitle} sub={st.need ? T.ownLostSub : T.lockedSub} />
             <Rescue value={code} onChange={setCode} />
             <button type="submit" className="btn acct-submit" disabled={busy}>{T.unlock}</button>
             <div className="acct-foot"><Sure className="acct-link" disabled={busy} ask={T.fresh} sure={T.freshSure} onSure={() => run(async () => { setSt(await invoke<CloudStatus>('cloud_fresh')); return T.pushed; })} /></div>
           </form>
         )}
 
-        {!st.again && !st.locked && st.newer && (
+        {!st.again && !st.locked && !st.need && st.newer && (
           <div className="acct-card">
             <Head icon="down" title={T.offerTitle} sub={T.offerSub(when(st.backup))} />
             {st.call && !st.callHere && <div className="acct-row"><Ic n="phone" size={17} sw={1.8} /><div><b>{T.callToo}</b><small>{T.callTooSub}{st.callKnown && callToo ? ' ' + T.callOver : ''}</small></div><Toggle on={callToo} onChange={setCallToo} label={T.callToo} /></div>}
@@ -154,7 +182,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
             </div>
           </div>
         )}
-        {!st.again && !st.locked && !st.newer && (
+        {!st.again && !st.locked && !st.need && !st.newer && (
           <div className="acct-card">
             <div className="acct-shead"><div><b>{T.syncTitle}</b><small>{st.lastSyncMs > 0 ? T.lastSync(when(st.lastSyncMs)) : T.neverSynced}</small></div></div>
             {st.call && !st.callHere && <div className="acct-row"><Ic n="phone" size={17} sw={1.8} /><div><b>{T.callAway}</b><small>{T.callTooSub}{st.callKnown ? ' ' + T.callOver : ''}</small></div>{btn(T.callHere, () => pull(true))}</div>}
@@ -165,12 +193,12 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
           </div>
         )}
 
-        {!st.again && !st.locked && (
+        {!st.again && !st.locked && !st.need && (
           <div className="acct-card">
             {panel === '' && <>
               {row('doc', T.rescue, T.rescueSub, btn(st.hasCode ? T.rescueNew : T.rescueMake, () => makeCode(false)))}
               {row('shield', T.second, st.second ? T.secondOn : T.secondOff, st.second ? btn(T.turnOff, () => open('off')) : btn(T.turnOn, () => (st.hasCode ? run(startScan) : makeCode(true))))}
-              {row('lock', T.change, T.changeSub, btn(T.changeGo, () => open('password')))}
+              {row('lock', st.way ? T.own : T.change, T.changeSub, btn(T.changeGo, () => open('password')))}
               {row('trash', T.del, T.delSub, btn(T.del, () => open('delete')))}
             </>}
             {panel === 'code' && <>
@@ -222,6 +250,15 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
   // a build without the service behind it says so, rather than taking a password it cannot use
   const shut = !!st && !st.configured;
   const tabs = <div className="seg acct-seg">{(['up', 'in'] as const).map(m => <button key={m} type="button" className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => go(m)}>{m === 'up' ? T.signUp : T.signIn}</button>)}</div>;
+  const byMail = !!ways?.includes('email'), others = ways?.filter(w => w in WAYS) ?? [];
+  const elsewhere = others.length > 0 && (
+    <div className="acct-ways">
+      {others.map(w => <button key={w} type="button" className="btn ghost acct-way" disabled={busy} onClick={() => through(w)}><span aria-hidden="true">{WAYS[w].art}</span>{T.goWith(WAYS[w].name)}</button>)}
+      {byMail && <div className="acct-or"><span>{T.orMail}</span></div>}
+    </div>
+  );
+  // the pages with an email address in them, while that way is on
+  const first = !shut && !st?.step && !out && (mode === 'up' || mode === 'in' || !byMail);
   const link = (t: string, f: () => void) => <button type="button" className="acct-link" disabled={busy} onClick={f}>{t}</button>;
   const submit = (t: string) => <button type="submit" className="btn acct-submit" disabled={busy}>{t}</button>;
   return (
@@ -244,9 +281,20 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
           <div className="acct-foot">{link(lost ? T.useApp : T.lost, () => { setLost(!lost); setCode(''); clear(); })}{link(T.backToSignIn, () => run(async () => { setSt(await invoke<CloudStatus>('cloud_step_back')); go('in'); }))}</div>
         </form>
       )}
-      {!shut && !st?.step && mode === 'up' && (
+      {out && (
+        <div className="acct-card">
+          <Head icon="link" title={T.waitTitle} sub={T.waitSub(WAYS[out].name)} />
+          <button type="button" className="btn ghost acct-submit" onClick={() => { invoke('cloud_way_stop').catch(() => {}); }}>{T.cancel}</button>
+        </div>
+      )}
+      {first && !ways && (far
+        ? <div className="acct-card"><p className="err" role="alert">{far}</p><button type="button" className="btn ghost acct-submit" onClick={askWays}>{T.again}</button></div>
+        : <p className="acct-card muted" role="status">{T.asking}</p>)}
+      {first && ways && !byMail && <div className="acct-card">{others.length ? <>{elsewhere}<p className="acct-note">{T.waysNote}</p></> : <p className="muted" role="status">{T.shut}</p>}</div>}
+      {first && byMail && mode === 'up' && (
         <form className="acct-card" onSubmit={form(async () => { await invoke('cloud_signup', { email, password: pw, name }); setMode('verify'); return T.confirmSent; })}>
           {tabs}
+          {elsewhere}
           <label className="acct-field"><span className="acct-lbl">{T.displayName}</span><span className="acct-input"><input required maxLength={40} value={name} placeholder={T.displayNamePh} autoComplete="name" onChange={e => setName(e.target.value)} /></span></label>
           <Email value={email} onChange={setEmail} />
           <Password value={pw} onChange={setPw} fresh />
@@ -254,16 +302,17 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
           <div className="acct-foot">{link(T.haveCode, () => go('verify'))}</div>
         </form>
       )}
-      {!shut && !st?.step && mode === 'in' && (
+      {first && byMail && mode === 'in' && (
         <form className="acct-card" onSubmit={form(async () => came(await invoke<CloudStatus>('cloud_signin', { email, password: pw })))}>
           {tabs}
+          {elsewhere}
           <Email value={email} onChange={setEmail} />
           <Password value={pw} onChange={setPw} side={link(T.forgot, () => go('forgot'))} />
           {submit(T.signInSubmit)}
           <div className="acct-foot">{link(T.haveCode, () => go('verify'))}</div>
         </form>
       )}
-      {!shut && !st?.step && mode === 'verify' && (
+      {!shut && !st?.step && byMail && mode === 'verify' && (
         <form className="acct-card" onSubmit={form(async () => { await came(await invoke<CloudStatus>('cloud_verify_otp', { email, token: code, password: pw })); return T.verifiedDone; })}>
           <Head icon="shield" title={T.verifyTitle} sub={T.verifySub(email.trim() || T.emailPh)} />
           <Email value={email} onChange={setEmail} />
@@ -273,7 +322,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
           <div className="acct-foot">{link(T.resend, () => (email.trim() ? run(async () => { await invoke('cloud_resend', { email }); return T.resendSent; }) : setErr(T.needEmail)))}{link(T.backToSignIn, () => go('in'))}</div>
         </form>
       )}
-      {!shut && !st?.step && mode === 'forgot' && (
+      {!shut && !st?.step && byMail && mode === 'forgot' && (
         <form className="acct-card" onSubmit={form(async () => { await invoke('cloud_recover', { email }); setPw(''); setMode('reset'); return T.resetSent; })}>
           <Head icon="lock" title={T.forgotTitle} sub={T.forgotSub} />
           <Email value={email} onChange={setEmail} />
@@ -281,7 +330,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
           <div className="acct-foot">{link(T.backToSignIn, () => go('in'))}</div>
         </form>
       )}
-      {!shut && !st?.step && mode === 'reset' && (
+      {!shut && !st?.step && byMail && mode === 'reset' && (
         <form className="acct-card" onSubmit={form(async () => { const s = await invoke<CloudStatus>('cloud_reset', { email, token: code, password: pw }); await came(s); return s.signedIn ? T.resetDone : ''; })}>
           <Head icon="lock" title={T.resetTitle} sub={T.resetSub(email.trim())} />
           <Code value={code} onChange={setCode} />
