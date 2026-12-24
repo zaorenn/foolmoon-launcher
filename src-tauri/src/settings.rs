@@ -82,6 +82,8 @@ pub struct Settings {
     pub dict_engine: String,
     /// "tr", "en" or empty for automatic.
     pub dict_lang: String,
+    /// How dictated words are written: "" as they are said, or put right by the chosen model as "fix", "formal", "mail" or "casual" (style.rs).
+    pub dict_style: String,
     /// Microphone sensitivity: what the microphone hears is multiplied by this (0.5–4), for the
     /// waveform, the voice detector and Whisper alike; 0 = as it comes.
     pub mic_gain: f64,

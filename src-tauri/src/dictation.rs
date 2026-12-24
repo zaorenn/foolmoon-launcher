@@ -972,7 +972,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                     // after a lone wake word (hands-free, not a conversation) it is a one-off
                     crate::yesno::hand_over(&app, json!({"agent": crate::live::agent(), "text": t, "voice": true, "wake": hands && !follow}), !follow);
                 } else if !crate::launcher_dictated(&app, &t) {
-                    crate::snippets::type_plain(&t);
+                    typed(&app, t, eng);
                 }
             }
             Ok(_) if follow => {
@@ -986,6 +986,34 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
             Err(e) => emit_problem(&app, eng, &Problem { text: e, action: "settings:voice" }),
         }
         crate::wake::resume();
+    }
+}
+
+/// Dictated words on their way into the app in front, written the way that was asked for (style.rs).
+fn typed(app: &AppHandle, said: String, eng: &str) {
+    if !crate::style::wanted(&said) {
+        return crate::snippets::type_plain(&said);
+    }
+    let front = crate::fg::front_now();
+    emit_state(app, "transcribing", false, eng, &said);
+    let (text, failed) = crate::style::dictated(said);
+    // the model takes a moment: the words go where they were meant for, not where the user went meanwhile
+    if crate::fg::front_now() != front {
+        crate::fg::activate(front);
+        std::thread::sleep(Duration::from_millis(180));
+    }
+    if failed.is_some() {
+        crate::snippets::type_plain(&text);
+    } else {
+        crate::dictpolish::remember(&text, false, "moon");
+        // (pasted whole: typed line by line, Enter would send it in a chat)
+        if !crate::snippets::paste(&text) {
+            crate::snippets::type_plain(&text);
+        }
+    }
+    match failed {
+        Some(e) => emit_problem(app, eng, &Problem { text: crate::tools::t(&format!("Olduğu gibi yazıldı, düzenlenemedi: {e}"), &format!("Typed as you said it, it could not be reworked: {e}")), action: "settings:moon" }),
+        None => emit_state(app, "done", false, eng, &text),
     }
 }
 

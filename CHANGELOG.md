@@ -19,6 +19,11 @@
   the two together. The same words, or nearly the same, are then taken the way you meant them. Only "hayır" asks what you wanted. What it
   learned is in Settings, Personality, Learned, where each can be removed; it stays on this PC.
 
+### Say it your way, have it written properly
+- "Resmi bir mail yaz: hocam yarın gelemiyorum" writes a proper e-mail where you are typing; "bunu profesyonel bir dille not al: …" keeps it as
+  a note; "bunu resmileştir" reworks the selected text. Formal, e-mail, casual, shorter or only the spelling, in Turkish and English.
+- Settings, Dictation, Writing style does it for everything you dictate. Facts stay as you said them; without a model it is typed as said.
+
 ### Permissions by voice
 - While a permission card is open, "evet" or "yes" allows it and "hayır" or "no" denies it, at once and without a model. It counts only
   after the wake word ("Hey Moon, evet") or with the voice key held: a card never opens the microphone, so talk in the room allows nothing.

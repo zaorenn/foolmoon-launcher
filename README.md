@@ -532,6 +532,8 @@ It is careful by default:
 
 - MoonAgent takes a spoken command only after "Hey Moon" or while you hold the voice key (Shift + the dictation key, or one of its own);
   a conversation you started yourself is the one exception, and even there a permission is given only by name or key.
+- Have it written properly: "write a professional email: …", "note this in a formal tone: …", or "make this formal" for selected text;
+  Settings ▸ Dictation ▸ Writing style does it for all dictation.
 - Say it in your own words. If it gets you wrong, say "no, I meant …": it takes back what it did, does the right thing and remembers.
 - Say "Hey Moon", or the name you gave it, and speak a request hands-free. It waits for you to
   finish (the pause is set in Settings ▸ Dictation), answers once and stops listening. Switch it

@@ -60,6 +60,7 @@ mod icons;
 mod intent;
 mod meaning;
 mod meant;
+mod style;
 mod media;
 mod memory;
 mod inbox;

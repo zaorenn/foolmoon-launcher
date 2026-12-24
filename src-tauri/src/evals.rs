@@ -58,6 +58,7 @@ pub fn quick_label(text: &str) -> Option<&'static str> {
         Intent::ListTimers => "list",
         Intent::Cancel { .. } => "cancel",
         Intent::Note(_) => "note",
+        Intent::Style(_) => "style",
         Intent::Todo(_) => "todo",
         Intent::Reply(_) => "reply",
         Intent::Media(a) => a,

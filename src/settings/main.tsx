@@ -218,7 +218,7 @@ const INDEX: Partial<Record<Tab, Key[]>> = {
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
-  voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad'],
+  voice: ['dictKey', 'agentKey', 'dictStyle', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad'],
   cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], account: [], guide: [], about: ['betaFind', 'licence', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
@@ -846,6 +846,11 @@ function App() {
             <select className="sel" value={s.agent_key || 'Off'} onChange={e => { setHeard(h => ({ ...h, agent: false })); save({ ...s, agent_key: e.target.value === 'Off' ? '' : e.target.value }); }}>
               <option value="Off">{T.off}</option>
               {DICT_KEYS.map(k => <option key={k} value={k} disabled={k === (s.dict_key || 'RightAlt')}>{keyLabel(k)}</option>)}
+            </select>
+          </Field>
+          <Field title={T.dictStyle} sub={T.dictStyleSub}>
+            <select className="sel" value={s.dict_style ?? ''} onChange={e => save({ ...s, dict_style: e.target.value })}>
+              {(['', 'fix', 'formal', 'mail', 'casual'] as const).map((id, i) => <option key={id} value={id}>{T.dictStyles[i]}</option>)}
             </select>
           </Field>
           <Field title={T.engine} sub={T.engineSub}>

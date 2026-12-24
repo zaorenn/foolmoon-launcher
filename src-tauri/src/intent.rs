@@ -22,6 +22,8 @@ pub enum Intent {
     Cancel { which: String },
     Note(String),
     Todo(String),
+    /// Something said or selected, written the way it should read (style.rs).
+    Style(crate::style::Ask),
     /// Answer the last chat message that came in.
     Reply(String),
     /// A media action for what plays: "pause", "play", "next", "previous", "volume-up",
@@ -2646,6 +2648,10 @@ pub fn parse(text: &str) -> Option<Intent> {
     let has = |w: &str| low.contains(w);
     let word = |w: &str| t.iter().any(|x| x == w);
 
+    if let Some(a) = crate::style::parse(text) {
+        return Some(Intent::Style(a));
+    }
+
     // "yanıtla: geliyorum", "tamam diye cevap ver", "reply: on my way".
     if let Some(r) = after(text, &["yanitla:", "yanitla ", "cevapla:", "cevapla ", "cevap ver:", "yanit ver:", "reply:", "reply with ", "reply ", "answer:"])
         .or_else(|| before(text, &["diye yanitla", "diye cevap ver", "diye cevapla", "diye yanit ver", "diye yaz"]))
@@ -2870,6 +2876,7 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
         }
         Intent::ListTimers => (t("Zamanlayıcılar", "Timers"), Ok(timers_text())),
         Intent::Cancel { which } => (t("İptal", "Cancel"), cancel_text(&which)),
+        Intent::Style(a) => (t("Yazıyı düzenle", "Rework text"), crate::style::run(&a)),
         Intent::Note(n) if crate::moonnotes::capture(&n) => (t("Not", "Note"), Ok(t("Not aldım, MoonNotes'ta.", "Noted, in MoonNotes."))),
         Intent::Note(n) => (t("Not", "Note"), crate::notes::add_note(&n).map(|n| {
             crate::undo::record(&n.text, crate::undo::Op::Note { id: n.id });
@@ -3238,6 +3245,11 @@ pub fn explain(text: &str) -> serde_json::Value {
         }
         Some(Intent::ListTimers) => t("Kurulu zamanlayıcıları söyler".into(), "Tells the timers that run".into()),
         Some(Intent::Cancel { .. }) => t("Zamanlayıcıyı iptal eder".into(), "Cancels the timer".into()),
+        Some(Intent::Style(a)) => match (a.to, a.what.is_empty()) {
+            (crate::style::To::Note, _) => t("Söylediğini düzenleyip not alır".into(), "Puts what you said right and notes it".into()),
+            (_, true) => t("Seçili yazıyı düzenler".into(), "Reworks the selected text".into()),
+            _ => t("Söylediğini düzenleyip yazar".into(), "Puts what you said right and types it".into()),
+        },
         Some(Intent::Note(n)) => t(format!("Not alır: {n}"), format!("Takes a note: {n}")),
         Some(Intent::Todo(x)) => t(format!("Yapılacaklara ekler: {x}"), format!("Adds to the to-do list: {x}")),
         Some(Intent::Reply(r)) => t(format!("Az önce gelen mesajı yanıtlar: {r}"), format!("Replies to the message that just came: {r}")),
@@ -3404,6 +3416,7 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
         "Notlar ve yapılacaklar",
         "Notes and to-dos",
         &[
+            ("Yazıyı düzenle", "Rework text", &["resmi bir mail yaz: hocam yarın gelemiyorum", "bunu profesyonel bir dille not al: müşteri fiyatı beğenmedi", "bunu resmileştir"], &["write a professional email: I can't come on Monday", "make this more professional"]),
             ("Not", "Note", &["not al: süt bitti", "yarın erken kalk diye not al"], &["take a note: milk is out", "note: call the bank"]),
             ("Yapılacak", "To-do", &["ekmek al yapılacaklara ekle", "faturayı öde listeme ekle"], &["add bread to my to-do list", "todo: pay the bill"]),
         ],

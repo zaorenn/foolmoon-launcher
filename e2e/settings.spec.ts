@@ -412,6 +412,13 @@ test('what it understood wrongly is listed with what was meant, and can be remov
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'memory_delete').map(c => c.args)).toEqual([{ text: 'pil kaç', said: 'bizimkinin canı ne alemde' }]);
 });
 
+test('Dictation: how the words are written is chosen here', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE });
+  await toPage(page, 'Dictation');
+  await page.locator('.field', { hasText: 'Writing style' }).locator('select').selectOption('formal');
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'settings_set').map(c => (c.args as { value: { dict_style?: string } }).value.dict_style).at(-1)).toBe('formal');
+});
+
 test('Speech: a cloned voice removed is no longer used by any engine, and the engine that speaks stays', async ({ page }) => {
   const comp = (id: string) => ({ id, name: id, source: '', size: '1 GB', installed: true, path: '', recommended: false });
   const clip = { id: 'v1', name: 'My voice', path: 'C:\\voice.wav', secs: 8.2 };
