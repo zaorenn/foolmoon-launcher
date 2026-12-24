@@ -63,7 +63,7 @@ fn epic_item(text: &str) -> Option<Game> {
 }
 
 /// The quoted key/value pairs of Valve's KeyValues text (libraryfolders.vdf, appmanifest_*.acf).
-fn vdf_pairs(text: &str) -> Vec<(String, String)> {
+pub(crate) fn vdf_pairs(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for line in text.lines() {
         let mut parts = Vec::new();
@@ -91,7 +91,7 @@ fn vdf_pairs(text: &str) -> Vec<(String, String)> {
 }
 
 /// Steam's own pieces that are installed like games but are not ones.
-const STEAM_TOOLS: [&str; 7] = ["steamworks", "redistributable", "proton", "steam linux runtime", "steamvr", "dedicated server", "soundtrack"];
+pub(crate) const STEAM_TOOLS: [&str; 7] = ["steamworks", "redistributable", "proton", "steam linux runtime", "steamvr", "dedicated server", "soundtrack"];
 
 fn steam_app(text: &str, apps: &Path) -> Option<Game> {
     let kv = vdf_pairs(text);
@@ -105,10 +105,12 @@ fn steam_app(text: &str, apps: &Path) -> Option<Game> {
     Some(Game { name, store: "Steam", launch: format!("steam://rungameid/{id}"), dir: apps.join("common").join(dir) })
 }
 
-fn steam() -> Vec<Game> {
-    let Some(root) = reg_str(HKEY_CURRENT_USER, r"Software\Valve\Steam", Some("SteamPath")) else { return vec![] };
-    let root = PathBuf::from(root.replace('/', "\\"));
-    let mut libs = vec![root.clone()];
+pub(crate) fn steam_root() -> Option<PathBuf> {
+    reg_str(HKEY_CURRENT_USER, r"Software\Valve\Steam", Some("SteamPath")).map(|r| PathBuf::from(r.replace('/', "\\")))
+}
+/// Every folder Steam puts games in.
+pub(crate) fn steam_libs(root: &Path) -> Vec<PathBuf> {
+    let mut libs = vec![root.to_path_buf()];
     if let Ok(vdf) = std::fs::read_to_string(root.join(r"steamapps\libraryfolders.vdf")) {
         for (k, v) in vdf_pairs(&vdf) {
             let p = PathBuf::from(v);
@@ -117,6 +119,10 @@ fn steam() -> Vec<Game> {
             }
         }
     }
+    libs
+}
+fn steam() -> Vec<Game> {
+    let libs = steam_root().map(|r| steam_libs(&r)).unwrap_or_default();
     let mut out = Vec::new();
     for lib in libs {
         let apps = lib.join("steamapps");
@@ -262,7 +268,7 @@ fn launch(g: &Game) -> Result<(), String> {
 }
 
 /// Store apps, anti-cheat and crash reporters: their windows are never the game.
-const NOT_GAME: [&str; 18] = [
+pub(crate) const NOT_GAME: [&str; 18] = [
     "epicgameslauncher", "steam", "steamwebhelper", "galaxyclient", "riotclientux", "riotclientservices", "battle.net", "eadesktop", "upc", "ubisoftconnect", "launcher", "easyanticheat", "easyanticheat_eos", "beservice", "crashreportclient", "unrealcefsubprocess", "explorer", "foolmoon",
 ];
 

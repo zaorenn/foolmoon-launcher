@@ -31,7 +31,7 @@ export type CallNow = { id: string; conv: string; peers: string[]; asked: string
 export type Ring = { id: string; conv: string; from: string; name: string; hue?: number | null; room?: string | null; muted?: boolean };
 export type Snap = {
   on: boolean; runs: boolean; folder: string;
-  me?: { id: string; name: string; hue: number; status?: Status; look?: Look }; share?: { music: boolean; focus: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
+  me?: { id: string; name: string; hue: number; status?: Status; look?: Look }; share?: { music: boolean; focus: boolean; play: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
   hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean; conv?: string; name?: string; pool?: boolean }[]; /** Files friends send come in without a question. */ welcome?: boolean; /** Short sounds in a call. */ cues?: boolean;
   /** One's own backup and those kept for friends. */
@@ -56,10 +56,11 @@ export const brief = (m: Msg) => (m.gone ? T.dropped : m.call ? (m.call.kind ===
 export const doing = (s: Status | null | undefined, now = Date.now()) => {
   const d = s?.doing;
   if (d?.kind === 'focus' && (d.until ?? 0) > now) return T.sFocus(Math.max(1, Math.round((d.until! - now) / 60_000)));
+  if (d?.kind === 'play' && d.a) return T.sPlay(d.a);
   if (d?.kind === 'music' && d.a) return d.b ? `${d.a} · ${d.b}` : d.a;
   return s?.line ?? '';
 };
-export const doingIcon = (s: Status | null | undefined, now = Date.now()) => (s?.doing?.kind === 'focus' && (s.doing.until ?? 0) > now ? 'timer' : s?.doing?.kind === 'music' && s.doing.a ? 'note' : '');
+export const doingIcon = (s: Status | null | undefined, now = Date.now()) => (s?.doing?.kind === 'focus' && (s.doing.until ?? 0) > now ? 'timer' : s?.doing?.kind === 'play' && s.doing.a ? 'play' : s?.doing?.kind === 'music' && s.doing.a ? 'note' : '');
 /** The small pushes, and what each looks like. */
 export const PUSH: [string, string][] = [['poke', '👉'], ['wave', '👋'], ['heart', '❤️'], ['coffee', '☕'], ['laugh', '😂'], ['focus', '🌙']];
 export const pushSign = (kind: string) => PUSH.find(p => p[0] === kind)?.[1] ?? '👋';

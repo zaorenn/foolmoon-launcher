@@ -43,7 +43,7 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
   }, []);
   const turn = (v: boolean) => { setBusy(true); invoke('call_switch', { on: v }).then(() => onSwitch(v), () => flash(T.hiFail, true)).then(load).finally(() => setBusy(false)); };
   const me = (n: string, hue: number) => ask({ do: 'me', name: n, hue }).then(load, e => flash(say(e), true));
-  const share = (p: Partial<{ music: boolean; focus: boolean }>) => ask({ do: 'share', music: false, focus: false, ...snap?.share, ...p }).then(load, e => flash(say(e), true));
+  const share = (p: Partial<{ music: boolean; focus: boolean; play: boolean }>) => ask({ do: 'share', music: false, focus: false, play: false, ...snap?.share, ...p }).then(load, e => flash(say(e), true));
   const w = snap?.ways, runs = !!snap?.on && !!snap.runs;
   return (
     <>
@@ -57,6 +57,7 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
         </div>
         <Field title={T.sColour}><Hue value={snap.me.hue} onChange={h => me(snap.me!.name, h)} /></Field>
         <Field title={T.mMusic} sub={T.mMusicSub}><Toggle on={!!snap.share?.music} label={T.mMusic} onChange={v => share({ music: v })} /></Field>
+        <Field title={T.mPlay} sub={T.mPlaySub}><Toggle on={!!snap.share?.play} label={T.mPlay} onChange={v => share({ play: v })} /></Field>
         <Field title={T.mFocus} sub={T.mFocusSub}><Toggle on={!!snap.share?.focus} label={T.mFocus} onChange={v => share({ focus: v })} /></Field>
         <Ways snap={snap} load={load} onBad={t => flash(t, true)} Field={Field} Toggle={Toggle} />
         <Field title={T.sTake} sub={T.sTakeSub}><Toggle on={!!snap.welcome} label={T.sTake} onChange={v => ask({ do: 'welcome', on: v }).then(load, e => flash(say(e), true))} /></Field>

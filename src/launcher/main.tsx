@@ -467,6 +467,7 @@ function Launcher() {
       cmd('c-todo', T.todoCmd, 'check', '#9c1d2a', () => setView({ k: 'notes', tab: 'todo' }), 'todo'),
       cmd('c-apps', T.familyCmd, 'moon', '#9c1d2a', () => setView({ k: 'apps' }), 'apps'),
       cmd('c-call', T.callCmd, 'phone', '#1f8f5a', () => { hide(); invoke('call_open', { conv: null }).catch(() => {}); }, 'call'),
+      cmd('c-play', T.playCmd, 'play', '#5b2b8a', () => { hide(); invoke('play_open').catch(() => {}); }, 'play'),
       cmd('c-away', T.awayCmd, 'timer', '#4b5563', () => { invoke<boolean>('away_again').then(ok => (ok ? hide() : say(T.awayNone)), () => say(T.awayNone)); }, 'away'),
       cmd('c-help', T.helpCmd, 'keyb', '#4b5563', () => setView({ k: 'help' }), 'help'),
     ];

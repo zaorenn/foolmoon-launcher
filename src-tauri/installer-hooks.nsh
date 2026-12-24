@@ -55,12 +55,12 @@
   !insertmacro FOOLMOON_CLOSE
 !macroend
 
-; MoonCall has an entry of its own in the Start menu, with the id of its window (src-tauri/src/callapp.rs), so the two belong
-; together on the taskbar. Made once: whoever deletes it does not get it back with every update.
+; MoonCall and MoonPlay have entries of their own in the Start menu, with the ids of their windows (src-tauri/src/callapp.rs), so the
+; two belong together on the taskbar. Made once: whoever deletes it does not get it back with every update.
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
-!macro FOOLMOON_CALL_LINK LINK
-  CreateShortcut "${LINK}" "$INSTDIR\FoolMoon.exe" "--call" "$INSTDIR\mooncall.ico" 0
+!macro FOOLMOON_APP_LINK LINK ARG ICON ID
+  CreateShortcut "${LINK}" "$INSTDIR\FoolMoon.exe" "${ARG}" "$INSTDIR\${ICON}" 0
   !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
   ${If} $0 P<> 0
     ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
@@ -68,7 +68,7 @@
       ${IPersistFile::Load} $1 '("${LINK}", ${STGM_READWRITE})'
       ${IUnknown::QueryInterface} $0 '("${IID_IPropertyStore}",.r2)'
       ${If} $2 P<> 0
-        System::Call 'Oleaut32::SysAllocString(w "FoolMoon.MoonCall") i.r3'
+        System::Call 'Oleaut32::SysAllocString(w "${ID}") i.r3'
         System::Call '*${SYSSTRUCT_PROPERTYKEY}(${PKEY_AppUserModel_ID})p.r4'
         System::Call '*${SYSSTRUCT_PROPVARIANT}(${VT_BSTR},,&i4 $3)p.r5'
         ${IPropertyStore::SetValue} $2 '($4,$5)'
@@ -87,13 +87,20 @@
 !macro NSIS_HOOK_POSTINSTALL
   ReadRegDWORD $0 HKCU "Software\FoolMoon" "CallLink"
   ${If} $0 != 1
-    !insertmacro FOOLMOON_CALL_LINK "$SMPROGRAMS\MoonCall.lnk"
+    !insertmacro FOOLMOON_APP_LINK "$SMPROGRAMS\MoonCall.lnk" "--call" "mooncall.ico" "FoolMoon.MoonCall"
     WriteRegDWORD HKCU "Software\FoolMoon" "CallLink" 1
+  ${EndIf}
+  ReadRegDWORD $0 HKCU "Software\FoolMoon" "PlayLink"
+  ${If} $0 != 1
+    !insertmacro FOOLMOON_APP_LINK "$SMPROGRAMS\MoonPlay.lnk" "--play" "moonplay.ico" "FoolMoon.MoonPlay"
+    WriteRegDWORD HKCU "Software\FoolMoon" "PlayLink" 1
   ${EndIf}
 !macroend
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     Delete "$SMPROGRAMS\MoonCall.lnk"
+    Delete "$SMPROGRAMS\MoonPlay.lnk"
+    DeleteRegValue HKCU "Software\FoolMoon" "PlayLink"
     DeleteRegValue HKCU "Software\FoolMoon" "CallLink"
   ${EndIf}
 !macroend

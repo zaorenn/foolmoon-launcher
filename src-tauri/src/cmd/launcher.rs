@@ -197,7 +197,7 @@ pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, captio
     let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
     let mut room = 0;
     let own = window.label() == "launcher";
-    let glass = glass.filter(|_| crate::liquid::can() && matches!(window.label(), "launcher" | "settings" | "chat" | "call"));
+    let glass = glass.filter(|_| crate::liquid::can() && matches!(window.label(), "launcher" | "settings" | "chat" | "call" | "play"));
     let clear = clear && glass.is_none();
     if own {
         room = style_launcher(&window, clear);
@@ -206,7 +206,7 @@ pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, captio
     }
     let effect = match window.label() {
         "launcher" => tauri::window::Effect::Acrylic,
-        "settings" | "chat" | "call" => backdrop(),
+        "settings" | "chat" | "call" | "play" => backdrop(),
         _ => return Frame { room, liquid: false },
     };
     let _ = window.set_effects(clear.then(|| WindowEffectsConfig { effects: vec![effect], ..Default::default() }));

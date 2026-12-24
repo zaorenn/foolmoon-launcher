@@ -158,7 +158,7 @@ fn millis(t: SYSTEMTIME) -> i64 {
 /// Unix ms as local wall-clock ms, with the offset the time zone has on that day (summer time
 /// or not), in `tz` or the PC's zone. The offset of today would put an alarm set before the
 /// clocks change an hour off.
-fn local_in(tz: Option<&TIME_ZONE_INFORMATION>, unix: i64) -> i64 {
+pub(crate) fn local_in(tz: Option<&TIME_ZONE_INFORMATION>, unix: i64) -> i64 {
     use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
     let mut out = SYSTEMTIME::default();
     match unsafe { SystemTimeToTzSpecificLocalTime(tz.map(|z| z as *const _), &system_time(unix), &mut out) } {

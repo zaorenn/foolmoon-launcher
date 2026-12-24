@@ -1,5 +1,13 @@
 # Changelog
 
+## Next
+
+### MoonPlay, a window of its own
+- The games of eleven shops on one screen, without signing in to any of them: play, download, remove, and how long each was played.
+- Saves are copied when a game closes, and an older one is put back with two presses.
+- What a game costs in every shop, today's deals, Epic's free games, and a word in the notch when a game you follow gets cheaper.
+- The shops' downloads stand in the notch's list, and MoonCall can show friends which game you play.
+
 ## 0.9.0-beta.17
 
 ### The taskbar is what its preview shows

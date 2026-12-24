@@ -457,6 +457,19 @@ and one focus session, straight from one another on this PC, with no server betw
 - In Settings ▸ MoonCall: the free helper servers of the [iroh](https://iroh.computer) project, one of your own, or none; and hiding
   your internet address from friends.
 
+### MoonPlay
+
+- The games of every shop on one screen: Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net, Riot, Rockstar, Amazon and itch. They are read
+  from the files the shops keep on this PC, so there is nothing to sign in to.
+- Start a game, download or remove it (its own shop does that), and see how far the downloads are, also in the notch.
+- How long and when each was played: Steam's own count, and FoolMoon's for the shops that do not count.
+- Copies of a game's saves, made by themselves when it closes, and back to an older one with two presses. The present one is copied first.
+- What a game costs in every shop, in your own money, with the discounts, the lowest price it ever had, and Epic's free games. Follow a
+  game, with a price of your own if you like, and the notch tells you when it is cheaper. No account anywhere.
+- Friends in MoonCall see what you play, if you let them.
+- What it cannot do: a shop's download can only be paused in the shop. Epic does not write down how far one is, so that is measured on
+  the disk. Only Steam, GOG and Microsoft tell your country's price; those of the others are US prices and marked so.
+
 ### Account
 
 - Only if you want one, and free: your profile, MoonCall friends, look and settings come along to a new PC. Chats are never sent.
@@ -740,6 +753,9 @@ something you ask for:
   [Open-Meteo](https://open-meteo.com), which is given the city's name only.
   **Lyrics** come from [LRCLIB](https://lrclib.net), which is given the song's name only. Both can
   be turned off in Settings ▸ Appearance.
+- **MoonPlay** asks Steam's shop for the names of the numbers Steam keeps on this PC and for missing covers, once each. Prices come from
+  Steam, GOG, Microsoft, Epic and [CheapShark](https://www.cheapshark.com) when you look at a game or the deals, and four times a day for
+  games you follow. They are given the game's name or number and the country Windows is set to. Saves are copied on this PC only.
 - **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see
   internet addresses, never what is written or said. Friends see your internet address unless you hide it. Conversations are kept on
   the PCs of those in them, always sealed for your Windows account like the list of friends and this PC's key, and MoonAgent does not read them.
@@ -872,6 +888,7 @@ src/                  React front end, one folder per window
   notch/              agent steps and chat, dictation, timers, messages, player, shelf
   chat/               the MoonAgent chat window
   call/               MoonCall: friends, conversations and calls
+  play/               MoonPlay: the games, their saves and what they cost
   pet/                Moon Pet
   widgets/            the widgets on the desktop, their themes and ready ones
   lens/, mark/        asking about the screen, drawing on a picture
@@ -908,6 +925,7 @@ src-tauri/src/        Rust back end
   winshell.rs         the dock and the other parts of Windows FoolMoon can stand in for
   widgets.rs, market.rs  the widgets' window, the shared looks
   call.rs             holds MoonCall's engine while it is on, rings, passes its events to the windows
+  play/               MoonPlay: the shops' games, play time, copies of saves, prices
   hear.rs             listening along with a friend: keeps the player here level with theirs
   pals.rs             MoonCall's friends by name, in what is said to MoonAgent
   snap/               screenshots, recordings, text and colours from the screen

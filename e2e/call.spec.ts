@@ -487,7 +487,7 @@ test('Settings has all of it: on and off, the name, and how PCs find each other'
   await expect.poll(async () => (await o.calls()).find(c => c.cmd === 'call_ways')?.args).toEqual({ helpers: 'off', own: '', hide: false });
   // what friends may see of this PC is switched here too
   await page.getByRole('switch', { name: 'Show the song I am listening to' }).click();
-  await expect.poll(async () => await did(o, 'share')).toEqual([{ do: 'share', music: true, focus: false }]);
+  await expect.poll(async () => await did(o, 'share')).toEqual([{ do: 'share', music: true, focus: false, play: false }]);
   await page.screenshot({ path: test.info().outputPath('settings.png') });
 });
 

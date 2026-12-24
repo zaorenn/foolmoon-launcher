@@ -2,7 +2,8 @@
 // Rust side (e2e/tauri.ts). Run with `npm run test:ui`.
 import { defineConfig } from '@playwright/test';
 
-const PORT = 4317;
+// another copy of the repository may have its own tests running
+const PORT = Number(process.env.FM_PORT) || 4317;
 // the tests work out the same times the pages show
 process.env.TZ = 'Europe/Istanbul';
 

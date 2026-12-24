@@ -126,6 +126,10 @@ fn doing() -> Option<Doing> {
             return Some(Doing { kind: "focus".into(), until, ..Default::default() });
         }
     }
+    // (a game comes before the song that plays under it)
+    if let Some((_, name, _)) = crate::play::playing().filter(|_| s.call_play) {
+        return Some(Doing { kind: "play".into(), a: name, ..Default::default() });
+    }
     let t = crate::media::now().filter(|t| s.call_music && t.playing && !t.title.is_empty())?;
     Some(Doing { kind: "music".into(), a: t.title, b: t.artist, until: 0 })
 }
@@ -425,7 +429,7 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     crate::style_frame(&w, 0x0024_1d2a, 0x001a_1618);
-    crate::callapp::dress(&w);
+    crate::callapp::dress(&w, &crate::callapp::CALL);
     let_it_hear(&w);
     let w2 = w.clone();
     w.on_window_event(move |e| match e {
@@ -495,7 +499,12 @@ pub enum Do {
     Look { look: mooncall::look::Look, #[serde(default)] pic: Option<String>, #[serde(default)] back: Option<String> },
     /// Somebody's picture.
     Picture { id: String },
-    Share { music: bool, focus: bool },
+    Share {
+        music: bool,
+        focus: bool,
+        #[serde(default)]
+        play: bool,
+    },
     /// Files from friends come in by themselves, or ask first.
     Welcome { on: bool },
     Cues { on: bool },
@@ -620,9 +629,9 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
             json!(e.set_look(look, b(pic)?, b(back)?)?)
         }
         Do::Picture { id } => json!(e.picture(&id)),
-        Do::Share { music, focus } => {
+        Do::Share { music, focus, play } => {
             let mut s = settings::stored();
-            (s.call_music, s.call_focus) = (music, focus);
+            (s.call_music, s.call_focus, s.call_play) = (music, focus, play);
             settings::set(s);
             json!(e.set_doing(doing()))
         }
@@ -759,7 +768,7 @@ pub async fn call_state() -> Value {
         v["runs"] = json!(engine().is_some());
         v["folder"] = json!(downloads());
         let s = settings::stored();
-        v["share"] = json!({"music": s.call_music, "focus": s.call_focus});
+        v["share"] = json!({"music": s.call_music, "focus": s.call_focus, "play": s.call_play});
         v["welcome"] = json!(s.call_take);
         v["cues"] = json!(!s.call_hush);
         v["hearing"] = crate::hear::snapshot();

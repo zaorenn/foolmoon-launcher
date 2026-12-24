@@ -1,4 +1,5 @@
-//! Everything that comes in or goes out, in one list for the notch: MoonGet's downloads and the files friends send over MoonCall.
+//! Everything that comes in or goes out, in one list for the notch: MoonGet's downloads, the files friends send over MoonCall, and the
+//! games the shops are downloading (play/shops.rs; those can only be looked at, their shop does the rest).
 //!
 //! A friend's file goes from PC to PC by MoonCall's own sealed way and never through MoonGet; while one moves, MoonGet is told how
 //! far it is (its `hd.guest`), so it stands in MoonGet's list as well, and a pause or a cancel pressed there is done here.
@@ -218,6 +219,7 @@ fn own(v: &Value) -> Option<Value> {
 pub async fn loads_list() -> Value {
     tauri::async_runtime::spawn_blocking(|| {
         let mut list: Vec<Value> = files().iter().map(|f| json!({"kind": "call", "id": f["id"], "conv": f["conv"], "name": f["name"], "total": f["size"], "done": f["at"], "who": f["who"], "out": f["out"], "danger": f["danger"], "path": f["path"], "state": state(f).unwrap_or("offered")})).collect();
+        list.extend(crate::play::loads().into_iter().map(|l| json!({"kind": "shop", "id": l.id, "name": l.name, "total": l.total, "done": l.done, "who": l.store, "state": l.state})));
         let mut get = if crate::family::has_app("moonget") { "off" } else { "none" };
         if let Ok(a) = say("aria2.tellActive", vec![]) {
             get = "on";
@@ -238,6 +240,9 @@ pub async fn loads_do(kind: String, id: String, what: String) -> Result<(), Stri
         if kind == "call" {
             let f = files().into_iter().find(|f| f["id"] == id.as_str()).ok_or("missing")?;
             return steer(&f, &what);
+        }
+        if kind == "shop" {
+            return crate::play::show(&id);
         }
         let method = match what.as_str() {
             "pause" => "aria2.pause",

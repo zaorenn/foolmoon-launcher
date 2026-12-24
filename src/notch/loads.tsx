@@ -12,11 +12,11 @@ import { FileName } from './friends';
 import './loads.css';
 
 const T = W[L];
-export type Load = { kind: 'get' | 'call'; id: string; conv?: string; name: string; total: number; done: number; speed?: number; state: 'offered' | 'active' | 'waiting' | 'paused' | 'complete' | 'error'; who?: string; out?: boolean; danger?: boolean; choice?: boolean; path?: string | null; dir?: string; bad?: string };
+export type Load = { kind: 'get' | 'call' | 'shop'; id: string; conv?: string; name: string; total: number; done: number; speed?: number; state: 'offered' | 'active' | 'waiting' | 'paused' | 'complete' | 'error' | 'finishing'; who?: string; out?: boolean; danger?: boolean; choice?: boolean; path?: string | null; dir?: string; bad?: string };
 type Loads = { get: 'none' | 'off' | 'on'; list: Load[] };
 
 /** What goes on comes first, then what waits for an answer, then what stands still, then what is done. */
-const ORDER = { active: 0, offered: 1, waiting: 2, paused: 3, error: 4, complete: 5 };
+const ORDER = { active: 0, finishing: 0, offered: 1, waiting: 2, paused: 3, error: 4, complete: 5 };
 let last: Loads | null = null;
 
 function useLoads(): [Loads | null, () => void, (id: string) => number] {
@@ -43,19 +43,21 @@ function Row({ l, v, load }: { l: Load; v: number; load: () => void }) {
     l.who ? (l.out ? T.to(l.who) : l.who) : '',
     l.state === 'complete' || !l.total ? (l.total ? size(l.total) : '') : l.done ? T.of(size(l.done), size(l.total)) : size(l.total),
     goes && v > 0 && `${size(v)}/s`, goes && v > 0 && l.total > l.done && left((l.total - l.done) / v),
-    waits ? C.fAsked : { offered: '', active: '', waiting: l.choice ? T.choose : T.waits, paused: T.paused, error: l.bad || T.failed, complete: T.done }[l.state],
+    waits ? C.fAsked : { offered: '', active: '', waiting: l.choice ? T.choose : T.waits, paused: T.paused, error: l.bad || T.failed, complete: T.done, finishing: T.puts }[l.state],
   ].filter(Boolean).join(' · ');
   const B = (icon: string, label: string, f: () => void) => <button className="ib" title={label} aria-label={label} onClick={f}><Ic n={icon as never} sw={2} size={14} /></button>;
   return (
     <motion.div layout="position" className={'palfile load ' + l.state} role="listitem" transition={{ duration: 0.16 }}>
-      <Ic n={l.danger && l.state !== 'complete' ? 'alert' : l.kind === 'call' ? 'people' : 'down'} size={18} />
+      <Ic n={l.danger && l.state !== 'complete' ? 'alert' : l.kind === 'call' ? 'people' : l.kind === 'shop' ? 'play' : 'down'} size={18} />
       <span className="pt"><FileName name={l.name || '…'} /><small role="status">{bad || line}</small></span>
       {l.state === 'offered' && (l.danger ? <Hold className="ichip" label={C.fHold} holding={C.fHolding} onDone={take} /> : <button className="ichip go" onClick={take}>{C.fTake}</button>)}
-      {goes && !l.out && B('pause', T.pause, act('pause'))}
-      {(l.state === 'paused' || l.state === 'error') && B('play', T.resume, act('resume'))}
+      {/* (a shop pauses and stops its own downloads; there is no way in from outside) */}
+      {l.kind === 'shop' && B('ext', T.inShop(l.who ?? ''), () => go(invoke('loads_do', { kind: l.kind, id: l.id, what: 'show' })))}
+      {goes && l.kind !== 'shop' && !l.out && B('pause', T.pause, act('pause'))}
+      {l.kind !== 'shop' && (l.state === 'paused' || l.state === 'error') && B('play', T.resume, act('resume'))}
       {l.choice && B('ext', T.inFiles, () => invoke('family_open', { id: 'moonget' }).catch(() => {}))}
       {l.state === 'complete' && (l.path || l.dir) && B('folder', C.fShow, () => api.reveal(l.path || l.dir!).catch(() => {}))}
-      {l.state === 'complete' ? l.kind === 'get' && B('x', T.forget, act('forget')) : B('x', l.state === 'offered' ? C.fNo : C.fCancel, act('cancel'))}
+      {l.kind === 'shop' ? null : l.state === 'complete' ? l.kind === 'get' && B('x', T.forget, act('forget')) : B('x', l.state === 'offered' ? C.fNo : C.fCancel, act('cancel'))}
       {goes && l.total > 0 && <i className="palbar" style={{ transform: `scaleX(${Math.min(1, l.done / l.total)})` }} />}
     </motion.div>
   );

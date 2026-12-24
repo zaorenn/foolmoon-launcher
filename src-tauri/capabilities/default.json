@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What the FoolMoon windows may do besides calling the app's own commands.",
-  "windows": ["launcher", "notch", "settings", "onboarding", "pet", "chat", "call", "lens", "mark", "widgets"],
+  "windows": ["launcher", "notch", "settings", "onboarding", "pet", "chat", "call", "play", "lens", "mark", "widgets"],
   "permissions": ["core:event:default", "core:window:allow-close", "core:window:allow-start-dragging", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-internal-toggle-maximize", "core:window:allow-set-fullscreen"]
 }

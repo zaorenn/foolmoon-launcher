@@ -193,6 +193,15 @@ fn rates() -> Result<Rates, String> {
     saved.map(|r| Rates { stale: true, ..r }).ok_or_else(|| crate::tools::t("Kurlar alınamadı; internet bağlantısını kontrol et.", "Couldn't get the exchange rates; check the internet connection."))
 }
 
+/// An amount of one money in another, by the day's rates. None when they are not to be had.
+pub fn change(amount: f64, from: &str, to: &str) -> Option<f64> {
+    if from == to || amount == 0.0 {
+        return Some(amount);
+    }
+    let r = rates().ok()?;
+    Some(amount / r.rates.get(from)? * r.rates.get(to)?)
+}
+
 /// A thing as it is said after an amount: "kilometre", "kilometres", "dolar", "dollars".
 /// Turkish has one form after any number.
 pub fn name(t: Thing, many: bool, tr: bool) -> String {

@@ -120,6 +120,8 @@ pub struct Settings {
     /// Friends see what plays here, and that a focus session runs. Off until switched on in MoonCall.
     pub call_music: bool,
     pub call_focus: bool,
+    /// Friends see which game runs here. Off until switched on in MoonPlay or MoonCall.
+    pub call_play: bool,
     /// Files a friend sends come in without a question, unless they can run or are large. Off until switched on in MoonCall.
     pub call_take: bool,
     /// No short sounds when a call opens or ends, somebody comes or goes, or the microphone is switched.

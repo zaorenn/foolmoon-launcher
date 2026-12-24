@@ -1,6 +1,7 @@
 // Every window in every material, looked over by the machine: words that cannot be read on what is behind them,
 // words cut off without a sign, and things that stick out of the window.
 import { test, expect, open, SETTINGS, PAGES } from './tauri';
+import { PLAY } from './plays';
 import { DO, SNAP } from './callers';
 import type { Page } from '@playwright/test';
 
@@ -117,6 +118,12 @@ for (const material of MATERIALS) test(`the launcher, the chat and the first run
     if (s === 'talk') { await page.getByRole('button', { name: /Elif/ }).first().click(); await page.locator('.bub').first().waitFor(); }
     await check('call ' + s);
   }
+  await open(page, 'play', { size: [1180, 760], answers: PLAY });
+  await page.locator('.covers button').first().click();
+  await check('play');
+  await page.locator('.mw nav > button').nth(1).click();
+  await page.locator('.deals li').first().waitFor();
+  await check('deals');
   await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false } } });
   await page.waitForTimeout(600);
   for (let i = 0; i < 7; i++) {

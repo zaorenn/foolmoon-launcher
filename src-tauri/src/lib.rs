@@ -112,6 +112,7 @@ mod perms;
 mod evals;
 mod movein;
 mod music;
+mod play;
 mod player;
 mod postcard;
 mod preview;
@@ -421,6 +422,8 @@ fn join_the_family(app: AppHandle) {
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "apps", move || run_command(&a, "apps"));
     let c = app.clone();
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "call", move || run_command(&c, "call"));
+    let g = app.clone();
+    let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "play", move || run_command(&g, "play"));
     // the one screen snip of the family: MoonFiles' Win+Shift+S (without Explorer) and its control centre button ask for it
     let p = app.clone();
     let _ = foolmoon_core::call::on(foolmoon_core::apps::LAUNCHER, "snap", move || crate::snap::start(&p, "snap"));
@@ -441,8 +444,10 @@ fn join_the_family(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_millis(1200));
             run_command(&app, "apps");
         }
-        if std::env::args().any(|a| a == callapp::ARG) {
-            run_command(&app, "call");
+        for a in [callapp::CALL, callapp::PLAY] {
+            if std::env::args().any(|x| x == a.arg) {
+                run_command(&app, a.word);
+            }
         }
     });
 }
@@ -525,8 +530,8 @@ pub fn run() {
     }
     #[cfg(not(debug_assertions))]
     if already_running() {
-        // (the Start menu's MoonCall, and a pin on its window, run `--call`)
-        let word = [("--apps", "apps"), (callapp::ARG, "call")].into_iter().find(|(a, _)| args.iter().any(|x| x == a)).map(|(_, w)| w);
+        // (the Start menu's MoonCall and MoonPlay, and a pin on their windows, run `--call` and `--play`)
+        let word = [("--apps", "apps"), (callapp::CALL.arg, callapp::CALL.word), (callapp::PLAY.arg, callapp::PLAY.word)].into_iter().find(|(a, _)| args.iter().any(|x| x == a)).map(|(_, w)| w);
         // its window may only come to the front by leave of the program the user started: this one
         let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows::Win32::UI::WindowsAndMessaging::ASFW_ANY) };
         if !word.is_some_and(|w| foolmoon_core::call::tell(foolmoon_core::apps::LAUNCHER, w)) {
@@ -647,6 +652,7 @@ pub fn run() {
             notices::start(handle.clone());
             keeper::tell(&handle, &std::env::args().collect::<Vec<_>>());
             call::init(handle.clone());
+            play::start(handle.clone());
             cloud::start();
             // On the first run the setup window gets the machine to itself; the pet comes after it.
             if !settings::stored().onboarded {
@@ -675,7 +681,7 @@ pub fn run() {
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
-            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, loads::loads_list, loads::loads_do, loads::loads_add, day::day_today, desks::desks_list, desks::desk_now, desks::desk_save, desks::desk_open, desks::desk_back, desks::desk_change, desks::desk_lay, desks::desk_delete, awake::awake_state, awake::awake_set, waits::waits_list, waits::wait_drop, waits::wait_meant, waits::wait_make, waits::wait_add, waits::wait_off, waits::wait_choices, away::away_agent, away::away_again, afar::afar_ask, afar::afar_over, yesno::perm_open, yesno::perm_over, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, play::play_open, play::play_list, play::play_cover, play::play_picture, play::play_do, play::play_mark, play::play_set, play::play_loads, play::play_saves, play::play_save, play::play_restore, play::play_save_drop, play::play_place, play::prices::play_prices, play::prices::play_search, play::prices::play_deals, play::prices::play_wish, play::prices::play_shop, loads::loads_list, loads::loads_do, loads::loads_add, day::day_today, desks::desks_list, desks::desk_now, desks::desk_save, desks::desk_open, desks::desk_back, desks::desk_change, desks::desk_lay, desks::desk_delete, awake::awake_state, awake::awake_set, waits::waits_list, waits::wait_drop, waits::wait_meant, waits::wait_make, waits::wait_add, waits::wait_off, waits::wait_choices, away::away_agent, away::away_again, afar::afar_ask, afar::afar_over, yesno::perm_open, yesno::perm_over, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
             postcard::postcard_qr, postcard::postcard_make, postcard::postcard_read, remake::remake_ways, remake::remake, remake::remake_stop, snap::snap_start, snap::snap_draw, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_private, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
             cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
             cmd::finder::file_preview, cmd::finder::file_model, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,
@@ -810,6 +816,13 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
         // building a window here would hold the thread that has to build it
         tauri::async_runtime::spawn(async move {
             let _ = call::open(&a, None);
+        });
+        return;
+    }
+    if cmd == "play" {
+        let a = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = play::open(&a);
         });
         return;
     }

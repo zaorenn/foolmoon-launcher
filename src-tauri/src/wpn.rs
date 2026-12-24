@@ -142,6 +142,22 @@ impl Db {
         Ok(Stmt(st, a))
     }
 
+    /// What a query gives, as text, `n` columns wide. (Other programs' records are read with this too: play/shops.rs.)
+    pub fn rows(&self, sql: &std::ffi::CStr, n: c_int) -> Result<Vec<Vec<String>>, String> {
+        let st = self.prepare(sql)?;
+        let mut out = Vec::new();
+        unsafe {
+            while (st.1.step)(st.0) == SQLITE_ROW {
+                let word = |i| {
+                    let p = (st.1.text)(st.0, i);
+                    if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p.cast()).to_string_lossy().into_owned() }
+                };
+                out.push((0..n).map(word).collect());
+            }
+        }
+        Ok(out)
+    }
+
     /// The notifications after `after` (an id), oldest first, at most `limit`.
     pub fn toasts_after(&self, after: i64, limit: i64) -> Result<Vec<Toast>, String> {
         let st = self.prepare(
