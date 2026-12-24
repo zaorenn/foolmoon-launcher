@@ -330,7 +330,7 @@ mod tests {
         let s = look();
         println!("{:?}\n{}\n{:?}", t.elapsed(), said(&s, true), judge(&s, false));
         let mut a = s.apps.clone();
-        a.sort_by(|a, b| b.memory.cmp(&a.memory));
+        a.sort_by_key(|p| std::cmp::Reverse(p.memory));
         for x in a.iter().take(6) {
             println!("{} {:.1}% {} MB {:.1} MB/s ends={}", x.name, x.cpu, x.memory >> 20, x.disk / 1048576.0, x.ends);
         }

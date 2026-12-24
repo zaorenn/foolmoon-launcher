@@ -26,7 +26,7 @@ fn read(p: &Path) -> Option<String> {
         return None;
     }
     let b = std::fs::read(p).ok()?;
-    let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>());
+    let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| f(*c)).collect::<Vec<_>>());
     Some(match b.as_slice() {
         [0xFF, 0xFE, r @ ..] => wide(r, u16::from_le_bytes),
         [0xFE, 0xFF, r @ ..] => wide(r, u16::from_be_bytes),
