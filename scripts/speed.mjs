@@ -61,7 +61,7 @@ try {
     [Threading.Thread]::Sleep(2)
   }
   $ms = $t.ElapsedMilliseconds
-  Start-Sleep -Seconds 4
+  Start-Sleep -Seconds ([int]$env:SPEED_REST)
   if ($p.HasExited) { throw 'it ended by itself' }
 } finally {
   $l = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, PrivatePageCount, CreationDate
@@ -74,25 +74,29 @@ try {
 "$ms $([math]::Round($sum / 1MB))"
 `;
 
-function once(exe) {
-  const dir = mkdtempSync(join(tmpdir(), `speed-${app}-`)), shared = join(dir, 'shared');
-  mkdirSync(shared);
-  try {
+// each program keeps its corner from one start to the next, as it does with somebody who uses it
+const corners = new Map();
+function once(exe, rest = 4) {
+  if (!corners.has(exe)) corners.set(exe, mkdtempSync(join(tmpdir(), `speed-${app}-`)));
+  const dir = corners.get(exe), shared = join(dir, 'shared');
+  mkdirSync(shared, { recursive: true });
+  {
     const a = APPS[app];
-    const env = { ...process.env, ...a.env(dir), FOOLMOON_SHARED: shared, SPEED_EXE: resolve(exe), SPEED_ARGS: a.args(dir), SPEED_SAYS: a.says ? '1' : '' };
+    const env = { ...process.env, ...a.env(dir), FOOLMOON_SHARED: shared, SPEED_EXE: resolve(exe), SPEED_ARGS: a.args(dir), SPEED_SAYS: a.says ? '1' : '', SPEED_REST: String(rest) };
     const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', PS], { env, encoding: 'utf8', timeout: 60_000 });
     const m = /^(\d+) (\d+)\s*$/m.exec(r.stdout ?? '');
     if (!m) throw new Error(`${exe}: ${(r.stderr || 'no answer').trim().split('\n')[0]}`);
     return [Number(m[1]), Number(m[2])];
-  } finally {
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }); } catch { /* still held; it is in the temp folder */ }
   }
 }
+process.on('exit', () => {
+  for (const dir of corners.values()) try { rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }); } catch { /* still held; it is in the temp folder */ }
+});
 
 const middle = l => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
 const got = exes.map(() => []);
-// the first start of each reads it from the disk; it is not counted
-exes.forEach(once);
+// the first start of each reads it from the disk and sets itself up; it is not counted
+exes.forEach(e => once(e, 11));
 for (let i = 0; i < runs; i++) for (const k of i % 2 ? exes.keys() : [...exes.keys()].reverse()) got[k].push(once(exes[k]));
 const [now, was] = got.map(l => ({ ms: middle(l.map(x => x[0])), mb: middle(l.map(x => x[1])) }));
 const say = (name, x) => console.log(`${app} ${name}: ready in ${x.ms} ms, ${x.mb} MB (middle of ${runs})`);
