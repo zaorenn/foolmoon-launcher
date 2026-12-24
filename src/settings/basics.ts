@@ -17,6 +17,10 @@ export const BASICS: Partial<Record<AppId, string[]>> = {
     'cursor_style', 'copy_on_select', 'native_tab_persistence', 'tab_bar_position', 'warn_on_quit_with_running_process',
   ],
   moontask: ['language', 'theme', 'autostart', 'closeToTray', 'trayIcon', 'trayCard', 'trayMenu', 'history', 'updateNotify', 'hardwareAcceleration'],
+  moonnotes: [
+    'general/language', 'general/start', 'general/autostart', 'general/tray', 'appearance/follow', 'appearance/mode', 'appearance/motion', 'appearance/ui-size',
+    'appearance/line-height', 'appearance/page-width', 'appearance/outline', 'editing/markdown', 'editing/typewriter', 'drawing/pen', 'drawing/weight',
+  ],
   moonbrowser: [
     'moon.follow', 'sidebar.position_start', 'sidebar.visibility', 'moon.start.layout', 'moon.palette', 'moon.get.handoff', 'moon.shield.on',
     'moon.guard.on', 'dom.security.https_only_mode', 'moon.vpn.on', 'moon.rest.on', 'moon.rest.budget',
