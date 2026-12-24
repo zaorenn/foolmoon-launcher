@@ -153,6 +153,9 @@ drop one paint on another to mix a third, or shake everything off. Carry the doc
 push its islands together into a bar and pull them apart again. There are 24 ready looks for each,
 and whatever you make can be kept beside them. All of it is also there as ordinary settings.
 
+The settings of the other apps are here as well, under Settings ▸ Apps: MoonFiles, MoonBrowser, MoonTerm,
+MoonTask and MoonGet. An open app changes at once, a closed one when it is next opened.
+
 <p align="center">
   <img src="docs/notch.webp" width="760" alt="The notch's workshop: the notch on a small desktop, the box of materials under it, and 24 ready looks">
 </p>

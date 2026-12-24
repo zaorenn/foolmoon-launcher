@@ -60,6 +60,7 @@ import { GuideTab } from './guide';
 import { WinShellHub } from './winshell';
 import { T as WS_T } from '../i18n/settings/winshell';
 import { DevicesTab } from './devices';
+import { APP_IDS, APP_ICONS, AppSettings, findInApps, useAppSets, type AppId, type AppSet } from './appsets';
 import { useCards } from './sharecard';
 import { NoticesTab } from './notices';
 import { TEXT as NOTICES_T } from '../i18n/settings/notices';
@@ -76,24 +77,29 @@ import { T as GUIDE_T } from '../i18n/settings/guide';
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about';
+type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about' | AppId;
 // Four of the eight lines on the left are groups. The one the open page belongs to stands open; the others are a line each,
 // so what is on the left can be read at a glance.
-type Group = 'desk' | 'moonset' | 'near' | 'pc';
-const GROUPS: Record<Group, string> = { desk: 'palette', moonset: 'chip', near: 'chats', pc: 'win' };
+type Group = 'desk' | 'moonset' | 'near' | 'pc' | 'apps';
+const GROUPS: Record<Group, string> = { desk: 'palette', moonset: 'chip', near: 'chats', pc: 'win', apps: 'box' };
 const PAGES: { id: Tab; icon: string; group?: Group; part?: boolean }[] = [
   { id: 'general', icon: 'home' }, { id: 'market', icon: 'shop' },
   { id: 'look', icon: 'palette', group: 'desk' }, { id: 'notch', icon: 'notch', group: 'desk' }, { id: 'dock', icon: 'dock', group: 'desk' }, { id: 'widgets', icon: 'app', group: 'desk' },
   { id: 'moon', icon: 'chip', group: 'moonset' }, { id: 'speech', icon: 'vol', group: 'moonset' }, { id: 'voice', icon: 'mic', group: 'moonset' }, { id: 'cmds', icon: 'talk', group: 'moonset' }, { id: 'links', icon: 'link', group: 'moonset' },
   { id: 'notices', icon: 'bell', group: 'near' }, { id: 'devices', icon: 'mobile', group: 'near' }, { id: 'call', icon: 'phone', group: 'near' },
   { id: 'windows', icon: 'win', group: 'pc' }, { id: 'keys', icon: 'keyb', group: 'pc' }, { id: 'search', icon: 'search', group: 'pc' }, { id: 'comps', icon: 'box', group: 'pc' },
+  ...APP_IDS.map(id => ({ id, icon: APP_ICONS[id], group: 'apps' as const })),
   // `part`: a little room above it, where another kind of page begins
   { id: 'account', icon: 'shield', part: true }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
 ];
 const groupOf = (t: Tab) => PAGES.find(p => p.id === t)?.group;
 // Accounts open in a later version: until a build has the service behind it, or somebody is signed in, there is
 // no Account page, and nothing in Settings speaks of one.
-let TABS = PAGES.filter(p => p.id !== 'account').map(p => p.id === 'guide' ? { ...p, part: true } : p);
+// Of the other apps only those on this PC have a page.
+const tabsFor = (account: boolean, apps: string[]) => PAGES
+  .filter(p => (p.group === 'apps' ? apps.includes(p.id) : p.id !== 'account' || account))
+  .map(p => p.id === 'guide' && !account ? { ...p, part: true } : p);
+let TABS = tabsFor(false, []);
 
 /** The lines on the left. A group that opens lets its pages in from above, and the lines under it make room. */
 function Pages({ nav, tab, off, go }: { nav: React.RefObject<HTMLElement | null>; tab: Tab; off: boolean; go: (t: Tab) => void }) {
@@ -206,7 +212,7 @@ const asTab = (id: string) => TABS.find(t => t.id === id)?.id;
 
 type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
-const INDEX: Record<Tab, Key[]> = {
+const INDEX: Partial<Record<Tab, Key[]>> = {
   general: ['language', 'theme', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
   market: [], dock: [], widgets: [], notices: [], call: [], devices: [], notch: ['notchColor', 'hoverOpen', 'fling', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
@@ -236,14 +242,14 @@ const AKA: Record<string, string> = {
 };
 const word = (from: Record<string, unknown>, k: string) => { const v = from[k]; return typeof v === 'string' ? v : ''; };
 const text = (k: string) => word(T as Record<string, unknown>, k);
-type Hit = { tab: Tab; title: string; sub: string };
-function findSettings(q: string): Hit[] {
+type Hit = { tab: Tab; title: string; sub: string; page?: string };
+function findSettings(q: string, apps: AppSet[]): Hit[] {
   const words = loose(q.trim()).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const out: Hit[] = [];
   for (const { id, group } of TABS) {
     const page = text(id), of = group ? text(group) : '';
-    const entries: [Record<string, unknown>, string][] = [[T as Record<string, unknown>, ''], ...INDEX[id].map(k => [T, k] as [Record<string, unknown>, string]), ...CARDS.filter(c => c[0] === id).flatMap(([, from, keys]) => keys.map(k => [from, k] as [Record<string, unknown>, string]))];
+    const entries: [Record<string, unknown>, string][] = [[T as Record<string, unknown>, ''], ...(INDEX[id] ?? []).map(k => [T, k] as [Record<string, unknown>, string]), ...CARDS.filter(c => c[0] === id).flatMap(([, from, keys]) => keys.map(k => [from, k] as [Record<string, unknown>, string]))];
     for (const [from, k] of entries) {
       const title = k ? word(from, k) : page, sub = k ? word(from, k + 'Sub') : '';
       if (!title) continue;
@@ -253,7 +259,8 @@ function findSettings(q: string): Hit[] {
   }
   // what the label itself says comes before what only its page or its note says
   const lq = words.join(' ');
-  return out.sort((a, b) => Number(!loose(a.title).includes(lq)) - Number(!loose(b.title).includes(lq))).slice(0, 30);
+  const said = (h: Hit) => Number(!loose(h.title).includes(lq));
+  return [...out.sort((a, b) => said(a) - said(b)).slice(0, 30), ...findInApps(apps, q).sort((a, b) => said(a) - said(b)).slice(0, 30)];
 }
 /** Commands that end the session or cannot be undone are not tried from Settings. */
 const RISKY = ['sys:sleep', 'sys:restart', 'sys:shutdown', 'sys:sign-out', 'sys:empty-trash', 'sys:lock'];
@@ -261,10 +268,20 @@ const RISKY = ['sys:sleep', 'sys:restart', 'sys:shutdown', 'sys:sign-out', 'sys:
 function App() {
   const [tab, setTab] = useState<Tab>(() => asTab(location.hash.slice(1)) ?? 'general');
   const [account, setAccount] = useState(false);
+  const sets = useAppSets();
+  const [appPage, setAppPage] = useState<Partial<Record<AppId, string>>>({});
+  TABS = tabsFor(account, sets.all.map(a => a.id));
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!sets.all.length || asked.current) return;
+    asked.current = true;
+    const t = asTab(location.hash.slice(1));
+    if (t && groupOf(t) === 'apps') setTab(t);
+  }, [sets.all]);
+  const ofApp = sets.all.find(a => a.id === tab);
   useEffect(() => {
     invoke<{ configured: boolean; signedIn: boolean } | null>('cloud_status').then(c => {
       if (!c?.configured && !c?.signedIn) return;
-      TABS = PAGES;
       setAccount(true);
       if (location.hash === '#account') setTab('account');
     }, () => {});
@@ -272,7 +289,7 @@ function App() {
   const nav = useRef<HTMLElement>(null);
   const [q, setQ] = useState('');
   const findBox = useRef<HTMLInputElement>(null);
-  const hits = q.trim() ? findSettings(q) : null;
+  const hits = q.trim() ? findSettings(q, sets.all) : null;
   // the setting a search result points at: shown, and lit for a moment, once its page is drawn
   const [want, setWant] = useState('');
   useEffect(() => {
@@ -288,7 +305,7 @@ function App() {
     }, 60);
     return () => clearTimeout(id);
   }, [want, tab]);
-  const go = (h: Hit) => { setQ(''); setTab(h.tab); if (h.title !== text(h.tab)) setWant(h.title); };
+  const go = (h: Hit) => { setQ(''); setTab(h.tab); if (h.page) setAppPage(p => ({ ...p, [h.tab]: h.page })); if (h.title !== text(h.tab)) setWant(h.title); };
   const [s, setS] = useState<Settings | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
   const [checks, setChecks] = useState<Record<string, string>>({});
@@ -982,6 +999,8 @@ function App() {
             <Field title={T.logs} sub={T.logsSub}><button className="btn ghost sm" onClick={() => dataDir && api.open(dataDir + '\\logs')}><Ic n="folder" sw={1.8} size={14} />{T.logs}</button></Field>
           </More>
         </>}
+        {ofApp && <AppSettings a={ofApp} L={L} page={appPage[ofApp.id] ?? ''} setPage={id => setAppPage(p => ({ ...p, [ofApp.id]: id }))}
+          changed={(k, v) => sets.changed(ofApp.id, k, v)} flash={flash} dock={() => setTab('dock')} />}
       </main>
       {dropped}
     </div>

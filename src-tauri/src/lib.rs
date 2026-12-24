@@ -2,6 +2,7 @@ mod acp;
 mod cards;
 mod cmd;
 mod apps;
+mod appsets;
 mod barge;
 mod moonnotes;
 mod afar;
@@ -602,6 +603,7 @@ pub fn run() {
             waits::init(handle.clone());
             day::init(handle.clone());
             flow::watch(handle.clone());
+            appsets::start(handle.clone());
             sent::watch(handle.clone());
             phone::watch(handle.clone());
             std::thread::spawn(shelf::move_old);
@@ -690,6 +692,7 @@ pub fn run() {
             cmd::app::winkey_enable,
             call::call_do, call::call_back_start, call::call_back_state, call::call_back_code, call::call_back_take, call::call_back_stop, call::call_gif, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
+            appsets::appsets, appsets::appset, appsets::appset_wish, appsets::appset_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
             cloud::cloud_status, cloud::cloud_prefs, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_reset, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,

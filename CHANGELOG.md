@@ -2,6 +2,13 @@
 
 ## Next
 
+### One place for the settings of every app
+- Settings has a new group, Apps: everything MoonFiles, MoonBrowser, MoonTerm, MoonTask and MoonGet can be set to is there, page by page as
+  in the app itself, and Settings' search finds it too. Ctrl+Z takes a change back, and every row has a way back to its default.
+- An app that is open changes at once; a closed one takes the change when you open it. Each app still writes its own settings, so two places
+  never overwrite each other. What belongs to one folder, file or profile stays where it was.
+- Each app needs its newest version for this; until then its page says so.
+
 ### MoonCall comes back after a wipe
 - Your profile, friends, settings and messages outlive the PC, with no account and nothing to install: up to five friends keep a sealed
   copy that they cannot open. On the new PC you type your personal key, and a friend who is online finds you by themselves. An invite code of

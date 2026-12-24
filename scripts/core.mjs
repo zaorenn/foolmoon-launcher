@@ -5,7 +5,7 @@
 //   node scripts/core.mjs ../moonfiles ../moontask       copy
 //   node scripts/core.mjs --check [folder]               is this copy as it was made?
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,6 +41,9 @@ if (args[0] === '--check') {
     if (!existsSync(resolve(to))) throw new Error(`${to} is not there`);
     rmSync(dir, { recursive: true, force: true });
     cpSync(SRC, dir, { recursive: true, filter: p => !SKIP.has(p.split(/[\\/]/).pop()) });
+    // (a copy keeps the time of its original, which may lie before that app's last build: cargo would take it for built)
+    const now = new Date();
+    for (const p of readdirSync(dir, { recursive: true })) utimesSync(join(dir, p), now, now);
     writeFileSync(join(dir, 'FROM'), print(dir) + '\n');
     console.log(`${dir}  ${print(dir).slice(0, 12)}`);
   }

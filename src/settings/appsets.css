@@ -1,0 +1,22 @@
+/* The settings of the other apps (appsets.tsx) */
+.as-top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.as-find{position:relative;flex:1;display:flex;align-items:center}
+.as-find svg{position:absolute;left:11px;color:var(--ink3)}
+.as-find .inp{width:100%;padding-left:32px}
+.as-off{margin:0 0 14px;padding:10px 13px;border-radius:var(--r2);background:var(--sunk);color:var(--ink2);font-size:var(--f2)}
+.as-parts,.as-pages{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.as-parts button,.as-pages button{height:30px;padding:0 12px;border:0;border-radius:var(--r2);background:none;color:var(--ink2);font:var(--f3) var(--font);transition:color var(--d1),background var(--d1)}
+.as-pages button{height:26px;padding:0 10px;font-size:var(--f2)}
+.as-parts button:hover,.as-pages button:hover{color:var(--ink)}
+.as-parts button.on{background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font-weight:600}
+.as-pages button.on{background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink)}
+.as-link{display:inline-flex;align-items:center;gap:8px;padding:4px 0;border:0;background:none;color:var(--acc2);font:var(--f3) var(--font)}
+.as-link:hover{text-decoration:underline}
+.as-c{display:flex;align-items:center;gap:9px}
+.as-c .sel{max-width:240px}
+.as-c .inp{width:220px}
+.as-c .inp.num{width:90px;text-align:right}
+.as-back{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:var(--r1);background:none;color:var(--ink3)}
+.as-back:hover{background:var(--bump);color:var(--ink)}
+.as-col{width:44px;height:28px;padding:0;border:0;border-radius:var(--r1);background:none}
+.as-none{display:flex;flex-direction:column;align-items:flex-start;gap:14px}

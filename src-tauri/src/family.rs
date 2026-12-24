@@ -54,6 +54,14 @@ pub(crate) fn program_of(id: &str) -> Option<PathBuf> {
     member(id).and_then(Member::program)
 }
 
+pub(crate) fn name_of(id: &str) -> &'static str {
+    member(id).map(|m| m.name).unwrap_or_default()
+}
+
+pub(crate) fn runs(id: &str) -> bool {
+    member(id).is_some_and(|m| !running(m, &crate::procs::processes()).is_empty())
+}
+
 /// The version of an app that is on this PC, or nothing.
 pub fn version_of(id: &str) -> String {
     member(id).filter(|m| m.program().is_some()).map(Member::version).unwrap_or_default()

@@ -35,6 +35,7 @@ export const ANSWERS: Record<string, unknown> = {
   habits_snapshot: { boosts: {}, queries: {} },
   files_status: { ready: false, count: 18342, everything: false },
   family_page: { apps: [], checking: false, checked: 1_765_000_000_000, key: false, task: false },
+  appsets: [],
   clip_paused: 0,
   shots_wish: null,
   mark_path: null, wallpaper_thumb: null, market_list: { items: [], state: 'closed' },
