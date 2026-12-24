@@ -54,6 +54,7 @@ app. No payment page or paid entitlement is active in this beta.
 - [Packs](#packs)
 - [Stability](#stability)
 - [Privacy](#privacy)
+- [Code signing policy](#code-signing-policy)
 - [Building from source](#building-from-source)
 
 ## Install
@@ -781,6 +782,15 @@ replaced on the next save. A small log in `%APPDATA%\app.foolmoon\logs` notes st
 files that could not be saved or read, the titles of MoonAgent's steps and what failed in a window:
 names and errors, not what is in your notes, chats or files. It stays on your PC and keeps to a few
 megabytes.
+
+## Code signing policy
+
+- Every setup is built from the source in this repository by GitHub Actions, in the open; nothing is built on anybody’s own PC.
+- Author, reviewer and approver of every release: [zaorenn](https://github.com/zaorenn). A release is approved by hand, one at a time.
+- FoolMoon does not transfer any information to other networked systems unless the user asks for it or has it switched on: see [Privacy](#privacy) for
+  each case.
+- The updater accepts only setups signed with the project’s own key. The setup does not carry a Windows publisher certificate yet,
+  so Windows may say that the publisher is unknown.
 
 ## Building from source
 
