@@ -24,6 +24,10 @@
   a note; "bunu resmileştir" reworks the selected text. Formal, e-mail, casual, shorter or only the spelling, in Turkish and English.
 - Settings, Dictation, Writing style does it for everything you dictate. Facts stay as you said them; without a model it is typed as said.
 
+### Shutting down, but not now
+- "Shut down when downloads finish" or "indirmeler bitince bilgisayar kapansın" waits for them. A sentence about later that was not understood,
+  or one that says not to ("bilgisayarı kapatma"), never shuts down, restarts or sends the PC to sleep on the spot.
+
 ### Push to talk in MoonCall
 - Settings, Sound: choose a key or a side button of the mouse, and you are heard only while you hold it, behind a game too. The end of the
   last word is not cut. It is no keyboard hook: only that one key is looked at, and only during a call.

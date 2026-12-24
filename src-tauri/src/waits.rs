@@ -161,7 +161,7 @@ fn turkish(low: &str) -> Option<(What, Option<Then>, String)> {
 
 const ENDS_EN: &[(&str, &[&str])] = &[
     ("closed", &[" closes", " is closed", " quits", " exits", " has closed", " shuts"]),
-    ("done", &[" finishes", " finishes working", " is done working", " stops working", " is finished", " are finished", " is done", " are done", " ends", " is over", " completes", " is complete", " has finished", " stops"]),
+    ("done", &[" finish", " finishes", " finishes working", " is done working", " stops working", " is finished", " are finished", " is done", " are done", " ends", " is over", " completes", " is complete", " are complete", " complete", " have finished", " has finished", " stops"]),
     ("come", &[" comes online", " is online", " is back", " comes back", " is here", " connects", " gets online", " is back online", " comes on"]),
     ("write", &[" writes", " messages", " texts", " replies", " answers", " writes to"]),
     ("full", &[" is full", " is charged", " is fully charged"]),
@@ -285,6 +285,17 @@ fn friends() -> Vec<(String, String)> {
 /// What is to be done, if it is something this PC does without a model and without an answer to read.
 fn action(text: &str) -> Option<Then> {
     use crate::intent::Intent as I;
+    // said after "when the downloads finish" it needs no "the computer" to be the computer
+    let n = norm(text).replace(['\'', '’'], " ");
+    let act = match n.split_whitespace().collect::<Vec<_>>().join(" ").trim_end_matches(" please").trim_end_matches(" lutfen") {
+        "shut down" | "shutdown" | "power off" | "turn off" | "turn yourself off" | "pc yi kapat" | "pc kapat" | "pc kapansin" | "pc kendini kapatsin" | "bilgisayar kapansin" | "bilgisayar kendini kapatsin" => "shutdown",
+        "restart" | "reboot" | "pc yi yeniden baslat" | "bilgisayar yeniden baslasin" => "restart",
+        "sleep" | "go to sleep" | "pc yi uyut" | "bilgisayar uyusun" => "sleep",
+        _ => "",
+    };
+    if !act.is_empty() {
+        return Some(Then::Power { act: act.into() });
+    }
     Some(match crate::intent::parse(text)? {
         I::Tool("system_power", [("action", a)]) if matches!(*a, "shutdown" | "restart" | "sleep" | "lock") => Then::Power { act: a.to_string() },
         I::Media(a) if a != "get-volume" => Then::Say { text: text.into() },
@@ -1085,6 +1096,10 @@ mod tests {
             ("indirme bitince bilgisayarı kapat", power("shutdown")),
             ("bölüm bitince bilgisayarı uyut", power("sleep")),
             ("shut down the computer when the download is done", power("shutdown")),
+            ("shut down when downloads finish", power("shutdown")),
+            ("indirmeler bitince PC'yi kapat", power("shutdown")),
+            ("indirmeler bitince bilgisayar kapansın", power("shutdown")),
+            ("go to sleep once the movie is over", power("sleep")),
             ("when the download finishes, lock the computer", power("lock")),
             ("when the download is done lock the computer", power("lock")),
             ("when Blender is done working then shut down the computer", power("shutdown")),

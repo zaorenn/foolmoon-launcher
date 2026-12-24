@@ -54,12 +54,23 @@ fn two_asked(text: &str) -> bool {
     t.iter().enumerate().any(|(i, w)| i > 0 && i + 1 < t.len() && (matches!(w.as_str(), "ve" | "and" | "then") || (w == "sonra" && ENDS.contains(&t[i - 1].as_str()))))
 }
 
+/// "Shut down when the film ends", "do not turn it off", "kapatma": not now, or not at all. What waits.rs did not understand must
+/// not end the PC on the spot.
+fn later_or_not(low: &str) -> bool {
+    low.split(|c: char| !c.is_alphanumeric()).any(|w| {
+        matches!(w, "when" | "once" | "after" | "until" | "till" | "if" | "unless" | "before" | "while" | "later" | "tomorrow" | "tonight" | "not" | "never" | "dont" | "don" | "without" | "instead"
+            | "sonra" | "zaman" | "eger" | "kadar" | "yarin" | "aksam" | "gece" | "sakin" | "degil" | "kapatma" | "kapatmayin" | "kapatmasin" | "kapanmasin" | "baslatma" | "baslatmasin" | "uyutma" | "uyumasin" | "uyuma")
+            || w.len() > 5 && ["ince", "inca", "unca", "dugunda", "diginda", "diginde", "dugunde", "tiginda", "tiginde", "tugunda", "meden", "madan", "irsa", "erse", "arsa"].iter().any(|e| w.ends_with(e))
+    })
+}
+
 pub(super) fn intent_of(m: &Meant, text: &str) -> Option<Intent> {
     let low = norm(text);
     let has = |l: &[&str]| l.iter().any(|w| low.contains(w));
     // what cannot be taken back is done only when the sentence itself names what it is done to: "evi temizle" is not the Recycle Bin
     let named = match m.what.as_str() {
         "trash" => has(&["cop", "geri donusum", "silinen", "sildik", "trash", "recycle", " bin", "deleted"]) && has(&["bosalt", "temizle", "sil", "at ", "kurtul", "empty", "clear", "clean", "delete", "purge", "wipe", "get rid", "dump"]),
+        "shutdown" | "restart" | "sleep" if later_or_not(&low) => false,
         "shutdown" | "restart" => has(&["bilgisayar", "pc", "makine", "kasa", "sistem", "windows", "laptop", "computer", "machine", "system", "kendini", "yourself", "reboot", "restart", "shut down", "shutdown", "reset"]),
         // how bright the screen is, and what is on today in the world, are other questions
         "dark_mode" => !has(&["parlak", "bright", "lamba", "lamp", "isikla", "oda", "room", "house"]) || has(&["mod", "tema", "theme"]),
@@ -424,6 +435,19 @@ mod tests {
             ("sesi 400 yap", None),
         ] {
             assert_eq!(percent(s), want, "{s}");
+        }
+    }
+
+    /// Whatever the small model takes it for, a sentence about later or about not doing it never ends the PC now.
+    #[test]
+    fn the_pc_is_not_shut_down_for_later_or_not() {
+        for s in ["shut down the computer when the render is through", "don't shut down the pc", "bilgisayarı sakın kapatma", "film bittiğinde bilgisayarı kapat", "yedek alınınca bilgisayarı kapat", "işim bitmeden bilgisayarı kapatma", "restart the pc after the update"] {
+            for what in ["shutdown", "restart", "sleep"] {
+                assert!(intent_of(&m(what, ""), s).is_none(), "{what}: {s}");
+            }
+        }
+        for s in ["bilgisayarı kapatır mısın artık", "okay shut down the machine", "bilgisayarı kapatabilirsin"] {
+            assert!(intent_of(&m("shutdown", ""), s).is_some(), "{s}");
         }
     }
 
