@@ -7,6 +7,21 @@
   changed version opens its source, says it is based on FoolMoon by zaorenn, marks what was changed, and uses a name and a logo of their own.
   The terms are in LICENSE and NOTICE. Versions published before stay MIT.
 
+### Desks set the mood too
+- A desk can bring its own volume, light or dark, focus session and look: “open my game desk” places the windows and changes them all at
+  once, and “Back to how it was” takes them back.
+
+### Moving in from Rainmeter
+- Settings ▸ Widgets sees which Rainmeter skins are on the desktop and puts our widget of the same kind in the same place. Nothing of
+  Rainmeter is changed, and one press undoes it.
+
+### Told before the PC slows down
+- With the memory nearly full, the notch says which program holds it.
+
+### No release slower than the last
+- scripts/speed.mjs starts a new build and the published one in turns on the same PC and fails when the new one starts slower or holds
+  more memory.
+
 ### Commands said in your own words
 - MoonAgent understands what you mean without a chosen sentence and without a big model: "it's too loud in here", "write down that the plumber
   comes on Friday", "get me this video". A small model of its own (29 MB) decides on the processor in about 20 ms, wakes when you begin to

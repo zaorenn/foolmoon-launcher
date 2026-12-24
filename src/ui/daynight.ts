@@ -50,7 +50,7 @@ export function phaseAt(now: Date, d: DayNight, s: Sun | null): Phase {
   return (a < b ? t >= a && t < b : t >= a || t < b) ? 'day' : 'night';
 }
 
-const slotNow = (): Slot => {
+export const slotNow = (): Slot => {
   const l = getLook(), theme = pref.get('theme', 'blood');
   return { theme, pack: theme.startsWith('pack:') ? themePack() : null, look: Object.fromEntries(KEYS.map(k => [k, l[k]])) as Partial<Look> };
 };
@@ -71,6 +71,15 @@ function wear(s: Slot) {
   applyTheme(s.theme);
   pref.set('theme', s.theme);
   setLook({ ...getLook(), ...s.look });
+}
+
+/** The look that belongs to a desk that was set up (src-tauri/src/desks.rs); null puts back the one from before it. */
+export function dress(s: Slot | null) {
+  const kept = pref.get('scene.before', '');
+  if (s) { if (!kept) pref.set('scene.before', JSON.stringify(slotNow())); wear(s); return; }
+  if (!kept) return;
+  pref.set('scene.before', '');
+  try { wear(JSON.parse(kept)); } catch { /* the look stays as it is */ }
 }
 
 /** Changes over to `p`; what is on now is kept as the other's. */

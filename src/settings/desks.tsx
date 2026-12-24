@@ -6,11 +6,13 @@ import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { TEXT } from '../i18n/settings/desks';
 import { Toggle } from './field';
+import { slotLook, slotNow, type Slot } from '../ui/daynight';
 import { framed, lines, moved, sized, zone, type Area, type At, type Seat } from './desksnap';
 import './desks.css';
 
 type Got = { name: string; icon: string | null; screen: number; at: At; stands: Seat['stands'] };
-export type Desk = { id: string; name: string; screens: number; areas: Area[]; start: boolean; others: boolean; seats: Got[] };
+export type Desk = { id: string; name: string; screens: number; areas: Area[]; start: boolean; others: boolean; mood?: Mood; seats: Got[] };
+type Mood = { volume?: number; dark?: boolean; focus?: number; look?: Slot };
 const HD: Area = [0, 0, 1920, 1040];
 const own = (d: Desk): Seat[] => d.seats.map((s, from) => ({ ...s, from }));
 
@@ -92,6 +94,24 @@ function Stage({ areas, seats, put, name }: { areas: Area[]; seats: Seat[]; put?
   );
 }
 
+/** What else changes with a desk: the sound, light or dark, a focus session and FoolMoon's look. */
+function Feel({ T, m, put }: { T: (typeof TEXT)['tr']; m: Mood; put: (m: Mood) => void }) {
+  const [vol, setVol] = useState(m.volume ?? 40);
+  const t = m.look && slotLook(m.look).tokens;
+  const seg = <V extends string | number | boolean | undefined>(label: string, now: V, all: [V, string][], pick: (v: V) => void) => (
+    <div className="dk-sw"><span>{label}</span><div className="seg" role="group" aria-label={label}>{all.map(([v, w]) => <button key={w} type="button" className={now === v ? 'on' : ''} aria-pressed={now === v} onClick={() => pick(v)}>{w}</button>)}</div></div>
+  );
+  return (
+    <div className="dk-feel">
+      <b>{T.feel}</b><small>{T.feelSub}</small>
+      <div className="dk-sw"><span>{T.volume}</span><span className="dk-vol">{m.volume !== undefined && <><input type="range" min={0} max={100} value={vol} aria-label={T.volume} onChange={e => setVol(+e.target.value)} onPointerUp={() => put({ ...m, volume: vol })} onKeyUp={() => put({ ...m, volume: vol })} /><em>{vol}%</em></>}<Toggle on={m.volume !== undefined} label={T.volume} onChange={v => put({ ...m, volume: v ? vol : undefined })} /></span></div>
+      {seg(T.light, m.dark, [[undefined, T.asIs], [false, T.pale], [true, T.dark]], dark => put({ ...m, dark }))}
+      {seg(T.focus, m.focus, [[undefined, T.no], [25, T.min(25)], [50, T.min(50)], [90, T.min(90)]], focus => put({ ...m, focus }))}
+      <div className="dk-sw"><span>{T.look}<small>{T.lookSub}</small></span><span className="dk-vol">{t && <i className="dk-chip" style={{ background: t.canvas, borderColor: t.accent }} />}<button type="button" className="btn ghost sm" onClick={() => put({ ...m, look: slotNow() })}>{m.look ? T.lookAgain : T.lookAdd}</button>{m.look && <button type="button" className="btn ghost sm" onClick={() => put({ ...m, look: undefined })}>{T.lookOff}</button>}</span></div>
+    </div>
+  );
+}
+
 export function Desks({ L, flash, toKeys }: { L: 'tr' | 'en'; flash: (t: string, bad?: boolean) => void; toKeys: () => void }) {
   const T = TEXT[L];
   const [list, setList] = useState<Desk[]>([]);
@@ -113,10 +133,10 @@ export function Desks({ L, flash, toKeys }: { L: 'tr' | 'en'; flash: (t: string,
   const run = (what: string, cmd: string, args: Record<string, unknown> = {}) => { setBusy(what); return invoke<string>(cmd, args).then(t => { if (t) flash(t); }, e => flash(String(e), true)).finally(() => { setBusy(''); load(); }); };
   const save = () => { if (name.trim() && !busy) run('save', 'desk_save', { name }).then(() => setName('')); };
   const twice = (k: string, go: () => void) => { if (sure === k) { setSure(''); go(); } else setSure(k); };
-  const change = (d: Desk, p: Partial<Pick<Desk, 'name' | 'start' | 'others'>>) => {
+  const change = (d: Desk, p: Partial<Pick<Desk, 'name' | 'start' | 'others' | 'mood'>>) => {
     const n = { ...d, ...p };
     setList(l => l.map(x => (x.id === d.id ? n : p.start ? { ...x, start: false } : x)));
-    invoke('desk_change', { id: d.id, name: n.name, start: n.start, others: n.others }).catch(e => flash(String(e), true));
+    invoke('desk_change', { id: d.id, name: n.name, start: n.start, others: n.others, mood: n.mood ?? {} }).catch(e => flash(String(e), true));
   };
   const lay = (d: Desk, seats: Seat[]) => {
     if (!seats.length) return;
@@ -149,6 +169,7 @@ export function Desks({ L, flash, toKeys }: { L: 'tr' | 'en'; flash: (t: string,
                 <p className="dk-how">{T.how}</p>
                 <label className="dk-sw"><span>{T.start}</span><Toggle on={d.start} label={T.start} onChange={v => change(d, { start: v })} /></label>
                 <label className="dk-sw"><span>{T.others}<small>{T.othersSub}</small></span><Toggle on={d.others} label={T.others} onChange={v => change(d, { others: v })} /></label>
+                <Feel T={T} m={d.mood ?? {}} put={mood => change(d, { mood })} />
                 <div className="dk-more">
                   <button className="btn ghost sm" onClick={toKeys}><Ic n="keyb" sw={1.8} size={13} />{T.key}</button>
                   <button className={'btn ghost sm' + (sure === 'r' + d.id ? ' danger' : '')} onClick={() => twice('r' + d.id, () => run(d.id, 'desk_save', { name: d.name }))}>{sure === 'r' + d.id ? T.renewSure : T.renew}</button>

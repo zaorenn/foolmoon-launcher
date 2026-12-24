@@ -33,6 +33,12 @@
 :is(.dk-acts,.dk-more) .btn.ghost{margin:0}
 .dk-how{margin:0;font-size:var(--f2);line-height:1.55;color:var(--ink2)}
 .dk-sw{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:var(--f3)}
+.dk-feel{display:flex;flex-direction:column;gap:9px;padding-top:12px;border-top:1px solid var(--line);font-size:var(--f3)}
+.dk-feel>small{margin-top:-5px;font-size:var(--f2);line-height:1.4;color:var(--ink2)}
+.dk-vol{display:flex;align-items:center;gap:9px}
+.dk-vol input{width:96px}
+.dk-vol em{width:34px;text-align:right;font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.dk-chip{width:18px;height:18px;border-radius:50%;border:3px solid}
 .dk-sw small{display:block;margin-top:2px;font-size:var(--f2);color:var(--ink2)}
 .dk-back{display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:5px 9px;border:0;border-radius:var(--r2);background:none;color:var(--ink2);font:var(--f2) var(--font)}
 .dk-back:hover{background:var(--bump);color:var(--ink)}

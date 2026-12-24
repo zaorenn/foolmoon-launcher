@@ -51,6 +51,36 @@ pub struct Seat {
     pub stands: Stands,
 }
 
+/// What else changes when the desk is set up. What is None is left as it is.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Mood {
+    /// Percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume: Option<u32>,
+    /// Windows' dark mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dark: Option<bool>,
+    /// A focus session of so many minutes begins: notifications wait and distracting sites stay shut.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<u32>,
+    /// FoolMoon's look, as src/ui/daynight.ts keeps one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub look: Option<serde_json::Value>,
+}
+
+impl Mood {
+    /// Only what can be: from a window's words to what is kept. Pure.
+    fn clean(self) -> Mood {
+        Mood {
+            volume: self.volume.map(|v| v.min(100)),
+            focus: self.focus.filter(|f| *f > 0).map(|f| f.min(240)),
+            look: self.look.filter(|l| l.is_object() && l.to_string().len() < 64 << 10),
+            dark: self.dark,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Desk {
     pub id: String,
@@ -66,12 +96,16 @@ pub struct Desk {
     #[serde(default)]
     pub others: bool,
     #[serde(default)]
+    pub mood: Mood,
+    #[serde(default)]
     pub made: u64,
 }
 
 static DESKS: Mutex<Option<Vec<Desk>>> = Mutex::new(None);
 /// How the windows stood before a desk was set up: each window and its place.
 static BACK: Mutex<Vec<(isize, Seat)>> = Mutex::new(Vec::new());
+/// The sound and the light before that, and whether the look was changed.
+static MOOD: Mutex<Option<Mood>> = Mutex::new(None);
 /// Counts what was set up; an older one that still waits for a program's window gives way.
 static TURN: AtomicU64 = AtomicU64::new(0);
 
@@ -276,7 +310,46 @@ fn names(l: &[String]) -> String {
 /// Sets a desk up. What it says is ready at once; the programs it starts are put in their places as they come.
 pub fn open(app: &AppHandle, id: &str) -> Result<String, String> {
     let desk = with(|d| d.iter().find(|d| d.id == id).cloned()).ok_or_else(|| crate::tools::t("Bu masa artık yok.", "That desk is gone."))?;
-    Ok(arrange(&desk, |s| start(app, s)))
+    let said = arrange(&desk, |s| start(app, s));
+    feel(app, &desk.mood);
+    Ok(said)
+}
+
+/// The sound, the light, the look and the focus of a desk; what was before is kept for `back`.
+fn feel(app: &AppHandle, m: &Mood) {
+    if *m == Mood::default() {
+        return;
+    }
+    let mut was = MOOD.guard().take().unwrap_or_default();
+    if let Some(v) = m.volume {
+        was.volume = was.volume.or_else(|| crate::system::volume().ok().map(|v| v.0));
+        let _ = crate::system::set_volume(v);
+    }
+    if let Some(d) = m.dark {
+        was.dark = was.dark.or(Some(crate::system::dark_mode()));
+        let _ = crate::system::set_dark_mode(d);
+    }
+    if let Some(l) = &m.look {
+        was.look = Some(serde_json::Value::Null);
+        let _ = app.emit_to("notch", "scene-look", l);
+    }
+    if let Some(min) = m.focus.filter(|_| crate::system::focus_until().is_none()) {
+        crate::system::start_timer(app, min as u64 * 60, &crate::tools::t("Odak", "Focus"));
+    }
+    *MOOD.guard() = Some(was);
+}
+
+fn unfeel() {
+    let Some(was) = MOOD.guard().take() else { return };
+    if let Some(v) = was.volume {
+        let _ = crate::system::set_volume(v);
+    }
+    if let Some(d) = was.dark {
+        let _ = crate::system::set_dark_mode(d);
+    }
+    if was.look.is_some() {
+        crate::moon::emit("scene-look", serde_json::Value::Null);
+    }
 }
 
 fn arrange(desk: &Desk, start: impl Fn(&Seat) -> Result<(), String>) -> String {
@@ -385,6 +458,7 @@ fn come(turn: u64, mut seats: Vec<Seat>, mut known: HashSet<isize>, mut front: b
 /// Puts every window back where it was before the last desk.
 pub fn back() -> Result<String, String> {
     let was = std::mem::take(&mut *BACK.guard());
+    unfeel();
     if was.is_empty() {
         return Err(crate::tools::t("Dönülecek bir önceki düzen yok.", "There is no earlier arrangement to go back to."));
     }
@@ -497,6 +571,7 @@ pub struct DeskView {
     areas: Vec<[i32; 4]>,
     start: bool,
     others: bool,
+    mood: Mood,
     seats: Vec<SeatView>,
 }
 
@@ -514,7 +589,7 @@ fn icon(s: &Seat) -> Option<String> {
 
 fn view(d: Desk) -> DeskView {
     let seats = d.seats.iter().map(|s| SeatView { name: s.name.clone(), icon: icon(s), screen: s.screen, at: s.at, stands: s.stands }).collect();
-    DeskView { id: d.id, name: d.name, screens: d.screens.max(1), areas: crate::wm::screens().iter().map(|r| [r.left, r.top, r.right, r.bottom]).collect(), start: d.start, others: d.others, seats }
+    DeskView { id: d.id, name: d.name, screens: d.screens.max(1), areas: crate::wm::screens().iter().map(|r| [r.left, r.top, r.right, r.bottom]).collect(), start: d.start, others: d.others, mood: d.mood, seats }
 }
 
 async fn off<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Result<R, String> {
@@ -549,11 +624,14 @@ pub async fn desk_back() -> Result<String, String> {
 
 /// A desk's name and its two switches. Only one desk is set up at the start.
 #[tauri::command]
-pub fn desk_change(app: AppHandle, id: String, name: String, start: bool, others: bool) {
+pub fn desk_change(app: AppHandle, id: String, name: String, start: bool, others: bool, mood: Option<Mood>) {
     with(|d| {
         for x in d.iter_mut() {
             if x.id == id {
                 (x.start, x.others) = (start, others);
+                if let Some(m) = &mood {
+                    x.mood = m.clone().clean();
+                }
                 if !name.trim().is_empty() {
                     x.name = name.trim().chars().take(40).collect();
                 }
@@ -613,6 +691,16 @@ pub fn desk_delete(app: AppHandle, id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mood_is_kept_within_its_bounds_and_old_desks_have_none() {
+        let m = Mood { volume: Some(300), dark: Some(true), focus: Some(9999), look: Some(serde_json::json!("x")) }.clean();
+        assert_eq!(m, Mood { volume: Some(100), dark: Some(true), focus: Some(240), look: None });
+        assert_eq!(Mood { focus: Some(0), ..Default::default() }.clean(), Mood::default());
+        let d: Desk = serde_json::from_str(r#"{"id":"a","name":"İş","seats":[]}"#).unwrap();
+        assert_eq!(d.mood, Mood::default());
+        assert_eq!(serde_json::to_value(&d).unwrap()["mood"], serde_json::json!({}));
+    }
 
     fn seat(exe: &str, title: &str) -> Seat {
         Seat { exe: format!("C:\\Apps\\{exe}"), name: exe.into(), title: title.into(), at: [0, 0, 500, 1000], ..Default::default() }

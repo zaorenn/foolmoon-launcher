@@ -19,6 +19,22 @@ test('the windows as they are become a desk, and a desk is set up again', async 
   await expect.poll(async () => (await app.calls()).find(c => c.cmd === 'desk_open')?.args).toMatchObject({ id: 'w1' });
 });
 
+test('a desk brings its sound, light, focus and look along', async ({ page }) => {
+  const app = await open(page, 'settings', { size: [1120, 820], answers: { desks_list: [WORK], desk_now: NOW } });
+  await toPage(page, 'Windows');
+  await page.locator('.dk-card', { hasText: 'Work' }).getByRole('button', { name: 'Edit' }).click();
+  // (its name is a box to type in now)
+  const card = page.locator('.dk-card.open');
+  const last = async () => (await app.calls()).filter(c => c.cmd === 'desk_change').at(-1)?.args as { mood: Record<string, unknown> } | undefined;
+  await card.getByRole('button', { name: 'Dark', exact: true }).click();
+  await card.getByRole('button', { name: '50 min' }).click();
+  await card.getByRole('switch', { name: 'Volume' }).click();
+  await card.getByRole('button', { name: 'Add the present one' }).click();
+  await expect.poll(last).toMatchObject({ mood: { dark: true, focus: 50, volume: 40, look: { look: { material: expect.any(String) } } } });
+  await card.locator('.dk-more').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('feel.png') });
+});
+
 test('a desk is laid out by hand: to a side, by its corner, with the keys, and off the screen', async ({ page }) => {
   const app = await open(page, 'settings', { size: [1120, 820], answers: { desks_list: [WORK], desk_now: NOW } });
   await toPage(page, 'Windows');

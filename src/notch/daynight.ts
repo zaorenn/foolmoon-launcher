@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { on } from '../ui/bridge';
-import { dateOf, keepSun, look, read, sun } from '../ui/daynight';
+import { dateOf, dress, keepSun, look, read, sun, type Slot } from '../ui/daynight';
 import { weatherPlace } from './panels';
 
 /**
@@ -10,6 +10,8 @@ import { weatherPlace } from './panels';
  * shown at all; without them the hours in Settings count.
  */
 export function useDayNight(weather: boolean) {
+  // a desk may have a look of its own
+  useEffect(() => { const un = on<Slot | null>('scene-look', dress); return () => { un.then(f => f()); }; }, []);
   useEffect(() => {
     let asked = 0;
     const tick = () => {
