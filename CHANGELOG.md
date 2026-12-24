@@ -2,6 +2,15 @@
 
 ## Next
 
+### The taskbar is what its preview shows
+- A look is applied whole: the light mode, the app's colours, "hide over a maximised window" and other settings from before no longer draw
+  over it, and islands stay islands while a window is maximised. The preview works out its colours as MoonFiles does.
+- "Leave my logos alone" keeps the Start logo and the app icons as they are whatever look is chosen.
+
+### MoonCall: one picture on the whole screen, and anybody in front
+- A shared screen can have the whole screen: its button, a double click or F11. The buttons lie on it and go away while the mouse rests.
+- A press on somebody, or on one of several shared screens, brings them to the front; another press shows everybody alike.
+
 ### In with Google, Discord or GitHub
 - The optional FoolMoon account opens with an account you have already, in your own browser. No code to wait for, and no password of theirs
   is seen here. A password you choose locks the backup, so that nobody but you can open it.

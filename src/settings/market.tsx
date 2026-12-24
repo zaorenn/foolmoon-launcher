@@ -9,6 +9,7 @@ import { NOTCH_KEYS, SCENES, TAGS, WINDOW_KEYS, only, type Tag } from './scenes'
 import { DeskStage, useWallpaper } from './stage';
 import { buildMoonpackV2, ofPack, type Entry } from './entry';
 import { onTry } from './try';
+import { OVERRIDE_KEYS, inFull } from './docklooks';
 import { ShareCard, type Card } from './sharecard';
 import './market.css';
 
@@ -63,12 +64,13 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
   const stageDock = pick?.dock && parts.dock && canDock ? { ...nowDock, ...pick.dock } : nowDock;
 
   const choose = (e: Entry) => { setPick(e); setErr(''); top.current?.closest('main')?.scrollTo({ top: 0, behavior: look.anim === 'full' ? 'smooth' : 'auto' }); };
+  // (a look says how the dock looks; what would draw over it is put aside, and is back when the look is taken off)
   const setDock = (d: DockLook) => invoke<Status>('winshell_set_dock', { patch: d }).then(setWs);
   const doing = async (fn: () => Promise<void>) => { setErr(''); setBusy(true); try { await fn(); } catch (e) { setErr(String(e)); } finally { setBusy(false); } };
 
   const apply = () => doing(async () => {
     if (!pick) return;
-    const was: Before = { theme, pack: themePack(), look, dock: ws && canDock ? nowDock : null };
+    const was: Before = { theme, pack: themePack(), look, dock: ws && canDock ? { ...nowDock, ...Object.fromEntries(OVERRIDE_KEYS.map(k => [k, (ws.dock as Record<string, unknown>)[k]]).filter(([, v]) => v !== undefined)) } : null };
     let next = look;
     if (parts.win) {
       if (pick.pack) {
@@ -82,7 +84,7 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
     }
     if (parts.notch) next = { ...next, ...only(pick.look, NOTCH_KEYS) };
     setLook(next);
-    if (parts.dock && pick.dock && canDock) await setDock(pick.dock);
+    if (parts.dock && pick.dock && canDock) await setDock(inFull(pick.dock));
     sessionStorage.setItem('fm.before', JSON.stringify(was));
     setBefore(was);
     flash(T.applied(pick.name));

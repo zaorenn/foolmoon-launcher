@@ -74,6 +74,8 @@ const DOCK_SWITCHES: &[(&str, &str, bool)] = &[
     ("volumePreviewSound", "dock_volume_preview_sound", false),
     ("ownNotifications", "dock_own_notifications", true),
     ("languageHint", "dock_language_hint", false),
+    // (not a switch on the page: every look says it)
+    ("sideSame", "dock_side_same", true),
 ];
 
 /// The dock's plain numbers: the name Settings calls them, MoonFiles' key, what it is unless chosen, the least and the most.
@@ -204,12 +206,35 @@ pub struct DockPatch {
     pub rest: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
+/// What the dock's glass is made of on this PC, for a preview that shows what will be there (src/settings/docklooks.ts `dockFill`).
+#[derive(Clone, Debug, Serialize)]
+pub struct DockGlass {
+    pub dark: bool,
+    /// The stone of FoolMoon's own glass while MoonFiles wears it; empty for the dock's own.
+    pub stone: String,
+}
+
+/// As MoonFiles decides it (its foolmoon_bridge.rs `wear_glass`).
+fn dock_glass() -> DockGlass {
+    let text = moonfiles_settings_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let worn = parse_toml_bool(&text, "follow_foolmoon", true)
+        .then(|| foolmoon_core::Theme::load_for("moonfiles").or_else(foolmoon_core::Theme::load_shared))
+        .flatten()
+        .map(|t| t.choice.resolve())
+        .filter(|l| l.material.liquid() && l.finish.clear > 0.02);
+    match worn {
+        Some(l) => DockGlass { dark: !l.tokens.light, stone: format!("#{:06x}", l.glass.tint.0 >> 8) },
+        None => DockGlass { dark: read_reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme") == Some(0), stone: String::new() },
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WinShellStatus {
     pub moonfiles_installed: bool,
     /// The MoonFiles on this PC is older than `DOCK_SINCE`: it draws none of what `since_the_capsules` names.
     pub dock_old: bool,
+    pub dock_glass: DockGlass,
     pub moontask_installed: bool,
     pub shell_guard_available: bool,
     pub shell_guard_enabled: bool,
@@ -715,6 +740,30 @@ pub fn dock_style_pairs(style_id: &str) -> Option<Vec<(&'static str, &'static st
     Some(pairs)
 }
 
+/// A style with all that would draw over it put aside, as the looks in Settings are (docklooks.ts `IN_FULL`).
+fn style_in_full(style_id: &str) -> Option<Vec<(&'static str, String)>> {
+    let mut pairs = dock_style_pairs(style_id)?;
+    let bar = pairs.contains(&("dock_backdrop_always", "true"));
+    for (k, v) in [
+        ("dock_performance", "false"),
+        ("dock_bar_app_theme", "false"),
+        ("dock_backdrop_hide_maximized", "false"),
+        ("dock_side_same", "true"),
+        ("dock_tint", "\"\""),
+        ("dock_thin_when_maximized", if bar { "true" } else { "false" }),
+        ("dock_maximized_backdrop", if bar { "\"merge_bar\"" } else { "\"off\"" }),
+    ] {
+        if !pairs.iter().any(|p| p.0 == k) {
+            pairs.push((k, v));
+        }
+    }
+    // one bar is drawn only in room kept for it
+    if bar {
+        pairs.push(("dock_reserve", "true"));
+    }
+    Some(pairs.into_iter().map(|(k, v)| (k, v.to_string())).collect())
+}
+
 fn detect_style(d: &DockSettings) -> String {
     if d.position == "right" {
         return "vertical_right".into();
@@ -903,6 +952,7 @@ pub fn status() -> WinShellStatus {
     WinShellStatus {
         moonfiles_installed: moonfiles_dir().join("moonfiles.exe").is_file() || foolmoon_core::apps::find("moonfiles").is_some(),
         dock_old: dock_old(),
+        dock_glass: dock_glass(),
         moontask_installed: family::has_app("moontask"),
         shell_guard_available: guard_path().is_some(),
         shell_guard_enabled: is_our_shell_value(&shell_val),
@@ -1042,10 +1092,9 @@ pub async fn winshell_pick_start(app: tauri::AppHandle) -> Option<String> {
 #[tauri::command]
 pub async fn winshell_apply_dock_style(style_id: String) -> Result<WinShellStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let raw = dock_style_pairs(&style_id)
+        let owned = style_in_full(&style_id)
             .ok_or_else(|| t("Bilinmeyen görev çubuğu tasarımı.", "Unknown taskbar style."))?;
         let prev_pos = read_dock().position;
-        let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
         let next_pos = owned.iter().find(|(k, _)| *k == "dock_position").map(|(_, v)| v.trim_matches('"')).unwrap_or("bottom");
         let pos_changed = next_pos != prev_pos;
         write_dock_pairs(&owned)?;
@@ -1093,9 +1142,7 @@ pub async fn winshell_apply_preset(preset: String) -> Result<WinShellStatus, Str
         match preset.as_str() {
             "full_eco" => {
                 if family::has_app("moonfiles") {
-                    let raw = dock_style_pairs("split_islands").unwrap();
-                    let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
-                    write_dock_pairs(&owned)?;
+                    write_dock_pairs(&style_in_full("split_islands").unwrap())?;
                     sync_dock_process(true, true);
                 }
                 if family::has_app("moontask") {
@@ -1107,9 +1154,7 @@ pub async fn winshell_apply_preset(preset: String) -> Result<WinShellStatus, Str
             }
             "floating_glass" | "perch_glass" => {
                 if family::has_app("moonfiles") {
-                    let raw = dock_style_pairs("floating_glass").unwrap();
-                    let owned: Vec<(&str, String)> = raw.into_iter().map(|(k, v)| (k, v.to_string())).collect();
-                    write_dock_pairs(&owned)?;
+                    write_dock_pairs(&style_in_full("floating_glass").unwrap())?;
                     sync_dock_process(true, true);
                 }
                 let _ = apply_tweak("cleanTaskbarBloat", true);
@@ -1228,7 +1273,8 @@ mod tests {
     fn all_eight_dock_style_presets_produce_valid_toml_keys() {
         assert_eq!(DOCK_STYLE_IDS.len(), 8);
         for id in DOCK_STYLE_IDS {
-            let pairs = dock_style_pairs(id).expect(id);
+            let pairs = style_in_full(id).expect(id);
+            assert_eq!(pairs.iter().map(|p| p.0).collect::<std::collections::BTreeSet<_>>().len(), pairs.len(), "{id}: a key twice");
             let mut text = String::new();
             for (k, v) in &pairs {
                 assert!(k.starts_with("dock_"), "{id}: bad key {k}");
@@ -1236,6 +1282,10 @@ mod tests {
                 text = upsert_toml_value(&text, k, v);
             }
             assert!(parse_toml_bool(&text, "dock_enabled", false), "{id} must enable dock");
+            assert!(!parse_toml_bool(&text, "dock_performance", true), "{id}: its glass is seen");
+            if parse_toml_bool(&text, "dock_backdrop_always", false) {
+                assert!(parse_toml_bool(&text, "dock_reserve", false) && parse_toml_str(&text, "dock_maximized_backdrop", "off") != "off", "{id}: MoonFiles draws the bar");
+            }
         }
         assert!(dock_style_pairs("unknown_style").is_none());
     }

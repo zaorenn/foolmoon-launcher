@@ -6,16 +6,22 @@ export type DockLooksOf = {
   labels: boolean; windowTitles: boolean; appsLeft: boolean; search: string; trayCompact: boolean; iconShadow: boolean; lively: boolean;
   runningDivider: boolean; sideTall: boolean; clockSeconds: boolean;
   leftCentre: boolean; rightCentre: boolean; gap: number; float: number; rim: number; iconStyle: string; runningMark: string; handle: boolean; startIcon?: string;
-};
+} & Overrides;
+/** Settings that would draw over a look: with any of them otherwise, the dock is not as its look is shown. */
+type Overrides = { performance: boolean; barAppTheme: boolean; backdropHideMaximized: boolean; thinWhenMaximized: boolean; sideSame: boolean; reserve?: boolean };
+/** The dock in full: its glass and motion on, its own colours, the sides as large as the middle, and islands that stay islands over a maximised window. */
+const IN_FULL: Overrides = { performance: false, barAppTheme: false, backdropHideMaximized: false, thinWhenMaximized: false, sideSame: true };
 const BASE: DockLooksOf = {
-  position: 'bottom', sizePct: 85, autohide: false, autohideSlide: false, backdropAlways: false, maximizedBackdrop: 'merge_bar',
+  position: 'bottom', sizePct: 85, autohide: false, autohideSlide: false, backdropAlways: false, maximizedBackdrop: 'off',
   cornerRadius: 18, opaque: false, opacity: 60, tint: '', adaptiveTone: true, magnify: 'subtle', hyperisland: true,
   labels: false, windowTitles: false, appsLeft: false, search: 'icon', trayCompact: false, iconShadow: true, lively: false,
   runningDivider: false, sideTall: false, clockSeconds: false,
-  leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false,
+  leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false, ...IN_FULL,
 };
 const of = (id: string, name: string, look: Partial<DockLooksOf>) => ({ id, name, look: { ...BASE, ...look } });
-const bar = { backdropAlways: true, hyperisland: false };
+/** One bar from edge to edge. MoonFiles draws it only in room that is kept for it. */
+const ONE_BAR = { backdropAlways: true, maximizedBackdrop: 'merge_bar', thinWhenMaximized: true, reserve: true };
+const bar = { ...ONE_BAR, hyperisland: false };
 /** Start, apps and tray stand together in the middle, each in a capsule of its own. */
 const capsules = { leftCentre: true, rightCentre: true, sideTall: true, magnify: 'highlight', search: 'hidden', cornerRadius: 22, gap: 12, float: 12 };
 export const DOCK_LOOKS = [
@@ -49,15 +55,42 @@ export const DOCK_LOOKS = [
 ];
 export type DockLookId = (typeof DOCK_LOOKS)[number]['id'];
 export const DOCK_LOOK_KEYS = Object.keys(BASE) as (keyof DockLooksOf)[];
+/** What a look says of the pictures: the user may keep the ones there are. */
+export const LOGO_KEYS = ['startIcon', 'iconStyle'] as const;
+export const withoutLogos = <P extends object>(p: P): P => Object.fromEntries(Object.entries(p).filter(([k]) => !(LOGO_KEYS as readonly string[]).includes(k))) as P;
 /** The ready look the dock is wearing, if nothing of it was changed since. */
-export const dockWearing = (d: Partial<Record<keyof DockLooksOf, unknown>>) => DOCK_LOOKS.find(p => DOCK_LOOK_KEYS.every(k => d[k] === undefined || d[k] === p.look[k]))?.id ?? '';
+export const dockWearing = (d: Partial<Record<keyof DockLooksOf, unknown>>, keepLogos = false) => DOCK_LOOKS.find(p => DOCK_LOOK_KEYS.every(k => d[k] === undefined || (keepLogos && k === 'iconStyle') || d[k] === p.look[k]))?.id ?? '';
+type Barred = { backdropAlways?: boolean; maximizedBackdrop?: string; reserve?: boolean; backdropHideMaximized?: boolean };
+/** Whether the dock is one bar over an empty desktop, as MoonFiles decides it (`band_backdrop::wanted`). */
+export const isOneBar = (d: Barred) => !!d.backdropAlways && d.maximizedBackdrop !== 'off' && d.reserve !== false && !d.backdropHideMaximized;
+/** A change with what it needs to be seen: chosen as a bar it is one, and what makes a bar impossible ends it. */
+export function settled<P extends Barred>(was: Barred, patch: P): P {
+  if (patch.backdropAlways) return { ...patch, maximizedBackdrop: (patch.maximizedBackdrop ?? was.maximizedBackdrop) === 'off' ? 'merge_bar' : patch.maximizedBackdrop ?? was.maximizedBackdrop, reserve: true, backdropHideMaximized: false };
+  return was.backdropAlways && patch.backdropAlways === undefined && !isOneBar({ ...was, ...patch }) ? { ...patch, backdropAlways: false } : patch;
+}
+/** A look from elsewhere (the market, a friend), which only says how the dock looks: with what it needs to be drawn so. */
+export const inFull = <P extends Barred>(p: P) => ({ ...IN_FULL, ...(p.backdropAlways ? ONE_BAR : { maximizedBackdrop: 'off' }), ...p, ...(p.backdropAlways && p.maximizedBackdrop === 'off' ? { maximizedBackdrop: 'merge_bar' } : {}) });
+export const OVERRIDE_KEYS = [...Object.keys(IN_FULL), 'maximizedBackdrop', 'reserve'] as const;
 /** Whether light text belongs on a colour, as the dock itself decides it. */
 export const lightText = (hex: string) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) < 150; };
-/** The island's fill, the same in the big preview and the small ones. */
-export function dockFill(d: { tint: string; opaque: boolean; opacity: number; adaptiveTone: boolean }): { background: string; color: string } {
-  const a = d.opaque ? Math.max(0.2, d.opacity / 100) : Math.max(0.18, Math.min(0.95, d.opacity / 100));
-  if (d.tint) return { background: `color-mix(in srgb,${d.tint} ${Math.round((d.opaque ? a : 0.18 + a * 0.74) * 100)}%,transparent)`, color: lightText(d.tint) ? '#f4f6fb' : '#1f1b1d' };
-  if (d.opaque) return d.adaptiveTone ? { background: `rgb(235 229 221 / ${a})`, color: '#1f1b1d' } : { background: `rgb(24 26 34 / ${a})`, color: '#f4f6fb' };
-  return { background: `rgb(${d.adaptiveTone ? '26 28 38' : '18 20 28'} / ${a.toFixed(2)})`, color: '#f4f6fb' };
+/** What the glass is made of on this PC (src-tauri/src/winshell.rs `Glass`): its tone, and the stone of FoolMoon's own glass while MoonFiles wears it. */
+export type DockGlass = { dark: boolean; stone: string };
+type Filled = { tint: string; opaque: boolean; opacity: number } & Barred & { performance?: boolean; barAppTheme?: boolean };
+const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+/** The island's fill, the same in the big preview and the small ones, worked out as MoonFiles does (crates/rf-glass engine.rs, dock/look.rs):
+ *  what is behind is dimmed to `lum` and the colour laid over it. */
+export function dockFill(d: Filled, glass: DockGlass = { dark: true, stone: '' }): { background: string; color: string } {
+  const t = Math.min(1, Math.max(0, d.opacity / 100)), oneBar = isOneBar(d), own = d.tint && !(oneBar && d.barAppTheme) ? d.tint : '';
+  const dark = own ? lightText(own) : glass.dark, color = dark ? '#f4f6fb' : '#1f1b1d';
+  if (oneBar && d.maximizedBackdrop === 'solid') return { background: own || (dark ? '#101116' : '#f0f1f5'), color };
+  if (d.opaque || d.performance) return { background: `rgb(${rgb(own || (dark ? '#1c1c1e' : '#f5f5f7')).join(' ')} / ${t})`, color };
+  let c = rgb(own || glass.stone || (dark ? '#141418' : '#ffffff')), a: number, lum = 1;
+  if (own) a = 0.18 + t * 0.74;
+  else if (glass.stone) a = 0.4 + t * 0.6;
+  else a = dark ? (t <= 0.5 ? t * 0.2 : 0.1 + (t - 0.5) * 0.9) : t <= 0.5 ? t * 1.4 : 0.7 + (t - 0.5) * 0.44;
+  if (!glass.stone && dark) lum = t <= 0.5 ? 1 - t * 0.4 : 0.8 - (t - 0.5) * 0.5;
+  const all = 1 - lum * (1 - a);
+  c = c.map(v => Math.round(all ? v * a / all : v));
+  return { background: `rgb(${c.join(' ')} / ${all.toFixed(2)})`, color };
 }
 export const TINTS = ['#0f1a33', '#24402f', '#3b2045', '#0f4347', '#7d4225', '#a81f2b', '#22262d', '#f1efec', '#f7e3a1', '#f0c9cf', '#bcd9ee'];

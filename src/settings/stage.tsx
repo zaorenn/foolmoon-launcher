@@ -35,7 +35,7 @@ export const DeskStage = memo(function DeskStage({ look, theme, dock, wallpaper 
   const right = dock.position === 'right', bar = !!dock.backdropAlways;
   const light = !!dock.opaque && !!dock.adaptiveTone;
   const a = dock.opaque ? 0.96 : Math.max(0.2, (dock.opacity ?? 66) / 100);
-  const surf: CSSProperties = { background: dock.tint ? dockFill({ tint: dock.tint, opaque: !!dock.opaque, opacity: dock.opacity ?? 60, adaptiveTone: true }).background : light ? 'rgb(238 233 226 / .97)' : `rgb(${dock.adaptiveTone ? '34 36 48' : '16 17 22'} / ${a.toFixed(2)})`, borderRadius: r(dock.cornerRadius ?? 16), color: (dock.tint ? !lightText(dock.tint) : light) ? '#221d1e' : '#f3f4f8' };
+  const surf: CSSProperties = { background: dock.tint ? dockFill({ tint: dock.tint, opaque: !!dock.opaque, opacity: dock.opacity ?? 60 }).background : light ? 'rgb(238 233 226 / .97)' : `rgb(${dock.adaptiveTone ? '34 36 48' : '16 17 22'} / ${a.toFixed(2)})`, borderRadius: r(dock.cornerRadius ?? 16), color: (dock.tint ? !lightText(dock.tint) : light) ? '#221d1e' : '#f3f4f8' };
   const rad = Math.min(32, Math.max(10, look.notchRadius || 18));
   const scale = Math.min(1.2, Math.max(0.85, look.notchScale || 1));
   const start = <i className="ds-start" />;

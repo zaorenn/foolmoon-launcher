@@ -107,3 +107,58 @@ test('with an older MoonFiles the preview keeps to what it draws, and says why',
   await page.getByRole('button', { name: 'Update MoonFiles' }).click();
   await expect.poll(async () => (await w.calls()).some(c => c.cmd === 'family_install')).toBe(true);
 });
+
+/** A dock whose settings would draw over any look, as it is found on a PC that was tuned for speed. */
+const TUNED = { performance: true, barAppTheme: true, backdropHideMaximized: true, thinWhenMaximized: true, sideSame: false, reserve: false, maximizedBackdrop: 'merge_bar', startIcon: 'C:/pics/ship.png', iconStyle: 'own' };
+const tuned = () => { const ws = structuredClone(ANSWERS.winshell_status) as { dock: Record<string, unknown> }; return { ...ws, moonfilesInstalled: true, dockGlass: { dark: true, stone: '#191919' }, dock: { ...ws.dock, ...TUNED } }; };
+const sentLast = async (w: Awaited<ReturnType<typeof page0>>) => ((await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> }).patch;
+
+test('every look is applied as the preview shows it: nothing set before draws over it', async ({ page }) => {
+  const status = tuned(), w = await page0(page, { winshell_status: status, winshell_set_dock: status });
+  const cards = page.locator('.ws-stcard'), n = await cards.count(), seen = new Set<string>();
+  expect(n).toBeGreaterThan(25);
+  for (let i = 0; i < n; i++) {
+    await cards.nth(i).click();
+    await expect(cards.nth(i)).toHaveClass(/ on/);
+    const bar = await cards.nth(i).locator('.dkp.full').count() > 0;
+    // the card, the preview and what is sent say the same
+    await expect(page.locator(bar ? '.ws-st-bar' : '.ws-st-isl.apps')).toBeVisible();
+    seen.add(await page.locator(bar ? '.ws-st-bar' : '.ws-st-isl.apps').evaluate(e => getComputedStyle(e).backgroundColor));
+    await page.locator('.ws-applybar .btn:not(.ghost)').click();
+    const p = await sentLast(w);
+    expect(p).toMatchObject({ performance: false, barAppTheme: false, backdropHideMaximized: false, sideSame: true });
+    if (bar) { expect(p).toMatchObject({ backdropAlways: true, reserve: true }); expect(p.maximizedBackdrop ?? 'merge_bar').not.toBe('off'); }
+    else expect(p).toMatchObject({ maximizedBackdrop: 'off', thinWhenMaximized: false });
+    // (the made-up engine answers with the old state: the next look starts from there)
+  }
+  expect(seen.size).toBeGreaterThan(18);
+});
+
+test('the preview shows what the settings really do: the light mode is solid, and one bar needs its room', async ({ page }) => {
+  const status = tuned();
+  await page0(page, { winshell_status: { ...status, dock: { ...status.dock, backdropAlways: true, opaque: false, opacity: 100 } } });
+  // chosen as one bar, but with no room kept MoonFiles draws islands
+  await expect(page.locator('.ws-st-isl')).toHaveCount(3);
+  await expect(page.locator('.ws-st-isl.apps')).toHaveCSS('background-color', 'rgb(28, 28, 30)');
+  await page.getByRole('button', { name: 'Full bar', exact: true }).click();
+  await expect(page.locator('.ws-st-bar')).toBeVisible();
+  await page.getByRole('switch', { name: /Windows do not go under/ }).click();
+  await expect(page.locator('.ws-st-isl')).toHaveCount(3);
+});
+
+test('a look leaves the logos alone when that was chosen', async ({ page }) => {
+  const status = tuned(), w = await page0(page, { winshell_status: status, winshell_set_dock: status });
+  await page.getByRole('switch', { name: 'Leave my logos alone' }).click();
+  const card = page.locator('.ws-stcard', { hasText: 'FoolMoon' }).first();
+  await expect(card.locator('.dkp.lines')).toHaveCount(0);
+  await card.click();
+  await expect(card).toHaveClass(/ on/);
+  await expect(page.locator('.ws-stage')).not.toHaveClass(/ic-line/);
+  await page.locator('.ws-applybar .btn:not(.ghost)').click();
+  const p = await sentLast(w);
+  expect(p).not.toHaveProperty('startIcon');
+  expect(p).not.toHaveProperty('iconStyle');
+  expect(p).toMatchObject({ tint: '#0b0a0c', handle: true });
+  // kept for the next time
+  expect(await page.evaluate(() => localStorage.getItem('fm.dockKeepLogos'))).toBe('1');
+});
