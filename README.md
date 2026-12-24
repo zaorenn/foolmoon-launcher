@@ -539,7 +539,9 @@ It is careful by default:
 - Answers and timers are spoken in the voice you pick in Settings ▸ Speech, with captions in the
   notch. Six engines, all offline once installed:
   - **Windows**: built in, nothing to download.
-  - **[Piper](https://github.com/rhasspy/piper)**: light and natural, with real Turkish voices.
+  - **[Piper](https://github.com/rhasspy/piper)**: light and natural. The list holds only
+    voices free for any use; any other Piper voice (Turkish ones too) is added by dragging its files
+    in or pasting its link.
   - **[Kokoro](https://github.com/thewh1teagle/kokoro-onnx)**: very natural English and eight more
     languages, 54 voices, on any CPU.
   - **[Pocket TTS](https://github.com/kyutai-labs/pocket-tts)** by Kyutai: English, French, German,

@@ -805,3 +805,43 @@ test('Notifications: who gets through, who is silenced and what waits, all in on
   const calls = (await w.calls()).filter(c => c.cmd.startsWith('notices_')).map(c => [c.cmd, c.args]);
   expect(calls).toEqual([['notices_quiet', { name: 'Mail', from: '', until: null }], ['notices_close', { name: 'WhatsApp', from: 'Can', on: true }]]);
 });
+
+test('Speech: a Piper voice is added by dropping its files or by its link, is chosen, and can be removed', async ({ page }) => {
+  const piper = (id: string, name: string, lang: string, note: string, ready: boolean) => ({ id, name, lang, gender: '', note, ready });
+  const LJ = piper('en_US-ljspeech-medium', 'Ljspeech', 'en-US', 'medium', false), AYLA = piper('tr_TR-ayla-medium', 'Ayla', 'tr-TR', 'own', true), CEM = piper('tr_TR-cem-high', 'Cem', 'tr-TR', 'own', true);
+  const w = await open(page, 'settings', { size: SIZE, answers: {
+    components_list: [{ id: 'piper', name: 'Piper', source: '', size: '85 MB', installed: true, path: '', recommended: false }],
+    voices_list: [LJ], voice_hardware: { gpu: '', vram_mb: 0, ram_mb: 16384, cores: 8, suggest: 'kokoro' },
+  } });
+  const saved = () => w.calls().then(c => c.filter(x => x.cmd === 'settings_set').map(x => (x.args as { value: { tts_engine: string; tts_voice: Record<string, string> } }).value).at(-1));
+  const calls = (cmd: string) => w.calls().then(c => c.filter(x => x.cmd === cmd).map(x => x.args));
+  await toPage(page, 'Speech');
+  // dropped while another engine is open: Piper's page comes up by itself
+  await w.answer('voice_piper_add', ['tr_TR-ayla-medium']); await w.answer('voices_list', [LJ, AYLA]);
+  await w.emit('tauri://drag-drop', { paths: ['C:\\ayla.onnx', 'C:\\ayla.onnx.json'], position: { x: 1, y: 1 } });
+  await expect.poll(() => calls('voice_piper_add')).toEqual([{ paths: ['C:\\ayla.onnx', 'C:\\ayla.onnx.json'] }]);
+  await expect(page.locator('.drop')).toContainText('Ayla is added and chosen.');
+  await expect.poll(saved).toMatchObject({ tts_engine: 'piper', tts_voice: { piper: 'tr_TR-ayla-medium' } });
+  await expect(page.locator('.vrow', { hasText: 'Ayla' })).toContainText('added by you');
+  // what is wrong with a file is said, and nothing is chosen
+  await w.answer('voice_piper_add', { __err: 'This isn’t a Piper voice, or it is damaged.' });
+  await w.emit('tauri://drag-drop', { paths: ['C:\\notes.onnx'], position: { x: 1, y: 1 } });
+  await expect(page.locator('.drop .bad')).toHaveText('This isn’t a Piper voice, or it is damaged.');
+  // a link, pasted into the box
+  await w.answer('component_install', { __wait: 'fetched' });
+  const link = page.getByLabel('The voice’s Hugging Face link');
+  await link.fill('https://huggingface.co/x/piper-cem');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('.drop .pbar')).toBeVisible();
+  await expect(page.locator('.drop .bad')).toHaveCount(0);
+  await w.answer('voices_list', [LJ, AYLA, CEM]);
+  await w.emit('fetched', null);
+  await expect.poll(saved).toMatchObject({ tts_voice: { piper: 'tr_TR-cem-high' } });
+  expect((await calls('component_install')).at(-1)).toEqual({ id: 'piper:https://huggingface.co/x/piper-cem' });
+  await expect(link).toHaveValue('');
+  // removed: Piper goes back to a voice of its own choice; one not downloaded has nothing to remove
+  await expect(page.locator('.vrow', { hasText: 'Ljspeech' }).getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  await page.locator('.vrow', { hasText: 'Cem' }).getByRole('button', { name: 'Remove' }).click();
+  await expect.poll(() => calls('voice_piper_remove')).toEqual([{ id: 'tr_TR-cem-high' }]);
+  await expect.poll(saved).toMatchObject({ tts_voice: { piper: '' } });
+});

@@ -98,6 +98,17 @@ pub fn voice_clip_remove(id: String) -> Result<(), String> {
     voice::remove_clip(&id)
 }
 
+/// Adds the Piper voices among dropped files; the ids they got.
+#[tauri::command]
+pub async fn voice_piper_add(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || voice::piper_add(&paths)).await.map_err(|e| e.to_string())?.map_err(piper_own::words)
+}
+
+#[tauri::command]
+pub fn voice_piper_remove(id: String) -> Result<(), String> {
+    voice::piper_remove(&id)
+}
+
 #[tauri::command]
 pub async fn voice_hardware() -> voice::Hardware {
     tauri::async_runtime::spawn_blocking(voice::hardware).await.unwrap_or(voice::Hardware { gpu: String::new(), vram_mb: 0, ram_mb: 0, cores: 2, suggest: "piper" })

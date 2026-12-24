@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { dec, speech, type VoiceClip as Clip, type Component, type Hardware, type Settings, type SpeechCheck, type VoiceInfo } from '../ui/bridge';
+import { api, dec, speech, type VoiceClip as Clip, type Component, type Hardware, type Settings, type SpeechCheck, type VoiceInfo } from '../ui/bridge';
 import { ReplyLang } from './persona';
 import { fold } from '../ui/text';
 import { Ic } from '../ui/icons';
@@ -13,7 +13,7 @@ const TX = i18n.TX;
 
 const ENGINES: { id: Engine; icon: string; tags: (keyof typeof TX.en.tags)[] }[] = [
   { id: 'windows', icon: 'win', tags: ['offline', 'tr', 'light'] },
-  { id: 'piper', icon: 'vol', tags: ['offline', 'tr', 'light'] },
+  { id: 'piper', icon: 'vol', tags: ['offline', 'own', 'light'] },
   { id: 'kokoro', icon: 'sparkle', tags: ['offline'] },
   { id: 'pocket', icon: 'note', tags: ['offline', 'light'] },
   { id: 'moss', icon: 'globe', tags: ['offline', 'tr', 'clone'] },
@@ -51,6 +51,8 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
   install: (id: string) => Promise<boolean>; cancel: (id: string) => void;
 }) {
   const T = TX[L];
+  const latest = useRef(s);
+  latest.current = s;
   const engine = (s.tts_engine || 'windows') as Engine;
   const [view, setView] = useState<Engine>(engine);
   const [hw, setHw] = useState<Hardware | null>(null);
@@ -62,6 +64,9 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
   const [clips, setClips] = useState<Clip[]>([]);
   const [drag, setDrag] = useState(false);
   const [dropErr, setDropErr] = useState('');
+  const [url, setUrl] = useState('');
+  const [adding, setAdding] = useState<'' | 'file' | 'link'>('');
+  const [added, setAdded] = useState('');
   const [text, setText] = useState(T.sample);
   const [checks, setChecks] = useState<Partial<Record<Engine, SpeechCheck | 'busy'>>>({});
   const runCheck = async (e: Engine) => {
@@ -82,26 +87,75 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
   };
   useEffect(() => { if (installed(view) || view === 'piper') loadVoices(view); }, [view, comps]);
 
-  // Drag and drop of voice recordings: the webview reports the dropped files' paths.
-  useEffect(() => {
-    if (!CLONES.includes(view)) return;
-    const un = getCurrentWebview().onDragDropEvent(async ev => {
-      const p = ev.payload;
-      if (p.type === 'enter' || p.type === 'over') setDrag(true);
-      else if (p.type === 'leave') setDrag(false);
-      else if (p.type === 'drop') {
-        setDrag(false); setDropErr('');
-        let last: Clip | null = null;
-        for (const path of p.paths) {
-          try { last = await speech.addClip(path, ''); } catch (e) { setDropErr(T.errs[String(e)] ?? String(e)); }
-        }
-        const list = await speech.clips();
-        setClips(list);
-        if (last) choose(view, last.id);
-      }
+  /** Voices brought along: Piper itself comes first when it is not here yet, then they are kept and the first one speaks. */
+  const addPiper = async (how: 'file' | 'link', bring: () => Promise<string[]>) => {
+    if (adding) return;
+    setView('piper'); setDropErr(''); setAdded(''); setAdding(how);
+    try {
+      if (!installed('piper') && !(await install('piper'))) return;
+      const ids = await bring();
+      const now = await speech.voices('piper');
+      setVoices(o => ({ ...o, piper: now }));
+      const got = now.filter(v => ids.includes(v.id));
+      if (got.length) { setAdded(T.added(got.map(v => v.name).join(', '))); setQ(''); choose('piper', got[0].id); }
+    } catch (e) { setDropErr(String(e)); }
+    finally { setAdding(''); }
+  };
+  const addLink = (link = url) => {
+    link = link.trim();
+    if (!link) return;
+    setUrl(link);
+    addPiper('link', async () => {
+      const before = new Set((await speech.voices('piper').catch(() => [])).filter(v => v.ready).map(v => v.id));
+      if (!(await install('piper:' + link))) return [];
+      setUrl('');
+      return (await speech.voices('piper')).filter(v => v.ready && !before.has(v.id)).map(v => v.id);
     });
-    return () => { un.then(f => f()); };
-  }, [view, s]);
+  };
+  // a link copied in the browser and pasted anywhere on the page, not only in the box
+  useEffect(() => {
+    if (view !== 'piper') return;
+    const paste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement).closest?.('input,textarea')) return;
+      const t = e.clipboardData?.getData('text').trim() ?? '';
+      if (/^https:\/\/\S+$/.test(t)) { e.preventDefault(); addLink(t); }
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  });
+  const removePiper = (id: string) => speech.removePiper(id).then(() => {
+    setAdded(''); loadVoices('piper');
+    if (voiceOf('piper') === id) save({ ...s, tts_voice: { ...(s.tts_voice ?? {}), piper: '' } });
+  }, err => setDropErr(String(err)));
+
+  // Drag and drop: the webview reports the dropped files' paths. A recording is cloned by an engine that can;
+  // anything else is looked through for Piper voices, whichever engine is open.
+  type Drop = Parameters<Parameters<ReturnType<typeof getCurrentWebview>['onDragDropEvent']>[0]>[0]['payload'];
+  const onDrop = useRef<(p: Drop) => void>(() => {});
+  onDrop.current = async p => {
+    if (p.type === 'enter' || p.type === 'over') setDrag(true);
+    else if (p.type === 'leave') setDrag(false);
+    else if (p.type === 'drop') {
+      setDrag(false); setDropErr('');
+      // (a picture may be a card: sharecard.tsx looks into it)
+      if (p.paths.every(x => /\.(png|jpe?g|webp|bmp)$/i.test(x))) return;
+      const sound = p.paths.filter(x => /\.(wav|mp3|flac|ogg|m4a)$/i.test(x));
+      if (!CLONES.includes(view) || !sound.length) { if (p.paths.length) addPiper('file', () => speech.addPiper(p.paths)); return; }
+      let last: Clip | null = null;
+      for (const path of sound) {
+        try { last = await speech.addClip(path, ''); } catch (e) { setDropErr(T.errs[String(e)] ?? String(e)); }
+      }
+      const list = await speech.clips();
+      setClips(list);
+      if (last) choose(view, last.id);
+    }
+  };
+  // listened to once: listening anew at every change heard one drop twice in between
+  useEffect(() => {
+    let gone = false;
+    const un = getCurrentWebview().onDragDropEvent(ev => { if (!gone) onDrop.current(ev.payload); });
+    return () => { gone = true; un.then(f => f()); };
+  }, []);
 
   /** A recording removed: an engine that cloned it goes back to its own voice; which engine speaks does not change. */
   const removeClip = (id: string) => speech.removeClip(id).then(() => {
@@ -111,9 +165,10 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
   }, err => setDropErr(T.errs[String(err)] ?? String(err)));
 
   const choose = (e: Engine, voice?: string) => {
-    const tts_voice = { ...(s.tts_voice ?? {}) };
+    // (a download may have come in between: what was set meanwhile stays)
+    const cur = latest.current, tts_voice = { ...(cur.tts_voice ?? {}) };
     if (voice !== undefined) tts_voice[e] = voice;
-    save({ ...s, tts_engine: e, tts_voice });
+    save({ ...cur, tts_engine: e, tts_voice });
   };
 
   const preview = async (e: Engine, v: VoiceInfo | { id: string; lang: string }) => {
@@ -137,7 +192,7 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
   const list = (voices[view] ?? []).filter(v => {
     if (v.note === 'clone') return false; // cloned voices have their own card
     if (q &&!fold(v.name + ' ' + v.id + ' ' + langName(v.lang)).includes(fold(q))) return false;
-    if (view === 'piper' && scope === 'mine' && !['tr', 'en'].includes(lang2(v.lang))) return false;
+    if (view === 'piper' && scope === 'mine' && v.note !== 'own' && !['tr', 'en'].includes(lang2(v.lang))) return false;
     return true;
   });
   const groups = list.reduce<Record<string, VoiceInfo[]>>((g, v) => { (g[v.lang] ??= []).push(v); return g; }, {});
@@ -231,6 +286,22 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
       </div>
     </>}
 
+    {view === 'piper' && <>
+      <div className={'drop' + (drag ? ' over' : '')}>
+        <span className="di">{adding ? <span className="spin" /> : <Ic n="plus" sw={1.8} size={22} />}</span>
+        <b>{drag ? T.dropHere : adding === 'file' ? T.addingV : T.dropV}</b>
+        <small>{T.dropVSub}</small>
+        <form className="vlink" onSubmit={e => { e.preventDefault(); addLink(); }}>
+          <input className="inp" type="url" aria-label={T.link} placeholder={T.link} value={url} disabled={!!adding} onChange={e => { setUrl(e.target.value); setDropErr(''); }} />
+          {adding === 'link' ? <button type="button" className="btn ghost" onClick={() => { cancel('piper:' + url); cancel('piper'); }}>{T.cancel}</button> : <button className="btn" disabled={!url.trim() || !!adding}>{T.add}</button>}
+        </form>
+        {progRow('piper:' + url.trim())}
+        <button className="btn ghost sm" onClick={() => api.open('https://huggingface.co/models?other=piper&language=' + L)}><Ic n="search" sw={1.8} size={12} />{T.find}</button>
+        {added && !dropErr && <small className="good" role="status">{added}</small>}
+        {(dropErr || compErr['piper:' + url.trim()]) && <small className="bad" role="alert">{dropErr || compErr['piper:' + url.trim()]}</small>}
+      </div>
+    </>}
+
     {view !== 'chatterbox' && (installed(view) || view === 'piper') && <>
       <div className="vbar">
         <div className="grp">{T.voices} <span className="muted">{list.length}</span></div>
@@ -243,9 +314,9 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
           <div className="vlang">{langName(code)}</div>
           <div className="card">
             {groups[code].map(v => (
-              <VoiceRow key={v.id} name={v.name} sub={[v.gender === 'female' ? T.female : v.gender === 'male' ? T.male : '', v.note, view === 'piper' && !v.ready ? '↓' : ''].filter(Boolean).join(' · ')}
+              <VoiceRow key={v.id} name={v.name} sub={[v.gender === 'female' ? T.female : v.gender === 'male' ? T.male : '', v.note === 'own' ? T.own : v.note, view === 'piper' && !v.ready ? '↓' : ''].filter(Boolean).join(' · ')}
                 on={engine === view && voiceOf(view) === v.id} playing={playing === view + ':' + v.id} busy={!!prog['piper:' + v.id]}
-                onPlay={() => preview(view, v)} onPick={() => (installed(view) ? pick(view, v) : undefined)} T={T} />
+                onPlay={() => preview(view, v)} onPick={() => (installed(view) ? pick(view, v) : undefined)} onRemove={view === 'piper' && v.ready ? () => removePiper(v.id) : undefined} T={T} />
             ))}
           </div>
         </div>)}

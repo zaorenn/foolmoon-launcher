@@ -173,6 +173,9 @@ export const speech = {
   clips: () => invoke<VoiceClip[]>('voice_clips'),
   addClip: (path: string, name: string) => invoke<VoiceClip>('voice_clip_add', { path, name }),
   removeClip: (id: string) => invoke<void>('voice_clip_remove', { id }),
+  /** Piper voices from files, folders or packed ones; the ids they got. */
+  addPiper: (paths: string[]) => invoke<string[]>('voice_piper_add', { paths }),
+  removePiper: (id: string) => invoke<void>('voice_piper_remove', { id }),
   hardware: () => invoke<Hardware>('voice_hardware'),
   /** Makes a short sentence with an engine without playing it: does it really work here? */
   check: (engine: string, lang: string) => invoke<SpeechCheck>('tts_check', { engine, lang }),

@@ -1,6 +1,7 @@
 //! Neural voices for spoken replies, next to the built-in Windows voices in tts.rs.
 //!
-//! - **Piper**: a small offline engine with real Turkish voices; one exe, a voice is ~60 MB.
+//! - **Piper**: a small offline engine; one exe, a voice is ~60 MB. FoolMoon lists the voices free for
+//!   any use; the user adds others from a file or a link (piper_own.rs).
 //! - **Kokoro**: very natural English (and a few other languages) on any CPU, ~200 MB.
 //! - **Pocket TTS**: Kyutai's small model, natural English and six more European languages,
 //!   fast on any CPU with no GPU at all.
@@ -225,11 +226,16 @@ fn piper_speaks(id: &str, lang: &str) -> bool {
     lang.is_empty() || id.to_lowercase().starts_with(&format!("{lang}_"))
 }
 
+/// Does the voice's own licence allow any use? Only those are offered and fetched by FoolMoon itself.
+fn piper_free(id: &str) -> bool {
+    include_str!("piper_free.txt").lines().any(|l| l == id)
+}
+
 /// The voice to fetch for a language nobody has a Piper voice for yet: a medium-quality one from
 /// the catalog (good sound at a modest size).
 fn piper_default(lang: &str) -> Option<String> {
     let cat = piper_catalog().ok()?;
-    let mut ids: Vec<&String> = cat.as_object()?.keys().filter(|id| piper_speaks(id, lang)).collect();
+    let mut ids: Vec<&String> = cat.as_object()?.keys().filter(|id| piper_speaks(id, lang) && piper_free(id)).collect();
     // the language's home region first (tr_TR, de_DE; en_US for English)
     let home = format!("{lang}_{}", if lang == "en" { "US".into() } else { lang.to_uppercase() });
     ids.sort_by_key(|id| (!id.starts_with(&home), piper_rank(id) != 2, std::cmp::Reverse(piper_rank(id)), id.to_string()));
@@ -565,8 +571,11 @@ fn install_piper(app: &AppHandle) -> Result<(), String> {
     }
     for l in langs {
         if piper_fit("", l).is_none() {
-            let v = piper_default(l).ok_or("no Piper voice for this language")?;
-            piper_voice(app, &v)?;
+            // the list itself must be there; a language with no free voice (Turkish) waits for one of the user's
+            piper_catalog()?;
+            if let Some(v) = piper_default(l) {
+                piper_voice(app, &v)?;
+            }
         }
     }
     Ok(())
@@ -640,7 +649,7 @@ pub fn piper_voice(app: &AppHandle, name: &str) -> Result<(), String> {
         return Err("bad voice name".into());
     }
     let cat = piper_catalog()?;
-    let files = cat[name]["files"].as_object().ok_or("unknown voice")?;
+    let files = cat[name]["files"].as_object().filter(|_| piper_free(name)).ok_or("unknown voice")?;
     std::fs::create_dir_all(piper_dir().join("voices")).map_err(|e| e.to_string())?;
     for path in files.keys() {
         let dest = if path.ends_with(".onnx.json") {
@@ -655,6 +664,113 @@ pub fn piper_voice(app: &AppHandle, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Adds the voices among `paths` and tries each one out, so that a file Piper cannot read is not kept.
+pub fn piper_add(paths: &[String]) -> Result<Vec<String>, String> {
+    let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+    let packed = |p: &Path| p.is_file() && [".zip", ".tar.gz", ".tgz"].iter().any(|e| p.to_string_lossy().to_lowercase().ends_with(e));
+    let temp = piper_dir().join(format!("in-{:?}", std::thread::current().id()).replace(['(', ')'], ""));
+    let _ = std::fs::remove_dir_all(&temp);
+    let r = (|| {
+        let mut from = Vec::new();
+        for (i, p) in paths.into_iter().enumerate() {
+            if packed(&p) {
+                let to = temp.join(i.to_string());
+                crate::components::unzip(&p, &to).map_err(|_| "no-voice".to_string())?;
+                from.push(to);
+            } else {
+                from.push(p);
+            }
+        }
+        piper_keep(&crate::piper_own::find(&from)?)
+    })();
+    let _ = std::fs::remove_dir_all(&temp);
+    r
+}
+
+fn piper_keep(found: &[crate::piper_own::Found]) -> Result<Vec<String>, String> {
+    let dir = piper_dir().join("voices");
+    let (mut ids, mut wrong) = (Vec::new(), None);
+    for f in found {
+        let id = match crate::piper_own::keep(&dir, f) {
+            Ok(id) => id,
+            Err(e) => {
+                wrong = Some(e);
+                continue;
+            }
+        };
+        if piper_exe().is_some() {
+            match synth_now("piper", "1, 2, 3.", &id, "", 1.0) {
+                Ok((wav, _)) => {
+                    let _ = std::fs::remove_file(wav);
+                }
+                Err(_) => {
+                    let _ = piper_remove(&id);
+                    wrong = Some("not-piper".into());
+                    continue;
+                }
+            }
+        }
+        ids.push(id);
+    }
+    match wrong {
+        Some(e) if ids.is_empty() => Err(e),
+        _ => Ok(ids),
+    }
+}
+
+/// Fetches the voice a link leads to, under the install's own progress and Cancel.
+pub fn piper_link(app: &AppHandle, url: &str) -> Result<(), String> {
+    let id = format!("piper:{url}");
+    piper_fetch(url, &|from, to| crate::components::download(app, &id, from, to)).map(|_| ())
+}
+
+fn piper_fetch(url: &str, get: &dyn Fn(&str, &Path) -> Result<u64, String>) -> Result<Vec<String>, String> {
+    use crate::piper_own::{choose, link, Link};
+    // the same link again goes on where it stopped; another one starts afresh
+    let temp = piper_dir().join(format!("link-{:x}", url.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))));
+    let r = match link(url)? {
+        Link::Hub { repo, rev, path } => {
+            let dir = if path.ends_with(".onnx") || path.ends_with(".json") { path.rsplit_once('/').map(|x| x.0).unwrap_or("") } else { &path };
+            let api = format!("https://huggingface.co/api/models/{repo}/tree/{rev}/{dir}?recursive=true");
+            let mut r = crate::components::agent().get(&api).header("User-Agent", "FoolMoon").call().map_err(crate::tools::unreached)?;
+            if r.status().as_u16() != 200 {
+                return Err("bad-link".into());
+            }
+            let v: Value = r.body_mut().with_config().limit(16 << 20).read_json().map_err(|e| e.to_string())?;
+            let files: Vec<String> = v.as_array().into_iter().flatten().filter(|f| f["type"] == "file").filter_map(|f| f["path"].as_str().map(str::to_string)).collect();
+            let (model, config, name) = choose(&files, &repo, &path)?;
+            std::fs::create_dir_all(&temp).map_err(|e| e.to_string())?;
+            let f = crate::piper_own::Found { model: temp.join("voice.onnx"), config: temp.join("voice.onnx.json"), name };
+            let at = |p: &str| format!("https://huggingface.co/{repo}/resolve/{rev}/{}", p.replace(' ', "%20").replace('#', "%23").replace('?', "%3F"));
+            get(&at(&config), &f.config)?;
+            get(&at(&model), &f.model)?;
+            piper_keep(&[f])
+        }
+        Link::File(from) => {
+            std::fs::create_dir_all(&temp).map_err(|e| e.to_string())?;
+            let name: String = from.rsplit('/').next().unwrap_or("voice.onnx").replace("%20", " ").chars().filter(|c| !"\\/:*?\"<>|%".contains(*c)).collect();
+            let to = temp.join(&name);
+            if name.to_lowercase().ends_with(".onnx") {
+                get(&format!("{from}.json"), &temp.join(format!("{name}.json"))).map_err(|e| if crate::components::cancelled() { e } else { "needs-json".into() })?;
+            }
+            get(&from, &to)?;
+            piper_add(&[to.to_string_lossy().into_owned()])
+        }
+    };
+    // a finished file is not kept twice; a cancelled one leaves its .part to go on from
+    let _ = std::fs::remove_dir_all(&temp);
+    r
+}
+
+pub fn piper_remove(id: &str) -> Result<(), String> {
+    if !piper_on_disk().iter().any(|v| v == id) {
+        return Err("unknown voice".into());
+    }
+    std::fs::remove_file(piper_model(id)).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(piper_dir().join("voices").join(format!("{id}.onnx.json")));
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Voice lists
 
@@ -666,7 +782,7 @@ pub struct VoiceInfo {
     pub lang: String,
     /// "female" / "male" / "" when unknown.
     pub gender: String,
-    /// Extra detail: quality for Piper, "clone" for cloned voices.
+    /// Extra detail: quality for Piper ("own" for one the user brought), "clone" for cloned voices.
     pub note: String,
     /// Already on disk (Piper voices download on first use).
     pub ready: bool,
@@ -743,11 +859,14 @@ pub fn voices(engine: &str) -> Result<Vec<VoiceInfo>, String> {
             })
             .collect(),
         "piper" => {
-            let cat = piper_catalog()?;
+            let have = piper_on_disk();
+            // with no connection the voices that are here still show
+            let cat = piper_catalog().or_else(|e| if have.is_empty() { Err(e) } else { Ok(Value::Null) })?;
             let mut v: Vec<VoiceInfo> = cat
                 .as_object()
                 .map(|m| {
                     m.iter()
+                        .filter(|(id, _)| piper_free(id))
                         .map(|(id, x)| VoiceInfo {
                             id: id.clone(),
                             name: title(x["name"].as_str().unwrap_or(id)),
@@ -759,6 +878,15 @@ pub fn voices(engine: &str) -> Result<Vec<VoiceInfo>, String> {
                         .collect()
                 })
                 .unwrap_or_default();
+            for id in have {
+                if v.iter().any(|x| x.id == id) {
+                    continue;
+                }
+                let mut part = id.split('-');
+                let (lang, name) = (part.next().unwrap_or_default().replace('_', "-"), part.next().unwrap_or(&id));
+                let name = crate::piper_own::shown(&piper_dir().join("voices"), &id).unwrap_or_else(|| name.replace('_', " "));
+                v.push(VoiceInfo { name: title(&name), lang, gender: String::new(), note: "own".into(), ready: true, id });
+            }
             v.sort_by(|a, b| a.lang.cmp(&b.lang).then(a.name.cmp(&b.name)));
             v
         }
@@ -897,8 +1025,9 @@ pub fn hardware() -> Hardware {
     let room = crate::components::free() > 12_000_000_000;
     let suggest = if vram_mb >= 6000 && room {
         "chatterbox"
-    } else if ram_mb >= 8000 && cores >= 4 && !crate::tools::tr() {
-        "kokoro"
+    } else if ram_mb >= 8000 && cores >= 4 {
+        // Kokoro has no Turkish; MOSS does, and needs no graphics card
+        if crate::tools::tr() { "moss" } else { "kokoro" }
     } else {
         "piper"
     };
@@ -1245,6 +1374,45 @@ mod tests {
         std::fs::write(&p, b).unwrap();
         assert_eq!(wav_ms(&p), Some(1500));
         let _ = std::fs::remove_file(p);
+    }
+
+    /// Asks Hugging Face for real; the model itself is not fetched:
+    /// APPDATA=<an empty folder> cargo test --lib real_voice_links -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_voice_links_are_understood() {
+        let get = |from: &str, to: &Path| -> Result<u64, String> {
+            if to.extension().is_some_and(|e| e == "onnx") {
+                std::fs::write(to, from.repeat(2000 / from.len() + 1)).map_err(|e| e.to_string())?;
+                return Ok(1);
+            }
+            crate::components::fetch(from, to, &Default::default(), &mut |_, _| ())
+        };
+        assert!(piper_exe().is_none(), "APPDATA is not an empty folder");
+        for (link, id) in [
+            ("https://huggingface.co/dcx514ai/piper-tr-turkish-tts-high", "tr_TR-tr_turkish_tts-high"),
+            ("https://huggingface.co/dcx514ai/piper-tr-turkish-tts-high/blob/main/last.q8.onnx", "tr_TR-tr_turkish_tts_2-high"),
+            ("https://huggingface.co/speaches-ai/piper-tr_TR-fahrettin-medium", "tr_TR-fahrettin-medium"),
+            ("https://huggingface.co/speaches-ai/piper-tr_TR-fettah-medium/tree/main", "tr_TR-fettah-medium"),
+            ("https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high", "en_US-ljspeech-high"),
+        ] {
+            assert_eq!(piper_fetch(link, &get).as_deref(), Ok(&[id.to_string()][..]), "{link}");
+        }
+        assert_eq!(piper_fetch("https://huggingface.co/rhasspy/piper-voices", &get).unwrap_err(), "many");
+        assert_eq!(piper_fetch("https://huggingface.co/zaorenn/there-is-no-such-voice", &get).unwrap_err(), "bad-link");
+        let list = voices("piper").unwrap();
+        assert!(list.iter().any(|v| v.id == "tr_TR-fettah-medium" && v.note == "own" && v.name == "Fettah" && v.lang == "tr-TR"));
+        assert!(!list.iter().any(|v| v.id == "tr_TR-dfki-medium"));
+        piper_remove("tr_TR-fettah-medium").unwrap();
+        assert!(!piper_on_disk().contains(&"tr_TR-fettah-medium".to_string()));
+    }
+
+    #[test]
+    fn only_voices_free_for_any_use_are_offered() {
+        assert!(piper_free("en_US-ljspeech-medium") && piper_free("de_DE-thorsten-medium"));
+        for closed in ["tr_TR-dfki-medium", "en_US-ryan-high", "en_US-lessac-medium", "zh_CN-xiao_ya-medium", "", "# Not here"] {
+            assert!(!piper_free(closed), "{closed}");
+        }
     }
 
     #[test]

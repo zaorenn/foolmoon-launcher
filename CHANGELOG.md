@@ -7,6 +7,12 @@
   changed version opens its source, says it is based on FoolMoon by zaorenn, marks what was changed, and uses a name and a logo of their own.
   The terms are in LICENSE and NOTICE. Versions published before stay MIT.
 
+### Voices of your own
+- Settings, Speech, Piper: drag a voice in (its .onnx and .json, a folder or a zip) or paste the link of its page, and it is downloaded, tried
+  out and chosen. A voice can be removed there too.
+- Piper's list now holds only voices whose licence allows any use. The others are gone from it, the only Turkish one among them; the ones you
+  downloaded already stay. For Turkish, add a voice, or use the Windows voice, MOSS or Chatterbox.
+
 ### One place for the settings of every app
 - Settings has a new group, Apps: everything MoonFiles, MoonBrowser, MoonTerm, MoonTask and MoonGet can be set to is there, page by page as
   in the app itself, and Settings' search finds it too. Ctrl+Z takes a change back, and every row has a way back to its default.

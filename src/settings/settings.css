@@ -227,6 +227,9 @@ input[type=checkbox]{accent-color:var(--acc)}
 .drop b{font-weight:500;font-size:var(--f3)}
 .drop small{font-size:var(--f2);color:var(--ink2);max-width:420px;line-height:1.45}
 .drop .di{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--bump);box-shadow:var(--raise-2);color:var(--ink2);margin-bottom:6px;transition:transform var(--d3) var(--out),background var(--d2)}
+.drop .vlink{display:flex;gap:8px;width:min(480px,100%);margin-top:8px}
+.drop .vlink .inp{flex:1;min-width:0}
+.drop .pbar{width:min(480px,100%)}
 .drop.over{background:color-mix(in srgb,var(--acc) 12%,var(--sunk))}
 .drop.over .di{transform:translateY(3px);background:var(--acc);color:var(--on-acc)}
 .vbar{display:flex;align-items:flex-end;gap:10px}

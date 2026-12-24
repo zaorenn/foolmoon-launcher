@@ -195,7 +195,7 @@ pub fn list() -> Vec<Component> {
         upgrade: false,
     });
     for (id, name_tr, name_en, source, size) in [
-        ("piper", "Piper (hafif doğal ses, Türkçe sesler)", "Piper (light natural voices, incl. Turkish)", "https://github.com/rhasspy/piper", "≈ 25 MB + 60 MB"),
+        ("piper", "Piper (hafif doğal sesler; kendi sesini de ekleyebilirsin)", "Piper (light natural voices; add your own too)", "https://github.com/rhasspy/piper", "≈ 25 MB + 60 MB"),
         ("kokoro", "Kokoro (çok doğal İngilizce, her PC)", "Kokoro (very natural English, any PC)", "https://github.com/thewh1teagle/kokoro-onnx", "≈ 250 MB"),
         ("pocket", "Pocket TTS (doğal İngilizce ve 6 dil, ekran kartı gerekmez)", "Pocket TTS (natural English and 6 more languages, no GPU needed)", "https://github.com/kyutai-labs/pocket-tts", "≈ 700 MB"),
         ("moss", "MOSS-TTS-Nano (Türkçe, klonlama, işlemcide)", "MOSS-TTS-Nano (Turkish, cloning, on the CPU)", "https://github.com/OpenMOSS/MOSS-TTS-Nano", "≈ 850 MB"),
@@ -510,7 +510,7 @@ pub fn install(app: &AppHandle, id: &str) -> Result<(), String> {
             format!("Not enough room on {drive}: this needs about {} GB and {} GB is free. Free some space and try again.", gb(need), gb(free))
         });
     }
-    let title = list().into_iter().find(|c| c.id == id).map(|c| c.name).unwrap_or_else(|| id.replace("piper:", "Piper: "));
+    let title = list().into_iter().find(|c| c.id == id).map(|c| c.name).unwrap_or_else(|| id.strip_prefix("piper:").map(|v| format!("Piper: {}", v.trim_end_matches('/').rsplit('/').next().unwrap_or(v))).unwrap_or_else(|| id.into()));
     let Some(job) = crate::jobs::start(&format!("component:{id}"), &title) else {
         return Err("busy".into()); // this one is already on its way
     };
@@ -537,6 +537,7 @@ pub fn install(app: &AppHandle, id: &str) -> Result<(), String> {
             "ytdlp" => install_ytdlp(app),
             "model-base" | "model-small" | "model-turbo" => install_model(app, id),
             _ => match id.strip_prefix("piper:") {
+                Some(v) if v.starts_with("https://") => crate::voice::piper_link(app, v).map_err(crate::piper_own::words),
                 Some(v) => crate::voice::piper_voice(app, v),
                 None => crate::voice::install(app, id),
             },

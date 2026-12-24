@@ -110,6 +110,7 @@ mod mcp;
 mod skills;
 mod tray;
 mod voice;
+mod piper_own;
 mod waits;
 mod wake;
 mod winkey;
@@ -677,7 +678,7 @@ pub fn run() {
             cmd::speech::dictation_status, cmd::speech::mic_test, cmd::speech::dictated, cmd::speech::dictated_forget, cmd::speech::tts_speak, cmd::speech::tts_stop, cmd::speech::tts_voices,
             cmd::speech::tts_test, cmd::speech::tts_prepare, cmd::speech::tts_check, cmd::speech::wake_status, cmd::speech::wake_test,
             cmd::speech::wake_toggle, cmd::speech::voice_catalog, cmd::speech::voice_explain, cmd::speech::talk_listen, cmd::speech::talk_stop, cmd::speech::barge_watch, cmd::speech::voices_list,
-            cmd::speech::voice_clips, cmd::speech::voice_clip_add, cmd::speech::voice_clip_remove, cmd::speech::voice_hardware,
+            cmd::speech::voice_clips, cmd::speech::voice_clip_add, cmd::speech::voice_clip_remove, cmd::speech::voice_piper_add, cmd::speech::voice_piper_remove, cmd::speech::voice_hardware,
             cmd::playback::media_now, cmd::playback::media_lyrics, cmd::playback::media_control, cmd::playback::player_show,
             cmd::playback::player_sign_in, cmd::playback::player_captions, cmd::playback::player_close,
             cmd::playback::youtube_search, cmd::playback::youtube_thumb, cmd::playback::youtube_play_now,
