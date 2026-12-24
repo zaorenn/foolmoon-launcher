@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/zaorenn/foolmoon-launcher/releases"><img src="https://img.shields.io/github/v/release/zaorenn/foolmoon-launcher?include_prereleases&label=beta&color=b8262d" alt="Latest beta release"></a>
   <a href="https://github.com/zaorenn/foolmoon-launcher/actions/workflows/build.yml"><img src="https://github.com/zaorenn/foolmoon-launcher/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-555" alt="AGPL-3.0 license"></a>
 </p>
 
 <p align="center">
@@ -893,9 +893,10 @@ src-tauri/py/         the worker that runs the neural voices
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE). It permits commercial use and sale of
-the software, provided the license and copyright notice are retained. The same permission means
-others may fork or redistribute the released app. Any future paid FoolMoon ecosystem services or
+[AGPL-3.0-or-later](LICENSE), with the additional terms in [NOTICE](NOTICE): use it, change it and pass it on, also for money, but give the
+source of what you pass on or run for others under the same licence, say in it that it is based on FoolMoon by zaorenn, mark what you changed,
+and give it a name and a logo of your own.
+Versions published before this change stay under the MIT License. Any future paid FoolMoon ecosystem services or
 early-access benefits will be separate from the free desktop app and described before purchase.
 
 The work of others inside the app, with its licences, is listed in [THIRD_PARTY.txt](THIRD_PARTY.txt), which is

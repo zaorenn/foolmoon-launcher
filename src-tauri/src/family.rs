@@ -37,12 +37,12 @@ struct Member {
 }
 
 const FAMILY: &[Member] = &[
-    Member { id: "moonfiles", name: "MoonFiles", repo: "zaorenn/moonfiles", dir: "MoonFiles", exe: "moonfiles.exe", setup: "MoonFiles", license: "MIT", runs: &["moonfiles.exe", "peek.exe"] },
-    Member { id: "moonbrowser", name: "MoonBrowser", repo: "zaorenn/moonbrowser", dir: "MoonBrowser", exe: "moonbrowser.exe", setup: "MoonBrowser", license: "MIT · MPL-2.0", runs: &["moonbrowser.exe", "firefox.exe"] },
+    Member { id: "moonfiles", name: "MoonFiles", repo: "zaorenn/moonfiles", dir: "MoonFiles", exe: "moonfiles.exe", setup: "MoonFiles", license: "AGPL-3.0", runs: &["moonfiles.exe", "peek.exe"] },
+    Member { id: "moonbrowser", name: "MoonBrowser", repo: "zaorenn/moonbrowser", dir: "MoonBrowser", exe: "moonbrowser.exe", setup: "MoonBrowser", license: "AGPL-3.0 · MPL-2.0", runs: &["moonbrowser.exe", "firefox.exe"] },
     Member { id: "moontask", name: "MoonTask", repo: "zaorenn/moontask", dir: "MoonTask", exe: "moontask.exe", setup: "MoonTask", license: "AGPL-3.0", runs: &["moontask.exe"] },
-    Member { id: "moonget", name: "MoonGet", repo: "zaorenn/moonget", dir: "MoonGet", exe: "moonget.exe", setup: "MoonGet", license: "MIT", runs: &["moonget.exe"] },
-    Member { id: "moonterm", name: "MoonTerm", repo: "zaorenn/moonterm", dir: "MoonTerm", exe: "moonterm.exe", setup: "MoonTerm", license: "MIT", runs: &["moonterm.exe"] },
-    Member { id: "moonnotes", name: "MoonNotes", repo: "zaorenn/moonnotes", dir: "MoonNotes", exe: "moonnotes-app.exe", setup: "MoonNotes", license: "MIT", runs: &["moonnotes-app.exe"] },
+    Member { id: "moonget", name: "MoonGet", repo: "zaorenn/moonget", dir: "MoonGet", exe: "moonget.exe", setup: "MoonGet", license: "AGPL-3.0", runs: &["moonget.exe"] },
+    Member { id: "moonterm", name: "MoonTerm", repo: "zaorenn/moonterm", dir: "MoonTerm", exe: "moonterm.exe", setup: "MoonTerm", license: "AGPL-3.0", runs: &["moonterm.exe"] },
+    Member { id: "moonnotes", name: "MoonNotes", repo: "zaorenn/moonnotes", dir: "MoonNotes", exe: "moonnotes-app.exe", setup: "MoonNotes", license: "AGPL-3.0", runs: &["moonnotes-app.exe"] },
 ];
 
 pub fn has_app(id: &str) -> bool {

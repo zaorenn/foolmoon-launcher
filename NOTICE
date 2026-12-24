@@ -1,0 +1,36 @@
+FoolMoon, with MoonCall and MoonFind
+Copyright (C) 2026 zaorenn
+https://github.com/zaorenn/foolmoon-launcher
+
+FoolMoon is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope
+that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. The licence is in LICENSE.
+
+
+ADDITIONAL TERMS
+
+Under section 7 of the GNU Affero General Public License, for the material whose copyright zaorenn holds:
+
+1. Say where it comes from (section 7, b). Copyright notices and this file are kept. A version of FoolMoon, changed or not, that is passed
+   on or offered over a network says so where its user can read it, in its About page or, if it has none, in its settings and its readme:
+
+       Based on FoolMoon by zaorenn, https://github.com/zaorenn/foolmoon-launcher
+
+2. Do not pass it off as something else (section 7, c). Its origin is not misrepresented, and a changed version is plainly marked, in the
+   same place, as changed and as different from the original.
+
+3. The names and logos are not licensed (section 7, e). No right is granted to use the names or logos of FoolMoon and of its apps
+   (MoonFiles, MoonBrowser, MoonTask, MoonGet, MoonTerm, MoonNotes, MoonCall) as the name or logo of a changed version, or in a way that
+   suggests it comes from or is endorsed by zaorenn. Saying what a work is based on, as in 1, is welcome.
+
+As an additional permission under section 7, FoolMoon may be combined with, and passed on together with, the Microsoft Visual C++ runtime
+and Microsoft's Windows user interface and terminal components (Microsoft.UI.Xaml, conpty, OpenConsole), each under its own licence.
+
+Versions published before this change stay under the licence they were published with (MIT).
+
+
+THE WORK OF OTHERS
+
+crates/foolmoon-core (zaorenn) and crates/rf-glass keep the MIT licence in their folders; crates/moonfind says in its own NOTICE what it takes
+from others. What else is inside the app is listed, with its licences, in THIRD_PARTY.txt.

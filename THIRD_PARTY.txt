@@ -1,5 +1,5 @@
 FoolMoon is made with the work of others. These are the parts inside the app, each with its licence;
-below them are the words of those licences. FoolMoon's own code is under the MIT License (LICENSE).
+below them are the words of those licences. FoolMoon's own code is under the GNU AGPL-3.0-or-later (LICENSE), with the additional terms in NOTICE.
 
 acto 0.8.2 | Apache-2.0 OR MIT | https://github.com/rkuhn/acto
 adler2 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://github.com/oyvindln/adler2

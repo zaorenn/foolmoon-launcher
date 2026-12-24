@@ -2,7 +2,7 @@
   "name": "foolmoon",
   "private": true,
   "version": "0.9.0-beta.16",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite",

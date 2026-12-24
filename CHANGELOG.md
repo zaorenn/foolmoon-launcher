@@ -2,6 +2,11 @@
 
 ## Next
 
+### The licence
+- FoolMoon and MoonCall are now under the GNU AGPL-3.0-or-later instead of MIT. Anyone may use, change and pass them on; whoever passes on a
+  changed version opens its source, says it is based on FoolMoon by zaorenn, marks what was changed, and uses a name and a logo of their own.
+  The terms are in LICENSE and NOTICE. Versions published before stay MIT.
+
 ### One place for the settings of every app
 - Settings has a new group, Apps: everything MoonFiles, MoonBrowser, MoonTerm, MoonTask and MoonGet can be set to is there, page by page as
   in the app itself, and Settings' search finds it too. Ctrl+Z takes a change back, and every row has a way back to its default.

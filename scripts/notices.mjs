@@ -37,7 +37,7 @@ for (const [at, p] of Object.entries(lock).sort()) if (at && !p.dev && !p.option
 const line = '-'.repeat(100);
 writeFileSync('THIRD_PARTY.txt', [
   'FoolMoon is made with the work of others. These are the parts inside the app, each with its licence;',
-  'below them are the words of those licences. FoolMoon\'s own code is under the MIT License (LICENSE).', '',
+  'below them are the words of those licences. FoolMoon\'s own code is under the GNU AGPL-3.0-or-later (LICENSE), with the additional terms in NOTICE.', '',
   ...list, '',
   ...[...texts].flatMap(([t, who]) => [line, who.join(', '), line, '', t, '']),
 ].join('\n'));

@@ -219,7 +219,7 @@ const INDEX: Partial<Record<Tab, Key[]>> = {
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
   voice: ['dictKey', 'agentKey', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad'],
-  cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], account: [], guide: [], about: ['betaFind', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
+  cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], account: [], guide: [], about: ['betaFind', 'licence', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
@@ -985,6 +985,7 @@ function App() {
         {tab === 'about' && <>
           <div className="about"><Logo size={64} /><div><b>FoolMoon {__APP_VERSION__}</b><p>{T.aboutText}</p></div></div>
           {s && <UpdateCard s={s} save={save} Field={Field} Toggle={Toggle} />}
+          <Field title={T.licence} sub={T.licenceSub}><button className="btn ghost sm" onClick={() => api.open('https://github.com/zaorenn/foolmoon-launcher')}><Ic n="globe" sw={1.8} size={14} />{T.sourceCode}</button></Field>
           <ResCard Field={Field} />
           <Field title={T.backup} sub={T.backupSub}>
             <div className="row2">

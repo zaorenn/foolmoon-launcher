@@ -2,7 +2,7 @@
 name = "moonfind"
 version = "0.1.0"
 description = "FoolMoon's search inside files: what a document says, found by the words one remembers."
-license = "MIT"
+license = "AGPL-3.0-or-later"
 edition = "2021"
 publish = false
 
