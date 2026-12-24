@@ -37,6 +37,21 @@ test('a busy program is in the same card, closed with one press; nothing to free
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'hog_close').map(c => c.args)).toEqual([{ pid: 42, name: 'render.exe', force: false }]);
 });
 
+test('asked why the PC is slow, it says what is in the way and closes what may be closed', async ({ page }) => {
+  const why = [{ kind: 'memory', text: 'Memory is 97% full, so Windows makes room by writing to the disk. Chrome has the most: 11.5 GB.', close: 'chrome.exe' }, { kind: 'restart', text: 'A Windows update is waiting for a restart.', close: '' }];
+  const w = await sys(page, { slow_why: { why, text: '' }, slow_close: 'Closed chrome.exe' });
+  const card = page.locator('.slow');
+  await card.getByRole('button', { name: 'Look' }).click();
+  await expect(card).toContainText('Chrome has the most');
+  await expect(card.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await expect(card.getByText('waiting for a restart')).toBeInViewport({ ratio: 0.9 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: test.info().outputPath('slow.png') });
+  await card.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(card).toContainText('Closed chrome.exe');
+  expect((await w.calls()).find(c => c.cmd === 'slow_close')?.args).toEqual({ file: 'chrome.exe' });
+});
+
 test('with nothing to free and nothing busy there is no card', async ({ page }) => {
   const none = { temp: { bytes: 0, count: 0 }, leftovers: { bytes: 0, count: 0 }, bin: { bytes: 0, count: 0 } };
   await sys(page, { clean_scan: none });

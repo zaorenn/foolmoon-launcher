@@ -396,6 +396,27 @@ export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; c
   );
 }
 
+/** "Why is it slow?" (src-tauri/src/slow.rs): looked at for a second when asked, and what is in the way, with a way to close it. */
+type Why = { kind: string; text: string; close: string };
+export function SlowCard() {
+  const [found, setFound] = useState<{ why: Why[]; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Record<string, string>>({});
+  const box = useRef<HTMLDivElement>(null);
+  // what it says may be below the edge of the tab
+  useEffect(() => { if (found) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [found]);
+  const look = () => { setBusy(true); setSaid({}); invoke<{ why: Why[]; text: string }>('slow_why').then(setFound, () => {}).finally(() => setBusy(false)); };
+  const close = (file: string) => { setSaid(s => ({ ...s, [file]: '…' })); invoke<string>('slow_close', { file }).then(t => setSaid(s => ({ ...s, [file]: t })), e => setSaid(s => ({ ...s, [file]: String(e) }))); };
+  return (
+    <div className="slow" ref={box}>
+      <div className="cltop"><Ic n="pulse" sw={2} size={13} /><span>{T.slowAsk}</span><span className="sp" /><button className="sbtn" onClick={look} disabled={busy}>{busy ? T.slowLooks : found ? T.slowAgain : T.slowLook}</button></div>
+      {found && (found.why.length ? found.why.map(w => (
+        <div className="clhog" key={w.kind}><p>{(w.close && said[w.close]) || w.text}</p>{w.close && !said[w.close] && <button className="sbtn" onClick={() => close(w.close)}>{T.cleanClose}</button>}</div>
+      )) : <p>{found.text}</p>)}
+    </div>
+  );
+}
+
 type AudioApp = { pid: number; name: string; volume: number; muted: boolean; active: boolean };
 
 function AudioMixer() {
@@ -482,6 +503,7 @@ export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: numb
       <QuickControls />
       <Outputs />
       <AudioMixer />
+      <SlowCard />
       <CleanCard hog={hog} />
     </motion.div>
   );

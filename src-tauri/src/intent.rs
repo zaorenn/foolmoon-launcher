@@ -1037,6 +1037,9 @@ fn said_intent(t: &[String]) -> Option<Intent> {
     if DAY_ASKS.contains(&s) || DAY_ASKS.contains(&t.join(" ").as_str()) {
         return Some(Intent::Day);
     }
+    if slow_asked(s) {
+        return Some(Intent::PcStat("slow"));
+    }
     if let Some((k, _)) = STATS.iter().find(|(_, l)| l.contains(&s)) {
         return Some(Intent::PcStat(k));
     }
@@ -1567,10 +1570,32 @@ const STATS: &[(&str, &[&str])] = &[
     ("cpu", &["islemci kullanimi", "cpu kullanimi", "islemci ne kadar yuklu", "islemci yuku", "islemci ne durumda", "cpu usage", "processor usage", "how busy is cpu", "how busy is processor"]),
     ("ip", &["ip adresim ne", "ip adresim", "ip adresim nedir", "ip adresi ne", "ip adresimi soyle", "yerel ip adresim ne", "what's ip address", "what is ip address", "whats ip address", "ip address", "what's ip", "what is ip"]),
     (
+        "slow",
+        &[
+            "bilgisayar neden yavas", "bilgisayar niye yavas", "bilgisayarim neden yavas", "bilgisayarim niye yavas", "bilgisayar neden bu kadar yavas", "bilgisayar niye bu kadar yavas", "neden yavas", "niye yavas",
+            "bilgisayar neden kasiyor", "bilgisayar niye kasiyor", "neden kasiyor", "niye kasiyor", "bilgisayar neden takiliyor", "bilgisayar niye takiliyor", "bilgisayari ne yavaslatiyor", "ne yavaslatiyor",
+            "why is computer slow", "why is computer so slow", "why is pc slow", "why is pc so slow", "why is it slow", "why is it so slow", "why is it lagging", "why is pc lagging", "what's slowing computer down", "what's slowing pc down",
+        ],
+    ),
+    (
         "uptime",
         &["bilgisayar ne kadar zamandir acik", "bilgisayar ne zamandir acik", "bilgisayar ne kadardir acik", "how long has computer been on", "how long has pc been on", "uptime"],
     ),
 ];
+
+/// "Bilgisayarım bugün niye bu kadar yavaş", "why is my pc lagging so much": in any order, but about the PC and nothing else
+/// ("internet neden yavaş" is another question).
+fn slow_asked(s: &str) -> bool {
+    const FILL: &[&str] = &[
+        "bu", "kadar", "cok", "boyle", "simdi", "su", "an", "anda", "bugun", "yine", "hala", "birden", "acaba", "calisiyor", "oldu", "ne", "is", "my", "so", "this", "the", "it", "running", "again", "today", "now", "right", "suddenly",
+        "much", "been", "has", "pc", "computer", "laptop",
+    ];
+    const WHY: &[&str] = &["neden", "niye", "nicin", "why"];
+    const SLOW: &[&str] = &["yavas", "yavasladi", "yavasliyor", "kasiyor", "takiliyor", "donuyor", "agirlasti", "slow", "sluggish", "lagging", "laggy", "freezing", "stuttering"];
+    let w: Vec<&str> = s.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()).collect();
+    let any = |l: &[&str]| w.iter().any(|x| l.contains(x));
+    any(WHY) && any(SLOW) && w.iter().all(|x| WHY.contains(x) || SLOW.contains(x) || FILL.contains(x) || x.starts_with("bilgisayar"))
+}
 
 fn stat_title(kind: &str, tr: bool) -> &'static str {
     let (a, b) = match kind {
@@ -1578,6 +1603,7 @@ fn stat_title(kind: &str, tr: bool) -> &'static str {
         "ram" => ("Bellek", "Memory"),
         "cpu" => ("İşlemci", "Processor"),
         "ip" => ("IP adresi", "IP address"),
+        "slow" => ("Neden yavaş", "Why it is slow"),
         _ => ("Açık kalma süresi", "Uptime"),
     };
     if tr { a } else { b }
@@ -3360,6 +3386,7 @@ pub fn explain(text: &str) -> serde_json::Value {
                 "ram" => ("Belleğin ne kadarının kullanıldığını söyler", "Tells how much memory is in use"),
                 "cpu" => ("İşlemcinin ne kadar meşgul olduğunu söyler", "Tells how busy the processor is"),
                 "ip" => ("Yerel IP adresini söyler", "Tells your local IP address"),
+                "slow" => ("Bilgisayara bakıp neyin yavaşlattığını söyler", "Looks at the PC and tells what slows it down"),
                 _ => ("Bilgisayarın ne zamandır açık olduğunu söyler", "Tells how long the PC has been on"),
             };
             t(a.into(), b.into())
@@ -3555,6 +3582,9 @@ mod tests {
 
     #[test]
     fn coins_dice_numbers_folders_and_the_pc_are_asked_without_a_model() {
+        for s in ["internet neden yavaş", "bu video neden donuyor", "why is the internet so slow"] {
+            assert_ne!(parse(s), Some(Intent::PcStat("slow")), "{s}");
+        }
         for s in ["yazı tura at", "bir yazı tura at", "yazı mı tura mı", "flip a coin", "heads or tails"] {
             assert_eq!(parse(s), Some(Intent::Coin), "{s}");
         }
@@ -3580,6 +3610,11 @@ mod tests {
             ("IP adresim ne", "ip"),
             ("what's my IP address", "ip"),
             ("bilgisayar ne zamandır açık", "uptime"),
+            ("bilgisayar neden yavaş?", "slow"),
+            ("bilgisayarım bugün niye bu kadar yavaş", "slow"),
+            ("yavaşladı bu bilgisayar neden", "slow"),
+            ("why is my computer so slow?", "slow"),
+            ("what's slowing my pc down", "slow"),
         ] {
             assert_eq!(parse(s), Some(Intent::PcStat(k)), "{s}");
         }

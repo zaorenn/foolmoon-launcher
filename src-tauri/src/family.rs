@@ -297,6 +297,12 @@ pub struct Card {
     retired: bool,
 }
 
+/// Every app that is here: its id, its programs' names and which of them run.
+pub(crate) fn here() -> Vec<(&'static str, &'static [&'static str], Vec<u32>)> {
+    let all = crate::procs::processes();
+    FAMILY.iter().filter(|m| m.program().is_some()).map(|m| (m.id, m.runs, running(m, &all))).collect()
+}
+
 #[derive(Serialize)]
 pub struct Page {
     apps: Vec<Card>,

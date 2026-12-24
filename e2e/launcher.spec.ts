@@ -760,7 +760,7 @@ const FAMILY = { checking: false, checked: Date.now() - 120_000, key: false, tas
 ] };
 
 test('the Apps page updates, installs and says what each app uses', async ({ page }) => {
-  const w = await open(page, 'launcher', { size: SIZE, answers: { family_page: FAMILY } });
+  const w = await open(page, 'launcher', { size: SIZE, answers: { family_page: FAMILY, family_health: [{ id: 'moonfiles', cpu: 0.4, crashes: 2, last: Date.now() / 1000 - 7200 }] } });
   const q = page.locator('.sbar input');
   // found by what it is and by what it replaced
   await q.fill('moonhub');
@@ -770,6 +770,8 @@ test('the Apps page updates, installs and says what each app uses', async ({ pag
   await expect(rows).toHaveCount(3);
   await expect(page.locator('.sec')).toHaveText(['On This PC', 'Available']);
   await expect(page.locator('.detail')).toContainText('42 MB');
+  await expect(page.locator('.detail')).toContainText('crashed 2 times this week, last 2 hours ago · 0.4% of the processor');
+  await page.screenshot({ path: test.info().outputPath('health.png') });
   await expect(page.locator('.fnew p')).toHaveText('· Faster search\n· A dark look');
   await expect(page.locator('.foot')).toContainText('1 update');
   await expect(page.locator('.foot .pa').first()).toContainText('Update to 1.3.0');

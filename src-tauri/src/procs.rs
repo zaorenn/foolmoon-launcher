@@ -542,13 +542,13 @@ fn ram() -> (f64, f64) {
 }
 
 /// How long Windows has been running: days, hours, minutes.
-fn uptime() -> (u64, u64, u64) {
+pub(crate) fn uptime() -> (u64, u64, u64) {
     let up = unsafe { GetTickCount64() } / 1000;
     (up / 86400, up % 86400 / 3600, up % 3600 / 60)
 }
 
 /// The PC's own disks (not USB sticks or network drives): letter, free GB, size in GB.
-fn fixed_disks() -> Vec<(char, f64, f64)> {
+pub(crate) fn fixed_disks() -> Vec<(char, f64, f64)> {
     let mut disks = Vec::new();
     let mask = unsafe { GetLogicalDrives() };
     for i in 0..26u32 {
@@ -580,6 +580,7 @@ pub fn stat_text(kind: &str, tr: bool) -> String {
             let (used, total) = ram();
             ram_said(used, total, tr)
         }
+        "slow" => crate::slow::said(&crate::slow::look(), tr),
         "cpu" => {
             let c = cpu_percent().round();
             if tr {

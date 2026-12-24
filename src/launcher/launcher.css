@@ -198,6 +198,7 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 /* two to a row where a picture needs the height; the last one, the place, has a row of its own */
 .meta.two{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
 .meta.two>.wide,.meta.two>:nth-child(odd):is(:last-child,:has(+.wide)){grid-column:1/-1}
+.meta dd.crashed{color:var(--warn,#e0a23c)}
 .meta dt{color:var(--ink3);white-space:nowrap}
 .meta dd{margin:0;color:var(--ink);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Apps: one product at a time, its sign on a stone that turns into a filling moon as it installs */

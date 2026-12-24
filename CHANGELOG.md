@@ -35,6 +35,11 @@
 - **Sound board** in a call: eight sounds of its own and as many of yours as you like. They are heard also while your microphone is off, and the
   microphone stays off.
 
+### Why is it slow?
+- Ask it aloud, or press Look in the notch's System tab: FoolMoon looks for a second and says what is in the way, the worst first (memory, a program,
+  the disk, a waiting update, battery saver…), with a button that closes the program. Nothing watches in between.
+- The Apps page shows how each of our apps does: its work right now, and whether it crashed this week.
+
 ### Long commands in MoonTerm
 - A command that ran 15 seconds or longer and ended while you looked elsewhere is told in the notch, with how long it took and whether it failed.
   A press opens MoonTerm.

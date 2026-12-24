@@ -439,6 +439,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             crate::procs::close(s(a, "name"), b(a, "force"), tr())
         }
         "focus_app" => crate::procs::focus(s(a, "name"), tr()),
+        "pc_slow" => Ok(crate::slow::said(&crate::slow::look(), tr())),
         "system_info" => Ok(crate::procs::system_text(tr())),
         "note_add" if crate::moonnotes::capture(s(a, "text")) => Ok(t("MoonNotes'ta Gelen kutusu'na eklendi.", "Added to the Inbox in MoonNotes.")),
         "note_add" => {

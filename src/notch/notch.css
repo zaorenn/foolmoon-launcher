@@ -381,10 +381,11 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .smodel{display:flex;align-items:center;gap:8px;min-width:0;padding-top:11px;border-top:1px solid var(--line);font-size:var(--f2);color:var(--ink2)}
 .smodel>span:not(.sp){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smodel .sp{flex:1}
-.clean{display:flex;flex-direction:column;gap:8px;padding-top:11px;border-top:1px solid var(--line);font-size:var(--f2);color:var(--ink2)}
+.clean,.slow{display:flex;flex-direction:column;gap:8px;padding-top:11px;border-top:1px solid var(--line);font-size:var(--f2);color:var(--ink2)}
 .cltop,.clhog{display:flex;align-items:center;gap:8px;min-width:0}
 .cltop>span:not(.sp),.clhog>span:not(.sp){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.clean .sp{flex:1}
+.clean .sp,.slow .sp{flex:1}
+.slow p{flex:1;margin:0;line-height:1.4;overflow-wrap:anywhere}
 .clparts{display:flex;gap:6px;flex-wrap:wrap}
 .clpart{height:24px;padding:0 10px;border:0;border-radius:12px;background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink3);font:500 var(--f1) var(--font);cursor:default;transition:background var(--d2) var(--out),color var(--d2) var(--out)}
 .clpart b{font-weight:600;margin-left:4px}

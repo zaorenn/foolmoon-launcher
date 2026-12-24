@@ -1,7 +1,7 @@
 // The other FoolMoon apps: installing, updating, opening, closing and removing them, and what each
 // really uses. It took the place of MoonHub. (src-tauri/src/family.rs does the work.)
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, dec, family, lang, on, type FamilyApp, type FamilyPage } from '../../ui/bridge';
+import { api, dec, family, lang, on, type FamilyApp, type FamilyPage, type Health } from '../../ui/bridge';
 import { AppIcon, Ic } from '../../ui/icons';
 import { litPath } from '../../ui/moon';
 import { loose } from '../../ui/text';
@@ -114,6 +114,10 @@ export function AppsView({ onBack, hide, initial = '' }: { onBack: () => void; h
   };
 
   const apps = page?.apps ?? [];
+  // how each does: its work over a second and the crashes Windows wrote down this week
+  const [health, setHealth] = useState<Health[]>([]);
+  const runs = apps.filter(a => a.running).map(a => a.id).join();
+  useEffect(() => { family.health().then(h => setHealth(h ?? []), () => {}); }, [runs]);
   const items: Item[] = useMemo(() => {
     const f = loose(q.trim());
     const rank = (a: FamilyApp) => (a.retired ? 2 : a.installed ? 0 : 1);
@@ -130,6 +134,7 @@ export function AppsView({ onBack, hide, initial = '' }: { onBack: () => void; h
   const detail = (it: Item) => {
     const a = apps.find(x => x.id === it.key);
     if (!a) return null;
+    const h = health.find(x => x.id === a.id);
     const job = jobOf(a.id), told = T.told[a.id], err = said[a.id] || a.error;
     const line = job && (job.note || (job.total > 0 ? `${mb(job.done)} / ${mb(job.total)}` : T.starting));
     const why = a.why === 'none' ? T.noRelease : a.why === 'offline' ? T.offline : '';
@@ -151,6 +156,7 @@ export function AppsView({ onBack, hide, initial = '' }: { onBack: () => void; h
           {a.installed && <div><dt>{a.running ? T.memory : T.state}</dt><dd>{a.running ? mb(a.memory) : T.rests}</dd></div>}
           {a.latest && (a.newer || !a.installed) && a.latest.size > 0 && <div><dt>{T.size}</dt><dd>{mb(a.latest.size)}</dd></div>}
           {a.license && <div><dt>{T.license}</dt><dd>{a.license}</dd></div>}
+          {a.installed && h && <div className="wide"><dt>{T.health}</dt><dd className={h.crashes ? 'crashed' : undefined}>{h.crashes ? T.crashed(h.crashes, ago(h.last * 1000)) : T.sound}{h.cpu !== null ? ` · ${T.work(h.cpu)}` : ''}</dd></div>}
         </dl>
       </div>
     );

@@ -363,7 +363,9 @@ export const files = {
 /** The other FoolMoon apps (src-tauri/src/family.rs). why: '' fine, 'hidden' a private repository, 'none' nothing released, 'offline'. */
 export type FamilyApp = { id: string; name: string; repo: string; license: string; exe: string; installed: boolean; version: string; running: boolean; memory: number; newer: boolean; why: '' | 'hidden' | 'none' | 'offline'; error: string; retired: boolean; latest: { version: string; notes: string; page: string; size: number; beta: boolean } | null };
 export type FamilyPage = { apps: FamilyApp[]; checking: boolean; checked: number; key: boolean; task: boolean };
+export type Health = { id: string; cpu: number | null; crashes: number; last: number };
 export const family = {
+  health: () => invoke<Health[]>('family_health'),
   page: () => invoke<FamilyPage>('family_page'),
   check: () => invoke<void>('family_check'),
   install: (id: string) => invoke<void>('family_install', { id }),

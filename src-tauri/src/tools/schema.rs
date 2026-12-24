@@ -110,7 +110,7 @@ pub fn schema_for_prompt(prompt: &str, model: &str) -> Value {
         keep.extend(["list_dir", "make_dir", "move_path", "copy_path", "delete_path", "find_files", "read_text", "write_text", "open_path", "reveal_path", "convert_file", "download_media", "note_add", "notes_read", "todo_add", "todos_list", "todo_done", "clipboard_get", "clipboard_set", "type_text"]);
     }
     if sys {
-        keep.extend(["window_layout", "list_running_apps", "close_app", "focus_app", "dark_mode", "system_info", "system_power", "empty_recycle_bin", "timer", "alarm", "timers_list", "timer_cancel", "wait_for", "messages_recent", "send_message", "run_powershell", "start_game", "list_games", "clipboard_get", "type_text", "wait_for_user"]);
+        keep.extend(["window_layout", "list_running_apps", "close_app", "focus_app", "dark_mode", "system_info", "pc_slow", "system_power", "empty_recycle_bin", "timer", "alarm", "timers_list", "timer_cancel", "wait_for", "messages_recent", "send_message", "run_powershell", "start_game", "list_games", "clipboard_get", "type_text", "wait_for_user"]);
     }
 
     let filtered: Vec<Value> = arr
@@ -193,7 +193,8 @@ pub(super) fn base_schema() -> Value {
         f("list_running_apps", "List the open apps (windows): app name, window title, memory use and which one is in front; optionally also the heaviest background processes. Name the apps in your answer; mention memory only when the user asks about it.", json!({"background": {"type":"boolean","description":"Also list background processes"}}), &[]),
         f("close_app", "Close an app like clicking its X (it may ask to save). force=true ends it even if it will not close or has no window (asks the user).", json!({"name": str_("App or process name, e.g. Spotify, chrome, notepad"), "force": {"type":"boolean","description":"End the process if it does not close"}}), &["name"]),
         f("focus_app", "Bring an open app's window to the front (restores it if minimised).", json!({"name": str_("App name or part of its window title")}), &["name"]),
-        f("system_info", "This PC's status: Windows version, CPU and its current load, RAM use, free disk space, battery, uptime and local IP.", json!({}), &[]),
+        f("pc_slow", "Why this PC is slow right now: looks for about a second and names the program or cause, worst first.", json!({}), &[]),
+        f("system_info", "This PC's status: Windows version, CPU and its current load, RAM use, free disk space, battery, uptime and local IP. When the user asks why it is slow, use pc_slow instead.", json!({}), &[]),
         f("note_add", "Save a note for the user (kept on this PC, shown in the launcher's Notes).", json!({"text": str_("The note")}), &["text"]),
         f("notes_read", "Read the user's saved notes (newest first).", json!({}), &[]),
         f("todo_add", "Add an item to the user's to-do list.", json!({"text": str_("The task"), "due": str_("Optional due time as local YYYY-MM-DD HH:MM")}), &["text"]),
@@ -308,6 +309,7 @@ pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
         "list_running_apps" => ("Açık uygulamalara bakılıyor".into(), "Checking running apps".into(), "read"),
         "close_app" => (format!("{} kapatılıyor{}", s(a, "name"), if b(a, "force") { " (zorla)" } else { "" }), format!("Closing {}{}", s(a, "name"), if b(a, "force") { " (force)" } else { "" }), if b(a, "force") { "delete" } else { "execute" }),
         "focus_app" => (format!("{} öne getiriliyor", s(a, "name")), format!("Switching to {}", s(a, "name")), "execute"),
+        "pc_slow" => ("Bilgisayara bakılıyor".into(), "Looking at the PC".into(), "read"),
         "system_info" => ("Sistem bilgisi okunuyor".into(), "Reading system info".into(), "read"),
         "note_add" => ("Not kaydediliyor".into(), "Saving a note".into(), "edit"),
         "notes_read" => ("Notlar okunuyor".into(), "Reading notes".into(), "read"),

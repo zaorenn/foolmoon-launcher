@@ -96,6 +96,7 @@ pub(super) fn intent_of(m: &Meant, text: &str) -> Option<Intent> {
         // (a name or a time in the sentence tells which one; see matching)
         "cancel_timer" => Intent::Cancel { which: format!("{text} {}", if has(&["uyandir", "kaldirma"]) { "alarm" } else if has(&["alarm", "timer", "reminder"]) { "" } else { "zamanlayıcı" }).trim().into() },
         "day_report" => Intent::Day,
+        "pc_report" if has(&["yavas", "kasiyor", "takiliyor", "tikan", "slow", "lagg", "stutter", "freez", "donuyor"]) => Intent::PcStat("slow"),
         "pc_report" if has(&["disk", "depolama", "yer kaldi", "yer var"]) => Intent::PcStat("disk"),
         "pc_report" if low.split(|c: char| !c.is_alphanumeric()).any(|w| w == "ram" || w.starts_with("bellek") || w.starts_with("belleg") || w == "memory") => Intent::PcStat("ram"),
         "pc_report" if has(&["islemci", "cpu", "processor"]) => Intent::PcStat("cpu"),
