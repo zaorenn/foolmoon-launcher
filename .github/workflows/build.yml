@@ -306,7 +306,6 @@ jobs:
           $cmp = & $cmpVer $to $from
           if ($cmp -lt 0) { "this build ($to) is older than the release ($from); nothing to test"; exit 0 }
           $hasSig = Test-Path "$($setup.FullName).sig"
-          $t0 = Get-Date
           if ($cmp -gt 0 -and $hasSig) {
             "$from updates itself to $to from a folder (--update-from)"
             $old = Start-Process $exe -ArgumentList '--update-from', (Resolve-Path new).Path -PassThru
@@ -317,18 +316,21 @@ jobs:
             if ($old.HasExited) { throw "the old version closed by itself (exit code $($old.ExitCode))" }
             Start-Process $setup.FullName -ArgumentList '/P', '/UPDATE', '/R'
           }
-          # the old one closes, the installer runs, and the new one starts
+          $null = $old.Handle # so that the time it closed can be read afterwards
+          # the old one closes, the installer runs, and the new one starts. Beside every FoolMoon stands its keeper (--keep), the
+          # old one's too: that is not the new version
           $deadline = (Get-Date).AddMinutes(4)
           $back = $null
           while ((Get-Date) -lt $deadline -and -not $back) {
             Start-Sleep 3
-            $back = Get-Process FoolMoon -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old.Id -and $_.StartTime -gt $t0 -and $_.Path -eq $exe } | Select-Object -First 1
+            if (-not $old.HasExited -or (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion -ne $to) { continue }
+            $keepers = @(Get-CimInstance Win32_Process -Filter "Name='foolmoon.exe'" | Where-Object { $_.CommandLine -match '--keep' } | ForEach-Object { [int]$_.ProcessId })
+            $back = Get-Process FoolMoon -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old.Id -and $_.Id -notin $keepers -and $_.StartTime -gt $old.ExitTime -and $_.Path -eq $exe } | Select-Object -First 1
           }
           Get-Process | Where-Object { $_.ProcessName -match 'foolmoon|setup' } | Format-Table ProcessName, Id, StartTime, Path -AutoSize
           if (-not $old.HasExited) { throw 'the old version is still running' }
-          $nowCore = (Get-Item $exe).VersionInfo.ProductVersion -replace '-.*$', ''
-          $toCore = $to -replace '-.*$', ''
-          if ($nowCore -ne $toCore) { throw "installed version is $((Get-Item $exe).VersionInfo.ProductVersion), expected $to" }
+          $now = (Get-Item $exe).VersionInfo.ProductVersion
+          if ($now -ne $to) { throw "installed version is $now, expected $to" }
           if (-not $back) { throw "the new version did not start again after the update" }
           Start-Sleep 10
           if ($back.HasExited) { throw "the new version closed by itself (exit code $($back.ExitCode))" }
