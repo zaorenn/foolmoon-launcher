@@ -159,10 +159,33 @@ pub fn finish() {
     crate::moon::emit("moon-undo", if what.is_empty() { Value::Null } else { json!({"task": task, "what": what}) });
 }
 
-/// Takes back what `request` changed, if it was the last thing done and changed something.
+/// What puts back the small things of one task that have no place in the journal: the sound, a timer, a paused song.
+struct Small {
+    task: u64,
+    back: Vec<Box<dyn FnOnce() + Send>>,
+}
+
+static SMALL: Mutex<Option<Small>> = Mutex::new(None);
+
+/// How to put back a small thing the running task does. Only until another task does one, and only for `undo_this`.
+pub fn back(how: impl FnOnce() + Send + 'static) {
+    let mut s = SMALL.guard();
+    let task = current();
+    if s.as_ref().is_none_or(|s| s.task != task) {
+        *s = Some(Small { task, back: Vec::new() });
+    }
+    if let Some(s) = s.as_mut() {
+        s.back.push(Box::new(how));
+    }
+}
+
+/// Takes back what `request` changed, if it was the task before this one and changed something.
 pub fn undo_this(request: &str) -> bool {
-    let title: String = request.chars().take(120).collect();
-    with(false, |log| log.last().is_some_and(|e| e.title == title)) && undo_last(true).is_ok()
+    let (title, before) = (request.chars().take(120).collect::<String>(), current().wrapping_sub(1));
+    let small = SMALL.guard().take_if(|s| s.task == before);
+    let any = small.is_some();
+    small.into_iter().flat_map(|s| s.back.into_iter().rev()).for_each(|f| f());
+    (with(false, |log| log.last().is_some_and(|e| e.title == title && e.task == before)) && undo_last(true).is_ok()) || any
 }
 
 /// Undoes the last task that changed something, in reverse order. `earlier` skips the running
@@ -372,6 +395,10 @@ pub(crate) fn use_dir(d: PathBuf) {
     *LOG.guard() = None;
 }
 
+/// Held by a test that uses the journal or the notes: there is one of each.
+#[cfg(test)]
+pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,6 +433,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("fm-undo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
+        let _l = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use_dir(root.join("undo"));
         begin("tidy up");
         let a = root.join("a.txt");

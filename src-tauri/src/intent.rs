@@ -2821,7 +2821,6 @@ pub fn handle(text: &str) -> Option<(String, Result<String, String>)> {
     handle_at(text, 0)
 }
 
-/// `depth`: how deep in the user's lists of commands this is (a list does not run another).
 /// Can this be done on the spot?
 pub fn doable(text: &str) -> bool {
     parse(text).or_else(|| free::understood(text)).is_some()
@@ -2837,27 +2836,45 @@ pub fn same_kind(a: &str, b: &str) -> bool {
     free::same_kind(a, b)
 }
 
+/// `depth`: how deep in the user's lists of commands this is (a list does not run another).
 fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> {
     act(parse(text).or_else(|| free::understood(text))?, text, depth)
+}
+
+/// The sound as it is now comes back when the user says they were understood wrongly.
+fn sound_back() {
+    if let Ok((level, muted)) = crate::system::volume() {
+        crate::undo::back(move || {
+            let _ = crate::system::set_volume(level);
+            let _ = crate::system::set_mute(muted);
+        });
+    }
 }
 
 fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, String>)> {
     let tr = crate::tools::tr();
     let t = |a: &str, b: &str| if tr { a.to_string() } else { b.to_string() };
-    let app = crate::moon::app()?;
+    // (only some of it needs the app itself)
+    let app = crate::moon::app();
     Some(match intent {
         Intent::Timer { secs, label } => {
-            crate::system::start_timer(app, secs, &label);
+            let id = crate::system::start_timer(app?, secs, &label).id;
+            crate::undo::back(move || crate::moon::app().into_iter().for_each(|a| crate::system::cancel_timer(a, id)));
             (t("Zamanlayıcı", "Timer"), Ok(timer_reply(tr, &left_text(secs * 1000), &label, text)))
         }
         Intent::Alarm { day, weekday, h, m, twelve, label } => {
-            let tm = crate::system::start_alarm(app, resolve(day, weekday, h, m, twelve), &label);
+            let tm = crate::system::start_alarm(app?, resolve(day, weekday, h, m, twelve), &label);
+            let id = tm.id;
+            crate::undo::back(move || crate::moon::app().into_iter().for_each(|a| crate::system::cancel_timer(a, id)));
             (t("Alarm", "Alarm"), Ok(if tr { format!("Alarm kuruldu: {}.", local_text(tm.ends)) } else { format!("Alarm set for {}.", local_text(tm.ends)) }))
         }
         Intent::ListTimers => (t("Zamanlayıcılar", "Timers"), Ok(timers_text())),
         Intent::Cancel { which } => (t("İptal", "Cancel"), cancel_text(&which)),
         Intent::Note(n) if crate::moonnotes::capture(&n) => (t("Not", "Note"), Ok(t("Not aldım, MoonNotes'ta.", "Noted, in MoonNotes."))),
-        Intent::Note(n) => (t("Not", "Note"), crate::notes::add_note(&n).map(|_| t("Not aldım.", "Noted.")).ok_or_else(|| t("Not boş.", "Empty note."))),
+        Intent::Note(n) => (t("Not", "Note"), crate::notes::add_note(&n).map(|n| {
+            crate::undo::record(&n.text, crate::undo::Op::Note { id: n.id });
+            t("Not aldım.", "Noted.")
+        }).ok_or_else(|| t("Not boş.", "Empty note."))),
         Intent::Reply(text) => {
             // Only right after a message came in; otherwise it is probably meant for the model.
             let m = crate::messages::recent(None).into_iter().find(|m| m.time + 15 * 60_000 > crate::notes::now() && !m.from.is_empty())?;
@@ -2874,12 +2891,13 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
             if crate::perms::mode("media") == crate::perms::Mode::Off {
                 return Some((t("Medya", "Media"), Err(t("Medya kontrolü Ayarlar ▸ MoonAgent ▸ İzinler’de kapalı.", "Media control is off in Settings ▸ MoonAgent ▸ Permissions."))));
             }
+            sound_back();
             (t("Ses", "Volume"), crate::tools::media("set-volume", Some(p as f64)))
         }
         Intent::OpenUrl(url) => call("open_url", serde_json::json!({ "url": url })),
         Intent::OpenApp(names) => {
             use tauri::Manager;
-            let apps = app.try_state::<std::sync::Arc<crate::apps::Apps>>();
+            let apps = app?.try_state::<std::sync::Arc<crate::apps::Apps>>();
             if let Some(a) = apps.as_ref().and_then(|apps| names.iter().find_map(|n| apps.named(n))) {
                 return Some(call("open_app", serde_json::json!({ "name": a.name })));
             }
@@ -2904,6 +2922,14 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
             }
             // "sesi aç" while muted means sound back on
             let action = if action == "volume-up" && crate::system::volume().is_ok_and(|(_, muted)| muted) { "unmute" } else { action };
+            match action {
+                "pause" | "play" => {
+                    let other = if action == "pause" { "play" } else { "pause" };
+                    crate::undo::back(move || drop(crate::tools::media(other, None)));
+                }
+                "next" | "previous" => {}
+                _ => sound_back(),
+            }
             (t("Medya", "Media"), crate::tools::media(action, None))
         }
         Intent::NowPlaying => {
@@ -2924,8 +2950,11 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
         }
         Intent::Tool(name, args) => call(name, args.iter().map(|(k, v)| (k.to_string(), serde_json::json!(v))).collect::<serde_json::Map<_, _>>().into()),
         Intent::Settings(page) => call("open_settings", serde_json::json!({ "page": page })),
-        Intent::Todo(x) => (t("Yapılacaklar", "To-do"), crate::notes::add_todo(&x, None).map(|_| t("Yapılacaklara ekledim.", "Added to your to-do list.")).ok_or_else(|| t("Boş görev.", "Empty task."))),
-        Intent::Own(c) => run_own(app, &c, depth),
+        Intent::Todo(x) => (t("Yapılacaklar", "To-do"), crate::notes::add_todo(&x, None).map(|x| {
+            crate::undo::record(&x.text, crate::undo::Op::Todo { id: x.id });
+            t("Yapılacaklara ekledim.", "Added to your to-do list.")
+        }).ok_or_else(|| t("Boş görev.", "Empty task."))),
+        Intent::Own(c) => run_own(app?, &c, depth),
         Intent::Clock(date) => (if date { t("Tarih", "Date") } else { t("Saat", "Time") }, Ok(clock_said(local_now(), date, tr))),
         Intent::Stopwatch(what) => (t("Kronometre", "Stopwatch"), stopwatch(what, tr)),
         Intent::Directions(place) => open_map(
@@ -2938,13 +2967,13 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
         Intent::Device(what, pc) => (if pc { t("Diğer bilgisayar", "The other PC") } else { t("Telefon", "Phone") }, crate::phone::asked(what, pc)),
         Intent::Hush { who, minutes } => {
             // (a day said is till midnight, as on the notification's card)
-            (t("Bildirimler", "Notifications"), Ok(crate::notices::said(app, &who, minutes, tr)?))
+            (t("Bildirimler", "Notifications"), Ok(crate::notices::said(app?, &who, minutes, tr)?))
         }
-        Intent::Desk { what, name } => (t("Masa", "Desk"), crate::desks::said(app, what, &name)),
+        Intent::Desk { what, name } => (t("Masa", "Desk"), crate::desks::said(app?, what, &name)),
         Intent::Awake(m) => (t("Uyanık", "Awake"), crate::awake::said(m)),
         Intent::Wait(a) => (t("Bekliyor", "Waiting"), crate::waits::run(a)?),
         Intent::Waits => (t("Bekliyor", "Waiting"), Ok(crate::waits::list_text())),
-        Intent::Friend(a) => crate::pals::run(app, &a),
+        Intent::Friend(a) => crate::pals::run(app?, &a),
         Intent::Code { open } => match crate::snap::code_on_screen() {
             Ok((_, Some(l))) if open => open_page(t("QR kodu", "QR code"), &l, if tr { format!("Kodun gösterdiği sayfayı açtım: {l}") } else { format!("Opened where the code leads: {l}") }),
             r => (t("QR kodu", "QR code"), r.map(|r| r.0)),
@@ -2983,7 +3012,7 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
                 return Some(call("close_app", serde_json::json!({ "name": title_case(n) })));
             }
             // an app that is there but not open is said so; any other name is the model's
-            let apps = app.try_state::<std::sync::Arc<crate::apps::Apps>>();
+            let apps = app?.try_state::<std::sync::Arc<crate::apps::Apps>>();
             let a = apps.as_ref().and_then(|apps| names.iter().find_map(|n| apps.named(n)))?;
             (a.name.clone(), Ok(t(&format!("{} açık değil.", a.name), &format!("{} isn't open.", a.name))))
         }

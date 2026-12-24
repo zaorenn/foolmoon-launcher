@@ -14,7 +14,10 @@ const SOON: Duration = Duration::from_secs(4 * 60);
 const ALIKE: f32 = 0.7;
 
 struct Last {
+    /// The words that were understood wrongly, the first time.
     text: String,
+    /// What was typed or said when it was done: a correction of a correction takes back that one.
+    request: String,
     /// Done on the spot, without a model.
     quick: bool,
     /// It was wrong, and the user was asked what they wanted.
@@ -29,23 +32,24 @@ pub enum Step {
     /// Nothing learned about it: as it is said.
     AsSaid,
     /// `said` was understood wrongly and this is what it meant.
-    Fix { said: String, meant: String },
+    Fix { said: String, meant: String, request: String },
     /// `said` was understood wrongly, but what was right was not said.
-    Ask { said: String },
+    Ask { said: String, request: String },
     /// Said before in the same words, and meant this.
     Known(String),
     /// Said before in nearly these words, and meant what this sentence asks for.
     Near { said: String, meant: String },
 }
 
-/// What was said, and whether it was done on the spot: what a correction right after it is about.
-pub fn done(text: &str, quick: bool) {
-    *LAST.guard() = Some(Last { text: text.to_string(), quick, asked: false, at: Instant::now() });
+/// What was said, and whether it was done on the spot: what a correction right after it is about. `request` is what it was said with,
+/// itself a correction perhaps.
+pub fn done(text: &str, request: &str, quick: bool) {
+    *LAST.guard() = Some(Last { text: text.to_string(), request: request.to_string(), quick, asked: false, at: Instant::now() });
 }
 
 /// The user was asked what they wanted instead of `text`.
 pub fn asked(text: &str) {
-    *LAST.guard() = Some(Last { text: text.to_string(), quick: true, asked: true, at: Instant::now() });
+    *LAST.guard() = Some(Last { text: text.to_string(), request: String::new(), quick: true, asked: true, at: Instant::now() });
 }
 
 /// How `text` is to be taken. `doable`: is a sentence something that can be done on the spot?
@@ -56,12 +60,12 @@ pub fn take(text: &str, doable: impl Fn(&str) -> bool) -> Step {
         if l.asked {
             // the answer to "what did you want?", with or without another "no"
             let meant = c.map_or(text.trim().to_string(), |c| c.rest);
-            return if meant.is_empty() || gave_up(text) { Step::AsSaid } else { Step::Fix { said: l.text, meant } };
+            return if meant.is_empty() || gave_up(text) { Step::AsSaid } else { Step::Fix { said: l.text, meant, request: l.request } };
         }
         match c {
-            Some(c) if c.rest.is_empty() && l.quick => return Step::Ask { said: l.text },
+            Some(c) if c.rest.is_empty() && l.quick => return Step::Ask { said: l.text, request: l.request },
             Some(c) if !c.rest.is_empty() && same(&c.rest, &l.text) => {}
-            Some(c) if !c.rest.is_empty() && (c.sure || (l.quick && doable(&c.rest))) => return Step::Fix { said: l.text, meant: c.rest },
+            Some(c) if !c.rest.is_empty() && (c.sure || (l.quick && doable(&c.rest))) => return Step::Fix { said: l.text, meant: c.rest, request: l.request },
             _ => {}
         }
     }
@@ -219,29 +223,29 @@ mod tests {
         let can = |t: &str| t.contains("sesi") || t.contains("pil");
         let said = "bizimkinin canı ne alemde";
         assert_eq!(take(said, can), Step::AsSaid);
-        done(said, true);
+        done(said, said, true);
         // only that it was wrong: asked, and the next sentence is the answer
-        assert_eq!(take("hayır", can), Step::Ask { said: said.into() });
+        assert_eq!(take("hayır", can), Step::Ask { said: said.into(), request: said.into() });
         asked(said);
-        assert_eq!(take("pil kaç diyorum sana", can), Step::Fix { said: said.into(), meant: "pil kaç".into() });
+        assert_eq!(take("pil kaç diyorum sana", can), Step::Fix { said: said.into(), meant: "pil kaç".into(), request: String::new() });
         crate::memory::learn_meant(said, "pil kaç");
         assert_eq!(take("Bizimkinin canı ne alemde?", can), Step::Known("pil kaç".into()));
         assert_eq!(take("bizimkinin canı ne alemde şimdi", can), Step::Near { said: said.into(), meant: "pil kaç".into() });
         assert!(note(said).unwrap().contains("pil kaç"));
         // a second thought replaces the first
-        done(said, true);
-        assert_eq!(take("hayır, sesi kıs", can), Step::Fix { said: said.into(), meant: "sesi kıs".into() });
+        done(said, said, true);
+        assert_eq!(take("hayır, sesi kıs", can), Step::Fix { said: said.into(), meant: "sesi kıs".into(), request: said.into() });
         crate::memory::learn_meant(said, "sesi kıs");
         assert_eq!(crate::memory::meant().len(), 1);
         assert_eq!(take(said, can), Step::Known("sesi kıs".into()));
         // a "no" that answers a model's question, thanks, and giving up teach nothing
-        done("hava nasıl", false);
+        done("hava nasıl", "hava nasıl", false);
         assert_eq!(take("hayır", can), Step::AsSaid);
-        done("sesi kıs", true);
+        done("sesi kıs", "sesi kıs", true);
         assert_eq!(take("yok sağ ol", can), Step::AsSaid);
         asked("sesi kıs");
         assert_eq!(take("boş ver", can), Step::AsSaid);
-        done("saat kaç", true);
+        done("saat kaç", "saat kaç", true);
         assert_eq!(take("hayır saat kaç", can), Step::AsSaid);
     }
 }

@@ -243,6 +243,7 @@ mod tests {
 
     #[test]
     fn notes_and_todos_round_trip() {
+        let _l = crate::undo::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("fm-notes-{}", now()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("notes.md"), "- 1 Dec 10:00 — old note\n").unwrap();

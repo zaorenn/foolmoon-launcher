@@ -93,7 +93,8 @@ pub fn from_args(args: &[String]) -> Option<bool> {
 
 /// Adds a note at the end of the Inbox, which is made the first time. False when MoonNotes is not here or did not take it.
 pub fn capture(text: &str) -> bool {
-    if text.trim().is_empty() || !here() {
+    // (a test never writes into the user's own notes)
+    if cfg!(test) || text.trim().is_empty() || !here() {
         return false;
     }
     let md = as_item(text);

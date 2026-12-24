@@ -578,9 +578,9 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
     let own = crate::intent::is_own(text) || crate::undo::is_request(text);
     let step = if own { Step::AsSaid } else { crate::meant::take(text, crate::intent::doable) };
     let mut learn: Option<(&str, &str)> = None;
-    let quick = if let Step::Ask { said } = &step {
+    let quick = if let Step::Ask { said, request } = &step {
         // what it did wrong is taken back before it asks
-        let back = crate::undo::undo_this(said);
+        let back = crate::undo::undo_this(request);
         crate::meant::asked(said);
         let say = match (crate::tools::tr(), back) {
             (true, true) => "Yanlış anlamışım, geri aldım. Ne yapmamı istemiştin?",
@@ -591,8 +591,8 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
         say_chunk(say);
         remember(vec![json!({"role":"user","content": text}), json!({"role":"assistant","content": say})]);
         return Ok("end_turn".into());
-    } else if let Step::Fix { said, meant } = &step {
-        crate::undo::undo_this(said);
+    } else if let Step::Fix { said, meant, request } = &step {
+        crate::undo::undo_this(request);
         learn = Some((said, meant));
         crate::intent::handle(meant)
     } else if let Step::Known(meant) = &step {
@@ -614,7 +614,7 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
             crate::memory::learn_meant(was, meant);
             said.push_str(if crate::tools::tr() { " Bunu aklımda tutacağım." } else { " I'll remember that." });
         }
-        crate::meant::done(learn.map_or(text, |l| l.0), true);
+        crate::meant::done(learn.map_or(text, |l| l.0), text, true);
         say_chunk(&said);
         remember(vec![json!({"role":"user","content": text}), json!({"role":"assistant","content": said})]);
         return Ok("end_turn".into());
@@ -623,7 +623,7 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
     if let Some((was, meant)) = learn {
         crate::memory::learn_meant(was, meant);
     }
-    crate::meant::done(text, false);
+    crate::meant::done(text, text, false);
     think(text)
 }
 

@@ -877,6 +877,45 @@ mod tests {
         assert!(take_fail().is_some(), "a different tool succeeding does not cover the failed one");
     }
 
+    /// Understood wrongly, put right, and not wrong again: the whole way a message takes, with real notes and to-dos.
+    #[test]
+    fn a_misunderstanding_is_put_right_and_remembered() {
+        let _l = FAIL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = crate::memory::PROMPT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _u = crate::undo::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _m = crate::memory::try_out("turns");
+        let say = |t: &str| one_turn(t, |t| turn_by(t, |t| Ok(format!("model: {t}"))));
+        let note = |t: &str| crate::notes::notes().iter().any(|n| n.text.contains(t));
+        let todo = |t: &str| crate::notes::todos().iter().any(|n| n.text.contains(t));
+        let last = || HISTORY.guard().last().and_then(|m| m["content"].as_str().map(String::from)).unwrap_or_default();
+
+        let said = "not al: zeytinyağı bitti";
+        assert_eq!(say(said), Ok("end_turn".into()));
+        assert!(note("zeytinyağı"), "{}", last());
+        say("Hayır, yapılacaklara ekle: zeytinyağı al demek istedim").unwrap();
+        assert!(!note("zeytinyağı"), "the note is taken back");
+        assert!(todo("zeytinyağı"), "{}", last());
+        assert!(crate::memory::meant().iter().any(|(s, _)| s == said));
+        // a correction of the correction takes that one back
+        say("yanlış anladın, not al: defne yaprağı lazım").unwrap();
+        assert!(!todo("zeytinyağı"), "the to-do is taken back");
+        assert!(note("defne"), "{}", last());
+        // the first words now do what was meant in the end
+        crate::undo::undo_last(false).unwrap();
+        assert!(!note("defne"));
+        say(said).unwrap();
+        assert!(note("defne") && !note("zeytinyağı"), "{}", last());
+        // only "no": taken back, and asked
+        say("hayır, onu demedim").unwrap();
+        assert!(!note("defne"));
+        assert!(last().ends_with("istemiştin?") || last().ends_with("want me to do?"), "{}", last());
+        say("saat kaç").unwrap();
+        assert_eq!(crate::memory::meant(), [(said.to_string(), "saat kaç".to_string())]);
+        // what no quick command knows goes to the model as it was said
+        assert_eq!(say("bana kuantum fiziğini anlatır mısın"), Ok("model: bana kuantum fiziğini anlatır mısın".into()));
+        assert_eq!(say("hayır teşekkürler"), Ok("model: hayır teşekkürler".into()));
+    }
+
     /// A reply that claims work no tool did is taken back and asked for again, once; a plain
     /// reply goes through as it is.
     #[test]
