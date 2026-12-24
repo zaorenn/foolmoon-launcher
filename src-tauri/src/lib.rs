@@ -59,6 +59,7 @@ mod tweaks;
 mod icons;
 mod intent;
 mod meaning;
+mod leftover;
 mod meant;
 mod style;
 mod media;
@@ -530,6 +531,8 @@ pub fn run() {
     }
     #[cfg(not(debug_assertions))]
     keeper::start(&args);
+    #[cfg(not(debug_assertions))]
+    leftover::clear();
     vcrt::provide();
     tauri::Builder::default()
         // no raw keyboard input for its windows: Windows would not call our keyboard hook while one of them is in front (winkey.rs)

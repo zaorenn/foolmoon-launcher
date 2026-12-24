@@ -24,6 +24,9 @@
   a note; "bunu resmileştir" reworks the selected text. Formal, e-mail, casual, shorter or only the spelling, in Turkish and English.
 - Settings, Dictation, Writing style does it for everything you dictate. Facts stay as you said them; without a model it is typed as said.
 
+### Starting after a crash
+- When FoolMoon had crashed or was ended by force, the web engine it left behind could keep the next one from starting. It is cleared away now.
+
 ### Permissions by voice
 - While a permission card is open, "evet" or "yes" allows it and "hayır" or "no" denies it, at once and without a model. It counts only
   after the wake word ("Hey Moon, evet") or with the voice key held: a card never opens the microphone, so talk in the room allows nothing.
