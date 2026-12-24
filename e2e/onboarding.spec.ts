@@ -38,7 +38,8 @@ test('the sleeping moon at the end is held to open FoolMoon; a short press does 
   const done = async () => (await w.calls()).filter(c => c.cmd === 'onboarding_done').length;
   const b = (await moon.boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down(); await page.waitForTimeout(200); await page.mouse.up();
+  // (neither waits for the other's answer: on a slow PC that alone took longer than the hold)
+  await Promise.all([page.mouse.down(), page.mouse.up()]);
   await page.waitForTimeout(900);
   expect(await done()).toBe(0);
   await page.mouse.down();
