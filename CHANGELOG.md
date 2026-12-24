@@ -1,5 +1,19 @@
 # Changelog
 
+## Next
+
+### MoonCall comes back after a wipe
+- Your profile, friends, settings and messages outlive the PC, with no account and nothing to install: up to five friends keep a sealed
+  copy that they cannot open. On the new PC you type your personal key, and a friend who is online finds you by themselves. An invite code of
+  theirs makes it quicker.
+- The personal key is shown when MoonCall is turned on for the first time, and has to be written down before anything is backed up. If it is
+  lost, nobody can open the backup. It can be renewed; the old one stops working.
+- A second step, if you want it: a backup code, and passkeys on a phone or a security key.
+- A server of your own can keep the backup, for companies and schools: MoonKeep, a small program for Windows and Linux (docs/moonkeep.md).
+- When the same account runs on two PCs, the older one says so and stops writing over the backup.
+- Everybody involved needs this version. Friends with an older one go on as before, but keep no backup.
+- A message taken back, or a reaction, that went out just as a connection broke is sent again instead of being lost.
+
 ## 0.9.0-beta.16
 
 ### An account, if you want one

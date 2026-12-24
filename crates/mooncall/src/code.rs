@@ -19,7 +19,7 @@ pub struct Code {
     pub addrs: Vec<SocketAddr>,
 }
 
-fn letters(bytes: &[u8]) -> String {
+pub(crate) fn letters(bytes: &[u8]) -> String {
     let (mut out, mut acc, mut bits) = (String::new(), 0u32, 0);
     for b in bytes {
         acc = (acc << 8) | *b as u32;
@@ -35,7 +35,7 @@ fn letters(bytes: &[u8]) -> String {
     out
 }
 
-fn bytes(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn bytes(text: &str) -> Option<Vec<u8>> {
     let (mut out, mut acc, mut bits) = (Vec::new(), 0u32, 0);
     for c in text.chars() {
         let c = match c.to_ascii_uppercase() {

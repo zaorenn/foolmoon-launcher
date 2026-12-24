@@ -57,6 +57,12 @@ jobs:
           cargo clippy --manifest-path crates/foolmoon-core/Cargo.toml --all-targets --features mesh -- -D warnings
           cargo test --manifest-path crates/foolmoon-core/Cargo.toml --features mesh
 
+      # MoonCall's engine: friends, messages, the backup friends keep. Its tests run several PCs in one
+      - name: MoonCall
+        run: |
+          cargo clippy --manifest-path crates/mooncall/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/mooncall/Cargo.toml
+
       # MoonFind, the search inside files: its own small program, tested on real documents and through its pipe
       - name: MoonFind
         run: |
@@ -127,6 +133,47 @@ jobs:
         with:
           name: FoolMoon-setup
           path: src-tauri/target/release/bundle/nsis/*_x64-setup.exe*
+          if-no-files-found: error
+
+  # MoonKeep, which keeps MoonCall's backups on a machine of one's own (docs/moonkeep.md)
+  keep:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, from: moonkeep.exe, to: moonkeep-windows-x64.exe, flags: '-C target-feature=+crt-static' }
+          - { os: ubuntu-22.04, from: moonkeep, to: moonkeep-linux-x64, flags: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/mooncall
+
+      - name: Build
+        env:
+          RUSTFLAGS: ${{ matrix.flags }}
+        run: cargo build --release --locked --bin moonkeep --manifest-path crates/mooncall/Cargo.toml
+
+      - name: Start it once, and again with the same code
+        shell: bash
+        run: |
+          cp crates/mooncall/target/release/${{ matrix.from }} ${{ matrix.to }}
+          for i in 1 2; do
+            ./${{ matrix.to }} kept --name Test --no-relay --port 47123 > out$i.txt 2>&1 & p=$!
+            for s in $(seq 30); do grep -q '^MOON-' out$i.txt && break; sleep 1; done
+            kill $p || true; wait $p || true
+            cat out$i.txt
+            grep -q '^MOON-' out$i.txt
+          done
+          test "$(grep '^MOON-' out1.txt | cut -c1-60)" = "$(grep '^MOON-' out2.txt | cut -c1-60)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.to }}
+          path: ${{ matrix.to }}
           if-no-files-found: error
 
   # Every window's page in Edge, with a stand-in for the Rust side: they open, and the main things
@@ -348,7 +395,7 @@ jobs:
   # A version tag makes a draft release with the signed installer and its checksum. It stays a
   # draft until someone publishes it by hand.
   release:
-    needs: [windows, ui, install, update]
+    needs: [windows, keep, ui, install, update]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     permissions:
@@ -360,6 +407,12 @@ jobs:
         with:
           name: FoolMoon-setup
           path: setup
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: moonkeep-*
+          path: keep
+          merge-multiple: true
 
       - name: Draft the release
         shell: pwsh
@@ -379,7 +432,7 @@ jobs:
           $notes += "`n`n---`n`nInstall or update from PowerShell:`n`n``````powershell`nirm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex`n```````n`nor download ``$($setup.Name)`` below. SHA-256: ``$hash``"
           $notes | Set-Content notes.md
           # v1.7.0-beta.1 and the like go out as pre-releases: only the beta channel offers them
-          $ghArgs = @('release', 'create', $tag, $setup.FullName, "$($setup.FullName).sha256", "$($setup.FullName).sig", '--draft', '--title', "FoolMoon $ver", '--notes-file', 'notes.md')
+          $ghArgs = @('release', 'create', $tag, $setup.FullName, "$($setup.FullName).sha256", "$($setup.FullName).sig", 'keep/moonkeep-windows-x64.exe', 'keep/moonkeep-linux-x64', '--draft', '--title', "FoolMoon $ver", '--notes-file', 'notes.md')
           if ($ver.Contains('-')) { $ghArgs += '--prerelease' }
           gh @ghArgs
 

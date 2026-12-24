@@ -94,7 +94,7 @@ fn words(tag: &str, id: &str, gone: bool) -> Vec<u8> {
     format!("MoonCall pool\n{tag}\n{id}\n{}", if gone { "gone" } else { "here" }).into_bytes()
 }
 
-fn signed(by: &str, what: &[u8], sign: &str) -> bool {
+pub(crate) fn signed(by: &str, what: &[u8], sign: &str) -> bool {
     let (Some(key), Some(s)) = (endpoint_of(by), unhex::<64>(sign)) else { return false };
     key.verify(what, &Signature::from_bytes(&s)).is_ok()
 }

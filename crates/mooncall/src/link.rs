@@ -19,10 +19,41 @@ const HELLO: usize = 4096;
 /// Messages sent without an answer yet.
 const FLYING: usize = 100;
 
+/// How to look for somebody who was seen at these.
+pub(crate) fn ways(id: EndpointId, helpers: Helpers, hide: bool, relays: &[String], addrs: &[String]) -> EndpointAddr {
+    let mut to: Vec<TransportAddr> = vec![];
+    if !hide {
+        to.extend(addrs.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).map(TransportAddr::Ip));
+    }
+    if helpers != Helpers::Off {
+        to.extend(relays.iter().filter_map(|r| r.parse::<RelayUrl>().ok()).map(TransportAddr::Relay));
+        // a friend who moved is at one of the usual helpers; no list of who is where is asked
+        if helpers == Helpers::Free {
+            let map = RelayMode::Default.relay_map();
+            to.extend(map.urls::<Vec<_>>().into_iter().map(TransportAddr::Relay));
+        }
+    }
+    EndpointAddr::from_parts(id, to)
+}
+
+/// What went out longer ago than this has arrived, or the connection would be known to be gone.
+const LANDED: Duration = Duration::from_secs(45);
+
+impl State {
+    /// A connection is over: what may not have arrived waits for the next one, before what came after it.
+    fn untold(&mut self, peer: &str, l: Live) {
+        let again: Vec<Value> = l.told.into_iter().filter(|t| t.0.elapsed() < LANDED).map(|t| t.1).collect();
+        if !again.is_empty() {
+            self.book.owed.entry(peer.into()).or_default().splice(0..0, again);
+        }
+    }
+}
+
 impl Engine {
     pub(crate) async fn keep_accepting(self: Arc<Self>) {
         // strangers can only keep a few places busy, and only for seconds
         let room = Arc::new(tokio::sync::Semaphore::new(16));
+        let visits = Arc::new(tokio::sync::Semaphore::new(8));
         loop {
             let inc = tokio::select! { i = self.ep.accept() => i, _ = self.over() => return };
             let Some(inc) = inc else { return };
@@ -30,10 +61,18 @@ impl Engine {
                 inc.refuse();
                 continue;
             };
-            let e = self.clone();
+            let (e, visits) = (self.clone(), visits.clone());
             tokio::spawn(async move {
                 let met = tokio::time::timeout(FIRST, async {
                     let conn = inc.accept().ok()?.await.ok()?;
+                    if conn.alpn() == boxes::ALPN {
+                        // somebody leaves a backup here, or is back for theirs
+                        if let Ok(visit) = visits.try_acquire_owned() {
+                            let e = e.clone();
+                            tokio::spawn(async move { e.visited(conn).await; drop(visit) });
+                        }
+                        return None;
+                    }
                     e.let_in(conn).await
                 })
                 .await;
@@ -161,7 +200,7 @@ impl Engine {
     }
 
     /// Everywhere a friend may be found.
-    fn places(&self, peer: &str) -> Option<EndpointAddr> {
+    pub(crate) fn places(&self, peer: &str) -> Option<EndpointAddr> {
         let id = endpoint_of(peer)?;
         let st = self.st();
         let (mut relays, mut addrs) = (vec![], vec![]);
@@ -177,19 +216,7 @@ impl Engine {
             relays.extend(m.relay.clone());
             addrs.extend(m.addrs.clone());
         }
-        let mut to: Vec<TransportAddr> = vec![];
-        if !st.book.hide {
-            to.extend(addrs.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).map(TransportAddr::Ip));
-        }
-        if st.book.helpers != Helpers::Off {
-            to.extend(relays.iter().filter_map(|r| r.parse::<RelayUrl>().ok()).map(TransportAddr::Relay));
-            // a friend who moved is at one of the usual helpers; no list of who is where is asked
-            if st.book.helpers == Helpers::Free {
-                let map = RelayMode::Default.relay_map();
-                to.extend(map.urls::<Vec<_>>().into_iter().map(TransportAddr::Relay));
-            }
-        }
-        Some(EndpointAddr::from_parts(id, to))
+        Some(ways(id, st.book.helpers, st.book.hide, &relays, &addrs))
     }
 
     async fn dial(self: Arc<Self>, peer: String) {
@@ -265,9 +292,10 @@ impl Engine {
                     return;
                 }
             }
-            let live = Live { conn: conn.clone(), tx: out, low, boot: hello.boot, flying: HashSet::new(), way: "", ms: 0 };
+            let live = Live { conn: conn.clone(), tx: out, low, boot: hello.boot, flying: HashSet::new(), told: vec![], way: "", ms: 0 };
             if let Some(old) = st.links.insert(peer.clone(), live) {
                 old.conn.close(OTHER, b"");
+                st.untold(&peer, old);
             }
             if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer) {
                 f.name = wire::name(&hello.name);
@@ -334,7 +362,9 @@ impl Engine {
             let mut st = self.st();
             let mine = st.links.get(&peer).is_some_and(|l| l.conn.stable_id() == conn.stable_id());
             if mine {
-                st.links.remove(&peer);
+                if let Some(l) = st.links.remove(&peer) {
+                    st.untold(&peer, l);
+                }
                 if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer) {
                     f.seen = now();
                 }
@@ -394,7 +424,7 @@ impl Engine {
             st.book.owed.remove(peer).unwrap_or_default()
         };
         for f in owed.into_iter().filter_map(|v| serde_json::from_value(v).ok()) {
-            self.send(peer, f);
+            self.owe(peer, f);
         }
         self.flush(peer);
         self.files_resume(peer);
@@ -436,10 +466,13 @@ impl Engine {
 
     /// Sends it now, or when they are online again.
     pub(crate) fn owe(&self, peer: &str, f: Frame) {
-        if self.send(peer, f.clone()) {
+        let sent = self.send(peer, f.clone());
+        let mut st = self.st();
+        if let Some(l) = st.links.get_mut(peer).filter(|_| sent) {
+            l.told.retain(|t| t.0.elapsed() < LANDED);
+            l.told.extend(serde_json::to_value(f).ok().map(|f| (Instant::now(), f)));
             return;
         }
-        let mut st = self.st();
         let q = st.book.owed.entry(peer.into()).or_default();
         if q.len() < 500 {
             q.extend(serde_json::to_value(f).ok());

@@ -23,7 +23,8 @@ import { Plus } from './plus';
 import { PoolPage } from './pool';
 import { Push } from './push';
 import { Moves } from './moves';
-import { Setup, wordsNow } from './setup';
+import { type Page, Setup, wordsNow } from './setup';
+import { KeyFirst, Restore } from './backup';
 import { Info, Invite, Join, NewRoom } from './sheets';
 import { Home, Me, Rail, Room, Voice } from './side';
 import { Grip, styleOf, useSizes } from './size';
@@ -37,24 +38,29 @@ import { ask, Avatar, brief, clock, type Conv, dayName, type Desk, doing, Face, 
 document.documentElement.lang = L;
 watchLook();
 
-type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | { k: 'mood' } | { k: 'setup' } | null;
+type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | { k: 'mood' } | { k: 'setup'; page?: Page } | null;
 
 /* ── the first time ───────────────────────────────────────────────────────── */
-function Hello({ onDone }: { onDone: () => void }) {
+function Hello({ onDone, onStay }: { onDone: () => void; /** The engine comes on in between; this screen stays until it is done. */ onStay: (yes: boolean) => void }) {
   const [name, setName] = useState('');
   const [hue, setHue] = useState(() => HUES[Math.floor(Math.random() * HUES.length)]);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState('');
+  const [step, setStep] = useState<'' | 'key' | 'back'>('');
   const go = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true); setBad('');
+    setBusy(true); setBad(''); onStay(true);
     try {
       await invoke('call_switch', { on: true });
       if (name.trim()) await ask({ do: 'me', name: name.trim(), hue }); else { const s = await invoke<Snap>('call_state'); await ask({ do: 'me', name: s.me?.name ?? '', hue }); }
-      onDone();
-    } catch { setBad(T.hiFail); }
+      // whoever turns it on for the first time writes the key down now, not after the PC is gone
+      const s = await invoke<Snap>('call_state');
+      if (s.keep && !s.keep.saved) setStep('key'); else onDone();
+    } catch { setBad(T.hiFail); onStay(false); }
     setBusy(false);
   };
+  if (step === 'back') return <main className="first"><div className="bkbox"><Restore instead={false} onClose={() => { setStep(''); onStay(false); }} onDone={onDone} /></div></main>;
+  if (step === 'key') return <main className="first"><div className="bkbox"><h1>{T.bkKeyTitle}</h1><KeyFirst onDone={onDone} onLater={onDone} /></div></main>;
   return (
     <main className="first">
       <form onSubmit={go}>
@@ -65,6 +71,7 @@ function Hello({ onDone }: { onDone: () => void }) {
         <div className="fld"><span>{T.hiColour}</span><Hue value={hue} onChange={setHue} /></div>
         <ul className="know" aria-label={T.hiHow}>{[T.hi1, T.hi2, T.hi3, T.hi4, T.hi5].map(t => <li key={t}>{t}</li>)}</ul>
         <button className="act main" disabled={busy}>{busy ? T.hiBusy : T.hiOn}</button>
+        <button type="button" className="hihave" disabled={busy} onClick={() => { setStep('back'); onStay(true); }}>{T.bkHave}</button>
         {bad && <p className="bad" role="alert">{bad}</p>}
       </form>
     </main>
@@ -106,6 +113,7 @@ function Window() {
   /** The pool of the open conversation is in front, not what was written there. */
   const [pool, setPool] = useState(false);
   const hearing = useHearing();
+  const [quietKey, setQuietKey] = useState(() => !!sessionStorage.getItem('call.keylater'));
   const [nudged, setNudged] = useState<{ n: number; name: string; hue: number; kind: string } | null>(null);
   // the people on the right: there when there is room, and as it was left
   const [side, setSide] = useState(() => kept('call.people', true) && innerWidth >= 1000);
@@ -124,6 +132,8 @@ function Window() {
   const stick = useRef(true);
   const [low, setLow] = useState(false);
 
+  /** The first screen is not done, though the engine may be on by now. */
+  const [hello, setHello] = useState(false);
   const load = useCallback(() => invoke<Snap>('call_state').then(s => { learn(s); setSnap(s); }, () => {}), []);
   const seen = useCallback(() => { const c = now.current.open; if (c && !now.current.pool && !now.current.hid && document.hasFocus()) ask({ do: 'read', conv: c }).catch(() => {}); }, []);
 
@@ -291,7 +301,7 @@ function Window() {
   const act = useRef((_: string) => {});
   act.current = what => { if (what === 'mic') micTo(!desk.current?.mic); if (what === 'deaf') deafTo(!deaf); };
   useEffect(() => {
-    const un = [on<string>('call-act', what => act.current(what)), on('call-desk-ask', () => { emit('call-desk', desk.current).catch(() => {}); })];
+    const un = [on<string>('call-act', what => act.current(what)), on<Page>('call-setup', page => setSheet({ k: 'setup', page })), on('call-desk-ask', () => { emit('call-desk', desk.current).catch(() => {}); })];
     return () => un.forEach(u => u.then(f => f()));
   }, []);
   const sideTo = (yes: boolean) => { setSide(yes); localStorage.setItem('call.people', yes ? '1' : '0'); };
@@ -319,7 +329,7 @@ function Window() {
   };
 
   if (!snap) return <div className="cw slab" />;
-  if (!snap.on || !snap.runs) return <div className="cw slab"><Hello onDone={load} /></div>;
+  if (!snap.on || !snap.runs || hello) return <div className="cw slab"><Hello onStay={setHello} onDone={() => { setHello(false); load(); }} /></div>;
 
   const me = snap.me!;
   const f = loose(q.trim()), dms = convs.filter(x => (f ? loose(x.name).includes(f) : !!x.friend));
@@ -364,6 +374,9 @@ function Window() {
       <Grip k="list" label={T.zList} value={sizes.list} onSize={sizeTo} />
 
       <main className={(c ? 'incall' : '') + (bigNow ? ' large' + (chat ? '' : ' nochat') : '')}>
+        {snap.keep && (!snap.keep.saved || snap.keep.other) && !quietKey && friends.length > 0 && !c && (
+          <div className="bkbar" role="status"><Ic n="shield" size={18} /><span>{snap.keep.other ? T.bkOther(snap.keep.other) : T.bkBar}</span><button className="act" onClick={() => setSheet({ k: 'setup', page: 'keep' })}>{T.bkBarGo}</button><button className="ib" aria-label={T.close} title={T.close} onClick={() => { sessionStorage.setItem('call.keylater', '1'); setQuietKey(true); }}><Ic n="x" sw={2} size={14} /></button></div>
+        )}
         {ringing && (
           <div className="ringbar" role="alert">
             <Face who={ringing.from} hue={people.get(ringing.from)?.hue ?? 0} on size={80} talk />
@@ -438,7 +451,7 @@ function Window() {
 
       {nudged && <div className={'nudged ' + nudged.kind} key={nudged.n} role="status"><i aria-hidden="true">{pushSign(nudged.kind)}</i><span><Face hue={nudged.hue} on size={26} /><b>{T.pushed[nudged.kind]?.(nudged.name) ?? nudged.name}</b></span></div>}
       {sheet?.k === 'mood' && <Mood snap={snap} onClose={() => setSheet(null)} />}
-      {sheet?.k === 'setup' && <Setup snap={snap} call={call.current} load={load} onClose={() => setSheet(null)} words={words} onWords={n => { setWords(n); localStorage.setItem('call.words', String(n)); }} onSizes={sizesBack} />}
+      {sheet?.k === 'setup' && <Setup first={sheet.page} snap={snap} call={call.current} load={load} onClose={() => setSheet(null)} words={words} onWords={n => { setWords(n); localStorage.setItem('call.words', String(n)); }} onSizes={sizesBack} />}
       {sheet?.k === 'invite' && <Invite snap={snap} onClose={() => setSheet(null)} />}
       {sheet?.k === 'join' && <Join onClose={() => setSheet(null)} />}
       {sheet?.k === 'room' && <NewRoom friends={friends.filter(x => !x.blocked)} onClose={() => setSheet(null)} onMade={id => { setSheet(null); go(id); }} />}

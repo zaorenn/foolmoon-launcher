@@ -12,15 +12,20 @@
 //! for everything else through `Engine`'s methods. No method waits for the network unless it is
 //! `async`.
 
+pub mod boxes;
 pub mod carry;
 pub mod code;
 pub mod files;
+mod keep;
 mod link;
+pub mod back;
 pub mod look;
 pub mod media;
 pub mod pool;
 mod rooms;
 mod calls;
+pub mod seal;
+pub mod server;
 pub mod store;
 mod share;
 pub mod side;
@@ -64,6 +69,8 @@ struct Live {
     boot: u64,
     /// Messages on their way over this connection.
     flying: HashSet<String>,
+    /// What had to be told and went out lately: told again when this connection breaks on the way.
+    told: Vec<(Instant, Value)>,
     /// This PC and the friend's are in one network, straight, or helped; and how long the way is.
     way: &'static str,
     ms: u64,
@@ -155,6 +162,7 @@ pub struct Engine {
     save: Notify,
     broken: Notify,
     over: watch::Sender<bool>,
+    keep: keep::Keep,
 }
 
 pub fn now() -> u64 {
@@ -211,6 +219,27 @@ fn relay_mode(b: &Book) -> RelayMode {
     }
 }
 
+/// How this PC is reached, the same for everything that comes online here.
+fn endpoint(key: SecretKey, alpns: Vec<Vec<u8>>, mode: RelayMode, hide: bool) -> iroh::endpoint::Builder {
+    let transport = QuicTransportConfig::builder()
+        .keep_alive_interval(Duration::from_secs(15))
+        .max_idle_timeout(Some(VarInt::from_u32(40_000).into()))
+        .max_concurrent_bidi_streams(VarInt::from_u32(2))
+        .max_concurrent_uni_streams(VarInt::from_u32(4))
+        .datagram_receive_buffer_size(Some(1024 * 1024))
+        // a call's picture that cannot go out in time is better dropped than late
+        // (a whole picture of a game has to fit: cut off, it was asked for again, and again)
+        .datagram_send_buffer_size(512 * 1024)
+        .build();
+    let b = Endpoint::builder(presets::Minimal).secret_key(key).alpns(alpns).relay_mode(mode).transport_config(transport);
+    if hide {
+        b.clear_ip_transports()
+    } else {
+        // PCs in the same network find each other without any server
+        b.address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder().service_name("mooncall"))
+    }
+}
+
 impl Engine {
     /// Comes online with what the disk knows.
     pub async fn start(cfg: Config) -> Result<Arc<Engine>, String> {
@@ -236,25 +265,8 @@ impl Engine {
             book.hide = false;
         }
 
-        let transport = QuicTransportConfig::builder()
-            .keep_alive_interval(Duration::from_secs(15))
-            .max_idle_timeout(Some(VarInt::from_u32(40_000).into()))
-            .max_concurrent_bidi_streams(VarInt::from_u32(2))
-            .max_concurrent_uni_streams(VarInt::from_u32(4))
-            .datagram_receive_buffer_size(Some(1024 * 1024))
-            // a call's picture that cannot go out in time is better dropped than late
-            // (a whole picture of a game has to fit: cut off, it was asked for again, and again)
-            .datagram_send_buffer_size(512 * 1024)
-            .build();
-        let mode = relay_mode(&book);
-        let mut b = Endpoint::builder(presets::Minimal).secret_key(key.clone()).alpns(vec![ALPN.to_vec()]).relay_mode(mode).transport_config(transport);
-        if book.hide {
-            b = b.clear_ip_transports();
-        } else {
-            // PCs in the same network find each other without any server
-            b = b.address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder().service_name("mooncall"));
-        }
-        let ep = b.bind().await.map_err(|e| e.to_string())?;
+        let keep = keep::Keep::open(&cfg.disk)?;
+        let ep = endpoint(key.clone(), vec![ALPN.to_vec(), boxes::ALPN.to_vec()], relay_mode(&book), book.hide).bind().await.map_err(|e| e.to_string())?;
 
         let me = id_of(&ep.id());
         let e = Arc::new(Engine {
@@ -272,6 +284,7 @@ impl Engine {
             save: Notify::new(),
             broken: Notify::new(),
             over: watch::channel(false).0,
+            keep,
         });
         {
             let mut st = e.st();
@@ -288,6 +301,8 @@ impl Engine {
         tokio::spawn(e.clone().keep_dialling());
         tokio::spawn(e.clone().watch_place());
         tokio::spawn(e.clone().keep_calls());
+        tokio::spawn(e.clone().keep_backed());
+        tokio::spawn(e.clone().keep_looking());
         Ok(e)
     }
 
@@ -552,6 +567,7 @@ impl Engine {
             // still someone in a group both are in
             if st.known(id) { None } else { st.links.remove(id) }
         };
+        self.keep_unfriend(id);
         if let Some(l) = link {
             self.lost(id, true);
             l.conn.close(link::BYE, b"");
@@ -604,6 +620,7 @@ impl Engine {
         // before the state is held: the two are never held at once
         let pools: HashMap<String, (usize, usize)> = convs.into_iter().map(|c| { let n = self.pool_new(&c); (c, n) }).collect();
         let pool = |c: &str| pools.get(c).map(|n| json!({"n": n.0, "new": n.1}));
+        let keep = self.keep_snapshot();
         let st = self.st();
         let t = now();
         let live = |id: &str| st.links.get(id).map(|l| json!({"way": l.way, "ms": l.ms}));
@@ -616,6 +633,7 @@ impl Engine {
             "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "look": look::brief(&st.looks.me, &st.looks.here)},
             "ways": {"helpers": st.book.helpers, "own": st.book.own, "hide": st.book.hide},
             "online": st.relay.is_some(),
+            "keep": keep,
             "friends": st.book.friends.iter().map(|f| json!({
                 "id": f.id, "name": f.name, "nick": f.nick, "hue": f.hue, "seen": f.seen, "blocked": f.blocked, "muted": f.muted,
                 "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "status": st.status.get(&f.id), "pool": pool(&f.id), "look": st.looks.friends.get(&f.id).map(|l| look::brief(l, &st.looks.here)),

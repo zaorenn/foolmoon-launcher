@@ -4,6 +4,8 @@
 
 use crate::Lock;
 use crate::{messages, settings, vault};
+use mooncall::back::Back;
+use mooncall::seal::Proof;
 use mooncall::store::{Disk, Helpers};
 use mooncall::side::Gift;
 use mooncall::wire::Doing;
@@ -491,6 +493,19 @@ pub enum Do {
     PoolStop { conv: String, id: String },
     PoolRemove { conv: String, id: String },
     PoolSeen { conv: String },
+    /// The backup friends or a server keep: the key it opens with, who keeps it, and the second step.
+    KeepKey,
+    KeepSaved,
+    KeepNewKey,
+    KeepFriends { on: bool },
+    KeepHold { on: bool },
+    KeepServer { code: String },
+    KeepSecondNew,
+    KeepSecondOn,
+    KeepSecondOff,
+    KeepPasskey { id: String, name: String, answer: String },
+    KeepPasskeyOff { id: String },
+    KeepHere,
 }
 
 /// Runs in the engine's own runtime: some of it starts work that goes on.
@@ -613,7 +628,93 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
         Do::PoolStop { conv, id } => json!(e.pool_stop(&conv, &id)),
         Do::PoolRemove { conv, id } => json!(e.pool_remove(&conv, &id)?),
         Do::PoolSeen { conv } => json!(e.pool_seen(&conv)),
+        Do::KeepKey => json!(e.keep_key()),
+        Do::KeepSaved => json!(e.keep_saved_key()),
+        Do::KeepNewKey => json!(e.keep_new_key()),
+        Do::KeepFriends { on } => json!(e.keep_friends(on)),
+        Do::KeepHold { on } => json!(e.keep_hold(on)),
+        Do::KeepServer { code } => json!(e.keep_server(&code)?),
+        Do::KeepSecondNew => json!(e.keep_second_new()),
+        Do::KeepSecondOn => json!(e.keep_second_on()?),
+        Do::KeepSecondOff => json!(e.keep_second_off()),
+        Do::KeepPasskey { id, name, answer } => json!(e.keep_passkey(&id, &name, &answer)?),
+        Do::KeepPasskeyOff { id } => json!(e.keep_passkey_off(&id)),
+        Do::KeepHere => json!(e.keep_here()),
     })
+}
+
+/// Looking for one's own backup on a PC that does not have it. Beside the engine, which may be off or somebody else's until then.
+struct Looking {
+    back: Arc<Back>,
+    rt: Runtime,
+}
+static BACK: Mutex<Option<Looking>> = Mutex::new(None);
+
+fn back_over() {
+    let Some(b) = BACK.guard().take() else { return };
+    b.rt.block_on(b.back.stop());
+    b.rt.shutdown_timeout(Duration::from_millis(300));
+}
+fn looking<T>(f: impl FnOnce(&Back) -> Result<T, String>) -> Result<T, String> {
+    let b = BACK.guard().as_ref().map(|b| (b.back.clone(), b.rt.handle().clone())).ok_or("off")?;
+    let _in = b.1.enter();
+    f(&b.0)
+}
+
+/// Starts looking with the personal key.
+#[tauri::command]
+pub async fn call_back_start(app: AppHandle, key: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        back_over();
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("mooncall-back").enable_all().build().map_err(|e| e.to_string())?;
+        // the same helper servers this PC uses otherwise
+        let ways = engine().map(|e| e.snapshot()["ways"].clone()).unwrap_or_default();
+        let (helpers, own) = (serde_json::from_value(ways["helpers"].clone()).unwrap_or_default(), ways["own"].as_str().unwrap_or_default());
+        let back = rt.block_on(Back::start(&key, helpers, own, Box::new(move |v| tell(&app, v))))?;
+        let v = back.snapshot();
+        *BACK.guard() = Some(Looking { back, rt });
+        Ok(v)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn call_back_state() -> Result<Value, String> {
+    looking(|b| Ok(b.snapshot()))
+}
+/// Where else to look: a friend's invite code or a server's code.
+#[tauri::command]
+pub async fn call_back_code(code: String) -> Result<Value, String> {
+    looking(|b| b.code(&code).map(|_| b.snapshot()))
+}
+#[tauri::command]
+pub async fn call_back_stop() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(back_over).await.map_err(|e| e.to_string())
+}
+/// Fetches it, puts it in place and comes online with it. Says how many messages came back.
+#[tauri::command]
+pub async fn call_back_take(app: AppHandle, code: String, passkey: String, answer: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (b, rt) = BACK.guard().as_ref().map(|b| (b.back.clone(), b.rt.handle().clone())).ok_or("off")?;
+        let got = rt.block_on(b.fetch(&Proof { code, passkey, answer }))?;
+        drop(b);
+        if in_call() {
+            return Err("busy".into());
+        }
+        let was = settings::stored().call;
+        stop();
+        let n = got.put(&disk());
+        if n.is_ok() {
+            back_over();
+        }
+        // whichever it is now: the old one is still whole when that went wrong
+        if n.is_ok() || was {
+            turn(&app, true)?;
+        }
+        n
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

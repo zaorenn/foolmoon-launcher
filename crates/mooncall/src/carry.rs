@@ -18,6 +18,20 @@ fn stays(mut b: Book) -> Book {
     b
 }
 
+/// The book for a backup of everything: what was read and what is still owed stays in it. The same book always gives the same words.
+pub(crate) fn whole(b: &Book) -> Value {
+    fn sorted(v: Value) -> Value {
+        match v {
+            Value::Object(o) => o.into_iter().map(|(k, v)| (k, sorted(v))).collect::<std::collections::BTreeMap<_, _>>().into_iter().collect::<serde_json::Map<_, _>>().into(),
+            Value::Array(a) => a.into_iter().map(sorted).collect(),
+            v => v,
+        }
+    }
+    let mut c = stays(b.clone());
+    (c.owed, c.read, c.status) = (b.owed.clone(), b.read.clone(), b.status.clone());
+    sorted(json!(c))
+}
+
 /// None when MoonCall was never used here.
 pub fn pack(disk: &Disk) -> Option<(Value, Pictures)> {
     let key: String = disk.load("key.json")?;
@@ -25,7 +39,12 @@ pub fn pack(disk: &Disk) -> Option<(Value, Pictures)> {
     let look: Look = disk.load::<Value>("looks.json").and_then(|l| serde_json::from_value(l["me"].clone()).ok()).unwrap_or_default();
     let pic = |id: &str| disk.load::<String>(&crate::look::file(id)).and_then(|s| unb64(&s)).map(|b| (id.to_string(), b));
     let pics = [pic(&look.pic), pic(&look.back)];
-    Some((json!({"key": key, "book": book, "look": look}), pics))
+    let mut all = json!({"key": key, "book": book, "look": look});
+    // the personal key somebody wrote down goes on opening their backup
+    if let Some(k) = disk.load::<crate::keep::Mine>("keep.json").filter(|k| k.saved) {
+        all["keep"] = json!(k.still());
+    }
+    Some((all, pics))
 }
 
 /// Whether there is somebody here who would be lost.
@@ -38,8 +57,9 @@ pub fn unpack(disk: &Disk, from: &Value, pics: Pictures) -> Result<(), String> {
     let key = from["key"].as_str().filter(|k| crate::unhex::<32>(k).is_some()).ok_or("broken")?;
     let book: Book = serde_json::from_value(from["book"].clone()).map_err(|_| "broken")?;
     let mut look: Look = crate::look::tidy(serde_json::from_value(from["look"].clone()).unwrap_or_default());
+    let keep = serde_json::from_value::<crate::keep::Mine>(from["keep"].clone()).ok().filter(|k| crate::seal::read_key(&k.key).is_some()).map(crate::keep::Mine::moved);
     if disk.load::<String>("key.json").is_some_and(|k| k != key) {
-        for f in ["key", "book", "looks"] {
+        for f in ["key", "book", "looks", "keep"] {
             if let Some(v) = disk.load::<Value>(&format!("{f}.json")) {
                 if !disk.save(&format!("{f}.old.json"), &v) {
                     return Err("disk".into());
@@ -51,6 +71,11 @@ pub fn unpack(disk: &Disk, from: &Value, pics: Pictures) -> Result<(), String> {
         match p {
             Some((_, b)) if fine(&b) && crate::look::hash(&b) == *id && disk.save(&crate::look::file(id), &b64(&b)) => {}
             _ => id.clear(),
+        }
+    }
+    if let Some(k) = keep {
+        if !disk.save("keep.json", &k) {
+            return Err("disk".into());
         }
     }
     let friends = disk.load::<Value>("looks.json").map(|l| l["friends"].clone()).filter(Value::is_object).unwrap_or(json!({}));

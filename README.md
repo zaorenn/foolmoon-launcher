@@ -181,7 +181,8 @@ list. Groups stand down the left edge, each with a place to write and a voice ro
 in the notch and is answered there; during a call a small island beside the notch has the microphone
 and the red button. A shared game keeps moving: when the line is short the picture gets smaller, not
 slower. A file that could run something is taken by holding its button down, so nothing arrives by a
-stray click. It has its own entry in the Start menu and its own button on the taskbar. Off until you turn
+stray click. If your PC is wiped, a personal key brings your profile, friends and messages back from the friends who keep
+them sealed. It has its own entry in the Start menu and its own button on the taskbar. Off until you turn
 it on in Settings ▸ MoonCall.
 
 Every conversation has a pool where files, notes, links, looks and widgets stay for everybody in it, and come
@@ -427,7 +428,7 @@ and one focus session, straight from one another on this PC, with no server betw
 
 ### MoonCall
 
-- Messages with replies, reactions and taking back; files up to 500 MB; voice, video and screen sharing; groups of up to 24, with
+- Messages with replies, reactions and taking back; files up to 10 GB; voice, video and screen sharing; groups of up to 24, with
   a code to come in by; up to eight in one call.
 - A pool for every conversation: signed, kept on everybody's PC, and fetched from whoever has the file and is nearest.
 - Looks and widgets as presents, focus sessions together, a status line, and small pushes that come down in the notch.
@@ -441,6 +442,11 @@ and one focus session, straight from one another on this PC, with no server betw
   itself, and Windows is told that the file came from outside.
 - A profile, free down to the last frame: a picture or GIF of your own, another as the cover, two colours, frames, a few words.
 - Whoever shares a screen decides whether others may draw on it; whoever watches decides how loud it is for them.
+- A backup that outlives the PC, with no account and nothing to install: up to five friends keep it for you, sealed, and only your
+  personal key opens it. On a new PC you type the key; a friend who is online finds you and hands it over, usually within a minute.
+- A second step for it, if you want one: a backup code, and passkeys on your phone or a security key.
+- For companies and anybody with a server: [MoonKeep](docs/moonkeep.md), one small program that keeps the backups instead of friends,
+  or beside them. It cannot read them either.
 - A safety number both of you can read out; mute, block, a name of your own for each friend.
 - In Settings ▸ MoonCall: the free helper servers of the [iroh](https://iroh.computer) project, one of your own, or none; and hiding
   your internet address from friends.
@@ -714,7 +720,10 @@ something you ask for:
   be turned off in Settings ▸ Appearance.
 - **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see
   internet addresses, never what is written or said. Friends see your internet address unless you hide it. Conversations are kept on
-  the PCs of those in them only, always sealed for your Windows account like the list of friends and this PC's key, and MoonAgent does not read them.
+  the PCs of those in them, always sealed for your Windows account like the list of friends and this PC's key, and MoonAgent does not read them.
+  Once you saved your personal key, a few friends (or your own server) also keep a backup of your profile, friends, conversations and that
+  key of this PC, sealed with your personal key: they can see that it is yours, how large it is and when it changed, nothing in it. It can be
+  turned off in MoonCall's settings.
 - **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
   address of the page in your browser is read only when you ask to open it on another device.
 - **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those

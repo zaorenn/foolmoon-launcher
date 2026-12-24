@@ -7,14 +7,15 @@ import { Ways } from '../settings/call';
 import { allTo, DeviceRows, ShareRows, useAll, useDevices } from './devices';
 import { Through } from './gate';
 import { HIGH, LOW, voicing } from './voicing';
+import { Backup } from './backup';
 import { Profile } from './profile';
 import { ask, L, say, type Snap, T } from './parts';
 import { type Call, openMic, voice, type Voice } from './rtc';
 import { SheetBox } from './sheets';
 
 const pct = (n: number) => (L === 'tr' ? `%${n}` : `${n}%`);
-type Page = 'me' | 'sound' | 'chat' | 'files' | 'ways';
-const PAGES: [Page, string, string][] = [['me', 'smile', T.dMe], ['sound', 'mic', T.dSound], ['chat', 'chats', T.dChat], ['files', 'attach', T.dFiles], ['ways', 'globe', T.dWays]];
+export type Page = 'keep' | 'me' | 'sound' | 'chat' | 'files' | 'ways';
+const PAGES: [Page, string, string][] = [['me', 'smile', T.dMe], ['sound', 'mic', T.dSound], ['chat', 'chats', T.dChat], ['files', 'attach', T.dFiles], ['keep', 'shield', T.dKeep], ['ways', 'globe', T.dWays]];
 /** How large the words of a conversation are, in per cent. */
 export const WORDS = [90, 100, 115, 130];
 export const wordsNow = () => { const n = Number(localStorage.getItem('call.words')); return WORDS.includes(n) ? n : 100; };
@@ -79,8 +80,8 @@ function tryOut(id: string) {
   if (to) to.then(go, go); else go();
 }
 
-export function Setup({ snap, call, load, onClose, words, onWords, onSizes }: { snap: Snap; call: Call | null; load: () => void; onClose: () => void; words: number; onWords: (n: number) => void; onSizes: () => void }) {
-  const [page, setPage] = useState<Page>('me');
+export function Setup({ first = 'me', snap, call, load, onClose, words, onWords, onSizes }: { /** The page it opens on. */ first?: Page; snap: Snap; call: Call | null; load: () => void; onClose: () => void; words: number; onWords: (n: number) => void; onSizes: () => void }) {
+  const [page, setPage] = useState<Page>(first);
   const [bad, setBad] = useState('');
   const [v, setV] = useState(voice);
   const [dev] = useDevices(call);
@@ -129,6 +130,7 @@ export function Setup({ snap, call, load, onClose, words, onWords, onSizes }: { 
             <Row title={T.sFolder} sub={snap.folder}><button className="act" onClick={() => api.open(snap.folder).catch(fail)}>{T.sFolderShow}</button></Row>
             <p>{T.sFilesHow}</p>
           </>}
+          {page === 'keep' && <Backup snap={snap} load={load} onBad={setBad} />}
           {page === 'ways' && snap.ways && <><Ways snap={snap} load={load} onBad={setBad} Field={Row} Toggle={Sw} /><p>{T.sKept}</p></>}
           {bad && <p className="bad" role="alert">{bad}</p>}
         </div>

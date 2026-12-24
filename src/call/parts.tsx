@@ -34,6 +34,8 @@ export type Snap = {
   me?: { id: string; name: string; hue: number; status?: Status; look?: Look }; share?: { music: boolean; focus: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
   hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean; conv?: string; name?: string; pool?: boolean }[]; /** Files friends send come in without a question. */ welcome?: boolean;
+  /** One's own backup and those kept for friends. */
+  keep?: import('./backup').Kept;
 };
 
 /** "12 MB/s · 40 s left", as far as it is known. */
