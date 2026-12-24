@@ -544,8 +544,13 @@ It is careful by default:
     in or pasting its link.
   - **[Kokoro](https://github.com/thewh1teagle/kokoro-onnx)**: very natural English and eight more
     languages, 54 voices, on any CPU.
-  - **[Pocket TTS](https://github.com/kyutai-labs/pocket-tts)** by Kyutai: English, French, German,
-    Spanish, Italian, Portuguese and Dutch with 27 voices, fast on any CPU.
+  - **[Pocket TTS](https://github.com/kyutai-labs/pocket-tts)** by Kyutai: natural Turkish with
+    voice cloning from a short recording, and English, French, German, Spanish, Italian, Portuguese
+    and Dutch. No Python and no graphics card: about 230 MB of memory, ten times faster than speech
+    on two processor threads, and no processor time while it waits, so it can stay on all day.
+    Turkish is [alperiox/pocket-tts-turkish](https://huggingface.co/alperiox/pocket-tts-turkish) (MIT); its
+    ready voices are learned from Kyutai's [recordings](https://huggingface.co/kyutai/tts-voices):
+    Alba MacKenna and VCTK (CC BY 4.0), Voice-Zero and donated voices (CC0).
   - **[MOSS-TTS-Nano](https://github.com/OpenMOSS/MOSS-TTS-Nano)**: many languages including
     Turkish, and voice cloning from a recording, on the CPU without PyTorch.
   - **[Chatterbox](https://github.com/resemble-ai/chatterbox)** Turbo and Multilingual V3: 23

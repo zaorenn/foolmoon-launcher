@@ -111,6 +111,8 @@ mod skills;
 mod tray;
 mod voice;
 mod piper_own;
+mod pocket;
+mod tr_words;
 mod waits;
 mod wake;
 mod winkey;

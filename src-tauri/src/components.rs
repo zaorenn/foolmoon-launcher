@@ -29,7 +29,7 @@ static PIPER_LANE: Mutex<()> = Mutex::new(());
 fn lane(id: &str) -> Option<&'static Mutex<()>> {
     match id {
         "whisper" => Some(&WHISPER_LANE),
-        "kokoro" | "pocket" | "moss" | "chatterbox" => Some(&PYTHON_LANE),
+        "kokoro" | "moss" | "chatterbox" => Some(&PYTHON_LANE),
         _ if id == "piper" || id.starts_with("piper:") => Some(&PIPER_LANE),
         _ => None,
     }
@@ -197,7 +197,7 @@ pub fn list() -> Vec<Component> {
     for (id, name_tr, name_en, source, size) in [
         ("piper", "Piper (hafif doğal sesler; kendi sesini de ekleyebilirsin)", "Piper (light natural voices; add your own too)", "https://github.com/rhasspy/piper", "≈ 25 MB + 60 MB"),
         ("kokoro", "Kokoro (çok doğal İngilizce, her PC)", "Kokoro (very natural English, any PC)", "https://github.com/thewh1teagle/kokoro-onnx", "≈ 250 MB"),
-        ("pocket", "Pocket TTS (doğal İngilizce ve 6 dil, ekran kartı gerekmez)", "Pocket TTS (natural English and 6 more languages, no GPU needed)", "https://github.com/kyutai-labs/pocket-tts", "≈ 700 MB"),
+        ("pocket", "Pocket TTS (Türkçe ve 7 dil, klonlama, en hafifi)", "Pocket TTS (Turkish and 7 more languages, cloning, very light)", "https://github.com/kyutai-labs/pocket-tts", "≈ 230–430 MB"),
         ("moss", "MOSS-TTS-Nano (Türkçe, klonlama, işlemcide)", "MOSS-TTS-Nano (Turkish, cloning, on the CPU)", "https://github.com/OpenMOSS/MOSS-TTS-Nano", "≈ 850 MB"),
         ("chatterbox", "Chatterbox Turbo + Multilingual V3 (klonlama, güçlü PC)", "Chatterbox Turbo + Multilingual V3 (cloning, strong PC)", "https://github.com/resemble-ai/chatterbox", "≈ 4–6 GB"),
     ] {
@@ -487,7 +487,7 @@ fn needs(id: &str) -> u64 {
         "model-turbo" => 800_000_000,
         "piper" => 250_000_000,
         "kokoro" => 1_500_000_000,
-        "pocket" => 2_000_000_000,
+        "pocket" => 1_000_000_000,
         "moss" => 1_500_000_000,
         "chatterbox" => 10_000_000_000,
         _ => 150_000_000, // one Piper voice

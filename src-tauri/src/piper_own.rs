@@ -160,6 +160,10 @@ pub fn keep(dir: &Path, f: &Found) -> Result<String, String> {
         .map(|n| if n == 1 { first.clone() } else { format!("{head}_{n}-{quality}") })
         .find(|id| std::fs::metadata(dir.join(format!("{id}.onnx"))).map(|m| m.len() == size).unwrap_or(true))
         .unwrap_or(first);
+    // Piper reads a sound of one letter only, and turns a whole voice down for a longer one ("aɪ"), which it could never say anyway
+    if let Some(map) = config["phoneme_id_map"].as_object_mut() {
+        map.retain(|k, _| k.chars().count() == 1);
+    }
     config["foolmoon_name"] = json!(shown);
     let (to, part) = (dir.join(format!("{id}.onnx")), dir.join(format!("{id}.onnx.new")));
     if to != f.model {

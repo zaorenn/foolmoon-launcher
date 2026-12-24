@@ -83,9 +83,9 @@ const MOSS_MODELS: [(&str, &str, &[&str]); 2] = [
 
 pub const ENGINES: [&str; 6] = ["windows", "piper", "kokoro", "pocket", "moss", "chatterbox"];
 /// The engines that run in the Python worker.
-const WORKER_ENGINES: [&str; 4] = ["kokoro", "pocket", "moss", "chatterbox"];
+const WORKER_ENGINES: [&str; 3] = ["kokoro", "moss", "chatterbox"];
 
-fn dir() -> PathBuf {
+pub(crate) fn dir() -> PathBuf {
     crate::tools::bin_dir().join("tts")
 }
 
@@ -101,14 +101,9 @@ fn models(engine: &str) -> PathBuf {
     dir().join(engine).join("models")
 }
 
-/// Where an engine's Hugging Face downloads go. Pocket keeps its own, so removing Chatterbox
-/// (which shares the older folder) does not take Pocket's weights with it.
-fn hf_home(engine: &str) -> PathBuf {
-    if engine == "pocket" {
-        dir().join("pocket").join("hf")
-    } else {
-        dir().join("hf")
-    }
+/// Where the engines' Hugging Face downloads go.
+fn hf_home() -> PathBuf {
+    dir().join("hf")
 }
 
 fn piper_dir() -> PathBuf {
@@ -128,7 +123,8 @@ pub fn installed(engine: &str) -> bool {
         "windows" => true,
         "piper" => piper_exe().is_some(),
         "kokoro" => python("kokoro").is_file() && models("kokoro").join("kokoro-v1.0.int8.onnx").is_file() && models("kokoro").join("voices-v1.0.bin").is_file(),
-        "chatterbox" | "moss" | "pocket" => python(engine).is_file() && models(engine).join("ready").is_file(),
+        "pocket" => crate::pocket::installed(),
+        "chatterbox" | "moss" => python(engine).is_file() && models(engine).join("ready").is_file(),
         _ => false,
     }
 }
@@ -139,26 +135,21 @@ pub fn installed(engine: &str) -> bool {
 /// Languages Kokoro has voices for (the first letter of a voice id, see kokoro_lang).
 const KOKORO_LANGS: [&str; 8] = ["en", "es", "fr", "hi", "it", "ja", "pt", "zh"];
 
-/// Languages Pocket TTS has a model for.
-const POCKET_LANGS: [&str; 7] = ["en", "fr", "de", "pt", "it", "es", "nl"];
-
 /// Pocket's voices: (id, language it was recorded in, gender). Every language's model can use
-/// every voice.
-const POCKET_VOICES: [(&str, &str, &str); 27] = [
+/// every voice. (Two more, cosette and jean, come from recordings not free for any use.)
+const POCKET_VOICES: [(&str, &str, &str); 25] = [
     ("alba", "en-GB", "female"),
     ("anna", "en-GB", "female"),
     ("azelma", "en-GB", "female"),
     ("bill_boerst", "en-US", "male"),
     ("caro_davy", "en-US", "female"),
     ("charles", "en-GB", "male"),
-    ("cosette", "en-US", "female"),
     ("eponine", "en-GB", "female"),
     ("eve", "en-GB", "female"),
     ("fantine", "en-GB", "female"),
     ("george", "en-GB", "male"),
     ("jane", "en-GB", "female"),
     ("javert", "en-US", "male"),
-    ("jean", "en-US", "male"),
     ("marius", "en-US", "male"),
     ("mary", "en-GB", "female"),
     ("michael", "en-GB", "male"),
@@ -189,11 +180,12 @@ const MOSS_VOICES: [(&str, &str, &str); 9] = [
 ];
 
 /// A voice an engine can use as it is, or "" for its default. For the engines with fixed
-/// voices: the chosen id when it is one of them; MOSS also takes a clip on disk.
+/// voices: the chosen id when it is one of them; Pocket and MOSS also take a clip on disk.
 fn known_voice(engine: &str, voice: &str) -> String {
+    let clip = || in_clips(Path::new(voice)) && Path::new(voice).is_file();
     let ok = match engine {
-        "pocket" => POCKET_VOICES.iter().any(|v| v.0 == voice),
-        "moss" => MOSS_VOICES.iter().any(|v| v.0 == voice) || (in_clips(Path::new(voice)) && Path::new(voice).is_file()),
+        "pocket" => POCKET_VOICES.iter().any(|v| v.0 == voice) || clip(),
+        "moss" => MOSS_VOICES.iter().any(|v| v.0 == voice) || clip(),
         _ => true,
     };
     if ok { voice.into() } else { String::new() }
@@ -269,7 +261,7 @@ static FETCHING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The engine and voice that should read a sentence in `lang`, given the user's choice. A
 /// language the chosen voice cannot speak gets one that can: another Piper voice (downloaded in
-/// the background the first time), or for Kokoro and Pocket, which have no Turkish, a Piper voice
+/// the background the first time), or for Kokoro, which has no Turkish, a Piper voice
 /// when there is one. With nothing better the Windows voice for that language reads it.
 pub fn fit(app: &AppHandle, engine: &str, voice: &str, lang: &str) -> (String, String) {
     let piper_for = |lang: &str| -> Option<String> {
@@ -295,12 +287,15 @@ pub fn fit(app: &AppHandle, engine: &str, voice: &str, lang: &str) -> (String, S
         },
         "kokoro" => ("kokoro".into(), kokoro_fit(voice, lang)),
         "pocket" | "moss" | "chatterbox" if !installed(engine) => ("windows".into(), String::new()),
-        // Pocket has no model for Turkish and most other languages: those go to Piper when it
-        // is there, else to the Windows voice.
-        "pocket" if !lang.is_empty() && !POCKET_LANGS.contains(&lang) => match piper_for(lang) {
-            Some(v) => ("piper".into(), v),
-            None => ("windows".into(), String::new()),
-        },
+        // A language Pocket has no model for, or whose model is still on its way: Piper when it is
+        // there, else the Windows voice.
+        "pocket" if !crate::pocket::ready(pocket_lang(lang)) => {
+            if crate::pocket::speaks(lang) {
+                fetch_pocket(app, lang);
+            }
+            let v = if crate::pocket::speaks(lang) { backup(lang) } else { piper_for(lang) };
+            v.map_or(("windows".into(), String::new()), |v| ("piper".into(), v))
+        }
         "pocket" | "moss" => (engine.into(), known_voice(engine, voice)),
         _ => (engine.into(), voice.into()),
     }
@@ -308,6 +303,33 @@ pub fn fit(app: &AppHandle, engine: &str, voice: &str, lang: &str) -> (String, S
 
 fn have_lang(v: &Option<String>, lang: &str) -> bool {
     v.as_deref().is_some_and(|v| piper_speaks(v, lang))
+}
+
+/// The language Pocket speaks when none is known.
+fn pocket_lang(lang: &str) -> &str {
+    match lang {
+        "" if crate::tools::tr() => "tr",
+        "" => "en",
+        l => l,
+    }
+}
+
+/// Brings Pocket's model for `lang` in the background, once per run.
+fn fetch_pocket(app: &AppHandle, lang: &str) {
+    let mark = format!("pocket:{lang}");
+    {
+        let mut f = FETCHING.guard();
+        if f.contains(&mark) {
+            return;
+        }
+        f.push(mark);
+    }
+    let (app, lang) = (app.clone(), lang.to_string());
+    std::thread::spawn(move || {
+        if let Err(e) = crate::pocket::install(&app, &lang) {
+            crate::logs::write("foolmoon", &format!("Pocket TTS: the model for {lang} did not come: {e}"));
+        }
+    });
 }
 
 /// Downloads a Piper voice for `lang` in the background, once per run.
@@ -344,7 +366,7 @@ pub fn fit_quiet(engine: &str, voice: &str, lang: &str) -> String {
 // ---------------------------------------------------------------------------------------------
 // Installing
 
-fn progress(app: &AppHandle, id: &str, msg: &str) {
+pub(crate) fn progress(app: &AppHandle, id: &str, msg: &str) {
     crate::components::note(msg);
     let _ = app.emit("component-progress", json!({"id": id, "done": 0, "total": 0, "msg": msg}));
 }
@@ -353,7 +375,7 @@ fn progress(app: &AppHandle, id: &str, msg: &str) {
 fn run_step(app: &AppHandle, id: &str, mut cmd: Command) -> Result<(), String> {
     cmd.env("UV_CACHE_DIR", dir().join("cache"))
         .env("UV_PYTHON_INSTALL_DIR", dir().join("python"))
-        .env("HF_HOME", hf_home(id))
+        .env("HF_HOME", hf_home())
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1")
         // uv unpacks on every core at once otherwise; half of them leaves the PC usable
@@ -519,15 +541,6 @@ fn prefetch(app: &AppHandle, engine: &str) -> Result<(), String> {
     std::fs::write(m.join("ready"), b"1").map_err(|e| e.to_string())
 }
 
-fn install_pocket(app: &AppHandle) -> Result<(), String> {
-    let uv = make_venv(app, "pocket", "pocket")?;
-    // Pocket is made for the CPU: the CPU build of torch is a fraction of the CUDA one.
-    let mut c = Command::new(&uv);
-    c.args(["pip", "install", "--python"]).arg(python("pocket")).args(["--torch-backend", "cpu", "pocket-tts==4.0.1", "soundfile>=0.12"]);
-    run_step(app, "pocket", c)?;
-    prefetch(app, "pocket")
-}
-
 fn install_moss(app: &AppHandle) -> Result<(), String> {
     let uv = make_venv(app, "moss", "moss")?;
     // No torch: the worker reads voice clips with soundfile instead.
@@ -585,7 +598,14 @@ pub fn install(app: &AppHandle, id: &str) -> Result<(), String> {
     stop_worker();
     match id {
         "kokoro" => install_kokoro(app),
-        "pocket" => install_pocket(app),
+        "pocket" => {
+            // what is on the screen, and what the replies are in when that differs
+            crate::pocket::install(app, pocket_lang(""))?;
+            match reply_lang() {
+                l if l != pocket_lang("") && crate::pocket::speaks(&l) => crate::pocket::install(app, &l),
+                _ => Ok(()),
+            }
+        }
         "moss" => install_moss(app),
         "chatterbox" => install_chatterbox(app),
         "piper" => install_piper(app),
@@ -896,7 +916,7 @@ pub fn voices(engine: &str) -> Result<Vec<VoiceInfo>, String> {
             v.extend(clips().into_iter().map(clip_voice));
             v
         }
-        "pocket" => POCKET_VOICES.iter().map(fixed_voice).collect(),
+        "pocket" => POCKET_VOICES.iter().map(fixed_voice).chain(clips().into_iter().map(clip_voice)).collect(),
         "moss" => MOSS_VOICES.iter().map(fixed_voice).chain(clips().into_iter().map(clip_voice)).collect(),
         _ => vec![],
     })
@@ -972,6 +992,7 @@ pub fn remove_clip(id: &str) -> Result<(), String> {
     if !in_clips(p) {
         return Err("not a voice clip".into());
     }
+    crate::pocket::forget(id);
     std::fs::remove_file(p).map_err(|e| e.to_string())
 }
 
@@ -984,7 +1005,7 @@ pub struct Hardware {
     pub vram_mb: u64,
     pub ram_mb: u64,
     pub cores: usize,
-    /// "chatterbox", "kokoro" or "piper".
+    /// "pocket" or "piper".
     pub suggest: &'static str,
 }
 
@@ -1021,13 +1042,9 @@ pub fn hardware_quick() -> Hardware {
 
 pub fn hardware() -> Hardware {
     let Hardware { gpu, vram_mb, ram_mb, cores, .. } = hardware_quick();
-    // Chatterbox brings about 10 GB of Python packages and weights; suggest it only where they fit.
-    let room = crate::components::free() > 12_000_000_000;
-    let suggest = if vram_mb >= 6000 && room {
-        "chatterbox"
-    } else if ram_mb >= 8000 && cores >= 4 {
-        // Kokoro has no Turkish; MOSS does, and needs no graphics card
-        if crate::tools::tr() { "moss" } else { "kokoro" }
+    // Natural, cloning (in Turkish), and next to nothing while it waits: Pocket, wherever it runs.
+    let suggest = if ram_mb >= 3500 && crate::pocket::runs_here() {
+        "pocket"
     } else {
         "piper"
     };
@@ -1070,12 +1087,17 @@ static FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 static REQ_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub fn stop_worker() {
+    crate::pocket::stop();
     WORKER_PROC.guard().take();
 }
 
 /// Stops the worker when it has not spoken for `idle`. One busy with a sentence holds the lock and
 /// is left alone. The next reply starts it again, waiting for the model to load.
 pub fn reap_worker(idle: Duration) {
+    // Pocket takes no processor time and little memory: it goes only when the user set a time themselves
+    if crate::settings::stored().engines_idle != 0 {
+        crate::pocket::reap(idle);
+    }
     let Ok(mut slot) = WORKER_PROC.try_lock() else { return };
     if let Some(w) = slot.as_ref().filter(|w| w.used.elapsed() > idle) {
         crate::logs::write("foolmoon", &format!("{} voice unused for {} min, stopped to give its memory back", w.engine, idle.as_secs() / 60));
@@ -1096,7 +1118,7 @@ pub fn stop_idle_gpu_worker() -> bool {
 
 /// Whether a neural voice is loaded right now.
 pub fn worker_running() -> bool {
-    WORKER_PROC.guard().is_some()
+    WORKER_PROC.guard().is_some() || crate::pocket::running()
 }
 
 /// The worker's answer to request `id` (any answer for None), waiting at most `limit`. Answers
@@ -1147,9 +1169,8 @@ fn spawn_worker(engine: &str) -> Result<Worker, String> {
         .arg(&script)
         .arg(engine)
         .arg(models(engine))
-        .env("HF_HOME", hf_home(engine))
-        // Pocket fetches a language's model the first time a reply needs it.
-        .env("HF_HUB_OFFLINE", if engine == "pocket" { "0" } else { "1" })
+        .env("HF_HOME", hf_home())
+        .env("HF_HUB_OFFLINE", "1")
         .env("PYTHONIOENCODING", "utf-8")
         // Turkish Windows reads files as cp1254 otherwise, and libraries that open UTF-8 files fail
         .env("PYTHONUTF8", "1")
@@ -1278,6 +1299,7 @@ fn synth_now(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) -> R
                 return Err("Piper failed".into());
             }
         }
+        "pocket" => crate::pocket::say(text, voice, pocket_lang(lang), &out)?,
         e if WORKER_ENGINES.contains(&e) => {
             request(engine, &json!({"op": "say", "text": text, "voice": voice, "lang": lang, "speed": speed, "out": out}))?;
         }
@@ -1329,15 +1351,26 @@ pub fn prepare(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) {
     });
 }
 
+/// The language replies are usually in.
+fn reply_lang() -> String {
+    match crate::settings::stored().reply_lang {
+        l if l.is_empty() => if crate::tools::tr() { "tr" } else { "en" }.into(),
+        l => l.get(..2).unwrap_or("en").to_lowercase(),
+    }
+}
+
 /// Loads the model in the background, for the language replies are usually in, so the first
 /// reply does not wait minutes for it.
 pub fn warm(engine: &str) {
-    if WORKER_ENGINES.contains(&engine) && installed(engine) {
+    if engine == "pocket" && installed(engine) {
+        std::thread::spawn(|| {
+            let voice = known_voice("pocket", &crate::settings::stored().speech().1);
+            let _ = crate::pocket::warm(&voice, pocket_lang(&reply_lang()));
+        });
+    } else if WORKER_ENGINES.contains(&engine) && installed(engine) {
         let engine = engine.to_string();
         std::thread::spawn(move || {
-            let s = crate::settings::stored();
-            let lang = if !s.reply_lang.is_empty() { s.reply_lang } else if crate::tools::tr() { "tr".into() } else { "en".into() };
-            let _ = request(&engine, &json!({"op": "load", "lang": lang}));
+            let _ = request(&engine, &json!({"op": "load", "lang": reply_lang()}));
         });
     }
 }
@@ -1377,6 +1410,23 @@ mod tests {
     }
 
     /// Asks Hugging Face for real; the model itself is not fetched:
+    /// A voice from the internet is added and speaks. APPDATA=<a folder with only Piper in it> cargo test --lib real_voice_speaks -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_voice_speaks() {
+        assert!(piper_exe().is_some() && piper_on_disk().is_empty());
+        let get = |from: &str, to: &Path| crate::components::fetch(from, to, &Default::default(), &mut |_, _| ());
+        let ids = piper_fetch("https://huggingface.co/dcx514ai/piper-tr-turkish-tts-high", &get).unwrap();
+        let (wav, ms) = synth_now("piper", "Kendi sesimi ekledim ve konuşuyor.", &ids[0], "tr", 1.0).unwrap();
+        println!("{ids:?} {} {ms} ms", wav.display());
+        assert!(ms > 1000);
+        if let Some(to) = std::env::var_os("FM_OUT") {
+            std::fs::copy(&wav, Path::new(&to).join("piper.wav")).unwrap();
+        }
+        piper_remove(&ids[0]).unwrap();
+        assert!(piper_on_disk().is_empty());
+    }
+
     /// APPDATA=<an empty folder> cargo test --lib real_voice_links -- --ignored --nocapture
     #[test]
     #[ignore]
@@ -1419,6 +1469,8 @@ mod tests {
     fn fixed_voices_are_checked() {
         assert_eq!(known_voice("pocket", "alba"), "alba");
         assert_eq!(known_voice("pocket", "af_heart"), "");
+        assert_eq!(known_voice("pocket", "cosette"), "");
+        assert_eq!(known_voice("pocket", "C:/Windows/win.ini"), "");
         assert_eq!(known_voice("moss", "Ava"), "Ava");
         assert_eq!(known_voice("moss", "Trump"), "");
         assert_eq!(fixed_voice(&POCKET_VOICES[3]).name, "Bill Boerst");

@@ -7,7 +7,16 @@
   changed version opens its source, says it is based on FoolMoon by zaorenn, marks what was changed, and uses a name and a logo of their own.
   The terms are in LICENSE and NOTICE. Versions published before stay MIT.
 
+### A natural voice that can stay on all day
+- Pocket TTS now speaks Turkish, and clones a voice from a short recording in Turkish. It is a small program of its own instead of 2 GB of
+  Python: about 230 MB of memory, two processor threads while it speaks and nothing while it waits. A short sentence is ready in about a
+  quarter of a second. It is the suggested voice now. If you had it before, install it once more.
+- Numbers, hours, dates, percentages and units are read right in Turkish ("%30'a": "yüzde otuza").
+- Two of its voices, Cosette and Jean, are gone: their recordings are not free for any use.
+- What MoonAgent does without a model (volume, timers, apps, notes, your own commands) is said aloud in this voice too.
+
 ### Voices of your own
+- A Piper voice whose settings name sounds of two letters, the most used Turkish one among them, speaks instead of being turned down.
 - Settings, Speech, Piper: drag a voice in (its .onnx and .json, a folder or a zip) or paste the link of its page, and it is downloaded, tried
   out and chosen. A voice can be removed there too.
 - Piper's list now holds only voices whose licence allows any use. The others are gone from it, the only Turkish one among them; the ones you

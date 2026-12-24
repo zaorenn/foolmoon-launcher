@@ -15,7 +15,7 @@ const ENGINES: { id: Engine; icon: string; tags: (keyof typeof TX.en.tags)[] }[]
   { id: 'windows', icon: 'win', tags: ['offline', 'tr', 'light'] },
   { id: 'piper', icon: 'vol', tags: ['offline', 'own', 'light'] },
   { id: 'kokoro', icon: 'sparkle', tags: ['offline'] },
-  { id: 'pocket', icon: 'note', tags: ['offline', 'light'] },
+  { id: 'pocket', icon: 'note', tags: ['offline', 'tr', 'clone', 'light'] },
   { id: 'moss', icon: 'globe', tags: ['offline', 'tr', 'clone'] },
   { id: 'chatterbox', icon: 'mic', tags: ['offline', 'tr', 'clone', 'gpu'] },
 ];
@@ -39,10 +39,10 @@ const lang2 = (l: string) => (l || '').slice(0, 2).toLowerCase();
 // Engines that speak only some languages; the others read everything.
 const SPEAKS: Partial<Record<Engine, string[]>> = {
   kokoro: ['en', 'es', 'fr', 'hi', 'it', 'ja', 'pt', 'zh'],
-  pocket: ['en', 'fr', 'de', 'pt', 'it', 'es', 'nl'],
+  pocket: ['tr', 'en', 'fr', 'de', 'pt', 'it', 'es', 'nl'],
 };
 // Engines that clone a voice from a dropped clip.
-const CLONES: Engine[] = ['moss', 'chatterbox'];
+const CLONES: Engine[] = ['pocket', 'moss', 'chatterbox'];
 // Engines whose speed is fixed.
 const FIXED_SPEED: Engine[] = ['pocket', 'moss'];
 
@@ -272,6 +272,7 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
         <span className="di"><Ic n="mic" sw={1.6} size={22} /></span>
         <b>{drag ? T.dropHere : T.drop}</b>
         <small>{T.dropSub}</small>
+        {view === 'pocket' && <small>{T.trOnly}</small>}
         {dropErr && <small className="bad">{dropErr}</small>}
       </div>
       <div className="grp">{T.clones}</div>

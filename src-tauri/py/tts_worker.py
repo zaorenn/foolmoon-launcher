@@ -6,7 +6,7 @@ every request gets exactly one JSON line back on stdout, carrying the request's 
 libraries print goes to stderr so it never mixes with the replies.
 
     python tts_worker.py kokoro <models dir>
-    python tts_worker.py chatterbox|moss|pocket <models dir> [--prefetch]
+    python tts_worker.py chatterbox|moss <models dir> [--prefetch]
 """
 
 import json
@@ -224,52 +224,7 @@ class MossEngine:
         self.runtime().warmup()
 
 
-class PocketEngine:
-    """Kyutai's Pocket TTS: one small model per language, made for the CPU."""
-
-    LANGS = {"en": "english", "fr": "french", "de": "german", "pt": "portuguese", "it": "italian", "es": "spanish", "nl": "dutch"}
-    # The voice each language's model is shown with.
-    HOME = {"fr": "estelle", "de": "juergen", "pt": "rafael", "it": "giovanni", "es": "lola", "nl": "daan"}
-
-    def __init__(self, models):
-        self.models = {}
-        self.states = {}
-
-    def model(self, lang):
-        lang = lang if lang in self.LANGS else "en"
-        if lang not in self.models:
-            from pocket_tts import TTSModel
-
-            self.models[lang] = TTSModel.load_model(language=self.LANGS[lang])
-        return lang, self.models[lang]
-
-    def load(self, lang):
-        self.model(lang)
-
-    def voices(self):
-        from pocket_tts.utils.utils import _ORIGINS_OF_PREDEFINED_VOICES
-
-        return sorted(_ORIGINS_OF_PREDEFINED_VOICES)
-
-    def say(self, text, voice, lang, speed, out):
-        lang, m = self.model(lang)
-        # A clip is only cloned when the weights that allow it could be fetched.
-        if voice and os.path.isfile(voice) and m.has_voice_cloning:
-            key = (lang, voice, os.path.getmtime(voice))
-        else:
-            voice = voice if voice in self.voices() else self.HOME.get(lang, "alba")
-            key = (lang, voice)
-        if key not in self.states:
-            self.states[key] = m.get_state_for_audio_prompt(voice)
-        audio = m.generate_audio(self.states[key], text)
-        return save_wav(out, audio.detach().cpu().numpy(), m.sample_rate)
-
-    def prefetch(self):
-        _, m = self.model("en")
-        self.states[("en", "alba")] = m.get_state_for_audio_prompt("alba")
-
-
-ENGINES = {"kokoro": KokoroEngine, "chatterbox": ChatterboxEngine, "moss": MossEngine, "pocket": PocketEngine}
+ENGINES = {"kokoro": KokoroEngine, "chatterbox": ChatterboxEngine, "moss": MossEngine}
 
 
 def main():
