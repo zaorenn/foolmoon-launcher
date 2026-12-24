@@ -212,7 +212,8 @@ function Window() {
   }, [snap, !!early.current]);
   useEffect(() => () => call.current?.end(), []);
   const want = useRef(false);
-  const fullTo = (yes: boolean) => { if (yes) setBig(true); setFull(was => { if (was !== yes) getCurrentWindow().setFullscreen(yes).catch(() => {}); return yes; }); };
+  // the whole screen is the call's: the conversation steps aside for it (its button brings it back) and is as it was afterwards
+  const fullTo = (yes: boolean) => { if (yes) setBig(true); if (yes !== full) setChat(yes ? false : kept('call.chat', true)); setFull(was => { if (was !== yes) getCurrentWindow().setFullscreen(yes).catch(() => {}); return yes; }); };
   useEffect(() => { document.documentElement.toggleAttribute('data-full', full); }, [full]);
   const keys = useRef((_: KeyboardEvent) => {});
   keys.current = e => {
@@ -433,7 +434,7 @@ function Window() {
             <button className={'hb' + (pool ? ' on' : '')} aria-pressed={pool} title={T.poolOf} aria-label={T.poolOf} onClick={() => setPool(p => !p)}><Ic n="box" size={20} />{!pool && !!(here.friend ?? here.group)?.pool?.new && <em>{(here.friend ?? here.group)!.pool!.new}</em>}</button>
             <button className={'hb' + (side ? ' on' : '')} aria-pressed={side} title={T.people} aria-label={T.people} onClick={() => sideTo(!side)}><Ic n="people" size={20} /></button>
           </header>
-          {c && c.conv === here.id && call.current && <Stage call={call.current} c={c} me={me} people={people} gone={gone} big={big} full={full} chat={chat} unread={here.unread} onFull={() => fullTo(!full)} onChat={() => { setChat(!chat); localStorage.setItem('call.chat', chat ? '0' : '1'); }} deaf={deaf} mic={micOn} onMic={micTo} onBig={() => { if (full) fullTo(false); else setBig(b => !b); }} name={callName} onLeave={leave} />}
+          {c && c.conv === here.id && call.current && <Stage call={call.current} c={c} me={me} people={people} gone={gone} big={big} full={full} chat={chat} unread={here.unread} onFull={() => fullTo(!full)} onChat={() => { setChat(!chat); if (!full) localStorage.setItem('call.chat', chat ? '0' : '1'); }} deaf={deaf} mic={micOn} onMic={micTo} onBig={() => { if (full) fullTo(false); else setBig(b => !b); }} name={callName} onLeave={leave} />}
           {c && c.conv === here.id && call.current && (bigNow ? chat && <Grip k="chat" after label={T.zChat} value={sizes.chat} onSize={sizeTo} /> : <Grip k="stage" label={T.zStage} value={sizes.stage} onSize={sizeTo} />)}
           <div className="under">
             {pool ? <PoolPage x={here} ago={when} moving={moving} onBad={setBad} bad={bad} /> : <div className="convo">

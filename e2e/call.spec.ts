@@ -360,13 +360,42 @@ test('two windows in a call hear and see each other, and find each other again',
   await expect(a.locator('.convo textarea')).toBeHidden();
   await a.locator('.stage').getByRole('button', { name: 'Show the chat' }).click();
   // the whole screen, and back with Escape (the pen first)
-  await a.keyboard.press('F11');
+  await a.locator('.scr').getByRole('button', { name: 'Full screen' }).click();
   await expect(a.locator('.rail')).toBeHidden();
-  await expect(a.locator('.convo textarea')).toBeVisible();
-  await a.screenshot({ path: test.info().outputPath('full.png') });
+  // the shared screen has all of it; the conversation comes back with its button
+  await expect(a.locator('.convo textarea')).toBeHidden();
+  const whole = () => a.locator('.scr').evaluate(e => { const r = e.getBoundingClientRect(); return [r.x, Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom)]; });
+  expect(await whole()).toEqual([0, 0, 0]);
   await a.keyboard.press('Escape');
+  await a.mouse.move(500, 350);
+  await a.screenshot({ path: test.info().outputPath('full.png') });
+  // what lies on the picture goes away while the hand rests, and is back when it moves
+  await expect(a.locator('.stage')).toHaveClass(/calm/, { timeout: 6000 });
+  await expect(a.locator('.ctl')).toHaveCSS('opacity', '0');
+  await a.screenshot({ path: test.info().outputPath('calm.png') });
+  await a.mouse.move(560, 380);
+  await expect(a.locator('.ctl')).toHaveCSS('opacity', '1');
+  await a.locator('.stage').getByRole('button', { name: 'Show the chat' }).click();
+  await expect(a.locator('.convo textarea')).toBeVisible();
   await a.keyboard.press('Escape');
   await expect(a.locator('.rail')).toBeVisible();
+  await expect(a.locator('.convo textarea')).toBeVisible();
+  // somebody is brought to the front; the screen waits among the tiles, and everybody can be shown alike
+  await a.getByRole('button', { name: 'Bring to the front: Elif' }).click();
+  await expect(a.locator('.scr.one')).toContainText('Elif');
+  await expect(a.locator('.tile.tscr')).toHaveCount(1);
+  await a.screenshot({ path: test.info().outputPath('front.png') });
+  await a.locator('.sthead').getByRole('button', { name: 'Show everybody alike' }).click();
+  await expect(a.locator('.scr')).toHaveCount(0);
+  await a.screenshot({ path: test.info().outputPath('alike.png') });
+  // a double click on a screen's tile gives it the whole screen at once
+  await a.getByRole('button', { name: 'Bring the screen to the front: Elif' }).dblclick();
+  await expect(a.locator('.rail')).toBeHidden();
+  expect(await whole()).toEqual([0, 0, 0]);
+  await a.keyboard.press('Escape');
+  await expect(a.locator('.rail')).toBeVisible();
+  await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
+  await a.locator('.stage').getByRole('button', { name: 'Take the pen' }).click();
   await a.locator('.stage').getByRole('button', { name: 'Smaller' }).click();
   // not wanted any more: the picture is only looked at
   await b.locator('.stage').getByRole('button', { name: 'Sound and picture' }).click();

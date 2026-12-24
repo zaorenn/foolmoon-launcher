@@ -338,11 +338,37 @@ main.large.nochat>.under{display:none}
 .scr small i{margin-left:8px;font-style:normal;opacity:.72}
 .scr small{pointer-events:none;position:absolute;left:10px;bottom:10px;padding:4px 9px;border-radius:var(--r1);background:rgb(0 0 0 / .7);color:#fff;font-size:var(--f2)}
 .tiles{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));justify-content:center;gap:9px}
-.shows .tiles{flex:none;height:clamp(64px,14vh,112px)}
+.shows .tiles{flex:none;height:clamp(64px,14vh,112px);grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,200px)}
 .tile{position:relative;display:grid;place-items:center;min-height:0;border-radius:var(--r2);background:hsl(var(--hue) 24% 23%);overflow:hidden}
 .tile::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;transition:box-shadow .12s}
 .tile[data-talks]::after{box-shadow:inset 0 0 0 3px #3fd08a,inset 0 0 22px #2fae6e66}
 .tile[data-talks] .tn{background:#1f8a55}
+/* a press on a tile brings it to the front */
+.tpick{position:absolute;inset:0;border:0;border-radius:inherit;background:none;cursor:pointer;transition:background var(--d1)}
+.tpick:hover{background:#ffffff12}
+.tpick[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--acc2)}
+.tpick:focus-visible{outline-offset:-3px}
+.tile .tn{pointer-events:none}
+.tile.tscr{background:#000}.tile.tscr video{object-fit:contain}
+.scr.one{display:grid;place-items:center;background:hsl(var(--hue) 24% 17%)}
+.scr.one video{position:absolute;inset:0}
+.scr.one .mir{transform:scaleX(-1)}
+.scr.one::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;transition:box-shadow .12s}
+.scr.one[data-talks]::after{box-shadow:inset 0 0 0 3px #3fd08a}
+/* the whole screen is one picture; the rest lies on it and goes away while the hand rests */
+.stage.solo{padding:0;gap:0;background:#000}
+.solo .scr{position:absolute;inset:0;border-radius:0}
+.solo :is(.sthead,.tiles,.ctl,.ptt,p.bad){position:absolute;z-index:3;transition:opacity var(--d3)}
+.solo .sthead{inset:0 0 auto;padding:12px 16px 26px;background:linear-gradient(#000000c4,transparent)}
+.solo .ctl{inset:auto 0 0;padding:44px 0 18px;background:linear-gradient(transparent,#000000c4);pointer-events:none}
+.solo .ctl>*{pointer-events:auto}
+.solo .tiles{right:16px;top:60px;width:176px;height:auto;max-height:calc(100% - 200px);grid:auto-flow 99px/1fr;overflow:auto}
+.solo :is(.ptt,p.bad){inset:auto 0 88px}
+.solo :is(.shvol,.scr small){z-index:4;bottom:24px;transition:opacity var(--d3)}
+.solo .shvol{right:20px}.solo .scr small{left:20px}
+.solo.calm{cursor:none}
+.solo.calm :is(.sthead,.tiles,.ctl,.shvol,.scr small){opacity:0;pointer-events:none}
+.solo.calm .ctl>*{pointer-events:none}
 /* whoever speaks, in the lists */
 .av2 .face svg{border-radius:50%;transition:box-shadow .12s}
 [data-talks] .av2 .face svg{box-shadow:0 0 0 2px var(--stone),0 0 0 4px #3fd08a}
@@ -634,7 +660,11 @@ textarea.code:focus{box-shadow:0 0 0 1.5px var(--acc2)}
 .cropby>span{display:flex;gap:8px}
 /* ── the shared screen: how loud it is here, and who may draw ─────────────── */
 .shvol{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:8px;width:188px;height:34px;padding:0 12px 0 3px;border-radius:17px;background:rgb(0 0 0 / .7);color:#fff;cursor:default}
-.shvol .ib{width:28px;height:28px;color:inherit}
+.shvol .ib,.scrbig{width:28px;height:28px;display:grid;place-items:center;flex:none;padding:0;border:0;border-radius:50%;background:none;color:inherit}
+.shvol .ib:hover{background:#ffffff24}
+.scrbig{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:var(--r1);background:rgb(0 0 0 / .66);color:#fff;opacity:0;transition:opacity var(--d2)}
+.scr:hover .scrbig,.scrbig:focus-visible{opacity:1}
+.solo .scrbig{display:none}
 .shvol input{flex:1;min-width:0;accent-color:var(--acc2)}
 .shvol output{width:3ch;text-align:right;font-size:var(--f2);font-variant-numeric:tabular-nums}
 .cbtn.nodraw{position:relative}

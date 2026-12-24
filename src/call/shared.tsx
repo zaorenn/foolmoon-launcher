@@ -1,9 +1,10 @@
 // A shared screen in a call, with what everybody points at on it. It is only looked at until the pen is taken: with it, pressing
 // makes a ripple there and dragging draws; both also show on the desktop of the one who shares.
 import { useEffect, useRef } from 'react';
+import { Ic } from '../ui/icons';
 import { draw, fitted, type Mark, type Marks } from './marks';
 
-export function Shared({ s, of, marks, say, note, can, onBig, children }: { /** What stands on the picture, at its right end. */ children?: React.ReactNode; s: MediaStream; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
+export function Shared({ s, of, marks, say, note, can, onBig, bigSay, children }: { /** The words of the button for the same. */ bigSay: string; /** What stands on the picture, at its right end. */ children?: React.ReactNode; s: MediaStream; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
   const vid = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null), pic = useRef<HTMLCanvasElement>(null);
   const held = useRef<{ i: number; from: [number, number]; at: [number, number]; q: [number, number][]; on: boolean } | null>(null);
   const timer = useRef(0);
@@ -66,6 +67,7 @@ export function Shared({ s, of, marks, say, note, can, onBig, children }: { /** 
     <div ref={box} className={'scr' + (can && say ? ' can' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={() => { if (!can) onBig?.(); }}>
       <video ref={vid} muted autoPlay playsInline disablePictureInPicture />
       <canvas ref={pic} aria-hidden />
+      {onBig && <button type="button" className="ib scrbig" title={bigSay} aria-label={bigSay} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onClick={onBig}><Ic n="full" size={16} /></button>}
       {children && <div className="shvol" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{children}</div>}
       <small>{note}{can && say && <i>{can}</i>}</small>
     </div>

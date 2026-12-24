@@ -33,6 +33,9 @@ function Sound({ s, vol, out }: { s: MediaStream; vol: number; out: string }) {
 
 const vols = () => { try { return JSON.parse(localStorage.getItem('call.vol') ?? '{}') as Record<string, number>; } catch { return {}; } };
 
+/** What is large in the call: nobody chosen (whoever shares a screen), everybody alike, or `cam:` / `screen:` and who. */
+type Pick = null | 'all' | `${'cam' | 'screen'}:${string}`;
+
 /** How loud everybody is together (settings), and how loud this one is. */
 const heard = (all: number, one = 1) => Math.min(1, all * one);
 
@@ -52,7 +55,37 @@ export function Stage({ call, c, me, people, gone, big, full, chat, unread, deaf
   const loud = (id: string, v: number) => { const n = { ...vol, [id]: v }; setVol(n); localStorage.setItem('call.vol', JSON.stringify(n)); };
 
   const peers = [...call.peers.values()];
-  const shown = peers.find(p => p.shows.screen), canPen = !!shown?.shows.marks;
+  const [pick, setPick] = useState<Pick>(null);
+  const screens = [...peers.filter(p => p.shows.screen).map(p => p.id), ...(mine.screen ? [me.id] : [])], open = screens.join();
+  // a choice holds for as long as what was chosen is there
+  const there = pick?.startsWith('screen:') ? screens.includes(pick.slice(7)) : pick?.startsWith('cam:') ? pick.slice(4) === me.id || peers.some(p => p.id === pick.slice(4)) : !!pick;
+  const front: Pick = there ? pick : screens.length ? `screen:${screens[0]}` : 'all';
+  const was = useRef(open);
+  // everybody alike was chosen: a screen shared after that comes to the front all the same
+  useEffect(() => { const old = was.current.split(','); if (open && open.split(',').some(id => !old.includes(id))) setPick(p => (p === 'all' ? null : p)); was.current = open; }, [open]);
+  useEffect(() => { if (pick && !there) setPick(null); }, [pick, there]);
+  const large = front !== 'all', fScreen = front?.startsWith('screen:') ? front.slice(7) : '', fCam = front?.startsWith('cam:') ? front.slice(4) : '';
+  const shown = peers.find(p => p.id === fScreen), canPen = !!shown?.shows.marks;
+  const nameOf = (id: string) => (id === me.id ? T.you : people.get(id)?.name ?? '?');
+  const take = (k: Exclude<Pick, null>) => setPick(front === k ? 'all' : k);
+  /** The whole tile is the button that brings it to the front. */
+  const picker = (k: Exclude<Pick, null>, id: string) => { const on = front === k, l = on ? T.frontOff : (k.startsWith('screen:') ? T.frontScreen : T.front)(nameOf(id)); return <button type="button" className="tpick" aria-pressed={on} aria-label={l} title={l} onClick={() => take(k)} onDoubleClick={() => { setPick(k); if (!full) onFull(); }} />; };
+
+  // the whole screen is one picture: what stands on it goes away while the hand rests
+  const solo = full && large, [calm, setCalm] = useState(false), sec = useRef<HTMLElement>(null);
+  const rest = solo && !menu && !pen;
+  useEffect(() => {
+    setCalm(false);
+    if (!rest) return;
+    let id = 0, x = -1, y = -1;
+    const later = () => { clearTimeout(id); id = window.setTimeout(() => { if (!sec.current?.querySelector('.ctl:hover,.sthead:hover,.tiles:hover,.shvol:hover')) setCalm(true); else later(); }, 2500); };
+    // (a mouse that lies still reports itself when what is under it changes)
+    const moved = (e: Event) => { if (e instanceof PointerEvent && e.type === 'pointermove') { if (Math.hypot(e.screenX - x, e.screenY - y) < 3) return; x = e.screenX; y = e.screenY; } setCalm(false); later(); };
+    const on = ['pointermove', 'pointerdown', 'keydown'] as const;
+    on.forEach(k => addEventListener(k, moved));
+    later();
+    return () => { clearTimeout(id); on.forEach(k => removeEventListener(k, moved)); };
+  }, [rest]);
   useEffect(() => { if (!canPen) setPen(false); }, [shown?.id, canPen]);
   useEffect(() => {
     if (!pen) return;
@@ -63,19 +96,26 @@ export function Stage({ call, c, me, people, gone, big, full, chat, unread, deaf
   // the sound of a shared screen has a loudness of its own, apart from the voice of whoever shares it
   const show = (id: string) => vol['screen:' + id] ?? 1, before = useRef(1);
   const quiet = (id: string) => { if (show(id) > 0) { before.current = show(id); loud('screen:' + id, 0); } else loud('screen:' + id, before.current || 1); };
+  const bigSay = full ? T.fullOff : T.full;
   const trouble = { '': '', mic: T.noMic, cam: T.noCam, screen: T.noScreen }[call.trouble];
   const say = !peers.length ? T.calling : c.since ? span(Math.max(0, (t - c.since) / 1000)) : T.connecting;
   return (
-    <section className={'stage' + (shown || mine.screen ? ' shows' : '')} aria-label={name}>
-      <div className="sthead"><b>{name}</b><small>{say}</small><Ping call={call} people={people} down /><span className="grow" />{big && <button className={'ib' + (chat ? ' on' : '')} aria-pressed={chat} onClick={onChat} title={chat ? T.chatHide : T.chatShow} aria-label={chat ? T.chatHide : T.chatShow}><Ic n="chats" size={16} />{!chat && unread > 0 && <em>{unread > 99 ? '99+' : unread}</em>}</button>}<button className="ib" onClick={onFull} title={(full ? T.fullOff : T.full) + ' (F11)'} aria-label={full ? T.fullOff : T.full}><Ic n="full" size={15} /></button><button className="ib" onClick={onBig} title={big ? T.small : T.big} aria-label={big ? T.small : T.big}><Ic n={big ? 'shrink' : 'grow'} size={14} /></button></div>
-      {shown ? <Shared key={shown.id} s={shown.streams[LINE.SCREEN]} of={shown.id} marks={call.marks} note={T.theirScreen(people.get(shown.id)?.name ?? '')} onBig={onBig} can={pen && canPen ? T.pointHere : undefined} say={m => { call.marks.add({ ...me, name: '' }, m); call.point(m); }}><button type="button" className="ib" aria-pressed={show(shown.id) === 0} title={show(shown.id) ? T.shMute : T.shUnmute} aria-label={show(shown.id) ? T.shMute : T.shUnmute} onClick={() => quiet(shown.id)}><Ic n={show(shown.id) ? 'vol' : 'mute'} size={16} /></button><input type="range" min={0} max={1} step={0.05} value={show(shown.id)} aria-label={T.shVol} title={T.shVol} onChange={e => loud('screen:' + shown.id, Number(e.target.value))} /><output>{Math.round(show(shown.id) * 100)}</output></Shared>
-        : mine.screen && <Shared key="me" s={mine.screen} of={me.id} marks={call.marks} note={T.myScreen} onBig={onBig} />}
-      <div className="tiles" style={{ ['--n' as string]: Math.min(4, peers.length + c.asked.length + 1) }}>
+    <section ref={sec} className={'stage' + (large ? ' shows' : '') + (solo ? ' solo' : '') + (solo && calm ? ' calm' : '')} aria-label={name}>
+      <div className="sthead"><b>{name}</b><small>{say}</small><Ping call={call} people={people} down /><span className="grow" />{large && <button className="ib" onClick={() => setPick('all')} title={T.frontOff} aria-label={T.frontOff}><Ic n="people" size={16} /></button>}{big && <button className={'ib' + (chat ? ' on' : '')} aria-pressed={chat} onClick={onChat} title={chat ? T.chatHide : T.chatShow} aria-label={chat ? T.chatHide : T.chatShow}><Ic n="chats" size={16} />{!chat && unread > 0 && <em>{unread > 99 ? '99+' : unread}</em>}</button>}<button className="ib" onClick={onFull} title={(full ? T.fullOff : T.full) + ' (F11)'} aria-label={full ? T.fullOff : T.full}><Ic n="full" size={15} /></button><button className="ib" onClick={onBig} title={big ? T.small : T.big} aria-label={big ? T.small : T.big}><Ic n={big ? 'shrink' : 'grow'} size={14} /></button></div>
+      {shown ? <Shared key={shown.id} s={shown.streams[LINE.SCREEN]} of={shown.id} marks={call.marks} note={T.theirScreen(people.get(shown.id)?.name ?? '')} onBig={onFull} bigSay={bigSay} can={pen && canPen ? T.pointHere : undefined} say={m => { call.marks.add({ ...me, name: '' }, m); call.point(m); }}><button type="button" className="ib" aria-pressed={show(shown.id) === 0} title={show(shown.id) ? T.shMute : T.shUnmute} aria-label={show(shown.id) ? T.shMute : T.shUnmute} onClick={() => quiet(shown.id)}><Ic n={show(shown.id) ? 'vol' : 'mute'} size={16} /></button><input type="range" min={0} max={1} step={0.05} value={show(shown.id)} aria-label={T.shVol} title={T.shVol} onChange={e => loud('screen:' + shown.id, Number(e.target.value))} /><output>{Math.round(show(shown.id) * 100)}</output></Shared>
+        : fScreen && mine.screen ? <Shared key="me" s={mine.screen} of={me.id} marks={call.marks} note={T.myScreen} onBig={onFull} bigSay={bigSay} />
+        : fCam && (() => {
+          const p = peers.find(x => x.id === fCam), own = fCam === me.id, hue = own ? me.hue : people.get(fCam)?.hue ?? 0;
+          const s = own ? mine.cam : p?.shows.cam && p.state === 'on' ? p.streams[LINE.CAM] : null;
+          return <div key={front} className="scr one" data-talk={fCam} style={{ ['--hue' as string]: hue }} onDoubleClick={onFull}>{s ? <Video s={s} mirror={own} /> : <Face who={fCam} hue={hue} on={own || p?.state === 'on'} size={168} />}<button type="button" className="ib scrbig" title={bigSay} aria-label={bigSay} onDoubleClick={e => e.stopPropagation()} onClick={onFull}><Ic n="full" size={16} /></button><small>{nameOf(fCam)}</small></div>;
+        })()}
+      <div className="tiles" style={{ ['--n' as string]: Math.min(4, peers.length + c.asked.length + 1 + screens.filter(id => id !== fScreen).length) }}>
         {peers.map(p => {
           const w = people.get(p.id);
           return (
             <div key={p.id} className="tile" data-talk={p.id} style={{ ['--hue' as string]: w?.hue ?? 0 }}>
               {p.shows.cam && p.state === 'on' ? <Video s={p.streams[LINE.CAM]} /> : <Face who={p.id} hue={w?.hue ?? 0} on={p.state === 'on'} size={72} />}
+              {picker(`cam:${p.id}`, p.id)}
               <span className="tn">{!p.shows.mic && <Ic n="micoff" size={12} />}<b>{w?.name ?? '?'}</b>{(p.state !== 'on' || gone.includes(p.id)) && <small>{gone.includes(p.id) ? T.wait : p.state === 'broken' ? T.broken : T.connecting}</small>}</span>
               {!p.shows.mic && <span className="vh">{T.theirMic}</span>}
               <input type="range" className="tvol" min={0} max={1} step={0.05} value={vol[p.id] ?? 1} onChange={e => loud(p.id, Number(e.target.value))} aria-label={`${T.vol}: ${w?.name ?? ''}`} title={T.vol} />
@@ -84,7 +124,8 @@ export function Stage({ call, c, me, people, gone, big, full, chat, unread, deaf
           );
         })}
         {c.asked.map(id => <div key={id} className="tile asked" style={{ ['--hue' as string]: people.get(id)?.hue ?? 0 }}><Face who={id} hue={people.get(id)?.hue ?? 0} on={false} size={72} /><span className="tn"><b>{people.get(id)?.name ?? '?'}</b><small>{T.calling}</small></span></div>)}
-        <div className="tile own" data-talk={me.id} style={{ ['--hue' as string]: me.hue }}>{mine.cam ? <Video s={mine.cam} mirror /> : <Face who={me.id} hue={me.hue} on size={72} />}<span className="tn">{!mic && <Ic n="micoff" size={12} />}<b>{T.you}</b></span></div>
+        <div className="tile own" data-talk={me.id} style={{ ['--hue' as string]: me.hue }}>{mine.cam ? <Video s={mine.cam} mirror /> : <Face who={me.id} hue={me.hue} on size={72} />}{picker(`cam:${me.id}`, me.id)}<span className="tn">{!mic && <Ic n="micoff" size={12} />}<b>{T.you}</b></span></div>
+        {screens.filter(id => id !== fScreen).map(id => { const s = id === me.id ? mine.screen : peers.find(p => p.id === id)?.streams[LINE.SCREEN]; return s && <div key={'screen:' + id} className="tile tscr"><Video s={s} />{picker(`screen:${id}`, id)}<span className="tn"><Ic n="screen" size={12} /><b>{nameOf(id)}</b></span></div>; })}
       </div>
       {call.hold && mic && <p className={'ptt' + (call.held ? ' on' : '')}><Ic n={call.held ? 'mic' : 'micoff'} size={14} /><span>{T.dPttNow}</span><kbd>{call.hold.name}</kbd></p>}
       {trouble && <p className="bad" role="alert">{trouble}</p>}
