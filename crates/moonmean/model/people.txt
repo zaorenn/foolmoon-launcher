@@ -1,0 +1,775 @@
+alarm	Akşam yedide haplarım var, yedi gelince söyle bana evladım.
+alarm	Pazartesi sabahı saat yedide, evet tam yedide, kalkmam icap ediyor; zahmet olmazsa o saatte zil çalmanı rica ederim, evladım.
+alarm	Saat altıda uyandır, sabah vardiyası benim.
+alarm	Saat dört buçukta çalsın, uyanmazsam deploy'u kaçırırım.
+alarm	Saat on dokuzda teslim süresi doluyor, tam o dakikada uyarılmam hayati önem arz ediyor.
+alarm	Saat yedide haber ver, maç kadrosunu o zaman açıklıyorum.
+alarm	Sabah altıda vardiya başlıyor, o saatte zıplat beni.
+alarm	Sabah dokuzda ders var, beni öldürmeden kaldır yani
+alarm	Sabah dokuzda uyandır, müşteri onda arayacak.
+alarm	Sabah sekizde vardiya devri, o saatte çalsın, geç kalmayayım
+alarm	Sekiz buçukta kapıda olmam gerekiyor da, sekize on kala bir iğne batsa çok iyi olur.
+alarm	Sekizde kira makbuzunu kesecem, sekiz olunca hatırıma getir.
+alarm	Yarın sabah altıda kaldırıver, işe gidek, geç kalmayalım
+alarm	Yarın sabah saat yedide kalkmam gerekiyor, hazırlığıma vakit ayırabilmem için o saatte bir uyanma zili kurar mısınız?
+alarm	Yarın sabah tez kalkcam, beş buçukta zil çalsın da, yoksa işi kaçırırım anam, kur bi' tane.
+alarm	Yarın sabah şey... altıyı çeyrek geçe kalkmam lazım, uçak var, hemen bir alarm kur, tamam.
+alarm	Yedi buçukta ısınmaya başlıyoruz, o saatte çağır beni.
+alarm	alarm 7 30 kur
+alarm	sabah 7 de uyandir pls rank kasicaz
+alarm	Öğleden sonra üçte hatırlat, Cem ile görüşme var.
+battery	Battery percentage, now — I'm walking into a client meeting with no outlet in sight.
+battery	Battery yüzdesini okuyabilir misin, uyku moduna geçmeden önce şarjı kontrol edeyim?
+battery	Bağışlayın, dizüstü bilgisayarımın pili şu an ne durumdadır, kaç saatlik kullanımı kaldığını da öğrenmek isterim, zira uzun bir toplantıya girmek üzereyim?
+battery	Ekranın altındaki o küçük simge son zamanlarda hep kırmızıya kaçıyor, ben de prizi aramaya başlayayım mı?
+battery	How much juice is left in this bloody thing before it conks out on me?
+battery	Oh dear, are you running low on your nibbles again, my little darling? Don't you faint on me.
+battery	Oğlum, pili ne kalmış bakıver, çocuk gibi aç kalmasın da hemen fişe takayım seni...
+battery	Pil yine mi tükenmek üzere, kaç yüzde var söyle de takayım şunu, elektrik faturası da cabası.
+battery	Pil yüzde kaç kaldı? Sadece sayıyı söyleyiver misin, ben Türkçeyi tam anlamıyorum.
+battery	What's my charge at? I'm rendering on location and the brick's still in the car.
+battery	am I about to get jump-scared by a dead laptop or are we good on charge?
+battery	batarya kac yuzde kalmis
+battery	battery percent pls dont tell me its low again
+battery	how long till this dies, I can't find the charger
+battery	how much juice left before I need to plug in, I got one more take in me
+battery	might I trouble you to inform me of the remaining charge in the battery, so that I may plan my afternoon accordingly
+battery	my child, go and see how much charge is left, tell me before it gives up on me
+battery	Şarj müddetine dair mevcut veriyi yüzde cinsinden ve tahmini kalan süreyle birlikte beyan etmenizi rica ederim, priz meselesini plansız bırakmış olurum.
+battery	Şarjım kaç kaldı, oyun bozulmadan fişe takmam gerekiyor mu?
+battery	şarj kaç kaldı ya, priz bulmam lazım bi an önce
+cancel_timer	Alarmı iptal, vardiyam değişti.
+cancel_timer	Boşver o beş dakikayı, iptal et gitsin ya.
+cancel_timer	Dinlenme iptal oldu, o dakikayı sil gitti.
+cancel_timer	Evladım, az önce ayarladığımız hatırlatmayı kaldırıverir misin? Artık ihtiyacım kalmadı, zahmet olmazsa.
+cancel_timer	Evvelce talep ettiğim hatırlatmanın iptaline karar verdim, kaydı düşmenizi rica ederim.
+cancel_timer	Ha, bekle... o kurduğum şeyi iptal et, çay döküldü, gerek kalmadı bir saniye.
+cancel_timer	Hepsini iptal et ya, bugün hiçbir şey yapmayacağım, rahat bırak beni
+cancel_timer	O dört buçukta çalan şeyi kapat, uyumaya devam ediyorum.
+cancel_timer	O zili kaldır, adamı aramıyorum artık, boşuna çalmasın.
+cancel_timer	Sayacı durdur, antrenmanı uzattık.
+cancel_timer	Tencereyi çoktan aldım da... o sayan şey hâlâ duruyor galiba, susturulsa iyi olur.
+cancel_timer	Yahu o kurduğum zili kaldır da, işimi kendim hallettim, çalıp durmasın başımı ağrıtmasın.
+cancel_timer	Yahu o zili bi' kesiver, gerek kalmadı, eziyet ediyor adamı
+cancel_timer	Zahmet olmazsa kurmuş olduğumuz o hatırlatmaları kaldırıverin, programım birden değişti de
+cancel_timer	Zamanlayıcıyı kaldır, toplantı ertelendi.
+cancel_timer	alarmi iptal et
+cancel_timer	timer lari iptal et pls
+cancel_timer	Çorba taştı zaten yavrum, o kurduğun saati geri alıver.
+cancel_timer	İptal et şu sayacı, render uzadı zaten.
+cancel_timer	Şu çalanı sustur, kapat onu, kaldıramıyorum açıkçası
+chat	Alarmımı hep beş dakika erteletiyorum, acaba biraz daha erken kalkmak mı daha iyi?
+chat	Anyone else think that lo-fi playlist is basically the soundtrack to the morning rush?
+chat	Back in my day we had one alarm clock and it didn't have an opinion.
+chat	Bu arada hangisi daha iyi: bi' uygulama 200ms'de açılıp az RAM yesin mi, yoksa 80ms'de açılıp bi'az daha yemesin mi? Ciddi kafa yoruyorum.
+chat	Bu müşteri neden her toplantıyı son dakikaya sıkıştırıyor, sizce?
+chat	Do you ever wonder why shutting down a PC feels more final than going to bed?
+chat	I was wondering, quite idly, whether young people still keep handwritten notes the way we once did, or whether the habit has gone the way of the chalkboard; there is something comforting about the scratch of a nib, don't you find?
+chat	Is it weird that I take notes in two languages and still forget everything?
+chat	My son, we say in the village that a man who sets an alarm for dawn and never rises has made a promise to no one—what do you make of that?
+chat	Sence bir şarkıyı bitirmekle kapatmak aynı şey mi? Bazen mix tamam ama içimde bi' şey eksik kalıyor.
+chat	Sence uzayda bilgisayar var mı, alarm kurunca kim duyuyor?
+chat	Three a.m. and the notes I wrote at noon look like a stranger's handwriting—does that mean I'm more cooked than I think?
+chat	Torunum dün bir video yollamış, kahkahası içime işledi, bi daha izleyesim geliyor.
+chat	Why does every app on this thing want a monthly subscription now?
+chat	Ya dün o video'yu izledim, adam gitar çalarken aynı anda not falan alıyordu, nası' beceriyor kardeşim, manyak ya.
+chat	Yarın teslim edeceğim klipteki müziği değiştirsem mi diye kara kara düşünüyorum.
+chat	do u think songs hit different at 2am or is it just cuz everyones asleep
+chat	lowkey does anyone else leave a video running just for the background noise or is that just me being unhinged
+chat	ya o şarkı var ya, sabah sabah kafamda dönüp duruyor, adını kim hatırlıyor
+chat	Şey, yani... bu akşam bilgisayarı kapatıp erken mi gitsem, şey, yarınki sunum notlarımı da bi' gözden geçirsem mi diye düşünüyordum, sen ne dersin?
+close_app	Affedersiniz, şu ekranı kaplayan pencereyi bir kenara alabilir miyiz, beni biraz bunaltıyor da... kusura bakmayın.
+close_app	After Effects'i kapat gitsin, belleği sömürüyor, dakikadır bekliyorum.
+close_app	Docker Desktop'ı close edelim, ram'i yiyip bitirdi, gereksiz.
+close_app	Ekranı temizle, toplantıya giriyorum, vaktim yok.
+close_app	Kızım, zahmet olmazsa o açık kalan pencereyi kapatıverin de, ekranda dağınıklık kalmasın, rica ederim.
+close_app	O muhasebe ekranını kapat, vardiya defterine geçeyim, sonra karışır.
+close_app	O oyunu kapatayım mı, anne yemek hazır diyor, hem gözüm yoruldu.
+close_app	Rica ederim, şu açık duran hesap makinesini kapatıver de masa üstü biraz ferahlasın, zaten işini bitirdim.
+close_app	Ya bu oyunu bi' kenara atsak, kahve makinesiyle aram bozuldu zaten.
+close_app	chat, şu tarayıcıyı kapatın görünmesin, oyun ekranına dönüyorum
+close_app	discordu kapat acil
+close_app	kapat şu lan Chrome'u, yüz sekme açık, kasıyor pc
+close_app	tiktok'u kapat be, "bir daha" diye diye saati yedim
+close_app	Ödev gönderildi, şu yazı programını kapat lütfen, ekranda çok pencere var.
+close_app	İnternetten bi' şey açık kalmış, kapatsana, fatura yine şişecek.
+close_app	İyi evladım, şu kocaman pencereyi kapatıver, ekran gözümü alıyor.
+close_app	Şey... yani bu Zoom penceresini bir kapatıverin de, hım, toplantı biteli epey oldu, evet.
+close_app	Şu eczane programını kapatayım artık, ekran gözümü yoruyor, sabaha kadar bir daha bakmayacağım.
+close_app	Şu gereksiz pencereyi kaldır, kadroya bakacak vaktim yok.
+close_app	şu hikaye uygulamasını kapat, ben artık yorgana giriyorum
+dark_mode	Evladım, ekran öyle parlak ki gözümü alıyor, üstüne bi kara perde çeksen.
+dark_mode	Fluorescent lights are already doing my head in, flip this to the easy-on-the-eyes setting.
+dark_mode	Gece iki oldu, kod yazıyorum, theme'i dark'a çek, retinalarım erimesin.
+dark_mode	Gece oldu, ekran gözümü alıyor, bi' koyulaştırsana.
+dark_mode	In my day screens didn't blind a man, do something about all this white.
+dark_mode	Kafe hâlâ karanlık, şu beyazlık bi silinsin.
+dark_mode	Lights are low and this screen's still blasting me, go all moody.
+dark_mode	My eyes hurt from the white, can it be dark screen please?
+dark_mode	Renk düzeltmeye giriyorum, beyaz arayüz gözümü yakar, koyulaştıralım.
+dark_mode	Stüdyoda ışıkları kıstım, arayüz de bi' koyulaşsa iyi olur, saatlerdir bakıyorum.
+dark_mode	The glare upon this page is rather trying for my old eyes, especially in the evening; would you be so good as to clothe the display in a gentler, darker garb?
+dark_mode	The lamp is low and my eyes are tired; dress this screen in the dark colour so it does not glare at me, will you?
+dark_mode	Three in the morning and this white background is a personal attack, make it dark.
+dark_mode	Too much glare before a pitch, flip the palette.
+dark_mode	Toplantı odası güneşli, ekranı bi aydınlatayım.
+dark_mode	Ya şu beyazlık gözümü yakıyor kardeşim, bi' karanlığa göm şunu.
+dark_mode	its 2am and this white screen is literally burning my eyes make it dark
+dark_mode	this whole screen's gone all goth, i can't read a single word in broad daylight, flip it back to bright
+dark_mode	ya gözüm kamaşıyor, her şeyi geceye çevir bi
+dark_mode	Şey, yani... akşamüzeri ekran biraz parlak, şey, gözüm yoruldu hani... bi' koyuya geçiversek.
+day_report	Anlat evladım, bugün neler yaptım ben, nasıl geçti günüm?
+day_report	Bak kızım, bugün başıma ne işler gelecek, hepsini tek tek söyle de, kahvaltıdan önce hazırlanayım.
+day_report	Bugün için programımda neler bulunuyor, takvimimdeki saatleri ve işleri birlikte gözden geçirebilir miyiz?
+day_report	Bugün ne bekliyor beni, sabah vardiyasından sonra?
+day_report	Bugün ne var bende, toplantı mı deploy mu, hepsini birden söyle.
+day_report	Bugün pek boşluğum yok sanki... takvimime bir göz atıp söylersen, akşamı ayarlayayım.
+day_report	Bugüne müteallik bir özet takdim edin ki gündem ve icraatlarımızı mütalaa edelim.
+day_report	Bugünün ajandasını baştan sona söyle, iki dakikam var.
+day_report	Bugünün hesabını ver bakalım, ne olup bitti?
+day_report	Bugünün programını özetle, hangi teslimler var?
+day_report	Bugünün özetini ver, kaç vardiya, hangi saatler, kafam hiç oturmuyor
+day_report	Evladım, bugün için önümde ne var ne yok, saat saat ve nazik bir dille anlatıverir misin, rica ederim, hazırlıklı olayım?
+day_report	Gün nasıl geçti ya, bi' özet at bana.
+day_report	Günüm nasıl geçiyor, bi' özet at, ders mi var başka ne var, kafa karışıyor
+day_report	Günün bilançosunu çıkar, sahada ne yaşandı bugün?
+day_report	Günün planını söyle, antrenman ve maç saatleri nasıl dizili?
+day_report	Tamam, günün özetini ver bir saniye, toplantılar ve kalan işler, şey, fazla uzatma.
+day_report	bugun ne var anlat
+day_report	bugun ne var bi anlat schedule filan
+day_report	Şu bugünü bi' anlatıversene, nereye gidek, ne zaman, karıştırıyorum iyice
+download_audio	Açık videonun audio track'ini mp3 olarak extract eder misin, playlist'ime atacağım.
+download_audio	Görüntüyü boşver, şu konuşmanın sesini mp3 olarak al bi, kulağıma dinleteyim, önümde oynamasın.
+download_audio	I just want the song from this, not the pictures, save it as music
+download_audio	I only want the sound off that thing, save it as one of them mp3 jobs, not the whole bloody picture.
+download_audio	Just the singing from that clip, sweetheart, no pictures — tuck it in my little music box.
+download_audio	O hocanın konuşmasını sadece sesi alsın da mp3 olsun kızım, gözüm yoruluyor ekrana bakmaktan...
+download_audio	Pull just the audio off this video as an MP3, it's going on a hold message.
+download_audio	Rip the audio stem off this tab into mp3, I need the reference track for the edit.
+download_audio	Sesini alıp mp3 yapar mısın, görüntüsü gerekmiyor, arka planda dinleyeceğim?
+download_audio	Videodan sadece ses al, mp3, görüntü istemiyorum, otobüste dinleyeceğim, yardım et lütfen.
+download_audio	Yalnızca ses bandını, görüntüyü ihtiva etmeksizin mp3 formatında temin etmenizi rica ederim, dosyaya ses kaydı olarak ekleyeceğim.
+download_audio	Zahmet olmazsa bu videonun yalnızca ses kaydını mp3 biçiminde indirin, görselleriyle ilgilenmiyorum, yolda dinlemek için istiyorum?
+download_audio	extract just the sound from that vid as an mp3 for my shift playlist, no visuals
+download_audio	just grab the audio off this, mp3 is fine, I don't need the picture
+download_audio	just the mp3 from this no video
+download_audio	only the sound of this recording, if you would, stored as an mp3 file, the images are of no consequence to me
+download_audio	sadece sesi mp3 olarak indir acik videonun
+download_audio	take only the sound of it, make it an mp3, I've no need for the pictures
+download_audio	Şu videonun sözleri çok güzel, ben sadece kulaklıkla dinlemek istiyorum, resme bakmaya vaktim yok...
+download_audio	şu videonun sadece sesini mp3 atar mısın, işe giderken kulaklıkta dinleyeceğim
+download_video	Aktif tab'taki videoyu lokal'e çekiver, network tekrar gitmeden önce yedekleyeyim.
+download_video	Açık olan şu videoyu bilgisayara indirir misin, internet kesilirse de izleyeyim?
+download_video	Açık sekmedeki görüntülü kaydın kaynak gösterimi ve bütünlüğü muhafaza edilerek cihaza indirilmesini talep ediyorum, delil niteliği taşıyabilir.
+download_video	Bag that video that's open in the browser, I ain't paying for it twice.
+download_video	Bu açık penceredeki videoyu bilgisayara kaydet lütfen, internetim çok yavaş, sonra izleyeceğim.
+download_video	Bu tarayıcıda açık bulunan görüntüyü bilgisayarıma kaydedebilir misiniz, toplantıda internet bağlantısı zayıf olabiliyor da?
+download_video	Grab the full-res file from this tab as-is, I want the original stream for the cut.
+download_video	I should very much appreciate it if you would preserve the moving picture currently displayed in my browser onto the computer
+download_video	Oh, that little film on your screen right now — save a copy so I can show my sister on Sunday, love.
+download_video	Save the clip playing in this tab to my machine before it vanishes.
+download_video	Torunumun yolladığı şu videoyu bi saklayıver bilgisayara, internetten silinir de sonra ararım bulamam...
+download_video	acik sekmedeki videoyu indir
+download_video	açık sekmedeki şu videoyu indir bi, toplantıda göstereceğim, orada wifi çekmiyor
+download_video	download this vid from the tab rn
+download_video	go on and save this one that's open here, let me keep a copy on my machine
+download_video	save this tab's clip to my machine so I can study the phrasing offline
+download_video	save this video before it disappears, I need it for later
+download_video	yo save that clip from the browser into my folder before the page closes
+download_video	Şu açık sayfadaki videoyu kaydet de kiracıya kanıt diye atayım, kameraya güven olmaz.
+download_video	Şu sekmedeki klip biraz kıymetli, dosya olarak elimde olsa içim rahat eder...
+list_timers	Alo, başımda kaç tane zil var şu an, bi' bakar mısın?
+list_timers	Bak evladım, hangi saatlere tutturdun, sayıver bana
+list_timers	Bakayım şu kurulu olanlara, ne var ne yok, say da bir dinleyeyim yahu.
+list_timers	Bana koyduğun saatler hangileriydi evladım, bir bir anlat.
+list_timers	Bir saniye, hangi alarmlar duruyor şu an, bakayım da eh, birbirine girmedin mi?
+list_timers	Dakikaları önüme ser, hangi ayarlar hâlâ duruyor sahada?
+list_timers	Ekranda kaç tane kurulu var, geç bi' gözden.
+list_timers	Evladım, şu anda ayarlı bulunan zamanlayıcıları ve alarmları birer birer söyleyiverir misin, rica ederim, karışıklık olmasın?
+list_timers	Hangi alarmlarım var bakayım, teslim tarihlerini karıştırdım.
+list_timers	Hızlıca söyle, hangi hatırlatmalar duruyor?
+list_timers	Kaç tane alarm koydum dün akşam, hepsini göster.
+list_timers	Kaç tane kurulmuş acaba... sabahki hâlâ duruyor mu, bir baksan iyi edersin.
+list_timers	Ne kalmış kuran şeyler, say bana, uykulu baktım yanlış.
+list_timers	Ne kalmış zilimiz, bi' söyle, sayaç kafamda karıştı
+list_timers	Sizden bir bilgi rica edeceğim: şu anda ayarlı bulunan hatırlatma ve alarmlarım hangileri, sırasıyla söyler misiniz?
+list_timers	Sırala bakalım hangi ziller duruyor, karıştırıyorum hepsini.
+list_timers	Yürürlükteki tüm süre ve ikaz kayıtlarının kronolojik bir dökümünü talep ediyorum.
+list_timers	hangi alarmlar var
+list_timers	hangi timer lar kurulu bi baksana
+list_timers	Şu an kurulu olan sayaçlar ne, antrenman planına göre ayarlayacağım.
+lock	Ben dışarı çıkıyorum, kimse masama oturmasın tamam mı?
+lock	Bi' coffee break atıyorum, bu session'ı kimse devralmasın, açık diff'ler de görünmesin.
+lock	Evladım, çaya gidiyorum, kapını ört de kimse karıştırmasın seni.
+lock	Grabbing tea, and if anyone touches this terminal while I'm gone I'm blaming you.
+lock	I go to class now, make it locked properly, please.
+lock	I shall be stepping into the garden for a breath of air, and I would be most obliged if you ensured no curious hand or wandering eye gained access to my desk while I am away, if you please.
+lock	I'm heading to the register, don't let anyone mess with my screen.
+lock	I'm off downstairs to collect rent, and I don't want the neighbours reading my letters.
+lock	I'm walking into a client meeting, eyes off this screen.
+lock	Kafeyle görüşmeye iniyorum, timeline kimsenin eline geçmesin.
+lock	Kulaklığı takıp dışarı çıkıyorum, proje dosyaları açık kalsın ama kimse karıştırmasın.
+lock	Lan bi' kahveye iniyorum, şu ekranı mühürleyiver de dönene kadar kimse kurcalamasın.
+lock	My son, I am off to the corner shop for bread; let no stranger's hand lay hold of this screen while I am gone, will you?
+lock	Müşteriyle görüşmeye gidiyorum, ekranı kimseye açık bırakmayayım.
+lock	Three a.m., chart's wide open, I'm stepping off the floor—nobody's laying a finger on this.
+lock	brb going downstairs dont let my brother touch my stuff
+lock	im grabbing food, do me a solid and keep the whole world out of my tabs while i'm gone
+lock	ya annem odaya giriyor, ekranı şıp diye perdele
+lock	Önlüğü kuşanıyorum, fişler görünür kalmasın.
+lock	Şey, yani bir dakika dışarı çıkıyorum, şu açık dosyaları da kimse görmesin, hani... tamam, yapıver.
+minimize	All these windows, please put them away a little.
+minimize	Clear my screen, quick.
+minimize	Duvar kâğıdımı görmek istiyorum, şu pencereler bi' kaybolsun.
+minimize	Ekran paylaşımına giriyorum, pencereler kenara çekilsin, masa görünsün.
+minimize	Get this pile off my desktop, I need to stare at nothing for a minute.
+minimize	Half a dozen windows and I can't see a blessed thing, shove them all aside.
+minimize	Just clear the screen, I want to see my wallpaper.
+minimize	Kızım, üst üste o kadar pencere birikti, bi hepsini ört de masa görünsün.
+minimize	Lan şu pencereler bi' dağılsın ya, ekran nefes alsın, bi' boşluk göreyim.
+minimize	Mix, notlar, tarayıcı hepsi üst üste, bi' hepsini kaldır da sadece masaüstü kalsın bi' saniye.
+minimize	My desk has become a positive labyrinth of open ledgers and windows, and I should very much appreciate a moment to behold the quiet expanse of the desktop itself, were you so kind as to sweep them all aside.
+minimize	Müşteri kapıda, masayı bi toplayıver.
+minimize	Sipariş ekranına bakacağım, şu pencereler bi kenara alsın.
+minimize	Terminal, IDE, tarayıcı üst üste yığıldı, show desktop at, wallpaper'i bi' göreyim.
+minimize	This table is so piled with papers I cannot see the wood beneath, my son; push them aside a moment so I may glimpse the bare desk.
+minimize	Three monitors of alerts and I just need one clean second of blank screen—clear it.
+minimize	chat there's like 47 tabs and three windows all screaming at me, let me see literally anything else for a sec
+minimize	mom is calling hide all this real quick
+minimize	ya ekran karman çorman, bi boşalt şunu
+minimize	Şey, yani... ekran bi' kalabalıklaştı, şey, masaüstünü bi' göstersen de kafa dağılmasa... hemen.
+mute	Bilgisayarı tamamen sessize alıverin, koridorda hasta çağrısı duyuluyor, karışmasın.
+mute	Eğer mümkünse sesi büsbütün kesiverin, zira misafirlerim geldi ve huzurlu bir ortam arzu ederim.
+mute	Hepsini sustur evladım, telefonum çalacak, hiç gürültü istemiyorum.
+mute	Mute et şunu, screen share'a giriyorum, ses sızdırmasın.
+mute	Rica ederim, bilgisayarın sesini tamamen kesiverin, zira önemli bir mektup yazıyorum ve en ufak bir gürültü bile dikkatimi dağıtıyor.
+mute	Sesi iyice kapat, hiç kimse duymasın, gizli gizli dinliyorum.
+mute	Sesi tamamen kapat, son fincanı yıkıyorum, dükkân boşaldı artık.
+mute	Sessiz yapar mısın, lütfen? Online derse giriyorum, ses karışmasın.
+mute	Sessize al, toplantı başlıyor, tek ses benimki olsun.
+mute	Sistemi tamamen sessize alın, maç önü konuşmamı yapacağım.
+mute	Tamamen sessize al ya, demlik tıslıyor, bir de bu gürültü olmasın.
+mute	Tamamen sessize al, sistem sesleri de dahil, temiz bir kayıt çekeceğim.
+mute	Tamamen sessize alsana, akşam oldu, artık hiç gürültü istemiyorum.
+mute	mute at kank
+mute	mute atın, ben bir şey söylemeyeceğim, klavye sesi bile fazla geldi
+mute	mute'la acil ya, ablam kapının arkasında kahvaltı muhabbeti yapıyor
+mute	sessize al pc'yi çabuk, annem kapıda, yakalanacam
+mute	tüm sesi kapatsana, sadece sessizlik olsun, sır oynuyorum
+mute	Özür dilerim, tamamen sessize alabilir miyiz, biri uyuyor da... rahatsız etmek istemiyorum.
+mute	Şey, hım, bir anlığına tamamen susturun da... toplantıya giriyorum, arka planda bir şey çalmasın, tamam.
+next	Ben bunu bilmiyorum... bir sonraki şarkı, lütfen?
+next	Bu biraz ağır geldi, bi' sonrakine geçiver, neşeli bi' şey olsun.
+next	Bu eser pek içime sinmedi açıkçası, rica edersem sıradaki parçaya geçelim, belki biraz daha huzur verir.
+next	Bu eser pek içime sinmedi, bir sonraki parçaya buyurun geçelim de programımızı tamamlayalım.
+next	Bu parça beni daha da uyuttu, bir sonrakine geçelim lütfen.
+next	Bu referans yapmıyor, sonraki parçaya at, başka tempo arayalım.
+next	Bu tekrara girdi, sonrakine geçelim, sabah biraz daha canlı olsun.
+next	Bu ısınma parçası işe yaramadı, sıradakine geç, tempoyu yükseltelim.
+next	Bu şarkıyı ezberledim zaten, başka bir tane çal, daha eğlenceli olsun.
+next	Geç şunu, listede başka bi' şey olsun.
+next	Skip et, bu track loop'a girdi zaten, next'e bas bi'.
+next	Ya bu parça baydı, bi' sonrakine ativer.
+next	Yine aynı parça, üçüncü kez çalıyor, bi' ileri geçsene artık!
+next	bu baydı kanka, sonrakine geç bi'
+next	bu track sıkıcı, chat, sonrakine atla bi
+next	bu şarkı bebek gibi, başka bi tane ver
+next	geç geç geç ya, bu bana lisedeki o sıkıcı hocayı hatırlattı
+next	sarkiyi atla bi
+next	Özür dilerim, bu parça bana biraz ağır geldi, bir sonrakine geçebilir miyiz, çok mu ayıp?
+next	Şey, bu parça pek işe yaramadı, hım, bir sonrakine geçelim de, tamam.
+note	Bi' not düş: üçüncü odanın ilaç saati değişti, yeni hemşireye söyleyeceğim
+note	Bir not bırak, token'ı yarın rotate et, sakın unutma.
+note	Bir not bırakmak istiyorum, şöyle yazıverin: veli toplantısı için sınıf listesini çarşamba günü gözden geçireceğim
+note	Evladım şunu yaz da unutulmasın: cumartesi torunum geliyor, börek açacağım.
+note	Evladım, lütfen şunu bir kenara kaydediver: marketten zeytinyağı ve iki ekmek alınacak, rica ederim, unutulmasın diye.
+note	Kapı kodu değişmiş, üç bir yedi dokuz, bir yere yazılsa da akşam aranınca hatırlayabilsem.
+note	Kayda geçirilsin: ihtarnamenin 28 Kasımda tebliğ edildiği hususu sonradan ispat açısından ehemmiyetlidir.
+note	Kaydet şunu: okul kütüphanesi cuma kapanıyor, kitabı perşembe almam lazım
+note	Not al, Ayşe Hanım üç tane daha istiyor, fiyatı yüzde beş indirebiliriz.
+note	Not al, müşteri logosu beyaz zeminli istiyor, ikinci versiyonda değişecek.
+note	Not al: sol kanat ekstra sprint çalışacak, bugün yetersizdi.
+note	Not et, yeni shot'lar yarın geliyor, karışımı ona göre ayarlayacağım.
+note	Yaz: üç numarada musluk yine damlıyor, yarın usta çağırılacak.
+note	not al kardesa 500 tl at yarina
+note	not al kod 3179
+note	Şey, not al: Ayşe'ye pazartesi dosyayı göndereceğim, bir de fatura numarası dört yedi iki dokuz, tamam.
+note	Şunu bi' yere yazıver: kasaptan et alacam, akşam gelirken
+note	Şunu notla: yarına süt siparişi geçilecek, stoğumuz kalmadı.
+note	Şunu yaz, Kerem sağ kanatta başlayacak, hamleleri savunmaya kaydırmasın.
+note	Şuraya bi' not düşeyim, komşuya yarın sabah anahtarı vericem, unuturum ben, yazıver.
+notes_read	Az önce attığım notları oku da bakayım ne kalmış.
+notes_read	Defterde ne yazmışım, baştan oku bana.
+notes_read	Dün akşam bir şeyler karalamıştım da... nereye yazdım ben onu, bir seslendirsene.
+notes_read	Dün gece yazdığım notları oku, ne yazmışım ben?
+notes_read	Evladım, kaydettiğim notları baştan sona, yavaşça okuyuverir misin rica ederim, gözlerim yoruldu da.
+notes_read	Hadi bakalım, şu yazdığım notları başımdan geçir de, ne demişim bir duyayım yahu.
+notes_read	Kaleme aldığım notların tamamını okuyup birlikte gözden geçirelim zahmet olmazsa.
+notes_read	Müşteri notlarımı oku, renk ayarında ne demişti?
+notes_read	Not defterini oku, taktik neydi hatırlat bana.
+notes_read	Notlarımdan tarifleri oku, yeni karışımı kaç gram yapmıştım?
+notes_read	Notlarımı bi' okusana, ne yazmışım dün gece hiç hatırlamıyorum
+notes_read	Notlarımı sesli okur musun evladım, gözüm seçmiyor artık.
+notes_read	Notlarımı sesli söyle, ilaç değişikliklerini kaçırmış olmayayım
+notes_read	Taktik notlarımı sesli söyle, tahtaya bakmadan hatırlayayım.
+notes_read	Toplantı notlarımı oku, hangi maddeyi atlamışım?
+notes_read	Zahmet olmazsa daha önce bıraktığım notları baştan sona okuyuverin, iki satırı birbirine karıştırdım
+notes_read	notlarimi oku
+notes_read	notlarimi oku bakiym ne yazmisim
+notes_read	Şey, notlarımı bir saniye oku da, toplantıda ne yazmıştım, yani...
+notes_read	Şu yazdıklarımı bi' okuversene, ne demişim akşam, aklımda kalmadı
+now_playing	Bu melodi bir tanıdık geliyor ama adını bir türlü çıkaramadım, kim söylüyor acaba?
+now_playing	Evladım, şu çalan şarkı neydi, çok güzel oldu, adını bi yazıver de torunuma sorayım...
+now_playing	ID this track for me, I need the cue name to clear the rights on the timeline.
+now_playing	Kusura bakmayın, şu anda duyulan parçanın adı ve icracısı nedir, çok hoşuma gitti de not almak istiyorum.
+now_playing	Oh, that's a lovely little tune coming out of you — what's it called, dear? I'd like to hum it later.
+now_playing	What's this racket playing? Tell me the song so I can tell the neighbours to keep it down.
+now_playing	Who's on and what's the track? Quick, I'm putting it on the hold line.
+now_playing	bu çalan parça ne ya, adını bilmiyorum ama kahve kokusuyla çok gidiyor
+now_playing	might you identify for me the piece of music that is presently playing, I rather fancy adding it to my collection
+now_playing	su an calan sarki ne adi
+now_playing	what is this that's playing just now, it sounds familiar but I can't put a name to it
+now_playing	what song is this rn idk the name
+now_playing	what's this song, the kids put it on and now it's stuck in my head
+now_playing	what's this track that just came on, I swear I know the bassline
+now_playing	yo what song is this, been vibing all morning and I need it on my playlist
+now_playing	Şu an çalan şarkının adı ne, çok beğendim de?
+now_playing	Şu anda icra edilen eserin adı, icracısı ve albüm bilgisini tespit edip beyan etmenizi rica ederim, programın kaynağını belgeleyeceğim.
+now_playing	Şu anda çalan track'in adını ve sanatçısını söyle, playlist'e ekleyeceğim.
+now_playing	Şu anda çalan şarkının adı ne? Söyleyebilir misin, telaffuzu bana zor geliyor.
+now_playing	Şu gürültü de ne oluyor, hangi şarkı bu, sesi bi kısın da başımı ağrıtmasın.
+open_app	Affedersiniz... harita uygulamasını açabilir misiniz? Yurdun adını bulamıyorum, Türkçem biraz az.
+open_app	Anne, resim yapmak istiyorum, bilgisayardaki o boyama programını açar mısın?
+open_app	Evladım, müsaadenizle o meşhur sözlük uygulamasını ekrana getiverir misiniz, bir kelimenin kökenine bakmak istiyorum da.
+open_app	Evladım, zahmet olmazsa şu kelime defterimi açıver de eski öğrencilerimin adlarını bir kez daha gözden geçireyim, hem hafızam da biraz tazelensin.
+open_app	Evladım, şu boya kalemli programı açıver, torununun resminin üstüne bir güneş çizeceğim.
+open_app	Excel'i getir, iki dakika sonra müşteriye giriyorum.
+open_app	Kanka CS'i atar mısın, şift bitince kafa dağıtacağım da.
+open_app	Masaüstündeki o sarı kısayola bas, Premiere gelsin, dün kestiğim sahneyi birleştireceğim.
+open_app	Nöbet bitmek üzere, şu not defterini açayım da hastaların listesini bir kenara yazayım.
+open_app	Taktik tahtasını ekrana çıkar, takımı topluyorum.
+open_app	VS Code'u launch et bakayım, bi' dosyaya göz atcam sadece.
+open_app	chat bir saniye, obs'yi getir ekrana, bu clash'i kaydetmem lazım
+open_app	kraliçe bi' Valorant açsana ya, elim klavyede ama ruhum başka yerde
+open_app	steam ac bi kank
+open_app	ya kanka bi' Valorant sal da şu dersin üstüne kafam kaldı
+open_app	Özür dilerim, yani... şu mavi kuş simgesi ekrana gelebilir mi, çok rahatsız etmiyorum değil mi?
+open_app	Şey, hım, efendim biraz... Excel'i açayım da o çeyrek tablosuna bakayım, tamam, aç işte.
+open_app	Şu muhasebe programını karşıma getirsene, geçen ayın kira fişlerini kaybettim zaten.
+open_app	Şu sipariş ekranını getir, tablet kilitli kalmış, müşteri bekliyor.
+open_app	şu resim yapma oyununu açar mısın, kırmızı ejderhayı çizeceğim
+pause	Bi' ara verdirsene şu şarkıya, kapıya misafir geldi.
+pause	Bir an dursun, sütü taşıyorum, kulaklık düşecek neredeyse.
+pause	Bir saniye durdur, lütfen? Hoca mesaj yazdı, bakmam gerekiyor.
+pause	Bir saniye durdurun, kapı çalındı, laborant gelmiş olabilir.
+pause	Bir saniye... şey, videoyu duraklatın da, hım, telefonum çalıyor, hemen dönüyorum.
+pause	Dur bi', şarkıyı bi' beklet, süt taşıyorum.
+pause	Dur evladım, kapı zili çaldı, şarkı biraz beklesin.
+pause	Dur! Şarkıyı durdur bir saniye, anne beni çağırıyor, hemen geleyim.
+pause	Durdur bi' saniye, playhead tam o karede kalsın, gözüm kaçtı.
+pause	Durdur şunu, o pozisyonu tekrar izleyeceğiz, kaçırdım.
+pause	Kusura bakmayın, şu sesi biraz bekletebilir miyiz, kapı çalındı sanki... özür dilerim.
+pause	Müsaadenizle biraz sessizlik rica ediyorum, o çalan şeyi geçici olarak durdurur musunuz, çayımı demleyeyim de.
+pause	Pause et şunu, debugging'e giriyorum, ses dikkatimi bölüyor.
+pause	Rica ederim, o parçayı şimdilik durdurun da telefonum çalıyor, kısa bir görüşmeyi bitireyim.
+pause	dur dur dur, annem geldi, hemen kes şunu ya
+pause	dur dur dur, bi' ses geldi, şarkıyı tut bi' tık
+pause	dur dur dur, müziği kes bi, chat bir şey diyor, kaçırdım
+pause	dur! şu şarkıyı biraz beklet, ben tuvalete koşuyorum
+pause	sarkiyi durdur bi
+pause	Şu videoyu bi' durdur, müşteri kapıda.
+pc_report	Affedersiniz, bilgisayar bugün çok geç açılıyor; bellek kaç, disk dolu mu, işlemci iyi mi, bakar mısın, Türkçem biraz az.
+pc_report	Bilgisayarım bugün çok ağırlaştı, içi dolu mu acaba, bi kontrol eder misin?
+pc_report	Evladım, yine mi kastı bıraktın da zor açılıyorsun, bak içine gir de nerenin şiştiğini, nerenin yorulduğunu söyle bana...
+pc_report	Evvela şu hususu tespit etmem icap ediyor: bellek yükü, işlemcinin meşguliyeti ve diskin doluluk oranı itibarıyla bu makinenin şu an hangi mertebede olduğunu tek tek izah buyurur musun?
+pc_report	Give me the quick-and-dirty before my two o'clock — is this laptop gonna choke on me or hold up?
+pc_report	I do hope you might be willing to tell me, in as much detail as you consider proper, how my computer is faring just now, particularly as to its memory and whether it seems to be labouring
+pc_report	I'm getting dropped frames on the timeline, what's my RAM, scratch disk and CPU sitting at right now?
+pc_report	Sistem metriklerini geçelim mi, RAM, disk ve CPU yükü nasıl, bi de throttle oluyor mu?
+pc_report	Sweetie, you've been puffing and wheezing all morning, are your little drawers all stuffed up again?
+pc_report	This contraption's been crawling since Tuesday, tell me what's choking it, RAM or the bloody hard drive.
+pc_report	Yine mi kasıyor bu makine? Şu bellekleri, disklere bi göz at da neden yavaşladığını lafı dolandırmadan söyle.
+pc_report	Zahmet olmazsa evladım, makinenin belleğini, diskindeki boş yeri ve işlemcisinin çalışma durumunu bana bir güzelce aktarır mısın, son zamanlarda biraz ağırlaştığını da hissediyorum da?
+pc_report	how's the rig holding up with this session open, am I about to hit a wall on RAM or is the cpu choking on these plugins
+pc_report	is this thing gonna freeze again with everything I got open
+pc_report	lowkey feels sluggish today, peek under the hood and tell me if it's choked on memory or space
+pc_report	my son, do me a favour and look at this machine, has it got tired, is the storage all full up, tell me plainly
+pc_report	pc ram disk cpu durumunu goster bi de yavas mi
+pc_report	ya bu laptop bi anda sürüklemeye başladı, bi bakar mısın ram falan mı dolu acaba
+pc_report	yo pc stats rn is it bouta crash im lagging hard
+pc_report	Şu aralar kasa hiç sessiz durmuyor, açtığım her şey biraz zor nefes alıyor sanki.
+play	Affedersiniz, kaldığımız yerden devam edebilir mi, o şarkıyı çok sevmiştim de... ayıp olmasın.
+play	Bas tekrar, o drop'un tam önündeydik, cut'ı üstüne oturtacağım.
+play	Buyurun, görüşmem bitti; o yarım kalan parçayı kaldığı yerden devam ettirirseniz çok sevinirim.
+play	Devam et, arama bitti, vakit kaybetmeyelim.
+play	Devam, kaldığın yerden oynat, ikinci yarıyı kaçırmayalım.
+play	E tamam, yine başlat şunu, sessizlik daha beter geldi.
+play	Hadi kaldığın yerden devam et, bi' kahve daha döktüm.
+play	Hadi kaldığın yerden devam et, o güzel yerini kaçırmak istemiyorum.
+play	Hım, tamam, şey... kaldığımız yerden devam edelim artık, evet, evet.
+play	Kaldığımız yerden koy, fincanı da hazırladım tezgâha.
+play	Resume et track'i, kaldığı yerden devam, session'ı bozmayalım.
+play	Tamam geldim, kaldığımız yerden devam et, şarkı yarım kalmıştı ya.
+play	Tamam, geldim, kaldığın yerden devam ediver şu melodiye.
+play	Tamam, mesaja baktım... devam etsin lütfen, kaldığı yerden.
+play	annem gitti, devam et kraliçe, o nakaratı kaçırmışım
+play	hadi ama, şarkıyı tekrar başlat, ben geri geldim
+play	hadi kaldığın yerden devam et, kim durdurdu lan bunu
+play	sarkiya devam kank
+play	tamam chat geri döndüm, şu şarkıyı kaldığı yerden sürdür
+play	Şimdi, izninizle, yarım bıraktığımız o parçayı kaldığımız yerden devam ettirebilir miyiz, çok güzel gidiyordu da.
+play_music	Biraz Türkçe rock açar mısın, mesela Duman? Kelimelerini öğrenmek istiyorum.
+play_music	Evladım, izninle biraz eski müzik dinleyelim, mesela şu valslerden biri çalsın da odanın havası biraz yumuşasın.
+play_music	Evvela, eğer mümkünse, eski Türk sanat musıkîsinden bir fasıl dinlemek arzu ederdim, meselâ bir Hacı Arif Bey eseri, zahmet olmazsa.
+play_music	Gece vardiyası uzun, şu sakin piyano parçalarından birini açayım da kendime gelelim.
+play_music	Hım, şey, biraz o sakin piyano şeylerinden açsanız da... yani odaklanmam gerekiyor, tamam, bir şey değil.
+play_music	Klime girerken şu lo-fi şeylerden birini at, ritmi kulakta oturtayım.
+play_music	Kızım, Neşet Ertaş'tan bir şey koy, bugün içim bir tuhaf oldu.
+play_music	Motivasyon için bi' şeyler koy, sakin olsun yeter.
+play_music	Sabah için bi' yumuşak caz koy, ilk kahveyi demleyene kadar dükkan ısınsın.
+play_music	Soyunma odasına bi' marş koyun, maç havası gelsin.
+play_music	Ya bi' Dua Lipa aç, şiftin ritmi böyle daha iyi geçiyor.
+play_music	bi' Mero patlat ya, kulaklık takıyorum, uyuyamıyorum zaten
+play_music	bi' SZA koy pls, modum yerin dibinde ama güzel ağlamak istiyorum
+play_music	chat bi bgm at, şu lo-fi şeyden, oyunun içinde kaybolayım
+play_music	spotifydan bi sarki bas kank
+play_music	Özür dilerim, biraz nostaljik bir şeyler... mesela Barış Manço çalabilir mi, çok mu tuhaf kaçar?
+play_music	Şarkı aç da dans edelim, hani geçen sefer çalıyordu ya o neşeli olan.
+play_music	Şu eski Türküleri koysana, modern gürültüden kafam şişti zaten.
+play_music	Şu lo-fi beat playlist'ini çal bakayım, coding moduna geçiyorum.
+play_music	şu dans şarkısını aç, ayakkabımla pat pat yapacağım
+previous	Affedersiniz, az önceki parçayı bir kez daha dinlemek isterdim, zira o nağmeyi pekâlâ hatırlayamadım; onu geri getirir misiniz?
+previous	Affedersiniz, geri gitsin lütfen, önceki şarkının adını not edeceğim.
+previous	Aman geri dön, az önce çalan ne güzeldi, onu bir daha dinleyelim.
+previous	Az önce çalan o yumuşak parça gitti, onu bir daha getiriver da zihnim sakinleşsin.
+previous	Bi' geri at, o bas geçişi tam istediğim gibiydi, bir dinleyeyim.
+previous	Bi' geri git, previous track, az önceki beat daha temizdi.
+previous	Dur dur, önceki parçaydı o güzel olan, bi' geri at.
+previous	Geri al, az önceki parçayı kaçırdım, hemen bul.
+previous	Hayır hayır, önceki şarkıyı geri getir, o benim en sevdiğimdi.
+previous	Hım... yani az önce çalan çok daha uygundu, bir geri dönebilir miyiz, ehem, evet.
+previous	Kusura bakmayın, az önce çalan şarkıyı kaçırmışım... bir geriye dönebilir miyiz, rahatsız etmiyorum değil mi?
+previous	Pardon evladım, az evvelki parçayı yeniden dinlemek isterdim, zira melodisi çok daha makul idi, mümkünse geri alabilir misiniz?
+previous	bi' geri at ya, o verse bana bi' şey yaptı, tekrar duymam lazım
+previous	chat geri al, az önceki beat efsaneydi, onu tekrar at
+previous	hayır o değil! önceki şarkıyı geri getir, o benim sevdiğimdi
+previous	onceki sarkiya don kank
+previous	yuh, geri al ya, az önceki beat daha iyiydi
+previous	Önceki parçaya dön, tribünün ritmi oydu, onu geri istiyorum.
+previous	Öncekine dön, o ses müşterilerin yüzünü güldürüyordu.
+previous	Şu yeni gürültü yerine bi' öncekine dönün, en azından anlayabiliyordum.
+restart	Everything's frozen, cycle it and get me back to my deck.
+restart	Evladım, biraz takıldın galiba, silkinip yeniden başlasan iyi olur.
+restart	Gone all slow as molasses again, start the blasted thing over.
+restart	It has stuck fast like a donkey on the village bridge, my son; give it a fresh beginning from the very start, please.
+restart	Kasa ekranı yine dondu, çay demlenirken kafasını toplasın.
+restart	Kernel update geldi, reboot atıp yeniden bağlanacağım, container'lar da düzelecek.
+restart	Memory leak city, give the whole machine another boot and let me go to bed.
+restart	Monitor froze mid-order and I haven't got time to babysit it—cycle the whole thing, please.
+restart	Plugin'i yükledim ama DAW sesi almıyor, bi' yeniden açınca tanır artık, başlatalım mı?
+restart	Plugin'i yükledim, tanımadı beni, kendisine bi şans daha verelim.
+restart	Sunum donup kaldı, hızlıca bi tazeleyip toplantıya gireceğim.
+restart	The POS is glitching again, take the whole thing back to start.
+restart	The poor contraption has quite lost its bearings, and since a mere pause will not mend such a confusion, I should be obliged if you would see it through a complete beginning again, from the very first moment of its waking.
+restart	The program is not answering, I think computer must begin from zero again.
+restart	Ya bu lan yine kastı, bi' reset at çökmesin, üç saattir uğraşıyorum.
+restart	Yine donup kaldı, bi' baştan başlatsak düzelir herhalde.
+restart	bi şey oldu ya, kafası karıştı, baştan doğsun şu
+restart	bro this has been acting possessed since the update, give it a full second chance from zero
+restart	everything froze up weird can u do that thing where it starts all over
+restart	Şey, yani... Excel yine dondu, şey, güncelleme de bekliyordu hani... bi' yeniden başlatsak da düzelecek galiba, yapıver.
+screenshot	Capture this screen for the deck, right now, before the tab refreshes.
+screenshot	Ekran resmi alır mısın lütfen, ödev notu silinmesin diye, nasıl yapılacağını ben bilmiyorum.
+screenshot	Ekranda görünen bu sayfanın bir görüntüsünü alıp saklayabilir misiniz, sonra öğrencilerime örnek olarak göstereceğim?
+screenshot	Ekranda hali hazırda görünen görüntünün tarih ve saat damgasıyla birlikte kayıt altına alınmasını rica ediyorum, yazışmanın ispatı açısından önem arz ediyor.
+screenshot	Ekranda şu an harika bir şey duruyor, kaybolmadan bir yere kalsın istiyorum...
+screenshot	Ekranı bi fotoğrafla da şu fatura borcunu kanıtlayayım, sonra görmedim demesinler.
+screenshot	Grab a frame of this viewport, I want the client to sign off on the grade.
+screenshot	Kızım, ekrandaki şu güzel resmi bi kopyalayıver de torunuma göndereyim, kaybolup gitmesin...
+screenshot	O ekranı resim olarak saklar mısın, arkadaşıma göstereceğim?
+screenshot	Snap a picture of whatever's on your little screen right now so I can show Harold, would you, sweetheart?
+screenshot	Take a picture of this screen before the window shuts — I need proof of that bloody bill.
+screenshot	capture this screen, I want to send it to my sister
+screenshot	ekrani screenshot al kaydet
+screenshot	ekranı bi yakalaya ver, hesap makbuzu kaybolacak yoksa
+screenshot	go and take a picture of this screen for me, I want to show it to them
+screenshot	grab a frame of this before I close the session, want to show the mixer layout
+screenshot	snap a pic of this screen quick before it disappears
+screenshot	would you kindly take a picture of what is upon the screen just now, so that I might refer to it later
+screenshot	yo snap a pic of the screen real quick, sending it to the group chat
+screenshot	Şu ekranın screenshot'ını alıp kaydet, bug report'a ekleyeceğim.
+shutdown	Canım, akşam ezanı okundu, ışığını söndür de yatalım.
+shutdown	Deploy tamamlandı, artık bu kutuyu bırakıyorum, sabah sıfırdan boot atacağım.
+shutdown	Done for the day, bring the whole system down before I leave.
+shutdown	Handover's done, I'm off the floor, and this thing can go dark for once.
+shutdown	Hard stop on this box tonight, I'm not emotionally equipped for another morning.
+shutdown	It is so hot in this room, please turn the machine completely off.
+shutdown	It's been humming since Tuesday, I want it properly off, not that half-asleep nonsense.
+shutdown	Master'ı disk'e aldım, bu gece stüdyo tamamen karanlık kalsın, yarın başka bi' makineyle devam.
+shutdown	My lessons are prepared for the morrow and my correspondence concluded, so if you would be so kind as to bring the whole business of this machine to a full and final close—not merely to rest, mind you, but to stop altogether—I should be exceedingly grateful.
+shutdown	Son espresso da bitti, dükkan toplandı, sen de tüken artık.
+shutdown	Son müşteri çıktı, bugünlük fişi çekelim.
+shutdown	Teslimat gitti, project de kapandı, kasanı da dinlendirelim.
+shutdown	The letters are written and the day is done; let its light go out altogether now, my child, God willing.
+shutdown	We're closed, kill the whole thing, yeah?
+shutdown	Ya bu gece daha bi' şey yapmayacağım, şu kutunun fişini bi' çekelim mi, beynim yoruldu.
+shutdown	Yarın sabah erken kalkacağım, şu kutu da bugünlük kapansın, ışığı da sönsün.
+shutdown	packing it in for the night, this thing's been cooking since noon and i'm about to cook too, kill the whole deal
+shutdown	thats it im done with this whole box for tonight
+shutdown	yeter ya, ışıklarını söndür bi, sabah yine görüşürüz
+shutdown	Şey, yani... mesai bitti sayılır, dosyaları da kaydettim galiba... hani, artık kapatıp gideyim, sen bi' hallet.
+sleep	Altıda kahve makinesiyle uyanacağım, sen de bi kestir artık.
+sleep	Back in six hours, maybe six minutes, just the low-power thing, yeah?
+sleep	Bi'az oyuncağımla oynayacağım, bilgisayar da biraz kestirsin.
+sleep	Derse gidiyorum, şu kutu bi' sessizliğe gömülsün ya, dönünce kaldığımızdan devam.
+sleep	Export sabaha düşecek, gece boyu elektrik yemesin.
+sleep	Four hours to go and my brain's already clocked out—keep it warm for me, yeah?
+sleep	I find myself in need of a brief repose, and as I intend to return presently to my marking, I should prefer the machine kept in a state of quiet readiness rather than fully extinguished, if that is not too much to ask.
+sleep	I finish studying now, computer can rest, yes?
+sleep	I'm going to bed, no need for it to sit there awake.
+sleep	Last customer's gone, let the thing have a little nap.
+sleep	Lunch break, IDE'yi bıraktım, box'ı suspend'e al de güç çekmesin.
+sleep	My eyes are heavy and the tea has gone cold, so let the poor box take a quiet rest until I come back, my dear.
+sleep	Oğlum, gözlerin yoruldu, bi şekerleme yap, ninem çay koyup gelecek.
+sleep	Putting the laptop in my bag in a sec, just let it doze.
+sleep	Uçuşa on beş dakika var, makine de bi soluklansın.
+sleep	Yarın sabah tekrar miks'a döneceğim, gece boyu şu motorlar dönmesin, ses de kesilsin.
+sleep	chat im gonna crash for a bit, just let it chill dont let it die on me
+sleep	gn dont kill the session just let it rest im back in like 2 hrs
+sleep	yok ya bi kestirsin artık, fanları da dinlensin
+sleep	Şey, yani öğleden sonra yine geleceğim de... şu fan biraz gürültülü, hani... bi' kenara çeksen iyi olur.
+time	Affedersiniz, saatin kaç olduğunu ve bugün hangi tarihte olduğumuzu öğrenebilir miyim, randevumu yanlış kaydetmiş olmayayım?
+time	Clock and date — I'm stamping this contract before midnight.
+time	Give me the exact clock, I'm logging out of this billing session.
+time	Günlerdir takvimime bakmayı unuttum, haftanın hangi gününde olduğumu bile karıştırıyorum...
+time	Have I got time to pop the kettle on before my knitting lot arrives, dear?
+time	How late is it, and what day? I swear this week's gone sideways.
+time	Kaç oldu şimdi, kira yatırma süresi dolmadan hadi bakalım, bi söylesen de.
+time	Local time ve tarihi söyle, deploy log'una timestamp düşeceğim.
+time	Mevcut saati ve tarihi saat dilimi belirtilerek bildirmenizi rica ederim, randevuya ilişkin süre hesabımı buna göre tanzim edeceğim.
+time	Saat kaç oldu, çizgi film başlamadan yetişebilecek miyim?
+time	Saat kaç ve bugün hangi gün? Randevum var, tarihi Türkçede bazen karıştırıyorum.
+time	Yavruum, saat kaç oldu bakıver, yemek vakti geçmesin de...
+time	could you be so exceedingly kind as to tell me the precise hour, and indeed the date, as my clock has stopped
+time	saat kac bugun hangi gun
+time	saat kaç ya, vardiyanın bitmesine ne kaldı bi söylesene
+time	what hour has it reached, my boy, I've lost count of the day
+time	what time is it bro ive been here forever
+time	what time is it, I lost track somewhere between the second mix and now
+time	what time is it, they're supposed to be home any minute
+time	yo is it past five yet, my ride's gonna leave without me
+timer	10 dk sonra uyar afk gidicem kb
+timer	15 dk sonra uyandir
+timer	Duruşmaya girmeden dosyayı iki saat içinde mütalaa edeceğim, sürenin hitamında ikaz etmenizi arz ederim.
+timer	Evladım, yarım saat sonra ilacımı almam gerekiyor da, o süre dolunca bana nazikçe hatırlatır mısın, rica ederim?
+timer	Eğer sıkıntı olmazsa çayım için yirmi dakika sonrasına küçük bir hatırlatma bırakıverin, sınıfta hep dakikayı kaçırırdım da
+timer	Kahveyi beş dakika bekletip haber ver bana, yoksa kaseyi unutuyorum.
+timer	Kırk beş dakikaya kur, derleme biter bitmez uyanayım.
+timer	On beş dakika sonra bana haber ver, klibi o ara bitirmiş olurum.
+timer	Tencereyi birazdan unutacağım sanki, yirmi dakika geçmeden seslensen iyi olur.
+timer	Yahu bi' çamaşırı unutup gideceğim biliyorum, elli dakikaya kur şunu da seslensin bana anam.
+timer	Yarım saat sonra ilaç saatim, bi' zil çalsın, uyumayayım
+timer	Yarım saat sonra o kapıyı çalacağım, sakın unutturma bana.
+timer	Yedi dakika, teklifi göndermeden önce son bir bakayım.
+timer	Yirmi dakika say, pres çalışmasını o kadar sürdüreceğim.
+timer	Yirmi dakikalık dinlenme, bitince düdüğü patlat.
+timer	kanka çay demlenecek, on beş dakika sonra bi' haberdar et, unuturum ben
+timer	Çorbam on dakikada hazır olur canım, dolunca seslen bana sakın.
+timer	Üç dakika say, lattenin köpüğü otursun.
+timer	Şey... çayı koydum, bir saniye, on iki dakika sonra haber versin, tamam.
+timer	Şu tencereyi unutcam, bi' yarım saate tuttur ver anam
+todo	Cetvele ilave edelim: dilekçe eklerinin tasdik işlemini tamamlamak.
+todo	Eczaneye uğramayı bir yere işaretlemezsem akşam yine hatırlamayacağım...
+todo	Listene ekle: ay sonu sayaçları okutup kiracılara haber vereceğim.
+todo	Listene şunu da yaz kızım, yazın tavanı boyatacağım, yoksa bi' daha ertelerim.
+todo	Listeye ekle, bugün Ege Teknoloji'ye teklifi yetiştir.
+todo	Listeye koy, cuma antrenmandan önce saha çizgilerini kontrol etmek var.
+todo	Listeye koy, çarşaf değişimi raporunu bitirmeyi
+todo	Listeye yaz, yarın sabah o bug'i tekrar üretmeye çalış.
+todo	Listeye yaz: cuma penaltı çalışması var, unutma.
+todo	Tamam, listeye ekle şunu da: öğleden sonra dişçiyi arayacağım, eh, oldu mu?
+todo	Yapacaklaruma bi' şey katıver: tavan aralığını temizleyek, toz kalktı
+todo	Yapılacak işlere koy ki unutmayayım: marketten bir paket maya alacağım.
+todo	Yapılacaklar listeme şunu ilave eder misiniz: öğrenci defterlerini pazartesiye kadar kontrol edeceğim
+todo	Yapılacaklara at: filtreyi değiştireceğim bugün.
+todo	Yapılacaklara ekle, kahve çekirdeklerini sipariş ver.
+todo	Yapılacaklara ekle, ses efektlerini telifsiz olanlarla değiştir.
+todo	Yapılacaklara ekle, şarj aletimi yurttan getirmeyi unutuyorum hep
+todo	Zahmet olmazsa yapılacaklar listesine şunu ilave ediverin: cuma günü kütüphaneye gidip kitapları iade edeceğim, evladım.
+todo	todo ya ekle yeni mouse al
+todo	yapilacaklara ekle faturayi ode
+todos_read	Bakayım liste ne getirmiş, sırayla söyleversene
+todos_read	Bir şeyler biriktirmişim galiba listede... baksana da, hangisini atlayabilirim diye karar vereyim.
+todos_read	Bugün bitirmem gerekenler ne, sırala bana.
+todos_read	Bugünün yapılacakları ne, söyle bi' kanka.
+todos_read	Eh... bugünün listesinde ne var, hızlıca geçiver bir saniye, takvimim karmakarışık.
+todos_read	Evladım, yapılacaklar listemde şu an hangi işler yazılı, sırayla ve açık açık söyleyiverir misin, rica ederim?
+todos_read	Listede ne var ne yok, bi' göster, üşeniyorum bakmaya
+todos_read	Listede ne var, geçen haftadan kalanları da söyle.
+todos_read	Listeyi hızlı oku, hangi işler bekliyor?
+todos_read	Listeyi oku, hangi görevler bitmedi?
+todos_read	O listede hangi işler duruyor hâlâ, oku bakalım.
+todos_read	Yahu ne kalmış şu listede, say da bileyim, akşama kadar yetiştirebilir miyim?
+todos_read	Yapmam gerekenler hangileriydi yavrum, sayar mısın?
+todos_read	Yapılacak listesini oku, hangi işler kaldı?
+todos_read	Yapılacaklar cetvelinin güncel hâlini ibraz etmenizi rica ederim.
+todos_read	Yapılacaklar defterimde bu hafta için neler kalmış, sırasıyla okur musunuz?
+todos_read	Yapılacaklar listesi ne diyor, bi' geçiver, vardiyadan önce yetişsin
+todos_read	Yapılacaklarımı söyle, vardiya bitmeden bitireyim.
+todos_read	todo listesi ne yaziyo bi soyle
+todos_read	yapilacak listesi ne
+trash	A graveyard of failed builds in there, set the whole deleted pile on fire.
+trash	Arşiv bitti, o biriken hurdayı da süpürelim.
+trash	Been binning old orders all shift, it's backing up—make it actually gone, would you?
+trash	Bin's full of old receipt snaps, clear the deleted stuff out.
+trash	Eski build'leri sildim ama yer açılmadı, recycle bin'i flush et.
+trash	Eski take'leri sildim ama hâlâ SSD'de yer kaplıyorlar, bi' tamamen temizle de yeni proje sığsın.
+trash	Fişler silindi ama kutu dolup taştı, bi süpürelim.
+trash	I erased many files by mistake, please empty the recycling basket.
+trash	I have been diligent about discarding my old drafts, yet those papers are only gathered in a sort of waiting room; might we now dispose of them entirely and so reclaim the space, if it is not an imposition?
+trash	Purge the deleted pile, I need the space back.
+trash	Sildiğim resimler hâlâ çöp kutusunda duruyor, bi' temizleyiver, yer açılsın.
+trash	That deleted pile's been sitting there since Easter, chuck it for good.
+trash	The things I cast aside are still lingering in that basket of yours, my dear; sweep them out properly so the house is clean.
+trash	Torunum, attığın o kağıtlar hâlâ kutuda duruyor, silkelenip gitsinler.
+trash	Ya şu çöp kutusu tıplamış lan, bi' temizleyip atın ya, kasmaya başladı.
+trash	deleted everything like 5 times but its still eating space do the final delete thing
+trash	my bin's got like 400 final_v2_REAL files in it, do the needful bestie
+trash	silip de kurtulamadığım şeyler var, bi temizlesek ya
+trash	Üç projelik render artığı birikti, disk ciğerlenmeden alalım şunları.
+trash	Şey, yani disk dolmaya başladı galiba... şu sildiğim eski dosyalar da duruyordur hani, bi' süpürüver sen.
+unmute	Been hollering at this thing for two minutes to nobody, sort the sound out.
+unmute	Can't hear the page tone over pure silence—bring the sound back, please.
+unmute	Evladım, kulağını tıkamışsın, bi aç da torunun kahkahasını duyalım.
+unmute	Hang on, I've been talking to thin air, bring the sound back.
+unmute	I have tapped and tapped and not a peep comes out, my dear; give the voice back to it, please.
+unmute	I'm muted, sort it, I'm up next.
+unmute	It seems the little speaker has fallen quite silent, and as I was eager to hear what was being said, I should be grateful if you would restore its voice—unless, of course, I have inadvertently silenced it myself.
+unmute	Ses karıştırmadayım, kulaklıktan hiçbir şey gelmiyor, hattı geri bağla.
+unmute	Sesi yanlışlıkla kestim, konferansa giriyorum, duyulsun artık.
+unmute	Sipariş anonsu gelmiyor, hoparlör yine susmuş, bi canlandır.
+unmute	Sorry, I am quiet, nobody hears me, make sound come back please.
+unmute	Wait, the standup started and I'm a ghost again, give me back my audio.
+unmute	ive been staring at a muted call for ten minutes, let the audio breathe bro
+unmute	kulağımı tıkamışsın ya, bi geri versen
+unmute	why is it dead silent did i accidentally mute it again
+volume_down	Affedersiniz, ses biraz fazla oldu benim için... biraz kısabilir miyiz, gerçekten özür dilerim.
+volume_down	Allah aşkına sesi biraz alın, tavan titriyor, yukarıdaki komşu yine inecek!
+volume_down	Biraz sessizleştir, lütfen? Çok yüksek, kulağım ağrımaya başladı.
+volume_down	Hım, bir tık düşürün de... şey, açık ofiste rahatsız oluyorlar, evet, sağ olun.
+volume_down	Monitörü bi' kıs, kendi sesim geri geliyor, dublajı duyamıyorum.
+volume_down	Sesi bi' kıs ya, karşıdan müşteriyle konuşamıyorum.
+volume_down	Sesi bir tık düşür, oyuncuları topluyorum, talimatım boşa gitmesin.
+volume_down	Sesi biraz indir, kahve değirmeniyle yarışıyor, başım ağrıyor.
+volume_down	Sesi biraz indirin, odada uyuyan hasta var, hem başım da zonkluyor.
+volume_down	Sesi biraz kıs, kulaklarım acıyor, çok yüksek çalıyor.
+volume_down	Sesi indir, müşteriyle görüşüyorum, arka planda patlamasın.
+volume_down	Volume'u down çek biraz, kulaklıkta patlıyor, distort ediyor.
+volume_down	Yavaşça kıs evladım, torunum öbür odada uyuyor, sakın uyandırma.
+volume_down	Yüksek ses beni biraz yoruyor, ses düzeyini nazikçe bir miktar düşürürseniz minnettar kalırım.
+volume_down	Zahmet olmazsa ses düzeyini bir miktar alçaltır mısınız, komşularımızı rahatsız etmeyelim, pek yüksek oldu da.
+volume_down	bi' tık kıs ya, kütüphanedeyim, herkes bana bakıyor
+volume_down	kıs lan sesi, yan odada kanka uyuyor, patlatma
+volume_down	sesi kis bi kank kafam patladi
+volume_down	sesi kıs chat, kendi sesim duyulmuyor, kafa karışıyor yayında
+volume_down	şışt, çok bağırıyor, biraz kıs şunu, kulağım ağrıdı
+volume_set	Evladım, rica ederim, ses düzeyini yüzde kırk beşe indirivermek mümkün olur mu? Kulaklarım biraz hassas da, zahmet olmazsa.
+volume_set	Evladım, sizden küçük bir rica: hoparlörün sesi biraz fazla yükselmiş gibi, yüzde kırk beş civarına alıverir misiniz?
+volume_set	Konuşma biraz fazla güldü galiba, yüzde yirmi falan olsa daha rahat dinlerim...
+volume_set	Ses seviyesinin yüzde kırkla tahdit edilmesi gürültüye dair mevzuat bakımından en isabetli ihtiyat tedbiri olur; öyle tesis edelim.
+volume_set	Sesi yüzde elliye al, hemen arama yapıyorum.
+volume_set	Sesi yüzde kırka al, makine uğultusunda kaybolmasın.
+volume_set	Sesi yüzde yirmiye indir, miksajı yeniden dinleyeceğim.
+volume_set	Sesi yüzde yüze çıkar, soyunma odasında duyulsun.
+volume_set	Tavanı titretmeyin artık, yüzde on beş yeter de artar.
+volume_set	Ya bu ses yüzde yirminin üzerinde kulağım patlıyor, bi' çekiver aşağı kanka.
+volume_set	Yahu bu ses ne böyle, bi' kırkına alıver evladım, komşular duymasın
+volume_set	Yahu şu sesi biraz kıs da, yüzde yirmi beşe indir anam, kulağımı tırmaladı valla.
+volume_set	Yani şey, sesi bir... eh, yüzde otuz beş falan kısabilir misin, toplantı başlıyor bir saniye.
+volume_set	Yavrum bu gürültü beni ürkütüyor, yüzde otuza indiriver de rahatlayayım.
+volume_set	Yüzde ikiye al, gözümü açmadan kod yazacağım.
+volume_set	Yüzde yetmişe al şunu, tribüne kadar gitsin.
+volume_set	kanka ses bambaşka bi' boyuta geçti, bi' otuz beşe filan indiriver ya
+volume_set	ses cok yuksek 40 a cek pls kb
+volume_set	sesi 60 a cek
+volume_set	Şunu bi' yirmiye kıssana, kulaklarım zonkluyor, gece bitmiyor bir türlü
+volume_up	Bir tık yukarı, makine homur homur yapıyor, şarkıyı kaybediyorum.
+volume_up	Biraz daha aç evladım, haydi, kulaklarım pek seçmiyor artık.
+volume_up	Biraz daha yükseltin, kulaklık takılı değil, duvar saatinin tikırtısı arasında kayboluyor.
+volume_up	Daha yüksek olur mu, lütfen? Sınıfın ortasında oturuyorum, duyamıyorum.
+volume_up	Duyamıyorum şunu, bi' daha yükseğe alın, kulaklarım zaten iyi duymuyor!
+volume_up	Müsaadenizle sesi bir parça daha yükseltiverir misiniz, zira kulağım pek iyi işitmiyor artık, rica ederim.
+volume_up	Ses biraz kısık kaldı evladım, zahmet olmazsa düzeyini bir miktar artırıverin de rahatça dinleyebileyim.
+volume_up	Sesi biraz yukarı al, neredeyse duymuyorum, hoparlör kısık kalmış.
+volume_up	Sesi yukarı çek, tribün duymuyor, bağırmaktan yoruldum.
+volume_up	Sesi yükselt, hoparlörden duyulmuyor, sunuma giriyorum.
+volume_up	Sesi üç dB kaldır, miks kısık kalmış, kulaklıkta fark etmiyorum.
+volume_up	Volume'u biraz up et, mic'e karışıyor, duyamiyorum track'i.
+volume_up	Ya sesi bi' aç, kahve makinesi bastırıyor zaten.
+volume_up	daha yüksek! neredeyse hiç duymuyorum, kulağımı hoparlöre yapıştırdım
+volume_up	full ses aç kraliçe, bugün kulaklığımın sesi yetmiyor bana
+volume_up	sesi ac bi kank duymuyom
+volume_up	sesi bi' tık aç ya, kulağımın içi gitmiş
+volume_up	sesi bir tık aç, kendi sesim basıyor chat şarkıyı duymuyor
+volume_up	Özür dilerim, ses biraz kısık geldi de... bir tık yükseltebilir misiniz, çok mu yüksek olur?
+volume_up	Şey, ses düzeyini bir miktar artırır mısınız, hoparlör kısık kalmış, hım, teşekkürler.
+weather	Bugün hava nasıl olacak, sıcaklık ve yağış ihtimali nedir, sabah yürüyüşümü ona göre planlamak istiyorum da?
+weather	Bugün ve yakın müddet içindeki hava şartlarına dair meteorolojik verileri yağış ihtimali ve sıcaklık aralığıyla birlikte sunmanızı rica ediyorum, çıkma kararım buna bağlı.
+weather	Do I need an umbrella for the walk to the office? One line, please.
+weather	Dışarısı soğuk mu, okula giderken mont giymeli miyim?
+weather	Evladım, dışarı bi bakar mısın, yağmur yağacak mı, şemsiye alayım mı çocuğa...
+weather	Hava durumunu çekiver, dışarı çıkarken jacket gerekip gerekmediğine karar vereceğim.
+weather	Hava nasıl olacak bugün, söyle de çatıyı kontrol ettireyim, yağmur yine içeri sızmasın.
+weather	Hava soğuk mu, yağmur var mı? Bakar mısın, bu kelimeleri Türkçede karıştırıyorum.
+weather	Is the light gonna hold for an outdoor shoot this afternoon, or do I reschedule?
+weather	Pencereden baktım da bulutlar biraz tuhaf duruyor, şemsiye alayım mı acaba?
+weather	Should I take my woolly cardigan and brolly out today, poppet, or will the sun behave?
+weather	Tell me if it's pissing down out there before I lug the bins out, and don't sugarcoat it.
+weather	disarisi hava nasil yagmur var mi
+weather	do I need the umbrella for the school run
+weather	do I need to worry about the roof before I haul the amps up, what's it doing out there today
+weather	is it raining outside still needa know before i go out
+weather	pray tell, what manner of weather may we expect this afternoon, for I had thought of taking a walk
+weather	tell me how the air is outside, is rain coming, shall I take a coat or not
+weather	ya dışarısı soğuk mu bugün, bi hava durumu bakar mısın, mont giyeyim mi
+weather	yo is it actually gonna rain later or can I rock short sleeves on my break
+web_search	Aklıma takıldı da, Osmanlı'da ilk matbaanın yılını bir yerde okumuştum, emin olamıyorum artık...
+web_search	Find me the licensing terms for that ambient track, I need it cleared before delivery.
+web_search	Internetten aratabilir misin, şehirde ucuz kitap nerede satılıyor, ben site isimlerini pek okuyamıyorum.
+web_search	Kızım, geçen hafta komşu hanımın anlattığı o tarif vardı ya, bi aratıver bana, hangi sitedeydi unuttum...
+web_search	Look up whether the council changed the bin collection rules, and don't feed me that USB-C nonsense.
+web_search	Merak ettiğim bir konu var, Cumhuriyet döneminde ilk kadın milletvekillerinin seçildiği yılı internetten teyit edebilir miyiz, defterime de not edeceğim?
+web_search	My neighbour Doris swears there's a recipe for that lemon cake online, would you go hunt it down for me, dear?
+web_search	Pull up the Q3 numbers for Northwind before I dial in — quick.
+web_search	Söz konusu hususun kaynağını teyit etmek maksadıyla internette ilgili metinleri tarayıp hangi belgede ne şekilde düzenlendiğini ortaya koyabilir misiniz?
+web_search	bi googılatsana şu yeni kahve makinesinin fiyatı neymiş, forumda falan bak
+web_search	find me a recipe with just eggs and yogurt, quick
+web_search	go and have a look on the internet for me, they say that remedy is good for the knees, is it true or just talk
+web_search	internetten bak bi ssd mi hdd mi daha hizli
+web_search	search up the patch notes for that update anyone knows what got nerfed
+web_search	what's the actual tuning they used on that record, see if anyone's posted the settings
+web_search	would you be so good as to look up for me the founding date of that society we discussed, and see what reliable sources say
+web_search	yo can you check if oat milk actually foams better cold or if I'm just tripping
+web_search	İnternette bakar mısın, kaplumbağalar neden kabuğunu değiştirmez?
+web_search	Şu apartmana ait yönetmelik maddesini bi bulup okut bana, özetleyip geçme.
+web_search	Şu kütüphanenin docs sayfasını aratır mısın, versiyon farkını netleştireceğim.
+youtube	Dün akşam o gitaristin canlı performansı kafamda kaldı, bir daha seyretmek isterim de...
+youtube	Evladım, gelinimizin gönderdiği o yemek videosu vardı ya, onu bulup açıver, sesini biraz da yükselt...
+youtube	Find that clip of the bloke fixing a leaking radiator, the one I had on last week, and stick it on.
+youtube	O tesisatçının musluk değiştirme videosunu bi aç, komşunun borusu yine mi patladı anlayayım.
+youtube	Open the Berlin summit keynote clip on YouTube, I'm showing the team in five.
+youtube	Pull up that colour-grading breakdown where she walks through the LUTs.
+youtube	That nice gentleman who shows how to re-pot orchids, the one with the blue apron — put him on for me.
+youtube	YouTube'da o konferans konuşmasını bulup açar mısın, timestamp'ine atlayacağım.
+youtube	YouTube'da türkçe ders videosu açar mısın, öğretmen çok hızlı konuşuyor, ben yetişemiyorum.
+youtube	Youtube üzerinden, geçen hafta bahsedilen o doğa belgeselinin bölümünü bulup açabilir misiniz, öğrencilerime göstermek istiyorum da?
+youtube	if it please you, locate on YouTube that lecture on the history of the city, the one with the gentleman in the tweed jacket
+youtube	open that clip for me, the one where the man fixes the old oven, I want to watch how he does it
+youtube	open that video where he beats it with no damage no hit run
+youtube	pull up that live session where he plays the whole thing on one guitar, the one from the tiny room
+youtube	put on that cake video again, the one I had bookmarked
+youtube	put on that latte art video, the rosetta one with the sick beat
+youtube	youtube ac bi minecraft redstone tutorial
+youtube	İlgili konferansın YouTube kaydını tespit edip açmanızı rica ediyorum, konuşmacının iptal şartlarına dair ifadelerini bizzat dinlemek istiyorum.
+youtube	Şu kediyle piyano çalan videoyu açar mısın, dün izlemiştik ya?
+youtube	şu latte art videosunu açsana, eli çok seri bi tip vardı, adını hatırlayamadım

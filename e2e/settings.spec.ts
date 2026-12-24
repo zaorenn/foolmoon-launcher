@@ -402,6 +402,16 @@ test('Memory: Forget them all asks once more, and a single fact is forgotten by 
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'memory_delete').map(c => c.args)).toEqual([{ text: 'I live in Izmir' }]);
 });
 
+test('what it understood wrongly is listed with what was meant, and can be removed', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { memory_list: [{ text: 'pil kaç', said: 'bizimkinin canı ne alemde', kind: 'meant', at: 1 }] } });
+  await toPage(page, 'MoonAgent');
+  const row = page.locator('.fact.lesson');
+  await expect(row).toContainText('bizimkinin canı ne alemde');
+  await expect(row).toContainText('pil kaç');
+  await row.locator('button').click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'memory_delete').map(c => c.args)).toEqual([{ text: 'pil kaç', said: 'bizimkinin canı ne alemde' }]);
+});
+
 test('Speech: a cloned voice removed is no longer used by any engine, and the engine that speaks stays', async ({ page }) => {
   const comp = (id: string) => ({ id, name: id, source: '', size: '1 GB', installed: true, path: '', recommended: false });
   const clip = { id: 'v1', name: 'My voice', path: 'C:\\voice.wav', secs: 8.2 };

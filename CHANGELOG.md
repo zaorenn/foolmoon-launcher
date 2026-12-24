@@ -7,6 +7,35 @@
   changed version opens its source, says it is based on FoolMoon by zaorenn, marks what was changed, and uses a name and a logo of their own.
   The terms are in LICENSE and NOTICE. Versions published before stay MIT.
 
+### Commands said in your own words
+- MoonAgent understands what you mean without a chosen sentence and without a big model: "it's too loud in here", "write down that the plumber
+  comes on Friday", "get me this video". A small model of its own (29 MB) decides on the processor in about 20 ms, wakes when you begin to
+  speak and leaves memory 45 seconds after it was last used. What it is not sure of goes to the model you chose. It is tested on 775
+  sentences of forty very different people, and never shuts down the PC or empties the Recycle Bin unless the sentence names it.
+- "Download this video" gets the video of the tab that is open.
+
+### Understood wrongly once, not twice
+- "Hayır, … demek istedim", "onu demedim, …" or "no, I meant …" right after something was done takes it back, does what you meant and remembers
+  the two together. The same words, or nearly the same, are then taken the way you meant them. Only "hayır" asks what you wanted. What it
+  learned is in Settings, Personality, Learned, where each can be removed; it stays on this PC.
+
+### Permissions by voice
+- While a permission card is open, "evet" or "yes" allows it and "hayır" or "no" denies it, at once and without a model. It counts only
+  after the wake word ("Hey Moon, evet") or with the voice key held: a card never opens the microphone, so talk in the room allows nothing.
+  Something asked for by voice has its card read out. Anything that is neither yes nor no is never taken for a yes.
+- A card nobody answered goes away when its time is up.
+
+### OpenRouter, OpenCode, Hermes and the other agents
+- Whichever agent you choose is MoonAgent now: it knows who it is here and what was said before it came, and it uses FoolMoon's own tools, with
+  the same questions before anything risky and the same log. It gets them only while you wait for an answer.
+- Volume, timers, apps, notes and the rest that needs no model is done on the spot with every agent, so free requests are not spent on it.
+- OpenRouter: the free models are marked and come first, and only models that can use tools are listed. When a free one is full, another free
+  one answers, never one that costs; a used-up daily limit is said in plain words.
+
+### ChatGPT in the notch
+- Pick ChatGPT in the notch's list to just talk to it, signed in with your own account through OpenAI's own program (Codex). It has no tools
+  here, reaches no files and is not told what you have open; its answers are read in MoonAgent's voice. A button opens its site.
+
 ### A natural voice that can stay on all day
 - Pocket TTS now speaks Turkish, and clones a voice from a short recording in Turkish. It is a small program of its own instead of 2 GB of
   Python: about 230 MB of memory, two processor threads while it speaks and nothing while it waits. A short sentence is ready in about a

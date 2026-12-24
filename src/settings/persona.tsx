@@ -29,8 +29,8 @@ export function PersonaCard({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save:
   const [sample, setSample] = useState<{ busy: boolean; text: string; err?: boolean }>({ busy: false, text: '' });
   const [sure, setSure] = useState(false);
   const [introErr, setIntroErr] = useState('');
-  const lessons = facts.filter(f => f.kind === 'lesson');
-  const about = facts.filter(f => f.kind !== 'lesson');
+  const lessons = facts.filter(f => f.kind);
+  const about = facts.filter(f => !f.kind);
   useEffect(() => {
     const load = () => memory.list().then(setFacts);
     load();
@@ -109,8 +109,8 @@ export function PersonaCard({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save:
         {lessons.map(f => (
           <div className="fact lesson" key={f.text + f.at}>
             <Ic n="bulb" sw={1.8} size={13} />
-            <span>{f.text}</span>
-            <button className="x" title={T.forget} aria-label={T.forget} onClick={() => memory.remove(f.text)}><Ic n="x" sw={2} size={11} /></button>
+            <span>{f.said ? T.meant(f.said, f.text) : f.text}</span>
+            <button className="x" title={T.forget} aria-label={T.forget} onClick={() => memory.remove(f.text, f.said)}><Ic n="x" sw={2} size={11} /></button>
           </div>
         ))}
       </div>

@@ -5,6 +5,8 @@
 //! "yapılacaklara süt ekle" or "videoyu durdur" work instantly, the same way every time, and even
 //! when no local model is installed. Anything that does not clearly match goes on to the model.
 
+mod free;
+
 use crate::settings::VoiceCmd;
 use crate::system::Timer;
 
@@ -51,6 +53,8 @@ pub enum Intent {
     Battery,
     /// Something asked of the paired phone, or (true) of the other PC: see `phone::asked`.
     Device(&'static str, bool),
+    /// The video in the browser tab that is open, or only its sound, downloaded.
+    OpenVideo { audio: bool },
     /// What today held: focus, downloads, notes, the busiest program (Ay Saati).
     Day,
     /// An app's or somebody's notifications silenced for so many minutes (0: until taken back), or (None) heard again: "Ada'yı bir
@@ -396,6 +400,11 @@ fn num_word(w: &str) -> Option<f64> {
         "otuz" | "thirty" => 30.0,
         "kırk" | "kirk" | "forty" => 40.0,
         "elli" | "fifty" => 50.0,
+        "altmış" | "altmis" | "sixty" => 60.0,
+        "yetmiş" | "yetmis" | "seventy" => 70.0,
+        "seksen" | "eighty" => 80.0,
+        "doksan" | "ninety" => 90.0,
+        "yüz" | "yuz" | "hundred" => 100.0,
         "yarım" | "yarim" | "half" => 0.5,
         _ => return None,
     })
@@ -405,7 +414,7 @@ fn num_word(w: &str) -> Option<f64> {
 /// (also "and also") unless it follows ten or twenty: "on birde". Nor "ada", a name and an island: "a" is one in English only.
 fn hour_word(w: &str, after_tens: bool) -> Option<f64> {
     let n = norm(w);
-    ["de", "da", "te", "ta"].iter().find_map(|s| n.strip_suffix(s)).filter(|h| !matches!(*h, "on" | "a" | "an") && (*h != "bir" || after_tens)).and_then(num_word).filter(|h| h.fract() == 0.0)
+    ["de", "da", "te", "ta"].iter().find_map(|s| n.strip_suffix(s)).filter(|h| !matches!(*h, "on" | "a" | "an") && (*h != "bir" || after_tens)).and_then(num_word).filter(|h| h.fract() == 0.0 && *h < 60.0)
 }
 
 /// The words of a text as tokens() cuts them, as they were written: "I", "iPhone", "İlacımı".
@@ -440,7 +449,7 @@ fn tokens(text: &str) -> Vec<String> {
         // "a", "an" and "on" are ordinary words too; they are settled below, by what follows.
         if let Some(n) = num_word(&norm(&w)).filter(|_| !["a", "an", "on"].contains(&w.as_str())) {
             acc = Some(match acc {
-                Some(a) if n < 10.0 && a >= 10.0 => a + n,
+                Some(a) if (n < 10.0 && a >= 10.0) || (a == 100.0 && n < 100.0) => a + n,
                 Some(a) => {
                     out.push(fmt(a));
                     n
@@ -2265,7 +2274,7 @@ const APPS_TOO: &[&str] = &["spotify", "whatsapp", "outlook", "netflix", "chatgp
 /// Names the quick path leaves to the model: "ayarları aç" may mean Windows' Settings or
 /// FoolMoon's own; "bunu kapat", "sekmeyi kapat" and "open a new tab" are about what is in front,
 /// and "her şeyi kapat" about every app, none of them an app by its name.
-const NOT_AN_APP: &[&str] = &[
+const NOT_AN_APP: &[&str] = &["mute", 
     "ayarlar", "settings", "ayar", "bu", "bunu", "su", "sunu", "o", "onu", "pencere", "sekme", "sekmeler", "yeni sekme", "yeni pencere", "uygulama", "uygulamalar", "program", "programlar", "her sey",
     "hepsi", "hepsini", "tumu", "tumunu", "it", "this", "that", "window", "windows", "tab", "tabs", "all tabs", "new tab", "a new tab", "new window", "a new window", "app", "apps", "all apps",
     "everything", "all",
@@ -2777,6 +2786,22 @@ pub(crate) fn called(text: &str) -> Option<String> {
 
 /// A tool called from the quick path, through the same door as the model's calls: the
 /// permissions, and the questions the tool or Settings ask, are the same.
+/// The video of the page that is open in the browser, saved to Downloads.
+fn open_video(audio: bool, tr: bool) -> (String, Result<String, String>) {
+    let Some(p) = crate::page::open_now() else {
+        let t = if tr { "Video indirme" } else { "Video download" };
+        return (t.into(), Err(if tr { "Tarayıcıda açık bir sayfa bulamadım. Videonun olduğu sekmeyi öne getirip yeniden söyle.".into() } else { "I found no page open in a browser. Bring the tab with the video to the front and ask again.".into() }));
+    };
+    let name: String = p.title.chars().take(80).collect();
+    crate::moon::say_first(&match (audio, tr) {
+        (false, true) => format!("“{name}” indiriliyor.\n"),
+        (true, true) => format!("“{name}” sayfasının sesi indiriliyor.\n"),
+        (false, false) => format!("Downloading “{name}”.\n"),
+        (true, false) => format!("Downloading the sound of “{name}”.\n"),
+    });
+    call("download_media", serde_json::json!({ "url": p.url, "kind": if audio { "audio" } else { "video" } }))
+}
+
 fn call(name: &str, args: serde_json::Value) -> (String, Result<String, String>) {
     let (title, kind) = crate::tools::describe(name, &args);
     // switched off in Settings: said to the user, not the note meant for a model
@@ -2797,10 +2822,28 @@ pub fn handle(text: &str) -> Option<(String, Result<String, String>)> {
 }
 
 /// `depth`: how deep in the user's lists of commands this is (a list does not run another).
+/// Can this be done on the spot?
+pub fn doable(text: &str) -> bool {
+    parse(text).or_else(|| free::understood(text)).is_some()
+}
+
+/// `text` done as what `like` asks for: the same kind of thing, with what `text` itself says of times, names and amounts.
+pub fn handle_like(text: &str, like: &str) -> Option<(String, Result<String, String>)> {
+    act(free::like(text, like)?, text, 0)
+}
+
+/// Are the two read as the same kind of thing, rightly or not?
+pub fn same_kind(a: &str, b: &str) -> bool {
+    free::same_kind(a, b)
+}
+
 fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> {
+    act(parse(text).or_else(|| free::understood(text))?, text, depth)
+}
+
+fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, String>)> {
     let tr = crate::tools::tr();
     let t = |a: &str, b: &str| if tr { a.to_string() } else { b.to_string() };
-    let intent = parse(text)?;
     let app = crate::moon::app()?;
     Some(match intent {
         Intent::Timer { secs, label } => {
@@ -2906,6 +2949,7 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
             Ok((_, Some(l))) if open => open_page(t("QR kodu", "QR code"), &l, if tr { format!("Kodun gösterdiği sayfayı açtım: {l}") } else { format!("Opened where the code leads: {l}") }),
             r => (t("QR kodu", "QR code"), r.map(|r| r.0)),
         },
+        Intent::OpenVideo { audio } => open_video(audio, tr),
         Intent::Day => (t("Bugün", "Today"), Ok(crate::day::told(&crate::day::day_today(), tr))),
         Intent::Convert { v, from, to } => (
             if matches!(from, crate::convert::Thing::Money(_)) { t("Döviz", "Exchange rate") } else { t("Çevirme", "Conversion") },
@@ -3238,6 +3282,7 @@ pub fn explain(text: &str) -> serde_json::Value {
             Some(0) => t("Sen kapatana kadar bilgisayarı ve ekranı uyanık tutar".into(), "Keeps the PC and its screen awake until you switch it off".into()),
             Some(m) => t(format!("Bilgisayarı ve ekranı {m} dakika uyanık tutar"), format!("Keeps the PC and its screen awake for {m} minutes")),
         },
+        Some(Intent::OpenVideo { .. }) => t("Açık sekmedeki videoyu indirir".into(), "Downloads the video in the open tab".into()),
         Some(Intent::Day) => t("Bugünü özetler: odak, indirmeler, notlar".into(), "Sums up today: focus, downloads, notes".into()),
         Some(Intent::Weather { place, tomorrow }) => {
             let p = if place.is_empty() { crate::tools::home_place() } else { place };

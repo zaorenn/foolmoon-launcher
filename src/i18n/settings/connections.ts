@@ -13,7 +13,7 @@ export const TEXT = {
     jsonSteps: ['Claude Desktop ya da başka bir uygulamadaki mcpServers ayarını olduğu gibi yapıştır. Komutla çalışan sunucular (npx, uvx…) bu bilgisayarda çalıştırılır.'],
     badUrl: 'Adres https:// ile başlamalı.', badJson: 'JSON okunamadı: ', needName: 'Bir ad yaz.',
     skills: 'Skill’ler', skillsSub: 'Bir iş türü için hazır talimatlar (SKILL.md klasörleri, Claude skill’leriyle aynı biçim). MoonAgent ilgili işte skill’i kendisi okur.', noSkills: 'Henüz skill yok.', addSkill: 'Skill klasörü ekle', openSkills: 'Klasörü aç', skillAdded: 'Skill eklendi',
-    agents: 'Diğer ajanlar', agentsSub: 'Kurulu ajanlara MoonAgent iş devredebilir (“bunu Claude Code’a yaptır”). Launcher’da Tab ile de doğrudan konuşabilirsin.', installed: 'Kurulu', notInstalled: 'Kurulu değil', copy: 'Kurulum komutunu kopyala', copied: 'Kopyalandı',
+    agents: 'Diğer ajanlar', agentsSub: 'Kurulu ajanlara MoonAgent iş devredebilir (“bunu Claude Code’a yaptır”). Birini MoonAgent’ın kendisi yapmak için Ayarlar ▸ Ana sayfa’dan seç: kim olduğunu bilir, FoolMoon’un araçlarını aynı izinlerle kullanır. OpenCode’un ücretsiz modelleri yalnızca OpenCode üzerinden çalışır; bazıları yazdıklarını eğitimde kullanır. ChatGPT notch’ta yalnızca sohbet eder: kendi hesabınla girersin, dosyalarına ve araçlara erişmez, cevapları MoonAgent’ın sesi okur. Bu yolun sınırı ChatGPT sitesindeki sohbetten düşüktür.', installed: 'Kurulu', notInstalled: 'Kurulu değil', copy: 'Kurulum komutunu kopyala', copied: 'Kopyalandı',
   },
   en: {
     lead: 'Link services to MoonAgent so it can read and summarise your mail, open GitHub issues or check your calendar. It uses each linked service’s tools by itself.',
@@ -27,6 +27,6 @@ export const TEXT = {
     jsonSteps: ['Paste the mcpServers setting from Claude Desktop or another app as it is. Servers started by a command (npx, uvx…) run on this PC.'],
     badUrl: 'The address must start with https://.', badJson: 'Could not read the JSON: ', needName: 'Enter a name.',
     skills: 'Skills', skillsSub: 'Ready instructions for a kind of task (SKILL.md folders, the same format as Claude skills). MoonAgent reads the right one by itself.', noSkills: 'No skills yet.', addSkill: 'Add a skill folder', openSkills: 'Open folder', skillAdded: 'Skill added',
-    agents: 'Other agents', agentsSub: 'MoonAgent can hand work to installed agents (“have Claude Code do this”). You can also talk to them directly with Tab in the launcher.', installed: 'Installed', notInstalled: 'Not installed', copy: 'Copy the install command', copied: 'Copied',
+    agents: 'Other agents', agentsSub: 'MoonAgent can hand work to installed agents (“have Claude Code do this”). To make one of them MoonAgent itself, pick it in Settings ▸ Home: it knows who it is and uses FoolMoon’s tools with the same permissions. OpenCode’s free models work only through OpenCode; some of them learn from what you write. ChatGPT only talks, in the notch: you sign in with your own account, it reaches no files or tools, and MoonAgent’s voice reads its answers. This way has a lower limit than the chat on ChatGPT’s site.', installed: 'Installed', notInstalled: 'Not installed', copy: 'Copy the install command', copied: 'Copied',
   },
 };

@@ -29,6 +29,7 @@ mod context;
 mod events;
 mod history;
 mod ollama;
+pub(crate) mod outside;
 mod persona;
 mod providers;
 mod rag;
@@ -88,6 +89,21 @@ pub fn attach(url: String, read: String) {
 /// The picture given for this message, if one was given in the last two minutes.
 pub(super) fn take_attached() -> Option<(String, String)> {
     ATTACHED.guard().take().filter(|a| a.2.elapsed() < Duration::from_secs(120)).map(|(u, r, _)| (u, r))
+}
+
+/// Whether a picture waits for the next message: that is about the picture then.
+pub(crate) fn looking() -> bool {
+    ATTACHED.guard().as_ref().is_some_and(|a| a.2.elapsed() < Duration::from_secs(120))
+}
+
+/// Something said before a longer job is done, in the answer that is being given.
+pub(crate) fn say_first(t: &str) {
+    say_chunk(t);
+}
+
+/// Whether there is a model that could answer.
+pub(crate) fn has_model() -> bool {
+    pick(&detect()).is_some()
 }
 
 pub fn init(app: AppHandle) {
@@ -528,6 +544,9 @@ mod tests {
     /// fits goes whole, and a task of four web pages is shortened to fit, the newest page whole.
     #[test]
     fn the_engine_s_set_context_keeps_what_fits_and_shortens_the_rest() {
+        // (what other tests put into the memory for a moment would take room here)
+        let _g = crate::memory::PROMPT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _m = crate::memory::try_out("budget");
         let budget = 16_384 - 1536;
         let mut msgs = vec![json!({"role":"system","content": system_prompt()})];
         for i in 0..3 {

@@ -34,6 +34,11 @@ for (const [at, p] of Object.entries(lock).sort()) if (at && !p.dev && !p.option
   add(own.name, own.version, own.license, home?.replace(/^git\+/, '').replace(/\.git$/, ''), at);
 }
 
+// the model that understands commands (crates/moonmean, made as scripts/meaning/README.md says)
+list.push('paraphrase-multilingual-MiniLM-L12-v2, trained further and made smaller by FoolMoon (moon-meaning.bin) | Apache-2.0 | https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2');
+list.push('Gemma 4 E4B by Google and Qwen3.5 9B by Alibaba, which wrote and checked sentences moon-meaning.bin learned from; neither is part of FoolMoon | Apache-2.0 | https://huggingface.co/google/gemma-4-E4B-it');
+list.push('MASSIVE 1.1 by Amazon, sentences moon-meaning.bin learned from | CC-BY-4.0 | https://github.com/alexa/massive');
+
 const line = '-'.repeat(100);
 writeFileSync('THIRD_PARTY.txt', [
   'FoolMoon is made with the work of others. These are the parts inside the app, each with its licence;',

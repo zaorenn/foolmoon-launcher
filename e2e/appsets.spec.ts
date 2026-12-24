@@ -40,6 +40,7 @@ test('an app of the family has its settings here, and a change is asked of the a
   await row.locator('.sw').click();
   await expect(row.locator('.sw')).toHaveClass(/\bon\b/);
   const width = page.locator('main .field', { hasText: 'Tab width' });
+  await page.evaluate(() => { const now = Date.now(); Date.now = () => now; });
   await width.locator('input').fill('9999');
   await width.locator('input').press('Enter');
   await expect(width.locator('input')).toHaveValue('400');
@@ -49,7 +50,7 @@ test('an app of the family has its settings here, and a change is asked of the a
     ['moonfiles', 'lang', 1], ['moonfiles', 'beside', true], ['moonfiles', 'width', 400], ['moonfiles', 'width', null],
   ]);
   await row.locator('.sw').focus();
-  // (two changes of one setting right after each other are one step)
+  // (two changes of one setting right after each other are one step: 'right after' is not left to how busy the PC is)
   await page.keyboard.press('Control+z');
   await expect(width.locator('input')).toHaveValue('200');
 });

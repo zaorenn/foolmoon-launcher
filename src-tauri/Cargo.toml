@@ -16,6 +16,7 @@ foolmoon-core = { path = "../crates/foolmoon-core", features = ["mesh"] }
 rf-glass = { path = "../crates/rf-glass" }
 log = "0.4"
 mooncall = { path = "../crates/mooncall" }
+moonmean = { path = "../crates/moonmean" }
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -61,8 +62,12 @@ features = [
 ]
 
 # what paints and packs pictures runs while someone waits for it
+[profile.dev.package.moonmean]
+opt-level = 3
+
 [profile.release.package]
 foolmoon-core = { opt-level = 3 }
+moonmean = { opt-level = 3 }
 png = { opt-level = 3 }
 fdeflate = { opt-level = 3 }
 image = { opt-level = 3 }

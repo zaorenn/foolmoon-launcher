@@ -503,10 +503,10 @@ export const models = {
 
 /** Facts MoonAgent keeps about the user between conversations. */
 /** `kind` is "lesson" for something learned on this PC from the user's corrections. */
-export type Fact = { text: string; at: number; kind?: string };
+export type Fact = { text: string; at: number; kind?: string; said?: string };
 export const memory = {
   list: () => invoke<Fact[]>('memory_list'),
-  remove: (text: string) => invoke<void>('memory_delete', { text }),
+  remove: (text: string, said?: string) => invoke<void>('memory_delete', { text, said }),
   clear: () => invoke<void>('memory_clear'),
   /** MoonAgent asks its getting-to-know-you questions again, in the notch. */
   intro: () => invoke<void>('moon_intro'),

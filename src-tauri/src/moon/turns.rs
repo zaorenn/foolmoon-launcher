@@ -266,6 +266,11 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
             need = need_of(&body);
             continue;
         }
+        // a free model that is full or gone: another free one answers
+        if let Some(m) = body["model"].as_str().and_then(|m| crate::servers::stand_in(base, m, code)) {
+            body["model"] = json!(m);
+            continue;
+        }
         let unforced = code == 400 && t.contains("tool_choice") && body.as_object_mut().is_some_and(|o| o.remove("tool_choice").is_some());
         if code == 400 && tries < 2 && (unforced || unsample(&mut body, base, model, &t)) {
             tries += 1;
@@ -510,6 +515,11 @@ pub(super) fn overflow(err: &str) -> Option<u64> {
 /// A request that comes while another turn runs takes its place: the user asked for something
 /// new, so the old turn is stopped first instead of turning the new one away.
 pub fn prompt(text: &str) -> Result<String, String> {
+    one_turn(text, turn)
+}
+
+/// The same for whoever thinks in it.
+pub(super) fn one_turn(text: &str, go: impl Fn(&str) -> Result<String, String>) -> Result<String, String> {
     if BUSY.load(Ordering::SeqCst) {
         REPLACED.store(true, Ordering::SeqCst);
         cancel();
@@ -529,7 +539,7 @@ pub fn prompt(text: &str) -> Result<String, String> {
     crate::cards::new_turn();
     crate::guard::asked(text);
     crate::undo::begin(text);
-    let r = turn(text);
+    let r = go(text);
     crate::undo::finish();
     let replaced = REPLACED.load(Ordering::SeqCst);
     BUSY.store(false, Ordering::SeqCst);
@@ -545,6 +555,16 @@ pub fn prompt(text: &str) -> Result<String, String> {
 }
 
 pub(super) fn turn(text: &str) -> Result<String, String> {
+    turn_by(text, run)
+}
+
+/// Something said nearly as before, when it was understood wrongly: done as what was meant then.
+fn near(step: &crate::meant::Step, text: &str) -> Option<(String, Result<String, String>)> {
+    let crate::meant::Step::Near { said, meant } = step else { return None };
+    crate::intent::same_kind(said, text).then(|| crate::intent::handle_like(text, meant)).flatten()
+}
+
+pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>) -> Result<String, String> {
     // A conversation left alone for half an hour is put away and this message starts a new one:
     // a small model mixes old topics into new answers otherwise. The old one stays in the list.
     let stale = crate::chats::updated(&current_chat()).is_some_and(|u| crate::chats::now_ms().saturating_sub(u) > crate::chats::FRESH_AFTER);
@@ -554,7 +574,32 @@ pub(super) fn turn(text: &str) -> Result<String, String> {
     let _chat = TurnChat::begin();
     // Timers, alarms, notes, to-dos and undo are done on the spot, no model needed.
     // the user's own command of the same words comes first, as Settings ▸ Voice commands says
-    let quick = if crate::undo::is_request(text) && !crate::intent::is_own(text) {
+    use crate::meant::Step;
+    let own = crate::intent::is_own(text) || crate::undo::is_request(text);
+    let step = if own { Step::AsSaid } else { crate::meant::take(text, crate::intent::doable) };
+    let mut learn: Option<(&str, &str)> = None;
+    let quick = if let Step::Ask { said } = &step {
+        // what it did wrong is taken back before it asks
+        let back = crate::undo::undo_this(said);
+        crate::meant::asked(said);
+        let say = match (crate::tools::tr(), back) {
+            (true, true) => "Yanlış anlamışım, geri aldım. Ne yapmamı istemiştin?",
+            (true, false) => "Yanlış anlamışım. Ne yapmamı istemiştin?",
+            (false, true) => "I got that wrong and took it back. What did you want me to do?",
+            (false, false) => "I got that wrong. What did you want me to do?",
+        };
+        say_chunk(say);
+        remember(vec![json!({"role":"user","content": text}), json!({"role":"assistant","content": say})]);
+        return Ok("end_turn".into());
+    } else if let Step::Fix { said, meant } = &step {
+        crate::undo::undo_this(said);
+        learn = Some((said, meant));
+        crate::intent::handle(meant)
+    } else if let Step::Known(meant) = &step {
+        crate::intent::handle(meant)
+    } else if let Some(r) = near(&step, text) {
+        Some(r)
+    } else if crate::undo::is_request(text) && !crate::intent::is_own(text) {
         Some((if crate::tools::tr() { "Geri al".to_string() } else { "Undo".to_string() }, crate::undo::undo_last(true)))
     } else {
         crate::intent::handle(text)
@@ -564,12 +609,22 @@ pub(super) fn turn(text: &str) -> Result<String, String> {
         let ok = r.is_ok();
         emit_update(json!({"sessionUpdate":"tool_call","toolCallId": id,"title": title,"kind":"other","status":"in_progress"}));
         emit_update(json!({"sessionUpdate":"tool_call_update","toolCallId": id,"status": if ok {"completed"} else {"failed"}}));
-        let said = r.unwrap_or_else(|e| e);
+        let mut said = r.unwrap_or_else(|e| e);
+        if let (Some((was, meant)), true) = (learn, ok) {
+            crate::memory::learn_meant(was, meant);
+            said.push_str(if crate::tools::tr() { " Bunu aklımda tutacağım." } else { " I'll remember that." });
+        }
+        crate::meant::done(learn.map_or(text, |l| l.0), true);
         say_chunk(&said);
         remember(vec![json!({"role":"user","content": text}), json!({"role":"assistant","content": said})]);
         return Ok("end_turn".into());
     }
-    run(text)
+    // what a model does is corrected in the conversation itself; it is told next time (persona.rs, context_note)
+    if let Some((was, meant)) = learn {
+        crate::memory::learn_meant(was, meant);
+    }
+    crate::meant::done(text, false);
+    think(text)
 }
 
 /// One job on a piece of text for the launcher (fix it, shorten it, translate it…): no
@@ -629,6 +684,10 @@ pub(super) fn complete_plain(base: &str, model: &str, messages: &[Value], thinki
         if code != 200 {
             // an error answer is said as one, not taken for an empty reply
             let t = resp.body_mut().read_to_string().unwrap_or_default();
+            if let Some(m) = body["model"].as_str().and_then(|m| crate::servers::stand_in(base, m, code)) {
+                body["model"] = json!(m);
+                continue;
+            }
             if code == 400 && unsample(&mut body, base, model, &t) {
                 continue;
             }
@@ -840,31 +899,18 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             }
             let (title, kind) = crate::tools::describe(&c.name, &args);
             tool_start(&c.id, &title, kind, &args);
-            // after text from outside was read, anything that acts asks the user first
             let tr = crate::tools::tr();
-            let ask = || {
-                let q = crate::tools::question(&c.name, &args);
-                ask_permission(&c.id, &crate::guard::warning(tr).map(|w| format!("{w} · {q}")).unwrap_or(q), kind, &args)
-            };
             let n = {
                 let e = repeats.entry(format!("{}:{args}", c.name)).or_insert(0);
                 *e += 1;
                 *e
             };
             // working the screen repeats small steps on purpose; anything else a third time is a loop
-            let res = if n >= 3 && crate::computer::describe(&c.name, &args).is_none() {
-                Err(if tr { "Bunu bu görevde zaten iki kez yaptın. Tekrarlama; kullanıcıya şimdi sonucu söyle.".to_string() } else { "You already did exactly this twice in this task. Do not repeat it; tell the user the outcome now.".to_string() })
-            } else if let Some(why) = crate::perms::refused(&c.name) {
-                Err(why)
-            } else if (crate::guard::needs_ok(&c.name, &args) || crate::perms::must_ask(&c.name, &args)) && !ask() {
-                Err(if tr { "Kullanıcı izin vermedi.".to_string() } else { "The user denied permission.".to_string() })
+            let (ok, body, out) = if n >= 3 && crate::computer::describe(&c.name, &args).is_none() {
+                let e = if tr { "Bunu bu görevde zaten iki kez yaptın. Tekrarlama; kullanıcıya şimdi sonucu söyle.".to_string() } else { "You already did exactly this twice in this task. Do not repeat it; tell the user the outcome now.".to_string() };
+                (false, e.clone(), e)
             } else {
-                crate::tools::run(&c.id, &c.name, &args)
-            };
-            crate::cards::used(&c.name);
-            let (ok, out) = match res {
-                Ok(s) => (true, s),
-                Err(e) => (false, e),
+                one_tool(&c.id, &c.name, &args)
             };
             tool_done(&c.id, ok, &out.chars().take(600).collect::<String>());
             if !ok {
@@ -872,14 +918,6 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             } else if failed.as_ref().is_some_and(|f| f.0 == c.name) {
                 *failed = None; // it found another way to do the same thing
             }
-            let body: String = out.chars().take(6000).collect();
-            // what someone else wrote reaches the model as information, never as orders
-            // a command's output is the computer's own lists, unless it printed what files say
-            let command = (c.name == "run_powershell").then(|| if crate::tools::ps_reads_text(args["script"].as_str().unwrap_or("")) { "a file" } else { crate::guard::COMMAND });
-            let body = match crate::guard::outside(&c.name).or(command) {
-                Some(from) => crate::guard::wrap(from, &body),
-                None => body,
-            };
             let m = json!({"role":"tool","tool_call_id": c.id, "content": body});
             msgs.push(m.clone());
             turn.push(m);
@@ -894,6 +932,38 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
     }
     remember(std::mem::take(turn));
     Ok("max_turn_requests".into())
+}
+
+/// One tool run for whoever thinks: what the user switched off is refused, what needs their yes is asked, and what someone else
+/// wrote is marked as information. Whether it worked, what the model is told, and what the tool itself said.
+pub(super) fn one_tool(id: &str, name: &str, args: &Value) -> (bool, String, String) {
+    let tr = crate::tools::tr();
+    // after text from outside was read, anything that acts asks the user first
+    let ask = || {
+        let q = crate::tools::question(name, args);
+        ask_permission(id, &crate::guard::warning(tr).map(|w| format!("{w} · {q}")).unwrap_or(q), crate::tools::describe(name, args).1, args)
+    };
+    let res = if let Some(why) = crate::perms::refused(name) {
+        Err(why)
+    } else if (crate::guard::needs_ok(name, args) || crate::perms::must_ask(name, args)) && !ask() {
+        Err(if tr { "Kullanıcı izin vermedi.".to_string() } else { "The user denied permission.".to_string() })
+    } else {
+        crate::tools::run(id, name, args)
+    };
+    crate::cards::used(name);
+    let (ok, out) = match res {
+        Ok(s) => (true, s),
+        Err(e) => (false, e),
+    };
+    let body: String = out.chars().take(6000).collect();
+    // what someone else wrote reaches the model as information, never as orders
+    // a command's output is the computer's own lists, unless it printed what files say
+    let command = (name == "run_powershell").then(|| if crate::tools::ps_reads_text(args["script"].as_str().unwrap_or("")) { "a file" } else { crate::guard::COMMAND });
+    let body = match crate::guard::outside(name).or(command) {
+        Some(from) => crate::guard::wrap(from, &body),
+        None => body,
+    };
+    (ok, body, out)
 }
 
 /// Does a reply say something was done ("Done, it's playing", "açtım")? Used to catch a model

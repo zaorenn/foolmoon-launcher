@@ -70,7 +70,7 @@ pub(super) fn relevant_snippets(prompt: &str) -> Option<String> {
     for n in crate::notes::notes().into_iter().take(60) {
         entries.push(("Note".into(), n.text));
     }
-    for f in crate::memory::list().into_iter().take(60) {
+    for f in crate::memory::list().into_iter().filter(|f| f.kind != crate::memory::MEANT).take(60) {
         entries.push(("Memory".into(), f.text));
     }
     pick_relevant(prompt, &entries)

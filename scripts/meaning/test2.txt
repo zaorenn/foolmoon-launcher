@@ -1,0 +1,28 @@
+timer: brokoli buharda, yedi dakikam var|bir saate çıkıyoruz, seslenirsin bana|otuz dakika koşacağım bitince haber et|saçımı boyadım, yarım saat sonra yıkamam lazım|gözlerimi dinlendireyim, on dakikaya uyandır
+alarm: yarın uçağım var dörtte kaldır beni|akşam sekiz buçukta canlı yayın var haber ver|öğlen birde ilaç içeceğim aklıma getir|sabah dokuzda kursa gideceğim uyandır|saat onda çocukları alacağım, unutturma
+cancel_timer: yarın iznim varmış, uyandırma|makarna oldu, sayacı kapat|o hatırlatmayı artık istemiyorum
+list_timers: sabaha alarmım duruyor mu|yumurtaya daha ne kadar var
+note: kafamda uçup gitmesin yaz: logoya yıldız eklenecek|şu numarayı kaydet 0532 111 22 33|not olsun, klimacı salı gelecek
+todo: kahve kalmamış, alınacaklar arasına koy|listeye pil ekleyiver|yapılacaklara vergi dairesine git yaz
+volume_down: oğlum uyudu, biraz kısık çalsın|bu ne gürültü, azalt|başım tuttu şu sesten, kıs azıcık
+volume_up: ses cılız kaldı|hiçbir şey duyulmuyor, aç şunu|biraz daha gür olsun
+volume_set: ses kırkta dursun|sesi yarıya çek|yüzde doksan olsun ses
+mute: bilgisayarın sesini komple kes|hiç ses gelmesin
+pause: kapı çalıyor, dursun müzik|videoyu az beklet su alıp geleyim|filmi durdursana
+play: döndüm, sürsün film|şarkıya devam
+next: bu parça içimi baydı, değiştir|öteki şarkıya geç
+previous: bir evvelki parçayı aç|deminkine geri gel
+play_music: bugün Barış Manço havasındayım|hafif bir caz iyi gider|yemekte fon müziği olsun|bana Duman patlat
+open_app: Spotify'a ihtiyacım var|hadi Valorant'a girelim|yazı yazacağım, Word'ü aç|Steam gelsin
+close_app: Discord'u artık kapat|Photoshop'la işim kalmadı|oyundan çıkar beni
+weather: atkı alayım mı yanıma|hafta sonu mangal yapsak yağmur yağar mı|yarın hava buz gibi mi olacak
+dark_mode: bu beyazlık gözümü yaktı, koyu yap|siyah görünüme geçir
+lock: iki dakika yokum, ekranı kilitle|çıkıyorum, kimse elleyemesin bilgisayarı
+sleep: bilgisayarı biraz uyutalım
+shutdown: hadi eyvallah, kapat pc'yi|uyumaya gidiyorum bilgisayar kapansın
+screenshot: ekranımı resim yap kaydet|şu an görünenin görüntüsünü al
+battery: laptop kapanmak üzere mi, şarj kaç|fişe taksam iyi olur mu
+time: saat kaç oldu|ayın kaçı bugün
+minimize: şu pencereleri ortadan kaldır masaüstünü göreyim
+now_playing: kim söylüyor bu şarkıyı
+chat: alarm sesim çok sinir bozucu|dün saat onda yattım|müzik öğretmenim çok iyiydi|Everest kaç metre|bana bir isim öner|çok acıktım|sevgilimle küstük|bilgisayar mühendisliği zor mu|Word mü Google Docs mu|geçen gün hava çok sıcaktı|şu metni kısalt|bu akşam maçı kim kazanır|pil fabrikası gezdik|kedim hasta oldu|bana JavaScript öğret|ekranım çizildi|saatim çok pahalıydı|odanın ışığını kapat|babama mesaj yaz geç kalacağım|not ortalamam düştü|listemdeki dizileri bitirdim|uyuyakalmışım derste|ses sanatçısı olmak istiyorum|Spotify nasıl para kazanıyor|kapatma düğmesi bozuk telefonun

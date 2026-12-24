@@ -211,8 +211,8 @@ fn woke(rest: String) {
     }
     // a request with it ("Hey Moon, open Spotify", "Hey Moon, next") goes straight in. It is a
     // one-off ("wake"): answered, and then nothing listens on unless the user asked for that.
-    if is_request(&rest) {
-        let _ = app.emit("agent-ask", json!({"agent": crate::live::agent(), "text": rest, "voice": true, "wake": true}));
+    if is_request(&rest) || crate::yesno::answers(&rest) {
+        crate::yesno::hand_over(&app, json!({"agent": crate::live::agent(), "text": rest, "voice": true, "wake": true}), true);
     } else {
         std::thread::spawn(|| {
             pause();

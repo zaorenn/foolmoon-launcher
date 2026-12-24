@@ -10,6 +10,7 @@ export const TEXT = {
     off: 'Ulaşılamıyor',
     lanHint: 'LM Studio’da sunucuyu ağda paylaş (Developer ▸ Serve on Local Network) ve o bilgisayarın adresini yaz: 192.168.1.20:1234. Ollama için OLLAMA_HOST=0.0.0.0 ayarla, port 11434.',
     cloudHint: 'Bu servisi kullanırken yazdıkların, araçların sonuçları (okunan dosyalar dahil) ve ekran görüntüleri o servise gider. Anahtar Windows Kimlik Bilgisi Yöneticisi’nde saklanır, yalnızca bu adrese gönderilir.',
+    free: 'ücretsiz', freeHint: 'Listenin başındaki «ücretsiz» modeller için para ödemezsin: dakikada 20, günde 50 istek (hesaba bir kez 10 kredi eklenince 1000). Dolu olan ücretsiz modelin yerine FoolMoon başka bir ücretsizi kullanır, ücretli olana geçmez. Bazı ücretsiz modeller yazdıklarını eğitimde kullanır; hangilerine izin verdiğini openrouter.ai/settings/privacy sayfasından seçersin.',
     presets: { lms: 'LM Studio (başka bilgisayar)', ollama: 'Ollama (başka bilgisayar)', xai: 'xAI (Grok)', other: 'Başka bir OpenAI uyumlu servis' } as Record<string, string>,
   },
   en: {
@@ -21,6 +22,7 @@ export const TEXT = {
     off: 'Unreachable',
     lanHint: 'In LM Studio, share the server on the network (Developer ▸ Serve on Local Network) and enter that computer’s address: 192.168.1.20:1234. For Ollama set OLLAMA_HOST=0.0.0.0; the port is 11434.',
     cloudHint: 'With this service, what you type, what the tools return (files read included) and screenshots go to it. The key is kept in Windows Credential Manager and only sent to this address.',
+    free: 'free', freeHint: 'The models marked “free” at the top of the list cost nothing: 20 requests a minute and 50 a day (1000 once 10 credits were added to the account). When a free model is full, FoolMoon uses another free one, never one that costs. Some free models learn from what you write; choose which ones you allow at openrouter.ai/settings/privacy.',
     presets: { lms: 'LM Studio (another computer)', ollama: 'Ollama (another computer)', xai: 'xAI (Grok)', other: 'Another OpenAI-compatible service' } as Record<string, string>,
   },
 };

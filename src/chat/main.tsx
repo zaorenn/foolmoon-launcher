@@ -13,7 +13,7 @@ import { titleBar } from '../ui/titlebar';
 import { lang, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { Moon } from '../ui/moon';
-import { watchLook } from '../ui/look';
+import { pref, watchLook } from '../ui/look';
 import { Md, plain } from './md';
 import { Cards, addBlock, type Block } from '../ui/cards';
 import { composing, loose } from '../ui/text';
@@ -24,6 +24,10 @@ type ChatItem = { id: string; title: string; updated: number; asked: number; las
 type Said = { role: 'user' | 'assistant'; text: string; blocks?: Block[] };
 type Step = { id: string; title: string; status: string };
 type Voice = { state: 'listening' | 'transcribing'; t0: number };
+
+/** Who answers as MoonAgent now, and whether what is said is the answer (not one it only asks something). */
+const chosen = () => pref.get('agent', 'moon') || 'moon';
+const ours = (agent: string) => agent === 'moon' || agent === chosen();
 
 const L = lang();
 document.documentElement.lang = L;
@@ -157,7 +161,7 @@ function Chat() {
     const un = [
       on('chats-changed', load),
       on<{ agent: string; update: { sessionUpdate: string; content?: { text?: string }; toolCallId?: string; title?: string; status?: string; block?: Block } }>('acp-update', p => {
-        if (p.agent !== 'moon') return;
+        if (!ours(p.agent)) return;
         const u = p.update;
         setBusy(true);
         if (u.sessionUpdate === 'agent_message_chunk') { liveRef.current += u.content?.text ?? ''; setLive(liveRef.current); }
@@ -167,12 +171,13 @@ function Chat() {
         if (u.sessionUpdate === 'tool_call_update' && u.toolCallId) setSteps(ss => ss.map(x => (x.id === u.toolCallId ? { ...x, title: u.title ?? x.title, status: u.status ?? x.status } : x)));
       }),
       on<{ agent: string; text: string }>('agent-ask', p => {
-        if (p.agent !== 'moon') return;
+        if (!ours(p.agent)) return;
         if (sentRef.current && sentRef.current === p.text) { sentRef.current = ''; return; }
         begin(p.text);
       }),
       on<{ agent: string; state: string; detail?: string }>('acp-status', p => {
-        if (p.agent !== 'moon') return;
+        // (another agent's program ending is not a turn)
+        if (!ours(p.agent) || p.state === 'exited') return;
         if (p.state === 'idle') {
           // a turn that failed (no model, the server gone) is not kept: its question and what went
           // wrong stay on screen instead of vanishing with the live answer
@@ -235,9 +240,9 @@ function Chat() {
     begin(text);
     sentRef.current = text;
     // the notch runs it, as it does a spoken or typed question, and shows its steps there too
-    emit('agent-ask', { agent: 'moon', text });
+    emit('agent-ask', { agent: chosen(), text });
   };
-  const stop = () => invoke('agent_cancel', { agent: 'moon' }).catch(() => {});
+  const stop = () => invoke('agent_cancel', { agent: chosen() }).catch(() => {});
   const fresh = () => invoke('chat_new').then(() => { setSaid([]); setErr(''); input.current?.focus(); }, () => {});
   const open = (id: string) => invoke('chat_open', { id }).then(() => { setErr(''); stick.current = true; input.current?.focus(); }, e => setErr(String(e)));
   const remove = (id: string) => { setConfirm(null); invoke('chat_delete', { id }).catch(() => {}); };

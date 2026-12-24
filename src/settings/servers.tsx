@@ -14,7 +14,7 @@ const PRESETS: { id: string; name: string; base: string; key: boolean; keys?: st
   { id: 'lms', name: 'LM Studio', base: 'http://192.168.1.', key: false },
   { id: 'ollama', name: 'Ollama', base: 'http://192.168.1.', key: false },
   { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, keys: 'https://platform.openai.com/api-keys', prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/] },
-  { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, keys: 'https://openrouter.ai/settings/keys', prefer: [/^gemini-[\d.]+-flash$/, /^gpt-5(\.\d+)?-mini$/, /^claude-sonnet-[\d.-]+$/] },
+  { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, keys: 'https://openrouter.ai/settings/keys', prefer: [/^glm-latest:free$/, /^gemma-\d+-31b-it:free$/, /^free$/, /^gemini-[\d.]+-flash$/] },
   { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', key: true, keys: 'https://console.groq.com/keys', prefer: [/^gpt-oss-120b$/, /^llama-3\.3-70b-versatile$/, /^llama-4/] },
   { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: true, keys: 'https://aistudio.google.com/apikey', prefer: [/^gemini-[\d.]+-flash$/, /^gemini-flash-latest$/] },
   { id: 'anthropic', name: 'Anthropic', base: 'https://api.anthropic.com/v1', key: true, keys: 'https://platform.claude.com/settings/keys', prefer: [/^claude-sonnet-[\d-]+$/, /^claude-haiku-[\d-]+$/] },
@@ -23,6 +23,9 @@ const PRESETS: { id: string; name: string; base: string; key: boolean; keys?: st
   { id: 'mistral', name: 'Mistral', base: 'https://api.mistral.ai/v1', key: true, keys: 'https://console.mistral.ai/api-keys', prefer: [/^mistral-medium-latest$/, /^mistral-large-latest$/, /^mistral-small-latest$/] },
   { id: 'other', name: '', base: 'https://', key: true },
 ];
+
+/** OpenRouter's models that cost nothing. */
+const free = (m: string) => m.endsWith(':free') || m === 'openrouter/free';
 
 /** The ready-made service an address belongs to, for a server saved earlier. */
 const presetOf = (d: { preset: string; base: string }) => PRESETS.find(p => p.id === d.preset) ?? PRESETS.find(p => p.key && p.base !== 'https://' && host(p.base) === host(d.base));
@@ -147,10 +150,11 @@ export function ServersCard({ L, providers, active, onUse, onChange }: { L: 'tr'
           </label>
           <label><span>{T.model}</span>
             {listed
-              ? <select className="sel mono" value={draft.model} onChange={e => setDraft({ ...draft, model: e.target.value })}>{listed.map(m => <option key={m} value={m}>{m}</option>)}</select>
+              ? <select className="sel mono" value={draft.model} onChange={e => setDraft({ ...draft, model: e.target.value })}>{listed.map(m => <option key={m} value={m}>{m}{free(m) ? ' · ' + T.free : ''}</option>)}</select>
               : <input className="inp mono" spellCheck={false} value={draft.model} onChange={e => setDraft({ ...draft, model: e.target.value })} placeholder={probe?.ok ? T.modelType : T.modelAuto} />}
           </label>
           <p className="muted note">{isCloud ? T.cloudHint : T.lanHint}</p>
+          {host(draft.base) === 'openrouter.ai' && <p className="muted note">{T.freeHint}</p>}
           {probe && <p className={'note ' + (probe.ok ? 'okt' : 'bad')}>{probe.ok ? T.ok(probe.models.length) : probe.error}{probe.ok && probe.error ? ' ' + probe.error : ''}</p>}
           {err && <p className="note bad">{err}</p>}
           <div className="srvbtns">

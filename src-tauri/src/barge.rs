@@ -273,16 +273,18 @@ fn take_over(rec: &crate::dictation::Recording, mut audio: Vec<f32>, thr: f32) {
     let text = crate::whisper::transcribe_with(&audio, crate::dictation::lang_now(), false, Duration::from_secs(8), "").and_then(Result::ok).map(|t| crate::dictation::clean_whisper(&t)).unwrap_or_default();
     let text = without_echo(&text, &said_lately());
     // "Hey Moon, ..." said out of habit
-    let text = crate::wake::find(&text, &crate::wake::names()).filter(|r| !r.is_empty()).unwrap_or(text);
+    let named = crate::wake::find(&text, &crate::wake::names()).filter(|r| !r.is_empty());
+    let called = named.is_some();
+    let text = named.unwrap_or(text);
     if text.is_empty() {
         dict_state(&app, "idle", "");
-    } else if just_stop(&text) {
+    } else if just_stop(&text) && !(called && crate::yesno::answers(&text)) {
         dict_state(&app, "done", &text);
         let _ = app.emit("barge-in", json!({"stop": true}));
     } else {
         dict_state(&app, "done", &text);
         // outside a conversation it took the name to cut in: a one-off, like the wake word
-        let _ = app.emit("agent-ask", json!({"agent": crate::live::agent(), "text": text, "voice": true, "wake": !TALK.load(Ordering::SeqCst)}));
+        crate::yesno::hand_over(&app, json!({"agent": crate::live::agent(), "text": text, "voice": true, "wake": !TALK.load(Ordering::SeqCst)}), called);
     }
     crate::wake::resume();
 }

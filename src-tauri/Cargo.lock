@@ -1357,6 +1357,7 @@ dependencies = [
  "image",
  "log",
  "mooncall",
+ "moonmean",
  "png",
  "qrcode",
  "rf-glass",
@@ -3050,6 +3051,10 @@ dependencies = [
  "serde_json",
  "tokio",
 ]
+
+[[package]]
+name = "moonmean"
+version = "0.1.0"
 
 [[package]]
 name = "moxcms"

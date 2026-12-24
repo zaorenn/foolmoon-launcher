@@ -242,6 +242,8 @@ pub fn chat_error(code: u16, body: &str) -> String {
     let low = said.to_lowercase();
     if matches!(code, 401 | 403) || (code == 400 && (low.contains("api key") || low.contains("api_key") || low.contains("authentication"))) {
         t(&format!("Model servisi anahtarı kabul etmedi ({code}){tail}. Ayarlar ▸ MoonAgent'ta, «Başka bir bilgisayar ya da kendi API anahtarın» bölümünden anahtarı kontrol et."), &format!("The model service didn't accept the key ({code}){tail}. Check it in Settings ▸ MoonAgent, under “Another computer, or your own API key”."))
+    } else if code == 429 && low.contains("free-models-per-day") {
+        t("OpenRouter'ın ücretsiz modeller için günlük sınırı doldu; yarın yeniden açılır. Beklemeden devam etmek için Ayarlar ▸ MoonAgent'ta başka bir model seç.", "OpenRouter's daily limit for free models is used up; it opens again tomorrow. To go on now, pick another model in Settings ▸ MoonAgent.")
     } else if code == 429 {
         t(&format!("Model servisi şu an istekleri sınırlıyor ya da kota doldu (429){tail}. Biraz sonra yeniden dene."), &format!("The model service is limiting requests or the quota is used up (429){tail}. Try again in a little while."))
     } else {
@@ -258,6 +260,24 @@ pub fn hosted(base: &str) -> bool {
 /// its models for anyone, so a wrong key looked fine until the first message was turned down.
 fn key_check(base: &str) -> Option<String> {
     base.contains("openrouter.ai").then(|| format!("{base}/key"))
+}
+
+/// Whether a listed model can call tools, where the service says so (OpenRouter does): without them MoonAgent can only talk.
+fn uses_tools(m: &Value) -> bool {
+    m["supported_parameters"].as_array().is_none_or(|p| p.iter().any(|x| x == "tools"))
+}
+
+/// OpenRouter's mark for a model that costs nothing.
+pub fn costs_nothing(model: &str) -> bool {
+    model.ends_with(":free") || model == FREE
+}
+
+/// OpenRouter's own pick among the free models that can do what the request needs.
+const FREE: &str = "openrouter/free";
+
+/// What to ask instead when a free model is full or gone: another free one, never one that costs.
+pub fn stand_in(base: &str, model: &str, code: u16) -> Option<&'static str> {
+    (base.contains("openrouter.ai") && model.ends_with(":free") && matches!(code, 404 | 429 | 502 | 503)).then_some(FREE)
 }
 
 /// Lists the models at `base` and says plainly what went wrong if it could not.
@@ -291,8 +311,10 @@ pub fn probe(base: &str, key: Option<&str>) -> Probe {
         200 => {
             let v: Value = r.body_mut().read_json().unwrap_or(Value::Null);
             let list = v["data"].as_array().or(v["models"].as_array()).cloned().unwrap_or_default();
-            let mut models: Vec<String> = list.iter().filter_map(|m| m["id"].as_str().or(m["name"].as_str()).map(|s| s.trim_start_matches("models/").to_string())).filter(|m| is_chat(m)).collect();
+            let mut models: Vec<String> = list.iter().filter(|m| uses_tools(m)).filter_map(|m| m["id"].as_str().or(m["name"].as_str()).map(|s| s.trim_start_matches("models/").to_string())).filter(|m| is_chat(m)).collect();
             models.sort();
+            // what costs nothing first, so it is not lost among hundreds
+            models.sort_by_key(|m| !costs_nothing(m));
             if let Some(url) = key_check(&base) {
                 let Some(k) = key.filter(|k| !k.is_empty()) else {
                     return Probe { ok: false, models: vec![], error: t("Bu servis bir API anahtarı istiyor.", "This service needs an API key.") };

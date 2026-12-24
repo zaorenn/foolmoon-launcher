@@ -80,6 +80,8 @@ pub(crate) fn ask_permission(call_id: &str, title: &str, kind: &str, input: &Val
     );
     let ok = rx.recv_timeout(Duration::from_secs(120)).unwrap_or(false);
     PERMS.guard().as_mut().map(|m| m.remove(&key));
+    // unanswered or called off, the card goes: a late "yes" would do nothing
+    emit("acp-permission-done", json!({"agent": ID, "id": key}));
     ok
 }
 

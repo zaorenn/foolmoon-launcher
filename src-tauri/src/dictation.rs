@@ -802,6 +802,10 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
             Ev::Follow => (true, true, true),
             _ => continue,
         };
+        if to_agent {
+            // what is said next may need no model: what understands it is read in while it is spoken
+            crate::meaning::wake();
+        }
         if !hands {
             HELD_TAKE.store(true, Ordering::Release);
         }
@@ -966,7 +970,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                 emit_state(&app, "done", agent, eng, &t);
                 if agent {
                     // after a lone wake word (hands-free, not a conversation) it is a one-off
-                    let _ = app.emit("agent-ask", json!({"agent": crate::live::agent(), "text": t, "voice": true, "wake": hands && !follow}));
+                    crate::yesno::hand_over(&app, json!({"agent": crate::live::agent(), "text": t, "voice": true, "wake": hands && !follow}), !follow);
                 } else if !crate::launcher_dictated(&app, &t) {
                     crate::snippets::type_plain(&t);
                 }

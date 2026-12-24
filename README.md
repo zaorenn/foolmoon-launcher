@@ -269,7 +269,7 @@ and switch between them in Settings ▸ MoonAgent.
 | Built in | Nothing. Download a model in Settings ▸ MoonAgent and it runs on FoolMoon's own llama.cpp engine. The page suggests the models that fit your graphics card and memory. |
 | [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) on this PC | The app and a model. FoolMoon finds it and, when MoonAgent uses it, starts its server in the background, without its window. |
 | LM Studio or Ollama on another computer | Its server shared on your home network. See below. |
-| An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. |
+| An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. OpenRouter's free models come first in the list and never fall over to a paid one. |
 
 <p align="center">
   <img src="docs/settings-models.webp" width="720" alt="Settings ▸ MoonAgent suggesting models for this PC's graphics card and memory">
@@ -504,7 +504,8 @@ and one focus session, straight from one another on this PC, with no server betw
   it keeps is listed, and can be removed, in Settings ▸ MoonAgent.
 - MCP servers (GitHub, your mail through Zapier, or any other) in Settings ▸ Connections, skill
   folders, and Claude Code, Gemini CLI or Codex to hand a task to when they are installed. ACP
-  agents such as Hermes, OpenClaw and opencode can be asked from the launcher too.
+  agents such as Hermes, OpenClaw and OpenCode can be asked from the launcher too, or be MoonAgent
+  themselves: they know who they are here and use FoolMoon's tools with the same permissions.
 - Answers can always come in one language of your choosing.
 - Press Tab in the launcher to ask it something, or hold Shift + Right Alt and speak.
 
@@ -529,6 +530,9 @@ It is careful by default:
 
 ### Voice
 
+- MoonAgent takes a spoken command only after "Hey Moon" or while you hold the voice key (Shift + the dictation key, or one of its own);
+  a conversation you started yourself is the one exception, and even there a permission is given only by name or key.
+- Say it in your own words. If it gets you wrong, say "no, I meant …": it takes back what it did, does the right thing and remembers.
 - Say "Hey Moon", or the name you gave it, and speak a request hands-free. It waits for you to
   finish (the pause is set in Settings ▸ Dictation), answers once and stops listening. Switch it
   on and off from the ear in the notch, the tray, the pet's menu or a key. It keeps quiet while a

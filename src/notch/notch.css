@@ -115,6 +115,8 @@
 .perm>svg{width:18px;height:18px;color:var(--acc2);flex:none;animation:knock 1.2s var(--d3) ease-in-out 2}
 .perm small{display:block;color:var(--ink3);font-size:var(--f1)}
 .perm .pkeys{flex-basis:100%;margin:-2px 0 0 28px;display:flex;align-items:center;gap:5px;font-size:var(--f1);color:var(--ink3)}
+.perm .pears{flex-basis:100%;margin:-2px 0 0 28px;display:flex;align-items:center;gap:6px;font-size:var(--f1);color:var(--ink2)}
+.perm .pears svg{color:var(--acc2)}
 .perm .pkeys kbd{font:500 var(--f1)/1 var(--mono);min-width:16px;height:16px;padding:0 4px;display:inline-grid;place-items:center;border-radius:4px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2)}
 .perm .ok:focus-visible,.perm .no:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 .perm>div{min-width:0;flex:1}

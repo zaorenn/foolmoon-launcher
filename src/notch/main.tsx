@@ -445,6 +445,8 @@ function Notch() {
   const runSeq = useRef(0);
   /** The answer being read out is to something said, so talking over it cuts in. */
   const voiceRun = useRef(false);
+  /** What is held to say something to MoonAgent, for the line under a question asked for by voice. */
+  const [cmdKey, setCmdKey] = useState('');
   const bargeOn = useRef(false);
   const barge = (on: boolean) => { if (bargeOn.current !== on) { bargeOn.current = on; invoke('barge_watch', { on, talk: talkRef.current || talkAutoRef.current }).catch(() => {}); } };
   const collapse = useRef<number>(0);
@@ -504,7 +506,6 @@ function Notch() {
   // bumped when Moon's conversations change (a new one, another one opened in the chat window)
   const [chatsRev, setChatsRev] = useState(0);
   /** Conversations with agents other than MoonAgent, as seen from here (MoonAgent keeps its own). */
-  const logs = useRef<Record<string, Said[]>>({});
   const chatRef = useRef<HTMLDivElement>(null);
   /** The pet is being carried over the notch: let go and it moves in. */
   const [petNear, setPetNear] = useState(false);
@@ -525,7 +526,7 @@ function Notch() {
       // on the taskbar the pet says the answer, as subtitles above it
       if (atPetRef.current) emit('pet-say', l ? { text: l.text, words: l.words, elapsed: performance.now() - l.t0 } : null);
     };
-    const loadPet = () => Cfg.get().then(c => { setPetCfg({ off: c.pet_off, home: c.pet_home, replies: c.pet_replies }); setEars(!!c.wake_word); talkAutoRef.current = !!c.talk_auto; }, () => {});
+    const loadPet = () => Cfg.get().then(c => { setPetCfg({ off: c.pet_off, home: c.pet_home, replies: c.pet_replies }); setEars(!!c.wake_word); setCmdKey(c.agent_key && c.agent_key !== 'Off' ? c.agent_key : c.dict_key === 'Off' ? '' : 'Shift+' + (c.dict_key || 'RightAlt')); talkAutoRef.current = !!c.talk_auto; }, () => {});
     loadPet();
     s.onIdle = () => {
       if (!finished.current) return;
@@ -579,7 +580,7 @@ function Notch() {
       on<{ k: string; v: string }>('fm-pref', p => { if (p.k === 'agent' && p.v) setAgent(p.v); }),
       on('talk-start', () => setTalk(true)),
       on('talk-ask', () => emit('talk-state', talkRef.current)),
-      on('talk-end', () => { setTalk(false); scheduleCollapse(); }),
+      on('talk-end', () => { if (permRef.current) return; setTalk(false); scheduleCollapse(); }),
       on<Dict>('dict-state', d => {
         clearTimeout(dictTimer.current);
         if (d.state === 'listening') cue('start');
@@ -637,6 +638,14 @@ function Notch() {
       on('settings-changed', () => loadPet()),
       on<boolean>('moon-intro', v => { intro.current = v; }),
       on<Permission>('acp-permission', p => { cue('ask'); setPerm(p); setPanel('agent'); if (!document.hasFocus()) permKeys.current = true; api.notchFocus(); }),
+      // "evet" or "no" said while the card is open (yesno.rs); neither, and the card stays
+      on<{ id: unknown; yes: boolean | null }>('perm-said', p => {
+        const q = permRef.current;
+        setDict(null);
+        if (!q || q.id !== p.id || p.yes == null) return;
+        const o = q.options.find(o => o.kind === (p.yes ? 'allow_once' : 'reject_once'));
+        if (o || !p.yes) permAnswer.current(o?.optionId ?? null);
+      }),
       on<{ id: unknown; yes: boolean }>('afar-allow', p => {
         const q = permRef.current;
         if (!q || q.wait || q.id !== p.id) return;
@@ -765,13 +774,10 @@ function Notch() {
     answerRef.current = ''; finished.current = false; followed.current = false;
     setAgent(id); setPrompt(text); setSteps([]); setPlan([]); setAnswer(''); setCards([]); setLines([]); setPerm(null); setErr(''); setTyping(false); setDraft(''); setUndoNote('');
     setPh('thinking'); setPanel('agent');
-    const log = id === 'moon' ? null : (logs.current[id] ??= []);
-    log?.push({ role: 'user', text: text.trim() });
     try {
       const stop = await api.prompt(id, text);
       if (seq !== runSeq.current) return;
       finished.current = true;
-      if (answerRef.current.trim()) log?.push({ role: 'assistant', text: answerRef.current.trim() });
       sp.current!.feed(answerRef.current, true);
       if (stop === 'cancelled') { toPhone(text, T.stopped, true); setPh('done'); setErr(T.stopped); }
       else { toPhone(text, answerRef.current); deliver.current = true; cue('done'); if (!sp.current!.speaking) setPh('done'); }
@@ -807,7 +813,9 @@ function Notch() {
   useEffect(() => {
     if (!perm) return;
     invoke('afar_ask', { id: perm.id, title: perm.toolCall.title ?? '', detail: perm.toolCall.detail ?? null, wait: !!perm.wait }).catch(() => {});
-    return () => { invoke('afar_over', { id: perm.id }).catch(() => {}); };
+    barge(false);
+    invoke('perm_open', { id: perm.id, title: perm.toolCall.title ?? '', wait: !!perm.wait, aloud: voiceRun.current && !finished.current, muted: sp.current!.muted }).catch(() => {});
+    return () => { invoke('afar_over', { id: perm.id }).catch(() => {}); invoke('perm_over', { id: perm.id }).catch(() => {}); };
   }, [perm]);
   const undo = () => {
     clearTimeout(collapse.current);
@@ -879,7 +887,9 @@ function Notch() {
   const recap = useRecap(look.recap !== false, focusOn);
   const [making, setMaking] = useState<Making>('');
   useEffect(() => { if (!opens || pan !== 'focus') setMaking(''); }, [opens, pan]);
-  const mode = dict ? 'dict' : calls.ring ? 'callin' : due.d && shelf.over === null && (!busy || due.d.until) ? 'due' : push.nudge && !busy && shelf.over === null ? 'nudge' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
+  // an answer to the open question is heard on its card, where the question can still be read
+  const hears = !!perm && !!dict?.agent;
+  const mode = hears ? 'agent' : dict ? 'dict' : calls.ring ? 'callin' : due.d && shelf.over === null && (!busy || due.d.until) ? 'due' : push.nudge && !busy && shelf.over === null ? 'nudge' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
   // An empty message box closes again when the pointer leaves, instead of holding the card open.
   useEffect(() => {
     if (hover || kb || !typing || draft.trim() || ph !== 'idle') return;
@@ -1022,13 +1032,12 @@ function Notch() {
   useEffect(() => { invoke('notch_place', { place: look.place }).catch(() => {}); }, [look.place]);
 
   // The whole conversation, while the card is wide (and the last of it on the resting Moon panel):
-  // MoonAgent's from Rust, others' from here.
+  // the same one whichever agent answers.
   const ended = ph === 'done' || ph === 'failed' || ph === 'idle';
   const resting = mode === 'agent' && ph === 'idle';
   useEffect(() => {
     if (!wide && !resting) return;
-    if (agent === 'moon') invoke<Said[]>('moon_history').then(setHist, () => {});
-    else setHist([...(logs.current[agent] ?? [])]);
+    invoke<Said[]>('moon_history').then(setHist, () => {});
   }, [wide, resting, agent, ended, chatsRev]);
   useEffect(() => { if (mode !== 'agent' && wideRef.current) setWide(false); }, [mode]);
   // It stays at the newest line unless scrolled up to read an older one.
@@ -1456,7 +1465,7 @@ function Notch() {
         {mode === 'agent' && (
       <motion.div className="agent" key="agent" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
             {/* the conversation's mark beside the eye or the green mark leaves little room: it shrinks to its dot */}
-            <header className={talk && (live || agent === 'moon') ? 'crowd' : undefined}>
+            <header className={talk ? 'crowd' : undefined}>
               <span className={'orb ' + ph + (docked ? ' haspet' : '')}>{docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={26} pet={packPet} /></Grab> : <Moon p={ph === 'done' ? 0.5 : p} size={22} />}</span>
               <b>{name}</b>
               {label && <motion.span key={label} className="st" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}><span className="stx">{label}</span>{(ph === 'thinking' || ph === 'starting') && <i className="dots"><i /><i /><i /></i>}</motion.span>}
@@ -1464,9 +1473,10 @@ function Notch() {
               {talk && <span className="talkb" title={T.talk}><i /><span className="tx">{T.talk}</span></span>}
               {live && <button className="liveb" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i />{T.liveSees}</button>}
               <button aria-pressed={ears} className={'ib' + (ears ? ' on' : '')} onClick={toggleEars} title={ears ? T.earsOff : T.earsOn}><Ic n={ears ? 'ear' : 'earoff'} sw={2} /></button>
-              {agent === 'moon' && wide && ended && <button className="ib" onClick={() => invoke('chat_new').catch(() => {})} title={T.fresh}><Ic n="plus" sw={2} /></button>}
+              {agent === 'chatgpt' && <button className="ib" onClick={() => api.open('https://chatgpt.com/')} title={T.gptSite} aria-label={T.gptSite}><Ic n="ext" sw={2} /></button>}
+              {wide && ended && <button className="ib" onClick={() => invoke('chat_new').catch(() => {})} title={T.fresh}><Ic n="plus" sw={2} /></button>}
               <button aria-pressed={wide} className={'ib' + (wide ? ' on' : '')} onClick={() => setWide(!wide)} title={wide ? T.shrink + ' · Esc' : T.grow}><Ic n={wide ? 'shrink' : 'grow'} sw={2} /></button>
-              {agent === 'moon' && <button className="ib" onClick={() => invoke('chat_window').catch(() => {})} title={T.full}><Ic n="full" sw={2} /></button>}
+              {<button className="ib" onClick={() => invoke('chat_window').catch(() => {})} title={T.full}><Ic n="full" sw={2} /></button>}
               {/* while it sees, the green mark is the switch */}
               {agent === 'moon' && !live && <button className="ib" onClick={() => setLive(true)} title={T.liveOn} aria-label={T.liveOn}><Ic n="eye" sw={2} /></button>}
               <button aria-pressed={talk} className={'ib' + (talk ? ' on' : '')} onClick={() => { if (talk) { setTalk(false); invoke('talk_stop').catch(() => {}); } else { setTalk(true); if (ph === 'done' || ph === 'failed' || ph === 'idle') invoke('talk_listen').catch(() => {}); } }} title={talk ? T.talkOff : T.talkOn}><Ic n="mic" sw={2} /></button>
@@ -1515,6 +1525,7 @@ function Notch() {
                   ))}
                   {permMore && perm.toolCall.detail && <pre className="pdet">{perm.toolCall.detail}</pre>}
                   <span className="pkeys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> {T.pick} · <kbd>↵</kbd> {T.answer}</span>
+                  {(hears || (voiceRun.current && (ears || cmdKey))) && <span className="pears" role="status"><Ic n="mic" sw={2} size={13} />{!hears ? T.howYes(ears, cmdKey) : dict?.state === 'listening' ? T.sayYes : dictText || T.sayYes}</span>}
                 </motion.div>
               )}
             </AnimatePresence>

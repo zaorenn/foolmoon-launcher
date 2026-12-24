@@ -1,0 +1,16 @@
+[package]
+name = "moonmean"
+version = "0.1.0"
+description = "Understands what a sentence said in no fixed way asks for: one action, and the words it is about."
+license = "AGPL-3.0-or-later"
+edition = "2021"
+publish = false
+
+# leans on nothing
+[dependencies]
+
+# the model is slow to try without this
+[profile.dev]
+opt-level = 3
+[profile.test]
+opt-level = 3

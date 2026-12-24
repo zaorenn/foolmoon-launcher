@@ -17,6 +17,9 @@ const MAX_LESSONS: usize = 40;
 /// The kind of a lesson; facts about the user have no kind.
 pub const LESSON: &str = "lesson";
 const MAX_LEN: usize = 300;
+/// The kind of something said and what was meant by it (meant.rs).
+pub const MEANT: &str = "meant";
+const MAX_MEANT: usize = 200;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Fact {
@@ -26,6 +29,9 @@ pub struct Fact {
     /// "" for a fact about the user, LESSON for how to do something on this PC.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub kind: String,
+    /// Of what was understood wrongly: the words the user said; `text` is what they meant.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
 }
 
 static FACTS: Mutex<Option<Vec<Fact>>> = Mutex::new(None);
@@ -78,6 +84,45 @@ pub fn learn(text: &str) -> Result<(), String> {
     add_as(text, LESSON)
 }
 
+/// Keeps what the user meant by `said`; what was kept for the same words before goes.
+pub fn learn_meant(said: &str, text: &str) {
+    let (said, text) = (stored_form(said), stored_form(text));
+    if said.is_empty() || text.is_empty() {
+        return;
+    }
+    with(true, |facts| {
+        facts.retain(|f| f.kind != MEANT || norm(&f.said) != norm(&said));
+        facts.push(Fact { text, at: crate::notes::now(), kind: MEANT.into(), said });
+        let mut over = facts.iter().filter(|f| f.kind == MEANT).count().saturating_sub(MAX_MEANT);
+        facts.retain(|f| {
+            let drop = over > 0 && f.kind == MEANT;
+            over -= drop as usize;
+            !drop
+        });
+    });
+}
+
+/// Every sentence that was understood wrongly, with what was meant, the newest first.
+pub fn meant() -> Vec<(String, String)> {
+    with(false, |facts| facts.iter().rev().filter(|f| f.kind == MEANT).map(|f| (f.said.clone(), f.text.clone())).collect())
+}
+
+/// Tests: a memory of its own until dropped.
+#[cfg(test)]
+pub(crate) fn try_out(name: &str) -> impl Drop {
+    struct Back(Option<PathBuf>, Option<Vec<Fact>>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            *DIR.guard() = self.0.take();
+            *FACTS.guard() = self.1.take();
+        }
+    }
+    let d = std::env::temp_dir().join(format!("fm-memory-{name}-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&d);
+    let _ = std::fs::remove_file(d.join("memory.json"));
+    Back(DIR.guard().replace(d), FACTS.guard().replace(Vec::new()))
+}
+
 /// A fact as it is kept: one line, spaces tidied, cut to the length limit.
 pub fn stored_form(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_LEN).collect()
@@ -94,7 +139,7 @@ fn add_as(text: &str, kind: &str) -> Result<(), String> {
             let k = norm(&f.text);
             f.kind != kind || (k != key && !key.contains(&k))
         });
-        facts.push(Fact { text, at: crate::notes::now(), kind: kind.to_string() });
+        facts.push(Fact { text, at: crate::notes::now(), kind: kind.to_string(), said: String::new() });
         // the oldest of this kind go first
         let max = if kind == LESSON { MAX_LESSONS } else { MAX_FACTS };
         let mut over = facts.iter().filter(|f| f.kind == kind).count().saturating_sub(max);
@@ -119,7 +164,7 @@ pub fn forget(query: &str) -> Vec<Fact> {
     with(true, |facts| {
         let mut gone = Vec::new();
         facts.retain(|f| {
-            let t = f.text.fold();
+            let t = format!("{} {}", f.said, f.text).fold();
             let hit = everything || words.iter().all(|w| t.contains(w));
             if hit {
                 gone.push(f.clone());
@@ -142,15 +187,15 @@ pub fn put_back(back: &[Fact]) {
     });
 }
 
-/// Removes one fact exactly as listed (Settings).
-pub fn delete(text: &str) {
-    with(true, |facts| facts.retain(|f| f.text != text));
+/// Removes one fact exactly as listed (Settings); of what was understood wrongly, the one said in the words `said`.
+pub fn delete(text: &str, said: &str) {
+    with(true, |facts| facts.retain(|f| f.text != text || f.said != said));
 }
 
 /// Forgets every fact about the user (Settings ▸ MoonAgent ▸ Memory, "Forget them all"). The lessons
 /// are listed apart under Learned, each with its own button, and stay.
 pub fn clear() {
-    with(true, |facts| facts.retain(|f| f.kind == LESSON));
+    with(true, |facts| facts.retain(|f| !f.kind.is_empty()));
 }
 
 /// The facts about the user as lines for the system prompt, oldest first; empty when none.

@@ -8,7 +8,7 @@ const TEXT = i18n.TEXT;
 type Kind = 'github' | 'mail' | 'url' | 'json';
 const KINDS: { id: Kind; icon: string }[] = [{ id: 'github', icon: 'term' }, { id: 'mail', icon: 'mail' }, { id: 'url', icon: 'globe' }, { id: 'json', icon: 'doc' }];
 const HELP: Partial<Record<Kind, string>> = { github: 'https://github.com/settings/personal-access-tokens/new', mail: 'https://mcp.zapier.com' };
-const INSTALL: Record<string, string> = { claude: 'npm i -g @agentclientprotocol/claude-agent-acp', gemini: 'npm i -g @google/gemini-cli', codex: 'npm i -g @agentclientprotocol/codex-acp', opencode: 'npm i -g opencode-ai' };
+const INSTALL: Record<string, string> = { claude: 'npm i -g @agentclientprotocol/claude-agent-acp', gemini: 'npm i -g @google/gemini-cli', chatgpt: 'npm i -g @agentclientprotocol/codex-acp', codex: 'npm i -g @agentclientprotocol/codex-acp', opencode: 'npm i -g opencode-ai', openclaw: 'npm i -g openclaw', hermes: 'iex (irm https://hermesagent.com/install.ps1)' };
 
 /** Reads pasted server settings: {"mcpServers": {...}}, {"name": {...}} or one server. */
 function parseJson(text: string): [string, McpConfig][] {

@@ -159,6 +159,12 @@ pub fn finish() {
     crate::moon::emit("moon-undo", if what.is_empty() { Value::Null } else { json!({"task": task, "what": what}) });
 }
 
+/// Takes back what `request` changed, if it was the last thing done and changed something.
+pub fn undo_this(request: &str) -> bool {
+    let title: String = request.chars().take(120).collect();
+    with(false, |log| log.last().is_some_and(|e| e.title == title)) && undo_last(true).is_ok()
+}
+
 /// Undoes the last task that changed something, in reverse order. `earlier` skips the running
 /// task (the user is asking to undo the one before).
 pub fn undo_last(earlier: bool) -> Result<String, String> {
@@ -282,7 +288,7 @@ fn reverse(op: &Op) -> Result<(), String> {
             f.set_len(*len).map_err(|e| e.to_string())
         }
         Op::Fact { text } => {
-            crate::memory::delete(text);
+            crate::memory::delete(text, "");
             Ok(())
         }
         Op::Forgot { facts } => {

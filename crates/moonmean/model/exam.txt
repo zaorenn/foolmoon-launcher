@@ -1,0 +1,328 @@
+# never trained on: the action, the sentence, and what it is about
+note|şu fikri bir köşeye yaz, ana sayfaya arama çubuğu konacak => ana sayfaya arama çubuğu konacak
+note|not al, Zeynep'in uçağı 16:40'ta iniyor => Zeynep'in uçağı 16:40'ta iniyor
+note|aman unutmayayım, garajın kumandası çekmecede, yaz bunu => garajın kumandası çekmecede
+note|kaydet bakayım: kombi servisi 444 12 34 => kombi servisi 444 12 34
+note|bana bir not bırak ütünün fişini çek => ütünün fişini çek
+note|not defterine geçir yazılımcının maaşı konuşulacak => yazılımcının maaşı konuşulacak
+note|ufak bir not, bahçe hortumu delinmiş => bahçe hortumu delinmiş
+note|şunu bir yere not eder misin sigorta poliçesi haziranda bitiyor => sigorta poliçesi haziranda bitiyor
+note|make a note the spare key is under the mat => the spare key is under the mat
+note|not ekle Spotify aboneliği iptal edilecek => Spotify aboneliği iptal edilecek
+note|not al müziği kapatmayı unutma => müziği kapatmayı unutma
+note|hocanın söylediğini yaz, final sınavı açık kitap => final sınavı açık kitap
+todo|zeytinyağı bitmiş, alışveriş listesine yaz => zeytinyağı
+todo|yapılacaklara halıları yıkamaya ver ekle => halıları yıkamaya ver
+todo|alınacaklar listesine bir kilo pirinç ekle => bir kilo pirinç
+todo|görev listeme sunucuyu güncelle koy => sunucuyu güncelle
+todo|listeye limon da at => limon
+todo|add batteries to the shopping list => batteries
+todo|yapılacaklarıma noter işini ekler misin => noter işini
+open_app|Photoshop'u bir açsana => Photoshop'u
+open_app|hesap makinesi lazım oldu => hesap makinesi
+open_app|Discord'u açıver bizimkiler bekliyor => Discord'u
+open_app|akşam oldu biraz Witcher oynayayım => Witcher
+open_app|bana hemen tarayıcıyı aç => tarayıcıyı
+open_app|Blender'ı çalıştırır mısın => Blender'ı
+open_app|şu Steam'i açalım bakalım => Steam'i
+open_app|Excel'de tablo yapacağım, aç => Excel'de
+open_app|görev yöneticisini getir => görev yöneticisini
+open_app|open up Photoshop => Photoshop
+open_app|can you start Discord for me => Discord
+open_app|Hollow Knight'a girelim artık => Hollow Knight'a
+open_app|not defterini açar mısın => not defterini
+open_app|maile bakmam lazım Outlook'u aç => Outlook'u
+open_app|sesli sohbete gireceğim Discord'u başlat => Discord'u
+close_app|Chrome'u kapatsana artık => Chrome'u
+close_app|Steam'in açık durmasına gerek yok => Steam'in
+close_app|Excel'le işim bitti kapat gitsin => Excel'le
+close_app|şu Zoom'u kapat da kurtulalım => Zoom'u
+close_app|Photoshop donup kaldı, kapat => Photoshop
+close_app|tarayıcıyı kapatır mısın => tarayıcıyı
+close_app|Valorant'ı kapat uyuyacağım => Valorant'ı
+close_app|shut Chrome down => Chrome
+close_app|Discord kapansın artık => Discord
+close_app|not defterini kapatıver => not defterini
+day_report|bugün bilgisayar başında ne yaptığımı rapor et
+day_report|bana bugünü bir özetle
+day_report|günlük raporumu alayım
+day_report|bugün vaktim nereye gitmiş
+day_report|günün özeti nedir
+day_report|akşam raporunu verir misin
+day_report|bugün kaç saat çalışmışım
+pc_report|bilgisayarımın hali nasıl, bir rapor ver
+pc_report|sistemde durum ne
+pc_report|C diskinde yer kaldı mı
+pc_report|RAM'in ne kadarı dolu
+pc_report|makine zorlanıyor mu şu an
+pc_report|işlemci yüzde kaçta çalışıyor
+web_search|internette elektrikli bisiklet fiyatlarına bak => elektrikli bisiklet fiyatlarına
+web_search|bana kış lastiği testlerini araştır => kış lastiği testlerini
+web_search|güneş panelleri hakkında araştırma yapsana => güneş panelleri
+web_search|Google'dan Kapadokya balon turu arat => Kapadokya balon turu
+web_search|netten ucuz otel bul => ucuz otel
+web_search|şunu internette bir arat, su kaplumbağası bakımı => su kaplumbağası bakımı
+web_search|search the web for the best budget monitor => the best budget monitor
+web_search|yeni çıkan ekran kartlarını araştırıver => yeni çıkan ekran kartlarını
+web_search|ders notu bul internetten organik kimya => organik kimya
+web_search|en ucuz klavyeleri internetten bulur musun => en ucuz klavyeleri
+web_search|migren için neler yapılıyor internette bak => migren için neler yapılıyor
+play_music|Manuş Baba açsana => Manuş Baba
+play_music|Pinhani'den Beni Al çalsın => Pinhani'den Beni Al
+play_music|araba sürerken dinlemelik bir şeyler çal
+play_music|biraz keman dinleyelim => keman
+play_music|müziği aç
+play_music|bir müzik koysana
+play_music|bana biraz müzik çal
+play_music|Dua Lipa iyi giderdi şimdi => Dua Lipa
+play_music|play something by Nirvana => Nirvana
+play_music|Rahat uyumak için dalga sesi çal => dalga sesi
+play_music|düğün gibi olsun ortalık, halay aç => halay
+play_music|İzmir'in Kavakları'nı çal => İzmir'in Kavakları'nı
+pause|müziği kapat
+pause|müziği kapatır mısın
+pause|kapat şu şarkıyı
+pause|videoyu durdursana telefon çalıyor
+pause|müzik bir sussun
+pause|çalan müziği durdur
+pause|YouTube'u bir duraklat
+pause|film dursun, çay alacağım
+pause|stop the song
+pause|şarkı çalmayı bıraksın
+play|kaldığı yerden sürsün
+play|müziğe devam edelim
+play|çayımı aldım, filmi devam ettir
+play|geri geldim, video aksın
+play|resume the movie
+next|bunu geçip sonrakini çal
+next|sıradaki parçaya atla
+next|bu şarkı olmamış, başka
+next|skip this one
+previous|bir önceki şarkıyı tekrar çal
+previous|geri al, önceki daha iyiydi
+volume_up|sesi açar mısın biraz
+volume_up|zor duyuyorum
+volume_up|bir tık daha ses
+volume_up|filmin sesi az, yükselt
+volume_up|turn the volume up a bit
+volume_down|sesi biraz kısar mısın
+volume_down|bir tık kıs
+volume_down|çok bağırtma şunu
+volume_down|videonun sesi fazla
+volume_down|saat geç oldu, ses alçalsın
+mute|sesi kapatıver
+mute|bilgisayar hiç ses çıkarmasın
+mute|toplantı başlıyor, sessize al
+mute|ses tamamen kapalı olsun
+unmute|sesi geri açabilirsin
+unmute|sessizden çıkaralım artık
+unmute|toplantım bitti, ses gelsin geri
+unmute|mute'u aç
+volume_set|sesi yirmiye çek
+volume_set|ses yüzde altmış beş olsun
+volume_set|sesi yüzde seksen beşe getiriver
+download_video|açık sekmedeki videoyu indir
+download_video|şu izlediğim videoyu bilgisayarıma indirir misin
+download_video|tarayıcıda açık duran videoyu indiriver
+download_video|bu videoyu indirsene, uçakta izleyeceğim
+download_video|sekmede açık olan video var ya, onu indir
+download_video|YouTube'da açık olan şu videoyu kaydet
+download_video|grab the video from the open tab
+download_video|ekranda oynayan videoyu indir
+download_audio|bu videonun sadece müziğini indir
+download_audio|açık sekmedeki şarkıyı mp3 yapıp indir
+download_audio|çalan parçayı bilgisayara indir
+download_audio|videoyu ses dosyası olarak indir
+youtube|YouTube'dan evde ekmek yapımı videosu aç => evde ekmek yapımı
+youtube|YouTube'da Ruhi Çenet aç => Ruhi Çenet
+youtube|bana komik köpek videoları aç => komik köpek
+timer|makarna suyu kaynadı, sekiz dakika tutuver
+timer|yarım saate kadar çıkmam lazım, dürtersin
+timer|kırk dakika test çözeceğim, süre bitince haber ver
+timer|bir saat on dakika sonra beni uyar
+alarm|yarın dokuz buçukta kaldırıver beni
+alarm|akşam altıda Ayşe'yi arayacağım, hatırlatır mısın
+alarm|sabah sekizde servis geliyor uyandır
+alarm|cumartesi on birde kuaför var, haber et
+cancel_timer|alarmlar iptal olsun
+cancel_timer|yarın beni uyandırmana gerek kalmadı
+cancel_timer|sayacı unut gitsin
+list_timers|yarın kaça kurduk alarmı
+list_timers|çayın demlenmesine ne kadar var
+notes_read|geçen gün aldığım notları göster
+notes_read|en son neyi not ettik
+todos_read|bugün yapacak neyim var
+todos_read|alışveriş listesinde neler var
+weather|yarın şemsiyesiz çıksam ıslanır mıyım
+weather|Eskişehir'de hava durumu ne => Eskişehir'de
+time|saate bak bakayım
+time|bugün ayın kaçıydı
+lock|ben bir lavaboya gidiyorum, ekranı kilitleyiver
+lock|kardeşim gelmeden bilgisayarı kilitle
+sleep|bilgisayar uyusun, birazdan dönerim
+shutdown|bugünlük bu kadar, bilgisayarı kapat
+shutdown|ben yatıyorum pc kapansın
+restart|bilgisayarı bir kapatıp açalım
+restart|güncelleme kurulsun, yeniden başlat
+dark_mode|gözlerim ağrıdı, ekranı koyuya al
+dark_mode|gündüz oldu, açık renge geçelim
+screenshot|ekranın bir fotoğrafını alıver
+battery|laptopun şarjı bitmek üzere mi
+minimize|masaüstünü bir göreyim
+now_playing|arkada çalan bu şarkı ne
+trash|çöp kutusunu bir temizleyiver
+chat|Chrome neden bu kadar yavaş açılıyor
+chat|Discord'da nasıl sunucu kurulur
+chat|bu videoda ne anlatıldığını özetle
+chat|dün akşam güzel bir video izledim
+chat|YouTube'dan para nasıl kazanılır
+chat|müzik kulağım hiç yok
+chat|kardeşim gitar çalmayı bıraktı
+chat|şarkı sözü yazmama yardım et
+chat|babam raporu beğenmedi
+chat|staj raporu nasıl yazılır
+chat|notalarımı kaybettim
+chat|matematikten düşük not aldım
+chat|Everest'in yüksekliği kaç
+chat|araştırma yapmayı sevmiyorum
+chat|internetim çok yavaş
+chat|telefonumun sesi çıkmıyor servise mi versem
+chat|dün saat dokuzda uyumuşum
+chat|on dakikada ne pişirebilirim
+chat|kapıyı açık unutmuşum
+chat|dükkânı kapatmaya karar verdik
+chat|bana güzel bir film öner
+chat|alarm kelimesi nereden geliyor
+chat|bu cümleyi İngilizceye çevirir misin
+chat|Tarkan'ın en güzel şarkısı hangisi sence
+chat|yarın hangi kıyafeti giysem düğüne
+chat|spor salonuna yazılsam mı
+chat|sen ne düşünüyorsun bu konuda
+chat|çok sesli bir insanım
+chat|bilgisayar almak istiyorum ne önerirsin
+chat|Steam'de indirim ne zaman başlar
+chat|listeden adımı silmişler
+chat|telefonu sessize alınca arama geliyor mu
+chat|kilit sesi duydun mu
+chat|Word belgem silinmiş, nasıl kurtarırım
+chat|annem beni sürekli erken kaldırıyor
+chat|sayaç nasıl okunur elektrik
+chat|bir önceki işimden ayrıldım
+chat|sıradaki tatil ne zaman
+chat|kaldığım yerden okumaya devam ettim
+chat|Spotify'ı aç ve sesi yüzde otuz yap
+chat|müziği durdur sonra Discord'u aç
+chat|why does my computer shut down by itself
+chat|i downloaded the wrong video yesterday
+chat|write a report about climate change
+chat|what does mute mean
+chat|teşekkür ederim çok iyisin
+chat|bu akşam ne pişirsem
+chat|not defteri mi daha iyi Word mü
+chat|indirdiğim oyunu nasıl kurarım
+chat|video kartım ısınıyor normal mi
+# the second paper, never looked at while the model was taught
+note|defterime yaz: bodrumun anahtarı mavi kutuda => bodrumun anahtarı mavi kutuda
+note|bir not alır mısın, terzi pantolonu cumaya yetiştirecek => terzi pantolonu cumaya yetiştirecek
+note|not al ışıkları kapatmayı unutma => ışıkları kapatmayı unutma
+note|şunu bi yere yaz da kaybolmasın, seri numarası 7741 => seri numarası 7741
+note|please note the landlord comes on tuesday => the landlord comes on tuesday
+todo|çamaşır suyu kalmadı, onu da listeye yaz => çamaşır suyu
+todo|yapılacaklara balkonu boya ekleyelim => balkonu boya
+todo|alışverişe yoğurt ekle => yoğurt
+open_app|sunum hazırlayacağım PowerPoint'i aç => PowerPoint'i
+open_app|Forza Horizon oynamak istiyorum => Forza Horizon
+open_app|Telegram'ı açsan iyi olur => Telegram'ı
+open_app|bana Firefox lazım => Firefox
+open_app|kamerayı aç => kamerayı
+open_app|fire up Blender => Blender
+close_app|Firefox'u kapatalım artık => Firefox'u
+close_app|Outlook'a gerek yok, kapansın => Outlook'a
+close_app|OBS'yi kapat yayın bitti => OBS'yi
+close_app|exit Spotify => Spotify
+close_app|Teams'ten çık => Teams'ten
+day_report|bugün neler yaptık, özet ver
+day_report|bilgisayarda bugün geçirdiğim zamanı raporla
+day_report|akşam oldu, günümün raporu
+pc_report|bilgisayarın genel durumunu söyle
+pc_report|belleğin ne kadarı kullanılıyor
+pc_report|diskim dolmak üzere mi
+web_search|internette bebek arabası modellerini incele => bebek arabası modellerini
+web_search|bana Fas vizesi hakkında bir araştırma yap => Fas vizesi
+web_search|netten çiğ köfte tarifi bulsana => çiğ köfte tarifi
+web_search|araştır bakalım kombi neden su akıtır => kombi neden su akıtır
+web_search|look on the internet for cheap flights to rome => cheap flights to rome
+play_music|Candan Erçetin koy da dinleyelim => Candan Erçetin
+play_music|bana moral olacak bir şarkı aç
+play_music|mutfaktayım, arkaya hafif bir müzik ver
+play_music|Levent Yüksel'den Medcezir'i aç => Levent Yüksel'den Medcezir'i
+play_music|biraz ney sesi dinlemek istiyorum => ney sesi
+play_music|start some music
+pause|müzik dursun, konuşuyorum
+pause|şarkıyı kapatıver
+pause|videoyu bekletsene
+pause|çalma artık
+play|devam et dinlemeye
+play|videoyu kaldığı yerden aç
+next|bu şarkı bitsin artık, sonrakine geç
+next|sonraki gelsin
+previous|bir önceki parça neydi, onu çal
+volume_up|sesi biraz yükselt lütfen
+volume_up|kısık kaldı, aç biraz
+volume_down|sesi azıcık kıssana
+volume_down|çok ses var, azalt
+mute|bilgisayarın sesi tamamen kesilsin
+mute|sessiz kalsın bilgisayar
+unmute|sesi eski haline getir
+unmute|sessizden çıkar bilgisayarı
+volume_set|ses yüzde kırka insin
+volume_set|sesi elli beş yap
+download_video|sekmede açık duran videoyu indirebilir misin
+download_video|şu açık videoyu bilgisayarıma al
+download_video|izlemekte olduğum videoyu kaydet
+download_audio|açık videonun sesini mp3 olarak indir
+download_audio|bu şarkıyı bilgisayarıma indir
+youtube|YouTube'dan Teknoloji videosu aç bana => Teknoloji
+youtube|YouTube'da tamir videosu bul oynat => tamir
+timer|yumurtaları koydum, yedi dakikaya haber et
+timer|bir buçuk saat sonra kalkmam lazım uyandır
+alarm|perşembe dokuzda servise araba götüreceğim, hatırlat
+alarm|sabah yedi kırkta beni kaldır
+cancel_timer|alarmı kaldır, yarın tatil
+list_timers|kurulu alarm var mı bir bak
+notes_read|bana notlarımı okur musun
+todos_read|yapılacaklarda ne kaldı
+weather|öğleden sonra yağar mı
+time|saat şu an kaç
+lock|bilgisayarı kilitleyip çıkıyorum
+sleep|bilgisayarı uykuya yatır
+shutdown|kapanabilirsin artık bilgisayar, ben gidiyorum
+restart|makineyi baştan başlat
+dark_mode|koyu temaya dönelim
+screenshot|ekranı fotoğraf gibi kaydet
+battery|pilim akşama kadar yeter mi
+minimize|ne varsa küçült ekranda
+now_playing|çalan parçanın sahibi kim
+trash|geri dönüşüm kutusunu temizleyelim
+chat|dün izlediğim video bozuktu
+chat|raporu yarın teslim edeceğim
+chat|müzik öğretmeni olmak için ne lazım
+chat|Discord hesabımı nasıl silerim
+chat|kahve mi çay mı
+chat|bu notu kim yazmış
+chat|sesini sevdim
+chat|televizyonu kapatmayı unutmuşum
+chat|bilgisayar oyunu bağımlılık yapar mı
+chat|Photoshop'u aç ve müziği kapat
+chat|yeni telefon almalı mıyım
+chat|dün gece alarm çalmadı
+chat|araştırmacılar yeni bir gezegen bulmuş
+chat|bu kelimeyi cümle içinde kullan
+chat|hava alanına kaçta gitmeliyim
+chat|internet kafeye gidiyorum
+chat|Steam hesabım çalındı
+chat|bana bir plan hazırla
+chat|kapatma ücreti ne kadar
+chat|mp3 nedir
+chat|she turned the music off when i came
+chat|which video editor should i buy

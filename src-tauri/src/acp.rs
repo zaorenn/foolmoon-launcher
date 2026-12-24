@@ -38,6 +38,8 @@ fn spec(id: &str) -> Option<(&'static [&'static str], Vec<&'static str>, &'stati
         "claude" => Some((&["claude-agent-acp", "claude-code-acp"], vec![], "Claude Code")),
         "gemini" => Some((&["gemini"], vec!["--acp"], "Gemini CLI")),
         "codex" => Some((&["codex-acp"], vec![], "Codex")),
+        // the same program, signed in with ChatGPT, only to talk (see CHAT)
+        CHAT => Some((&["codex-acp"], vec![], "ChatGPT")),
         _ => None,
     }
 }
@@ -92,11 +94,15 @@ async fn gemini_flag() -> &'static str {
     flag
 }
 
-const IDS: [&str; 6] = ["hermes", "openclaw", "opencode", "claude", "gemini", "codex"];
+/// ChatGPT as a chat and nothing else: it has no tools here, may not touch files or run anything, and is not told what the user has
+/// open or said to MoonAgent before.
+pub const CHAT: &str = "chatgpt";
+
+const IDS: [&str; 7] = [CHAT, "hermes", "openclaw", "opencode", "claude", "gemini", "codex"];
 
 /// The installed agents.
 pub fn installed() -> Vec<AgentInfo> {
-    available().into_iter().filter(|a| a.installed).collect()
+    available().into_iter().filter(|a| a.installed && a.id != CHAT).collect()
 }
 
 /// Every agent FoolMoon knows, with whether it is on PATH. Looked up at most once a minute:
@@ -119,6 +125,17 @@ pub fn available() -> Vec<AgentInfo> {
     list
 }
 
+/// The empty folder ChatGPT is started in.
+fn chat_dir() -> String {
+    let d = crate::store::dir().join("chatgpt");
+    let _ = std::fs::create_dir_all(&d);
+    d.to_string_lossy().into_owned()
+}
+
+fn dir_for(agent: &str) -> String {
+    if agent == CHAT { chat_dir() } else { home() }
+}
+
 fn home() -> String {
     std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".into())
 }
@@ -136,6 +153,18 @@ pub struct Conn {
     next: AtomicU64,
     pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value, Value>>>>,
     session: Mutex<Option<String>>,
+    /// The conversation in FoolMoon that session belongs to.
+    chat: Mutex<String>,
+    /// What it said it can do.
+    can: Mutex<Value>,
+    /// How the user signs in to it from here, when it can.
+    login: Mutex<Option<String>>,
+    /// It has not been told yet who it is here.
+    untold: AtomicBool,
+    /// What it said in this turn.
+    heard: Mutex<String>,
+    /// Its calls of FoolMoon's own tools, which FoolMoon shows and asks about itself.
+    ours: Mutex<Vec<String>>,
     perms: Mutex<Vec<Value>>,
     terms: Mutex<HashMap<String, Arc<Term>>>,
     term_seq: AtomicU64,
@@ -182,9 +211,12 @@ impl Conn {
     }
 }
 
+/// In the error of an agent the user is not signed in to.
+const NOT_IN: &str = "auth_required";
+
 fn code_hint(e: &Value) -> String {
     match e.get("code").and_then(|c| c.as_i64()) {
-        Some(-32000) => " (auth_required)".into(),
+        Some(-32000) => format!(" ({NOT_IN})"),
         _ => String::new(),
     }
 }
@@ -214,11 +246,15 @@ impl Acp {
         if agent == "gemini" {
             args = vec![gemini_flag().await];
         }
-        let mut child = Command::new("cmd.exe")
+        let mut cmd = Command::new("cmd.exe");
+        if agent == CHAT {
+            cmd.env("INITIAL_AGENT_MODE", "read-only");
+        }
+        let mut child = cmd
             .arg("/C")
             .arg(bin)
             .args(&args)
-            .current_dir(home())
+            .current_dir(dir_for(agent))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -238,6 +274,12 @@ impl Acp {
             next: AtomicU64::new(1),
             pending: Mutex::new(HashMap::new()),
             session: Mutex::new(None),
+            chat: Mutex::new(String::new()),
+            can: Mutex::new(Value::Null),
+            login: Mutex::new(None),
+            untold: AtomicBool::new(true),
+            heard: Mutex::new(String::new()),
+            ours: Mutex::new(Vec::new()),
             perms: Mutex::new(Vec::new()),
             terms: Mutex::new(HashMap::new()),
             term_seq: AtomicU64::new(1),
@@ -291,6 +333,18 @@ impl Acp {
                                 buf.push_str(update["content"]["text"].as_str().unwrap_or(""));
                                 continue;
                             }
+                            reader.heard.guard().push_str(update["content"]["text"].as_str().unwrap_or(""));
+                        }
+                        if matches!(update["sessionUpdate"].as_str(), Some("tool_call" | "tool_call_update")) {
+                            let id = update["toolCallId"].as_str().unwrap_or("").to_string();
+                            let mut ours = reader.ours.guard();
+                            if ours.contains(&id) {
+                                continue;
+                            }
+                            if crate::moon::outside::is_ours(update["title"].as_str().unwrap_or("")) {
+                                ours.push(id);
+                                continue;
+                            }
                         }
                         let _ = app.emit("acp-update", json!({"agent":reader.id,"update":update}));
                     }
@@ -309,23 +363,28 @@ impl Acp {
                 "initialize",
                 json!({
                     "protocolVersion": 1,
-                    "clientCapabilities": {"fs": {"readTextFile": true, "writeTextFile": true}, "terminal": true},
+                    "clientCapabilities": {"fs": {"readTextFile": agent != CHAT, "writeTextFile": agent != CHAT}, "terminal": agent != CHAT},
                     "clientInfo": {"name": "foolmoon", "title": "FoolMoon", "version": env!("CARGO_PKG_VERSION")}
                 }),
             ),
         )
         .await
         .map_err(|_| slow())??;
-        let s = tokio::time::timeout(Duration::from_secs(90), conn.request("session/new", json!({"cwd": home(), "mcpServers": []}))).await.map_err(|_| slow())??;
-        let sid = s.get("sessionId").and_then(|v| v.as_str()).ok_or("no sessionId")?.to_string();
-        *conn.session.guard() = Some(sid);
+        *conn.can.guard() = init["agentCapabilities"].clone();
+        *conn.login.guard() = init["authMethods"].as_array().and_then(|l| l.iter().find(|m| m["id"] == "chat-gpt")).map(|_| "chat-gpt".to_string());
+        match tokio::time::timeout(Duration::from_secs(90), open_session(&conn)).await.map_err(|_| slow())? {
+            // signing in takes as long as the user does, and happens before the question is asked (see sign_in)
+            Err(e) if e.contains(NOT_IN) && conn.login.guard().is_some() => {}
+            r => r?,
+        }
         let title = init["agentInfo"]["title"].as_str().or(init["agentInfo"]["name"].as_str()).unwrap_or(agent).to_string();
         self.status(agent, "ready", &title);
         conns.insert(agent.to_string(), conn.clone());
         Ok(conn)
     }
 
-    pub async fn prompt(&self, agent: &str, text: &str) -> Result<String, String> {
+    /// One message from the user: how the turn ended, and what was said.
+    pub async fn prompt(&self, agent: &str, text: &str) -> Result<(String, String), String> {
         let conn = match self.ensure(agent).await {
             Ok(c) => c,
             Err(e) => {
@@ -333,12 +392,70 @@ impl Acp {
                 return Err(e);
             }
         };
+        // a new conversation in FoolMoon is a new one for the agent too
+        let other = *conn.chat.guard() != crate::moon::outside::conversation();
+        if other || conn.session.guard().is_none() {
+            match open_session(&conn).await {
+                Err(e) if e.contains(NOT_IN) => {
+                    self.sign_in(&conn).await?;
+                    open_session(&conn).await?;
+                }
+                r => r?,
+            }
+        }
         let sid = conn.session.guard().clone().ok_or("no session")?;
-        let r = conn.request("session/prompt", json!({"sessionId": sid, "prompt": [{"type":"text","text":text}]})).await;
+        let mut said = if agent == CHAT { text.to_string() } else { crate::moon::outside::message(text) };
+        if conn.untold.swap(false, Ordering::Relaxed) {
+            said = format!("<instructions from=\"FoolMoon, the program you run in\">\n{}\n</instructions>\n\n{said}", crate::moon::outside::preface(agent));
+        }
+        conn.heard.guard().clear();
+        conn.ours.guard().clear();
+        let r = {
+            let asked = conn.request("session/prompt", json!({"sessionId": sid, "prompt": [{"type":"text","text":said}]}));
+            tokio::pin!(asked);
+            // stopped from outside (another request took its place): the agent is told, and still ends its turn itself
+            let mut stopped = false;
+            loop {
+                tokio::select! {
+                    r = &mut asked => break r,
+                    _ = tokio::time::sleep(Duration::from_millis(150)), if !stopped => {
+                        if crate::moon::cancelled() {
+                            stopped = true;
+                            self.cancel(agent).await;
+                        }
+                    }
+                }
+            }
+        };
         if r.is_err() {
             self.conns.lock().await.remove(agent);
         }
-        Ok(r?.get("stopReason").and_then(|s| s.as_str()).unwrap_or("end_turn").to_string())
+        let end = r?.get("stopReason").and_then(|s| s.as_str()).unwrap_or("end_turn").to_string();
+        let heard = std::mem::take(&mut *conn.heard.guard());
+        Ok((end, heard.trim().to_string()))
+    }
+
+    /// The user signs in on the service's own page, in their own browser; FoolMoon sees no password. Waits for it, five minutes at
+    /// most, and stops when the user does.
+    async fn sign_in(&self, conn: &Arc<Conn>) -> Result<(), String> {
+        let t = crate::tools::t;
+        let Some(how) = conn.login.guard().clone() else { return Err(NOT_IN.to_string()) };
+        self.status(&conn.id, "starting", &t("Tarayıcıda açılan sayfada ChatGPT hesabınla giriş yap.", "Sign in with your ChatGPT account on the page that opened in your browser."));
+        let asked = conn.request("authenticate", json!({"methodId": how}));
+        tokio::pin!(asked);
+        let from = Instant::now();
+        loop {
+            tokio::select! {
+                r = &mut asked => return r.map(|_| ()).map_err(|e| t(&format!("Giriş yapılamadı: {e}"), &format!("Could not sign in: {e}"))),
+                _ = tokio::time::sleep(Duration::from_millis(200)) => {
+                    if crate::moon::cancelled() || from.elapsed() > Duration::from_secs(300) {
+                        // the page still open would sign in a program that no longer waits for it
+                        self.conns.lock().await.remove(&conn.id);
+                        return Err(t("Giriş tamamlanmadı.", "Signing in was not finished."));
+                    }
+                }
+            }
+        }
     }
 
     /// Hands a task to an agent for MoonAgent and returns what it answered. Its steps still show
@@ -393,6 +510,26 @@ impl Acp {
     }
 }
 
+/// Opens a conversation with the agent: with FoolMoon's tools, and with who it is here where it takes that as its instructions.
+async fn open_session(conn: &Arc<Conn>) -> Result<(), String> {
+    let mut p = json!({"cwd": dir_for(&conn.id), "mcpServers": if conn.id == CHAT { json!([]) } else { crate::moon::outside::servers() }});
+    let chat = crate::moon::outside::conversation();
+    let told = takes_instructions(&conn.can.guard());
+    if told {
+        p["systemPrompt"] = json!({"mode": "append", "content": [{"type": "text", "text": crate::moon::outside::preface(&conn.id)}]});
+    }
+    let s = conn.request("session/new", p).await?;
+    let sid = s.get("sessionId").and_then(|v| v.as_str()).ok_or("no sessionId")?.to_string();
+    *conn.session.guard() = Some(sid);
+    *conn.chat.guard() = chat;
+    conn.untold.store(!told, Ordering::Relaxed);
+    Ok(())
+}
+
+fn takes_instructions(can: &Value) -> bool {
+    can["sessionCapabilities"]["systemPrompt"].is_object()
+}
+
 /// Has the user agreed to what the agent is about to do? An answer the user just gave to the
 /// agent's own question counts, once, unless the target is sensitive; otherwise FoolMoon asks.
 async fn host_ok(c: &Arc<Conn>, what: String, input: Value, sensitive: bool) -> bool {
@@ -405,8 +542,25 @@ async fn host_ok(c: &Arc<Conn>, what: String, input: Value, sensitive: bool) -> 
 
 async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value, p: Value) {
     let s = |k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    // only a chat: whatever it would do on this PC is refused, without asking the user
+    if c.id == CHAT {
+        let no = p["options"].as_array().and_then(|a| a.iter().find(|o| o["kind"].as_str().is_some_and(|k| k.starts_with("reject"))));
+        return match (method, no) {
+            ("session/request_permission", Some(o)) => c.reply(id, Ok(json!({"outcome":{"outcome":"selected","optionId":o["optionId"]}}))).await,
+            ("session/request_permission", None) => c.reply(id, Ok(json!({"outcome":{"outcome":"cancelled"}}))).await,
+            _ => c.reply(id, Err((-32601, "not in this chat".into()))).await,
+        };
+    }
     match method {
         "session/request_permission" => {
+            // one of FoolMoon's own tools: it asks by itself, when it has to
+            let call = &p["toolCall"];
+            if crate::moon::outside::is_ours(call["title"].as_str().unwrap_or("")) || call["toolCallId"].as_str().is_some_and(|i| c.ours.guard().iter().any(|o| o == i)) {
+                let once = p["options"].as_array().and_then(|a| a.iter().find(|o| o["kind"] == "allow_once"));
+                if let Some(o) = once {
+                    return c.reply(id, Ok(json!({"outcome":{"outcome":"selected","optionId":o["optionId"]}}))).await;
+                }
+            }
             c.perms.guard().push(id.clone());
             let offered = p["options"].as_array().map(|a| a.iter().map(|o| (o["optionId"].as_str().unwrap_or("").to_string(), o["kind"].as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
             c.options.guard().insert(id.to_string(), offered);

@@ -144,7 +144,9 @@ pub async fn agent_prompt(acp: tauri::State<'_, Arc<acp::Acp>>, agent: String, t
     if agent == moon::ID {
         return tauri::async_runtime::spawn_blocking(move || moon::prompt(&text)).await.map_err(|e| e.to_string())?;
     }
-    acp.prompt(&agent, &text).await
+    let acp = acp.inner().clone();
+    let rt = tokio::runtime::Handle::current();
+    tauri::async_runtime::spawn_blocking(move || moon::outside::prompt_by(&agent, &text, |t| rt.block_on(acp.prompt(&agent, t)))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -152,6 +154,8 @@ pub async fn agent_cancel(acp: tauri::State<'_, Arc<acp::Acp>>, agent: String) -
     if agent == moon::ID {
         moon::cancel();
     } else {
+        // (one of FoolMoon's own tools may be what it waits for)
+        moon::cancel();
         acp.cancel(&agent).await;
     }
     Ok(())
@@ -322,8 +326,8 @@ pub fn memory_list() -> Vec<memory::Fact> {
 }
 
 #[tauri::command]
-pub fn memory_delete(text: String) {
-    memory::delete(&text);
+pub fn memory_delete(text: String, said: Option<String>) {
+    memory::delete(&text, said.as_deref().unwrap_or(""));
 }
 
 #[tauri::command]

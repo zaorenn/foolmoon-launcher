@@ -55,6 +55,7 @@ pub(super) fn context_note(text: &str) -> String {
             parts.push(format!("the user wrote in {spoke}: reply in {spoke}"));
         }
     }
+    parts.extend(crate::meant::note(text));
     if let Some((what, err)) = take_fail() {
         parts.push(format!(
             "your last attempt did not work: {what} failed with \"{err}\". If this message explains how to do it or corrects you, do it that way, and once it works save the lesson with learn"

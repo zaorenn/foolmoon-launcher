@@ -95,6 +95,7 @@ pub fn quick_label(text: &str) -> Option<&'static str> {
         Intent::Stopwatch(_) => "stopwatch",
         Intent::Directions(_) => "directions",
         Intent::Nearby(_) => "nearby",
+        Intent::OpenVideo { .. } => "download_media",
     })
 }
 
