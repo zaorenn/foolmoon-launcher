@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.9.0-beta.17
 
 ### The taskbar is what its preview shows
 - A look is applied whole: the light mode, the app's colours, "hide over a maximised window" and other settings from before no longer draw
@@ -17,8 +17,8 @@
   MoonCall's settings turns them off.
 
 ### In with Google, Discord or GitHub
-- The optional FoolMoon account opens with an account you have already, in your own browser. No code to wait for, and no password of theirs
-  is seen here. A password you choose locks the backup, so that nobody but you can open it.
+- The optional FoolMoon account opens with an account you have already, in your own browser. No password of theirs is
+  seen here. The ones that are switched on are shown on the page, more come later. A password you choose locks the backup, so that nobody but you can open it.
 
 ### The licence
 - FoolMoon and MoonCall are now under the GNU AGPL-3.0-or-later instead of MIT. Anyone may use, change and pass them on; whoever passes on a
