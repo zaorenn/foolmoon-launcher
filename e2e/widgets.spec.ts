@@ -20,6 +20,21 @@ async function settings(page: import('@playwright/test').Page, stored?: string, 
 }
 const kept = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.widgets') || '{"items":[]}').items as { key: string; x: number; y: number; z: number; spec: { name: string; skin: string; layers: { t?: string; x: number }[] } }[]);
 
+test('what stood on the desktop in Rainmeter is moved in, and that can be undone', async ({ page }) => {
+  const skins = [{ name: 'illustro\\Clock', kind: 'clock', x: 300, y: 200 }, { name: 'Odd\\Bars', kind: '', x: 0, y: 0 }];
+  await page.addInitScript(() => { location.hash ||= '#widgets'; });
+  await open(page, 'settings', { lang: 'en', answers: { ...answers, movein_widgets: skins }, size: [1000, 760] });
+  await page.locator('nav').getByRole('button', { name: 'Widgets' }).click();
+  const row = page.locator('.wp-move');
+  await expect(row).toContainText('Move in from Rainmeter: 1 widget');
+  await expect(row).toContainText('nothing like: Odd\\Bars');
+  await row.getByRole('button', { name: 'Move' }).click();
+  expect((await kept(page)).map(p => [p.spec.name, p.x, p.y])).toEqual([['Time and day', 300, 200]]);
+  await expect(row).toHaveCount(0);
+  await page.locator('.wp-bar').getByRole('button', { name: /Undo|Bring/ }).click();
+  expect(await kept(page)).toHaveLength(0);
+});
+
 test('a ready-made widget goes on the desktop with one press, dressed in the theme picked, and can be moved, resized and removed', async ({ page }) => {
   const w = await settings(page);
   await page.locator('.wp-skins').getByRole('button', { name: 'Neon' }).click();

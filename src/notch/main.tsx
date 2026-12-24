@@ -243,7 +243,7 @@ function Reveal({ text }: { text: string }) {
 type Downloads = { at: number; active: number; done: number; total: number; speed: number; finished?: { name: string; at: number } | null };
 
 /** MoonTask's quiet watch (the shared hog.json): a program keeping the processor busy for a long while. */
-type Busy = { at: number; hog: { pid: number; name: string; cpu: number } | null };
+type Busy = { at: number; hog: { pid: number; name: string; cpu: number; mem?: number } | null };
 /** Ay Akışı (src-tauri/src/flow.rs): what a family app was last doing, to go on with it. */
 type Flow = { app: string; name: string; title: string; sub: string; at: number };
 const FLOW_ICON: Record<string, string> = { moonbrowser: 'globe', moonfiles: 'folder', moonterm: 'term', moonnotes: 'pen' };
@@ -1292,6 +1292,8 @@ function Notch() {
   // presenting: the screen is the audience's; a busy program waits for the session's end
   const hogNow = !(focusOn && kind === 'present') && hogs?.hog && nowMs - hogs.at < 90000 && !hogHidden.includes(hogs.hog.pid) ? hogs.hog : null;
   const hogName = hogNow ? hogNow.name.replace(/\.exe$/i, '') : '';
+  // told of for the memory it holds, or for the processor it keeps busy
+  const hogPart = hogNow ? pct(hogNow.mem ?? hogNow.cpu) : '', hogTip = hogNow ? (hogNow.mem ? T.hogMemTip : T.hogTip)(hogName, hogPart) : '', hogSays = hogNow?.mem ? T.hogMem(hogPart) : T.hogBusy(hogPart);
   const closeHog = () => {
     if (!hogNow || hogState === 'closing') return;
     const { pid, name } = hogNow, force = hogState === 'still';
@@ -1302,11 +1304,11 @@ function Notch() {
     }, () => setHogState(''));
   };
   const quietHog = () => { if (!hogNow) return; invoke('hog_quiet', { name: hogNow.name }).catch(() => {}); setHogHidden(h => [...h, hogNow.pid]); setHogState(''); };
-  const hogChip = hogNow ? <span className="tmr hogc" title={T.hogTip(hogName, pct(hogNow.cpu))}><Ic n="pulse" sw={2} size={12} /><span className="dlt">{hogName}</span><em>{pct(hogNow.cpu)}</em></span> : null;
+  const hogChip = hogNow ? <span className="tmr hogc" title={hogTip}><Ic n="pulse" sw={2} size={12} /><span className="dlt">{hogName}</span><em>{hogPart}</em></span> : null;
   const hogCard = hogNow ? (
-    <span className="hogcard" role="group" aria-label={T.hogTip(hogName, pct(hogNow.cpu))}>
+    <span className="hogcard" role="group" aria-label={hogTip}>
       <Ic n="pulse" sw={2} size={14} />
-      <span className="hc-t"><b>{hogName}</b><small>{hogState === 'still' ? T.hogStill : T.hogBusy(pct(hogNow.cpu))}</small></span>
+      <span className="hc-t"><b>{hogName}</b><small>{hogState === 'still' ? T.hogStill : hogSays}</small></span>
       <button className="hc-go" disabled={hogState === 'closing'} onClick={closeHog}>{hogState === 'closing' ? T.hogClosing : hogState === 'still' ? T.hogForce : T.hogClose}</button>
       <button className="hc-no" onClick={quietHog}>{T.hogLeave}</button>
     </span>

@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { open } from './tauri';
 
+test('one that fills the memory is told of as that', async ({ page }) => {
+  await open(page, 'notch', { size: [680, 520], answers: { notch_hog: { at: Date.now(), hog: { pid: 9, name: 'render.exe', cpu: 2, mem: 38 } } } });
+  await expect(page.locator('.stage .tmr.hogc').first()).toHaveAttribute('title', 'Memory is nearly full; render has 38% of it');
+});
+
 const hog = (at = Date.now()) => ({ at, hog: { pid: 4242, name: 'chrome.exe', cpu: 41 } });
 
 async function openTray(w: { emit: (e: string, p?: unknown) => Promise<void> }, page: import('@playwright/test').Page) {

@@ -6,6 +6,7 @@ import { Ic } from '../ui/icons';
 import { TEXT } from '../i18n/settings/widgets';
 import { TEXT as WORDS } from '../i18n/widgets/main';
 import { GROUPS, PRESETS, SETS, layout, named, type Group } from '../widgets/presets';
+import { known, moved, type Skin } from '../widgets/movein';
 import { CARDS, CONTROLS, EDGE, FONTS, KINDS, MAX_ITEMS, MAX_LAYERS, SIZES, SKINS, SLOT, SOURCES, TOKENS, clean, decode, encode, isControl, readDesk, readOwn, rest, settle, sized, spot, type Desk, type Kind, type Layer, type Placed, type Size, type SkinId, type Spec } from '../widgets/spec';
 import { SKIN, radiusOf } from '../widgets/skins';
 import { WidgetView } from '../widgets/view';
@@ -42,6 +43,8 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
   const T = TEXT[L], W10 = WORDS[L], wall = useWallpaper();
   const [desk, setDeskState] = useState<Desk>(() => readDesk(localStorage.getItem('fm.widgets')));
   const [own, setOwnState] = useState<Spec[]>(() => readOwn(localStorage.getItem('fm.widgets.own')));
+  const [skins, setSkins] = useState<Skin[]>([]);
+  useEffect(() => { invoke<Skin[] | null>('movein_widgets').then(l => setSkins((l ?? []).some(known) ? l! : []), () => {}); }, []);
   const [was, setWas] = useState<Desk | null>(null);
   const [sel, setSel] = useState('');
   const [group, setGroup] = useState<Group | '' | 'mine' | 'people'>('');
@@ -106,6 +109,7 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
     onClick: () => { if (hold.current?.far) { hold.current = null; return; } hold.current = null; add(v); },
   });
   const useSet = (x: (typeof SETS)[number]) => { setWas(desk); setDesk({ ...desk, items: layout(x, ...area, W10) }); setSel(''); if (!s.widgets) show(true); flash(T.cleared); };
+  const moveIn = () => { setWas(desk); setDesk({ ...desk, items: [...desk.items, ...moved(skins, devicePixelRatio || 1, ...area, W10, fresh())].slice(0, MAX_ITEMS) }); setSkins([]); setSel(''); if (!s.widgets) show(true); flash(T.moved); };
   const openCode = (c = code) => { const x = decode(c); if (!x) return setErr(T.bad); setErr(''); setCode(''); setDraft({ spec: { ...x, id: 'own-' + fresh() }, from: '' }); top(); };
   useEffect(() => onTry('widget', c => openCode(c)), []);
   const save = (x: Spec) => {
@@ -154,6 +158,7 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
       </div>
       <div className="field"><div className="ft"><b id="wp-lock">{T.lock}</b><small>{T.lockSub}</small></div><div className="fc"><button className={'sw' + (desk.locked ? ' on' : '')} role="switch" aria-checked={!!desk.locked} aria-labelledby="wp-lock" onClick={() => setDesk({ ...desk, locked: !desk.locked })} /></div></div>
 
+      {!!skins.length && <div className="field wp-move"><div className="ft"><b>{T.move(skins.filter(known).length)}</b><small>{T.moveSub}{skins.some(x => !known(x)) ? ' ' + T.moveNot(skins.filter(x => !known(x)).map(x => x.name).join(', ')) : ''}</small></div><div className="fc"><button type="button" className="btn sm" onClick={moveIn}>{T.moveGo}</button></div></div>}
       <div className="grp">{T.sets}</div>
       <p className="muted note">{T.setsSub}</p>
       <div className="wp-sets">{SETS.map(x => <button key={x.id} type="button" className="wp-set" onClick={() => useSet(x)}><Mini items={layout(x, 1366, 720, W10)} area={[1366, 720]} wall={wall} /><b>{T.setNames[x.id]}</b></button>)}</div>

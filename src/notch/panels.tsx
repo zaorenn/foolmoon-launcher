@@ -359,7 +359,7 @@ const CLEAN_KEYS = ['temp', 'leftovers', 'bin'] as const;
 const size = (b: number) => b >= 1 << 30 ? (b / (1 << 30)).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' GB' : b >= 1 << 20 ? Math.round(b / (1 << 20)) + ' MB' : Math.max(0, Math.round(b / 1024)) + ' KB';
 
 /** One card: the waste the family can free, a busy program beside it, and one press for all that is chosen. */
-export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; cpu: number } | null }) {
+export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; cpu: number; mem?: number } | null }) {
   const [scan, setScan] = useKept<CleanScan | null>('scan', null);
   const [off, setOff] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -388,7 +388,7 @@ export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; c
         </div>
       )}
       {hog && (
-        <div className="clhog"><span>{T.cleanHog(hog.name.replace(/\.exe$/i, ''), hog.cpu)}</span><span className="sp" />
+        <div className="clhog"><span>{(hog.mem ? T.cleanMem : T.cleanHog)(hog.name.replace(/\.exe$/i, ''), hog.mem ?? hog.cpu)}</span><span className="sp" />
           <button className="sbtn" onClick={() => invoke('hog_close', { pid: hog.pid, name: hog.name, force: false }).catch(() => {})}>{T.cleanClose}</button>
         </div>
       )}
@@ -482,7 +482,7 @@ function Outputs() {
   );
 }
 
-export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: number; name: string; cpu: number } | null }) {
+export function SysPanel({ s, hog = null }: { s: Stats | null; hog?: { pid: number; name: string; cpu: number; mem?: number } | null }) {
   const [busy, setBusy] = useState(false);
   const unload = () => { setBusy(true); invoke('model_unload').finally(() => setBusy(false)); };
   const vramPct = s && s.vram_used_mb !== null && s.vram_total_mb ? (s.vram_used_mb / s.vram_total_mb) * 100 : null;

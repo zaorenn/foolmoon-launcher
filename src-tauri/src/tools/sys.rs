@@ -37,6 +37,11 @@ pub(super) fn home() -> PathBuf {
     std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\"))
 }
 
+/// The user's Documents folder.
+pub fn documents() -> PathBuf {
+    folders().into_iter().find(|f| f.0 == "documents").map(|f| f.2).unwrap_or_else(|| home().join("Documents"))
+}
+
 /// The user's Pictures folder, following OneDrive redirection.
 pub fn pictures() -> PathBuf {
     folders().into_iter().find(|f| f.0 == "pictures").map(|f| f.2).unwrap_or_else(|| home().join("Pictures"))
