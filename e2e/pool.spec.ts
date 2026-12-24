@@ -117,7 +117,7 @@ test('how one is: friends show it, and one’s own is set with what may be seen'
   await page.getByRole('radio', { name: '1 hour' }).click();
   await page.getByRole('checkbox', { name: /Show the song/ }).click();
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect.poll(() => did(o, 'share')).toEqual([{ do: 'share', music: true, focus: false }]);
+  await expect.poll(() => did(o, 'share')).toEqual([{ do: 'share', music: true, focus: false, play: false }]);
   const [st] = await did(o, 'status');
   expect(st).toMatchObject({ mood: '📚', line: 'Kütüphane' });
   expect(Math.abs((st.until as number) - Date.now() - 3600_000)).toBeLessThan(60_000);
