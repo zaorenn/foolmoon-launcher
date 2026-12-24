@@ -28,6 +28,17 @@
 - "Shut down when downloads finish" or "indirmeler bitince bilgisayar kapansın" waits for them. A sentence about later that was not understood,
   or one that says not to ("bilgisayarı kapatma"), never shuts down, restarts or sends the PC to sleep on the spot.
 
+### More to say in MoonCall
+- **Voice messages**, up to a minute: record with the microphone beside the composer, see how loud it was, press anywhere in it to hear from there.
+- **Polls**: a question with up to ten answers; everybody votes once and may change their mind.
+- **Pinned messages** stay above the conversation for everybody in it. A press goes to the message, however old.
+- **Sound board** in a call: eight sounds of its own and as many of yours as you like. They are heard also while your microphone is off, and the
+  microphone stays off.
+
+### Long commands in MoonTerm
+- A command that ran 15 seconds or longer and ended while you looked elsewhere is told in the notch, with how long it took and whether it failed.
+  A press opens MoonTerm.
+
 ### Push to talk in MoonCall
 - Settings, Sound: choose a key or a side button of the mouse, and you are heard only while you hold it, behind a game too. The end of the
   last word is not cut. It is no keyboard hook: only that one key is looked at, and only during a call.

@@ -114,6 +114,9 @@ pub struct Book {
     pub read: HashMap<String, u64>,
     pub room_codes: Vec<RoomCode>,
     pub status: crate::wire::Status,
+    /// What is kept above each conversation, the newest last.
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub pins: HashMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,12 +187,17 @@ pub struct Message {
     pub seen: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub react: BTreeMap<String, String>,
+    /// Kept above the conversation.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pin: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
 }
 
 /// How many messages one file holds.
 const PAGE: usize = 400;
+/// And how much of what was given in them (voices, looks): a file is written whole whenever one of its messages changes.
+const HEAVY: usize = 2 * 1024 * 1024;
 
 pub struct Chat {
     dir: String,
@@ -199,7 +207,7 @@ pub struct Chat {
 }
 
 impl Chat {
-    /// Opens a conversation with its two newest pages, which hold whatever is still on its way.
+    /// Opens a conversation with its newest pages, which hold whatever is still on its way: two of them, more when they are short.
     pub fn open(disk: &Disk, conv: &str) -> Chat {
         let dir = format!("chats/{conv}");
         let last = std::fs::read_dir(disk.dir.join(&dir))
@@ -207,8 +215,10 @@ impl Chat {
             .unwrap_or(0);
         let mut c = Chat { dir, pages: BTreeMap::new(), last, dirty: BTreeSet::new() };
         c.page(disk, last);
-        if last > 0 {
-            c.page(disk, last - 1);
+        let (mut n, mut held) = (last, 0);
+        while n > 0 && held < PAGE {
+            n -= 1;
+            held += c.page(disk, n).len();
         }
         c
     }
@@ -219,7 +229,8 @@ impl Chat {
     }
 
     pub fn push(&mut self, disk: &Disk, m: Message) {
-        if self.page(disk, self.last).len() >= PAGE {
+        let p = self.page(disk, self.last);
+        if p.len() >= PAGE || p.iter().filter_map(|m| m.gift.as_ref()).map(|g| g.code.len()).sum::<usize>() >= HEAVY {
             self.last += 1;
         }
         let n = self.last;
@@ -346,6 +357,22 @@ mod tests {
         assert!(!c.change(&disk, "nobody", |_| unreachable!()));
         c.save(&disk);
         assert!(Chat::open(&disk, "a").find(&disk, "m3").unwrap().gone);
+        let _ = std::fs::remove_dir_all(&disk.dir);
+    }
+
+    #[test]
+    fn voices_make_short_pages_and_none_is_left_out() {
+        let disk = scratch("heavy");
+        let mut c = Chat::open(&disk, "a");
+        for i in 0..60 {
+            let gift = crate::side::Gift { kind: "voice".into(), name: "v".into(), code: "A".repeat(150_000) };
+            c.push(&disk, Message { gift: Some(gift), ..m(i) });
+        }
+        c.save(&disk);
+        let mut c = Chat::open(&disk, "a");
+        assert_eq!(c.last, 4);
+        assert_eq!(c.recent().count(), 60, "what still waits for a friend is in memory");
+        assert_eq!(c.before(&disk, Some("m14"), 10)[0].id, "m4");
         let _ = std::fs::remove_dir_all(&disk.dir);
     }
 

@@ -16,6 +16,7 @@ mod chats;
 mod clipboard;
 mod cloud;
 mod backup;
+mod board;
 mod com;
 mod focus;
 mod call;
@@ -706,7 +707,7 @@ pub fn run() {
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
             cmd::app::winkey_enable,
-            call::call_do, holdkey::call_hold, call::call_back_start, call::call_back_state, call::call_back_code, call::call_back_take, call::call_back_stop, call::call_gif, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
+            call::call_do, holdkey::call_hold, board::board_list, board::board_add, board::board_sound, board::board_remove, call::call_back_start, call::call_back_state, call::call_back_code, call::call_back_take, call::call_back_stop, call::call_gif, call::call_state, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             appsets::appsets, appsets::appset, appsets::appset_wish, appsets::appset_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,

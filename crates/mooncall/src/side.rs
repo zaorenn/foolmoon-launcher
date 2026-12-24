@@ -12,7 +12,7 @@ pub const PUSHES: &[&str] = &["poke", "wave", "heart", "coffee", "focus", "laugh
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Gift {
-    /// look, widget, focus, song
+    /// look, widget, focus, song, voice, poll
     pub kind: String,
     pub name: String,
     pub code: String,
@@ -43,7 +43,14 @@ fn tidy_song(s: Song) -> Option<Song> {
 }
 
 pub(crate) fn gift_ok(g: &Gift) -> bool {
-    matches!(g.kind.as_str(), "look" | "widget" | "focus" | "song") && !g.code.is_empty() && g.code.len() <= 64 * 1024 && g.code.bytes().all(|b| b.is_ascii_graphic())
+    let most = match g.kind.as_str() {
+        "look" | "widget" | "focus" | "song" => 64 * 1024,
+        // a minute of speech; the whole frame has to stay below wire::LONGEST
+        "voice" => 180 * 1024,
+        "poll" => 4 * 1024,
+        _ => return false,
+    };
+    !g.code.is_empty() && g.code.len() <= most && g.code.bytes().all(|b| b.is_ascii_graphic())
 }
 
 pub(crate) fn tidy(s: Status) -> Status {
@@ -206,7 +213,7 @@ impl Engine {
     pub fn give(&self, conv: &str, gift: Gift) -> Result<store::Message, String> {
         let gift = Gift { name: wire::text(&gift.name).replace('\n', " ").chars().take(80).collect(), ..gift };
         if gift.name.is_empty() || !gift_ok(&gift) {
-            return Err(if gift.code.len() > 64 * 1024 { "large" } else { "empty" }.into());
+            return Err(if gift.code.len() > 180 * 1024 { "large" } else { "empty" }.into());
         }
         self.write(conv, gift.name.clone(), None, None, Some(gift))
     }

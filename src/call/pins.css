@@ -1,0 +1,15 @@
+/* what is kept above a conversation */
+.pins{position:relative;z-index:5;flex:none;display:flex;align-items:flex-start;gap:4px;margin:8px 16px 0;padding:3px;border-radius:var(--r2);background:rgb(var(--fill) / .06)}
+.pl{flex:1;min-width:0;display:flex;flex-direction:column;max-height:240px;overflow:auto}
+.pi{display:flex;align-items:center}
+.pi>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:0;border-radius:var(--r1);background:none;color:var(--ink);text-align:left;font:var(--f3) var(--font)}
+.pi svg{flex:none}
+.pi>button:first-child>svg{color:var(--acc2)}
+.pi b{flex:none;font-weight:600}
+.pi span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
+.pi>button:first-child:hover,.px:hover,.pcnt:hover{background:var(--sel)}
+.px,.pcnt{flex:none;display:flex;align-items:center;justify-content:center;gap:4px;min-width:30px;height:32px;padding:0 8px;border:0;border-radius:var(--r1);background:none;color:var(--ink2);font:var(--f2) var(--font)}
+.pcnt svg{transition:transform var(--d2)}
+.pins.open .pcnt svg{transform:rotate(180deg)}
+.pinm{position:absolute;left:-15px;top:6px;display:flex;color:var(--acc2)}
+@keyframes found{0%,40%{box-shadow:0 0 0 2px var(--acc2)}}

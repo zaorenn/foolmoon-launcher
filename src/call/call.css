@@ -173,6 +173,8 @@ main header{display:flex;align-items:center;gap:12px;height:48px;flex:none;paddi
 .did button{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border:0;border-radius:var(--r2);background:var(--sel);color:var(--ink2);font-size:14px}
 .did b{font:600 var(--f2) var(--font);font-variant-numeric:tabular-nums}
 .did button.on{background:color-mix(in srgb,var(--acc2) 20%,transparent);box-shadow:inset 0 0 0 1px var(--acc2);color:var(--ink)}
+.bub:has(>.pinm){position:relative}
+.m.found .bub{animation:found 1.6s ease-out}
 .rcpt{font-size:var(--f1);color:var(--ink2)}
 .line-note{display:grid;grid-template-columns:40px auto auto 1fr;align-items:center;column-gap:16px;padding:7px 16px;margin-top:10px;font-size:var(--fr);color:var(--ink2)}
 .line-note i{display:grid;justify-items:end;color:var(--bad)}

@@ -310,7 +310,9 @@ export class Call {
     this.line?.set();
     this.let();
   }
-  private let() { const t = this.mine[VOICE]; if (t) t.enabled = this.goes(); this.changed(); }
+  private let() { this.line?.let(this.goes()); this.changed(); }
+  /** A sound of the board for everybody in the call; null stops the one that plays. */
+  play(b: AudioBuffer | null, done = () => {}): boolean { return !!this.line?.play(b, () => this.goes(), devices().out, done); }
   private press(down: boolean) {
     if (this.over || !this.hold) return;
     clearTimeout(this.late);
@@ -330,7 +332,7 @@ export class Call {
       if (this.over || turn !== this.asked) { line.stop(); return; }
       this.line?.stop();
       this.line = line;
-      line.out.enabled = this.goes();
+      line.let(this.goes());
       line.raw.onended = () => { if (this.line === line) { line.stop(); this.line = null; this.put(VOICE, null); this.mic(); } };
       this.put(VOICE, line.out);
       if (this.trouble === 'mic') this.trouble = '';
@@ -341,7 +343,7 @@ export class Call {
   mute(on: boolean) {
     this.muted = on;
     const t = this.mine[VOICE];
-    if (t) t.enabled = this.goes(); else if (!on) this.mic();
+    if (t) this.line?.let(this.goes()); else if (!on) this.mic();
     this.tell();
   }
 

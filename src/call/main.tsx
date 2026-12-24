@@ -21,6 +21,8 @@ import { Message } from './message';
 import { Mood } from './mood';
 import { Plus } from './plus';
 import { PoolPage } from './pool';
+import { Pins } from './pins';
+import { PollNew } from './poll';
 import { Push } from './push';
 import { Moves } from './moves';
 import { type Page, Setup, wordsNow } from './setup';
@@ -30,6 +32,7 @@ import { Home, Me, Rail, Room, Voice } from './side';
 import { Grip, styleOf, useSizes } from './size';
 import { Stage } from './stage';
 import { useTalks } from './talks';
+import { Speak } from './voice';
 import { Who } from './who';
 import { HearBar, useHearing } from './hear';
 import { Call, LINE } from './rtc';
@@ -38,7 +41,7 @@ import { ask, Avatar, brief, clock, type Conv, dayName, type Desk, doing, Face, 
 document.documentElement.lang = L;
 watchLook();
 
-type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | { k: 'mood' } | { k: 'setup'; page?: Page } | null;
+type Sheet = { k: 'invite' } | { k: 'join' } | { k: 'room' } | { k: 'info'; id: string } | { k: 'poll'; id: string } | { k: 'mood' } | { k: 'setup'; page?: Page } | null;
 
 /* ── the first time ───────────────────────────────────────────────────────── */
 function Hello({ onDone, onStay }: { onDone: () => void; /** The engine comes on in between; this screen stays until it is done. */ onStay: (yes: boolean) => void }) {
@@ -91,6 +94,11 @@ function Window() {
   const [top, setTop] = useState(false);
   const [text, setText] = useState('');
   const [re, setRe] = useState<Msg | null>(null);
+  const [rec, setRec] = useState(false);
+  const [pins, setPins] = useState<Msg[]>([]);
+  const pinIds = useRef(new Set<string>());
+  pinIds.current = new Set(pins.map(p => p.id));
+  const loadPins = (conv: string) => ask<Msg[]>({ do: 'pins', conv }).then(l => { if (now.current.open === conv) setPins(Array.isArray(l) ? l : []); }, () => {});
   const [q, setQ] = useState('');
   const [sheet, setSheet] = useState<Sheet>(null);
   const [menu, setMenu] = useState(false);
@@ -154,6 +162,7 @@ function Window() {
       if (e.t === 'msg' && e.conv === now.current.open) { setMsgs(l => (l.some(m => m.id === e.msg.id) ? l : [...l, e.msg])); setTyping(null); seen(); }
       if (e.t === 'msg') soon();
       if (e.t === 'edit' && e.conv === now.current.open) setMsgs(l => l.map(m => (m.id === e.msg.id ? e.msg : m)));
+      if ((e.t === 'edit' && (e.msg.pin || pinIds.current.has(e.msg.id))) && e.conv === now.current.open) loadPins(e.conv);
       if (e.t === 'typing') { setTyping({ conv: e.conv, from: e.from }); clearTimeout(quiet); quiet = window.setTimeout(() => setTyping(null), 5000); }
       if (e.t === 'moved') setMoving(m => ({ ...m, [e.id]: moved(m[e.id], e.at, e.size, performance.now()) }));
       if (e.t === 'call-wait') setGone(g => [...g, e.peer]);
@@ -231,7 +240,9 @@ function Window() {
   const joined = !here?.group || here.group.joined;
 
   useEffect(() => {
+    setPins([]); setRec(false);
     if (!open || !here || !joined) { setMsgs([]); return; }
+    loadPins(open);
     let on = true;
     stick.current = true; setTop(false); setRe(null); setBad('');
     ask<Msg[]>({ do: 'page', conv: open }).then(l => { if (on) { setMsgs(l ?? []); setTop((l ?? []).length < 60); seen(); } }, () => {});
@@ -249,6 +260,25 @@ function Window() {
     if (!el || top || !msgs.length || older.current) return;
     older.current = { h: el.scrollHeight };
     ask<Msg[]>({ do: 'page', conv: open, before: msgs[0].id }).then(l => { if (!l?.length) { setTop(true); older.current = null; } else setMsgs(m => [...l.filter(x => !m.some(y => y.id === x.id)), ...m]); }, () => { older.current = null; });
+  };
+  /** Goes to a message, however long ago it was written. */
+  const jump = async (id: string) => {
+    const conv = now.current.open;
+    let l = msgs;
+    for (let i = 0; i < 60 && l.length && !l.some(m => m.id === id); i++) {
+      const p = await ask<Msg[]>({ do: 'page', conv, before: l[0].id }).catch(() => null);
+      if (!p?.length) break;
+      l = [...p, ...l];
+    }
+    if (now.current.open !== conv) return;
+    stick.current = false;
+    if (l !== msgs) setMsgs(m => { const more = l.filter(x => !m.some(y => y.id === x.id)); return [...more, ...m].sort((a, b) => a.at - b.at); });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = document.getElementById('m-' + id);
+      el?.scrollIntoView({ block: 'center' });
+      el?.classList.add('found');
+      setTimeout(() => el?.classList.remove('found'), 1700);
+    }));
   };
   useLayoutEffect(() => {
     const el = scroll.current;
@@ -407,6 +437,7 @@ function Window() {
           {c && c.conv === here.id && call.current && (bigNow ? chat && <Grip k="chat" after label={T.zChat} value={sizes.chat} onSize={sizeTo} /> : <Grip k="stage" label={T.zStage} value={sizes.stage} onSize={sizeTo} />)}
           <div className="under">
             {pool ? <PoolPage x={here} ago={when} moving={moving} onBad={setBad} bad={bad} /> : <div className="convo">
+              <Pins list={pins} conv={here.id} name={m => (m.from ? names(m.from) : T.you)} onGo={jump} />
               <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
                 <div className="col" role="log" aria-live="polite">
                   {(top || !msgs.length) && <div className="began">{here.group ? <Faces list={here.group.members.filter(m => m.id !== me.id)} size={72} /> : <Face who={here.id} hue={here.friend!.hue} on={here.live} size={72} />}<h1>{here.name}</h1><p>{msgs.length ? T.begin(here.name) : T.empty(here.name)}</p></div>}
@@ -430,13 +461,14 @@ function Window() {
                 <form className="composer" onSubmit={e => { e.preventDefault(); post(); }}>
                   {re && <div className="reb"><Ic n="answer" size={14} /><b>{re.from ? names(re.from) : T.you}</b><span>{re.text || re.file?.name}</span><button type="button" onClick={() => setRe(null)} aria-label={T.no} title={T.no}><Ic n="x" sw={2} size={13} /></button></div>}
                   <div className="cb">
-                    <Plus conv={here.id} off={!!here.friend?.blocked} onFile={pick} onPool={pickPool} onBad={setBad} />
+                    {!rec && <><Plus conv={here.id} off={!!here.friend?.blocked} onFile={pick} onPool={pickPool} onPoll={() => setSheet({ k: 'poll', id: here.id })} onBad={setBad} />
                     <textarea ref={area} rows={1} value={text} maxLength={8000} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onPaste={paste} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } }} />
                     <span className="emow" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setEmo(false); }}>
                       <button type="button" className={'rb' + (emo ? ' on' : '')} title={T.emoji} aria-label={T.emoji} aria-expanded={emo} disabled={here.friend?.blocked} onClick={() => setEmo(x => !x)}><Ic n="smile" size={21} /></button>
                       {emo && <span className="emos" role="group" aria-label={T.emoji}>{EMO.map(e => <button key={e} type="button" onClick={() => put(e)}>{e}</button>)}</span>}
-                    </span>
-                    <button className="rb go" title={T.send} aria-label={T.send} disabled={!text.trim()}><Ic n="send" sw={2} size={18} /></button>
+                    </span></>}
+                    {(rec || !text.trim()) && <Speak conv={here.id} off={!!here.friend?.blocked} rec={rec} onRec={on => { setRec(on); if (!on) setTimeout(() => area.current?.focus()); }} onBad={setBad} />}
+                    {!rec && <button className="rb go" title={T.send} aria-label={T.send} disabled={!text.trim()}><Ic n="send" sw={2} size={18} /></button>}
                   </div>
                 </form>
                 <div className={'note' + (bad ? ' on' : '')} role="status">{bad || (typing?.conv === here.id ? <span className="typ"><i /><i /><i /><b>{T.typing(names(typing.from))}</b></span> : '\u00a0')}</div>
@@ -455,6 +487,7 @@ function Window() {
       {sheet?.k === 'invite' && <Invite snap={snap} onClose={() => setSheet(null)} />}
       {sheet?.k === 'join' && <Join onClose={() => setSheet(null)} />}
       {sheet?.k === 'room' && <NewRoom friends={friends.filter(x => !x.blocked)} onClose={() => setSheet(null)} onMade={id => { setSheet(null); go(id); }} />}
+      {sheet?.k === 'poll' && <PollNew conv={sheet.id} onClose={() => setSheet(null)} />}
       {sheet?.k === 'info' && convs.some(x => x.id === sheet.id) && <Info c={convs.find(x => x.id === sheet.id)!} me={me.id} friends={friends} onClose={() => setSheet(null)} onGone={() => { setSheet(null); go(''); }} />}
     </div>
   );

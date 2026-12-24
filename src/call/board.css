@@ -1,0 +1,12 @@
+/* the sound board, in the same little window as the devices */
+.devs.board{width:330px;margin-left:-165px}
+.sbg{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:250px;overflow:auto}
+.sb1{position:relative;min-width:0}
+.sb1>button:first-child{width:100%;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border:0;border-radius:var(--r2);background:#2c2c33;color:#f3f3f5;font:var(--f3) var(--font);transition:background var(--d1)}
+.sb1>button:first-child:hover{background:#3a3a43}
+.sb1>button.on:first-child{background:#fff;color:#16161a}
+.sb1 svg{flex:none}
+.sb1 b{min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbx{position:absolute;right:4px;top:8px;width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:50%;background:#1e1e24;color:#f3f3f5;opacity:0}
+.sb1:hover .sbx,.sbx:focus-visible{opacity:1}
+.board small{color:#b9b9c2;font-size:var(--f2);line-height:1.4}

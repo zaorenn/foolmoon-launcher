@@ -1,5 +1,6 @@
 //! Whole engines talking to each other on this PC, with no helper server.
 
+use mooncall::side::Gift;
 use mooncall::store::{Disk, Message, Way};
 use mooncall::{Config, Engine};
 use serde_json::Value;
@@ -542,4 +543,41 @@ async fn a_friend_looks_the_way_they_chose_also_while_they_are_away() {
     b.until("nothing any more", |p| look(p)["cover"] == "" && look(p)["pic"] == "").await;
     b.e.stop().await;
     assert_eq!(std::fs::read_dir(dir.join("looks")).unwrap().count(), 0, "a picture nobody wears is let go of");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_voice_a_poll_and_what_is_kept_above() {
+    let (a, b) = (pc("pin", "Ada").await, pc("pin", "Bora").await);
+    friends(&a, &b).await;
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+    let give = |kind: &str, code: String| a.e.give(&ib, Gift { kind: kind.into(), name: format!("a {kind}"), code });
+    // the longest voice gets through whole, a longer one is refused here
+    let voice = give("voice", "A".repeat(180 * 1024)).unwrap();
+    let poll = give("poll", "Pizza%0AKebap".into()).unwrap();
+    assert_eq!(give("voice", "A".repeat(180 * 1024 + 1)).unwrap_err(), "large");
+    assert!(give("poll", "a b".into()).is_err());
+    b.until("both", |p| p.e.page(&ia, None).len() == 2).await;
+    assert_eq!(b.msg(&ia, &voice.id).gift.unwrap().code.len(), 180 * 1024);
+    assert_eq!(b.e.snapshot()["friends"][0]["last"]["gift"], serde_json::json!({"kind": "poll", "name": "a poll", "code": ""}), "the list does not carry it");
+    // a vote is a sign of one's own on it; another one takes its place
+    for v in ["①", "②"] {
+        b.e.react(&ia, &poll.id, v);
+        a.until("the vote", |p| p.msg(&ib, &poll.id).react.get(&ib).is_some_and(|r| r == v)).await;
+    }
+    // either of them keeps a message above, and lets go of it, also while the other is away
+    b.e.pin(&ia, &poll.id, true);
+    a.until("it is kept", |p| p.e.pins(&ib).iter().map(|m| m.id.clone()).eq([poll.id.clone()])).await;
+    let dir = b.dir.clone();
+    b.e.stop().await;
+    a.until("b is away", |p| p.e.snapshot()["friends"][0]["live"].is_null()).await;
+    a.e.pin(&ib, &voice.id, true);
+    a.e.pin(&ib, &poll.id, false);
+    let b2 = boot(dir, "Bora").await;
+    b2.until("the voice instead", |p| p.e.pins(&ia).iter().map(|m| m.id.clone()).eq([voice.id.clone()])).await;
+    // what is taken back is kept nowhere
+    a.e.take_back(&ib, &voice.id);
+    assert!(a.e.pins(&ib).is_empty());
+    b2.until("nothing", |p| p.e.pins(&ia).is_empty()).await;
+    a.e.pin(&ib, &voice.id, true);
+    assert!(a.e.pins(&ib).is_empty());
 }

@@ -266,6 +266,20 @@ test('two windows in a call hear and see each other, and find each other again',
   // muted, the other window says so
   await a.locator('.stage').getByRole('button', { name: 'Turn the microphone off' }).click();
   await expect(b.locator('.tile').first()).toContainText('microphone is off');
+  // a sound of the board is heard there all the same, and nothing of the microphone before, with or after it
+  const talk = () => b.locator('.tile[data-talks]:not(.own)').count();
+  const silent = async (ms: number) => { const t = Date.now(); let n = 0; while (Date.now() - t < ms) { n += await talk(); await b.waitForTimeout(50); } return n; };
+  await b.waitForTimeout(600);
+  expect(await silent(2500)).toBe(0);
+  await a.locator('.stage').getByRole('button', { name: 'Sound board' }).click();
+  await a.getByRole('button', { name: 'Horn' }).click();
+  await expect.poll(talk, { timeout: 5000, intervals: [50] }).toBe(1);
+  await expect(a.getByRole('button', { name: 'Horn' })).toHaveAttribute('aria-pressed', 'false', { timeout: 5000 });
+  await b.waitForTimeout(600);
+  expect(await silent(2500)).toBe(0);
+  await a.getByRole('button', { name: 'Ding' }).click();
+  await a.keyboard.press('Escape');
+  await expect(a.locator('.board')).toHaveCount(0);
   // a camera switched on shows on the other side, moving
   await a.locator('.stage').getByRole('button', { name: 'Turn the camera on' }).click();
   const v = b.locator('.tile').first().locator('video');
@@ -582,4 +596,79 @@ test('in the notch: who hears the same song, and a button to listen along', asyn
   await expect(page.locator('.hrow')).toHaveText('Elif is listening with you');
   await page.waitForTimeout(700);
   await page.screenshot({ path: test.info().outputPath('row.png'), clip: { x: 380, y: 0, width: 520, height: 260 } });
+});
+
+test('a voice is recorded, sent and heard; a poll is asked and voted on; what is pinned is a press away', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream; };
+  });
+  const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO }, size: [1040, 700] });
+  await page.getByRole('button', { name: /Elif/ }).first().click();
+  const box = page.getByRole('textbox', { name: 'Write to Elif…' });
+  // while something is written there is a send button, no microphone
+  await box.fill('x');
+  await expect(page.getByRole('button', { name: 'Voice message' })).toHaveCount(0);
+  await box.fill('');
+  // thrown away, nothing goes out
+  await page.getByRole('button', { name: 'Voice message' }).click();
+  await expect(page.locator('.vrec')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(box).toBeFocused();
+  expect(await did(o, 'give')).toEqual([]);
+  await page.getByRole('button', { name: 'Voice message' }).click();
+  await expect(page.locator('.vrec time')).toHaveText('0:01', { timeout: 6000 });
+  expect(await clear(page)).toEqual([]);
+  await page.locator('.vrec').getByRole('button', { name: 'Send' }).click();
+  await expect.poll(async () => (await did(o, 'give')).length).toBe(1);
+  const voice = (await did(o, 'give'))[0] as { kind: string; name: string; code: string };
+  expect(voice.kind).toBe('voice');
+  expect(voice.name).toMatch(/^Voice message · 0:0[12]$/);
+  expect(voice.code).toMatch(/^[12]\.[0-9a-z]{40}\.[A-Za-z0-9+/=]{800,20000}$/);
+  // the same sound, come from a friend, plays through
+  await o.emit('call', { t: 'msg', conv: ELIF, msg: { id: '20', from: ELIF, at: t0 + 400_000, text: voice.name, gift: voice }, muted: false });
+  await page.getByRole('button', { name: /^Play: Voice/ }).click();
+  await expect(page.locator('.g-voice.on')).toBeVisible();
+  await expect(page.locator('.vbars i.past').first()).toBeAttached();
+  await expect(page.locator('.g-voice.on')).toHaveCount(0, { timeout: 6000 });
+  await o.emit('call', { t: 'msg', conv: ELIF, msg: { id: '21', from: ELIF, at: t0 + 410_000, text: 'v', gift: { kind: 'voice', name: 'v', code: '3.00.AAAA' } }, muted: false });
+  await page.getByRole('button', { name: 'Play: v', exact: true }).click();
+  await expect(page.locator('#m-21')).toContainText('Cannot play');
+
+  // a poll
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Poll/ }).click();
+  await page.getByLabel('What do you ask?').fill('Ne yiyelim?');
+  await page.getByLabel('Answer 1').fill('Pizza');
+  await expect(page.getByRole('button', { name: 'Send the poll' })).toBeDisabled();
+  await page.getByLabel('Answer 2').fill('Kebap');
+  await page.getByLabel('Answer 3').fill('Şiş');
+  await expect(page.getByLabel('Answer 4')).toBeVisible();
+  expect(await clear(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Send the poll' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const poll = (await did(o, 'give'))[1] as { kind: string; name: string; code: string };
+  expect(poll).toMatchObject({ kind: 'poll', name: 'Ne yiyelim?', code: 'Pizza%0AKebap%0A%C5%9Ei%C5%9F' });
+  const msg = { id: '22', at: t0 + 420_000, text: poll.name, gift: poll, to: [ELIF], react: { [ELIF]: '②' } };
+  await o.emit('call', { t: 'msg', conv: ELIF, msg, muted: false });
+  await expect(page.locator('.g-poll .pall')).toHaveText('1 vote');
+  await expect(page.locator('#m-22 .did')).toHaveCount(0);
+  await page.locator('.pans', { hasText: 'Kebap' }).click();
+  expect((await did(o, 'react')).at(-1)).toMatchObject({ id: '22', emoji: '②' });
+  await o.emit('call', { t: 'edit', conv: ELIF, msg: { ...msg, react: { [ELIF]: '②', [ME]: '②' } } });
+  await expect(page.locator('.pans.on')).toHaveText(/Kebap2/);
+  expect(await clear(page)).toEqual([]);
+
+  // pinned
+  await page.locator('#m-3').hover();
+  await page.locator('#m-3').getByRole('button', { name: 'Pin', exact: true }).click();
+  expect((await did(o, 'pin'))[0]).toMatchObject({ conv: ELIF, id: '3', on: true });
+  const three = { id: '3', from: ELIF, at: t0 + 180_000, text: 'Akşam konuşalım mı?', pin: true };
+  await o.answer('call_do', { ...DO, map: { ...DO.map, pins: [{ ...msg, pin: true }, three] } });
+  await o.emit('call', { t: 'edit', conv: ELIF, msg: three });
+  await expect(page.locator('.pins')).toContainText('Ne yiyelim?');
+  await page.getByRole('button', { name: 'Pinned: 2' }).click();
+  expect(await clear(page)).toEqual([]);
+  await page.locator('.pins').getByRole('button', { name: /Akşam/ }).first().click();
+  await expect(page.locator('#m-3')).toBeInViewport();
+  await page.screenshot({ path: `${process.env.S ?? '.'}/pins.png` });
 });

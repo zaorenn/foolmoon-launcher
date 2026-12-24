@@ -287,6 +287,10 @@ fn card(app: &AppHandle, v: &Value) {
             ("focus", false) => format!("Asks you to focus together: {n}"),
             ("song", true) => format!("Bir şarkı gönderdi: {n}"),
             ("song", false) => format!("Sent a song: {n}"),
+            // (its name is what was said about it already: "Sesli mesaj · 0:12")
+            ("voice", _) => n.to_string(),
+            ("poll", true) => format!("Bir anket açtı: {n}"),
+            ("poll", false) => format!("Started a poll: {n}"),
             (_, true) => format!("Sana bir hediye: {n}"),
             (_, false) => format!("A gift for you: {n}"),
         }
@@ -457,6 +461,8 @@ pub enum Do {
     Take { conv: String, id: String },
     Cancel { conv: String, id: String },
     React { conv: String, id: String, emoji: String },
+    Pin { conv: String, id: String, on: bool },
+    Pins { conv: String },
     TakeBack { conv: String, id: String },
     Page { conv: String, before: Option<String> },
     Read { conv: String },
@@ -578,6 +584,8 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
         Do::Take { conv, id } => json!(e.take(&conv, &id)?),
         Do::Cancel { conv, id } => json!(e.file_cancel(&conv, &id)),
         Do::React { conv, id, emoji } => json!(e.react(&conv, &id, &emoji)),
+        Do::Pin { conv, id, on } => json!(e.pin(&conv, &id, on)),
+        Do::Pins { conv } => json!(e.pins(&conv)),
         Do::TakeBack { conv, id } => json!(e.take_back(&conv, &id)),
         Do::Page { conv, before } => json!(e.page(&conv, before.as_deref())),
         Do::Read { conv } => json!(e.read(&conv)),

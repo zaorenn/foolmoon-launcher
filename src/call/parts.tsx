@@ -21,9 +21,9 @@ export type Status = { mood?: string; line?: string; until?: number; doing?: { k
 /** Who listens along here, and the friend whose music plays here (src-tauri/src/hear.rs). */
 export type Ear = { id: string; name: string; hue: number };
 export type Hearing = { along: { who: Ear; state: 'asking' | 'finding' | 'starting' | 'playing' | 'paused' | 'advert' | 'missing'; a?: string | null; b?: string | null } | null; ears: Ear[] };
-export type Gift = { kind: 'look' | 'widget' | 'focus' | 'song'; name: string; code: string };
+export type Gift = { kind: 'look' | 'widget' | 'focus' | 'song' | 'voice' | 'poll'; name: string; code: string };
 export type Pool = { n: number; new: number } | null;
-export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; gift?: Gift; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; gone?: boolean };
+export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; gift?: Gift; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; /** Kept above the conversation. */ pin?: boolean; gone?: boolean };
 export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number; status?: Status | null; pool?: Pool; look?: Look | null };
 export type Member = { id: string; name: string; hue: number; joined: boolean; live: Live };
 export type Group = { id: string; name: string; owner: string; joined: boolean; muted: boolean; members: Member[]; last: Msg | null; unread: number; going?: number; pool?: Pool; code?: { code: string; until: number } | null };
@@ -51,7 +51,7 @@ export const CALLS: Record<string, string> = { missed: T.nMissed, declined: T.nD
 
 export const ask = <R = null,>(what: { do: string } & Record<string, unknown>) => invoke<R>('call_do', { what });
 /** A message in one line, for a list. */
-export const brief = (m: Msg) => (m.gone ? T.dropped : m.call ? (m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed) : m.file ? m.file.name : m.gift ? `${m.gift.kind === 'focus' ? T.gFocus : m.gift.kind === 'look' ? T.gLook : T.gWidget} · ${m.gift.name}` : m.text ?? '');
+export const brief = (m: Msg) => (m.gone ? T.dropped : m.call ? (m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed) : m.file ? m.file.name : m.gift ? (m.gift.kind === 'voice' ? m.gift.name : `${{ focus: T.gFocus, look: T.gLook, widget: T.gWidget, song: T.gSong, poll: T.gPoll }[m.gift.kind]} · ${m.gift.name}`) : m.text ?? '');
 /** The status in one line, what is done right now first: that is what changes. */
 export const doing = (s: Status | null | undefined, now = Date.now()) => {
   const d = s?.doing;

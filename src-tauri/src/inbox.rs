@@ -25,6 +25,8 @@ pub enum Way {
     Phone { peer: String, key: String },
     /// A question of the bridge's own (a pairing, files offered), by its key: its two buttons say no and yes.
     Ask(String),
+    /// One of our own apps, by its id: a click opens it.
+    Family(String),
     /// A file given away and changed since (sent.rs).
     Sent,
     /// Through the app that sent it.
@@ -78,7 +80,7 @@ fn rank(w: &Way) -> u8 {
     match w {
         Way::None => 0,
         Way::Keys => 1,
-        Way::Phone { .. } | Way::Ask(_) | Way::Sent => 2,
+        Way::Phone { .. } | Way::Ask(_) | Way::Sent | Way::Family(_) => 2,
         Way::App(..) => 3,
         Way::Call(_) => 4,
     }
@@ -117,7 +119,7 @@ pub fn gone(app: &AppHandle, peer: &str, key: &str) {
 
 /// Reading Windows' notifications was turned off (or starts anew): the PC's own leave the list.
 pub fn forget_pc() {
-    LIST.guard().retain(|k| matches!(k.way, Way::Phone { .. } | Way::Call(_) | Way::Sent));
+    LIST.guard().retain(|k| matches!(k.way, Way::Phone { .. } | Way::Call(_) | Way::Sent | Way::Family(_)));
     if let Some(app) = crate::moon::app() {
         changed(app);
     }
@@ -166,7 +168,7 @@ pub async fn inbox_reply(app: AppHandle, id: u64, text: String) -> Result<(), St
             let field = t.input.as_ref().map(|(i, _)| (i.as_str(), words.as_str()));
             crate::toast::press(way, &b.how, &b.args, field).map_err(|e| said(&format!("Uygulama cevabı almadı ({e})."), &format!("The app did not take the answer ({e}).")))
         }
-        Way::None | Way::Ask(_) | Way::Sent => Err(said("Bu bildirim cevap almıyor.", "This notification takes no answer.")),
+        Way::None | Way::Ask(_) | Way::Sent | Way::Family(_) => Err(said("Bu bildirim cevap almıyor.", "This notification takes no answer.")),
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -204,6 +206,7 @@ pub async fn inbox_open(app: AppHandle, id: u64) -> Result<(), String> {
     let name = k.m.app.clone();
     tauri::async_runtime::spawn_blocking(move || match &k.way {
         Way::App(way, t) if way.opens(t) => crate::toast::press(way, &t.how, &t.launch, None),
+        Way::Family(id) => crate::family::open(id),
         _ => crate::procs::focus(&name, crate::tools::tr()).map(|_| ()).or_else(|_| crate::tools::open_app_named(&name).map(|_| ())),
     })
     .await

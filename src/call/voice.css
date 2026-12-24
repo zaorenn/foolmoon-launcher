@@ -1,0 +1,18 @@
+/* a voice in a conversation, and the composer while one is said */
+.vrec{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:36px;animation:vrec-in var(--d2) var(--out)}
+@keyframes vrec-in{from{opacity:0;transform:translateX(12px)}}
+.vrec time{min-width:34px;font-size:var(--f3);font-variant-numeric:tabular-nums}
+.vrec small{flex:none;color:var(--bad);font-size:var(--f2)}
+.vdot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--bad);animation:vdot 1.2s ease-in-out infinite}
+@keyframes vdot{50%{opacity:.3}}
+.vlive{flex:1;min-width:0;height:26px;display:flex;align-items:center;justify-content:flex-end;gap:2px;overflow:hidden}
+.vlive i{flex:none;width:3px;height:100%;border-radius:2px;background:var(--acc)}
+.gift.g-voice{grid-template-columns:auto 1fr auto;padding:8px 12px 8px 8px}
+.vp{width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--acc);color:var(--on-acc,#111)}
+.vp:hover{filter:brightness(1.08)}
+.vbars{display:flex;align-items:center;gap:2px;height:32px;min-width:0;cursor:pointer;border-radius:var(--r1)}
+.vbars i{flex:1;min-width:1px;border-radius:2px;background:rgb(var(--fill) / .28);pointer-events:none}
+.vbars i.past{background:var(--acc2)}
+.g-voice time{min-width:30px;text-align:right;color:var(--ink2);font-size:var(--f2);font-variant-numeric:tabular-nums}
+:root[data-anim=off] .vdot{animation:none}
+@media(forced-colors:active){.vbars i,.vlive i{background:CanvasText}.vbars i.past{background:Highlight}}

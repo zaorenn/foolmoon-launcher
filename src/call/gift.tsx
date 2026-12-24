@@ -10,6 +10,8 @@ import { DeskStage, useWallpaper } from '../settings/stage';
 import { decode, SIZES } from '../widgets/spec';
 import { WidgetView } from '../widgets/view';
 import { ask, type Gift, T } from './parts';
+import { PollCard } from './poll';
+import { VoiceCard } from './voice';
 import './gift.css';
 
 export function LookView({ code }: { code: string }) {
@@ -54,11 +56,13 @@ function SongCard({ g }: { g: Gift }) {
   );
 }
 
-export function GiftCard({ g, conv, id, mine, me, react }: { g: Gift; conv: string; id: string; mine: boolean; me: string; react?: Record<string, string> }) {
+export function GiftCard({ g, conv, id, mine, me, react, name }: { g: Gift; conv: string; id: string; mine: boolean; me: string; react?: Record<string, string>; name: (id: string) => string }) {
   const [, tick] = useState(0);
   const until = Number(g.code), focus = g.kind === 'focus', left = Math.ceil((until - Date.now()) / 60_000), on = focus && left > 0, joined = !!react?.[me];
   useEffect(() => { if (!on) return; const t = setInterval(() => tick(n => n + 1), 20_000); return () => clearInterval(t); }, [on]);
   if (g.kind === 'song') return <SongCard g={g} />;
+  if (g.kind === 'voice') return <VoiceCard g={g} />;
+  if (g.kind === 'poll') return <PollCard {...{ g, conv, id, me, react, name }} />;
   const join = () => { sit(until).then(ok => { if (ok) ask({ do: 'react', conv, id, emoji: '🌙' }).catch(() => {}); }, () => {}); };
   const with_ = Object.keys(react ?? {}).length;
   return (

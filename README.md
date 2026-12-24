@@ -433,6 +433,8 @@ and one focus session, straight from one another on this PC, with no server betw
 
 - Messages with replies, reactions and taking back; files up to 10 GB; voice, video and screen sharing; groups of up to 24, with
   a code to come in by; up to eight in one call.
+- Voice messages of up to a minute, polls, and pinned messages that stay above the conversation for everybody in it.
+- Push to talk with any key or mouse button, and a sound board: short sounds into the call, also while your microphone is off.
 - A pool for every conversation: signed, kept on everybody's PC, and fetched from whoever has the file and is nearest.
 - Looks and widgets as presents, focus sessions together, a status line, and small pushes that come down in the notch.
 - Listen together: a friend's song plays on your PC at the same second, whatever they listen in. Nothing is streamed between you.

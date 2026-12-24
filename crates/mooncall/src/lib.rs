@@ -624,7 +624,13 @@ impl Engine {
         let st = self.st();
         let t = now();
         let live = |id: &str| st.links.get(id).map(|l| json!({"way": l.way, "ms": l.ms}));
-        let last = |c: &str| st.chats.get(c).and_then(|c| c.recent().next_back().cloned());
+        let last = |c: &str| st.chats.get(c).and_then(|c| c.recent().next_back().cloned()).map(|mut m| {
+            // (only its name is shown in the list, and a voice is long)
+            if let Some(g) = &mut m.gift {
+                g.code.clear();
+            }
+            m
+        });
         let unread = |c: &str| {
             let read = st.book.read.get(c).copied().unwrap_or(0);
             st.chats.get(c).map_or(0, |c| c.recent().rev().take_while(|m| m.at > read).filter(|m| !m.from.is_empty() && !m.gone).count())

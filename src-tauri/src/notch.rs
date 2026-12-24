@@ -260,8 +260,36 @@ pub fn watch_spaces(app: AppHandle) {
     }
 }
 
+/// Something long is over in one of our apps while nobody looked at it (foolmoon_core::done).
+fn over(app: &AppHandle) {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let Some(d) = foolmoon_core::done::last() else { return };
+    // (a file may be seen changing twice, and what was over long ago is no news)
+    if d.at + 60_000 < crate::notes::now() || LAST.swap(d.at, std::sync::atomic::Ordering::Relaxed) == d.at || !crate::family::has_app(&d.app) {
+        return;
+    }
+    let mut m = crate::messages::Message { id: crate::messages::next_id(), app: "MoonTerm".into(), from: over_said(&d), text: d.title.clone(), time: d.at, open: true, ..Default::default() };
+    crate::notices::mark(&mut m);
+    crate::inbox::add(app, m, crate::inbox::Way::Family(d.app), true);
+}
+
+/// "Bitti · 2 dk 5 sn".
+fn over_said(d: &foolmoon_core::done::Done) -> String {
+    let t = crate::tools::t;
+    let (h, m, s) = (d.secs / 3600, d.secs / 60 % 60, d.secs % 60);
+    let long = match (h, m) {
+        (0, 0) => t(&format!("{s} sn"), &format!("{s} s")),
+        (0, _) => t(&format!("{m} dk {s} sn"), &format!("{m} min {s} s")),
+        _ => t(&format!("{h} sa {m} dk"), &format!("{h} h {m} min")),
+    };
+    format!("{} · {long}", if d.ok { t("Komut bitti", "Command finished") } else { t("Komut hata verdi", "Command failed") })
+}
+
 pub fn watch_downloads(app: AppHandle) {
-    match foolmoon_core::shared::watch(&["downloads.json", "hog.json"], move |file| {
+    match foolmoon_core::shared::watch(&["downloads.json", "hog.json", foolmoon_core::done::FILE], move |file| {
+        if file == foolmoon_core::done::FILE {
+            return over(&app);
+        }
         let (event, v) = if file == "hog.json" { ("hog", hog()) } else { ("downloads", downloads()) };
         if let Some(v) = &v {
             note_the_day(event, v);

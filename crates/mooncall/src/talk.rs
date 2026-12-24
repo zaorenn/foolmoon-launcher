@@ -3,6 +3,9 @@
 use super::*;
 use store::{CallNote, FileInfo, Message, Way};
 
+/// No more than this is kept above one conversation; the oldest goes.
+const PINS: usize = 50;
+
 impl Engine {
     fn put(&self, conv: &str, m: Message) {
         let mut st = self.st();
@@ -221,6 +224,57 @@ impl Engine {
         }
     }
 
+    /// Keeps a message above the conversation, for everybody in it.
+    pub fn pin(&self, conv: &str, id: &str, on: bool) {
+        if self.pin_here(conv, id, on) {
+            let people = self.st().people(&self.me, conv);
+            for p in people {
+                self.owe(&p, Frame::Pin { id: id.into(), on });
+            }
+        }
+    }
+
+    pub(crate) fn pinned(&self, peer: &str, id: &str, on: bool) {
+        let convs = self.st().convs_with(&self.me, peer);
+        for c in convs {
+            if self.pin_here(&c, id, on) {
+                break;
+            }
+        }
+    }
+
+    fn pin_here(&self, conv: &str, id: &str, on: bool) -> bool {
+        let mut is = false;
+        if !self.edit(conv, id, |m| {
+            m.pin = on && !m.gone && m.call.is_none();
+            is = m.pin;
+        }) {
+            return false;
+        }
+        let over = {
+            let mut st = self.st();
+            let l = st.book.pins.entry(conv.into()).or_default();
+            l.retain(|x| x != id);
+            if is {
+                l.push(id.into());
+            }
+            (l.len() > PINS).then(|| l.remove(0))
+        };
+        if let Some(o) = over {
+            self.edit(conv, &o, |m| m.pin = false);
+        }
+        self.touch();
+        true
+    }
+
+    /// What is kept above a conversation, the newest first.
+    pub fn pins(&self, conv: &str) -> Vec<Message> {
+        let mut st = self.st();
+        let ids = st.book.pins.get(conv).cloned().unwrap_or_default();
+        let Some(chat) = st.chats.get_mut(conv) else { return vec![] };
+        ids.iter().rev().filter_map(|id| chat.find(&self.disk, id)).filter(|m| m.pin).collect()
+    }
+
     /// Takes a message back: one's own everywhere, someone else's only here.
     pub fn take_back(&self, conv: &str, id: &str) {
         let (mut mine, mut has) = (false, vec![]);
@@ -277,4 +331,5 @@ fn clear(m: &mut Message) {
     m.gift = None;
     m.re = None;
     m.react.clear();
+    m.pin = false;
 }

@@ -61,6 +61,7 @@ export const Message = memo(function Message({ m, conv, who, head, when, reTo, m
     const talked = m.call.kind === 'talked';
     return <div className={'line-note' + (talked ? ' ok' : '')}><i><Ic n={talked ? 'phone' : 'hang'} size={15} /></i><span>{talked ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed}</span><time>{clock(m.at)}</time></div>;
   }
+  const poll = m.gift?.kind === 'poll';
   const did = Object.entries(m.react ?? {});
   const count = did.reduce<Record<string, string[]>>((a, [id, e]) => { (a[e] ??= []).push(id); return a; }, {});
   const react = (e: string) => { setPick(false); ask({ do: 'react', conv, id: m.id, emoji: m.react?.[me] === e ? '' : e }).catch(() => {}); };
@@ -71,16 +72,18 @@ export const Message = memo(function Message({ m, conv, who, head, when, reTo, m
       <div className="mb">
         {head && <div className="mh"><b style={{ ['--hue' as string]: who.hue }}>{who.name}</b><time>{when}</time></div>}
         <div className={'bub' + (m.gone ? ' gone' : '') + (m.text && !m.gone && onlyEmoji(m.text) ? ' jumbo' : '')}>
-          {m.gone ? T.gone : m.gift ? <GiftCard g={m.gift} conv={conv} id={m.id} mine={mine} me={me} react={m.react} /> : m.file ? <FileCard m={m} conv={conv} mine={mine} moving={moving} /> : <Words text={m.text ?? ''} />}
+          {m.pin && !m.gone && <span className="pinm" title={T.pinned}><Ic n="pin" size={11} /></span>}
+          {m.gone ? T.gone : m.gift ? <GiftCard g={m.gift} conv={conv} id={m.id} mine={mine} me={me} react={m.react} name={name} /> : m.file ? <FileCard m={m} conv={conv} mine={mine} moving={moving} /> : <Words text={m.text ?? ''} />}
         </div>
-        {did.length > 0 && <div className="did">{Object.entries(count).map(([e, ids]) => <button key={e} className={ids.includes(me) ? 'on' : ''} title={ids.map(i => (i === me ? T.you : name(i))).join(', ')} onClick={() => react(e)}>{e}<b>{ids.length}</b></button>)}</div>}
+        {did.length > 0 && !poll && <div className="did">{Object.entries(count).map(([e, ids]) => <button key={e} className={ids.includes(me) ? 'on' : ''} title={ids.map(i => (i === me ? T.you : name(i))).join(', ')} onClick={() => react(e)}>{e}<b>{ids.length}</b></button>)}</div>}
         {note && <small className="rcpt">{note}</small>}
       </div>
       {!m.gone && (
         <span className="mt" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPick(false); }}>
-          <button title={T.react} aria-label={T.react} aria-expanded={pick} onClick={() => setPick(p => !p)}><Ic n="smile" size={17} /></button>
+          {!poll && <button title={T.react} aria-label={T.react} aria-expanded={pick} onClick={() => setPick(p => !p)}><Ic n="smile" size={17} /></button>}
           <button title={T.reply} aria-label={T.reply} onClick={() => onReply(m)}><Ic n="answer" size={17} /></button>
-          {m.text && <button title={T.copy} aria-label={T.copy} onClick={() => navigator.clipboard.writeText(m.text!).catch(() => {})}><Ic n="copy" size={16} /></button>}
+          <button title={m.pin ? T.unpin : T.pin} aria-label={m.pin ? T.unpin : T.pin} onClick={() => ask({ do: 'pin', conv, id: m.id, on: !m.pin }).catch(() => {})}><Ic n="pin" size={16} /></button>
+          {m.text && !m.gift && <button title={T.copy} aria-label={T.copy} onClick={() => navigator.clipboard.writeText(m.text!).catch(() => {})}><Ic n="copy" size={16} /></button>}
           <button className="del" title={mine ? T.takeBack : T.hide} aria-label={mine ? T.takeBack : T.hide} onClick={() => ask({ do: 'take-back', conv, id: m.id }).catch(() => {})}><Ic n="trash" size={16} /></button>
           {pick && <span className="emo" role="group" aria-label={T.react}>{EMOJI.map(e => <button key={e} className={m.react?.[me] === e ? 'on' : ''} onClick={() => react(e)}>{e}</button>)}</span>}
         </span>

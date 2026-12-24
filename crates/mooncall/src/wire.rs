@@ -125,6 +125,8 @@ pub enum Frame {
     /// They have looked at everything up to this message.
     Seen { id: String },
     React { id: String, #[serde(default)] emoji: String },
+    /// Kept above the conversation for everybody in it, or no longer.
+    Pin { id: String, #[serde(default)] on: bool },
     /// Taken back by who wrote it.
     Gone { id: String },
     Typing { #[serde(default, skip_serializing_if = "Option::is_none")] group: Option<String> },

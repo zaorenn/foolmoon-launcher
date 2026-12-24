@@ -541,6 +541,7 @@ impl Engine {
             Frame::Got { id } => self.got(peer, &id),
             Frame::Seen { id } => self.seen(peer, &id),
             Frame::React { id, emoji } => self.reacted(peer, &id, &emoji),
+            Frame::Pin { id, on } => self.pinned(peer, &id, on),
             Frame::Gone { id } => self.taken_back(peer, &id),
             Frame::Typing { group } => {
                 let conv = self.st().conv(&self.me, peer, group.as_deref());
