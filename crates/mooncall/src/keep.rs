@@ -14,6 +14,8 @@ const WITH: usize = 5;
 const LONG: u64 = 14 * 24 * 3600 * 1000;
 /// How often it is looked whether something changed, and how long one keeper is left alone after a round.
 const ROUND: Duration = Duration::from_secs(45);
+/// The next look after a round that a broken line cut short.
+const SOON: Duration = Duration::from_secs(6);
 /// One who will not keep it is asked again after this.
 const LATER: Duration = Duration::from_secs(3600);
 
@@ -145,6 +147,11 @@ impl Keep {
             looking: Default::default(),
         })
     }
+}
+
+/// Whether a keeper said no, rather than the line breaking or something being written meanwhile.
+fn refused(why: &str) -> bool {
+    matches!(why, "no" | "room" | "bad" | "disk" | "other")
 }
 
 /// One state of everything, sealed. The pieces are made again when somebody needs them; only the first is kept.
@@ -356,17 +363,18 @@ impl Engine {
     // ---- leaving it with others ----
 
     pub(crate) async fn keep_backed(self: Arc<Self>) {
+        let mut wait = ROUND;
         loop {
-            tokio::select! { _ = tokio::time::sleep(ROUND) => {}, _ = self.keep.wake.notified() => tokio::time::sleep(Duration::from_millis(300)).await, _ = self.over() => return }
+            tokio::select! { _ = tokio::time::sleep(wait) => {}, _ = self.keep.wake.notified() => tokio::time::sleep(Duration::from_millis(300)).await, _ = self.over() => return }
             // a call needs the line for itself
             if self.st().call.is_none() {
-                tokio::select! { _ = self.keep_round() => {}, _ = self.over() => return }
+                tokio::select! { all = self.keep_round() => wait = if all { ROUND } else { SOON }, _ = self.over() => return }
             }
         }
     }
 
-    /// Brings everybody up to date who is here.
-    pub async fn keep_round(self: &Arc<Self>) {
+    /// Brings everybody up to date who is here; false when a line broke or something was written meanwhile.
+    pub async fn keep_round(self: &Arc<Self>) -> bool {
         let _turn = self.keep.turn.lock().await;
         let m = held(&self.keep.mine).clone();
         let here = |id: &String| { let st = self.st(); st.friend(id) && st.links.contains_key(id) };
@@ -379,10 +387,10 @@ impl Engine {
             }
         }
         if !m.saved || !(m.friends || m.server().is_some()) || !held(&self.keep.other).is_empty() {
-            return;
+            return true;
         }
         let e = self.clone();
-        let Ok(Some(p)) = tokio::task::spawn_blocking(move || e.pack_up()).await else { return };
+        let Ok(Some(p)) = tokio::task::spawn_blocking(move || e.pack_up()).await else { return true };
         // the server first, then those who keep it already: they would know of another PC
         if let Some(c) = m.server() {
             let id = hex(&c.id);
@@ -393,11 +401,13 @@ impl Engine {
                 self.changed();
             }
         }
+        let mut again = false;
         if m.friends {
             let known: Vec<String> = m.with.iter().filter(|w| !w.1.over && here(w.0)).map(|w| w.0.clone()).collect();
             for id in known {
                 if m.with[&id].sum != p.sum {
-                    let _ = self.keep_leave(&id, self.places(&id), &p, "").await;
+                    let r = self.keep_leave(&id, self.places(&id), &p, "").await;
+                    again |= r.is_err_and(|e| !refused(&e));
                 }
             }
             let friends: Vec<String> = { let st = self.st(); st.book.friends.iter().map(|f| f.id.clone()).filter(|f| st.friend(f) && st.links.contains_key(f)).collect() };
@@ -411,13 +421,20 @@ impl Engine {
                 if full {
                     break;
                 }
-                if !has && !not && held(&self.keep.other).is_empty() && self.keep_leave(&id, self.places(&id), &p, "").await.is_err() {
-                    held(&self.keep.not).insert(id, Instant::now());
+                if !has && !not && held(&self.keep.other).is_empty() {
+                    match self.keep_leave(&id, self.places(&id), &p, "").await {
+                        // only who said no is left alone for a while: a line that broke, or something written meanwhile, is over at once
+                        Err(e) if refused(&e) => {
+                            held(&self.keep.not).insert(id, Instant::now());
+                        }
+                        r => again |= r.is_err(),
+                    }
                 }
             }
         }
         let m = held(&self.keep.mine).clone();
         self.disk.save("keep.json", &m);
+        !again
     }
 
     async fn keep_reach(&self, to: Option<iroh::EndpointAddr>) -> Option<Connection> {

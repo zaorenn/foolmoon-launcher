@@ -63,6 +63,15 @@ async fn back(key: &str, code: &str) -> Arc<Back> {
     b.code(code).unwrap();
     b
 }
+/// A line that breaks just then is tried again, as the app does by itself.
+async fn round(e: &Arc<Engine>) {
+    for _ in 0..20 {
+        if e.keep_round().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
 async fn found(b: &Back, n: usize) {
     until("somebody who has it", || b.snapshot()["found"].as_array().unwrap().len() == n).await;
 }
@@ -85,11 +94,11 @@ async fn after_a_wipe_everything_comes_back_from_a_friend() {
     until("the answer", || texts(&a, &ib).last().is_some_and(|t| t == "cevap")).await;
 
     // nothing leaves before the key was written down
-    a.keep_round().await;
+    round(&a).await;
     assert!(keep(&b)["held"].as_array().unwrap().is_empty());
     let key = a.keep_key();
     a.keep_saved_key();
-    a.keep_round().await;
+    round(&a).await;
     assert_eq!(keep(&a)["with"].as_array().unwrap().len(), 2, "{}", keep(&a));
     assert_eq!((keep(&b)["held"][0]["name"].as_str(), keep(&c)["held"].as_array().unwrap().len()), (Some("Ada"), 1));
     // whoever keeps it finds nothing in it
@@ -101,7 +110,7 @@ async fn after_a_wipe_everything_comes_back_from_a_friend() {
     let was = pieces(&dc);
     a.say(&ib, "son söz", None).unwrap();
     until("it arrived", || texts(&b, &ia).last().is_some_and(|t| t == "son söz")).await;
-    a.keep_round().await;
+    round(&a).await;
     let is = pieces(&dc);
     assert_eq!(is.len(), was.len());
     assert!(is.iter().filter(|p| !was.contains(p)).count() <= 2, "{was:?} {is:?}");
@@ -142,7 +151,7 @@ async fn after_a_wipe_everything_comes_back_from_a_friend() {
     // the same key goes on, and those who kept it take it from here on
     assert_eq!((a.keep_key(), keep(&a)["saved"].as_bool()), (key, Some(true)));
     until("can is here", || live(&a, c.id())).await;
-    a.keep_round().await;
+    round(&a).await;
     assert_eq!((keep(&a)["with"].as_array().unwrap().len(), keep(&a)["other"].as_str()), (2, Some("")));
 
     // no longer friends: what was kept goes
@@ -168,10 +177,10 @@ async fn a_server_of_ones_own_keeps_it_when_no_friend_does() {
     let mut wrong = mooncall::code::Code::read(&s.code()).unwrap();
     wrong.secret = [1; 16];
     a.keep_server(&wrong.write()).unwrap();
-    a.keep_round().await;
+    round(&a).await;
     assert_eq!((keep(&a)["server"]["bad"].as_str(), s.holds().0), (Some("no"), 0));
     a.keep_server(&s.code()).unwrap();
-    a.keep_round().await;
+    round(&a).await;
     assert_eq!((keep(&a)["server"]["bad"].as_str(), s.holds().0), (Some(""), 1), "{}", keep(&a));
     assert!(!says(&all(&ds), "Fuat"));
     let (key, id) = (a.keep_key(), a.id().to_string());
@@ -215,7 +224,7 @@ async fn a_friend_far_away_finds_the_new_pc_by_themselves() {
     }
     friends(&a, &b).await;
     a.keep_saved_key();
-    a.keep_round().await;
+    round(&a).await;
     let key = a.keep_key();
     assert_eq!(keep(&b)["held"].as_array().unwrap().len(), 1, "{}", keep(&a));
     a.stop().await;
@@ -244,7 +253,7 @@ async fn a_second_step_a_new_key_and_two_pcs_at_once() {
     a.keep_second_on().unwrap();
     let answer = mooncall::look::b64(&[9; 32]);
     a.keep_passkey("abc", "Phone", &answer).unwrap();
-    a.keep_round().await;
+    round(&a).await;
     let old = a.keep_key();
 
     let r = back(&old, &b.invite().unwrap()).await;
@@ -262,16 +271,16 @@ async fn a_second_step_a_new_key_and_two_pcs_at_once() {
     a.stop().await;
     let n = boot(&dn, "x").await;
     until("ece is here", || live(&n, &ib)).await;
-    n.keep_round().await;
+    round(&n).await;
     assert!(!keep(&n)["second"].is_null() && keep(&n)["with"].as_array().unwrap().len() == 1, "{}", keep(&n));
     n.stop().await;
     let a = boot(&da, "Deniz").await;
     until("ece is here", || live(&a, &ib) && live(&b, &ia)).await;
     a.say(&ib, "eski", None).unwrap();
-    a.keep_round().await;
+    round(&a).await;
     assert_eq!(keep(&a)["other"], "Ece");
     a.keep_here();
-    a.keep_round().await;
+    round(&a).await;
     assert_eq!(keep(&a)["other"], "");
 
     // a new key: the old one finds nothing any more
@@ -279,7 +288,7 @@ async fn a_second_step_a_new_key_and_two_pcs_at_once() {
     assert_ne!(new, old);
     a.keep_second_off();
     a.keep_saved_key();
-    a.keep_round().await;
+    round(&a).await;
     let (r, s) = (back(&new, &b.invite().unwrap()).await, back(&old, &b.invite().unwrap()).await);
     found(&r, 1).await;
     assert!(r.fetch(&Proof::default()).await.is_ok());
@@ -289,7 +298,7 @@ async fn a_second_step_a_new_key_and_two_pcs_at_once() {
 
     // no longer with friends: they are told
     a.keep_friends(false);
-    a.keep_round().await;
+    round(&a).await;
     until("it is gone there", || keep(&b)["held"].as_array().unwrap().is_empty()).await;
     a.stop().await;
     b.stop().await;
