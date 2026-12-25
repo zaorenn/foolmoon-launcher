@@ -827,10 +827,12 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
             }
             crate::wake::resume();
         };
-        if langs.as_ref().is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(60)) {
+        let has_whisper = crate::components::whisper().is_some();
+        // (not asked when Whisper listens: the first word would be over by the time the microphone is open)
+        let by_whisper = has_whisper && crate::settings::stored().dict_engine != "windows";
+        if !by_whisper && langs.as_ref().is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(60)) {
             langs = Some((Instant::now(), win_languages()));
         }
-        let has_whisper = crate::components::whisper().is_some();
         let (mut eng, tag) = match pick_engine(langs.as_ref().map(|l| l.1.as_slice()).unwrap_or_default(), has_whisper) {
             Ok(e) => e,
             Err(p) => {
@@ -883,6 +885,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
         // speaker pauses.
         let has_level = rec.is_some();
         let mut heard: Option<Instant> = None;
+        let mut room = Room::default();
         let pause = Duration::from_millis(pause_ms(crate::settings::stored().vad_ms));
         let stop = loop {
             match rx.recv_timeout(Duration::from_millis(50)) {
@@ -920,7 +923,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                         }
                     }
                     if hands {
-                        if lv > 0.09 {
+                        if room.speech(lv) {
                             heard = Some(Instant::now());
                         }
                         let t = started.elapsed();
@@ -989,6 +992,23 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
     }
 }
 
+/// How loud it is here without anybody speaking: speech has gaps, a fan or a sensitive microphone has none. With one fixed threshold
+/// such a room was "speech" all the time, and what was said without a key was only taken after 15 seconds.
+#[derive(Default)]
+struct Room(std::collections::VecDeque<f32>);
+impl Room {
+    /// The level of the last 50 ms (0..1): is somebody speaking?
+    fn speech(&mut self, lv: f32) -> bool {
+        self.0.push_back(lv);
+        if self.0.len() > 60 {
+            self.0.pop_front();
+        }
+        // the first moment tells nothing yet
+        let quiet = if self.0.len() < 10 { 0.0 } else { self.0.iter().copied().fold(f32::MAX, f32::min) };
+        lv > (quiet * 1.8).clamp(0.09, 0.8)
+    }
+}
+
 /// Dictated words on their way into the app in front, written the way that was asked for (style.rs).
 fn typed(app: &AppHandle, said: String, eng: &str) {
     if !crate::style::wanted(&said) {
@@ -1028,6 +1048,20 @@ fn drain_until_stop(rx: &Receiver<Ev>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_noisy_room_is_not_speech() {
+        let mut r = Room::default();
+        // a fan and a sensitive microphone, for four seconds
+        assert_eq!((0..80).filter(|i| r.speech(0.2 + 0.02 * (i % 3) as f32)).count(), 9);
+        // somebody speaks over it, with the gaps speech has
+        assert!((0..60).filter(|i| r.speech(if i % 6 == 0 { 0.22 } else { 0.7 })).count() > 45);
+        assert!(!r.speech(0.21));
+        // a quiet room: as before
+        let mut q = Room::default();
+        assert!(!(0..40).any(|_| q.speech(0.03)));
+        assert!(q.speech(0.12));
+    }
     #[test]
     fn wav_header() {
         let w = wav(&[0.0, 0.5, -0.5]);

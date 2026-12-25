@@ -232,6 +232,10 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
       <Ic n="bulb" sw={1.8} size={14} /><span>{T.noLang(T.e[engine][0], langName(s.reply_lang || L))}</span>
       <button className="btn ghost sm" onClick={() => save({ ...s, reply_lang: 'en' })}>{T.makeEn}</button>
     </div>}
+    {engine === 'pocket' && /[\\/.]/.test(voiceOf('pocket')) && (s.reply_lang || L) !== 'tr' && <div className="hint">
+      <Ic n="bulb" sw={1.8} size={14} /><span>{T.cloneTr(langName(s.reply_lang || L))}</span>
+      <button className="btn ghost sm" onClick={() => save({ ...s, reply_lang: 'tr' })}>{T.makeTr}</button>
+    </div>}
 
     <div className="vbar">
       <div className="grp">{T.engines}</div>

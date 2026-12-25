@@ -17,7 +17,8 @@ export const TX = {
     failed: 'Olmadı', fallback: 'Seçilen motor konuşamadı, Windows sesi kullanıldı',
     reply: 'Cevap dili', replySub: 'Hangi dilde konuşursan konuş, MoonAgent bu dilde cevap verir ve bu dilde okunur. Bazı sesler İngilizcede çok daha doğal.',
     check: 'Test et', checkAll: 'Hepsini test et', checking: 'Deneniyor…', works: (ms: number) => `Çalışıyor · ${(ms / 1000).toFixed(1).replace('.', ',')} sn’de hazırlandı`, broken: 'Çalışmıyor',
-    noLang: (e: string, l: string) => `${e} ${l} konuşamaz; ${l} cevapları başka bir sesle okunur. Hep ${e} sesini duymak için cevap dilini İngilizce yap.`, makeEn: 'İngilizce yap',
+    noLang: (e: string, l: string) => `${e} ${l} bilmiyor; ${l} cevaplar yabancı aksanla okunur. Cevap dilini İngilizce yapabilir ya da başka bir ses seçebilirsin.`, makeEn: 'İngilizce yap',
+    cloneTr: (l: string) => `Seçtiğin kayıt Pocket TTS'te yalnızca Türkçe konuşur; ${l} cevaplarda Pocket'in kendi sesini duyarsın. Hep seçtiğin sesi duymak için cevap dilini Türkçe yap ya da Chatterbox'ı seç.`, makeTr: 'Türkçe yap',
     noSpeed: 'Bu motor hızı değiştiremiyor; ayar diğer motorlar için geçerli.',
     e: {
       windows: ['Windows', 'Yerleşik, indirme yok. En hafifi.'],
@@ -44,7 +45,8 @@ export const TX = {
     failed: 'Failed', fallback: 'The chosen engine could not speak, so the Windows voice was used',
     reply: 'Reply language', replySub: 'Whatever language you speak, MoonAgent answers and speaks in this one. Some voices sound far more natural in English.',
     check: 'Test', checkAll: 'Test all', checking: 'Testing…', works: (ms: number) => `Works · ready in ${(ms / 1000).toFixed(1)} s`, broken: 'Not working',
-    noLang: (e: string, l: string) => `${e} cannot speak ${l}; ${l} answers are read by another voice. To always hear ${e}, set the reply language to English.`, makeEn: 'Use English',
+    noLang: (e: string, l: string) => `${e} does not know ${l}; ${l} answers are read with a foreign accent. You can set the reply language to English or choose another voice.`, makeEn: 'Use English',
+    cloneTr: (l: string) => `Your recording speaks only Turkish in Pocket TTS; ${l} answers are in Pocket's own voice. To always hear the voice you chose, set the reply language to Turkish or choose Chatterbox.`, makeTr: 'Use Turkish',
     noSpeed: 'This engine cannot change its speed; the setting applies to the others.',
     e: {
       windows: ['Windows', 'Built in, nothing to download. The lightest.'],

@@ -12,7 +12,14 @@
 - Wallpaper Engine and other programs that Steam keeps among its games stay in the list, but no longer stand in front as the game you played last.
 
 ### Voices
+- MoonAgent always speaks in the voice you chose. It went over to a Windows or Piper voice when a language was still being fetched or when the engine failed once. Now it stays with yours; if yours cannot speak, the answer is only written, and says so.
+- A Turkish name in an English sentence no longer makes the sentence Turkish.
+- Where Pocket TTS cannot use a cloned voice, because your replies are not in Turkish, Settings says so beside it.
 - "Test" beside a voice engine now lets you hear it. It only looked whether the engine works, and stayed silent.
+
+### Dictation is faster
+- The text is there right after you let the key go. With short sentences the preview could repeat itself for two to three seconds, and the final text waited for it.
+- Spoken without a key, in a room with a fan or with a sensitive microphone, it now notices that you stopped speaking.
 
 ### You choose who MoonAgent asks, and who next
 - Settings ▸ MoonAgent ▸ Who to ask: OpenRouter or another service, the model on this PC, Hermes Agent, OpenCode and the other agents, in your order. When one does not answer, the next one is asked.

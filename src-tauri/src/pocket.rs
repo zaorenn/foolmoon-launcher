@@ -386,7 +386,7 @@ pub fn warm(voice: &str, lang: &str) -> Result<(), String> {
 
 fn with<T>(voice: &str, lang: &str, f: impl FnOnce(&mut Server) -> Result<T, String>) -> Result<T, String> {
     if !ready(lang) {
-        return Err(crate::tools::t("Bu dilin ses modeli daha inmedi.", "The voice model of this language is not here yet."));
+        return Err(crate::tools::t("Bu dilin ses modeli iniyor. Gelene kadar yanıtı yazıyla gösteriyorum.", "The voice model of this language is on its way. Until it is here, the answer is only written."));
     }
     let mut slot = SERVER.guard();
     let voice = voice_for(voice, lang)?;

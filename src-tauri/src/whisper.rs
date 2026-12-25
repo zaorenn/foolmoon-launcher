@@ -118,6 +118,13 @@ fn port(wait: Duration) -> Option<u16> {
     }
 }
 
+/// How much of its window Whisper looks at for a quick pass: 50 frames per second of audio, 1500 for the full 30 s. With less than
+/// this around a short piece of speech it falls into a loop and writes the same sentence for two or three seconds (measured: 18 of 33
+/// pieces with 256 at the least, none with 768), and whoever let the key go waits for that.
+fn quick_window(secs: f32) -> u32 {
+    ((secs * 50.0) as u32 + 256).clamp(768, 1500)
+}
+
 /// Transcribes 16 kHz mono audio. `quick` is for the words shown while the key is held: it only
 /// looks at as much audio context as there is speech, which is several times faster. None when
 /// there is no server to ask (whisper-cli is the fallback). `prompt` holds words Whisper should
@@ -126,8 +133,7 @@ fn port(wait: Duration) -> Option<u16> {
 pub fn transcribe_with(samples: &[f32], lang: &str, quick: bool, wait: Duration, prompt: &str) -> Option<Result<String, String>> {
     let port = port(wait)?;
     let secs = samples.len() as f32 / 16_000.0;
-    // 50 context frames per second of audio, 1500 for the full 30 s window.
-    let ctx = if quick { ((secs * 50.0) as u32 + 96).clamp(256, 1500) } else { 0 };
+    let ctx = if quick { quick_window(secs) } else { 0 };
     let b = "foolmoonFormBoundary7d1f";
     let mut body = Vec::with_capacity(samples.len() * 2 + 1024);
     body.extend_from_slice(format!("--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n").as_bytes());

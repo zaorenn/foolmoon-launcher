@@ -68,6 +68,8 @@ export class Speaker {
   private guard = 0;
   /** The user cut in: the rest of this answer is not read out. */
   private hushed = false;
+  /** This answer has said already that the voice does not work. */
+  private told = false;
   muted = false;
   lang: string;
   onLine: (l: Line | null) => void = () => {};
@@ -149,9 +151,11 @@ export class Speaker {
       this.early.delete(id);
       this.show(start ?? { id, text: s, words: [] });
       if (this.ended.delete(id)) { this.busy = false; this.next(); }
-    } catch {
+    } catch (e) {
       if (gen !== this.gen) return;
       this.busy = false;
+      // why nothing is heard, once per answer; the rest is read by eye
+      if (!this.told && typeof e === 'string' && e.length > 20) { this.told = true; this.queue.unshift(s); this.mute(e); return; }
       this.mute(s);
     }
   }
@@ -174,7 +178,7 @@ export class Speaker {
   }
 
   reset() {
-    this.hushed = false;
+    this.hushed = false; this.told = false;
     this.gen++;
     clearTimeout(this.guard);
     this.buf = ''; this.consumed = 0; this.queue = []; this.busy = false; this.current = -1;

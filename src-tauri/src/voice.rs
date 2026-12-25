@@ -259,46 +259,17 @@ fn kokoro_fit(voice: &str, lang: &str) -> String {
 
 static FETCHING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The engine and voice that should read a sentence in `lang`, given the user's choice. A
-/// language the chosen voice cannot speak gets one that can: another Piper voice (downloaded in
-/// the background the first time), or for Kokoro, which has no Turkish, a Piper voice
-/// when there is one. With nothing better the Windows voice for that language reads it.
+/// The engine and voice that read a sentence in `lang`. The engine is always the one that was chosen: nobody wants to hear their
+/// assistant in another voice all of a sudden. Only within it a voice is looked for that speaks the language, where its voices
+/// speak one each (Piper, Kokoro); what is missing for that is brought in the background meanwhile.
 pub fn fit(app: &AppHandle, engine: &str, voice: &str, lang: &str) -> (String, String) {
-    let piper_for = |lang: &str| -> Option<String> {
-        if !installed("piper") {
-            return None;
-        }
-        let v = piper_fit(voice, lang);
-        if !have_lang(&v, lang) {
-            fetch_piper_voice(app, lang);
-        }
-        v.filter(|v| piper_speaks(v, lang))
-    };
-    match engine {
-        "piper" => match piper_for(lang) {
-            Some(v) => ("piper".into(), v),
-            None => ("windows".into(), String::new()),
-        },
-        "kokoro" if !installed("kokoro") => ("windows".into(), String::new()),
-        "kokoro" if !lang.is_empty() && !KOKORO_LANGS.contains(&lang) => match piper_for(lang) {
-            Some(v) => ("piper".into(), v),
-            // espeak's phonemes for the language still beat an English voice guessing at it
-            None => ("kokoro".into(), kokoro_fit(voice, "")),
-        },
-        "kokoro" => ("kokoro".into(), kokoro_fit(voice, lang)),
-        "pocket" | "moss" | "chatterbox" if !installed(engine) => ("windows".into(), String::new()),
-        // A language Pocket has no model for, or whose model is still on its way: Piper when it is
-        // there, else the Windows voice.
-        "pocket" if !crate::pocket::ready(pocket_lang(lang)) => {
-            if crate::pocket::speaks(lang) {
-                fetch_pocket(app, lang);
-            }
-            let v = if crate::pocket::speaks(lang) { backup(lang) } else { piper_for(lang) };
-            v.map_or(("windows".into(), String::new()), |v| ("piper".into(), v))
-        }
-        "pocket" | "moss" => (engine.into(), known_voice(engine, voice)),
-        _ => (engine.into(), voice.into()),
+    if engine == "piper" && installed("piper") && !have_lang(&piper_fit(voice, lang), lang) {
+        fetch_piper_voice(app, lang);
     }
+    if engine == "pocket" && installed("pocket") && crate::pocket::speaks(pocket_lang(lang)) && !crate::pocket::ready(pocket_lang(lang)) {
+        fetch_pocket(app, pocket_lang(lang));
+    }
+    (engine.into(), fit_quiet(engine, voice, lang))
 }
 
 fn have_lang(v: &Option<String>, lang: &str) -> bool {
@@ -346,14 +317,7 @@ fn fetch_piper_voice(app: &AppHandle, lang: &str) {
     });
 }
 
-/// A Piper voice on disk that speaks `lang`, to read on when a heavier engine fails or is too
-/// slow: closer to a neural voice than the Windows one, and fast on any CPU.
-pub fn backup(lang: &str) -> Option<String> {
-    piper_exe()?;
-    piper_fit("", lang)
-}
-
-/// Like `fit` for one engine's voice, without switching engines or downloading.
+/// Like `fit`, without downloading.
 pub fn fit_quiet(engine: &str, voice: &str, lang: &str) -> String {
     match engine {
         "piper" => piper_fit(voice, lang).or_else(|| piper_fit(voice, "")).unwrap_or_else(|| voice.into()),
@@ -1363,6 +1327,11 @@ fn reply_lang() -> String {
 /// reply does not wait minutes for it.
 pub fn warm(engine: &str) {
     if engine == "pocket" && installed(engine) {
+        // the languages that will be spoken: a model that is not here yet comes now, not at the first sentence in it
+        let own = [reply_lang(), pocket_lang("").to_string(), crate::dictation::lang_now().to_string()];
+        if let Some(app) = crate::moon::app() {
+            own.iter().filter(|l| crate::pocket::speaks(l) && !crate::pocket::ready(l)).for_each(|l| fetch_pocket(app, l));
+        }
         std::thread::spawn(|| {
             let voice = known_voice("pocket", &crate::settings::stored().speech().1);
             let _ = crate::pocket::warm(&voice, pocket_lang(&reply_lang()));

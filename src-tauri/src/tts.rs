@@ -91,13 +91,15 @@ pub fn speakable(text: &str) -> String {
 /// common words do; otherwise `hint` ("tr-TR", "en", "") decides.
 pub fn lang_of(text: &str, hint: &str) -> String {
     let hint = hint.get(..2).unwrap_or(hint).to_lowercase();
-    if text.chars().any(|c| "ğĞıİşŞ".contains(c)) {
-        return "tr".into();
-    }
     let words: Vec<String> = text.split(|c: char| !c.is_alphabetic() && c != '\'').filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
     let count = |list: &[&str]| words.iter().filter(|w| list.contains(&w.as_str())).count();
     let en = count(&["the", "and", "is", "are", "you", "your", "to", "of", "it", "i", "i'm", "it's", "this", "that", "what", "with", "for", "can", "have", "here", "there", "now", "done", "sure", "okay", "will", "was", "be", "on", "in", "a", "an", "my", "me", "we", "do", "not", "playing", "open"]);
     let tr = count(&["bir", "ve", "bu", "ne", "da", "de", "mi", "mu", "ben", "sen", "var", "yok", "evet", "hayir", "tamam", "ama", "icin", "gibi", "daha", "cok", "simdi", "acik", "oldu", "olur", "senin", "benim"]);
+    if text.chars().any(|c| "ğĞıİşŞ".contains(c)) {
+        // a Turkish name in an English sentence ("Now playing Şımarık") does not make it Turkish. Words that are Turkish as well do not count.
+        let clear = count(&["the", "and", "is", "are", "you", "your", "to", "of", "it's", "i'm", "this", "that", "what", "with", "for", "have", "here", "there", "now", "will", "was", "by", "playing", "opened", "found"]);
+        return if clear > tr && clear * 5 >= words.len() { "en" } else { "tr" }.into();
+    }
     if en > tr && en > 0 {
         "en".into()
     } else if tr > en || (text.chars().any(|c| "çÇöÖüÜ".contains(c)) && (hint.is_empty() || hint == "tr")) {
@@ -138,8 +140,8 @@ pub fn plan(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice
 }
 
 /// Speaks `text` with the engine chosen in Settings (or `engine`/`voice` when given, for the
-/// previews there). A neural engine that fails falls back to the Windows voice so a reply is
-/// never silent, unless `strict` (a test in Settings), where the failure is the answer.
+/// previews there). Never with another one: a reply in a stranger's voice is worse than one that is only written. An engine that
+/// fails is asked once more, then the failure is the answer, in words.
 pub fn say(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice: Option<&str>, strict: bool) -> Result<u64, String> {
     let Plan { text, lang, engine, voice, speed } = plan(app, text, lang, engine, voice, strict);
     if text.is_empty() {
@@ -149,14 +151,20 @@ pub fn say(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice:
         match crate::voice::synth(&engine, &text, &voice, &lang, speed) {
             Ok((wav, ms)) => return play_file(app, &text, &wav, ms).map_err(|e| e.to_string()),
             Err(e) if strict => return Err(e),
-            Err(e) => {
-                let _ = app.emit("tts-error", e);
-                if engine != "piper" {
-                    let quick = crate::voice::backup(&lang).and_then(|v| crate::voice::synth("piper", &text, &v, &lang, speed).ok());
-                    if let Some((wav, ms)) = quick {
-                        return play_file(app, &text, &wav, ms).map_err(|e| e.to_string());
+            Err(first) => {
+                // (an engine that went away meanwhile is started again by this)
+                let again = if crate::voice::installed(&engine) { crate::voice::synth(&engine, &text, &voice, &lang, speed) } else { Err(first) };
+                return match again {
+                    Ok((wav, ms)) => play_file(app, &text, &wav, ms).map_err(|e| e.to_string()),
+                    Err(e) => {
+                        crate::logs::write("foolmoon", &format!("the voice {engine} did not speak: {e}"));
+                        // (a language model still on its way says so itself)
+                        if engine == "pocket" && crate::voice::installed("pocket") && !crate::pocket::ready(&lang) {
+                            return Err(e);
+                        }
+                        Err(crate::tools::t("Seçtiğin ses şu an çalışmadı, yanıtı yazıyla gösteriyorum. Ayarlar ▸ Ses'ten deneyebilirsin.", "The voice you chose did not work just now, so the answer is only written. Try it in Settings ▸ Voice."))
                     }
-                }
+                };
             }
         }
     }
@@ -383,6 +391,9 @@ mod tests {
     #[test]
     fn tells_turkish_from_english() {
         assert_eq!(lang_of("Şarkıyı açtım.", "en-US"), "tr");
+        assert_eq!(lang_of("Now playing Şımarık by Tarkan.", "en"), "en");
+        assert_eq!(lang_of("Işıklar on dakika sonra kapanacak.", "en"), "tr");
+        assert_eq!(lang_of("The Notion page Şirket planı is open.", "tr"), "en");
         assert_eq!(lang_of("Done, Spotify is playing now.", "tr-TR"), "en");
         assert_eq!(lang_of("Tamam, bu da oldu.", "en"), "tr");
         assert_eq!(lang_of("Spotify.", "tr-TR"), "tr");
