@@ -931,3 +931,21 @@ test('who MoonAgent asks is put in order: OpenRouter first, then this PC, then a
   expect((await saved()).moon_order).toEqual([]);
   expect(await names()).toEqual(['The model on this PC']);
 });
+
+test('Test beside a voice engine is heard, and a second press stops it', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { tts_check: { engine: 'windows', ok: true, ms: 900, took_ms: 400, error: '' }, tts_test: 900 } });
+  await toPage(page, 'Speech');
+  const card = page.locator('.eng', { hasText: 'Windows' }).first();
+  await card.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'Stop' })).toBeVisible();
+  const cmds = async (c: string) => (await w.calls()).filter(x => x.cmd === c);
+  expect((await cmds('tts_test')).at(-1)?.args).toMatchObject({ engine: 'windows', lang: 'en' });
+  await card.getByRole('button', { name: 'Stop' }).click();
+  await expect(card.getByRole('button', { name: 'Test', exact: true })).toBeVisible();
+  expect((await cmds('tts_stop')).length).toBeGreaterThan(0);
+  // all of them at once: only looked at
+  const n = (await cmds('tts_test')).length;
+  await page.getByRole('button', { name: 'Test all' }).click();
+  await expect(card.getByText('Works')).toBeVisible();
+  expect((await cmds('tts_test')).length).toBe(n);
+});

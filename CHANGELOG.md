@@ -5,6 +5,9 @@
 ### MoonPlay
 - Wallpaper Engine and other programs that Steam keeps among its games stay in the list, but no longer stand in front as the game you played last.
 
+### Voices
+- "Test" beside a voice engine now lets you hear it. It only looked whether the engine works, and stayed silent.
+
 ### You choose who MoonAgent asks, and who next
 - Settings ▸ MoonAgent ▸ Who to ask: OpenRouter or another service, the model on this PC, Hermes Agent, OpenCode and the other agents, in your order. When one does not answer, the next one is asked.
 - A job half done is never started again by another. Whoever answers uses the same tools with the same permissions, and it stays one conversation.

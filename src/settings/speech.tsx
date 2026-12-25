@@ -69,10 +69,15 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
   const [added, setAdded] = useState('');
   const [text, setText] = useState(T.sample);
   const [checks, setChecks] = useState<Partial<Record<Engine, SpeechCheck | 'busy'>>>({});
-  const runCheck = async (e: Engine) => {
+  const runCheck = async (e: Engine, aloud = false) => {
     setChecks(c => ({ ...c, [e]: 'busy' }));
     const r = await speech.check(e, s.reply_lang || L).catch(err => ({ engine: e, ok: false, ms: 0, took_ms: 0, error: String(err) }));
     setChecks(c => ({ ...c, [e]: r }));
+    if (!aloud || !r.ok) return;
+    // what works is heard too, in the voice chosen for it
+    const l = s.reply_lang || L;
+    setPlaying('check:' + e);
+    speech.test(GREET[l] ?? GREET.en, l, e, voiceOf(e)).catch(err => { setPlaying(''); setChecks(c => ({ ...c, [e]: { ...r, ok: false, error: String(err) } })); });
   };
   const checkAll = async () => { for (const e of ENGINES.map(x => x.id).filter(installed)) await runCheck(e); };
   const installed = (id: Engine) => id === 'windows' || comps.some(c => c.id === id && c.installed);
@@ -255,7 +260,7 @@ export function SpeechTab({ L, s, save, comps, prog, compErr, install, cancel }:
               {prog[e.id] ? <button className="btn ghost sm" onClick={ev => { if (ev.detail < 2) cancel(e.id); }}>{T.cancel}</button>
                 : !ok ? <button className="btn sm" onClick={() => { setView(e.id); install(e.id).then(ok => { if (ok) choose(e.id); }); }}>{T.install}</button>
                 : <>{engine !== e.id && <button className="btn ghost sm" onClick={() => { setView(e.id); choose(e.id); }}>{T.use}</button>}
-                  <button className="btn ghost sm" disabled={checks[e.id] === 'busy'} onClick={() => runCheck(e.id)}>{T.check}</button></>}
+                  <button className="btn ghost sm" disabled={checks[e.id] === 'busy'} onClick={() => { if (playing === 'check:' + e.id) { speech.stop(); setPlaying(''); } else runCheck(e.id, true); }}>{playing === 'check:' + e.id ? T.stop : T.check}</button></>}
             </div>
           </div>
         );
