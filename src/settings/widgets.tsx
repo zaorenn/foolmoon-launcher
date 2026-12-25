@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as Pt, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as Pt, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { on, store, type Settings } from '../ui/bridge';
 import { pref } from '../ui/look';
@@ -14,6 +14,7 @@ import { WidgetView } from '../widgets/view';
 import { useWallpaper } from './stage';
 import { onTry } from './try';
 import { ShareCard } from './sharecard';
+import { GoodActs, GoodReport, S, StoreHead, useStore, type Good } from './store';
 import './widgets.css';
 
 type L10n = 'tr' | 'en';
@@ -53,14 +54,11 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
   const [was, setWas] = useState<Desk | null>(null);
   const [sel, setSel] = useState('');
   const [group, setGroup] = useState<Group | '' | 'mine' | 'people'>('');
-  const [people, setPeople] = useState<{ list: { spec: Spec; by: string; about: string }[]; state: string } | null>(null);
-  const loadPeople = () => { setPeople(null); invoke<{ widgets?: { id: string; by: string; about: string; code: string }[]; state: string } | null>('market_list').then(m => setPeople({ list: (m?.widgets ?? []).flatMap(w => { const x = decode(w.code); return x ? [{ spec: { ...x, id: 'shelf-' + w.id }, by: w.by, about: w.about }] : []; }), state: m ? m.state : 'closed' }), () => setPeople({ list: [], state: 'offline' })); };
-  useEffect(() => { if (group === 'people' && !people) loadPeople(); }, [group]);
   const [skin, setSkin] = useState<SkinId | ''>('');
   const [draft, setDraft] = useState<{ spec: Spec; from: string } | null>(null);
   const [code, setCode] = useState(''), [err, setErr] = useState(''), [ask, setAsk] = useState('');
   const page = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
-  const [find, setFind] = useState(''), [slots, setSlots] = useState<Size | ''>('');
+  const [find, setFind] = useState(''), [rep, setRep] = useState<Good | null>(null), [slots, setSlots] = useState<Size | ''>('');
   // arranging: the desktop stays in sight while the gallery goes by under it, and every widget has its minus, there too
   const [edit, setEditState] = useState(false);
   const setEdit = (v: boolean) => { setEditState(v); pref.set('widgets.edit', v ? '1' : ''); };
@@ -81,11 +79,15 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
 
   const one = desk.items.find(p => p.key === sel);
   const change = (key: string, fn: (p: Placed) => Placed) => setDesk({ ...desk, items: desk.items.map(p => (p.key === key ? settle(fn(p), ...area) : p)) });
+  const st = useStore('widget', group === 'people', group === 'people' ? find : '');
+  const people = useMemo(() => (st.list ?? []).flatMap(g => { const x = decode(g.code); return x ? [{ spec: { ...x, id: 'shelf-' + g.id, name: g.name }, good: g }] : []; }), [st.list]);
+  const used = (x: Spec) => { if (x.id.startsWith('shelf-')) st.used(x.id.slice(6)); };
   const add = (spec: Spec) => {
     if (desk.items.length >= MAX_ITEMS) return flash(T.full, true);
     const key = fresh();
     setDesk({ ...desk, items: [...desk.items, { key, spec, z: 1, ...spot(desk.items, spec.size, ...area) }] });
     setSel(key);
+    used(spec);
     if (!s.widgets) show(true);
     flash(T.added(spec.name));
   };
@@ -107,6 +109,7 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
       const [w, hh] = SIZES[v.size], key = fresh();
       setDesk({ ...desk, items: [...desk.items, rest({ key, spec: v, z: 1, x: at.x - w / 2, y: at.y - hh / 2 }, desk.items, ...area)] });
       setSel(key);
+      used(v);
       if (!s.widgets) show(true);
     },
     onPointerCancel: () => { hold.current = null; setCarry(null); },
@@ -125,13 +128,13 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
   };
 
   const [card, setCard] = useState<Spec | null>(null);
-  const shown = group === 'mine' ? own : group === 'people' ? (people?.list ?? []).map(w => w.spec) : PRESETS.filter(p => !group || p.group === group).map(p => named(p.spec, W10));
+  const shown = group === 'mine' ? own : group === 'people' ? people.map(w => w.spec) : PRESETS.filter(p => !group || p.group === group).map(p => named(p.spec, W10));
   const wear = (x: Spec): Spec => { const y = skin && group !== 'mine' ? { ...x, skin, accent: undefined } : x; return slots && isControl(y) ? sized(y, slots) : y; };
   const lang = L === 'tr' ? 'tr-TR' : 'en', q = find.trim().toLocaleLowerCase(lang);
   // looked for by its name, its group's and what it shows; a search goes through every group
   const hit = (x: Spec, g: string) => [x.name, g, ...x.layers.map(l => (l.k === 'text' ? '' : T.kinds[l.k]))].join(' ').toLocaleLowerCase(lang).includes(q);
   const parts: { id: string; name: string; list: Spec[] }[] = group === 'mine' || group === 'people'
-    ? [{ id: group, name: '', list: shown.filter(x => !q || hit(x, '')) }]
+    ? [{ id: group, name: '', list: shown.filter(x => !q || group === 'people' || hit(x, '')) }]
     : GROUPS.filter(g => q || !group || g === group).map(g => ({ id: g, name: T.groups[g], list: PRESETS.filter(p => p.group === g).map(p => named(p.spec, W10)).filter(x => !q || hit(x, T.groups[g])) })).filter(p => p.list.length);
   const cat = (id: typeof group, name: string, icon: string) => <button key={id || 'all'} type="button" className={'mk-tag' + (group === id ? ' on' : '')} aria-pressed={group === id} onClick={() => { setGroup(id); setFind(''); }}><Ic n={icon} size={15} />{name}</button>;
 
@@ -183,16 +186,18 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
       {group !== 'mine' && <Skins T={T} any value={skin} onPick={setSkin} />}
       {parts.some(p => p.id === 'controls') && <div className="wp-row"><span>{T.slots}</span><div className="seg">{(['', 'c', 'b', 's'] as const).map(v => <button key={v} type="button" aria-pressed={slots === v} className={slots === v ? 'on' : ''} onClick={() => setSlots(v)}>{v ? SLOTS[v] : T.slotAny}</button>)}</div></div>}
       {group === 'mine' && !own.length && <p className="muted">{T.mineEmpty}</p>}
-      {group === 'people' && !people && <p className="muted" role="status">{T.loading}</p>}
-      {group === 'people' && people && (people.state || !people.list.length) && <div className="mk-note"><span>{people.state === 'offline' ? T.offline : T.peopleEmpty}</span><button type="button" className="btn ghost sm" onClick={loadPeople}>{T.again}</button></div>}
-      {!!q && !parts.some(p => p.list.length) && <p className="muted" role="status">{T.nothing(find.trim())}</p>}
+      {group === 'people' && <StoreHead s={st} />}
+      {group === 'people' && !st.list && <p className="muted" role="status">{T.loading}</p>}
+      {rep && <GoodReport key={rep.id} g={rep} flash={flash} onClose={() => setRep(null)} />}
+      {!!q && group !== 'people' && !parts.some(p => p.list.length) && <p className="muted" role="status">{T.nothing(find.trim())}</p>}
       <div className="wp-shelf" style={wall ? { backgroundImage: `url("${wall}")` } : undefined}>
         {parts.map(part => <div key={part.id} className="wp-part">
           {part.name && <h3>{part.name}</h3>}
-          <div>{part.list.map(x => { const v = wear(x), z = x.size === 'l' ? .62 : isControl(x) ? 1 : .78; return (
+          <div>{part.list.map(x => { const good = group === 'people' ? people.find(w => w.spec === x)?.good : undefined, v = wear(x), z = x.size === 'l' ? .62 : isControl(x) ? 1 : .78; return (
           <div key={x.id} className="wp-item">
             <button type="button" className="wp-pick" aria-label={T.add(x.name)} title={T.add(x.name)} {...lift(v, z)}><WidgetView spec={v} z={z} back={wall ? { src: wall, x: 60, y: 40, w: 640, h: 400 } : undefined} /><i className="wp-plus" aria-hidden="true"><Ic n="plus" sw={2.6} size={12} /></i></button>
-            <span className="wp-cap"><b title={group === 'people' ? people?.list.find(w => w.spec === x)?.about || undefined : undefined}>{x.name}{group === 'people' && people?.list.find(w => w.spec === x)?.by && <small>{people.list.find(w => w.spec === x)!.by}</small>}</b>
+            <span className="wp-cap"><b title={good ? [good.about, S.uses(good.uses), good.hidden && S.hidden].filter(Boolean).join(' · ') : undefined}>{x.name}{good?.by && <small>{good.by}</small>}</b>
+              {good && <GoodActs g={good} s={st} flash={flash} small onReport={g => { setRep(g); top(); }} />}
               <button type="button" className="wp-ic" aria-label={`${x.name}: ${T.edit}`} title={T.edit} onClick={() => { setDraft({ spec: group === 'mine' ? x : { ...v, id: 'own-' + fresh() }, from: '' }); top(); }}><Ic n="pen" sw={1.8} size={13} /></button>
               {group === 'mine' && <>
                 <button type="button" className="wp-ic" aria-label={`${x.name}: ${T.share}`} title={T.share} onClick={() => setCard(x)}><Ic n="send" sw={1.8} size={13} /></button>
@@ -202,6 +207,7 @@ export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onS
           </div>); })}</div>
         </div>)}
       </div>
+      {group === 'people' && <StoreHead s={st} onMore />}
         </div>
       </div>
       {carry && <div className="wp-carry" style={{ left: carry.x, top: carry.y }}><WidgetView spec={carry.spec} z={carry.k} back={wall ? { src: wall, x: 60, y: 40, w: 640, h: 400 } : undefined} /></div>}

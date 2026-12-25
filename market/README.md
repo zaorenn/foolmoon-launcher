@@ -1,15 +1,7 @@
-# The FoolMoon shelf
+# The old FoolMoon shelf
 
-`index.json` is the list Settings ▸ Discover ▸ Community and Settings ▸ Widgets ▸ Community show. Each entry is a look or a widget
-someone made:
+FoolMoon has a store of its own now: Settings ▸ Discover ▸ Store and Settings ▸ Widgets ▸ Store. To put a look or a widget there, make a
+card of it and press **Put in the store**. That needs a FoolMoon account, because your username stands next to what you made; looking
+and using needs none.
 
-```json
-{ "id": "tide", "about": "Calm sea", "tags": ["glass", "calm"], "code": "foolmoon://pack/…" }
-{ "id": "harbour", "about": "A dial for the desk", "by": "Ada", "code": "foolmoon://widget/…" }
-```
-
-To add yours, make a card of it in FoolMoon and press **Put it on the community shelf**; it opens an issue here with your code in it.
-Once it has been looked at it gets the label `shelf`, and a workflow puts it on the list and closes the issue.
-
-A code holds only colours, numbers and choices, and a widget's a few words. It cannot run anything, and FoolMoon checks it again before
-showing it.
+`index.json` is only read by versions before 0.9.0-beta.21.

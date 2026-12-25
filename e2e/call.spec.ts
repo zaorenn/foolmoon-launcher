@@ -286,10 +286,25 @@ test('two windows in a call hear and see each other, and find each other again',
   const silent = async (ms: number) => { const t = Date.now(); let n = 0; while (Date.now() - t < ms) { n += await talk(); await b.waitForTimeout(50); } return n; };
   await b.waitForTimeout(600);
   expect(await silent(2500)).toBe(0);
+  // captions: without Whisper they say what is missing, with it what comes in is cut into phrases and written down under its name
+  const cap = b.locator('.stage').getByRole('button', { name: /^Turn captions/ });
+  await cap.click();
+  await expect(b.locator('.caps')).toContainText('Captions need Whisper');
+  await cap.click();
+  await o[1].answer('call_caption_can', true);
+  await o[1].answer('call_caption', 'Merhaba, geliyor musun?');
+  await cap.click();
+  await expect(b.locator('.caps')).toHaveText('Listening…');
+  await b.waitForTimeout(500);
   await a.locator('.stage').getByRole('button', { name: 'Sound board' }).click();
   await a.getByRole('button', { name: 'Horn' }).click();
   await expect.poll(talk, { timeout: 5000, intervals: [50] }).toBe(1);
   await expect(a.getByRole('button', { name: 'Horn' })).toHaveAttribute('aria-pressed', 'false', { timeout: 5000 });
+  await expect(b.locator('.caps p')).toHaveText('SerraMerhaba, geliyor musun?');
+  await b.screenshot({ path: test.info().outputPath('captions.png') });
+  expect(((await o[1].calls()).find(c => c.cmd === 'call_caption')!.args as { sound: string }).sound.length).toBeGreaterThan(16_000);
+  await cap.click();
+  await expect(b.locator('.caps')).toHaveCount(0);
   await b.waitForTimeout(600);
   expect(await silent(2500)).toBe(0);
   await a.getByRole('button', { name: 'Ding' }).click();
@@ -704,7 +719,8 @@ test('a voice is recorded, sent and heard; a poll is asked and voted on; what is
 
   // pinned
   await page.locator('#m-3').hover();
-  await page.locator('#m-3').getByRole('button', { name: 'Pin', exact: true }).click();
+  await page.locator('#m-3').getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
   expect((await did(o, 'pin'))[0]).toMatchObject({ conv: ELIF, id: '3', on: true });
   const three = { id: '3', from: ELIF, at: t0 + 180_000, text: 'Akşam konuşalım mı?', pin: true };
   await o.answer('call_do', { ...DO, map: { ...DO.map, pins: [{ ...msg, pin: true }, three] } });

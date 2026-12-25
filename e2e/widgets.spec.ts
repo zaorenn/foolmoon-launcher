@@ -171,18 +171,20 @@ test('covered by a window, the meters stop asking; seen again, they ask at once'
   await expect.poll(asked).toBeGreaterThan(m);
 });
 
-test('widgets others made are tried from the community shelf like any other', async ({ page }) => {
+test('widgets others made are tried from the store like any other', async ({ page }) => {
   const code = 'foolmoon://widget/' + Buffer.from(JSON.stringify({ v: 1, id: 'own-1', name: 'Harbour', size: 's', skin: 'smoke', layers: [{ k: 'dial', x: 30, y: 30, w: 100, h: 100 }] })).toString('base64url');
-  const w = await open(page, 'settings', { size: [1000, 760], answers: { market_list: { items: [], widgets: [], state: '' } } });
+  const w = await open(page, 'settings', { size: [1000, 760], answers: { store_list: [] } });
   await toPage(page, 'Widgets');
-  await page.getByRole('button', { name: 'Community', exact: true }).click();
-  await expect(page.locator('.mk-note')).toContainText('No widget on the shelf yet');
-  await w.answer('market_list', { items: [], widgets: [{ id: 'harbour', by: 'Ada', about: 'Noon at sea', code }, { id: 'bad', by: '', about: '', code: 'foolmoon://widget/aGk' }], state: '' });
-  await page.locator('.mk-note button').click();
+  await page.getByRole('button', { name: 'Store', exact: true }).click();
+  await expect(page.locator('.mk-note')).toContainText('Nothing here yet');
+  const good = (id: string, by: string, c: string) => ({ id: id.repeat(36), kind: 'widget', name: 'Harbour', about: 'Noon at sea', by, code: c, tags: [], likes: 2, uses: 1, liked: false, mine: false, hidden: false });
+  await w.answer('store_list', [good('1', 'Ada', code), good('2', '', 'foolmoon://widget/aGk')]);
+  await page.getByRole('button', { name: 'Most used' }).click();
   await expect(page.locator('.wp-item')).toHaveCount(1);
   await expect(page.locator('.wp-cap')).toContainText('Ada');
   await page.locator('.wp-item').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/widgets-people.png` });
   await page.locator('.wp-pick').click();
   await expect(page.locator('.wp-w')).toHaveCount(1);
+  expect((await w.calls()).find(c => c.cmd === 'store_mark')!.args).toEqual({ id: '1'.repeat(36), what: 'use', on: true });
 });

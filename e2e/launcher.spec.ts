@@ -767,8 +767,8 @@ test('the Apps page updates, installs and says what each app uses', async ({ pag
   await page.locator('.row', { hasText: 'FoolMoon Apps' }).click();
   await expect(page.locator('.chip')).toHaveText('Apps');
   const rows = page.locator('.row');
-  await expect(rows).toHaveCount(3);
-  await expect(page.locator('.sec')).toHaveText(['On This PC', 'Available']);
+  await expect(rows).toHaveCount(5);
+  await expect(page.locator('.sec')).toHaveText(['On This PC', 'Comes with FoolMoon', 'Available']);
   await expect(page.locator('.detail')).toContainText('42 MB');
   await expect(page.locator('.detail')).toContainText('crashed 2 times this week, last 2 hours ago · 0.4% of the processor');
   await page.screenshot({ path: test.info().outputPath('health.png') });
@@ -784,6 +784,8 @@ test('the Apps page updates, installs and says what each app uses', async ({ pag
   await expect(page.locator('.foot .pa').first()).toContainText('Stop the Download');
   await w.emit('jobs', []);
   // one that is not here yet
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.detail')).toContainText('pre-release');
   await expect(page.locator('.foot .pa').first()).toContainText('Install');
@@ -914,4 +916,21 @@ test('a friend in MoonCall is written to from the search', async ({ page }) => {
   await box.press('Control+k');
   await page.getByText('Listen Together').click();
   await expect.poll(() => did('hear')).toEqual([{ do: 'hear', who: ELIF, on: true }]);
+});
+
+test('MoonPlay and MoonCall stand among the apps: opened from there, and kept in the Start menu or not', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: SIZE, answers: { family_page: FAMILY, own_apps: ['mooncall'], own_app_link: null, play_open: null } });
+  await expect(async () => { await w.emit('launcher-open', 'apps'); await expect(page.locator('.chip')).toHaveText('Apps', { timeout: 300 }); }).toPass();
+  await page.locator('.row', { hasText: 'MoonPlay' }).click();
+  await expect(page.locator('.detail')).toContainText('nothing more to download');
+  await expect(page.locator('.detail')).toContainText('No shortcut');
+  await page.screenshot({ path: test.info().outputPath('own.png') });
+  await w.answer('own_apps', ['mooncall', 'moonplay']);
+  await page.keyboard.press('Control+k');
+  await page.locator('.menu').getByText('Keep in the Start Menu').click();
+  await expect(page.locator('.detail')).toContainText('Has a shortcut');
+  await page.locator('.sbar input').fill('games');
+  await expect(page.locator('.row')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => w.calls().then(c => c.filter(x => x.cmd === 'play_open' || x.cmd === 'own_app_link').map(x => [x.cmd, x.args]))).toEqual([['own_app_link', { id: 'moonplay', on: true }], ['play_open', {}]]);
 });

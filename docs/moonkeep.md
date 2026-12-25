@@ -1,7 +1,7 @@
 # MoonKeep: your own place for MoonCall's backups
 
-MoonCall's backup is kept by friends, and most people need nothing else. A company, a school or anybody with a machine that is always on can
-keep it there instead, or in both places. MoonKeep is one small program without a database or a web page.
+MoonCall's conversations can be backed up, sealed, in a FoolMoon account, and most people need nothing else. A company, a school or anybody with
+a machine that is always on can keep the backup there instead, or in both places. MoonKeep is one small program without a database or a web page.
 
 **What it is not:** calls, messages and files still go straight from PC to PC. How PCs find each other is a setting of its own (MoonCall's
 settings ▸ Connection), where a relay of your own can be named.

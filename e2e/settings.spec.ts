@@ -949,3 +949,14 @@ test('Test beside a voice engine is heard, and a second press stops it', async (
   await expect(card.getByText('Works')).toBeVisible();
   expect((await cmds('tts_test')).length).toBe(n);
 });
+
+test('the same settings on every PC: a switch, and what another one changed is there at once', async ({ page }) => {
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_status: { ...KEPT, sync: true }, cloud_sync: { ...KEPT, sync: false }, cloud_chats: { on: true, quiet: false, size: 5_242_880, room: 26_214_400 }, call_state: { on: true, runs: true, me: { id: 'a'.repeat(64), name: 'Serra', hue: 224 }, friends: [], groups: [] } } });
+  await toPage(page, 'Account');
+  await page.getByRole('switch', { name: 'Keep my settings the same on my PCs' }).click();
+  expect((await w.calls()).find(c => c.cmd === 'cloud_sync')!.args).toEqual({ on: false });
+  await expect(page.getByRole('switch', { name: 'Keep my settings the same on my PCs' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('main')).toContainText('5 MB of 25 MB used');
+  await page.getByRole('button', { name: 'Manage' }).click();
+  expect((await w.calls()).some(c => c.cmd === 'call_open')).toBe(true);
+});

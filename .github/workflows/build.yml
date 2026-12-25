@@ -57,7 +57,7 @@ jobs:
           cargo clippy --manifest-path crates/foolmoon-core/Cargo.toml --all-targets --features mesh -- -D warnings
           cargo test --manifest-path crates/foolmoon-core/Cargo.toml --features mesh
 
-      # MoonCall's engine: friends, messages, the backup friends keep. Its tests run several PCs in one
+      # MoonCall's engine: friends, messages, groups, sealed letters. Its tests run several PCs in one
       - name: MoonCall
         run: |
           cargo clippy --manifest-path crates/mooncall/Cargo.toml --all-targets -- -D warnings

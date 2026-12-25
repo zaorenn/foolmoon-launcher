@@ -38,16 +38,34 @@ test('a part switched off stays as it is', async ({ page }) => {
   expect((await w.calls()).some(c => c.cmd === 'winshell_set_dock')).toBe(false);
 });
 
-test('what others shared is listed, and a shelf not open yet says so', async ({ page }) => {
-  const pack = { moonpack: 2, name: 'Tide', author: 'Ece', theme: { base: 'new', colors: {}, look: { notch: 'perch' } } };
-  const w = await go(page);
-  const people = page.locator('.mk-pick .seg button').nth(1);
-  await people.click();
-  await expect(page.locator('.mk-note')).toBeVisible();
-  await w.answer('market_list', { items: [{ id: 'tide', name: 'Tide', author: 'Ece', about: 'Calm sea', tags: ['glass'], pack }], state: '' });
-  await page.locator('.mk-note button').click();
+const GOOD = { id: '1'.repeat(36), kind: 'look', name: 'Tide', about: 'Calm sea', by: 'ece', code: 'foolmoon://pack/x', tags: ['glass'], likes: 4, uses: 9, liked: false, mine: false, hidden: false };
+test('the store: what others made is listed, liked, used, reported, and one’s own taken out', async ({ page }) => {
+  const pack = { moonpack: 2, name: 'Tide', author: 'Ece', theme: { base: 'new', colors: { acc: '#3aa6d8' }, look: { notch: 'perch' } } };
+  const w = await go(page, { store_list: [], pack_save_local: { id: 'tide' } });
+  await page.locator('.mk-pick .seg button').nth(1).click();
+  await expect(page.locator('.mk-note')).toContainText('Nothing here yet');
+  await w.answer('store_list', [{ ...GOOD, pack }]);
+  await page.getByRole('button', { name: 'Newest' }).click();
   await page.locator('.mk-card', { hasText: 'Tide' }).click();
-  await expect(page.locator('.mk-name')).toContainText('Ece');
+  expect((await w.calls()).filter(c => c.cmd === 'store_list').at(-1)!.args).toEqual({ kind: 'look', order: 'new', words: '', skip: 0 });
+  await expect(page.locator('.mk-name')).toContainText('ece');
+  await w.answer('store_mark', true);
+  await page.getByRole('button', { name: 'Tide: Like (4)' }).click();
+  await expect(page.getByRole('button', { name: 'Tide: You like this (5)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Tide: Report' }).click();
+  await page.getByRole('radio', { name: 'Somebody else’s work' }).click();
+  await w.answer('store_report', 'ok');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  expect((await w.calls()).find(c => c.cmd === 'store_report')!.args).toMatchObject({ kind: 'item', about: GOOD.id, why: 'stolen', proof: [] });
+  await expect(page.locator('.st-rep')).toHaveCount(0);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/store.png` });
+  await w.answer('store_list', [{ ...GOOD, pack, mine: true }]);
+  await page.getByRole('button', { name: 'Put in by me' }).click();
+  await page.locator('.mk-card', { hasText: 'Tide' }).click();
+  await page.getByRole('button', { name: 'Tide: Take out of the store' }).click();
+  await page.getByRole('button', { name: 'Tide: Take it out?' }).click();
+  expect((await w.calls()).find(c => c.cmd === 'store_drop')!.args).toEqual({ id: GOOD.id });
+  await expect(page.locator('.mk-card')).toHaveCount(0);
 });
 
 const TIDE = { moonpack: 2, name: 'Tide', author: 'Ece', theme: { base: 'new', colors: { acc: '#3aa6d8' }, look: { notch: 'perch' } } };
@@ -71,18 +89,20 @@ test('the desktop becomes a card: a picture to copy or keep, with its code', asy
   expect(made[0]).toMatchObject({ name: 'Midnight sea', keep: false });
   // as large a picture from a small window as from a big one
   expect(made[0].at[2] * made[0].scale).toBeCloseTo(1776, 0);
-  // from the card to the public shelf: the form is filled in, the user sends it
+  // from the card into the store, under one's username
   await page.getByRole('button', { name: 'Make a card' }).click();
-  await box.getByRole('button', { name: 'Put it on the community shelf' }).click();
+  await box.getByRole('button', { name: 'Put in the store' }).click();
   await box.getByLabel('Say it in a sentence (optional)').fill('Calm at night');
   await box.getByRole('button', { name: 'Calm', exact: true }).click();
-  await page.waitForTimeout(300);
+  await w.answer('store_put', 'account');
+  const put = box.locator('.pc-send').getByRole('button', { name: 'Put in the store' });
+  await put.click();
+  await expect(box.locator('.pc-send')).toContainText('Sign in to your FoolMoon account');
   await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/card-send.png` });
-  await box.getByRole('button', { name: 'Send on GitHub' }).click();
+  await w.answer('store_put', 'ok');
+  await put.click();
   await expect(box).toHaveCount(0);
-  const url = new URL(JSON.stringify((await w.calls()).map(c => c.args)).match(/https:\/\/github\.com[^"\\]+/)![0]);
-  expect(url.searchParams.get('title')).toBe('[market] Midnight sea');
-  expect(url.searchParams.get('body')).toBe('foolmoon://pack/abc\n\nabout: Calm at night\ntags: calm');
+  expect((await w.calls()).filter(c => c.cmd === 'store_put').at(-1)!.args).toEqual({ kind: 'look', name: 'Midnight sea', about: 'Calm at night', tags: ['calm'], code: 'foolmoon://pack/abc' });
   // Esc puts it away, and the button has the focus again
   await page.getByRole('button', { name: 'Make a card' }).click();
   await page.keyboard.press('Escape');

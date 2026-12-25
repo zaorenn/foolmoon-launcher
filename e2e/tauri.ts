@@ -39,7 +39,7 @@ export const ANSWERS: Record<string, unknown> = {
   appsets: [],
   clip_paused: 0,
   shots_wish: null,
-  mark_path: null, wallpaper_thumb: null, market_list: { items: [], state: 'closed' },
+  mark_path: null, wallpaper_thumb: null, store_list: [], own_apps: ['mooncall'],
   win_keys: [
     { id: 'snap', keys: [['Win', 'Shift', 'S']], on: true }, { id: 'print', keys: [['PrtSc']], on: true }, { id: 'full', keys: [['Win', 'PrtSc']], on: true },
     { id: 'words', keys: [['Win', 'Shift', 'T']], on: true }, { id: 'color', keys: [['Win', 'Shift', 'C']], on: true },

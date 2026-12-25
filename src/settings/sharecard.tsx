@@ -6,13 +6,14 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { api, lang, store } from '../ui/bridge';
+import { lang, settings, store } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { Moon } from '../ui/moon';
 import { GiveTo } from '../call/give';
 import { TEXT } from '../i18n/settings/sharecard';
 import { TEXT as MARKET } from '../i18n/settings/market';
 import { offer, type Try } from './try';
+import { S } from './store';
 import { TAGS, type Tag } from './scenes';
 import './sharecard.css';
 
@@ -27,6 +28,7 @@ export function ShareCard({ card, art, wall, onClose, flash }: { card: Card; art
   const [qr, setQr] = useState<string[] | null | undefined>(undefined);
   const [own, setOwn] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [no, setNo] = useState('');
   const [send, setSend] = useState(false), [about, setAbout] = useState(''), [tags, setTags] = useState<Tag[]>([]);
   const [fit, setFit] = useState(1);
   const box = useRef<HTMLDivElement>(null), pic = useRef<HTMLDivElement>(null), before = useRef<Element | null>(null);
@@ -53,10 +55,10 @@ export function ShareCard({ card, art, wall, onClose, flash }: { card: Card; art
       if (!keep) onClose();
     } catch (e) { flash(String(e), true); } finally { el.classList.remove('flat'); setBusy(false); }
   };
-  /** The public shelf is a list in FoolMoon's repository: an issue there, filled in, is how something gets on it. */
+  /** Into the store, under one's username, for everybody. */
   const shelve = () => {
-    const body = [card.code, '', `about: ${about.trim()}`, ...(tags.length ? [`tags: ${tags.join(', ')}`] : []), ...(card.author && card.kind === 'widget' ? [`by: ${card.author}`] : [])].join('\n');
-    api.open('https://github.com/zaorenn/foolmoon-launcher/issues/new?' + new URLSearchParams({ title: `[${card.kind === 'look' ? 'market' : 'widget'}] ${card.name}`, body })).then(onClose, e => flash(String(e), true));
+    setBusy(true); setNo('');
+    invoke<string>('store_put', { kind: card.kind, name: card.name, about: about.trim(), tags, code: card.code }).then(r => { if (r === 'ok') { flash(S.put.ok); onClose(); } else setNo(S.put[r] ? r : 'form'); }, e => flash(String(e), true)).finally(() => setBusy(false));
   };
   const key = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
@@ -88,8 +90,9 @@ export function ShareCard({ card, art, wall, onClose, flash }: { card: Card; art
         {send && <div className="pc-send">
           <input className="inp" value={about} maxLength={140} placeholder={T.about} aria-label={T.about} autoFocus onChange={e => setAbout(e.target.value)} />
           {card.kind === 'look' && <span className="mk-tags">{TAGS.map(t => <button key={t} type="button" className={'mk-tag' + (tags.includes(t) ? ' on' : '')} aria-pressed={tags.includes(t)} onClick={() => setTags(l => (l.includes(t) ? l.filter(x => x !== t) : [...l, t].slice(0, 4)))}>{MARKET[lang()].tags[t]}</button>)}</span>}
-          <button type="button" className="btn sm" onClick={shelve}><Ic n="send" sw={1.8} size={13} />{T.go}</button>
-          <small>{T.shelfSub}</small>
+          <button type="button" className="btn sm" disabled={busy} onClick={shelve}><Ic n="shop" sw={1.8} size={13} />{T.go}</button>
+          <small role="status">{no ? S.put[no] : T.shelfSub}</small>
+          {(no === 'account' || no === 'profile') && <button type="button" className="btn ghost sm" onClick={() => { onClose(); settings.open('account').catch(() => {}); }}>{S.toAccount}</button>}
         </div>}
       </div>
     </div>,

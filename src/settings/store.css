@@ -1,0 +1,11 @@
+/* the store's own parts: its order, liking, reporting */
+.st-order{align-self:flex-start}
+.st-more{align-self:center;margin:4px 0}
+.st-like.on{color:var(--acc2)}
+.st-like.on svg{fill:currentColor}
+.st-like span{font-variant-numeric:tabular-nums}
+.wp-ic.st-like:has(span){display:flex;align-items:center;gap:4px;width:auto;padding:0 7px;border-radius:12px;font-size:var(--f1)}
+.wp-ic.st-like.on{color:#ffd27a}
+.st-rep{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:var(--r3);background:var(--bump);box-shadow:var(--raise-2)}
+.st-rep>b{font:600 var(--f3) var(--font)}
+.st-hid{color:var(--ink2)}

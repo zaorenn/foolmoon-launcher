@@ -1,17 +1,14 @@
-// The backup that outlives this PC: the personal key it opens with, who keeps it, the second step, and coming back with it.
+// The backup that outlives this PC: the personal key it opens with, the account or a server of one's own that keeps it, the second step, and coming back with it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { askPasskey, newPasskey } from './passkey';
-import { ask, clock, say, shortDay, size, type Snap, T } from './parts';
+import { AccountChats } from './acctchats';
+import { ask, clock, say, shortDay, type Snap, T } from './parts';
 import './backup.css';
 
-export type Kept = {
-  saved: boolean; friends: boolean; hold: boolean; second: { id: string; name: string }[] | null;
-  with: { id: string; name: string; at: number }[]; server: { at: number; bad: string } | null;
-  held: { id: string; name: string; size: number; at: number }[]; other: string; left: number;
-};
+export type Kept = { saved: boolean; second: { id: string; name: string }[] | null; server: { at: number; bad: string } | null; other: string; left: number };
 const when = (ms: number) => `${shortDay(ms)} ${clock(ms)}`;
 const Copy = ({ text }: { text: string }) => {
   const [did, set] = useState(false);
@@ -118,43 +115,39 @@ export function Backup({ snap, load, onBad }: { snap: Snap; load: () => void; on
   const tell = <R,>(what: { do: string } & Record<string, unknown>) => { onBad(''); return ask<R>(what).then(r => { load(); return r; }); };
   const to = (what: { do: string } & Record<string, unknown>, then?: () => void) => { tell(what).then(() => then?.(), fail); };
   if (show === 'back') return <Restore instead onClose={() => setShow('')} onDone={() => { setShow(''); load(); }} />;
-  const newest = Math.max(0, ...k.with.map(w => w.at), k.server?.at ?? 0), n = k.with.length + (k.server?.at ? 1 : 0);
   const passkey = async () => {
     onBad(''); setBusy(true);
     try { const p = await newPasskey(snap.me?.name ?? ''); await tell({ do: 'keep-passkey', id: p.id, name: T.bkPassName(shortDay(Date.now())), answer: p.answer }); } catch (e) { fail(typeof e === 'string' ? e : 'passkey'); }
     if (alive.current) setBusy(false);
   };
   const fresh = () => { tell<string>({ do: 'keep-second-new' }).then(c => { setCode(c); setShow('code'); }, fail); };
+  const sv = k.server;
   return <>
     {k.other && <div className="bkwarn" role="alert"><p>{T.bkOther(k.other)}</p><button className="act" onClick={() => to({ do: 'keep-here' })}>{T.bkHere}</button></div>}
-    <div className={'bkst' + (k.saved && n ? ' ok' : '')} role="status"><Ic n="shield" size={22} /><span><b>{!k.saved ? T.bkNoKey : n ? T.bkSafe(n) : T.bkNone}</b><small>{!k.saved ? T.bkNoKeySub : n ? T.bkLastAt(when(newest)) : k.friends || k.server ? T.bkNoneSub : T.bkNoneOff}</small>{k.left > 0 && <small>{T.bkLeft(k.left)}</small>}</span></div>
-    {k.saved && k.with.length > 0 && <ul className="bkwho" aria-label={T.bkWith}>{k.with.map(w => <li key={w.id}><Ic n="check" size={15} /><b>{w.name}</b><small>{when(w.at)}</small></li>)}</ul>}
+    <AccountChats snap={snap} onBad={onBad} />
 
-    {!k.saved ? <KeyFirst onDone={load} /> : <>
+    <h3>{T.bkServer}</h3>
+    <Row title="MoonKeep" sub={sv ? (sv.bad ? T.bkSrvBad(sv.bad) : !k.saved ? T.bkNoKeySub : sv.at ? T.bkLastAt(when(sv.at)) : T.bkSrvSoon) : T.bkServerSub}>{sv && <button className="act" onClick={() => to({ do: 'keep-server', code: '' })}>{T.bkRemove}</button>}</Row>
+    {!sv && <form className="bkin" onSubmit={e => { e.preventDefault(); to({ do: 'keep-server', code: server }, () => setServer('')); }}><input value={server} spellCheck={false} placeholder="MOON-…" aria-label={T.bkSrvCode} onChange={e => setServer(e.target.value)} /><button className="act" disabled={!server.trim()}>{T.apply}</button></form>}
+    {sv && k.left > 0 && <p>{T.bkLeft(k.left)}</p>}
+    {sv && !k.saved && <KeyFirst onDone={load} />}
+    {sv && k.saved && <>
       <Row title={T.bkKey} sub={T.bkKeySub}><button className="act" aria-expanded={show === 'key'} onClick={() => { if (show === 'key') setShow(''); else ask<string>({ do: 'keep-key' }).then(s => { setKey(s); setShow('key'); }, fail); }}>{show === 'key' ? T.bkHide : T.bkShow}</button></Row>
       {show === 'key' && <div className="bkey"><output className="code">{key}</output><div className="bkgo"><button className="act bad" onClick={() => setShow('again')}>{T.bkNewKey}</button><Copy text={key} /></div></div>}
       {show === 'again' && <div className="really"><p>{T.bkNewSure}</p><button className="act" onClick={() => setShow('key')}>{T.bkBackTo}</button><button className="act bad" onClick={() => to({ do: 'keep-new-key' }, () => { setKey(''); setShow(''); })}>{T.bkNewKey}</button></div>}
+
+      <h3>{T.bkSecond}</h3>
+      {!k.second && show !== 'code' && <Row title={T.bkSecOff} sub={T.bkSecOffSub}><button className="act" onClick={fresh}>{T.bkTurnOn}</button></Row>}
+      {show === 'code' && <WriteDown text={code} why={T.bkCodeWhy} later={T.bkBackTo} onLater={() => { setCode(''); setShow(''); }} onDone={() => to({ do: 'keep-second-on' }, () => { setCode(''); setShow(''); })} />}
+      {k.second && show !== 'code' && <>
+        <Row title={T.bkSecOn} sub={T.bkSecOnSub}><button className="act" onClick={fresh}>{T.bkNewCode}</button></Row>
+        <Row title={T.bkPass} sub={T.bkPassSub}><button className="act" disabled={busy || k.second.length > 9} onClick={passkey}>{busy ? T.bkPassWait : T.bkPassAdd}</button></Row>
+        {k.second.length > 0 && <ul className="bkwho" aria-label={T.bkPass}>{k.second.map(p => <li key={p.id}><Ic n="shield" size={15} /><b>{p.name}</b><button className="act" aria-label={`${T.bkRemove}: ${p.name}`} onClick={() => to({ do: 'keep-passkey-off', id: p.id })}>{T.bkRemove}</button></li>)}</ul>}
+        {show === 'off'
+          ? <div className="really"><p>{T.bkOffSure}</p><button className="act" onClick={() => setShow('')}>{T.bkBackTo}</button><button className="act bad" onClick={() => to({ do: 'keep-second-off' }, () => setShow(''))}>{T.bkTurnOff}</button></div>
+          : <button className="act bad fit" onClick={() => setShow('off')}>{T.bkTurnOff}</button>}
+      </>}
     </>}
-
-    <h3>{T.bkWhere}</h3>
-    <Row title={T.bkFriends} sub={T.bkFriendsSub}><Sw on={k.friends} label={T.bkFriends} onChange={v => to({ do: 'keep-friends', on: v })} /></Row>
-    <Row title={T.bkServer} sub={k.server ? (k.server.bad ? T.bkSrvBad(k.server.bad) : k.server.at ? T.bkLastAt(when(k.server.at)) : T.bkSrvSoon) : T.bkServerSub}>{k.server && <button className="act" onClick={() => to({ do: 'keep-server', code: '' })}>{T.bkRemove}</button>}</Row>
-    {!k.server && <form className="bkin" onSubmit={e => { e.preventDefault(); to({ do: 'keep-server', code: server }, () => setServer('')); }}><input value={server} spellCheck={false} placeholder="MOON-…" aria-label={T.bkSrvCode} onChange={e => setServer(e.target.value)} /><button className="act" disabled={!server.trim()}>{T.apply}</button></form>}
-
-    <h3>{T.bkSecond}</h3>
-    {!k.second && show !== 'code' && <Row title={T.bkSecOff} sub={T.bkSecOffSub}><button className="act" onClick={fresh}>{T.bkTurnOn}</button></Row>}
-    {show === 'code' && <WriteDown text={code} why={T.bkCodeWhy} later={T.bkBackTo} onLater={() => { setCode(''); setShow(''); }} onDone={() => to({ do: 'keep-second-on' }, () => { setCode(''); setShow(''); })} />}
-    {k.second && show !== 'code' && <>
-      <Row title={T.bkSecOn} sub={T.bkSecOnSub}><button className="act" onClick={fresh}>{T.bkNewCode}</button></Row>
-      <Row title={T.bkPass} sub={T.bkPassSub}><button className="act" disabled={busy || k.second.length > 9} onClick={passkey}>{busy ? T.bkPassWait : T.bkPassAdd}</button></Row>
-      {k.second.length > 0 && <ul className="bkwho" aria-label={T.bkPass}>{k.second.map(p => <li key={p.id}><Ic n="shield" size={15} /><b>{p.name}</b><button className="act" aria-label={`${T.bkRemove}: ${p.name}`} onClick={() => to({ do: 'keep-passkey-off', id: p.id })}>{T.bkRemove}</button></li>)}</ul>}
-      {show === 'off'
-        ? <div className="really"><p>{T.bkOffSure}</p><button className="act" onClick={() => setShow('')}>{T.bkBackTo}</button><button className="act bad" onClick={() => to({ do: 'keep-second-off' }, () => setShow(''))}>{T.bkTurnOff}</button></div>
-        : <button className="act bad fit" onClick={() => setShow('off')}>{T.bkTurnOff}</button>}
-    </>}
-
-    <h3>{T.bkOthers}</h3>
-    <Row title={T.bkHold} sub={k.held.length ? T.bkHeld(k.held.length, size(k.held.reduce((a, h) => a + h.size, 0))) : T.bkHoldSub}><Sw on={k.hold} label={T.bkHold} onChange={v => to({ do: 'keep-hold', on: v })} /></Row>
     <Row title={T.bkBring} sub={T.bkBringSub}><button className="act" onClick={() => setShow('back')}>{T.bkBringGo}</button></Row>
   </>;
 }

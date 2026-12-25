@@ -4,12 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
-import { lang } from '../ui/bridge';
+import { emit, lang } from '../ui/bridge';
 import { collectPrefs } from '../ui/prefs';
 import { T as ALL_T } from '../i18n/settings/account';
 import { Toggle } from './field';
 import { Handle } from '../call/people';
-import { type Snap, Face } from '../call/parts';
+import { M, room, type Snap, Face } from '../call/parts';
 import { learn } from '../call/looks';
 
 const L = lang();
@@ -17,7 +17,7 @@ const T = ALL_T[L];
 
 type CloudStatus = {
   configured: boolean; signedIn: boolean; step: boolean; way?: string; need?: '' | 'make' | 'open'; email: string; name: string; second: boolean; locked: boolean; again: boolean; hasCode: boolean;
-  backup: string; newer: boolean; call: boolean; callHere: boolean; callKnown: boolean; lastSyncMs: number;
+  backup: string; newer: boolean; call: boolean; callHere: boolean; callKnown: boolean; lastSyncMs: number; /** What is set on one PC is set on the others. */ sync?: boolean;
 };
 type Mode = 'in' | 'up' | 'verify' | 'forgot' | 'reset';
 /** What is open under "safety". */
@@ -90,8 +90,10 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
   const [err, setErr] = useState('');
   // one person, one profile: the one made in MoonCall
   const [mooncall, setMooncall] = useState<Snap['me']>();
+  const [chats, setChats] = useState<{ on: boolean; quiet: boolean; size: number; room: number } | null>(null);
   const inside = !!st?.signedIn;
   useEffect(() => { if (inside) invoke<Snap | null>('call_state').then(s => { if (s?.me) { learn(s); setMooncall(s.me); } }, () => {}); }, [inside]);
+  useEffect(() => { if (!inside) return; const ask = () => { invoke<typeof chats>('cloud_chats').then(setChats, () => {}); }; ask(); addEventListener('focus', ask); return () => removeEventListener('focus', ask); }, [inside]);
 
   const load = useCallback(() => { invoke<CloudStatus | null>('cloud_status').then(s => { if (s) setSt(s); }, () => {}); }, []);
   // a backup made by itself meanwhile shows when the window is looked at again
@@ -199,6 +201,8 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
               <button type="button" className="btn" disabled={busy} onClick={push}><Ic n="upload" sw={1.9} size={14} />{T.push}</button>
               {st.backup && <button type="button" className="btn ghost" disabled={busy} onClick={() => pull(false)}><Ic n="down" sw={1.9} size={14} />{T.pull}</button>}
             </div>
+            <div className="acct-row"><Ic n="refresh" size={17} sw={1.8} /><div><b>{T.same}</b><small>{T.sameSub}</small></div><Toggle on={st.sync !== false} onChange={on => run(async () => { setSt(await invoke<CloudStatus>('cloud_sync', { on })); })} label={T.same} /></div>
+            {mooncall && chats && row('chats', T.chats, chats.on ? M.acUsed(room(chats.size), room(chats.room)) : T.chatsOff, btn(T.chatsGo, () => { invoke('call_open', { conv: null }).then(() => emit('call-setup', 'keep')).catch(() => {}); }))}
           </div>
         )}
 

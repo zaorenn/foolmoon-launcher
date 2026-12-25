@@ -11,9 +11,9 @@ import { buildMoonpackV2, ofPack, type Entry } from './entry';
 import { onTry } from './try';
 import { OVERRIDE_KEYS, inFull } from './docklooks';
 import { ShareCard, type Card } from './sharecard';
+import { GoodActs, GoodReport, S, StoreHead, useStore, type Good } from './store';
 import './market.css';
 
-type Shelf = { items: { id: string; name: string; author: string; about: string; tags: string[]; pack: Pack }[]; state: '' | 'offline' | 'closed' };
 type Status = { moonfilesInstalled: boolean; dock: DockLook & { enabled: boolean } };
 type Part = 'win' | 'notch' | 'dock';
 type Before = { theme: string; pack: PackColors | null; look: Look; dock: DockLook | null };
@@ -32,7 +32,8 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
   const [from, setFrom] = useState<'ready' | 'people' | 'mine'>('ready');
   const [tag, setTag] = useState<Tag | ''>('');
   const [q, setQ] = useState('');
-  const [shelf, setShelf] = useState<Shelf | null>(null);
+  const st = useStore('look', from === 'people', from === 'people' ? q : '');
+  const [rep, setRep] = useState<Good | null>(null);
   const [mine, setMine] = useState<Entry[]>([]);
   const [pick, setPick] = useState<Entry | null>(null);
   const [parts, setParts] = useState<Record<Part, boolean>>({ win: true, notch: true, dock: true });
@@ -44,17 +45,16 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
   const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => { invoke<Status>('winshell_status').then(setWs, () => {}); }, []);
-  const load = () => { setShelf(null); invoke<Shelf>('market_list').then(s => setShelf(s ?? { items: [], state: 'closed' }), () => setShelf({ items: [], state: 'offline' })); };
-  useEffect(() => { if (from === 'people' && !shelf) load(); }, [from]);
   useEffect(() => {
     let on = true;
     Promise.all(list.filter(p => p.theme).map(p => packs.get(p.id).then(x => x && ofPack('mine:' + p.id, x), () => null))).then(v => { if (on) setMine(v.filter((x): x is Entry => !!x)); });
     return () => { on = false; };
   }, [list]);
 
-  const all = from === 'ready' ? READY : from === 'mine' ? mine : (shelf?.items ?? []).map(i => ofPack('shelf:' + i.id, i.pack, i.about, i.tags));
+  const all = from === 'ready' ? READY : from === 'mine' ? mine : (st.list ?? []).filter(g => g.pack).map(g => ({ ...ofPack('shelf:' + g.id, g.pack!, g.about, g.tags), name: g.name, author: g.by }));
+  const good = pick?.key.startsWith('shelf:') ? st.list?.find(g => 'shelf:' + g.id === pick.key) : undefined;
   const words = loose(q.trim());
-  const shown = useMemo(() => all.filter(e => (!tag || e.tags.includes(tag)) && (!words || loose([e.name, e.author, e.about, ...e.tags.map(t => T.tags[t] ?? t)].join(' ')).includes(words))), [all, tag, words]);
+  const shown = useMemo(() => all.filter(e => (!tag || e.tags.includes(tag)) && (from === 'people' || !words || loose([e.name, e.author, e.about, ...e.tags.map(t => T.tags[t] ?? t)].join(' ')).includes(words))), [all, tag, words]);
 
   const canDock = !!ws?.moonfilesInstalled;
   const nowDock = ws ? dockOf(ws.dock) : {};
@@ -87,6 +87,7 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
     if (parts.dock && pick.dock && canDock) await setDock(inFull(pick.dock));
     sessionStorage.setItem('fm.before', JSON.stringify(was));
     setBefore(was);
+    if (pick.key.startsWith('shelf:')) st.used(pick.key.slice(6));
     flash(T.applied(pick.name));
   });
   const undo = () => doing(async () => {
@@ -122,11 +123,13 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
           {pick && <div className="mk-parts" role="group" aria-label={T.parts}>
             {chip('win', T.win)}{chip('notch', T.notch)}{pick.dock && chip('dock', T.dock, canDock ? undefined : T.dockNeeds)}
           </div>}
+          {good && <GoodActs key={good.id} g={good} s={st} flash={flash} onReport={setRep} />}
           {before && <button type="button" className="btn ghost sm" disabled={busy} onClick={undo}><Ic n="undo" sw={1.9} size={13} />{T.undo}</button>}
           {pick && <button type="button" className="btn sm" disabled={busy || !some} title={some ? undefined : T.nothing} onClick={apply}>{T.apply}</button>}
         </div>
         {pick?.dock && canDock && parts.dock && !ws?.dock.enabled && <p className="mk-hint">{T.dockOff}</p>}
       </div>
+      {rep && <GoodReport key={rep.id} g={rep} flash={flash} onClose={() => setRep(null)} />}
       {err && <p className="err" role="alert">{err}</p>}
 
       <div className="mk-pick">
@@ -138,18 +141,19 @@ export function MarketTab({ L, look, theme, list, pickTheme, setLook, flash }: {
         {TAGS.map(t => <button key={t} type="button" className={'mk-tag' + (tag === t ? ' on' : '')} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)}>{T.tags[t]}</button>)}
       </div>}
 
-      {from === 'people' && !shelf && <p className="muted" role="status">{T.loading}</p>}
-      {from === 'people' && shelf && (shelf.state || !shelf.items.length) && <div className="mk-note"><span>{shelf.state === 'closed' ? T.closed : shelf.state === 'offline' ? T.offline : T.empty}</span><button type="button" className="btn ghost sm" onClick={load}>{T.again}</button></div>}
+      {from === 'people' && <StoreHead s={st} />}
+      {from === 'people' && !st.list && <p className="muted" role="status">{T.loading}</p>}
       {from === 'mine' && !mine.length && <p className="muted">{T.mineEmpty}</p>}
       {all.length > 0 && !shown.length && <p className="muted">{T.none}</p>}
       <div className="mk-grid">
         {shown.map(e => (
           <button key={e.key} type="button" className={'mk-card' + (pick?.key === e.key ? ' on' : '')} aria-pressed={pick?.key === e.key} onClick={() => choose(e)}>
             <DeskStage look={{ ...LOOK, ...e.look } as Look} theme={e.theme} dock={e.dock ?? nowDock} wallpaper={wallpaper} />
-            <span><b>{e.name}</b><small>{e.author || e.tags.map(t => T.tags[t] ?? t).join(', ')}</small></span>
+            <span><b>{e.name}</b><small>{e.author || e.tags.map(t => T.tags[t] ?? t).join(', ')}{(g => g && (g.hidden ? ' · ' + S.hidden : g.likes > 0 ? <i className="st-n"><Ic n="star" sw={2} size={10} />{g.likes}</i> : null))(st.list?.find(g => 'shelf:' + g.id === e.key))}</small></span>
           </button>
         ))}
       </div>
+      {from === 'people' && <StoreHead s={st} onMore />}
 
       <div className="grp">{T.shareTitle}</div>
       <p className="muted note">{T.shareSub}</p>

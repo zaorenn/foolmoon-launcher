@@ -661,6 +661,17 @@ fn whisper(samples: &[f32]) -> Result<String, String> {
     whisper_cli(samples)
 }
 
+/// A short piece of what somebody else says, for the captions of a call: quick, or not at all.
+pub fn caption(samples: &[f32]) -> Option<String> {
+    // (over silence Whisper writes a word of its own)
+    if samples.iter().map(|x| x * x).sum::<f32>() < 0.000_004 * samples.len() as f32 {
+        return None;
+    }
+    crate::whisper::warm();
+    let t = clean_whisper(&transcribe(samples, true, Duration::from_secs(6))?.ok()?);
+    (!t.is_empty()).then_some(t)
+}
+
 fn whisper_cli(samples: &[f32]) -> Result<String, String> {
     let (exe, model) = crate::components::whisper().ok_or("whisper not installed")?;
     let file = std::env::temp_dir().join(format!("foolmoon-dictation-{}.wav", std::process::id()));

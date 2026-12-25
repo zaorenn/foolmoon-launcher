@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.9.0-beta.21
+
+### MoonCall: messages
+- Write a message anew after it is sent (hover it, or press ↑ in an empty box), and send one on to up to five chats.
+- Look for a message with `Ctrl+F` in one conversation, or in the search of the list through all of them. A press lands on it, however old it is.
+- Send a message later, at a time you choose. New messages can also disappear by themselves after an hour, a day, a week or a month.
+- An address you send shows its title and picture. Only your PC opens the page. Settings ▸ Chat turns it off.
+- What you write to a friend whose PC is off reaches them, even if yours is off when they come back: it waits sealed on the account server and is deleted once they have it. Both of you need a FoolMoon account; there is a switch for it.
+
+### MoonCall: groups and calls
+- Groups have channels, up to 20, some of them for announcements only. Helpers can look after the group with you.
+- Live captions in a call. Whisper on your PC writes them; the sound goes nowhere.
+- Go invisible: friends see you as away, and your messages still come and go.
+- Report somebody. Their last messages go along only if you tick that.
+
+### Nobody keeps your backup but you
+- Friends no longer keep a sealed backup for each other, and what they kept is deleted from their PCs.
+- Instead you can keep your conversations sealed in your own FoolMoon account: 25 MB, off until you turn it on. You see how much each one takes and can leave some out. A server of your own (MoonKeep) still works.
+
+### Account and store
+- What you set on one PC is set on your others within a few minutes. A switch in Settings ▸ Account turns it off.
+- The store is open in Discover and in Widgets: looks and widgets people made, by likes, use or age. Put in your own under your username, like, report, and take yours out again. Looking and using needs no account.
+
+### MoonPlay among the apps
+- MoonPlay and MoonCall stand on the search window's Apps page. Open them there and choose whether they are in the Start menu.
+
 ## 0.9.0-beta.20
 
 ### A theme, or liquid glass

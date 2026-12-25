@@ -10,7 +10,7 @@ import { buttonOf, type Held, heldKey, holdKey, keyOf } from './ptt';
 import { HIGH, LOW, voicing } from './voicing';
 import { Backup } from './backup';
 import { Profile } from './profile';
-import { ask, L, say, type Snap, T } from './parts';
+import { ask, L, M, say, type Snap, T } from './parts';
 import { type Call, openMic, voice, type Voice } from './rtc';
 import { SheetBox } from './sheets';
 
@@ -109,7 +109,7 @@ export function Setup({ onDress, first = 'me', snap, call, load, onClose, words,
   const [dev] = useDevices(call);
   const all = useAll();
   const [points, setPoints] = useState(() => localStorage.getItem('call.marks') !== '0');
-  const fail = (e: unknown) => setBad(say(e));
+  const fail = (e: unknown) => setBad(say(e)), veiled = !!snap.veil;
   const tell = (what: { do: string } & Record<string, unknown>) => { setBad(''); ask(what).then(load, fail); };
   const share = (p: Partial<{ music: boolean; focus: boolean }>) => tell({ do: 'share', music: false, focus: false, ...snap.share, ...p });
   const sound = (k: keyof Voice, on: boolean) => { localStorage.setItem('call.' + k, on ? '1' : '0'); setV(voice()); call?.mic(); };
@@ -146,6 +146,8 @@ export function Setup({ onDress, first = 'me', snap, call, load, onClose, words,
           </>}
           {page === 'chat' && <>
             <Row title={T.zWords}><span className="seg2" role="radiogroup" aria-label={T.zWords}>{WORDS.map(n => <button key={n} role="radio" aria-checked={words === n} className={words === n ? 'on' : ''} onClick={() => onWords(n)}>{pct(n)}</button>)}</span></Row>
+            <Row title={M.links} sub={veiled ? M.veil : M.linksSub}><Sw on={!!snap.links} label={M.links} onChange={on => { if (!veiled) tell({ do: 'links', on }); }} /></Row>
+            <Row title={M.post} sub={veiled ? M.veil : snap.postOn && !snap.post ? `${M.postSub} ${M.postAway}` : M.postSub}><Sw on={!veiled && !!snap.postOn} label={M.post} onChange={on => { if (!veiled) tell({ do: 'post', on }); }} /></Row>
             <Row title={T.aTitle}><button className="act" onClick={onDress}><Ic n="palette" size={15} />{T.aOpen}</button></Row>
             <Row title={T.zSizes} sub={T.zSizesSub}><button className="act" onClick={onSizes}>{T.zReset}</button></Row>
           </>}

@@ -109,6 +109,7 @@ const P: Record<string, string> = {
   phones: '<path d="M4 15.5V12a8 8 0 0 1 16 0v3.5"/><g class="i2"><rect x="3.5" y="13.5" width="4.5" height="7" rx="2"/><rect x="16" y="13.5" width="4.5" height="7" rx="2"/></g>',
   phonesoff: '<path d="M4 15.5V12c0-1.7.5-3.2 1.4-4.5M8.6 4.8A8 8 0 0 1 20 12v3.5"/><path d="M8 15.5v3a2 2 0 0 1-4.5 0v-3a2 2 0 0 1 2-2M20.5 15v-1.5H18a2 2 0 0 0-2 2"/><path d="M4 4l16 16"/>',
   hash: '<path d="M9.5 4L7.5 20M16.5 4l-2 16M4.5 9h15.5M4 15h15.5"/>',
+  key: '<circle cx="8" cy="15.5" r="4"/><path d="M11 12.7L20 4M16.5 7.4l2.8 2.8"/>',
   crown: '<path d="M4 17.5L3 7.5l5 3.5 4-6 4 6 5-3.5-1 10z"/>',
 };
 export function Ic({ n, sw = 1.7, size }: { n: string; sw?: number; size?: number }) {

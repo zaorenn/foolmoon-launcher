@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, emit, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { ask, Face, Hue, say, type Snap, T } from '../call/parts';
+import { ask, Face, Hue, say, type Snap, T, M } from '../call/parts';
 import './call.css';
 
 type Helpers = 'free' | 'own' | 'off';
@@ -62,7 +62,7 @@ export function CallTab({ Field, Toggle, onSwitch, flash }: Parts & { onSwitch: 
         <Ways snap={snap} load={load} onBad={t => flash(t, true)} Field={Field} Toggle={Toggle} />
         <Field title={T.sTake} sub={T.sTakeSub}><Toggle on={!!snap.welcome} label={T.sTake} onChange={v => ask({ do: 'welcome', on: v }).then(load, e => flash(say(e), true))} /></Field>
         <Field title={T.sFolder} sub={snap.folder}><button className="btn" onClick={() => api.open(snap.folder).catch(e => flash(String(e), true))}>{T.sFolderShow}</button></Field>
-        {snap.keep && <Field title={T.dKeep} sub={!snap.keep.saved ? T.bkNoKeySub : snap.keep.with.length || snap.keep.server?.at ? T.bkSafe(snap.keep.with.length + (snap.keep.server?.at ? 1 : 0)) : T.bkNoneSub}><button className="btn" onClick={() => invoke('call_open', { conv: null }).then(() => emit('call-setup', 'keep')).catch(() => {})}>{T.bkBarGo}</button></Field>}
+        {snap.keep && <Field title={T.dKeep} sub={M.acSub}><button className="btn" onClick={() => invoke('call_open', { conv: null }).then(() => emit('call-setup', 'keep')).catch(() => {})}>{T.bkBarGo}</button></Field>}
         <p className="cw-sub">{T.sKept}</p>
       </>}
     </>

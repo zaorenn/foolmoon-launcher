@@ -1,6 +1,7 @@
 // The other FoolMoon apps: installing, updating, opening, closing and removing them, and what each
 // really uses. It took the place of MoonHub. (src-tauri/src/family.rs does the work.)
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { api, dec, family, lang, on, type FamilyApp, type FamilyPage, type Health } from '../../ui/bridge';
 import { AppIcon, Ic } from '../../ui/icons';
 import { litPath } from '../../ui/moon';
@@ -17,6 +18,9 @@ const T = i18n.T[L];
 const STALE = 30 * 60_000;
 /** How often memory and state are read while the page is open. */
 const EVERY = 2000;
+
+/** They run in FoolMoon and come with it, so there is nothing to download: only to open, and to have in the Start menu. */
+const OWN = [{ id: 'mooncall', name: 'MoonCall', open: () => invoke('call_open', { conv: null }) }, { id: 'moonplay', name: 'MoonPlay', open: () => invoke('play_open') }];
 
 const mb = (b: number) => (b >= 1e9 ? `${dec(b / 1073741824, 2)} GB` : `${dec(b / 1048576, b < 10485760 ? 1 : 0)} MB`);
 const ago = (at: number) => {
@@ -66,6 +70,9 @@ export function AppsView({ onBack, hide, initial = '' }: { onBack: () => void; h
   const [armed, setArmed] = useState('');
   const [stuck, setStuck] = useState('');
   const [said, setSaid] = useState<Record<string, string>>({});
+  const [links, setLinks] = useState<string[]>([]);
+  const seeLinks = useCallback(() => { invoke<string[] | null>('own_apps').then(l => setLinks(l ?? []), () => {}); }, []);
+  useEffect(seeLinks, [seeLinks]);
   const jobs = useJobs();
   const asked = useRef(false);
 
@@ -120,8 +127,15 @@ export function AppsView({ onBack, hide, initial = '' }: { onBack: () => void; h
   useEffect(() => { family.health().then(h => setHealth(h ?? []), () => {}); }, [runs]);
   const items: Item[] = useMemo(() => {
     const f = loose(q.trim());
+    const mine: Item[] = OWN.filter(a => !f || loose(a.name + ' ' + T.told[a.id].role).includes(f)).map(a => {
+      const on = links.includes(a.id);
+      return { key: a.id, section: T.inside, icon: <AppIcon id={a.id} size={22} />, title: a.name, acts: [
+        { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => run(a.id, a.open(), hide) },
+        { id: 'link', title: T.start, icon: 'pin', on, sep: true, run: () => run(a.id, invoke('own_app_link', { id: a.id, on: !on }), seeLinks) },
+      ] };
+    });
     const rank = (a: FamilyApp) => (a.retired ? 2 : a.installed ? 0 : 1);
-    return apps.filter(a => !f || loose(a.name + ' ' + (T.told[a.id]?.role ?? '')).includes(f)).sort((a, b) => rank(a) - rank(b)).map(a => ({
+    const all = apps.filter(a => !f || loose(a.name + ' ' + (T.told[a.id]?.role ?? '')).includes(f)).sort((a, b) => rank(a) - rank(b)).map(a => ({
       key: a.id,
       section: [T.here, T.there, T.old][rank(a)],
       icon: <AppIcon id={a.id} size={22} />,
@@ -129,9 +143,19 @@ export function AppsView({ onBack, hide, initial = '' }: { onBack: () => void; h
       accessory: a.newer ? <span className="fdot" title={T.dot} aria-label={T.dot} /> : a.running ? mb(a.memory) : undefined,
       acts: actsFor(a),
     }));
-  }, [apps, q, jobs, armed, stuck, page]);
+    const at = all.findIndex(i => i.section !== T.here);
+    return at < 0 ? [...all, ...mine] : [...all.slice(0, at), ...mine, ...all.slice(at)];
+  }, [apps, q, jobs, armed, stuck, page, links]);
 
   const detail = (it: Item) => {
+    const own = OWN.find(x => x.id === it.key);
+    if (own) return (
+      <div className="fam" key={own.id}>
+        <header className="fhead"><Emblem id={own.id} /><div><h2>{own.name}</h2><p className="role">{T.told[own.id].role}</p></div></header>
+        <div className="famb">{said[own.id] ? <p className="bad" role="alert">{said[own.id]}</p> : <p>{T.told[own.id].more}</p>}<p className="dim">{T.insideSub}</p></div>
+        <dl className="meta two"><div><dt>{T.state}</dt><dd>{T.ready}</dd></div><div><dt>{T.startMenu}</dt><dd>{links.includes(own.id) ? T.startOn : T.startOff}</dd></div></dl>
+      </div>
+    );
     const a = apps.find(x => x.id === it.key);
     if (!a) return null;
     const h = health.find(x => x.id === a.id);

@@ -7,7 +7,7 @@ import { encode, readDesk, readOwn, type Spec } from '../widgets/spec';
 import { WidgetView } from '../widgets/view';
 import { SIZES } from '../widgets/spec';
 import { sit } from './gift';
-import { ask, say, T } from './parts';
+import { ask, M, say, T } from './parts';
 
 /** The widgets that can be given: one's own, and those hanging on the desktop. */
 const widgets = (): Spec[] => {
@@ -15,7 +15,7 @@ const widgets = (): Spec[] => {
   return l.filter(x => { const k = JSON.stringify([x.name, x.layers, x.skin, x.accent]); return !seen.has(k) && !!seen.add(k); }).slice(0, 12);
 };
 
-export function Plus({ conv, off, onFile, onPool, onPoll, onBad }: { conv: string; off: boolean; onFile: () => void; onPool: () => void; onPoll: () => void; onBad: (t: string) => void }) {
+export function Plus({ conv, off, onFile, onPool, onPoll, onLater, onBad }: { conv: string; off: boolean; onFile: () => void; onPool: () => void; onPoll: () => void; onLater: () => void; onBad: (t: string) => void }) {
   const [open, setOpen] = useState<'' | 'all' | 'widget' | 'focus'>('');
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => { setOpen(''); }, [conv]);
@@ -31,6 +31,7 @@ export function Plus({ conv, off, onFile, onPool, onPoll, onBad }: { conv: strin
         {item('attach', T.attach, T.attachSub, () => { setOpen(''); onFile(); }, true)}
         {item('box', T.toPool, T.toPoolSub, () => { setOpen(''); onPool(); })}
         {item('list', T.gPoll, T.plSub, () => { setOpen(''); onPoll(); })}
+        {item('timer', M.later, M.laterSub, () => { setOpen(''); onLater(); })}
         {item('palette', T.giveLook, T.giveLookSub, look)}
         {item('square', T.giveWidget, T.giveWidgetSub, () => setOpen('widget'))}
         {item('note', T.giveSong, T.giveSongSub, () => { setOpen(''); ask({ do: 'give-song', conv }).catch(e => onBad(say(e))); })}

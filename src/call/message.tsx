@@ -5,7 +5,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { api } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { GiftCard } from './gift';
-import { ask, CALLS, clock, Face, type FileInfo, Hold, type Move, type Msg, pace, say, size, span, T } from './parts';
+import { LinkCard } from './extra';
+import { ask, brief, clock, Face, type FileInfo, Hold, M, type Move, type Msg, pace, say, shortDay, size, T } from './parts';
 
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 /** Addresses in a message open in the browser, whole and as they were written. */
@@ -52,39 +53,51 @@ function FileCard({ m, conv, mine, moving }: { m: Msg; conv: string; mine: boole
   );
 }
 
-export type Shown = { m: Msg; conv: string; who: { id: string; name: string; hue: number; on: boolean }; head: boolean; when: string; reTo?: { who: string; hue: number; text: string }; moving?: Move; me: string; note?: string; name: (id: string) => string; onReply: (m: Msg) => void };
+export type Shown = { m: Msg; conv: string; who: { id: string; name: string; hue: number; on: boolean }; head: boolean; when: string; reTo?: { who: string; hue: number; text: string }; moving?: Move; me: string; note?: string; name: (id: string) => string; onReply: (m: Msg) => void; onEdit: (m: Msg) => void; onForward: (m: Msg) => void; onReport: (m: Msg) => void; onGo: (id: string) => void };
 
-export const Message = memo(function Message({ m, conv, who, head, when, reTo, moving, me, note, name, onReply }: Shown) {
+export const Message = memo(function Message({ m, conv, who, head, when, reTo, moving, me, note, name, onReply, onEdit, onForward, onReport, onGo }: Shown) {
   const mine = !m.from;
   const [pick, setPick] = useState(false);
+  const [more, setMore] = useState<'' | 'dn' | 'up'>('');
   if (m.call) {
-    const talked = m.call.kind === 'talked';
-    return <div className={'line-note' + (talked ? ' ok' : '')}><i><Ic n={talked ? 'phone' : 'hang'} size={15} /></i><span>{talked ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed}</span><time>{clock(m.at)}</time></div>;
+    const talked = m.call.kind === 'talked', fade = m.call.kind === 'fade';
+    return <div className={'line-note' + (talked ? ' ok' : fade ? ' calm' : '')}><i><Ic n={talked ? 'phone' : fade ? 'timer' : 'hang'} size={15} /></i><span>{brief(m)}</span><time>{clock(m.at)}</time></div>;
   }
   const poll = m.gift?.kind === 'poll';
   const did = Object.entries(m.react ?? {});
   const count = did.reduce<Record<string, string[]>>((a, [id, e]) => { (a[e] ??= []).push(id); return a; }, {});
   const react = (e: string) => { setPick(false); ask({ do: 'react', conv, id: m.id, emoji: m.react?.[me] === e ? '' : e }).catch(() => {}); };
+  const can = !!m.text && !m.gift && !m.file;
+  const item = (icon: string, t: string, go: () => void, c = '') => <button type="button" role="menuitem" className={c} onClick={() => { setMore(''); go(); }}><Ic n={icon} size={15} />{t}</button>;
   return (
-    <div className={'m' + (mine ? ' mine' : '') + (head ? ' head' : '') + (pick ? ' open' : '')} id={'m-' + m.id}>
-      {reTo && <button type="button" className="quote" onClick={() => document.getElementById('m-' + m.re)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}><b style={{ ['--hue' as string]: reTo.hue }}>{reTo.who}</b><span>{reTo.text}</span></button>}
+    <div className={'m' + (mine ? ' mine' : '') + (head ? ' head' : '') + (pick || more ? ' open' : '')} id={'m-' + m.id}>
+      {reTo && <button type="button" className="quote" onClick={() => onGo(m.re!)}><b style={{ ['--hue' as string]: reTo.hue }}>{reTo.who}</b><span>{reTo.text}</span></button>}
       <span className="mav">{head ? <Face who={who.id} hue={who.hue} on={who.on} size={40} /> : <time>{clock(m.at)}</time>}</span>
       <div className="mb">
         {head && <div className="mh"><b style={{ ['--hue' as string]: who.hue }}>{who.name}</b><time>{when}</time></div>}
         <div className={'bub' + (m.gone ? ' gone' : '') + (m.text && !m.gone && onlyEmoji(m.text) ? ' jumbo' : '')}>
+          {m.fwd && !m.gone && <span className="fwd"><Ic n="send" size={11} />{M.fwd}</span>}
           {m.pin && !m.gone && <span className="pinm" title={T.pinned}><Ic n="pin" size={11} /></span>}
           {m.gone ? T.gone : m.gift ? <GiftCard g={m.gift} conv={conv} id={m.id} mine={mine} me={me} react={m.react} name={name} /> : m.file ? <FileCard m={m} conv={conv} mine={mine} moving={moving} /> : <Words text={m.text ?? ''} />}
+          {!m.gone && (!!m.edited || !!m.until) && <small className="mrk">{!!m.until && <span title={M.goesAt(`${shortDay(m.until)} ${clock(m.until)}`)}><Ic n="timer" size={11} /></span>}{!!m.edited && M.edited}</small>}
+          {!m.gone && m.link && !!m.text?.includes(m.link.url) && <LinkCard l={m.link} />}
         </div>
         {did.length > 0 && !poll && <div className="did">{Object.entries(count).map(([e, ids]) => <button key={e} className={ids.includes(me) ? 'on' : ''} title={ids.map(i => (i === me ? T.you : name(i))).join(', ')} onClick={() => react(e)}>{e}<b>{ids.length}</b></button>)}</div>}
         {note && <small className="rcpt">{note}</small>}
       </div>
       {!m.gone && (
-        <span className="mt" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPick(false); }}>
-          {!poll && <button title={T.react} aria-label={T.react} aria-expanded={pick} onClick={() => setPick(p => !p)}><Ic n="smile" size={17} /></button>}
+        <span className="mt" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setPick(false); setMore(''); } }} onKeyDown={e => { if (e.key === 'Escape' && more) { e.stopPropagation(); setMore(''); e.currentTarget.querySelector<HTMLElement>('[aria-haspopup]')?.focus(); } }}>
+          {!poll && <button title={T.react} aria-label={T.react} aria-expanded={pick} onClick={() => { setMore(''); setPick(p => !p); }}><Ic n="smile" size={17} /></button>}
           <button title={T.reply} aria-label={T.reply} onClick={() => onReply(m)}><Ic n="answer" size={17} /></button>
-          <button title={m.pin ? T.unpin : T.pin} aria-label={m.pin ? T.unpin : T.pin} onClick={() => ask({ do: 'pin', conv, id: m.id, on: !m.pin }).catch(() => {})}><Ic n="pin" size={16} /></button>
-          {m.text && !m.gift && <button title={T.copy} aria-label={T.copy} onClick={() => navigator.clipboard.writeText(m.text!).catch(() => {})}><Ic n="copy" size={16} /></button>}
-          <button className="del" title={mine ? T.takeBack : T.hide} aria-label={mine ? T.takeBack : T.hide} onClick={() => ask({ do: 'take-back', conv, id: m.id }).catch(() => {})}><Ic n="trash" size={16} /></button>
+          {mine && can && <button title={M.edit} aria-label={M.edit} onClick={() => onEdit(m)}><Ic n="pen" size={16} /></button>}
+          <button title={M.more} aria-label={M.more} aria-haspopup="menu" aria-expanded={!!more} onClick={e => { setPick(false); const low = e.currentTarget.getBoundingClientRect().bottom + 230 > innerHeight; setMore(x => (x ? '' : low ? 'up' : 'dn')); }}><Ic n="more" size={16} /></button>
+          {more && <span className={'mmenu ' + more} role="menu" aria-label={M.more}>
+            {(!m.file || m.file.path) && item('send', M.forward, () => onForward(m))}
+            {item('pin', m.pin ? T.unpin : T.pin, () => { ask({ do: 'pin', conv, id: m.id, on: !m.pin }).catch(() => {}); })}
+            {m.text && !m.gift && item('copy', T.copy, () => { navigator.clipboard.writeText(m.text!).catch(() => {}); })}
+            {!mine && item('alert', M.report, () => onReport(m))}
+            {item('trash', mine ? T.takeBack : T.hide, () => { ask({ do: 'take-back', conv, id: m.id }).catch(() => {}); }, 'del')}
+          </span>}
           {pick && <span className="emo" role="group" aria-label={T.react}>{EMOJI.map(e => <button key={e} className={m.react?.[me] === e ? 'on' : ''} onClick={() => react(e)}>{e}</button>)}</span>}
         </span>
       )}

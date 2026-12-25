@@ -3,7 +3,7 @@
 export const T = {
   tr: {
     title: 'FoolMoon hesabı',
-    sub: 'Profilin, arkadaşların ve ayarların yeni bilgisayarında da seninle. Ücretsiz; sohbetlerin gönderilmez.',
+    sub: 'Profilin, arkadaşların ve ayarların yeni bilgisayarında da seninle. Ücretsiz. Sohbetlerin yalnızca sen istersen, kilitli olarak yedeklenir.',
     perkLook: 'Profil ve arkadaşlar',
     perkLinks: 'Tüm ayarların',
     perkSafe: 'Yalnızca sen açabilirsin',
@@ -97,7 +97,7 @@ export const T = {
     oldPassword: 'Şu anki şifre',
     changed: 'Şifren değişti.',
     del: 'Hesabı sil',
-    delSub: 'Hesabın ve sunucudaki yedeğin silinir. Bu bilgisayardakiler kalır.',
+    delSub: 'Hesabın, sunucudaki yedeklerin ve mağazaya koydukların silinir. Bu bilgisayardakiler kalır.',
     delGo: 'Kalıcı olarak sil',
     deleted: 'Hesabın silindi.',
     lockedTitle: 'Yedeğin kilitli',
@@ -118,10 +118,12 @@ export const T = {
     callOver: 'Buradaki MoonCall arkadaşlarının yerini yedektekiler alır.',
     callAway: 'MoonCall başka bir bilgisayarında açık.',
     callHere: 'Buraya taşı',
+    same: 'Ayarlar bilgisayarlarımda aynı olsun', sameSub: 'Birinde değiştirdiğin ayar birkaç dakika içinde öbürlerine de geçer.',
+    chats: 'Sohbet yedeği', chatsOff: 'Kapalı. MoonCall konuşmaların yalnızca bu bilgisayarda.', chatsGo: 'Yönet',
   },
   en: {
     title: 'FoolMoon Account',
-    sub: 'Your profile, friends and settings come along to a new PC. Free; your chats are never sent.',
+    sub: 'Your profile, friends and settings come along to a new PC. Free. Your chats are backed up only if you want that, and locked.',
     perkLook: 'Profile and friends',
     perkLinks: 'All your settings',
     perkSafe: 'Only you can open it',
@@ -215,7 +217,7 @@ export const T = {
     oldPassword: 'Current password',
     changed: 'Your password has changed.',
     del: 'Delete account',
-    delSub: 'Your account and its backup on the server are deleted. What is on this PC stays.',
+    delSub: 'Your account, its backups on the server and what you put in the store are deleted. What is on this PC stays.',
     delGo: 'Delete for good',
     deleted: 'Your account has been deleted.',
     lockedTitle: 'Your backup is locked',
@@ -236,5 +238,7 @@ export const T = {
     callOver: 'The friends in the backup take the place of the MoonCall friends on this PC.',
     callAway: 'MoonCall is on another PC of yours.',
     callHere: 'Move it here',
+    same: 'Keep my settings the same on my PCs', sameSub: 'What you change on one reaches the others within a few minutes.',
+    chats: 'Chat backup', chatsOff: 'Off. Your MoonCall conversations are only on this PC.', chatsGo: 'Manage',
   },
 };

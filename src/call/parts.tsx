@@ -5,11 +5,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { lang } from '../ui/bridge';
 import { litPath } from '../ui/moon';
 import * as i18n from '../i18n/call/main';
+import * as more from '../i18n/call/more';
 import './faces.css';
 import { type Look, type Pic, useLook } from './looks';
 
 export const L = lang();
 export const T = i18n.T[L];
+export const M = more.T[L];
 const loc = L === 'tr' ? 'tr-TR' : 'en-US';
 
 export type Live = { way: 'home' | 'direct' | 'helped'; ms: number } | null;
@@ -23,18 +25,24 @@ export type Ear = { id: string; name: string; hue: number };
 export type Hearing = { along: { who: Ear; state: 'asking' | 'finding' | 'starting' | 'playing' | 'paused' | 'advert' | 'missing'; a?: string | null; b?: string | null } | null; ears: Ear[] };
 export type Gift = { kind: 'look' | 'widget' | 'focus' | 'song' | 'voice' | 'poll'; name: string; code: string };
 export type Pool = { n: number; new: number } | null;
-export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; gift?: Gift; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; /** Kept above the conversation. */ pin?: boolean; gone?: boolean };
-export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number; status?: Status | null; pool?: Pool; look?: Look | null };
+/** What an address in a message leads to, as its sender's PC saw it. */
+export type LinkInfo = { url: string; title: string; about?: string; pic?: string };
+export type Msg = { id: string; from?: string; at: number; text?: string; re?: string; file?: FileInfo; gift?: Gift; call?: { kind: string; secs: number }; to?: string[]; got?: string[]; seen?: string[]; react?: Record<string, string>; /** Kept above the conversation. */ pin?: boolean; gone?: boolean; edited?: number; fwd?: boolean; /** When it goes by itself. */ until?: number; link?: LinkInfo };
+/** Written now, to be sent then. */
+export type Later = { id: string; conv: string; at: number; text: string; re?: string };
+export type Friend = { id: string; name: string; nick: string; hue: number; seen: number; blocked: boolean; muted: boolean; live: Live; last: Msg | null; unread: number; status?: Status | null; pool?: Pool; look?: Look | null; fade?: number; /** What is written while they are away waits for them on the server. */ post?: boolean };
 export type Member = { id: string; name: string; hue: number; joined: boolean; live: Live };
-export type Group = { id: string; name: string; owner: string; joined: boolean; muted: boolean; members: Member[]; last: Msg | null; unread: number; going?: number; pool?: Pool; code?: { code: string; until: number } | null };
+export type Channel = { id: string; name: string; quiet: boolean; last: Msg | null; unread: number; pool?: Pool; fade?: number; going?: number };
+export type Group = { id: string; name: string; owner: string; joined: boolean; muted: boolean; members: Member[]; last: Msg | null; unread: number; going?: number; pool?: Pool; code?: { code: string; until: number } | null; mods?: string[]; fade?: number; channels?: Channel[] };
 export type CallNow = { id: string; conv: string; peers: string[]; asked: string[]; since: number };
 export type Ring = { id: string; conv: string; from: string; name: string; hue?: number | null; room?: string | null; muted?: boolean };
 export type Snap = {
   on: boolean; runs: boolean; folder: string; /** The privacy level (Settings ▸ Privacy). */ veil?: string;
-  me?: { id: string; name: string; hue: number; status?: Status; look?: Look }; share?: { music: boolean; focus: boolean; play: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
+  me?: { id: string; name: string; hue: number; status?: Status; look?: Look; /** Not shown as here. */ unseen?: boolean }; share?: { music: boolean; focus: boolean; play: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
   hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean; conv?: string; name?: string; pool?: boolean }[]; /** Files friends send come in without a question. */ welcome?: boolean; /** Short sounds in a call. */ cues?: boolean;
-  /** One's own backup and those kept for friends. */
+  later?: Later[]; /** The account carries letters now; and whether that is wanted. */ post?: boolean; postOn?: boolean; /** Addresses get a preview. */ links?: boolean;
+  /** The backup on a server of one's own. */
   keep?: import('./backup').Kept;
 };
 
@@ -42,16 +50,17 @@ export type Snap = {
 export const pace = (m: Move) => (m.v && m.v > 1 ? `${T.perSec(size(m.v))} · ${T.eta(Math.max(1, Math.round((m.size - m.at) / m.v)))}` : T.left(size(Math.max(0, m.size - m.at))));
 
 /** One conversation of the list: a friend, or a group. */
-export type Conv = { id: string; name: string; group?: Group; friend?: Friend; live: boolean; last: Msg | null; unread: number; muted: boolean };
+export type Conv = { id: string; name: string; group?: Group; friend?: Friend; live: boolean; last: Msg | null; unread: number; muted: boolean; channel?: Channel };
 export type People = Map<string, { name: string; hue: number; live: Live }>;
 export const nameOf = (f: Friend) => f.nick || f.name;
 export const wayName = (l: Live) => (l ? T[l.way] : T.away);
 /** Why a call came to nothing. */
 export const CALLS: Record<string, string> = { missed: T.nMissed, declined: T.nDeclined, busy: T.nBusy, 'no-answer': T.nNo };
+const callNote = (k: { kind: string; secs: number }) => (k.kind === 'talked' ? T.nTalked(span(k.secs)) : k.kind === 'fade' ? (k.secs ? M.fadeOn(M.fades.find(f => f[0] === String(k.secs))?.[1] ?? span(k.secs)) : M.fadeEnd) : CALLS[k.kind] ?? T.nMissed);
 
 export const ask = <R = null,>(what: { do: string } & Record<string, unknown>) => invoke<R>('call_do', { what });
 /** A message in one line, for a list. */
-export const brief = (m: Msg) => (m.gone ? T.dropped : m.call ? (m.call.kind === 'talked' ? T.nTalked(span(m.call.secs)) : CALLS[m.call.kind] ?? T.nMissed) : m.file ? m.file.name : m.gift ? (m.gift.kind === 'voice' ? m.gift.name : `${{ focus: T.gFocus, look: T.gLook, widget: T.gWidget, song: T.gSong, poll: T.gPoll }[m.gift.kind]} · ${m.gift.name}`) : m.text ?? '');
+export const brief = (m: Msg) => (m.gone ? T.dropped : m.call ? callNote(m.call) : m.file ? m.file.name : m.gift ? (m.gift.kind === 'voice' ? m.gift.name : `${{ focus: T.gFocus, look: T.gLook, widget: T.gWidget, song: T.gSong, poll: T.gPoll }[m.gift.kind]} · ${m.gift.name}`) : m.text ?? '');
 /** The status in one line, what is done right now first: that is what changes. */
 export const doing = (s: Status | null | undefined, now = Date.now()) => {
   const d = s?.doing;
@@ -72,6 +81,8 @@ export const shortDay = (ms: number) => new Date(ms).toLocaleDateString(loc, { d
 /** How the call stands, as the window it lives in tells the notch. */
 export type Desk = { mic: boolean; deaf: boolean; me: string; name: string; who: { id: string; name: string; hue: number }[] };
 export { type Move, moved } from './move';
+/** Room on the server, counted as it is given: 25 MB are 25 times 1024 times 1024. */
+export const room = (n: number) => (n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(Math.round(n / 104857.6) / 10).toLocaleString(loc)} MB`);
 export const size = (b: number) => (b < 1000 ? `${b} B` : b < 1e6 ? `${Math.round(b / 1000)} KB` : b < 1e9 ? `${(b / 1e6).toLocaleString(loc, { maximumFractionDigits: 1 })} MB` : `${(b / 1e9).toLocaleString(loc, { maximumFractionDigits: 2 })} GB`);
 export const span = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s) % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 

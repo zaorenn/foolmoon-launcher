@@ -185,8 +185,8 @@ list. Groups stand down the left edge, each with a place to write and a voice ro
 in the notch and is answered there; during a call a small island beside the notch has the microphone
 and the red button. A shared game keeps moving: when the line is short the picture gets smaller, not
 slower. A file that could run something is taken by holding its button down, so nothing arrives by a
-stray click. If your PC is wiped, a personal key brings your profile, friends and messages back from the friends who keep
-them sealed. It has its own entry in the Start menu and its own button on the taskbar. Off until you turn
+stray click. If your PC is wiped, a sealed backup in your FoolMoon account brings your profile, friends and messages back, if you
+turned it on; nobody else's PC holds one. It has its own entry in the Start menu and its own button on the taskbar. Off until you turn
 it on in Settings ▸ MoonCall.
 
 Every conversation has a pool where files, notes, links, looks and widgets stay for everybody in it, and come
@@ -430,12 +430,19 @@ and one focus session, straight from one another on this PC, with no server betw
   them, live, a moving wallpaper too; beside a theme they are of its material.
 - 30 ready ones, 15 themes, 8 layouts, and a workshop. A widget is a line of text to share, and holds
   only words, numbers and colours, so one from somebody else cannot run anything. It can be sent as a
-  picture that carries it, and the community's are on a shelf of their own.
+  picture that carries it, and what others made is in the store: liked, used and reported by anybody with an
+  account, looked at and used without one.
 
 ### MoonCall
 
-- Messages with replies, reactions and taking back; files up to 10 GB; voice, video and screen sharing; groups of up to 24, with
+- Messages with replies, reactions, editing, forwarding and taking back; files up to 10 GB; voice, video and screen sharing; groups of up to 24, with
   a code to come in by; up to eight in one call.
+- Look for a message in one conversation (`Ctrl+F`) or in all of them at once, and land on it, however old it is.
+- Groups with up to 20 channels, some of them for announcements only, and helpers who look after the group with you.
+- Send a message later, at the time you choose. Or let new ones disappear by themselves after an hour, a day, a week or a month.
+- An address you send shows its title and picture. Only your PC opens the page, never your friend's; it can be turned off.
+- Live captions in a call: what the others say is written down by Whisper on this PC, and the sound goes nowhere.
+- Go invisible and still write and be written to. Report somebody, with their last messages only if you tick that.
 - The chat stays beside the call, or below it. Open another conversation and the call shrinks to a picture you can drag and size; or
   make it a small window that stays over everything else.
 - Arrange the window while you look at it: bubbles or lines, the list left or right, the spacing, and which cards stand at the side.
@@ -448,16 +455,16 @@ and one focus session, straight from one another on this PC, with no server betw
 - On a screen a friend shares, click or draw to show them where: it appears on their real screen and fades by itself.
 - Two PCs connect to each other directly and everything between them is encrypted from end to end. When there is no direct way (two
   strict home networks), a helper server passes on what is already encrypted; then files are limited to 25 MB.
-- What you write to a friend who is away waits on your PC and goes out when you are both on.
+- What you write to a friend who is away reaches them although your PC is off by then: if you both have a FoolMoon account it waits
+  sealed on the server, up to 30 days, and is deleted there once they have it. Without an account it waits on your PC until you are both on.
 - A friend's file shows its name, size and kind first and is taken by holding the button. Programs carry a warning, nothing opens by
   itself, and Windows is told that the file came from outside.
 - A profile, free down to the last frame: a picture or GIF of your own, another as the cover, two colours, frames, a few words.
 - Whoever shares a screen decides whether others may draw on it; whoever watches decides how loud it is for them.
-- A backup that outlives the PC, with no account and nothing to install: up to five friends keep it for you, sealed, and only your
-  personal key opens it. On a new PC you type the key; a friend who is online finds you and hands it over, usually within a minute.
-- A second step for it, if you want one: a backup code, and passkeys on your phone or a security key.
-- For companies and anybody with a server: [MoonKeep](docs/moonkeep.md), one small program that keeps the backups instead of friends,
-  or beside them. It cannot read them either.
+- A backup that outlives the PC, if you turn it on: your conversations sealed in your FoolMoon account, 25 MB for each person. You see
+  how much each one takes and leave out what you like. Nobody else's PC holds anything of yours.
+- For companies and anybody with a server: [MoonKeep](docs/moonkeep.md), one small program that keeps the backups. It cannot read them
+  either. A personal key opens them, with a second step if you want one: a backup code, and passkeys on your phone or a security key.
 - A safety number both of you can read out; mute, block, a name of your own for each friend.
 - In Settings ▸ MoonCall: the free helper servers of the [iroh](https://iroh.computer) project, one of your own, or none; and hiding
   your internet address from friends.
@@ -482,7 +489,10 @@ and one focus session, straight from one another on this PC, with no server betw
 
 ### Account
 
-- Only if you want one, and free: your profile, MoonCall friends, look and settings come along to a new PC. Chats are never sent.
+- Only if you want one, and free: your profile, MoonCall friends, look and settings come along to a new PC. MoonCall's conversations do so
+  only if you turn that on, and sealed.
+- What you set on one PC is set on your others within a few minutes, if you like it so.
+- The store: put in looks and widgets of your own under your username, like and report what others made.
 - Come in with the Google, Discord or GitHub account you have already: your own browser opens, you allow it there, and FoolMoon never
   sees that account's password. Or with an email address, verified with a code. Which of these are on is said on the page itself.
 - A second step with any authenticator app can be switched on.
@@ -762,7 +772,7 @@ tours again, turns them off, and has a page of live examples of what FoolMoon ca
 | Level | What it does |
 | --- | --- |
 | Full Moon (open) | Everything as you set it. |
-| Half Moon (friends) | Your profile leaves the account server; nobody finds you or sends you a friend request. |
+| Half Moon (friends) | Your profile leaves the account server; nobody finds you or sends you a friend request. No message waits on the server, no conversation is backed up there, and addresses get no preview. |
 | Crescent (hidden) | Also: no file comes in, friends do not see your song, game or focus session, and your internet address is hidden from them (this needs a helper server). |
 | New Moon (this PC only) | Every connection FoolMoon makes may reach this PC alone. MoonCall, backup, updates, online models, connected services, other agents, scripts, downloads and opening web pages are closed. |
 
@@ -771,7 +781,7 @@ MoonAgent can still type into an open browser if you let it use the computer. We
 makes a connection to Microsoft of its own when it starts, as it does for every program that uses it; FoolMoon has no way to turn that off.
 
 FoolMoon needs no account and has no telemetry. (The optional account keeps your email address, your name, what Google, Discord or
-GitHub say about you if you come in through them (your name and the address of your picture there) and a backup that is sealed on your PC before it is sent.) It goes online only for
+GitHub say about you if you come in through them (your name and the address of your picture there) and backups that are sealed on your PC before they are sent.) It goes online only for
 something you ask for:
 
 - **MoonAgent** with a model on this PC sends nothing out. With a model on another computer, your
@@ -790,12 +800,19 @@ something you ask for:
 - **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see
   internet addresses, never what is written or said. Friends see your internet address unless you hide it. Conversations are kept on
   the PCs of those in them, always sealed for your Windows account like the list of friends and this PC's key, and MoonAgent does not read them.
-  Once you saved your personal key, a few friends (or your own server) also keep a backup of your profile, friends, conversations and that
-  key of this PC, sealed with your personal key: they can see that it is yours, how large it is and when it changed, nothing in it. It can be
-  turned off in MoonCall's settings.
+  Nobody else's PC holds a backup of them. In your FoolMoon account they are only if you turn that on: the server sees that it is yours, how
+  many sealed pages there are, how large they are and when they changed, not who you write with or a word of it. The same holds for a server
+  of your own (MoonKeep), if you name one.
+  A message to a friend who is away waits on the account server if you both have an account: sealed, in a box whose name says neither who wrote
+  it nor who it is for. The server sees its size and when it came and went. It is deleted once fetched, or after 30 days; there is a switch for it.
+  The preview of an address you send is fetched by your PC from that page, and goes along in the sealed message. Captions are made on this PC.
+  A report holds the name of who sent it, who it is about, the reason and your words, and the last ten messages only if you tick that; those
+  we can read.
   If you choose a username, the profile you made in MoonCall (name, about, colours, picture, cover) is kept on the account server, readable for
-  signed-in people who type that name in full. A friend request and its answer pass through that server; messages and calls never do.
+  signed-in people who type that name in full. A friend request and its answer pass through that server; calls and files never do.
   Turning the username off deletes the profile and the open requests there; the bare name stays reserved for you for 30 days.
+- **The store** is asked for when you open it. What you put in is public, with your username beside it. The server counts likes and uses of
+  signed-in people.
 - **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
   address of the page in your browser is read only when you ask to open it on another device.
 - **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those

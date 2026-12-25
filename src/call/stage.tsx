@@ -8,7 +8,8 @@ import { Ping } from './ping';
 import { type Call, LINE } from './rtc';
 import { Shared } from './shared';
 import { useFloat } from './float';
-import { type CallNow, Face, type People, span, T } from './parts';
+import { Captions } from './captions';
+import { type CallNow, Face, M, type People, span, T } from './parts';
 
 /** A stream's picture; its sound is played on its own (`Sound`), so a tile that goes away takes nothing with it. */
 function Video({ s, mirror = false }: { s: MediaStream; mirror?: boolean }) {
@@ -50,6 +51,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
   const all = useAll();
   // nobody draws on a friend's screen by accident: the pen is taken, and put down again
   const [pen, setPen] = useState(false);
+  const [cap, setCap] = useState(() => localStorage.getItem('call.captions') === '1');
   const [vol, setVol] = useState(vols);
   const [mine, setMine] = useState<{ cam: MediaStream | null; screen: MediaStream | null }>({ cam: null, screen: null });
   useEffect(() => { const id = setInterval(() => { if (!document.hidden) setT(Date.now()); }, 1000); return () => clearInterval(id); }, []);
@@ -152,6 +154,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
       </div>
       {call.hold && mic && <p className={'ptt' + (call.held ? ' on' : '')}><Ic n={call.held ? 'mic' : 'micoff'} size={14} /><span>{T.dPttNow}</span><kbd>{call.hold.name}</kbd></p>}
       {mini && !tiny && <div className="stgrow" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={T.zStage} title={T.zGrip} onPointerDown={spot.size} onKeyDown={spot.key} />}
+      {cap && !mini && !tiny && peers.length > 0 && <Captions call={call} people={people} />}
       {trouble && <p className="bad" role="alert">{trouble}</p>}
       <div className="ctl">
         <button className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => onMic(!mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
@@ -160,6 +163,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
         {canPen && <button className={'cbtn' + (pen ? ' on' : '')} aria-pressed={pen} title={pen ? T.penOff : T.penOn} aria-label={pen ? T.penOff : T.penOn} onClick={() => setPen(p => !p)}><Ic n="pen" size={18} /></button>}
         {scr && <button className={'cbtn' + (call.pointing ? ' on' : ' nodraw')} aria-pressed={call.pointing} title={call.pointing ? T.drawYes : T.drawNo} aria-label={T.drawMay} onClick={() => call.allow(!call.pointing)}><Ic n="scribble" size={18} /></button>}
         {scr?.label.startsWith('screen:') && <button className="cbtn" title={T.drawOn} aria-label={T.drawOn} onClick={() => { const { width: w = 0, height: h = 0 } = scr.getSettings(); invoke('snap_draw', { on: { label: scr.label, w, h } }).catch(() => {}); }}><Ic n="pen" size={18} /></button>}
+        <button className={'cbtn cap' + (cap ? ' on' : '')} aria-pressed={cap} title={cap ? M.capOff : `${M.capOn}. ${M.capSub}`} aria-label={cap ? M.capOff : M.capOn} onClick={() => { setCap(!cap); localStorage.setItem('call.captions', cap ? '0' : '1'); }}><Ic n="type" size={18} /></button>
         <Board call={call} />
         <span className="devw" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); }} onKeyDown={e => { if (e.key === 'Escape') setMenu(false); }}>
           <button className="cbtn" aria-expanded={menu} title={T.devices} aria-label={T.devices} onClick={() => setMenu(m => !m)}><Ic n="tune" size={18} /></button>

@@ -898,6 +898,22 @@ pub async fn call_link(url: String) -> Option<mooncall::wire::Link> {
 }
 
 #[tauri::command]
+pub fn call_caption_can() -> bool {
+    crate::whisper::server_installed()
+}
+
+/// What was said, in words. The sound comes from the call's window (16 bits, 16 000 a second) and stays on this PC.
+#[tauri::command]
+pub async fn call_caption(sound: String) -> Option<String> {
+    if sound.len() > 900_000 {
+        return None;
+    }
+    let b = crate::packs::b64_decode(&sound)?;
+    let s: Vec<f32> = b.as_chunks::<2>().0.iter().map(|c| f32::from(i16::from_le_bytes(*c)) / 32768.0).collect();
+    tauri::async_runtime::spawn_blocking(move || crate::dictation::caption(&s)).await.ok()?
+}
+
+#[tauri::command]
 pub async fn call_do(what: Do) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || does(what)).await.map_err(|e| e.to_string())?
 }

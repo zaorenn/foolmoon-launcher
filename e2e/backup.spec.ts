@@ -1,57 +1,75 @@
-// MoonCall's backup: the personal key is written down, who keeps the backup, a second step with a passkey, and coming back on a new PC.
+// MoonCall's backup: the personal key is written down, the account and one's own server keep it, a second step with a passkey, and coming back on a new PC.
 import { expect, open, test } from './tauri';
 import { clear } from './clear';
 import { CAN, DO, ELIF, SNAP, t0 } from './callers';
 
 const KEY = 'MOONKEY-ABCD-EFGH-JKLM-NPQR-STVW-XYZ0-1234-5678-9ABC', CODE = 'AAAA-BBBB-CCCC-DDDD-EEEE';
-const KEEP = { saved: false, friends: true, hold: true, second: null as null | { id: string; name: string }[], with: [] as unknown[], server: null as unknown, held: [] as unknown[], other: '', left: 0 };
+const KEEP = { saved: false, second: null as null | { id: string; name: string }[], server: null as unknown, other: '', left: 0 };
 const snap = (more = {}) => ({ ...SNAP, keep: { ...KEEP, ...more } });
 const DOES = { ...DO, map: { ...DO.map, 'keep-key': KEY, 'keep-second-new': CODE } };
-const SAFE = { saved: true, with: [{ id: ELIF, name: 'Elif', at: t0 }, { id: CAN, name: 'Can', at: t0 - 3_600_000 }], held: [{ id: ELIF, name: 'Elif', size: 2_400_000, at: t0 }] };
+const SERVER = { server: { at: t0, bad: '' } }, SAFE = { saved: true, ...SERVER };
+const CHATS = { account: true, here: true, on: true, quiet: false, size: 6_291_456, room: 26_214_400, at: t0, left: 0, each: { [ELIF]: 4_000_000, [CAN]: 1_200_000 }, out: [CAN] };
 type O = Awaited<ReturnType<typeof open>>;
 const did = async (o: O, what: string) => (await o.calls()).filter(c => c.cmd === 'call_do' && (c.args as { what: { do: string } }).what.do === what).map(c => (c.args as { what: Record<string, unknown> }).what);
 
-test('the key is shown when MoonCall is turned on, and has to be typed back', async ({ page }) => {
+test('a new profile is asked for no key: no friend holds anything', async ({ page }) => {
   const o = await open(page, 'call', { answers: { call_state: { on: false, runs: false, folder: '' }, call_do: DOES }, size: [1040, 700] });
-  await expect(page.getByRole('button', { name: 'Turn MoonCall on' })).toBeVisible();
+  await expect(page.getByText('Nobody else’s PC holds a backup of them')).toBeVisible();
   await page.getByLabel('The name your friends see').fill('Serra');
   await o.answer('call_state', snap());
   await page.getByRole('button', { name: 'Turn MoonCall on' }).click();
-  await expect(page.getByRole('heading', { name: 'Save your personal key' })).toBeVisible();
-  await expect(page.locator('.code')).toHaveText(KEY);
-  await expect(page.getByText('nobody can open your backup, and neither can we')).toBeVisible();
-  const saved = page.getByRole('button', { name: 'I saved it' });
-  await expect(saved).toBeDisabled();
-  await page.getByLabel(/last four/).fill('9abd');
-  await expect(saved).toBeDisabled();
-  expect(await clear(page)).toEqual([]);
-  await page.screenshot({ path: test.info().outputPath('key.png') });
-  await page.getByLabel(/last four/).fill('9abc');
-  await saved.click();
-  expect(await did(o, 'keep-saved')).toHaveLength(1);
   await expect(page.getByRole('tab', { name: 'Online' })).toBeVisible();
+  await expect(page.locator('.bkbar')).toHaveCount(0);
 });
 
-test('until the key is saved the window asks for it, and the bar leads to the page', async ({ page }) => {
-  const o = await open(page, 'call', { answers: { call_state: snap(), call_do: DOES }, size: [1040, 700] });
-  await page.locator('.bkbar').getByRole('button', { name: 'Backup settings' }).click();
-  await expect(page.getByRole('tab', { name: 'Backup' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.bkst')).toContainText('The backup has not started yet');
-  await o.answer('call_state', snap(SAFE));
-  await page.getByLabel(/last four/).fill('9ABC');
-  await page.getByRole('button', { name: 'I saved it' }).click();
-  await expect(page.locator('.bkst')).toContainText('Your backup is in 2 places');
-  await expect(page.locator('.bkbar')).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath('page.png') });
-  await page.getByRole('switch', { name: 'Keep my friends’ backups' }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath('low.png') });
+test('the conversations in the account: on and off, how full it is, and what is left out', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: snap(), call_do: DOES, cloud_chats: { ...CHATS, account: false, on: false } }, size: [1040, 700] });
+  await page.getByRole('button', { name: 'MoonCall settings' }).first().click();
+  await page.getByRole('tab', { name: 'Backup' }).click();
+  await page.getByRole('button', { name: 'Open account' }).click();
+  expect((await o.calls()).find(c => c.cmd === 'settings_open')!.args).toEqual({ page: 'account' });
+  await o.answer('cloud_chats', { ...CHATS, on: false });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await o.answer('cloud_chats_set', CHATS);
+  await page.getByRole('switch', { name: 'In my FoolMoon account' }).click();
+  expect((await o.calls()).find(c => c.cmd === 'cloud_chats_set')!.args).toEqual({ on: true });
+  await expect(page.getByText(/6 MB of 25 MB used/)).toBeVisible();
+  await page.getByRole('button', { name: '1 / 2' }).click();
+  await expect(page.getByRole('switch', { name: 'Can', exact: true })).toHaveAttribute('aria-checked', 'false');
   expect(await clear(page)).toEqual([]);
-  await page.getByRole('switch', { name: 'With my friends' }).click();
-  expect((await did(o, 'keep-friends'))[0].on).toBe(false);
+  await page.screenshot({ path: test.info().outputPath('account.png') });
+  await o.answer('cloud_chats_leave', { ...CHATS, out: [CAN, ELIF] });
+  await page.getByRole('switch', { name: 'Elif', exact: true }).click();
+  expect((await o.calls()).find(c => c.cmd === 'cloud_chats_leave')!.args).toEqual({ conv: ELIF, out: true });
+  // turning it off deletes what is there, so it asks once more
+  await page.getByRole('switch', { name: 'In my FoolMoon account' }).click();
+  await expect(page.locator('.really')).toContainText('is deleted');
+  await o.answer('cloud_chats_set', { ...CHATS, on: false, size: 0, each: {} });
+  await page.getByRole('button', { name: 'Turn off and delete' }).click();
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+});
+
+test('a server of one’s own: its code, then the key that opens it is saved, and the bar reminds of it', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: snap(), call_do: DOES }, size: [1040, 700] });
+  await expect(page.locator('.bkbar')).toHaveCount(0);
+  await page.getByRole('button', { name: 'MoonCall settings' }).first().click();
+  await page.getByRole('tab', { name: 'Backup' }).click();
+  await o.answer('call_state', snap(SERVER));
   await page.getByLabel('The server’s code').fill('MOON-SRV');
   await page.getByRole('button', { name: 'Apply' }).click();
   expect((await did(o, 'keep-server'))[0].code).toBe('MOON-SRV');
-  await o.answer('call_state', snap({ ...SAFE, other: 'Elif', server: { at: 0, bad: 'room' } }));
+  await expect(page.locator('.code')).toHaveText(KEY);
+  const saved = page.getByRole('button', { name: 'I saved it' });
+  await page.getByLabel(/last four/).fill('9abd');
+  await expect(saved).toBeDisabled();
+  await o.answer('call_state', snap(SAFE));
+  await page.getByLabel(/last four/).fill('9ABC');
+  expect(await clear(page)).toEqual([]);
+  await saved.click();
+  expect(await did(o, 'keep-saved')).toHaveLength(1);
+  await expect(page.getByText(/^Last backup/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('page.png') });
+  await o.answer('call_state', snap({ saved: true, other: 'Elif', server: { at: 0, bad: 'room' } }));
   await o.emit('call', { t: 'state' });
   await expect(page.locator('.bkwarn')).toContainText('Elif says so');
   await expect(page.getByText('Your room on the server is not enough.')).toBeVisible();
@@ -94,7 +112,7 @@ test('a second step: a code that is typed back, and a passkey that gives the sam
   expect((await o.calls()).find(x => x.cmd === 'call_back_take')!.args).toEqual({ code: '', passkey: made.id, answer: made.answer });
 });
 
-test('on a new PC: the key, a friend who keeps it, the code of the second step, and everything is back', async ({ page }) => {
+test('on a new PC: the key, the server that keeps it, the code of the second step, and everything is back', async ({ page }) => {
   const o = await open(page, 'call', { answers: { call_state: { on: false, runs: false, folder: '' }, call_back_start: { found: [], second: null, codes: 0 }, call_do: DOES }, size: [1040, 700] });
   await page.getByRole('button', { name: 'I have a personal key' }).click();
   await page.getByLabel('Personal key').fill(KEY);
@@ -102,9 +120,9 @@ test('on a new PC: the key, a friend who keeps it, the code of the second step, 
   await expect(page.getByRole('heading', { name: 'Looking for your backup' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('waits.png') });
   await o.answer('call_back_code', { found: [], second: null, codes: 1 });
-  await page.getByPlaceholder('MOON-…').fill('MOON-ELIF');
+  await page.getByPlaceholder('MOON-…').fill('MOON-SRV');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByText('Looking in 1 place.')).toBeVisible();
+  await expect(page.getByText('Looking on 1 server.')).toBeVisible();
   await o.answer('call_back_state', { found: [{ name: 'Elif', at: t0 }, { name: 'Can', at: t0 - 86_400_000 }], second: [], codes: 1 });
   await o.emit('call', { t: 'back' });
   await expect(page.getByRole('heading', { name: 'Your backup is here' })).toBeVisible();
