@@ -6,15 +6,16 @@ import { Ic } from '../ui/icons';
 import { DeviceRows, ShareRows, useAll, useDevices } from './devices';
 import { Ping } from './ping';
 import { type Call, LINE } from './rtc';
+import { useCalm } from './calm';
 import { Shared } from './shared';
 import { useFloat } from './float';
 import { Captions } from './captions';
 import { type CallNow, Face, M, type People, span, T } from './parts';
 
 /** A stream's picture; its sound is played on its own (`Sound`), so a tile that goes away takes nothing with it. */
-function Video({ s, mirror = false }: { s: MediaStream; mirror?: boolean }) {
+function Video({ s, mirror = false, calm = false }: { s: MediaStream; mirror?: boolean; calm?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => { const v = ref.current; if (v) { v.srcObject = s; v.play().catch(() => {}); } return () => { if (v) v.srcObject = null; }; }, [s]);
+  useCalm(ref, s, calm);
   return <video ref={ref} className={mirror ? 'mir' : ''} muted autoPlay playsInline disablePictureInPicture />;
 }
 function Sound({ s, vol, out }: { s: MediaStream; vol: number; out: string }) {
@@ -128,7 +129,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
         {!mini && !tiny && <button className="ib" onClick={onFull} title={(full ? T.fullOff : T.full) + ' (F11)'} aria-label={full ? T.fullOff : T.full}><Ic n="full" size={15} /></button>}
       </div>
       {shown ? <Shared key={shown.id} s={shown.streams[LINE.SCREEN]} of={shown.id} marks={call.marks} note={T.theirScreen(people.get(shown.id)?.name ?? '')} onBig={onFull} bigSay={bigSay} can={pen && canPen ? T.pointHere : undefined} say={m => { call.marks.add({ ...me, name: '' }, m); call.point(m); }}><button type="button" className="ib" aria-pressed={show(shown.id) === 0} title={show(shown.id) ? T.shMute : T.shUnmute} aria-label={show(shown.id) ? T.shMute : T.shUnmute} onClick={() => quiet(shown.id)}><Ic n={show(shown.id) ? 'vol' : 'mute'} size={16} /></button><input type="range" min={0} max={1} step={0.05} value={show(shown.id)} aria-label={T.shVol} title={T.shVol} onChange={e => loud('screen:' + shown.id, Number(e.target.value))} /><output>{Math.round(show(shown.id) * 100)}</output></Shared>
-        : fScreen && mine.screen ? <Shared key="me" s={mine.screen} of={me.id} marks={call.marks} note={T.myScreen} onBig={onFull} bigSay={bigSay} />
+        : fScreen && mine.screen ? <Shared key="me" own s={mine.screen} of={me.id} marks={call.marks} note={T.myScreen} onBig={onFull} bigSay={bigSay} />
         : fCam && (() => {
           const p = peers.find(x => x.id === fCam), own = fCam === me.id, hue = own ? me.hue : people.get(fCam)?.hue ?? 0;
           const s = own ? mine.cam : p?.shows.cam && p.state === 'on' ? p.streams[LINE.CAM] : null;
@@ -150,7 +151,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
         })}
         {c.asked.map(id => <div key={id} className="tile asked" style={{ ['--hue' as string]: people.get(id)?.hue ?? 0 }}><Face who={id} hue={people.get(id)?.hue ?? 0} on={false} size={72} /><span className="tn"><b>{people.get(id)?.name ?? '?'}</b><small>{T.calling}</small></span></div>)}
         <div className="tile own" data-talk={me.id} style={{ ['--hue' as string]: me.hue }}>{mine.cam ? <Video s={mine.cam} mirror /> : <Face who={me.id} hue={me.hue} on size={88} />}{picker(`cam:${me.id}`, me.id)}<span className="tn">{!mic && <Ic n="micoff" size={12} />}<b>{T.you}</b></span></div>
-        {screens.filter(id => id !== fScreen).map(id => { const s = id === me.id ? mine.screen : peers.find(p => p.id === id)?.streams[LINE.SCREEN]; return s && <div key={'screen:' + id} className="tile tscr"><Video s={s} />{picker(`screen:${id}`, id)}<span className="tn"><Ic n="screen" size={12} /><b>{nameOf(id)}</b></span></div>; })}
+        {screens.filter(id => id !== fScreen).map(id => { const s = id === me.id ? mine.screen : peers.find(p => p.id === id)?.streams[LINE.SCREEN]; return s && <div key={'screen:' + id} className="tile tscr"><Video s={s} calm={id === me.id} />{picker(`screen:${id}`, id)}<span className="tn"><Ic n="screen" size={12} /><b>{nameOf(id)}</b></span></div>; })}
       </div>
       {call.hold && mic && <p className={'ptt' + (call.held ? ' on' : '')}><Ic n={call.held ? 'mic' : 'micoff'} size={14} /><span>{T.dPttNow}</span><kbd>{call.hold.name}</kbd></p>}
       {mini && !tiny && <div className="stgrow" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={T.zStage} title={T.zGrip} onPointerDown={spot.size} onKeyDown={spot.key} />}

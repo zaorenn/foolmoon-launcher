@@ -88,6 +88,16 @@ body{background:var(--canvas)}
 .mlic{width:16px;height:16px;border-radius:4px;background:var(--sunk);box-shadow:var(--sink-1)}
 .mlic.spot{background:radial-gradient(circle at 50% 50%,#1ed760 58%,transparent 60%)}
 
+.pvpick{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+.pvpick button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 10px;border:0;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-2);color:var(--ink);text-align:center;transition:box-shadow var(--d2)}
+.pvpick button.on{box-shadow:var(--raise-2),inset 0 0 0 1.5px var(--acc2)}
+.pvpick svg{width:44px;height:44px}
+.pvpick circle{fill:var(--sunk);stroke:var(--ink3);stroke-width:1}
+.pvpick path{fill:var(--acc2)}
+.pvpick button:last-child circle{stroke-dasharray:3 3}
+.pvpick b{font-size:var(--fr);font-weight:600}
+.pvpick small{color:var(--ink2);font-size:var(--f2);line-height:1.4}
+.pvsays{min-height:88px;margin:18px 0 0;padding:0 0 0 20px;color:var(--ink2);font-size:var(--f3);line-height:1.6;text-align:left}
 .row-t{display:flex;align-items:center;gap:24px;padding:16px 0 0;margin-top:16px;border-top:1px solid var(--line)}
 .row-t span{flex:1;display:flex;flex-direction:column;gap:3px}
 .row-t b{font-weight:500;font-size:var(--fr)}

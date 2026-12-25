@@ -99,6 +99,13 @@ impl Engine {
         self.changed();
     }
 
+    /// Whether friends are told what was read here; off, what they read is not shown here either.
+    pub fn set_quiet_read(&self, on: bool) {
+        self.st().book.quiet_read = on;
+        self.touch();
+        self.changed();
+    }
+
     /// Words that were for a while go when it is over. Asked now and then by the app.
     pub fn status_due(&self) {
         let due = {

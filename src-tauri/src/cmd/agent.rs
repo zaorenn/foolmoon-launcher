@@ -259,6 +259,11 @@ pub fn chat_delete(id: String) {
 }
 
 #[tauri::command]
+pub fn chat_pin(id: String, on: bool) {
+    moon::pin_chat(&id, on);
+}
+
+#[tauri::command]
 pub fn chat_rename(id: String, title: String) {
     moon::rename_chat(&id, &title);
 }

@@ -849,3 +849,32 @@ test('a call goes on, heard and in sight, while another conversation is open; an
   await expect(page.locator('.stage')).toHaveCount(0);
   await expect(page.locator('.side')).toBeVisible();
 });
+
+test('one’s own shared screen is shown slowly, and stands still while another window is in front: a game beside it keeps its speed', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __front: boolean; __gave: MediaStreamTrack; __slow: (number | undefined)[] };
+    w.__front = true; w.__slow = [];
+    document.hasFocus = () => w.__front;
+    const clone = MediaStreamTrack.prototype.clone;
+    MediaStreamTrack.prototype.clone = function () { const t = clone.call(this), set = t.applyConstraints.bind(t); t.applyConstraints = c => { w.__slow.push((c?.frameRate as ConstrainDoubleRange)?.max); return set(c); }; return t; };
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = 640; c.height = 360;
+      setInterval(() => { x.fillStyle = `hsl(${performance.now() / 10 % 360} 60% 50%)`; x.fillRect(0, 0, 640, 360); }, 16);
+      const s = c.captureStream(60); w.__gave = s.getVideoTracks()[0]; return s;
+    };
+  });
+  await open(page, 'call', { answers: { call_state: { ...SNAP, call: { id: 'c', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() } }, call_do: DO, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
+  await page.locator('.stage').getByRole('button', { name: 'Share your screen' }).click();
+  const v = page.locator('.scr video');
+  await expect.poll(() => v.evaluate(e => (e as HTMLVideoElement).videoWidth)).toBe(640);
+  const still = () => v.evaluate(e => (e as HTMLVideoElement).paused);
+  await expect.poll(still).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as { __slow: number[] }).__slow)).toEqual([10]);
+  const front = (yes: boolean) => page.evaluate(yes => { (window as unknown as { __front: boolean }).__front = yes; window.dispatchEvent(new Event(yes ? 'focus' : 'blur')); }, yes);
+  await front(false);
+  await expect.poll(still).toBe(true);
+  // what the others get goes on
+  expect(await page.evaluate(() => (window as unknown as { __gave: MediaStreamTrack }).__gave.readyState)).toBe('live');
+  await front(true);
+  await expect.poll(still).toBe(false);
+});

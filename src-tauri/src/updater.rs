@@ -634,7 +634,9 @@ pub fn install(app: AppHandle) -> Result<(), String> {
         // is started outside any job FoolMoon runs in, or it could go down with it.
         let run = |flags: u32| {
             use std::os::windows::process::CommandExt;
-            std::process::Command::new(&dest).args(["/P", "/UPDATE", "/R"]).creation_flags(flags).spawn()
+            // the installer opens the new one itself; one that fails leaves the old one, which is opened again
+            let old = std::env::current_exe().unwrap_or_default();
+            after(&dest, &old, "/P /UPDATE /R").creation_flags(flags | 0x0800_0000).spawn()
         };
         const BREAKAWAY: u32 = 0x0100_0000; // CREATE_BREAKAWAY_FROM_JOB
         const NEW_GROUP: u32 = 0x0000_0200; // CREATE_NEW_PROCESS_GROUP
@@ -649,9 +651,40 @@ pub fn install(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_exe() -> PathBuf {
+    std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("cmd.exe")).unwrap_or_else(|| "cmd.exe".into())
+}
+
+/// Runs `first` and, when it fails, `then`. The paths go as variables: nothing in them is read as a command.
+fn after(first: &std::path::Path, then: &std::path::Path, args: &str) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut c = std::process::Command::new(cmd_exe());
+    c.raw_arg(format!("/d /s /v:off /c \"\"%FM_FIRST%\" {args} || start \"\" \"%FM_THEN%\"\"")).env("FM_FIRST", first).env("FM_THEN", then).current_dir(std::env::temp_dir());
+    c
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_old_one_opens_again_only_when_the_installer_fails() {
+        let dir = std::env::temp_dir().join(format!("foolmoon after & (x) {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // (a batch file, unlike a program, is opened by a second cmd, which stumbles over the sign in the folder's name)
+        let said = std::env::temp_dir().join(format!("foolmoon-said-{}.txt", std::process::id()));
+        let then = said.with_extension("cmd");
+        std::fs::write(&then, format!("@echo yes> \"{}\"\r\n@exit\r\n", said.display())).unwrap();
+        for (code, opens) in [(0, false), (1, true)] {
+            let first = dir.join("first.exe");
+            std::fs::copy(cmd_exe(), &first).unwrap();
+            assert!(after(&first, &then, &format!("/c exit {code}")).status().is_ok());
+            std::thread::sleep(Duration::from_millis(1500));
+            assert_eq!(said.is_file(), opens, "{code}");
+        }
+        let _ = (std::fs::remove_file(&said), std::fs::remove_file(&then));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn compares_versions() {

@@ -61,6 +61,11 @@ pub fn delete_chat(id: &str) {
     }
 }
 
+pub fn pin_chat(id: &str, on: bool) {
+    crate::chats::pin(id, on);
+    chats_changed();
+}
+
 pub fn rename_chat(id: &str, title: &str) {
     crate::chats::rename(id, title);
     chats_changed();

@@ -15,8 +15,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// How many conversations are kept; the oldest go first.
-const KEEP: usize = 60;
+/// How many conversations are kept, and how large they may grow together; the oldest go first, those kept at the top never.
+const KEEP: usize = 1000;
+const ROOM: usize = 24 << 20;
 /// A conversation untouched this long (ms) is put away before the next message.
 pub const FRESH_AFTER: u64 = 30 * 60 * 1000;
 /// Messages kept per conversation (tool calls and results count too).
@@ -31,6 +32,9 @@ struct Chat {
     title: String,
     /// Unix ms of the last message.
     updated: u64,
+    /// Kept at the top, and never cleared away by itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pinned: bool,
     messages: Vec<Value>,
 }
 
@@ -57,18 +61,41 @@ fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     f(st)
 }
 
-fn save(st: &Store) {
+/// Lets the oldest go that are not kept at the top, until `most` are left.
+fn thin(st: &mut Store, most: usize) {
+    let mut over = st.chats.len().saturating_sub(most);
+    let now = st.current.clone();
+    for i in (0..st.chats.len()).rev() {
+        if over == 0 {
+            break;
+        }
+        if !st.chats[i].pinned && st.chats[i].id != now {
+            st.chats.remove(i);
+            over -= 1;
+        }
+    }
+}
+
+fn save(st: &mut Store) {
     if cfg!(test) {
         return;
     }
-    let Ok(b) = serde_json::to_vec(st) else { return };
+    let Ok(mut b) = serde_json::to_vec(st) else { return };
+    if b.len() > ROOM {
+        let n = st.chats.len();
+        thin(st, n - n / 10);
+        match serde_json::to_vec(st) {
+            Ok(x) => b = x,
+            Err(_) => return,
+        }
+    }
     let _ = crate::vault::write(&file(), &b);
 }
 
 /// Writes the chats again, sealed or plain as the setting now says.
 pub fn resave() {
     if file().exists() {
-        with(|st| save(st));
+        with(save);
     }
 }
 
@@ -161,7 +188,7 @@ pub fn append(id: &str, turn: &[Value], current: bool) {
         }
         c.updated = now_ms();
         st.chats.sort_by_key(|c| std::cmp::Reverse(c.updated));
-        st.chats.truncate(KEEP);
+        thin(st, KEEP);
         save(st);
     })
 }
@@ -209,6 +236,16 @@ pub fn remove(id: &str) {
     })
 }
 
+/// Keeps a conversation at the top, or no longer.
+pub fn pin(id: &str, on: bool) {
+    with(|st| {
+        if let Some(c) = st.chats.iter_mut().find(|c| c.id == id) {
+            c.pinned = on;
+            save(st);
+        }
+    })
+}
+
 pub fn rename(id: &str, title: &str) {
     with(|st| {
         if let Some(c) = st.chats.iter_mut().find(|c| c.id == id) {
@@ -229,18 +266,19 @@ pub fn markdown(id: &str, said: &[Value], me: &str, moon: &str) -> String {
     out
 }
 
-/// The conversations for the list, newest first: name, when, how many questions and the last
+/// The conversations for the list, those kept at the top before the others, newest first: name, when, how many questions and the last
 /// answer's first words.
 pub fn list(current: &str) -> Vec<Value> {
     with(|st| {
-        st.chats
-            .iter()
+        let (top, rest): (Vec<&Chat>, Vec<&Chat>) = st.chats.iter().partition(|c| c.pinned);
+        top.into_iter()
+            .chain(rest)
             .map(|c| {
                 let asked = c.messages.iter().filter(|m| m["role"] == "user" && !m["content"].as_str().is_some_and(|t| t.starts_with("(FoolMoon:"))).count();
                 // a title made from the introduction's instruction before that was left out
                 let title = if c.title.is_empty() || c.title.starts_with("(FoolMoon:") { title_of(&c.messages) } else { c.title.clone() };
                 let last = c.messages.iter().rev().find(|m| m["role"] == "assistant" && m["content"].as_str().is_some_and(|t| !t.trim().is_empty())).and_then(|m| m["content"].as_str()).unwrap_or("");
-                json!({"id": c.id, "title": title, "updated": c.updated, "asked": asked, "last": last.chars().take(90).collect::<String>(), "current": c.id == current})
+                json!({"id": c.id, "title": title, "updated": c.updated, "asked": asked, "last": last.chars().take(90).collect::<String>(), "current": c.id == current, "pinned": c.pinned})
             })
             .collect()
     })
@@ -249,6 +287,15 @@ pub fn list(current: &str) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_kept_at_the_top_is_never_cleared_away() {
+        let mut st = Store { current: "3".into(), chats: (0..5).map(|i| Chat { id: i.to_string(), pinned: i == 4, ..Default::default() }).collect() };
+        thin(&mut st, 3);
+        assert_eq!(st.chats.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["0", "3", "4"]);
+        thin(&mut st, 0);
+        assert_eq!(st.chats.len(), 2);
+    }
 
     #[test]
     fn conversations_begun_at_once_get_their_own_ids() {

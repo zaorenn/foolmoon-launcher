@@ -84,7 +84,8 @@ Fresh installs follow the beta channel so they can receive later beta fixes. Bet
 installed only after you choose Update. An existing settings file keeps its saved channel choice.
 
 On the first start a short setup picks the look, offers to take over the Windows key (Win+X
-combinations stay with Windows), connects MoonAgent to a model and sets up dictation. Any step
+combinations stay with Windows), connects MoonAgent to a model, sets up dictation and asks how
+private you want to be (the four moon levels below). Any step
 can be skipped and changed later in Settings, and Settings ▸ General plays it again.
 
 ## A quick tour
@@ -463,6 +464,8 @@ and one focus session, straight from one another on this PC, with no server betw
   styles and up to three tags. Some tags are for everybody, the others are earned.
 - Achievements (Settings ▸ Achievements): 47 small goals, each showing one thing FoolMoon can do, with up to three steps. They give tags,
   grow your moon from new moon to eclipse, and open more frames, covers, effects and name styles. Nothing can be bought.
+- Sharing a game does not slow it down: your own preview runs slowly, and stands still while the game is in front.
+- Whether friends see that you have read something is a switch; off, you do not see it from them either.
 - Whoever shares a screen decides whether others may draw on it; whoever watches decides how loud it is for them.
 - A backup that outlives the PC, if you turn it on: your conversations sealed in your FoolMoon account, 25 MB for each person. You see
   how much each one takes and leave out what you like. Nobody else's PC holds anything of yours.
@@ -581,6 +584,7 @@ It is careful by default:
   finish (the pause is set in Settings ▸ Dictation), answers once and stops listening. Switch it
   on and off from the ear in the notch, the tray, the pet's menu or a key. It keeps quiet while a
   game fills the screen unless you allow it.
+- Conversations with MoonAgent are kept, up to 1000 of them, and one you pin stays on top and is never cleared away.
 - A conversation started from the mic in the notch goes on after each answer until you say goodbye
   or press Esc, and there you can talk over an answer to change course. Outside a conversation
   only "stop" or "Hey Moon, …" cuts in on an answer.
@@ -821,6 +825,7 @@ something you ask for:
   signed-in people.
 - **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
   address of the page in your browser is read only when you ask to open it on another device.
+- A web search asks DuckDuckGo, and Bing only when that gives nothing.
 - **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those
   tools for you.
 - **Updates** of FoolMoon and its apps, and the list of shared looks in Settings ▸ Discover, are read from

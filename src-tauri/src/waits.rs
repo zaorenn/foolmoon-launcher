@@ -731,7 +731,7 @@ fn go() {
     if RUNS.swap(true, Ordering::AcqRel) {
         return;
     }
-    let _ = std::thread::Builder::new().name("foolmoon-waits".into()).spawn(|| {
+    let _ = std::thread::Builder::new().name("foolmoon-waits".into()).spawn(|| crate::steady("waits", || {
         let mut loads = Loads::default();
         loop {
             let all: Vec<When> = ALL.guard().iter().map(|h| h.w.when.clone()).collect();
@@ -764,7 +764,7 @@ fn go() {
             }
             std::thread::sleep(LOOK);
         }
-    });
+    }));
 }
 
 /// A message came: whoever waits for this person hears of it, also during a focus session.

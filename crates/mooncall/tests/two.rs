@@ -800,6 +800,18 @@ async fn one_who_is_not_to_be_seen_is_here_all_the_same() {
     assert!(!b.live(&ia));
     a.e.set_unseen(false);
     b.until("seen again", |p| p.live(&ia) && p.e.snapshot()["friends"][0]["status"]["line"] == "hi").await;
+    // here, but what is read is nobody's business; then it is again
+    a.e.set_quiet_read(true);
+    let m = b.e.say(&ia, "read this", None).unwrap();
+    a.until("it comes", |p| p.texts(&ib).last().is_some_and(|t| t == "read this")).await;
+    a.e.read(&ib);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(b.msg(&ia, &m.id).seen.is_empty());
+    a.e.set_quiet_read(false);
+    let m = b.e.say(&ia, "and this", None).unwrap();
+    a.until("it comes too", |p| p.texts(&ib).last().is_some_and(|t| t == "and this")).await;
+    a.e.read(&ib);
+    b.until("it was read", |p| !p.msg(&ia, &m.id).seen.is_empty()).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -949,6 +949,13 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                             let (tx, busy) = (ptx.clone(), in_flight.clone());
                             busy.store(true, Ordering::Release);
                             std::thread::spawn(move || {
+                                struct Done(Arc<AtomicBool>);
+                                impl Drop for Done {
+                                    fn drop(&mut self) {
+                                        self.0.store(false, Ordering::Release);
+                                    }
+                                }
+                                let _done = Done(busy);
                                 let s = resample(&snap, rate as u32);
                                 if peak_rms(&s) >= 0.008 {
                                     if let Some(Ok(t)) = transcribe(&s, true, Duration::ZERO) {
@@ -958,7 +965,6 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                                         }
                                     }
                                 }
-                                busy.store(false, Ordering::Release);
                             });
                         }
                     }

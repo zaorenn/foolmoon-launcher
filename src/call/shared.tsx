@@ -2,13 +2,14 @@
 // makes a ripple there and dragging draws; both also show on the desktop of the one who shares.
 import { useEffect, useRef } from 'react';
 import { Ic } from '../ui/icons';
+import { useCalm } from './calm';
 import { draw, fitted, type Mark, type Marks } from './marks';
 
-export function Shared({ s, of, marks, say, note, can, onBig, bigSay, children }: { /** The words of the button for the same. */ bigSay: string; /** What stands on the picture, at its right end. */ children?: React.ReactNode; s: MediaStream; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
+export function Shared({ s, own = false, of, marks, say, note, can, onBig, bigSay, children }: { /** The words of the button for the same. */ bigSay: string; /** What stands on the picture, at its right end. */ children?: React.ReactNode; s: MediaStream; /** It is one's own screen. */ own?: boolean; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
   const vid = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null), pic = useRef<HTMLCanvasElement>(null);
   const held = useRef<{ i: number; from: [number, number]; at: [number, number]; q: [number, number][]; on: boolean } | null>(null);
   const timer = useRef(0);
-  useEffect(() => { const v = vid.current!; v.srcObject = s; v.play().catch(() => {}); return () => { v.srcObject = null; }; }, [s]);
+  useCalm(vid, s, own);
   const rect = () => { const v = vid.current!, b = box.current!; return fitted(v.videoWidth, v.videoHeight, b.clientWidth, b.clientHeight); };
   // drawn only while there is something to draw
   useEffect(() => {

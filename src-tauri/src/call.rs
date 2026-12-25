@@ -581,6 +581,8 @@ pub enum Do {
     Later { conv: String, text: String, at: u64, re: Option<String> },
     LaterDrop { id: String },
     Unseen { on: bool },
+    /// Friends are not told what was read.
+    QuietRead { on: bool },
     /// Messages may wait on the server for a friend who is away.
     Post { on: bool },
     Links { on: bool },
@@ -724,6 +726,7 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
         Do::Later { conv, text, at, re } => json!(e.later(&conv, &text, at, re)?),
         Do::LaterDrop { id } => json!(e.later_drop(&id)),
         Do::Unseen { on } => json!(e.set_unseen(on)),
+        Do::QuietRead { on } => json!(e.set_quiet_read(on)),
         Do::Post { on } => {
             let mut s = settings::stored();
             s.call_post_off = !on;

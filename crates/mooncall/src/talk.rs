@@ -446,7 +446,7 @@ impl Engine {
                 return;
             }
             st.book.read.insert(conv.into(), newest);
-            theirs.filter(|(_, _, at)| *at > was && !st.book.unseen)
+            theirs.filter(|(_, _, at)| *at > was && !st.book.unseen && !st.book.quiet_read)
         };
         if let Some((_, id, _)) = last {
             let people = self.st().people(&self.me, conv);
@@ -463,6 +463,9 @@ impl Engine {
         let mut told = vec![];
         {
             let mut st = self.st();
+            if st.book.quiet_read {
+                return;
+            }
             for c in st.convs_with(&self.me, peer) {
                 let Some(chat) = st.chats.get_mut(&c) else { continue };
                 if !chat.has(id) {

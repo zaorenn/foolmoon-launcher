@@ -38,7 +38,7 @@ export type CallNow = { id: string; conv: string; peers: string[]; asked: string
 export type Ring = { id: string; conv: string; from: string; name: string; hue?: number | null; room?: string | null; muted?: boolean };
 export type Snap = {
   on: boolean; runs: boolean; folder: string; /** The privacy level (Settings ▸ Privacy). */ veil?: string;
-  me?: { id: string; name: string; hue: number; status?: Status; look?: Look; /** Not shown as here. */ unseen?: boolean }; share?: { music: boolean; focus: boolean; play: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
+  me?: { id: string; name: string; hue: number; status?: Status; look?: Look; /** Not shown as here. */ unseen?: boolean; /** Friends are not told what was read. */ quietRead?: boolean }; share?: { music: boolean; focus: boolean; play: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
   hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean; conv?: string; name?: string; pool?: boolean }[]; /** Files friends send come in without a question. */ welcome?: boolean; /** Short sounds in a call. */ cues?: boolean;
   later?: Later[]; /** The account carries letters now; and whether that is wanted. */ post?: boolean; postOn?: boolean; /** Addresses get a preview. */ links?: boolean;

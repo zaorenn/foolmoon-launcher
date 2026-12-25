@@ -135,6 +135,9 @@ pub struct Book {
     /// Not shown as here to anybody.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unseen: bool,
+    /// Friends are not told what was read here, nor is it shown what they read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub quiet_read: bool,
     /// How many seconds messages stay, for conversations in which they go by themselves.
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub fade: HashMap<String, u64>,

@@ -668,7 +668,7 @@ impl Engine {
         json!({
             "later": st.book.later,
             "post": st.post,
-            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "unseen": st.book.unseen, "look": look::brief(&st.looks.me, &st.looks.here, st.makers.contains(&look::print_of(&self.me)))},
+            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "unseen": st.book.unseen, "quietRead": st.book.quiet_read, "look": look::brief(&st.looks.me, &st.looks.here, st.makers.contains(&look::print_of(&self.me)))},
             "ways": {"helpers": st.book.helpers, "own": st.book.own, "hide": st.book.hide},
             "online": st.relay.is_some(),
             "keep": keep,

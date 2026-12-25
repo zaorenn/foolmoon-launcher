@@ -21,7 +21,7 @@ import { composing, loose } from '../ui/text';
 import { daysAgo } from '../ui/time';
 import * as i18n from '../i18n/chat/main';
 
-type ChatItem = { id: string; title: string; updated: number; asked: number; last: string; current: boolean };
+type ChatItem = { id: string; title: string; updated: number; asked: number; last: string; current: boolean; pinned?: boolean };
 type Said = { role: 'user' | 'assistant'; text: string; blocks?: Block[] };
 type Step = { id: string; title: string; status: string };
 type Voice = { state: 'listening' | 'transcribing'; t0: number };
@@ -247,6 +247,7 @@ function Chat() {
   const fresh = () => invoke('chat_new').then(() => { setSaid([]); setErr(''); input.current?.focus(); }, () => {});
   const open = (id: string) => invoke('chat_open', { id }).then(() => { setErr(''); stick.current = true; input.current?.focus(); }, e => setErr(String(e)));
   const remove = (id: string) => { setConfirm(null); invoke('chat_delete', { id }).catch(() => {}); };
+  const pin = (c: ChatItem) => { invoke('chat_pin', { id: c.id, on: !c.pinned }).catch(() => {}); };
   const rename = (id: string, title: string) => { setEditing(null); if (title.trim()) invoke('chat_rename', { id, title }).catch(() => {}); };
   // one question by voice: it listens until a pause (or a second click) and sends what was said
   const mic = () => {
@@ -295,7 +296,7 @@ function Chat() {
         <div className="list">
           {!shown.length && <p className="none">{q ? T.noMatch : T.empty}</p>}
           {shown.map(c => {
-            const g = groupOf(c.updated);
+            const g = c.pinned ? T.kept : groupOf(c.updated);
             const head = g !== group ? (group = g) : null;
             return (
               <div key={c.id}>
@@ -320,6 +321,7 @@ function Chat() {
                         <span className="tt">{c.title || T.untitled}</span>
                         <span className="tm">{timeOf(c.updated)}</span>
                         <span className="acts" onClick={e => e.stopPropagation()}>
+                          <button className={c.pinned ? 'on' : ''} aria-pressed={!!c.pinned} onClick={() => pin(c)} title={c.pinned ? T.unpin : T.pin} aria-label={c.pinned ? T.unpin : T.pin}><Ic n="pin" sw={1.9} size={13} /></button>
                           <button onClick={() => setEditing(c.id)} title={T.rename} aria-label={T.rename}><Ic n="pen" sw={1.9} size={13} /></button>
                           <button onClick={() => setConfirm(c.id)} title={T.del} aria-label={T.del}><Ic n="trash" sw={1.9} size={13} /></button>
                         </span>

@@ -500,7 +500,7 @@ fn put_local(m: &'static Member, src: &Path, ver: &str, job: &crate::jobs::Job) 
     job.note(&t("Kuruluyor…", "Installing…"));
     let done = run(std::process::Command::new(src).arg("/S"), Duration::from_secs(300));
     drop(held);
-    done?;
+    back_again(m, was, done)?;
     let exe = m.home().join(m.exe);
     if !exe.is_file() {
         return Err(t("Kurulum bitti ama program yerinde yok.", "The installer finished but the program isn't there."));
@@ -566,7 +566,7 @@ fn put(m: &'static Member, u: &Update, private: bool, job: &crate::jobs::Job) ->
     let done = run(std::process::Command::new(&dest).arg("/S"), Duration::from_secs(300));
     drop(held);
     let _ = std::fs::remove_file(&dest);
-    done?;
+    back_again(m, was, done)?;
     let exe = m.home().join(m.exe);
     if !exe.is_file() {
         return Err(t("Kurulum bitti ama program yerinde yok.", "The installer finished but the program isn't there."));
@@ -576,6 +576,14 @@ fn put(m: &'static Member, u: &Update, private: bool, job: &crate::jobs::Job) ->
         let _ = open(m.id);
     }
     Ok(())
+}
+
+/// An app that was closed for an installer that then failed is opened again, as it was.
+fn back_again(m: &'static Member, was: bool, done: Result<(), String>) -> Result<(), String> {
+    if done.is_err() && was && running(m, &crate::procs::processes()).is_empty() {
+        let _ = open(m.id);
+    }
+    done
 }
 
 /// Opens a file so that nobody can write, rename or replace it until this is dropped.

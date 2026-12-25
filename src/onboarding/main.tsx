@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { startScene, type Scene } from './sky';
 import { GO, HIT, blow, spread, strike, type Tone } from './strike';
 import { markPics, paintMark, type MarkPics } from '../ui/mark';
+import { PrivacyPick } from '../settings/privacy';
 import { ModelAdvice } from '../settings/models';
 import { OfflineDictation } from '../settings/dictation';
 import { motion, AnimatePresence, MotionConfig, LayoutGroup } from 'motion/react';
@@ -20,7 +21,7 @@ import * as i18n from '../i18n/onboarding/main';
 
 const TEXT = i18n.TEXT;
 
-const STEPS = ['intro', 'look', 'winkey', 'agent', 'voice', 'done'] as const;
+const STEPS = ['intro', 'look', 'private', 'winkey', 'agent', 'voice', 'done'] as const;
 type Step = (typeof STEPS)[number];
 const SPRING = { type: 'spring', stiffness: 260, damping: 30, mass: 0.9 } as const;
 const EASE = [0.2, 0.9, 0.25, 1] as const;
@@ -555,6 +556,13 @@ function Onboarding() {
               </button>
             ))}
           </div>
+        </>
+      );
+      case 'private': return (
+        <>
+          <Rise text={T.pvT} /><p className="sub">{T.pvS}</p>
+          <PrivacyPick L={L} />
+          <p className="note">{T.pvNote}</p>
         </>
       );
       case 'winkey': return (

@@ -158,7 +158,7 @@ pub fn refresh() {
     if RUNS.swap(true, Ordering::SeqCst) {
         return;
     }
-    std::thread::spawn(|| {
+    std::thread::spawn(|| crate::steady("quiet shell", || {
         while RUNS.load(Ordering::SeqCst) {
             all(true, crate::winshell::dock_on());
             for _ in 0..24 {
@@ -168,7 +168,7 @@ pub fn refresh() {
                 }
             }
         }
-    });
+    }));
 }
 
 #[cfg(test)]

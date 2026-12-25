@@ -85,6 +85,33 @@ pub(crate) fn parse_ddg(html: &str) -> Vec<Hit> {
     out
 }
 
+/// Bing's plain results page, for when DuckDuckGo turns searches away: its links go through a redirect of its own that carries
+/// the real address in `u=a1…`.
+pub(crate) fn parse_bing(html: &str) -> Vec<Hit> {
+    let mut out: Vec<Hit> = Vec::new();
+    for part in html.split("<li class=\"b_algo\"").skip(1) {
+        let Some(head) = between(part, "<h2", "</h2>") else { continue };
+        let Some(href) = attr(head, "href") else { continue };
+        let url = if href.contains("bing.com/ck/") {
+            let hidden = href.split(['&', '?', ';']).find_map(|p| p.strip_prefix("u=a1")).unwrap_or("");
+            let plain: String = hidden.chars().map(|c| match c { '-' => '+', '_' => '/', c => c }).collect();
+            match crate::packs::b64_decode(&plain).and_then(|b| String::from_utf8(b).ok()) {
+                Some(u) => u,
+                None => continue,
+            }
+        } else {
+            href
+        };
+        if !(url.starts_with("https://") || url.starts_with("http://")) || out.iter().any(|h| h.url == url) {
+            continue;
+        }
+        let title = head.split_once("<a").and_then(|(_, r)| r.split_once('>')).map(|(_, t)| page_text(t)).unwrap_or_default();
+        let snippet = between(part, "b_lineclamp", "</p>").map(|s| page_text(s.split_once('>').map_or(s, |x| x.1))).unwrap_or_default();
+        out.push(Hit { title: title.replace('\n', " "), url, snippet: snippet.replace('\n', " ") });
+    }
+    out
+}
+
 /// When the search service last turned this PC's searches away: after several in a row DuckDuckGo
 /// may answer with a puzzle page meant for a person instead of results. It is then let be for a
 /// while, and a search says so at once instead of asking again.
@@ -108,8 +135,8 @@ const KEEP: Duration = Duration::from_secs(600);
 /// What to do while the service turns searches away, for the model as much as for the user.
 fn turned_away() -> String {
     t(
-        "Arama servisi (DuckDuckGo) bu bilgisayardan gelen aramaları birkaç dakikalığına durdurdu. Bu arada bilinen bir sayfayı read_page ile, bir kişiyi, yeri ya da şeyi look_up ile okuyabilirsin; yoksa kullanıcıya birkaç dakika sonra yeniden denemesini söyle.",
-        "The search service (DuckDuckGo) has paused searches from this PC for a few minutes. Meanwhile a known page can be read with read_page, and a person, place or thing with look_up; otherwise tell the user to try again in a few minutes.",
+        "Arama servisleri bu bilgisayardan gelen aramaları birkaç dakikalığına durdurdu. Bu arada bilinen bir sayfayı read_page ile, bir kişiyi, yeri ya da şeyi look_up ile okuyabilirsin; yoksa kullanıcıya birkaç dakika sonra yeniden denemesini söyle.",
+        "The search services have paused searches from this PC for a few minutes. Meanwhile a known page can be read with read_page, and a person, place or thing with look_up; otherwise tell the user to try again in a few minutes.",
     )
 }
 
@@ -118,17 +145,32 @@ pub(crate) fn web_hits(query: &str) -> Result<Vec<Hit>, String> {
     if let Some((_, _, hits)) = RECENT.guard().iter().find(|(q, at, _)| *q == key && at.elapsed() < KEEP) {
         return Ok(hits.clone());
     }
-    if REFUSED.guard().is_some_and(|at| at.elapsed() < REST) {
-        return Err(turned_away());
-    }
     let kl = if tr() { "&kl=tr-tr" } else { "" };
-    let got = page(&format!("https://html.duckduckgo.com/html/?q={}{kl}", enc(query)), 12);
-    if refused(&got) {
-        crate::logs::write("foolmoon", "search: DuckDuckGo turned the search away; none is sent for 5 minutes");
-        *REFUSED.guard() = Some(Instant::now());
-        return Err(turned_away());
+    let mut hits = Vec::new();
+    let resting = REFUSED.guard().is_some_and(|at| at.elapsed() < REST);
+    let mut why = resting.then(turned_away);
+    if !resting {
+        let got = page(&format!("https://html.duckduckgo.com/html/?q={}{kl}", enc(query)), 12);
+        if refused(&got) {
+            crate::logs::write("foolmoon", "search: DuckDuckGo turned the search away; Bing is asked for 5 minutes");
+            *REFUSED.guard() = Some(Instant::now());
+            why = Some(turned_away());
+        } else {
+            match got {
+                Ok(html) => hits = parse_ddg(&html),
+                Err(e) => why = Some(e),
+            }
+        }
     }
-    let hits = parse_ddg(&got?);
+    // the second one only when the first gives nothing: the words go to one place, not to two
+    if hits.is_empty() {
+        if let Ok(html) = page(&format!("https://www.bing.com/search?q={}&setlang={}", enc(query), if tr() { "tr" } else { "en" }), 12) {
+            hits = parse_bing(&html);
+        }
+        if let (true, Some(e)) = (hits.is_empty(), why) {
+            return Err(e);
+        }
+    }
     if !hits.is_empty() {
         let mut recent = RECENT.guard();
         recent.retain(|(q, at, _)| at.elapsed() < KEEP && *q != key);
@@ -493,6 +535,16 @@ pub(super) fn look_up(topic: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_second_search_page_gives_the_real_addresses() {
+        let html = r#"<li class="b_algo" data-id><div><a class="tilk" href="https://www.bing.com/ck/a?!&amp;&amp;p=x&amp;u=a1aHR0cHM6Ly9vdGhlci5leGFtcGxlLw&amp;ntb=1">x</a></div><h2><a target="_blank" href="https://www.bing.com/ck/a?!&amp;&amp;p=a5&amp;ptn=3&amp;u=a1aHR0cHM6Ly93d3cubWdtLmdvdi50ci8_aWw9MQ&amp;ntb=1" h="ID=SERP,5144.2"><strong>İstanbul</strong> hava</a></h2><p class="b_lineclamp2" data-x="">3 g&#252;nl&#252;k tahmin</p></li>
+            <li class="b_algo"><h2><a href="https://plain.example/">Plain</a></h2></li><li class="b_algo"><h2><a href="https://www.bing.com/ck/a?u=a1%%">Broken</a></h2></li>"#;
+        let hits = parse_bing(html);
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        assert_eq!((hits[0].url.as_str(), hits[0].title.as_str(), hits[0].snippet.as_str()), ("https://www.mgm.gov.tr/?il=1", "İstanbul hava", "3 günlük tahmin"));
+        assert_eq!(hits[1].url, "https://plain.example/");
+    }
 
     /// A model searched for the same words again within one task, and every search sent brought
     /// DuckDuckGo turning the PC away sooner.

@@ -588,7 +588,7 @@ pub fn resume() {
     }
     if crate::components::whisper().is_some() {
         let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-        let _ = std::thread::Builder::new().name("foolmoon-wake".into()).spawn(move || listen(gen));
+        let _ = std::thread::Builder::new().name("foolmoon-wake".into()).spawn(move || crate::steady("wake word", || listen(gen)));
     } else if let Err(e) = win_start() {
         *PROBLEM.guard() = e;
         RUNNING.store(false, Ordering::SeqCst);

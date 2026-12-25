@@ -31,7 +31,7 @@ test('a key ends the opening at once and does not press anything', async ({ page
 test('the sleeping moon at the end is held to open FoolMoon; a short press does nothing', async ({ page }) => {
   const w = await open(page, 'onboarding', first);
   await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 4; n++) { await page.locator('.obf .btn:not(.ghost)').last().click(); await page.waitForTimeout(450); }
+  for (let n = 0; n < 5; n++) { await page.locator('.obf .btn:not(.ghost)').last().click(); await page.waitForTimeout(450); }
   const moon = page.locator('.wake');
   await expect(page.locator('.marklayer')).toHaveAttribute('data-tone', 'mono');
   await page.waitForTimeout(1100);

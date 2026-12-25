@@ -176,9 +176,14 @@ test('first run starts with the moon and a Begin button that leads to language a
 });
 
 test('the first run speaks Turkish all the way into its little launcher', async ({ page }) => {
-  await open(page, 'onboarding', { size: [1000, 680], lang: 'tr', answers: { settings_get: { ...SETTINGS, onboarded: false } } });
+  const w = await open(page, 'onboarding', { size: [1000, 680], lang: 'tr', answers: { settings_get: { ...SETTINGS, onboarded: false } } });
   await page.locator('.hero .btn.cta').click();
   await expect(page.locator('h2', { hasText: 'Dil ve tema' })).toBeVisible();
+  await page.locator('.obf .btn:not(.ghost)').click();
+  await expect(page.locator('h2', { hasText: 'Gizlilik' })).toBeVisible();
+  await page.getByRole('radio', { name: /Hilal/ }).click();
+  await expect(page.locator('.pvsays')).toContainText('dosya gönderemez');
+  expect((await w.calls()).find(c => c.cmd === 'veil_set')?.args).toEqual({ level: 'crescent' });
   await page.locator('.obf .btn:not(.ghost)').click();
   await expect(page.locator('h2', { hasText: 'Windows tuşu' })).toBeVisible();
   await expect(page.locator('.minil em').first()).toHaveText('Uygulama', { timeout: 5000 });
@@ -187,7 +192,7 @@ test('the first run speaks Turkish all the way into its little launcher', async 
 test('a model scan that fails on the first run stops spinning and offers the ways to get one', async ({ page }) => {
   await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false }, moon_detect: { __err: 'the scan broke' } } });
   await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 2; n++) await page.locator('.obf .btn:not(.ghost)').click();
+  for (let n = 0; n < 3; n++) await page.locator('.obf .btn:not(.ghost)').click();
   await expect(page.locator('.getters')).toBeVisible();
   await expect(page.locator('.spin')).toHaveCount(0);
 });
@@ -197,7 +202,7 @@ test('on the first run, Start next to a model server starts only that one', asyn
   const oll = { kind: 'ollama', name: 'Ollama', base: 'http://127.0.0.1:11434/v1', models: [], running: false, installed: true };
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false }, moon_detect: [lms, oll] } });
   await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 2; n++) await page.locator('.obf .btn:not(.ghost)').click();
+  for (let n = 0; n < 3; n++) await page.locator('.obf .btn:not(.ghost)').click();
   const row = page.locator('.prov', { hasText: 'LM Studio' });
   await expect(row).toBeVisible();
   const scans = () => w.calls().then(c => c.filter(x => x.cmd === 'moon_detect').map(x => x.args as { start?: boolean; kind?: string }));
@@ -210,7 +215,7 @@ test('the first run leads to adding a service with your own key, picks it on ret
   const first = { ...SETTINGS, onboarded: false, moon_provider: '', moon_model: '' };
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: first } });
   await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 2; n++) await page.locator('.obf .btn:not(.ghost)').click();
+  for (let n = 0; n < 3; n++) await page.locator('.obf .btn:not(.ghost)').click();
   await page.getByRole('button', { name: 'Use your own API key' }).click();
   expect((await w.calls()).find(c => c.cmd === 'settings_open')?.args).toEqual({ page: 'moon' });
   // Settings added Anthropic and made it MoonAgent's
@@ -231,7 +236,7 @@ test('the first run leads to adding a service with your own key, picks it on ret
 test('the first run finishes once, however quickly Open FoolMoon is pressed twice', async ({ page }) => {
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false } } });
   await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 4; n++) await page.locator('.obf .btn:not(.ghost)').click();
+  for (let n = 0; n < 5; n++) await page.locator('.obf .btn:not(.ghost)').click();
   const open_ = page.locator('.obf .btn:not(.ghost)', { hasText: 'Open FoolMoon' });
   await open_.dblclick();
   await page.keyboard.press('Enter');
@@ -476,6 +481,11 @@ test('conversations: a search with no hits says so, and one is opened, renamed a
   await expect(page.locator('.ren')).toHaveCount(0);
   await expect(other).toBeFocused();
   expect(await calls('chat_rename')).toHaveLength(1);
+  // kept at the top
+  await other.hover();
+  await other.getByRole('button', { name: 'Keep at the top' }).click();
+  await expect.poll(() => calls('chat_pin')).toEqual([{ id: 'c2', on: true }]);
+  await other.focus();
   // Delete asks; Esc takes the question back, Delete and Enter deletes
   await page.keyboard.press('Delete');
   await expect(other.locator('.sure')).toContainText('Delete it?');

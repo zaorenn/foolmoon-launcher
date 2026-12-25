@@ -158,6 +158,24 @@ impl Drop for Taken {
     }
 }
 
+/// Runs what is to go on until it ends by itself: an error inside it is written down, and it begins anew a moment later.
+pub(crate) fn steady(name: &str, mut f: impl FnMut()) {
+    while std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut f)).is_err() {
+        logs::write(name, "stopped by an error inside FoolMoon, begins anew");
+        std::thread::sleep(std::time::Duration::from_secs(if cfg!(test) { 0 } else { 5 }));
+    }
+}
+#[cfg(test)]
+#[test]
+fn what_is_to_go_on_begins_anew_after_an_error() {
+    let mut n = 0;
+    steady("test", || {
+        n += 1;
+        assert!(n > 2, "on purpose");
+    });
+    assert_eq!(n, 3);
+}
+
 /// Launcher width in logical pixels (Settings ▸ Appearance).
 static LAUNCHER_W: AtomicU32 = AtomicU32::new(750);
 /// The launcher shows its results (false: only the search bar, while nothing is typed).
@@ -719,7 +737,7 @@ pub fn run() {
             cmd::agent::mcp_list, cmd::agent::mcp_save, cmd::agent::mcp_remove, cmd::agent::mcp_toggle, cmd::agent::skills_list,
             cmd::agent::skills_import, cmd::agent::skills_folder, cmd::agent::agents_list, cmd::agent::agent_choose, cmd::agent::media_thumb, cmd::agent::agent_prompt, cmd::agent::agent_cancel,
             cmd::agent::agent_permission, cmd::agent::moon_detect, cmd::agent::moon_reset, cmd::agent::moon_warm, cmd::agent::chats_list,
-            cmd::agent::chat_open, cmd::agent::chat_new, cmd::agent::chat_delete, cmd::agent::chat_rename, cmd::agent::chat_view,
+            cmd::agent::chat_open, cmd::agent::chat_new, cmd::agent::chat_delete, cmd::agent::chat_rename, cmd::agent::chat_pin, cmd::agent::chat_view,
             cmd::agent::chat_window, cmd::agent::chat_take_back, cmd::agent::chat_export, cmd::agent::message_send, cmd::agent::messages_list,
             inbox::inbox_list, inbox::inbox_reply, inbox::inbox_press, inbox::inbox_open, inbox::inbox_dismiss, inbox::inbox_clear, inbox::inbox_later, notices::notices, notices::notices_quiet, notices::notices_close, notices::notices_later, phone::phone_state, phone::phone_icons, phone::phone_send, phone::phone_ask, page::page_send, phone::device_do,
             cmd::agent::notes_list, cmd::agent::note_save, cmd::agent::note_delete, cmd::agent::todos_list, cmd::agent::todo_save,
