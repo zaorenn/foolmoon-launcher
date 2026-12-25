@@ -96,6 +96,21 @@ pub fn restore(b: &Value, tr: bool) -> Result<(Map<String, Value>, usize), Strin
     Ok((only_prefs(b["prefs"].as_object().unwrap_or(&Map::new())), n))
 }
 
+/// Everything becomes as `b` says, also what is no longer in it. For PCs that go together (cloud_sync.rs).
+pub fn settle(b: &Value) {
+    if let Ok(cur) = serde_json::to_value(crate::settings::stored()) {
+        crate::settings::set(fitted(cur, &b["settings"]));
+    }
+    let st = crate::snippets::Store::get();
+    if let Ok(l) = serde_json::from_value(b["snippets"].clone()) {
+        *st.snippets.guard() = l;
+    }
+    if let Ok(l) = serde_json::from_value(b["links"].clone()) {
+        *st.links.guard() = l;
+    }
+    st.save();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

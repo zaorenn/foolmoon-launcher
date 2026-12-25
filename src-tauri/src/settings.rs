@@ -130,6 +130,10 @@ pub struct Settings {
     pub call_take: bool,
     /// No short sounds when a call opens or ends, somebody comes or goes, or the microphone is switched.
     pub call_hush: bool,
+    /// No message waits sealed on the server for a friend whose PC is off. (Only those who are signed in have it.)
+    pub call_post_off: bool,
+    /// An address in a message is not looked up for its title and picture before it is sent.
+    pub call_links_off: bool,
     /// How much the outside sees (veil.rs): "" as everything else is set, "half", "crescent" or "new". Only the Privacy page changes it.
     pub privacy: String,
     /// The Moon Pet was turned off.

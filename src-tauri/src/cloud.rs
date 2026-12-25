@@ -19,8 +19,16 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
+#[path = "cloud_chats.rs"]
+pub mod chats;
+#[path = "cloud_letters.rs"]
+pub mod letters;
 #[path = "cloud_people.rs"]
 pub mod people;
+#[path = "cloud_store.rs"]
+pub mod shop;
+#[path = "cloud_sync.rs"]
+pub mod sync;
 
 /// Public client key (safe for desktop clients; protected by row-level access policies).
 const PUBLISHABLE_KEY: &str = "sb_publishable_D6Cl-2i1ciEWPdMNAmquKA_q72RZdSr";
@@ -42,7 +50,7 @@ fn base() -> String {
     TEST_SERVER.guard().clone()
 }
 /// How often it is looked whether there is something to back up.
-const ROUND: Duration = Duration::from_secs(30 * 60);
+const ROUND: Duration = Duration::from_secs(10 * 60);
 /// A backup unfolds to no more than this.
 const LARGEST: u64 = 16 * 1024 * 1024;
 
@@ -84,6 +92,10 @@ struct State {
     again: bool,
     /// The profile others can find.
     person: people::Person,
+    /// The conversations that are kept there too.
+    chats: chats::Chats,
+    /// What other PCs change does not come here.
+    sync_off: bool,
 }
 
 /// What a page may know.
@@ -113,6 +125,8 @@ pub struct Status {
     /// This PC has friends of its own in MoonCall.
     call_known: bool,
     last_sync_ms: u64,
+    /// What is changed on another PC of this account comes here.
+    sync: bool,
 }
 
 /// Everything here goes one after the other: a session's refresh token works once.
@@ -139,6 +153,7 @@ fn save(st: &State) -> Result<(), String> {
 }
 fn out(st: &mut State) {
     *st = State { pc: std::mem::take(&mut st.pc), ..Default::default() };
+    sync::set_same(None);
 }
 fn status(st: &State) -> Status {
     Status {
@@ -163,6 +178,7 @@ fn status(st: &State) -> Status {
         call_here: st.home,
         call_known: crate::call::known(),
         last_sync_ms: st.last_sync_ms,
+        sync: !st.sync_off,
     }
 }
 
@@ -403,6 +419,7 @@ fn unlock_with(st: &State, by: &Key, what: &str) -> Option<String> {
 /// Signed in all the way: is there a backup, and does it open?
 fn arrive(st: &mut State) -> Result<(), String> {
     (st.key, st.seen, st.hash, st.pics) = Default::default();
+    sync::set_same(None);
     match row(st)? {
         None => {
             (st.keys, st.there, st.call, st.home) = (json!({}), String::new(), false, false);
@@ -492,13 +509,20 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
         if was_home && !st.home && st.call && !claim {
             crate::call::move_out();
         }
-        if auto && st.there != st.seen {
+        // (a PC that never had the same as the others is asked first: Settings offers it)
+        if auto && st.there != st.seen && (st.sync_off || sync::same().is_none() || !old.is_object()) {
             return save(st);
         }
     }
-    let mut new = backup::make(prefs.or(old["prefs"].as_object()).unwrap_or(&Map::new()));
+    let same = sync::same();
+    let mut new = backup::make(prefs.or(same.as_ref().unwrap_or(&old)["prefs"].as_object()).unwrap_or(&Map::new()));
     if let Some(o) = new.as_object_mut() {
         o.remove("made");
+    }
+    let mut brought = false;
+    if auto && st.there != st.seen {
+        new = sync::bring(&new, &old).unwrap_or(new);
+        brought = true;
     }
     let mut pics = [None, None];
     if st.call && !st.home && !claim {
@@ -508,6 +532,14 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
         pics = p;
     }
     let hash = blake3::hash(new.to_string().as_bytes()).to_hex().to_string();
+    // (it has what the others have, but for what belongs to one PC: writing it would only make them look again)
+    let nothing_new = brought && new["call"] == old["call"] && sync::merge(&old, &old, &new) == old;
+    if nothing_new {
+        (st.seen, st.last_sync_ms) = (st.there.clone(), crate::chats::now_ms());
+        st.hash = hash;
+        sync::set_same(Some(&new));
+        return save(st);
+    }
     if auto && hash == st.hash {
         return save(st);
     }
@@ -530,6 +562,7 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
     (st.seen, st.hash, st.last_sync_ms) = (st.there.clone(), hash, crate::chats::now_ms());
     st.call = new["call"].is_object();
     st.home = st.call && new["pc"] == st.pc.as_str();
+    sync::set_same(Some(&new));
     save(st)
 }
 
@@ -542,7 +575,8 @@ fn pull(st: &mut State, call: bool) -> Result<Value, String> {
     let moves = call && st.call && !st.home;
     if moves {
         let pics = [0, 1].map(|i| take_pic(st, i, v["call"]["look"][SLOTS[i]].as_str().unwrap_or_default()));
-        crate::call::move_in(&v["call"], pics).map_err(|e| match e.as_str() {
+        let pages = chats::pull(st, |n, of| crate::moon::emit("cloud-chats", json!({"n": n, "of": of})))?;
+        crate::call::move_in(&v["call"], pics, pages).map_err(|e| match e.as_str() {
             "busy" => t("Önce görüşmeyi bitir.", "End the call first."),
             _ => t("MoonCall bu bilgisayara alınamadı.", "MoonCall could not be moved to this PC."),
         })?;
@@ -552,6 +586,7 @@ fn pull(st: &mut State, call: bool) -> Result<Value, String> {
     }
     let (prefs, n) = backup::restore(&v, tools::tr())?;
     crate::moon::emit("settings-changed", Value::Null);
+    sync::set_same(Some(&v));
     (st.seen, st.last_sync_ms) = (st.there.clone(), crate::chats::now_ms());
     save(st)?;
     if moves {
@@ -593,8 +628,9 @@ pub fn start() {
                 let mut st = load();
                 if !st.user_id.is_empty() && !st.key.is_empty() && !st.lock.is_empty() && !st.again {
                     let prefs = PREFS.guard().clone();
-                    if let Err(e) = push(&mut st, prefs.as_ref(), true, false) {
-                        crate::logs::write("foolmoon", &format!("backup: {e}"));
+                    match push(&mut st, prefs.as_ref(), true, false) {
+                        Ok(()) => chats::round(&mut st),
+                        Err(e) => crate::logs::write("foolmoon", &format!("backup: {e}")),
                     }
                 }
             }
@@ -603,9 +639,10 @@ pub fn start() {
     });
 }
 
+/// The windows' choices as they are now; back come those another PC changed.
 #[tauri::command]
-pub fn cloud_prefs(prefs: Map<String, Value>) {
-    *PREFS.guard() = Some(prefs);
+pub fn cloud_prefs(prefs: Map<String, Value>) -> Map<String, Value> {
+    sync::told(prefs)
 }
 
 #[tauri::command]
@@ -979,6 +1016,7 @@ pub async fn cloud_delete(password: String) -> Result<Status, String> {
         for i in 0..SLOTS.len() {
             let _ = ask("DELETE", &pic_path(&st, i), &tok, &Value::Null);
         }
+        chats::end(&mut st);
         ask("POST", "/rest/v1/rpc/delete_me", &tok, &json!({}))?;
         out(&mut st);
         save(&st)?;
@@ -1082,6 +1120,8 @@ mod tests {
         row: Option<Value>,
         n: u32,
         seen: String,
+        pages: std::collections::BTreeMap<String, Vec<u8>>,
+        letters: Vec<Value>,
     }
     impl Server {
         fn answer(&mut self, method: &str, path: &str, strong: bool, body: &str) -> (u16, Value) {
@@ -1117,6 +1157,23 @@ mod tests {
                     let ok = b["secret"] == self.rescue.as_str();
                     self.factor &= !ok;
                     (200, json!(ok))
+                }
+                ("POST", "/rest/v1/rpc/chats_there") => (200, json!(self.pages.iter().map(|(k, v)| (k.clone(), v.len())).collect::<std::collections::BTreeMap<_, _>>())),
+                ("DELETE", "/storage/v1/object/chats") => {
+                    for p in b["prefixes"].as_array().unwrap() {
+                        self.pages.remove(p.as_str().unwrap().strip_prefix("u1/").unwrap());
+                    }
+                    (200, json!([]))
+                }
+                ("POST", "/rest/v1/rpc/post_drop") if b["box_"] == "full" => (200, json!("full")),
+                ("POST", "/rest/v1/rpc/post_drop") => {
+                    self.letters.push(json!({"id": "l1", "word": "word-1", "body": b["body_"]}));
+                    (200, json!("ok"))
+                }
+                ("POST", "/rest/v1/rpc/post_take") => (200, json!({"letters": self.letters, "more": false})),
+                ("POST", "/rest/v1/rpc/post_done") => {
+                    self.letters.retain(|l| !b["ids_"].as_array().unwrap().contains(&l["id"]));
+                    (200, Value::Null)
                 }
                 ("POST", "/rest/v1/rpc/profile_mine" | "/rest/v1/rpc/profile_off") => (200, Value::Null),
                 ("POST", "/rest/v1/rpc/profile_save") => (200, json!(if b["handle_"] == "elif" { "taken" } else { "ok" })),
@@ -1158,6 +1215,18 @@ mod tests {
                 let mut body = vec![0; len];
                 r.read_exact(&mut body).unwrap();
                 let mut p = first.split(' ');
+                // a page of a conversation is bytes, not words
+                if let Some(n) = first.split(' ').nth(1).and_then(|p| p.strip_prefix("/storage/v1/object/chats/u1/")) {
+                    let mut s = on.guard();
+                    if first.starts_with("POST") {
+                        s.pages.insert(n.into(), body);
+                        body = b"{}".to_vec();
+                    } else {
+                        body = s.pages[n].clone();
+                    }
+                    let _ = r.get_mut().write_all(&[format!("HTTP/1.1 200 X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len()).into_bytes(), body].concat());
+                    continue;
+                }
                 let (code, v) = on.guard().answer(p.next().unwrap(), p.next().unwrap(), strong, &String::from_utf8_lossy(&body));
                 let v = v.to_string();
                 let _ = write!(r.get_mut(), "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{v}", v.len());
@@ -1186,6 +1255,8 @@ mod tests {
         let code = tauri::async_runtime::block_on(cloud_new_code()).unwrap()["code"].as_str().unwrap().to_string();
         assert!(!status(&load()).newer && status(&load()).has_code);
         people::tests::a_profile_others_can_find(&mut load(), || server.guard().seen.clone());
+        chats::tests::conversations_come_along(&mut load(), || server.guard().pages.clone().into_iter().collect());
+        letters::tests::a_letter_goes_and_comes(&mut load());
         // nothing of it can be read on the server
         for secret in [PW, "the-look", code.as_str(), load().key.as_str(), load().lock.as_str()] {
             assert!(!server.guard().seen.contains(secret), "{secret}");
@@ -1205,8 +1276,29 @@ mod tests {
         let payload = server.guard().row.clone().unwrap()["payload"].clone();
         assert_eq!(open_up(&b, &payload).unwrap()["prefs"]["fm.look"], "the-look");
         let mut a = first;
+        // (that PC has nothing yet of what both had last)
+        sync::set_same(None);
         push(&mut a, Some(&Map::new()), true, false).unwrap();
         assert!(status(&a).newer && server.guard().n == n + 1);
+
+        // once both had the same, what one changes comes to the other by itself, and nobody writes what is there already
+        save(&b).unwrap();
+        let look = |v: &str| json!({"fm.look": v, "fm.widgets": "b's own"}).as_object().unwrap().clone();
+        push(&mut b, Some(&look("the-look")), true, false).unwrap();
+        let n = server.guard().n;
+        let mut row = open_up(&b, &server.guard().row.clone().unwrap()["payload"]).unwrap();
+        (row["prefs"]["fm.look"], row["prefs"]["fm.widgets"]) = (json!("from another PC"), json!("there"));
+        let other = box_up(&b, &row).unwrap();
+        write(&mut b, json!({"payload": other})).unwrap();
+        push(&mut b, Some(&look("the-look")), true, false).unwrap();
+        assert_eq!((server.guard().n, status(&b).newer), (n + 1, false));
+        let comes = sync::told(look("the-look"));
+        assert_eq!((comes.len(), comes["fm.look"].as_str()), (1, Some("from another PC")));
+        let has = PREFS.guard().clone().unwrap();
+        assert_eq!((has["fm.look"].as_str(), sync::told(look("x")).len()), (Some("from another PC"), 0));
+        push(&mut b, Some(&look("mine again")), true, false).unwrap();
+        assert_eq!(open_up(&b, &server.guard().row.clone().unwrap()["payload"]).unwrap()["prefs"]["fm.look"], "mine again");
+        let payload = server.guard().row.clone().unwrap()["payload"].clone();
 
         // the second step: not in before it, not with a wrong code; a session from before it is over
         server.guard().factor = true;
@@ -1226,7 +1318,7 @@ mod tests {
         assert_eq!(server.guard().password, from_password("ay@example.com", "a new password").unwrap().0);
         let s = sign_in("ay@example.com", "a new password").unwrap();
         assert!(s.signed_in && !s.locked, "the new password opens the old backup from now on");
-        assert_eq!(open_up(&load(), &payload).unwrap()["prefs"]["fm.look"], "the-look");
+        assert_eq!(open_up(&load(), &payload).unwrap()["prefs"]["fm.look"], "mine again");
 
         // the same person through an account elsewhere: the backup under the old password opens, and gets one of its own
         assert_eq!(tauri::async_runtime::block_on(cloud_ways()).unwrap(), ["google", "discord"]);
@@ -1237,7 +1329,7 @@ mod tests {
         assert!(run(Box::pin(cloud_lock("not the password".into()))).is_err() && load().lock.is_empty());
         let s = run(Box::pin(cloud_lock("a new password".into()))).unwrap();
         assert!(s.signed_in && !s.locked && s.need.is_empty());
-        assert_eq!(open_up(&load(), &payload).unwrap()["prefs"]["fm.look"], "the-look");
+        assert_eq!(open_up(&load(), &payload).unwrap()["prefs"]["fm.look"], "mine again");
         let keys = server.guard().row.clone().unwrap()["keys"].clone();
         assert!(keys["pw"].is_string() && keys["own"].is_string() && keys["code"].is_string());
         // changed: only the backup's lock changes, the account's own password stays

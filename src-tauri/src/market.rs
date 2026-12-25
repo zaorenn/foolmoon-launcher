@@ -58,19 +58,21 @@ pub struct Market {
     pub state: String,
 }
 
-fn line(s: &str, max: usize) -> String {
+pub(crate) fn line(s: &str, max: usize) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
 const WIDGET: &str = "foolmoon://widget/";
+pub(crate) fn widget_code(c: &str) -> bool {
+    c.len() <= 40_000 && c.strip_prefix(WIDGET).is_some_and(|c| !c.is_empty() && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+}
 
 /// The entries that are whole; a spoilt one is passed over, not the list with it.
 fn parse(bytes: &[u8]) -> Option<(Vec<Item>, Vec<Widget>)> {
     let raw: Raw = serde_json::from_slice(bytes).ok()?;
     let mut seen = std::collections::HashSet::new();
     let (widgets, looks): (Vec<_>, Vec<_>) = raw.items.into_iter().take(MAX_ITEMS).partition(|r| r.code.starts_with(WIDGET));
-    let letters = |c: &str| c.len() > WIDGET.len() && c.len() <= 40_000 && c[WIDGET.len()..].bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    let widgets = widgets.into_iter().filter(|r| letters(&r.code)).map(|r| Widget { id: packs::id_of(&r.id), by: line(&r.by, 60), about: line(&r.about, 140), code: r.code }).collect();
+    let widgets = widgets.into_iter().filter(|r| widget_code(&r.code)).map(|r| Widget { id: packs::id_of(&r.id), by: line(&r.by, 60), about: line(&r.about, 140), code: r.code }).collect();
     Some((
         looks
             .into_iter()

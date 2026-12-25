@@ -261,6 +261,10 @@ pub(crate) fn small(url: &str) -> Result<Vec<u8>, String> {
 
 /// The bytes at a public address, following at most three redirects, each checked again.
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
+    get(url, false).map(|r| r.0)
+}
+/// A page's first half megabyte, or a picture; with where it was in the end.
+fn get(url: &str, page: bool) -> Result<(Vec<u8>, String), String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate)
         .timeout_global(Some(Duration::from_secs(12)))
         .http_status_as_error(false)
@@ -278,7 +282,7 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
             .get(&url)
             .header("User-Agent", &who)
             // only what the app can decode: a CDN that may send AVIF (akakce) then sends WebP or JPEG
-            .header("Accept", "image/webp,image/jpeg,image/png,image/gif;q=0.9,image/x-icon;q=0.8")
+            .header("Accept", if page { "text/html,application/xhtml+xml" } else { "image/webp,image/jpeg,image/png,image/gif;q=0.9,image/x-icon;q=0.8" })
             .call()
             .map_err(|e| e.to_string())?;
         let code = r.status().as_u16();
@@ -290,7 +294,14 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
         if code != 200 {
             return Err(format!("HTTP {code}"));
         }
-        return r.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map_err(|e| e.to_string());
+        if page {
+            use std::io::Read;
+            let html = r.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|k| k.to_ascii_lowercase().contains("html"));
+            let mut b = vec![];
+            r.body_mut().as_reader().take(512 << 10).read_to_end(&mut b).map_err(|e| e.to_string())?;
+            return if html { Ok((b, url)) } else { Err("not a page".into()) };
+        }
+        return r.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map(|b| (b, url)).map_err(|e| e.to_string());
     }
     Err("too many redirects".into())
 }
@@ -337,6 +348,43 @@ pub fn thumb(url: &str, px: u32) -> Result<String, String> {
     Ok(crate::icons::data_url_as("image/jpeg", &jpg))
 }
 
+/// What a page says it is about: its title, a line, and the address of its picture.
+fn head(html: &str) -> (String, String, String) {
+    // (lower case of the same length, so a place in one is a place in the other)
+    let low = html.to_ascii_lowercase();
+    let of = |tag: &str, k: &str| {
+        let l = tag.to_ascii_lowercase();
+        let at = l.match_indices(k).map(|m| m.0 + k.len()).find(|i| l[..i - k.len()].ends_with(|c: char| c.is_ascii_whitespace() || c == '/') && l[*i..].trim_start().starts_with('='))?;
+        let v = tag[at..].trim_start()[1..].trim_start();
+        let v = match v.chars().next()? {
+            q @ ('"' | '\'') => v[1..].split(q).next()?,
+            _ => v.split(|c: char| c.is_whitespace() || c == '>').next()?,
+        };
+        Some(crate::wpn::unescape(v))
+    };
+    let mut found: std::collections::HashMap<String, String> = Default::default();
+    for (i, _) in low.match_indices("<meta") {
+        let tag = &html[i..low[i..].find('>').map_or(html.len(), |e| i + e)];
+        if let (Some(k), Some(v)) = (of(tag, "property").or_else(|| of(tag, "name")), of(tag, "content")) {
+            found.entry(k.to_ascii_lowercase()).or_insert(v);
+        }
+    }
+    let title = low.find("<title").and_then(|i| Some(i + low[i..].find('>')? + 1)).and_then(|i| Some(crate::wpn::unescape(&html[i..i + low[i..].find("</title")?])));
+    let mut first = |ks: [&str; 2]| ks.iter().find_map(|k| found.remove(*k).filter(|v| !v.trim().is_empty())).unwrap_or_default();
+    let (t, about, pic) = (first(["og:title", "twitter:title"]), first(["og:description", "description"]), first(["og:image", "twitter:image"]));
+    (if t.is_empty() { title.unwrap_or_default().trim().into() } else { t }, about, pic)
+}
+
+/// An address as MoonCall shows it: title, a line, and a small picture (base64) of at most `most` letters.
+pub fn page_head(url: &str, most: usize) -> Result<(String, String, String), String> {
+    let (b, at) = get(url, true)?;
+    let (title, about, pic) = head(&String::from_utf8_lossy(&b));
+    let pic = join(&at, &pic).and_then(|p| fetch(&p).ok()).and_then(|b| {
+        [360, 240, 140].into_iter().find_map(|px| shrink(&b, px).ok().map(|j| mooncall::look::b64(&j)).filter(|s| s.len() <= most))
+    });
+    Ok((title, about, pic.unwrap_or_default()))
+}
+
 /// The picture at most `px` on its longer side, as a JPEG.
 pub(crate) fn shrink(bytes: &[u8], px: u32) -> Result<Vec<u8>, String> {
     let img = image::load_from_memory(bytes).map_err(|e| format!("not a picture: {e}"))?;
@@ -379,6 +427,15 @@ mod tests {
         assert!(public_ip("2606:2800:220:1::1".parse().unwrap()));
         assert!(!public_ip("::ffff:192.168.0.1".parse().unwrap()));
         assert!(!public_ip("fd00::1".parse().unwrap()));
+    }
+
+    #[test]
+    fn a_page_says_what_it_is_about() {
+        let h = r#"<html><head><TITLE lang=tr>Ay &amp; Yıldız </title><meta name="description" content='uzun söz'><meta content="https://a.com/x.jpg?a=1&amp;b=2" property="og:image"/></head>"#;
+        assert_eq!(head(h), ("Ay & Yıldız".into(), "uzun söz".into(), "https://a.com/x.jpg?a=1&b=2".into()));
+        let h = "<meta property=og:title content=\"İstanbul\"><meta property=\"og:description\" content=\"\"><title>x";
+        assert_eq!(head(h), ("İstanbul".into(), String::new(), String::new()));
+        assert_eq!(head("<meta<title><meta content="), Default::default());
     }
 
     #[test]

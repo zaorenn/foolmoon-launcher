@@ -63,13 +63,21 @@ pub fn known() -> bool {
     mooncall::carry::known(&disk())
 }
 /// Moves in from another PC. Not in the middle of a call.
-pub fn move_in(from: &Value, pics: mooncall::carry::Pictures) -> Result<(), String> {
+pub fn move_in(from: &Value, pics: mooncall::carry::Pictures, pages: Vec<(String, Vec<u8>)>) -> Result<(), String> {
     if in_call() {
         return Err("busy".into());
     }
     stop();
     mooncall::carry::unpack(&disk(), from, pics)?;
+    mooncall::carry::put_pages(&disk(), pages);
     APP.get().map_or(Ok(()), |a| turn(a, true))
+}
+/// The conversations as they lie on the disk, for the account: the newest first.
+pub(crate) fn pages() -> Vec<crate::cloud::chats::Page> {
+    mooncall::carry::pages(&disk()).into_iter().map(|(name, mark)| crate::cloud::chats::Page { name, mark }).collect()
+}
+pub(crate) fn page_words(name: &str) -> Option<Vec<u8>> {
+    mooncall::carry::page(&disk(), name)
 }
 /// It lives on another PC now: two with the same key would take each other's messages.
 pub fn move_out() {
@@ -124,6 +132,7 @@ fn start(app: &AppHandle) -> Result<(), String> {
             e.set_doing(doing());
             e.status_due();
             e.looks_due();
+            e.time_due();
             drop(e);
             std::thread::sleep(Duration::from_secs(4));
         }
@@ -224,6 +233,10 @@ fn heard(app: &AppHandle, v: Value) {
             }
         }
         "moved" => crate::loads::wake(),
+        "later-not" => {
+            let t = crate::tools::t("Zamanlanmış mesaj gönderilemedi", "A scheduled message could not be sent");
+            messages::own(app, "MoonCall", &format!("{t}: {}", v["text"].as_str().unwrap_or_default().chars().take(80).collect::<String>()));
+        }
         "pool-new" | "room-in" => news(app, &v),
         _ => {}
     }
@@ -547,7 +560,21 @@ pub enum Do {
     Remove { id: String },
     Mute { conv: String, on: bool },
     Check { id: String },
-    Say { conv: String, text: String, re: Option<String> },
+    Say { conv: String, text: String, re: Option<String>, #[serde(default)] link: Option<mooncall::wire::Link> },
+    Edit { conv: String, id: String, text: String },
+    Forward { conv: String, id: String, to: Vec<String> },
+    /// In one conversation, or in all of them.
+    Find { conv: Option<String>, words: String },
+    Since { conv: String, id: String },
+    /// New messages go by themselves after so many seconds; 0: they stay.
+    Fade { conv: String, secs: u64 },
+    Later { conv: String, text: String, at: u64, re: Option<String> },
+    LaterDrop { id: String },
+    Unseen { on: bool },
+    /// Messages may wait on the server for a friend who is away.
+    Post { on: bool },
+    Links { on: bool },
+    RoomAct { id: String, act: mooncall::wire::Act },
     Offer { conv: String, path: String },
     Take { conv: String, id: String },
     Cancel { conv: String, id: String },
@@ -596,12 +623,10 @@ pub enum Do {
     PoolStop { conv: String, id: String },
     PoolRemove { conv: String, id: String },
     PoolSeen { conv: String },
-    /// The backup friends or a server keep: the key it opens with, who keeps it, and the second step.
+    /// The backup a server of one's own keeps: the key it opens with, and the second step.
     KeepKey,
     KeepSaved,
     KeepNewKey,
-    KeepFriends { on: bool },
-    KeepHold { on: bool },
     KeepServer { code: String },
     KeepSecondNew,
     KeepSecondOn,
@@ -675,7 +700,33 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
         Do::Remove { id } => json!(e.friend_remove(&id)),
         Do::Mute { conv, on } => json!(e.mute(&conv, on)),
         Do::Check { id } => json!(e.check_words(&id)),
-        Do::Say { conv, text, re } => to(e.say(&conv, &text, re))?,
+        Do::Say { conv, text, re, link } => to(e.say_with(&conv, &text, re, link))?,
+        Do::Edit { conv, id, text } => json!(e.reword(&conv, &id, &text)?),
+        Do::Forward { conv, id, to } => {
+            for c in to {
+                e.forward(&conv, &id, &c)?;
+            }
+            Value::Null
+        }
+        Do::Find { conv, words } => json!(e.find(conv.as_deref(), &words, 200)),
+        Do::Since { conv, id } => json!(e.since(&conv, &id)),
+        Do::Fade { conv, secs } => json!(e.set_fade(&conv, secs)?),
+        Do::Later { conv, text, at, re } => json!(e.later(&conv, &text, at, re)?),
+        Do::LaterDrop { id } => json!(e.later_drop(&id)),
+        Do::Unseen { on } => json!(e.set_unseen(on)),
+        Do::Post { on } => {
+            let mut s = settings::stored();
+            s.call_post_off = !on;
+            settings::set(s);
+            json!(on)
+        }
+        Do::Links { on } => {
+            let mut s = settings::stored();
+            s.call_links_off = !on;
+            settings::set(s);
+            json!(on)
+        }
+        Do::RoomAct { id, act } => json!(e.room_act(&id, act)?),
         Do::Offer { conv, path } => {
             let path = crate::giving::ready(&path)?;
             let v = to(e.offer(&conv, &path))?;
@@ -748,8 +799,6 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
         Do::KeepKey => json!(e.keep_key()),
         Do::KeepSaved => json!(e.keep_saved_key()),
         Do::KeepNewKey => json!(e.keep_new_key()),
-        Do::KeepFriends { on } => json!(e.keep_friends(on)),
-        Do::KeepHold { on } => json!(e.keep_hold(on)),
         Do::KeepServer { code } => json!(e.keep_server(&code)?),
         Do::KeepSecondNew => json!(e.keep_second_new()),
         Do::KeepSecondOn => json!(e.keep_second_on()?),
@@ -834,6 +883,20 @@ pub async fn call_back_take(app: AppHandle, code: String, passkey: String, answe
     .map_err(|e| e.to_string())?
 }
 
+/// What an address that was just written leads to: looked at by this PC alone, so whoever reads it asks nobody.
+#[tauri::command]
+pub async fn call_link(url: String) -> Option<mooncall::wire::Link> {
+    if settings::stored().call_links_off || crate::veil::level() >= crate::veil::Level::Half {
+        return None;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let (title, about, pic) = crate::cards::page_head(&url, 48 * 1024).ok()?;
+        (!title.trim().is_empty()).then_some(mooncall::wire::Link { url, title, about, pic })
+    })
+    .await
+    .ok()?
+}
+
 #[tauri::command]
 pub async fn call_do(what: Do) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || does(what)).await.map_err(|e| e.to_string())?
@@ -852,6 +915,8 @@ pub async fn call_state() -> Value {
         v["share"] = json!({"music": s.call_music, "focus": s.call_focus, "play": s.call_play});
         v["welcome"] = json!(s.call_take);
         v["cues"] = json!(!s.call_hush);
+        v["links"] = json!(!s.call_links_off && crate::veil::level() < crate::veil::Level::Half);
+        v["postOn"] = json!(!s.call_post_off);
         v["hearing"] = crate::hear::snapshot();
         v
     })

@@ -48,7 +48,7 @@ fn me(st: &State) -> Me {
     Me { account: !st.user_id.is_empty() && !st.again, call: crate::call::engine().is_some(), handle: if quiet() && st.person.handle.is_empty() { st.person.rests.clone() } else { st.person.handle.clone() }, asks: st.person.asks, quiet: quiet() }
 }
 
-fn quiet() -> bool {
+pub(super) fn quiet() -> bool {
     crate::veil::level() >= crate::veil::Level::Half
 }
 
@@ -81,7 +81,7 @@ fn rest(st: &mut State, away: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn rpc(st: &mut State, name: &str, body: Value) -> Result<Value, String> {
+pub(super) fn rpc(st: &mut State, name: &str, body: Value) -> Result<Value, String> {
     let tok = token(st)?;
     ask("POST", &format!("/rest/v1/rpc/{name}"), &tok, &body)
 }

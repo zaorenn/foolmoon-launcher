@@ -2,7 +2,7 @@
 //! codes given out and addresses stay behind. It is read from the disk and put there, so the engine has to rest while it is put.
 
 use crate::look::{b64, fine, unb64, Look};
-use crate::store::{Book, Disk};
+use crate::store::{plain_id, Book, Disk, Message};
 use serde_json::{json, Value};
 
 /// The picture and the cover, each as its hash and its bytes.
@@ -83,10 +83,66 @@ pub fn unpack(disk: &Disk, from: &Value, pics: Pictures) -> Result<(), String> {
     ok.then_some(()).ok_or_else(|| "disk".into())
 }
 
+/// The pages of the conversations, the newest first: "chat/<conversation>/<number>", each with its size and time.
+pub fn pages(disk: &Disk) -> Vec<(String, (u64, u64))> {
+    let mut out = vec![];
+    for d in std::fs::read_dir(disk.dir.join("chats")).into_iter().flatten().flatten() {
+        let Some(c) = d.file_name().to_str().filter(|c| plain_id(c)).map(String::from) else { continue };
+        for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten() {
+            let Some(n) = f.file_name().to_str().and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let Ok(m) = f.metadata() else { continue };
+            let at = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+            out.push((format!("chat/{c}/{n}"), (m.len(), at)));
+        }
+    }
+    out.sort_by(|a, b| b.1 .1.cmp(&a.1 .1).then(a.0.cmp(&b.0)));
+    out
+}
+fn place(name: &str) -> Option<String> {
+    match name.split('/').collect::<Vec<_>>()[..] {
+        ["chat", c, n] if plain_id(c) && n.parse::<u32>().is_ok_and(|x| x.to_string() == n) => Some(format!("chats/{c}/{n}.json")),
+        _ => None,
+    }
+}
+pub fn page(disk: &Disk, name: &str) -> Option<Vec<u8>> {
+    (disk.read)(&disk.dir.join(place(name)?))
+}
+/// Puts pages from elsewhere on this disk, with the engine at rest. What was here is kept beside them; pages only this PC has stay.
+pub fn put_pages(disk: &Disk, pages: Vec<(String, Vec<u8>)>) {
+    let pages: Vec<(String, Vec<Message>)> = pages.into_iter().filter_map(|(n, b)| Some((place(&n)?, serde_json::from_slice(&b).ok()?))).collect();
+    if pages.is_empty() {
+        return;
+    }
+    for (at, p) in pages {
+        if disk.dir.join(&at).exists() {
+            let to = disk.dir.join(at.replacen("chats", "chats.old", 1));
+            let _ = to.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::copy(disk.dir.join(&at), to);
+        }
+        disk.save(&at, &p);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::store::{scratch, Friend};
+
+    #[test]
+    fn conversations_go_along_page_by_page() {
+        let (a, b) = (scratch("pages-a"), scratch("pages-b"));
+        let m = |t: &str| vec![Message { id: t.into(), text: t.into(), ..Default::default() }];
+        a.save("chats/f1/0.json", &m("one"));
+        a.save("chats/f1/1.json", &m("two"));
+        let all = pages(&a);
+        assert_eq!(all.len(), 2);
+        let words: Vec<_> = all.iter().map(|p| (p.0.clone(), page(&a, &p.0).unwrap())).collect();
+        b.save("chats/f1/0.json", &m("older"));
+        b.save("chats/f2/0.json", &m("only here"));
+        put_pages(&b, [words, vec![("chat/../0".into(), b"[]".to_vec()), ("chat/f3/00".into(), b"[]".to_vec()), ("chat/f3/0".into(), b"no".to_vec())]].concat());
+        assert_eq!(pages(&b).len(), 3);
+        assert_eq!((b.load("chats/f1/0.json"), b.load("chats.old/f1/0.json"), b.load("chats/f2/0.json")), (Some(m("one")), Some(m("older")), Some(m("only here"))));
+    }
 
     #[test]
     fn who_i_am_goes_along_and_what_belongs_to_a_pc_stays() {

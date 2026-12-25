@@ -18,7 +18,7 @@ pub mod carry;
 pub mod code;
 pub mod files;
 mod keep;
-mod letters;
+pub mod letters;
 mod link;
 pub mod back;
 pub mod look;

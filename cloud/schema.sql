@@ -364,3 +364,226 @@ revoke execute on function public.profile_mine(), public.profile_save(text, text
   public.friend_ask(text), public.friend_asks(), public.friend_answer(uuid, text, text), public.profile_block(text, boolean), public.profile_blocked() from public, anon;
 grant execute on function public.profile_mine(), public.profile_save(text, text, text, jsonb, boolean, text, text), public.profile_off(), public.profile_find(text),
   public.friend_ask(text), public.friend_asks(), public.friend_answer(uuid, text, text), public.profile_block(text, boolean), public.profile_blocked() to authenticated;
+
+
+-- MoonCall's letters: a message for a friend whose PC is off waits here, sealed between the two. A box is the hash of a word only
+-- those two can work out; neither who wrote it nor who it is for is written down. It goes when it is taken, or after a month.
+create table if not exists private.letters (
+  id uuid primary key default gen_random_uuid(),
+  box text not null check (box ~ '^[0-9a-f]{64}$'),
+  body text not null check (octet_length(body) between 1 and 70000 and body ~ '^[A-Za-z0-9+/=]*$'),
+  at timestamptz not null default now()
+);
+create index if not exists letters_box on private.letters (box, at);
+create index if not exists letters_at on private.letters (at);
+alter table private.letters enable row level security;
+revoke all on private.letters from public, anon, authenticated;
+
+create or replace function private.box_of(word text) returns text
+  language sql immutable set search_path = '' as $$ select encode(sha256(convert_to(word, 'UTF8')), 'hex') $$;
+revoke execute on function private.box_of(text) from public, anon, authenticated;
+
+create or replace function public.post_drop(box_ text, body_ text) returns text
+  language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.me();
+  if box_ is null or box_ !~ '^[0-9a-f]{64}$' or body_ is null or octet_length(body_) not between 1 and 70000 or body_ !~ '^[A-Za-z0-9+/=]*$' then
+    return 'form';
+  end if;
+  if not private.may('post', 400, interval '1 day') then
+    return 'often';
+  end if;
+  delete from private.letters l where l.at < now() - interval '30 days';
+  if (select count(*) from private.letters l where l.box = box_) >= 60 then
+    return 'full';
+  end if;
+  insert into private.letters (box, body) values (box_, body_);
+  return 'ok';
+end $$;
+
+-- the oldest first, up to about a megabyte; `more` when some are left
+create or replace function public.post_take(words_ text[]) returns jsonb
+  language plpgsql security definer set search_path = '' as $$
+declare r jsonb;
+begin
+  perform private.me();
+  if coalesce(array_length(words_, 1), 0) not between 1 and 1000 or not private.may('take', 1500, interval '1 day') then
+    return '{"letters": [], "more": false}'::jsonb;
+  end if;
+  with mine as (
+    select l.id, w.word, l.body, l.at, sum(octet_length(l.body)) over (order by l.at, l.id) as size
+      from (select distinct unnest(words_) as word) w join private.letters l on l.box = private.box_of(w.word)
+      where l.at >= now() - interval '30 days')
+  select jsonb_build_object('letters', coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'word', m.word, 'body', m.body) order by m.at, m.id) filter (where m.size <= 1100000), '[]'::jsonb),
+    'more', coalesce(max(m.size) > 1100000, false)) into r from mine m;
+  return r;
+end $$;
+
+-- on the disk of who it was for: gone here
+create or replace function public.post_done(words_ text[], ids_ uuid[]) returns void
+  language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.me();
+  delete from private.letters l where l.id = any (ids_) and l.box in (select private.box_of(w) from unnest(words_) w);
+end $$;
+revoke execute on function public.post_drop(text, text), public.post_take(text[]), public.post_done(text[], uuid[]) from public, anon;
+grant execute on function public.post_drop(text, text), public.post_take(text[]), public.post_done(text[], uuid[]) to authenticated;
+
+
+-- MoonCall's conversations, for those who want them in their account: sealed pages with names that say nothing, 25 MB for each person
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('chats', 'chats', false, 3145728, array['application/octet-stream']) on conflict (id) do nothing;
+create or replace function private.chat_room(name_ text) returns boolean
+  language plpgsql stable security definer set search_path = '' as $$
+declare me text := (select auth.uid())::text; n bigint; size bigint; there boolean;
+begin
+  if me is null or not private.strong() or name_ !~ ('^' || me || '/[0-9a-f]{32}$') then
+    return false;
+  end if;
+  select count(*), coalesce(sum((o.metadata ->> 'size')::bigint), 0), coalesce(bool_or(o.name = name_), false) into n, size, there
+    from storage.objects o where o.bucket_id = 'chats' and o.name like me || '/%';
+  return there or (n < 400 and size < 26214400);
+end $$;
+revoke execute on function private.chat_room(text) from public, anon;
+grant execute on function private.chat_room(text) to authenticated;
+drop policy if exists "Own conversations" on storage.objects;
+create policy "Own conversations" on storage.objects for all to authenticated
+  using (bucket_id = 'chats' and (storage.foldername(name))[1] = (select auth.uid())::text and (select private.strong()))
+  with check (bucket_id = 'chats' and private.chat_room(name));
+create or replace function public.chats_there() returns jsonb
+  language plpgsql stable security definer set search_path = '' as $$
+declare me text := private.me()::text;
+begin
+  return (select coalesce(jsonb_object_agg(split_part(o.name, '/', 2), coalesce((o.metadata ->> 'size')::bigint, 0)), '{}'::jsonb)
+    from storage.objects o where o.bucket_id = 'chats' and o.name like me || '/%');
+end $$;
+revoke execute on function public.chats_there() from public, anon;
+grant execute on function public.chats_there() to authenticated;
+
+
+-- The store: looks and widgets people made. Only codes of colours, numbers and choices; the app checks each one again. Anybody can
+-- look; putting something in needs a profile, and what several people report is not shown any more.
+create table if not exists private.goods (
+  id uuid primary key default gen_random_uuid(),
+  owner uuid not null references auth.users (id) on delete cascade,
+  kind text not null check (kind in ('look', 'widget')),
+  name text not null check (char_length(name) between 1 and 48),
+  about text not null default '' check (char_length(about) <= 140),
+  tags text[] not null default '{}' check (coalesce(array_length(tags, 1), 0) <= 4),
+  code text not null check (octet_length(code) <= 40000 and code ~ '^foolmoon://[a-z]+/[A-Za-z0-9_-]+$'),
+  likes integer not null default 0,
+  uses integer not null default 0,
+  hidden boolean not null default false,
+  at timestamptz not null default now()
+);
+create unique index if not exists goods_code on private.goods (md5(code));
+create index if not exists goods_owner on private.goods (owner);
+create index if not exists goods_kind on private.goods (kind, at desc);
+create table if not exists private.goods_marks (
+  item uuid not null references private.goods (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  what text not null check (what in ('like', 'use')),
+  primary key (item, user_id, what)
+);
+create index if not exists goods_marks_user on private.goods_marks (user_id);
+-- what somebody wants us to look at. `proof`: the messages they chose to send along.
+create table if not exists private.reports (
+  id uuid primary key default gen_random_uuid(),
+  sender uuid not null references auth.users (id) on delete cascade,
+  kind text not null check (kind in ('person', 'item')),
+  about text not null check (char_length(about) between 1 and 80),
+  why text not null check (why in ('spam', 'abuse', 'threat', 'sexual', 'child', 'stolen', 'other')),
+  words text not null default '' check (char_length(words) <= 1000),
+  proof jsonb not null default '[]'::jsonb check (jsonb_typeof(proof) = 'array' and octet_length(proof::text) <= 24000),
+  at timestamptz not null default now(),
+  unique (sender, kind, about)
+);
+alter table private.goods enable row level security;
+alter table private.goods_marks enable row level security;
+alter table private.reports enable row level security;
+revoke all on private.goods, private.goods_marks, private.reports from public, anon, authenticated;
+
+create or replace function private.good(g private.goods, me uuid) returns jsonb
+  language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', g.id, 'kind', g.kind, 'name', g.name, 'about', g.about, 'tags', g.tags, 'code', g.code, 'likes', g.likes, 'uses', g.uses, 'at', g.at,
+    'by', coalesce((select p.handle from public.profiles p where p.user_id = g.owner), ''), 'mine', coalesce(g.owner = me, false),
+    'liked', exists (select 1 from private.goods_marks m where m.item = g.id and m.user_id = me and m.what = 'like'), 'hidden', g.hidden)
+$$;
+revoke execute on function private.good(private.goods, uuid) from public, anon, authenticated;
+
+create or replace function public.goods_list(kind_ text, order_ text default 'liked', words_ text default '', skip_ integer default 0) returns jsonb
+  language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := (select auth.uid()); w text := lower(left(btrim(coalesce(words_, '')), 40));
+begin
+  return (select coalesce(jsonb_agg(private.good(x.g, me) order by x.n), '[]'::jsonb) from (
+    select g, row_number() over (order by case when order_ = 'liked' then g.likes end desc nulls last, case when order_ = 'used' then g.uses end desc nulls last, g.at desc, g.id) as n
+      from private.goods g where g.kind = kind_ and (case when order_ = 'mine' then g.owner = me else not g.hidden end)
+        and (w = '' or position(w in lower(g.name || ' ' || g.about || ' ' || array_to_string(g.tags, ' '))) > 0
+          or exists (select 1 from public.profiles p where p.user_id = g.owner and p.handle = ltrim(w, '@')))
+      order by n limit 36 offset least(greatest(coalesce(skip_, 0), 0), 2000)) x);
+end $$;
+
+create or replace function public.goods_put(kind_ text, name_ text, about_ text, tags_ text[], code_ text) returns text
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me();
+begin
+  if not exists (select 1 from public.profiles p where p.user_id = me) then
+    return 'profile';
+  end if;
+  if (select count(*) from private.goods g where g.owner = me) >= 100 or not private.may('put', 20, interval '1 day') then
+    return 'often';
+  end if;
+  insert into private.goods (owner, kind, name, about, tags, code) values (me, kind_, btrim(name_), btrim(coalesce(about_, '')), coalesce(tags_, '{}'), code_)
+    on conflict do nothing;
+  return case when found then 'ok' else 'there' end;
+exception when check_violation or not_null_violation then
+  return 'form';
+end $$;
+create or replace function public.goods_drop(id_ uuid) returns void
+  language plpgsql security definer set search_path = '' as $$
+begin
+  delete from private.goods g where g.id = id_ and g.owner = private.me();
+end $$;
+-- `what_`: 'like', which can be taken back, or 'use', which counts once for each person
+create or replace function public.goods_mark(id_ uuid, what_ text, on_ boolean) returns void
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me(); n integer := 0;
+begin
+  if what_ not in ('like', 'use') or not private.may('mark', 300, interval '1 hour') or not exists (select 1 from private.goods g where g.id = id_ and g.owner <> me) then
+    return;
+  end if;
+  if on_ then
+    insert into private.goods_marks (item, user_id, what) values (id_, me, what_) on conflict do nothing;
+    get diagnostics n = row_count;
+  elsif what_ = 'like' then
+    delete from private.goods_marks m where m.item = id_ and m.user_id = me and m.what = 'like';
+    get diagnostics n = row_count;
+    n := -n;
+  end if;
+  update private.goods g set likes = g.likes + case when what_ = 'like' then n else 0 end, uses = g.uses + case when what_ = 'use' then n else 0 end where g.id = id_ and n <> 0;
+end $$;
+
+create or replace function public.report(kind_ text, about_ text, why_ text, words_ text default '', proof_ jsonb default '[]'::jsonb) returns text
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me();
+begin
+  if not private.may('report', 20, interval '1 day') then
+    return 'often';
+  end if;
+  insert into private.reports as r (sender, kind, about, why, words, proof) values (me, kind_, about_, why_, coalesce(words_, ''), coalesce(proof_, '[]'::jsonb))
+    on conflict (sender, kind, about) do update set why = excluded.why, words = excluded.words, proof = excluded.proof, at = now();
+  -- (accounts made for this alone do not count)
+  if kind_ = 'item' and (select count(*) from private.reports r join auth.users u on u.id = r.sender
+      where r.kind = 'item' and r.about = about_ and u.created_at < now() - interval '1 day') >= 3 then
+    update private.goods g set hidden = true where g.id::text = about_;
+  end if;
+  return 'ok';
+exception when check_violation or not_null_violation then
+  return 'form';
+end $$;
+revoke execute on function public.goods_list(text, text, text, integer), public.goods_put(text, text, text, text[], text), public.goods_drop(uuid),
+  public.goods_mark(uuid, text, boolean), public.report(text, text, text, text, jsonb) from public, anon;
+grant execute on function public.goods_put(text, text, text, text[], text), public.goods_drop(uuid), public.goods_mark(uuid, text, boolean),
+  public.report(text, text, text, text, jsonb) to authenticated;
+grant execute on function public.goods_list(text, text, text, integer) to anon, authenticated;
+create index if not exists reports_about on private.reports (kind, about);

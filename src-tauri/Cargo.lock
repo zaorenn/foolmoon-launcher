@@ -3043,12 +3043,15 @@ dependencies = [
  "aes-gcm",
  "blake3",
  "bytes",
+ "curve25519-dalek",
+ "ed25519-dalek",
  "flate2",
  "getrandom 0.3.4",
  "iroh",
  "iroh-mdns-address-lookup",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
 ]
 

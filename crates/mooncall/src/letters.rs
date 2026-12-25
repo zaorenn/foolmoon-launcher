@@ -21,6 +21,7 @@ const SOON: u64 = 8_000;
 /// The most boxes that are looked into.
 const BOXES: usize = 400;
 
+#[derive(Default)]
 pub struct Letter {
     pub to: String,
     pub address: String,

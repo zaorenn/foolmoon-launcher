@@ -138,7 +138,7 @@ pub fn run(app: &AppHandle, a: &Ask) -> (String, Result<String, String>) {
             if !crate::moon::ask_permission(&format!("pal_{}", crate::notes::now()), &title, "execute", &serde_json::json!({"to": n, "text": a.text})) {
                 return (n.clone(), Err(t("Gönderilmedi.", "Not sent.")));
             }
-            ask(Do::Say { conv: a.id.clone(), text: a.text.clone(), re: None }).map(|_| t("Gönderdim.", "Sent."))
+            ask(Do::Say { conv: a.id.clone(), text: a.text.clone(), re: None, link: None }).map(|_| t("Gönderdim.", "Sent."))
         }
         "open" => crate::call::open(app, Some(a.id.clone())).map(|_| t(&format!("Konuşma açıldı: {n}."), &format!("Here is the conversation with {n}."))),
         "hear" => ask(Do::Hear { who: a.id.clone(), on: true }).map(|_| t(&format!("{n} ile dinliyorsun."), &format!("Listening with {n}."))),
