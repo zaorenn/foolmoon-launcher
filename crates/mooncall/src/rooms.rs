@@ -348,6 +348,8 @@ impl Engine {
             return;
         }
         let group = tidy(group);
+        let id = group.id.clone();
+        let mut came = vec![];
         let (new, name, room) = {
             let mut st = self.st();
             // only a friend may ask
@@ -358,6 +360,8 @@ impl Engine {
             let room = group.name.clone();
             if let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == group.id) {
                 if r.group.owner == peer {
+                    // (it may come again when one has said yes already)
+                    came = in_now(&r.group, &group, &self.me);
                     r.group = group;
                 }
                 (false, name, room)
@@ -372,6 +376,7 @@ impl Engine {
         if new {
             self.tell(json!({"t": "room", "from": peer, "name": name, "room": room}));
         }
+        self.came_in(&id, &came);
         self.changed();
     }
 
@@ -384,7 +389,7 @@ impl Engine {
         let (gone, new): (Vec<String>, Vec<String>) = {
             let mut st = self.st();
             let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == group.id && r.group.owner == peer) else { return };
-            let new = group.members.iter().filter(|m| m.joined && m.id != self.me && !r.group.members.iter().any(|o| o.id == m.id && o.joined)).map(|m| m.id.clone()).collect();
+            let new = in_now(&r.group, &group, &self.me);
             let gone = r.group.members.iter().filter(|m| !group.members.iter().any(|n| n.id == m.id)).map(|m| m.id.clone()).collect();
             r.group = group;
             (gone, new)
@@ -408,12 +413,12 @@ impl Engine {
         let mine: Vec<(String, String)> = {
             let st = self.st();
             let Some(r) = st.room(id).filter(|r| r.joined) else { return };
-            let convs = std::iter::once(id.to_string()).chain(r.group.channels.iter().map(|c| c.id.clone()));
+            let convs = std::iter::once(id.to_string()).chain(r.group.channels.iter().map(|c| channel(id, &c.id)));
             let since = now().saturating_sub(MOMENT);
             convs.flat_map(|c| st.chats.get(&c).into_iter().flat_map(|x| x.recent()).filter(|m| m.from.is_empty() && !m.gone && m.call.is_none() && m.at >= since).map(|m| (c.clone(), m.id.clone())).collect::<Vec<_>>()).collect()
         };
         for (c, m) in &mine {
-            self.edit(c, m, |m| new.iter().for_each(|p| if !m.to.contains(p) { m.to.push(p.clone()) }));
+            self.also_to(c, m, new);
         }
         if !mine.is_empty() {
             new.iter().for_each(|p| self.flush(p));
@@ -486,6 +491,11 @@ impl Engine {
     }
 }
 
+/// Who is in the group now and was not before.
+fn in_now(was: &Group, is: &Group, me: &str) -> Vec<String> {
+    is.members.iter().filter(|m| m.joined && m.id != me && !was.members.iter().any(|o| o.id == m.id && o.joined)).map(|m| m.id.clone()).collect()
+}
+
 /// The group as others are told of it: where someone can be reached only when they said yes.
 fn shared(g: &Group) -> Group {
     let mut g = g.clone();
@@ -493,4 +503,75 @@ fn shared(g: &Group) -> Group {
         (m.relay, m.addrs) = (None, vec![]);
     }
     g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn person(id: &str, joined: bool) -> Member {
+        Member { id: id.into(), name: "x".into(), hue: 0, relay: None, addrs: vec![], joined }
+    }
+
+    /// Nobody is online here: what matters is for whom a message was put down.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn what_is_written_while_somebody_comes_in_is_for_them_too() {
+        let dir = std::env::temp_dir().join(format!("mooncall-r-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("book.json"), r#"{"name":"Can","helpers":"off"}"#).unwrap();
+        let disk = Disk { dir: dir.clone(), read: |p| std::fs::read(p).ok(), write: |p, b| std::fs::write(p, b) };
+        let e = Engine::start(Config { hide: false, disk, downloads: dir.join("down"), name: "Can".into(), sink: Box::new(|_| {}) }).await.unwrap();
+        let id = || hex(iroh::SecretKey::from_bytes(&random::<32>()).public().as_bytes());
+        let (a, b, me) = (id(), id(), e.me.clone());
+        e.st().book.friends.push(store::Friend { id: a.clone(), name: "Ada".into(), ..Default::default() });
+        let side = Channel { id: "c0123abcd".into(), name: "side".into(), quiet: false };
+        let group = |g: &str, i_am: bool, b_is: bool| Group { id: g.into(), name: "Moon crew".into(), owner: a.clone(), members: vec![person(&a, true), person(&me, i_am), person(&b, b_is)], channels: vec![side.clone()], ..Default::default() };
+        let new = || {
+            let g = format!("g-{}", hex(&random::<16>()));
+            e.room_invited(&a, group(&g, false, false));
+            e.room_answer(&g, true);
+            g
+        };
+        let whom = |conv: &str, id: &str| e.page(conv, None).into_iter().find(|m| m.id == id).unwrap().to;
+
+        // told in the ordinary way, in the first conversation and in a channel
+        let g = new();
+        let c = channel(&g, &side.id);
+        let (m, n) = (e.say(&g, "early", None).unwrap(), e.say(&c, "early", None).unwrap());
+        assert_eq!(m.to, std::slice::from_ref(&a));
+        e.room_now(&a, group(&g, true, true));
+        assert_eq!((whom(&g, &m.id), whom(&c, &n.id)), (vec![a.clone(), b.clone()], vec![a.clone(), b.clone()]));
+
+        // told by the invitation, which came once more
+        let g = new();
+        let m = e.say(&g, "early", None).unwrap();
+        e.room_invited(&a, group(&g, false, true));
+        e.room_now(&a, group(&g, true, true));
+        assert_eq!(whom(&g, &m.id), [a.clone(), b.clone()]);
+
+        // told at the very moment it is written, a little earlier or later each time
+        let g = new();
+        for i in 0..1500u32 {
+            e.room_now(&a, group(&g, true, false));
+            let start = std::sync::Barrier::new(2);
+            let m = std::thread::scope(|s| {
+                let w = s.spawn(|| {
+                    start.wait();
+                    e.say(&g, "early", None).unwrap()
+                });
+                start.wait();
+                let t = Instant::now();
+                while t.elapsed() < Duration::from_nanos((i % 100 * 200) as u64) {
+                    std::hint::spin_loop();
+                }
+                e.room_now(&a, group(&g, true, true));
+                w.join().unwrap()
+            });
+            let to = e.st().chats.get_mut(&g).and_then(|c| c.find(&e.disk, &m.id)).unwrap().to;
+            assert_eq!(to, [a.clone(), b.clone()], "round {i}");
+        }
+        e.stop().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

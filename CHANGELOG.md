@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0-beta.25
+### MoonCall
+- A message written to a group in the very moment somebody else came in reaches them too, also in a channel.
+
 ## 0.9.0-beta.24
 ### Profile
 - A cover or a profile picture that moves fills its place to the edges, without a strip of colour beside it, and the frame lies evenly round the face.

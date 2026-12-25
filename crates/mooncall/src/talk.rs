@@ -101,7 +101,7 @@ impl Engine {
 
     /// Sends what `m` says; who it is for and when is filled in here.
     pub(crate) fn write(&self, conv: &str, m: Message) -> Result<Message, String> {
-        let (to, fade) = {
+        let (mut to, fade) = {
             let st = self.st();
             if !st.may_write(&self.me, conv) {
                 return Err("quiet".into());
@@ -114,6 +114,12 @@ impl Engine {
         let at = now();
         let m = Message { id: new_id(), at, re: m.re.filter(|r| store::plain_id(r)), to: to.clone(), until: if fade > 0 { at + fade * 1000 } else { 0 }, ..m };
         self.put(conv, m.clone());
+        // Who came into the group between the asking and the putting down was told of neither here nor in `came_in`, and never got it.
+        let late: Vec<String> = self.st().people(&self.me, conv).into_iter().filter(|p| !to.contains(p)).collect();
+        if !late.is_empty() {
+            self.also_to(conv, &m.id, &late);
+            to.extend(late);
+        }
         for p in to {
             self.flush(&p);
             // someone who is away may just have come online
@@ -121,6 +127,11 @@ impl Engine {
         }
         self.wake.notify_one();
         Ok(m)
+    }
+
+    /// One's own message is for these as well.
+    pub(crate) fn also_to(&self, conv: &str, id: &str, who: &[String]) {
+        self.edit(conv, id, |m| who.iter().for_each(|p| if !m.to.contains(p) { m.to.push(p.clone()) }));
     }
 
     pub fn say(&self, conv: &str, text: &str, re: Option<String>) -> Result<Message, String> {
