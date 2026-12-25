@@ -5,6 +5,7 @@
  * keyless source and are cached for a day.
  */
 
+import { invoke } from '@tauri-apps/api/core';
 import { fold } from '../ui/text';
 import tables from './convert.json' with { type: 'json' };
 
@@ -87,6 +88,8 @@ const SOURCES: { src: string; url: string; pick: (j: { rates?: Record<string, nu
 // The ECB lists about thirty currencies; the dirham, the riyal, the hryvnia and a few others
 // come from the second source.
 async function fetchRates(): Promise<Rates | null> {
+  // (nothing leaves this PC at the new moon: src-tauri/src/veil.rs; the page asks the shops of money itself)
+  if (await invoke<string>('veil_get').catch(() => 'new') === 'new') return null;
   let out: Rates | null = null;
   const want = new Set(Object.values(CUR));
   for (const s of SOURCES) {

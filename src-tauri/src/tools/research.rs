@@ -12,7 +12,7 @@ pub(crate) fn app_agent() -> String {
 
 /// A page, quickly: a store that takes long is left out rather than holding the answer up.
 fn page(url: &str, secs: u64) -> Result<String, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(secs))).http_status_as_error(false).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(secs))).http_status_as_error(false).build().into();
     let mut r = agent
         .get(url)
         .header("User-Agent", UA)
@@ -448,7 +448,7 @@ pub(super) fn find_images(query: &str, count: usize) -> Result<String, String> {
 /* ---------- who or what something is ---------- */
 
 fn wiki_json(url: &str) -> Result<Value, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into();
     let mut r = agent.get(url).header("User-Agent", &app_agent()).call().map_err(unreached)?;
     if r.status().as_u16() != 200 {
         return Err(format!("HTTP {}", r.status().as_u16()));

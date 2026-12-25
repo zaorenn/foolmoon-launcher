@@ -90,6 +90,9 @@ fn fetch(get: Get, url: &str, to: &Path, sha: &str) -> Result<(), String> {
 
 fn command() -> Command {
     let mut c = Command::new(exe());
+    if crate::veil::closed() {
+        c.env("HF_HUB_OFFLINE", "1");
+    }
     c.env("HF_HOME", dir().join("hf"))
         // nothing of the user's is sent along, not even a key another program left on this PC
         .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
@@ -352,7 +355,7 @@ pub fn reap(idle: Duration) {
 }
 
 fn agent(limit: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(limit)).proxy(None).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(limit)).proxy(None).build().into()
 }
 
 fn start(lang: &str, voice: &str) -> Result<Server, String> {

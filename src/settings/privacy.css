@@ -1,0 +1,21 @@
+/* Settings ▸ Privacy (privacy.tsx) */
+.pv-lead,.pv-note{margin:0 0 14px;max-width:640px;color:var(--ink2);font-size:var(--f3);line-height:1.5}
+.pv-note{margin:14px 0 0;font-size:var(--f2)}
+.pv{display:flex;flex-direction:column;gap:10px}
+.pv-lv{border-radius:var(--r3);background:var(--bump);box-shadow:var(--raise-2)}
+.pv-lv.on{box-shadow:var(--raise-2),inset 0 0 0 1.5px var(--acc2)}
+.pv-lv>button{display:flex;align-items:center;gap:16px;width:100%;padding:16px 20px 8px;border:0;border-radius:inherit;background:none;color:var(--ink);text-align:left}
+.pv-lv>button:focus-visible{outline:2px solid var(--acc2);outline-offset:-3px}
+.pv-lv svg{flex:none}
+.pv-lv>button>svg:first-child{width:40px;height:40px}
+.pv-lv circle{fill:var(--sunk);stroke:var(--ink3);stroke-width:1}
+.pv-lv>button>svg:first-child path{fill:var(--acc2)}
+.pv-lv.new circle{stroke-dasharray:3 3}
+.pv-n{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pv-n b{font:600 var(--f4) var(--font)}
+.pv-n em{margin-left:6px;padding:2px 8px;border-radius:999px;background:var(--sunk);color:var(--ink2);font:600 var(--f1) var(--font);vertical-align:2px;white-space:nowrap}
+.pv-n small{color:var(--ink2);font-size:var(--f3);line-height:1.4}
+.pv-lv ul{display:flex;flex-direction:column;gap:4px;margin:0;padding:0 20px 16px 92px;color:var(--ink2);font-size:var(--f2);line-height:1.5}
+.pv-sure{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 20px;padding:12px 0 16px;border-top:1px solid var(--line);font-size:var(--f3)}
+.pv-sure span{flex:1;min-width:220px;line-height:1.45}
+.pv-bad{margin:14px 0 0;color:var(--bad);font-size:var(--f3);line-height:1.5}

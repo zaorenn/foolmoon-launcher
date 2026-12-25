@@ -21,7 +21,7 @@ fn disk(dir: &std::path::Path) -> Disk {
 async fn boot(dir: PathBuf, name: &str) -> Pc {
     let heard = Arc::new(Mutex::new(vec![]));
     let h = heard.clone();
-    let e = Engine::start(Config { disk: disk(&dir), downloads: dir.join("down"), name: name.into(), sink: Box::new(move |v| h.lock().unwrap().push(v)) }).await.unwrap();
+    let e = Engine::start(Config { hide: false, disk: disk(&dir), downloads: dir.join("down"), name: name.into(), sink: Box::new(move |v| h.lock().unwrap().push(v)) }).await.unwrap();
     Pc { e, heard, dir }
 }
 

@@ -235,7 +235,13 @@ impl Acp {
         let _ = self.app.emit("acp-status", json!({"agent":crate::moon::order::shown_as(agent),"state":state,"detail":detail}));
     }
 
+    /// Ends every agent that runs.
+    pub async fn stop_all(&self) {
+        self.conns.lock().await.clear();
+    }
+
     async fn ensure(&self, agent: &str) -> Result<Arc<Conn>, String> {
+        crate::veil::shut()?;
         let mut conns = self.conns.lock().await;
         if let Some(c) = conns.get(agent) {
             return Ok(c.clone());

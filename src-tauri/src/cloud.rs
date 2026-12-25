@@ -286,7 +286,7 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
 
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(40))).timeout_connect(Some(Duration::from_secs(10))).build().new_agent()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).http_status_as_error(false).timeout_global(Some(Duration::from_secs(40))).timeout_connect(Some(Duration::from_secs(10))).build().new_agent()
 }
 fn wire(method: &str, path: &str, token: &str, kind: &str, body: Vec<u8>, prefer: &str) -> Result<(u16, Vec<u8>), String> {
     let base = base();
@@ -1118,7 +1118,7 @@ mod tests {
                     self.factor &= !ok;
                     (200, json!(ok))
                 }
-                ("POST", "/rest/v1/rpc/profile_mine") => (200, Value::Null),
+                ("POST", "/rest/v1/rpc/profile_mine" | "/rest/v1/rpc/profile_off") => (200, Value::Null),
                 ("POST", "/rest/v1/rpc/profile_save") => (200, json!(if b["handle_"] == "elif" { "taken" } else { "ok" })),
                 ("POST", "/rest/v1/rpc/friend_asks") => (200, json!({"came": [{"id": "q1", "handle": "elif", "name": "Elif", "look": {"hue": 9}}], "yes": [{"handle": "can", "name": "Can", "invite": "MOON-x"}]})),
                 ("GET", "/rest/v1/user_backups") => (200, json!(self.row.iter().filter(|_| open).collect::<Vec<_>>())),

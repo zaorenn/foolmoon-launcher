@@ -497,6 +497,8 @@ fn win_lang_for(langs: &[String], want: &str) -> Option<String> {
 }
 
 fn win_recognizer(app: &AppHandle, tag: &str) -> Result<WinRec, String> {
+    // Windows sends what it hears to Microsoft; Whisper listens on this PC
+    crate::veil::shut()?;
     ro_init();
     let e = |x: windows::core::Error| format!("0x{:08X} {}", x.code().0 as u32, x.message());
     let l = windows::Globalization::Language::CreateLanguage(&HSTRING::from(tag)).map_err(e)?;

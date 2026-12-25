@@ -113,6 +113,7 @@ pub(super) fn private_flag(exe: &Path) -> &'static str {
 }
 
 pub(super) fn open_in(url: &str, browser: &str, private: bool) -> Result<String, String> {
+    crate::veil::shut()?;
     if browser.is_empty() && !private {
         crate::shell::open_web(url)?;
         return Ok(t(&format!("Açıldı: {url}"), &format!("Opened {url}")));

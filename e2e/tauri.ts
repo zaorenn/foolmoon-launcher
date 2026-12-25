@@ -45,7 +45,7 @@ export const ANSWERS: Record<string, unknown> = {
     { id: 'words', keys: [['Win', 'Shift', 'T']], on: true }, { id: 'color', keys: [['Win', 'Shift', 'C']], on: true },
     { id: 'clip', keys: [['Win', 'V']], on: true }, { id: 'emoji', keys: [['Win', '.'], ['Win', ';']], on: true },
   ],
-  update_check: null,
+  update_check: null, veil_get: '',
   // lists whose command does not end in _list
   hotkeys_check: [], tts_voices: [], moon_detect: [], voice_clips: [], files_search: [], files_inside: [], agent_tool_groups: [],
   moon_history: [], shelf_note: [], shelf_add: [], shelf_clear: [], shelf_remove: [],
@@ -189,7 +189,7 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
 
 /** Every page of Settings (English), in the order Ctrl+Tab goes through them, and the group each is in. */
 const GROUPS: Record<string, string[]> = { Desktop: ['Appearance', 'Notch', 'Taskbar', 'Widgets'], Moon: ['MoonAgent', 'Speech', 'Dictation', 'Voice commands', 'Connections'], Together: ['Notifications', 'Devices', 'MoonCall'], 'This PC': ['Windows', 'Shortcuts', 'File Search', 'Components'] };
-export const PAGES = ['Home', 'Discover', ...Object.values(GROUPS).flat(), 'Account', 'Guide', 'About'];
+export const PAGES = ['Home', 'Discover', ...Object.values(GROUPS).flat(), 'Privacy', 'Account', 'Guide', 'About'];
 
 /** Opens a page of Settings from the left, through its group where that is folded. */
 export async function toPage(page: Page, name: string) {

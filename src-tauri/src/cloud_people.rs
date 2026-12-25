@@ -28,6 +28,8 @@ pub(super) struct Person {
     codes: Vec<String>,
     /// Asks the user was told about.
     told: Vec<String>,
+    /// The name whose profile was taken away for privacy, and comes back with the full moon.
+    rests: String,
 }
 
 /// What a page may know of it.
@@ -39,9 +41,44 @@ pub struct Me {
     call: bool,
     handle: String,
     asks: bool,
+    /// The privacy level keeps it off the server; `handle` is then the name that waits.
+    quiet: bool,
 }
 fn me(st: &State) -> Me {
-    Me { account: !st.user_id.is_empty() && !st.again, call: crate::call::engine().is_some(), handle: st.person.handle.clone(), asks: st.person.asks }
+    Me { account: !st.user_id.is_empty() && !st.again, call: crate::call::engine().is_some(), handle: if quiet() && st.person.handle.is_empty() { st.person.rests.clone() } else { st.person.handle.clone() }, asks: st.person.asks, quiet: quiet() }
+}
+
+fn quiet() -> bool {
+    crate::veil::level() >= crate::veil::Level::Half
+}
+
+/// The profile goes with the privacy level: off the server from the half moon on, there again with the full moon.
+pub fn follow(to: crate::veil::Level) -> Result<(), String> {
+    let _turn = TURN.guard();
+    let mut st = load();
+    if base().is_empty() || st.user_id.is_empty() {
+        return Ok(());
+    }
+    rest(&mut st, to >= crate::veil::Level::Half)
+}
+fn rest(st: &mut State, away: bool) -> Result<(), String> {
+    if away {
+        meet(st)?;
+        if !st.person.handle.is_empty() {
+            rpc(st, "profile_off", json!({}))?;
+            st.person = Person { known: true, asks: st.person.asks, rests: std::mem::take(&mut st.person.handle), codes: std::mem::take(&mut st.person.codes), ..Person::default() };
+            save(st)?;
+        }
+    } else if !st.person.rests.is_empty() && crate::call::engine().is_some() {
+        let (name, asks) = (st.person.rests.clone(), st.person.asks);
+        let said = publish(st, &name, asks)?;
+        // (taken meanwhile, or no name any more: it is chosen anew)
+        if said == "ok" || said == "taken" {
+            st.person.rests.clear();
+            save(st)?;
+        }
+    }
+    Ok(())
 }
 
 fn rpc(st: &mut State, name: &str, body: Value) -> Result<Value, String> {
@@ -151,8 +188,12 @@ pub fn start(app: AppHandle) {
             {
                 let _turn = TURN.guard();
                 let mut st = load();
-                if !st.user_id.is_empty() && !st.again && crate::call::engine().is_some() {
-                    round(&app, &mut st);
+                if !st.user_id.is_empty() && !st.again && !crate::veil::closed() {
+                    // (what could not be done when the level was chosen is done now)
+                    let _ = rest(&mut st, quiet());
+                    if !quiet() && crate::call::engine().is_some() {
+                        round(&app, &mut st);
+                    }
                 }
             }
             std::thread::park_timeout(LOOK);
@@ -199,6 +240,9 @@ pub async fn people_me() -> Result<Me, String> {
 /// "ok", or why not: "form", "taken", "soon", "often".
 #[tauri::command]
 pub async fn people_save(handle: String, asks: bool) -> Result<String, String> {
+    if quiet() {
+        return Ok("quiet".into());
+    }
     work(move || publish(&mut load(), handle.trim().trim_start_matches('@').to_lowercase().as_str(), asks)).await
 }
 #[tauri::command]
@@ -223,6 +267,9 @@ pub async fn people_find(handle: String) -> Result<Value, String> {
 /// "ok", or why not: "profile", "often", "none", "closed".
 #[tauri::command]
 pub async fn people_ask(handle: String) -> Result<Value, String> {
+    if quiet() {
+        return Ok(json!("quiet"));
+    }
     work(move || rpc(&mut load(), "friend_ask", json!({"handle_": handle}))).await
 }
 #[tauri::command]
@@ -288,6 +335,11 @@ pub(super) mod tests {
         // the code of a yes waits on the disk until MoonCall takes it
         assert_eq!(news(st).unwrap()[0]["handle"], "elif");
         assert_eq!(load().person.codes, ["MOON-x"]);
+        // away for privacy: off the server, and the name is remembered here
+        let mut away = st.clone();
+        rest(&mut away, true).unwrap();
+        assert_eq!((away.person.handle.as_str(), away.person.rests.as_str(), away.person.hash.as_str()), ("", "ay", ""));
+        save(st).unwrap();
         // signing out leaves nothing of it here
         let mut gone = st.clone();
         out(&mut gone);

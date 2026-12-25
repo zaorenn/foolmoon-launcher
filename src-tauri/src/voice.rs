@@ -337,6 +337,7 @@ pub(crate) fn progress(app: &AppHandle, id: &str, msg: &str) {
 
 /// Runs an install step, passing its output lines on as progress. Cancel kills it.
 fn run_step(app: &AppHandle, id: &str, mut cmd: Command) -> Result<(), String> {
+    crate::veil::shut()?;
     cmd.env("UV_CACHE_DIR", dir().join("cache"))
         .env("UV_PYTHON_INSTALL_DIR", dir().join("python"))
         .env("HF_HOME", hf_home())
@@ -603,7 +604,7 @@ fn piper_catalog() -> Result<Value, String> {
             return Ok(v);
         }
     }
-    let mut r = ureq::get(&format!("{PIPER_VOICES}/voices.json")).header("User-Agent", "FoolMoon").call().map_err(|e| e.to_string())?;
+    let mut r = crate::components::agent().get(&format!("{PIPER_VOICES}/voices.json")).header("User-Agent", "FoolMoon").call().map_err(|e| e.to_string())?;
     let v: Value = r.body_mut().with_config().limit(16 << 20).read_json().map_err(|e| e.to_string())?;
     let _ = std::fs::create_dir_all(piper_dir());
     let _ = std::fs::write(&file, serde_json::to_vec(&v).unwrap_or_default());

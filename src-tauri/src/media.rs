@@ -383,7 +383,7 @@ fn cache_file(t: &Track) -> PathBuf {
 }
 
 fn http() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into()
 }
 
 fn lrclib(url: &str) -> Option<Value> {
@@ -577,6 +577,7 @@ fn ytdlp(args: &[&str], secs: u64) -> Option<String> {
     use std::io::Read;
     use std::os::windows::process::CommandExt;
     use std::process::Stdio;
+    crate::veil::shut().ok()?;
     let exe = crate::tools::find_bin("yt-dlp")?;
     let mut child = std::process::Command::new(exe)
         .args(["--ignore-config", "--no-warnings"])

@@ -17,6 +17,11 @@
 - Where Pocket TTS cannot use a cloned voice, because your replies are not in Turkish, Settings says so beside it.
 - "Test" beside a voice engine now lets you hear it. It only looked whether the engine works, and stayed silent.
 
+### Four levels of privacy
+- Settings ▸ Privacy: **Full Moon** (open), **Half Moon** (friends only), **Crescent** (hidden) and **New Moon** (this PC only).
+- Half Moon takes your profile off the server and closes friend requests. Crescent also turns down every file, hides what you play and hear, and hides your internet address from friends.
+- With New Moon no information leaves the PC through FoolMoon: MoonCall, backup, updates, weather, prices, web search, online models, connected services and scripts are all closed. What works without the internet keeps working.
+
 ### Add friends by username
 - Choose a username in MoonCall or in Settings ▸ Account. Whoever types it in full sees your profile and can ask to be your friend. Nobody is listed or suggested, and part of a name finds nobody.
 - Nobody can write to you or call you before you accept. You can decline, block, stop receiving requests, or delete the profile from the server at any time. It is off until you choose a name.

@@ -254,6 +254,7 @@ pub fn ask(peer: &str, what: Value) -> Result<(), String> {
 
 /// MoonFiles without a window, for its bridge.
 fn start() -> Result<(), String> {
+    crate::veil::shut()?;
     let exe = foolmoon_core::apps::find("moonfiles").map(|a| std::path::PathBuf::from(a.exe)).filter(|e| e.is_file()).ok_or_else(|| said("Köprü MoonFiles ile çalışır; önce onu kurun.", "The bridge works through MoonFiles; install it first."))?;
     std::process::Command::new(exe).arg("--background").spawn().map(|_| ()).map_err(|e| e.to_string())
 }

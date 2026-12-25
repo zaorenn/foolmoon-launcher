@@ -749,6 +749,19 @@ the foot of each page; searching Settings finds them too.
 
 ## Privacy
 
+**Settings ▸ Privacy has four levels**, named after the moon as it hides:
+
+| Level | What it does |
+| --- | --- |
+| Full Moon (open) | Everything as you set it. |
+| Half Moon (friends) | Your profile leaves the account server; nobody finds you or sends you a friend request. |
+| Crescent (hidden) | Also: no file comes in, friends do not see your song, game or focus session, and your internet address is hidden from them (this needs a helper server). |
+| New Moon (this PC only) | Every connection FoolMoon makes may reach this PC alone. MoonCall, backup, updates, online models, connected services, other agents, scripts, downloads and opening web pages are closed. |
+
+New Moon covers FoolMoon and MoonCall. MoonBrowser, MoonFiles with its bridge, Windows and other programs go online by their own settings, and
+MoonAgent can still type into an open browser if you let it use the computer. WebView2, the part of Windows that draws FoolMoon's windows,
+makes a connection to Microsoft of its own when it starts, as it does for every program that uses it; FoolMoon has no way to turn that off.
+
 FoolMoon needs no account and has no telemetry. (The optional account keeps your email address, your name, what Google, Discord or
 GitHub say about you if you come in through them (your name and the address of your picture there) and a backup that is sealed on your PC before it is sent.) It goes online only for
 something you ask for:

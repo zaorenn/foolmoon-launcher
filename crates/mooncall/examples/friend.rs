@@ -38,7 +38,7 @@ async fn main() {
     let name = args.next().unwrap_or_else(|| "Friend".into());
     std::fs::create_dir_all(&dir).expect("the folder can be made");
     let disk = Disk { dir: dir.clone(), read: |p| std::fs::read(p).ok(), write: |p, b| std::fs::write(p, b) };
-    let e = Engine::start(Config { disk, downloads: dir.join("down"), name, sink: Box::new(|v| println!("{v}")) }).await.expect("the engine starts");
+    let e = Engine::start(Config { hide: false, disk, downloads: dir.join("down"), name, sink: Box::new(|v| println!("{v}")) }).await.expect("the engine starts");
     println!("{}", json!({"t": "ready", "id": e.id()}));
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(l)) = lines.next_line().await {

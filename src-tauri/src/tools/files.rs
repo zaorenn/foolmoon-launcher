@@ -159,6 +159,7 @@ pub(super) fn download(call_id: &str, url: &str, audio: bool, folder: &str) -> R
     if url.is_empty() {
         return Err(t("Bağlantı ya da arama metni gerekli.", "A URL or search words are needed."));
     }
+    crate::veil::shut()?;
     let ytdlp = find_bin("yt-dlp").ok_or_else(|| t("yt-dlp kurulu değil: Ayarlar ▸ Bileşenler'den tek tıkla kurulur.", "yt-dlp is not installed: Settings ▸ Components installs it in one click."))?;
     let dir = if folder.is_empty() { downloads() } else { path(folder)? };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

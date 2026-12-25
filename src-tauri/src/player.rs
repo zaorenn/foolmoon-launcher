@@ -263,6 +263,7 @@ fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
 
 /// Opens `url` in the player, making the hidden window the first time.
 fn open(app: &AppHandle, url: &str) -> Result<(), String> {
+    crate::veil::shut()?;
     let parsed: tauri::Url = url.parse().map_err(|e| format!("{e}"))?;
     *STATE.guard() = None;
     if let Some(w) = window(app) {

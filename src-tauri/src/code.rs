@@ -210,6 +210,7 @@ pub fn summary(code: Option<i32>, out: &str) -> String {
 /// Runs a cmd.exe line in a folder, at most `limit`, and returns its exit code (None when it was
 /// stopped) with stdout and stderr together.
 fn run_line(folder: &Path, line: &str, limit: Duration) -> Result<(Option<i32>, String), String> {
+    crate::veil::shut()?;
     let mut child = Command::new("cmd")
         .args(["/D", "/S", "/C", line])
         .current_dir(folder)

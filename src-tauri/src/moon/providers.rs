@@ -14,7 +14,7 @@ pub struct Provider {
 }
 
 pub(super) fn quick() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_millis(1500))).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_millis(1500))).http_status_as_error(false).build().into()
 }
 
 /// Something listens on the local port of `url`. Windows takes about two seconds to refuse a

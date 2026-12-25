@@ -30,7 +30,7 @@ export type Group = { id: string; name: string; owner: string; joined: boolean; 
 export type CallNow = { id: string; conv: string; peers: string[]; asked: string[]; since: number };
 export type Ring = { id: string; conv: string; from: string; name: string; hue?: number | null; room?: string | null; muted?: boolean };
 export type Snap = {
-  on: boolean; runs: boolean; folder: string;
+  on: boolean; runs: boolean; folder: string; /** The privacy level (Settings ▸ Privacy). */ veil?: string;
   me?: { id: string; name: string; hue: number; status?: Status; look?: Look }; share?: { music: boolean; focus: boolean; play: boolean }; ways?: { helpers: 'free' | 'own' | 'off'; own: string; hide: boolean }; online?: boolean;
   friends?: Friend[]; groups?: Group[]; invites?: { code: string; until: number }[]; waiting?: { id: string; until: number }[];
   hearing?: Hearing; call?: CallNow | null; ringing?: Ring | null; moving?: { id: string; peer: string; at: number; size: number; out: boolean; conv?: string; name?: string; pool?: boolean }[]; /** Files friends send come in without a question. */ welcome?: boolean; /** Short sounds in a call. */ cues?: boolean;

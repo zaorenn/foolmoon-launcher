@@ -259,7 +259,7 @@ impl Server {
     /// One JSON-RPC message over streamable HTTP; the answer comes as JSON or as an event stream.
     fn post(&self, msg: &Value, id: Option<u64>, wait: Duration) -> Result<Result<Value, Value>, String> {
         let Link::Http { url, headers, session } = &self.link else { unreachable!() };
-        let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(wait)).http_status_as_error(false).build().into();
+        let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(wait)).http_status_as_error(false).build().into();
         let mut req = agent.post(url).header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream").header("MCP-Protocol-Version", PROTOCOL);
         for (k, v) in headers {
             req = req.header(k, v);
@@ -356,6 +356,7 @@ fn send_line(stdin: &Mutex<ChildStdin>, msg: &Value) -> std::io::Result<()> {
 
 /// Starts a local server and wires its output to the pending requests.
 fn spawn(cfg: &Config, log: Arc<Mutex<Vec<String>>>) -> Result<Link, String> {
+    crate::veil::shut()?;
     // npx and other npm shims are .cmd files, which only cmd.exe runs
     let mut c = Command::new("cmd.exe");
     c.arg("/C").arg(&cfg.command).args(&cfg.args).envs(&cfg.env);
@@ -576,6 +577,13 @@ pub fn save(name: &str, cfg: Config) -> Result<(), String> {
     let name = name.to_string();
     std::thread::spawn(move || connect(&name, &cfg));
     Ok(())
+}
+
+/// Ends every connected service; each starts again when it is next asked.
+pub fn stop_all() {
+    for s in SLOTS.guard().take().into_iter().flatten().filter_map(|(_, s)| s.server) {
+        s.stop();
+    }
 }
 
 pub fn remove(name: &str) -> Result<(), String> {

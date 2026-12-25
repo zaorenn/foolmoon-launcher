@@ -78,6 +78,18 @@ pub fn move_out() {
     }
 }
 
+pub fn busy() -> bool {
+    engine().is_some() && in_call()
+}
+/// Starts it again if it runs or should: how far this PC shows changed.
+pub fn again(app: &AppHandle) -> Result<(), String> {
+    if !settings::stored().call {
+        return Ok(());
+    }
+    stop();
+    start(app)
+}
+
 fn turn(app: &AppHandle, on: bool) -> Result<(), String> {
     if on {
         start(app)?;
@@ -93,6 +105,7 @@ fn turn(app: &AppHandle, on: bool) -> Result<(), String> {
 }
 
 fn start(app: &AppHandle) -> Result<(), String> {
+    crate::veil::shut()?;
     let mut on = ON.guard();
     if on.is_some() {
         return Ok(());
@@ -101,7 +114,7 @@ fn start(app: &AppHandle) -> Result<(), String> {
     let name = Some(settings::stored().user_name).filter(|n| !n.trim().is_empty()).or_else(|| std::env::var("USERNAME").ok()).unwrap_or_else(|| "Moon".into());
     seal_files(&dir());
     let a = app.clone();
-    let cfg = Config { disk: disk(), downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
+    let cfg = Config { hide: crate::veil::level() >= crate::veil::Level::Crescent, disk: disk(), downloads: downloads(), name, sink: Box::new(move |v| heard(&a, v)) };
     let engine = rt.block_on(Engine::start(cfg))?;
     let weak = Arc::downgrade(&engine);
     *on = Some(On { engine, rt });
@@ -120,6 +133,9 @@ fn start(app: &AppHandle) -> Result<(), String> {
 
 /// What friends may see that is done here right now, as far as it was switched on.
 fn doing() -> Option<Doing> {
+    if crate::veil::level() >= crate::veil::Level::Crescent {
+        return None;
+    }
     let s = settings::stored();
     if s.call_focus {
         if let Some(until) = crate::system::focus_until() {
@@ -192,6 +208,9 @@ fn heard(app: &AppHandle, v: Value) {
             }
         }
         "msg" => {
+            if refused(&v) {
+                return tell(app, v);
+            }
             card(app, &v);
             welcome(&v);
         }
@@ -271,6 +290,20 @@ fn is_welcome(v: &Value) -> bool {
     let (m, f) = (&v["msg"], &v["msg"]["file"]);
     let from = m["from"].as_str().unwrap_or_default();
     !from.is_empty() && v["conv"] == from && f["danger"] == false && f["way"] == "offered" && f["size"].as_u64().is_some_and(|n| n <= WELCOME)
+}
+
+/// A file offered while none may come in is turned down, and they are told.
+fn refused(v: &Value) -> bool {
+    let m = &v["msg"];
+    if crate::veil::level() < crate::veil::Level::Crescent || m["from"].as_str().is_none_or(str::is_empty) || m["file"]["way"] != "offered" {
+        return false;
+    }
+    let (Some(conv), Some(id)) = (v["conv"].as_str().map(String::from), m["id"].as_str().map(String::from)) else { return false };
+    // not from in here: the engine is still telling about it
+    std::thread::spawn(move || {
+        let _ = does(Do::Cancel { conv, id });
+    });
+    true
 }
 
 fn welcome(v: &Value) {
@@ -770,6 +803,7 @@ pub async fn call_do(what: Do) -> Result<Value, String> {
 pub async fn call_state() -> Value {
     tauri::async_runtime::spawn_blocking(|| {
         let mut v = engine().map(|e| e.snapshot()).unwrap_or_else(|| json!({}));
+        v["veil"] = json!(crate::veil::veil_get());
         v["on"] = json!(settings::stored().call);
         v["runs"] = json!(engine().is_some());
         v["folder"] = json!(downloads());

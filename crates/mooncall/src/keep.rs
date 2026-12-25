@@ -395,7 +395,7 @@ impl Engine {
         if let Some(c) = m.server() {
             let id = hex(&c.id);
             if m.with.get(&id).is_none_or(|w| w.sum != p.sum) {
-                let to = { let st = self.st(); endpoint_of(&id).map(|e| link::ways(e, st.book.helpers, st.book.hide, &c.relay.iter().cloned().collect::<Vec<_>>(), &c.addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>())) };
+                let to = { let st = self.st(); endpoint_of(&id).map(|e| link::ways(e, st.book.helpers, st.hidden(), &c.relay.iter().cloned().collect::<Vec<_>>(), &c.addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>())) };
                 let r = self.keep_leave(&id, to, &p, &hex(&c.secret)).await;
                 *held(&self.keep.server_bad) = r.err().unwrap_or_default();
                 self.changed();
@@ -504,7 +504,7 @@ impl Engine {
                     let away = now().saturating_sub(f.seen) / 60_000;
                     // often on the first day, now and then for months
                     let wait = if away < 24 * 60 { 90 } else if away < 60 * 24 * 60 { 420 } else { 3600 };
-                    (!st.links.contains_key(&owner) && held(&self.keep.looking).get(&back).is_none_or(|t| t.elapsed().as_secs() > wait), f.relay.clone(), (st.book.helpers, st.book.hide))
+                    (!st.links.contains_key(&owner) && held(&self.keep.looking).get(&back).is_none_or(|t| t.elapsed().as_secs() > wait), f.relay.clone(), (st.book.helpers, st.hidden()))
                 };
                 let Some(id) = endpoint_of(&back).filter(|_| due) else { continue };
                 held(&self.keep.looking).insert(back.clone(), Instant::now());

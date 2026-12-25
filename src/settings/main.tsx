@@ -57,6 +57,7 @@ import { T as RES_T } from '../i18n/settings/res';
 import { TEXT as VC_T } from '../i18n/settings/voicecmds';
 import { VoiceCmdsTab } from './voicecmds';
 import { AccountTab } from './account';
+import { PrivacyTab } from './privacy';
 import { GuideTab } from './guide';
 import { WinShellHub } from './winshell';
 import { T as WS_T } from '../i18n/settings/winshell';
@@ -73,12 +74,13 @@ import { Home } from './home';
 import { TEXT as HOME_T } from '../i18n/settings/home';
 import { T as DEVICES_T } from '../i18n/settings/devices';
 import { T as ACCT_T } from '../i18n/settings/account';
+import { T as PRIV_T } from '../i18n/settings/privacy';
 import { T as GUIDE_T } from '../i18n/settings/guide';
 
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'account' | 'guide' | 'about' | AppId;
+type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'privacy' | 'account' | 'guide' | 'about' | AppId;
 // Four of the eight lines on the left are groups. The one the open page belongs to stands open; the others are a line each,
 // so what is on the left can be read at a glance.
 type Group = 'desk' | 'moonset' | 'near' | 'pc' | 'apps';
@@ -91,15 +93,14 @@ const PAGES: { id: Tab; icon: string; group?: Group; part?: boolean }[] = [
   { id: 'windows', icon: 'win', group: 'pc' }, { id: 'keys', icon: 'keyb', group: 'pc' }, { id: 'search', icon: 'search', group: 'pc' }, { id: 'comps', icon: 'box', group: 'pc' },
   ...APP_IDS.map(id => ({ id, icon: APP_ICONS[id], group: 'apps' as const })),
   // `part`: a little room above it, where another kind of page begins
-  { id: 'account', icon: 'shield', part: true }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
+  { id: 'privacy', icon: 'shield', part: true }, { id: 'account', icon: 'smile' }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
 ];
 const groupOf = (t: Tab) => PAGES.find(p => p.id === t)?.group;
 // Accounts open in a later version: until a build has the service behind it, or somebody is signed in, there is
 // no Account page, and nothing in Settings speaks of one.
 // Of the other apps only those on this PC have a page.
 const tabsFor = (account: boolean, apps: string[]) => PAGES
-  .filter(p => (p.group === 'apps' ? apps.includes(p.id) : p.id !== 'account' || account))
-  .map(p => p.id === 'guide' && !account ? { ...p, part: true } : p);
+  .filter(p => (p.group === 'apps' ? apps.includes(p.id) : p.id !== 'account' || account));
 let TABS = tabsFor(false, []);
 
 /** The lines on the left. A group that opens lets its pages in from above, and the lines under it make room. */
@@ -220,20 +221,21 @@ const INDEX: Partial<Record<Tab, Key[]>> = {
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
   voice: ['dictKey', 'agentKey', 'dictStyle', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad'],
-  cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], account: [], guide: [], about: ['betaFind', 'licence', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
+  cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], privacy: [], account: [], guide: [], about: ['betaFind', 'licence', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['windows', DESKS_T[L], ['title', 'start', 'others']], ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
   ['notices', NOTICES_T[L], ['chats', 'all', 'phone', 'closeTitle', 'quietTitle', 'laterTitle']],
   ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'mMusic', 'mPlay', 'mFocus', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
-  ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'draw', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'keepLogos', 'gatherTitle', 'dockGap', 'dockFloat', 'dockRim', 'iconTitle', 'markTitle', 'startLogo', 'statusTitle', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
+  ['privacy', PRIV_T[L], ['group', 'full', 'half', 'crescent', 'new']], ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'draw', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'keepLogos', 'gatherTitle', 'dockGap', 'dockFloat', 'dockRim', 'iconTitle', 'markTitle', 'startLogo', 'statusTitle', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
   fling: 'hide gizle sapan click through tıklama', recap: 'away yokken özet summary missed kaçırdıklarım', dockTint: 'colour color renk', startLogo: 'start button icon moon squares başlat düğmesi simge ay kare', looksTitle: 'preset hazır', looks: 'preset hazır', keepLogos: 'icons simge logo start başlat keep koru',
   devices: 'phone telefon android bridge köprü pair eşleştir qr karekod kumanda touchpad pc bilgisayar bağla connect ferry', call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
   notices: 'notification mesaj message whatsapp telegram discord sustur mute snooze ertele remind', closeTitle: 'vip focus odak öncelikli priority favori', laterTitle: 'snooze ertele hatırlat remind',
+  privacy: 'gizli hidden offline çevrimdışı görünmez invisible local yerel güvenlik security private', group: 'gizlilik privacy security güvenlik',
   widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
   dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
   accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', start: 'startup başlangıç açılış autostart oturum', win: 'start menu başlat launcher key', weight: 'hafif dengeli tam light full ram bellek memory performans performance hız speed',
@@ -996,6 +998,7 @@ function App() {
           {rootErr && <p className="err" role="alert">{rootErr}</p>}
           <button className="btn ghost" onClick={() => files.reindex()}><Ic n="refresh" sw={1.8} size={14} />{T.reindex}</button>
         </>}
+        {tab === 'privacy' && <PrivacyTab />}
         {tab === 'account' && <AccountTab onRestored={() => S.get().then(got)} />}
         {tab === 'guide' && <GuideTab account={account} goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
         {tab === 'about' && <>

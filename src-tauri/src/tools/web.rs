@@ -16,13 +16,14 @@ pub fn enc(q: &str) -> String {
 }
 
 pub(super) fn http() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(12))).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(12))).http_status_as_error(false).build().into()
 }
 
 /// A request that went nowhere, in words a person can act on (the weather panel shows it as it
 /// is); the technical reason stays at the end for the logs and the model.
 pub fn unreached(e: ureq::Error) -> String {
     match e {
+        _ if crate::veil::closed() => crate::veil::words(),
         ureq::Error::Timeout(_) => t("Sunucu zamanında cevap vermedi. Bağlantını kontrol edip yeniden dene.", "The server didn't answer in time. Check the connection and try again."),
         ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Io(_) => {
             t(&format!("İnternete ulaşılamadı. Bağlantını kontrol edip yeniden dene ({e})."), &format!("Couldn't reach the internet. Check the connection and try again ({e})."))
@@ -78,7 +79,7 @@ pub(crate) fn get_json(url: &str) -> Result<Value, String> {
 }
 
 /// The pages of Settings, as the settings window names its tabs.
-pub(super) const SETTINGS_PAGES: &[&str] = &["general", "market", "look", "notch", "dock", "widgets", "windows", "notices", "moon", "speech", "voice", "cmds", "links", "devices", "call", "keys", "search", "comps", "account", "guide", "about"];
+pub(super) const SETTINGS_PAGES: &[&str] = &["general", "market", "look", "notch", "dock", "widgets", "windows", "notices", "moon", "speech", "voice", "cmds", "links", "devices", "call", "keys", "search", "comps", "privacy", "account", "guide", "about"];
 
 /// A page of Settings as its tab is titled ("" for a page that does not exist).
 pub(crate) fn page_name(page: &str, tr: bool) -> &'static str {
@@ -101,6 +102,7 @@ pub(crate) fn page_name(page: &str, tr: bool) -> &'static str {
         "keys" => ("Kısayollar", "Shortcuts"),
         "windows" => ("Pencereler", "Windows"),
         "search" => ("Dosya arama", "File Search"),
+        "privacy" => ("Gizlilik", "Privacy"),
         "account" => ("Hesap", "Account"),
         "guide" => ("Kılavuz", "Guide"),
         "about" => ("Hakkında", "About"),

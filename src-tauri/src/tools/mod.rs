@@ -518,6 +518,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         "timer_cancel" => crate::intent::cancel_text(s(a, "which")),
         "messages_recent" => Ok(crate::messages::recent_text(s(a, "app"), tr())),
         "send_message" => {
+            crate::veil::shut()?;
             if crate::messages::chat_app(s(a, "app")).is_none() || s(a, "chat").trim().is_empty() || s(a, "text").trim().is_empty() {
                 return Err(t("Uygulama, kişi ve mesaj gerekli.", "App, chat and text are required."));
             }
@@ -525,6 +526,8 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             crate::messages::send(s(a, "app"), s(a, "chat"), s(a, "text"), tr())
         }
         "run_powershell" => {
+            // a script can go online by itself
+            crate::veil::shut()?;
             let script = s(a, "script");
             if script.is_empty() {
                 return Err(t("Betik boş.", "Empty script."));

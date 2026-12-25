@@ -1,0 +1,33 @@
+// The words of Settings ▸ Privacy (src/settings/privacy.tsx). Both languages need the same keys.
+export const T = {
+  tr: {
+    title: 'Gizlilik', lead: 'Dışarısı seni ne kadar görsün? Ay ne kadar saklanırsa, sen de o kadar saklanırsın.', group: 'Gizlilik seviyesi',
+    full: 'Dolunay', fullTag: 'AÇIK', fullSub: 'Her şey senin ayarladığın gibi çalışır.',
+    fullHas: ['Kullanıcı adı seçtiysen, adını tam yazan seni bulur', 'Arkadaşların, izin verdiğin kadar ne yaptığını görür'],
+    half: 'Yarım Ay', halfTag: 'ARKADAŞLAR', halfSub: 'Sadece zaten arkadaşın olanlar.',
+    halfHas: ['Profilin sunucudan silinir, kimse seni arayarak bulamaz', 'Kimse arkadaşlık isteği gönderemez', 'Arkadaşlarınla her şey aynı kalır'],
+    crescent: 'Hilal', crescentTag: 'GİZLİ', crescentSub: 'Arkadaşların sana ulaşır ama izini göremez.',
+    crescentHas: ['Yarım Ay’daki her şey', 'Kimse sana dosya gönderemez', 'Çalan şarkı, oyun ve odak süren görünmez', 'İnternet adresin arkadaşlarından gizlenir; aramalar biraz yavaşlayabilir'],
+    new: 'Yeni Ay', newTag: 'YALNIZ BU PC', newSub: 'FoolMoon’dan dışarı hiçbir bilgi çıkmaz.',
+    newHas: ['MoonCall kapanır: kimse seni göremez, yazamaz, arayamaz, dosya gönderemez', 'Yedekleme, güncelleme, hava durumu, fiyatlar ve internet araması durur', 'MoonAgent yalnız bu bilgisayardaki modelle çalışır; komut dosyası çalıştıramaz, site açamaz', 'Dikte için Whisper gerekir; notlar, dosyalar, pano ve widget’lar çalışmaya devam eder'],
+    sure: 'Yeni Ay’a geç', cancel: 'Vazgeç', sureText: 'Açık görüşme ve inen dosyalar kesilir. İstediğin an geri dönebilirsin.',
+    left: 'Seviye değişti ama profilin sunucudan silinemedi, çünkü sunucuya ulaşılamadı. İnternete bağlıyken bu seviyeyi bir kez daha seç.',
+    apart: 'Bu seviye FoolMoon ve MoonCall içindir. MoonBrowser, MoonFiles ve diğer programlar kendi ayarlarıyla çalışır. MoonAgent’a bilgisayarı kullanma izni verdiysen, açık bir tarayıcıya yazabilir. Windows’un pencereleri çizen parçası (WebView2) açılışta Microsoft’a kendiliğinden bağlanır; bunu FoolMoon kapatamaz.', on: 'Açık',
+    back: 'Yarım Ay ve sonrasında kullanıcı adın 30 gün sana ayrılır; Dolunay’a dönünce profilin geri gelir.',
+  },
+  en: {
+    title: 'Privacy', lead: 'How much should the outside see of you? The more the moon hides, the more you do.', group: 'Privacy level',
+    full: 'Full Moon', fullTag: 'OPEN', fullSub: 'Everything works the way you set it.',
+    fullHas: ['If you chose a username, whoever types it in full finds you', 'Friends see what you are doing, as far as you allow it'],
+    half: 'Half Moon', halfTag: 'FRIENDS', halfSub: 'Only those who are your friends already.',
+    halfHas: ['Your profile is deleted from the server, nobody finds you by searching', 'Nobody can send you a friend request', 'With your friends everything stays the same'],
+    crescent: 'Crescent', crescentTag: 'HIDDEN', crescentSub: 'Friends reach you, but see no trace of you.',
+    crescentHas: ['Everything in Half Moon', 'Nobody can send you a file', 'Your song, game and focus session are not shown', 'Your internet address is hidden from friends; calls may be a little slower'],
+    new: 'New Moon', newTag: 'THIS PC ONLY', newSub: 'No information leaves this PC through FoolMoon.',
+    newHas: ['MoonCall turns off: nobody can see you, write, call or send a file', 'Backup, updates, weather, prices and web search stop', 'MoonAgent works only with a model on this PC; it runs no scripts and opens no sites', 'Dictation needs Whisper; notes, files, clipboard and widgets keep working'],
+    sure: 'Go to New Moon', cancel: 'Cancel', sureText: 'An open call and running downloads end. You can come back at any time.',
+    left: 'The level changed, but your profile could not be deleted from the server, for it was not reached. Choose this level once more while you are online.',
+    apart: 'This level is for FoolMoon and MoonCall. MoonBrowser, MoonFiles and other programs keep their own settings. If you let MoonAgent use the computer, it can type into an open browser. The part of Windows that draws the windows (WebView2) connects to Microsoft by itself when it starts; FoolMoon cannot turn that off.', on: 'On',
+    back: 'From Half Moon on, your username stays reserved for you for 30 days; your profile comes back with Full Moon.',
+  },
+};

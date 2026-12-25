@@ -12,7 +12,7 @@ import './call.css';
 import { cue, useCues } from './cues';
 import { learn } from './looks';
 import { titleBar } from '../ui/titlebar';
-import { emit, on } from '../ui/bridge';
+import { api, emit, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { watchLook } from '../ui/look';
 import { composing, loose } from '../ui/text';
@@ -362,6 +362,7 @@ function Window() {
   };
 
   if (!snap) return <div className="cw slab" />;
+  if (snap.veil === 'new') return <div className="cw slab"><div className="asked"><h1>{T.veilTitle}</h1><p>{T.veilSub}</p><button className="act main" onClick={() => api.open('privacy')}>{T.veilGo}</button></div></div>;
   if (!snap.on || !snap.runs || hello) return <div className="cw slab"><Hello onStay={setHello} onDone={() => { setHello(false); load(); }} /></div>;
 
   const me = snap.me!;

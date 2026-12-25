@@ -130,6 +130,8 @@ pub struct Settings {
     pub call_take: bool,
     /// No short sounds when a call opens or ends, somebody comes or goes, or the microphone is switched.
     pub call_hush: bool,
+    /// How much the outside sees (veil.rs): "" as everything else is set, "half", "crescent" or "new". Only the Privacy page changes it.
+    pub privacy: String,
     /// The Moon Pet was turned off.
     pub pet_off: bool,
     /// Where the pet lives: "" on the taskbar, "notch" docked in the notch.
@@ -317,6 +319,11 @@ pub fn mark_onboarded() {
 
 /// Saves and applies new settings. Returns the hotkeys that could not be registered.
 pub fn set(mut s: Settings) -> Vec<String> {
+    // a window that was open before never takes privacy back
+    s.privacy = stored().privacy;
+    put(s)
+}
+pub(crate) fn put(mut s: Settings) -> Vec<String> {
     // Compared with what was last read, not with the Run key read again now: most callers change
     // one thing on top of stored(), and the key turned on outside FoolMoon (Task Manager, the
     // Startup page) used to be deleted by a pet or voice change that never meant to touch it.

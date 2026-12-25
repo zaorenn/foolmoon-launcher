@@ -210,7 +210,7 @@ pub(crate) fn youtube_thumb_data(id: &str) -> Option<String> {
         return Some(hit.clone());
     }
     let url = format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate)
         .timeout_global(Some(Duration::from_secs(4)))
         .http_status_as_error(false)
         .build()

@@ -206,6 +206,7 @@ fn start() -> bool {
 /// then starts it and waits (up to half a minute) for its index, so the search that follows covers
 /// the whole PC. The error says what to do when winget is missing or the install failed.
 pub fn install() -> Result<(), String> {
+    crate::veil::shut()?;
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let tr = crate::tools::tr();

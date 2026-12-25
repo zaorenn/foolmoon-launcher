@@ -37,7 +37,7 @@ fn door() -> Option<Door> {
 /// One question to MoonGet.
 fn say(method: &str, params: Vec<Value>) -> Result<Value, String> {
     let d = door().ok_or("off")?;
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(4))).http_status_as_error(false).proxy(None).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(4))).http_status_as_error(false).proxy(None).build().into();
     let mut all = vec![json!(format!("token:{}", d.token))];
     all.extend(params);
     let mut r = agent

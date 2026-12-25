@@ -542,7 +542,7 @@ mod tests {
         std::fs::write(dir.join("book.json"), r#"{"name":"Trial","helpers":"off"}"#).unwrap();
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let disk = mooncall::store::Disk { dir: dir.clone(), read: |p| std::fs::read(p).ok(), write: |p, b| std::fs::write(p, b) };
-        let e = rt.block_on(Engine::start(mooncall::Config { disk, downloads: dir.join("down"), name: "Trial".into(), sink: Box::new(|_| {}) })).unwrap();
+        let e = rt.block_on(Engine::start(mooncall::Config { hide: false, disk, downloads: dir.join("down"), name: "Trial".into(), sink: Box::new(|_| {}) })).unwrap();
 
         let now = Instant::now();
         *ALONG.guard() = Some(Along { to: Ear { id: "x".into(), name: "Friend".into(), hue: 0 }, song: None, video: None, state: "asking", opened: now, jumped: None, learnt: true, stilled: None, lead: 350, rate: 1.0, heard: now });

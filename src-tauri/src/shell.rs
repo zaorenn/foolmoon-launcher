@@ -8,6 +8,9 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 /// `verb` is "open" or "runas". Returns an error text when Windows refuses (ShellExecute
 /// returns a value of 32 or less on failure).
 pub fn open(target: &str, verb: &str) -> Result<(), String> {
+    if crate::veil::outward(target) {
+        crate::veil::shut()?;
+    }
     let t = HSTRING::from(target);
     let v = HSTRING::from(verb);
     let r = unsafe { ShellExecuteW(None, &v, &t, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
@@ -33,6 +36,7 @@ pub fn moonbrowser_exe() -> Option<std::path::PathBuf> {
 
 /// Sends a line to MoonBrowser's bridge pipe with a short timeout.
 pub fn browser_ask(line: &str, timeout: std::time::Duration) -> std::io::Result<String> {
+    crate::veil::shut().map_err(std::io::Error::other)?;
     foolmoon_core::pipe::ask(BROWSER_PIPE, line, timeout)
 }
 

@@ -56,7 +56,7 @@ pub struct Wish {
 /// One for all, so that a way to a shop that is open is used again.
 fn agent() -> &'static ureq::Agent {
     static ONE: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
-    ONE.get_or_init(|| ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(4))).timeout_global(Some(Duration::from_secs(12))).http_status_as_error(false).build().into())
+    ONE.get_or_init(|| ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_connect(Some(Duration::from_secs(4))).timeout_global(Some(Duration::from_secs(12))).http_status_as_error(false).build().into())
 }
 /// The shops whose door did not open, or that asked to be left alone, and until when: nobody waits for them meanwhile, so that one
 /// of them does not hold up the others.

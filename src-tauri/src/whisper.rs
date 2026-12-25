@@ -38,7 +38,7 @@ fn free_port() -> Option<u16> {
 }
 
 fn http(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(timeout)).http_status_as_error(false).build().into()
 }
 
 /// Starts the server for the installed model unless it already runs. Returns at once; the model

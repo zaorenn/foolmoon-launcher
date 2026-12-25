@@ -208,7 +208,7 @@ pub fn list() -> Vec<Component> {
 
 pub(crate) fn agent() -> ureq::Agent {
     // No overall limit (a model can take an hour), but a server that never answers is given up on.
-    ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(15))).timeout_recv_response(Some(Duration::from_secs(30))).timeout_global(None).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_connect(Some(Duration::from_secs(15))).timeout_recv_response(Some(Duration::from_secs(30))).timeout_global(None).http_status_as_error(false).build().into()
 }
 
 /// Streams `url` into `dest`, reporting progress. Writes to a .part file first.
@@ -333,6 +333,7 @@ pub(crate) fn fetch_with(url: &str, dest: &Path, head: &[(&str, &str)], cancel: 
     let mut heard = Instant::now();
     progress(done, total);
     loop {
+        crate::veil::shut()?;
         if cancel.load(Ordering::Relaxed) {
             return Err("cancelled".into());
         }

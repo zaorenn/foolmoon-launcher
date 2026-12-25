@@ -214,6 +214,10 @@ pub(super) fn reply(v: Value) -> Value {
 /// with the context the request needs.
 pub(super) fn post_chat(base: &str, body: &Value, total: Duration) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
     let agent = crate::servers::agent_for(base, total);
+    // some models of a server on this PC run at its maker's
+    if crate::veil::closed() && body["model"].as_str().is_some_and(|m| m.ends_with("cloud")) {
+        return Err(ureq::Error::Other(crate::veil::words().into()));
+    }
     if is_ollama(base) {
         let ctx = context(base, body["model"].as_str().unwrap_or_default(), need_of(body));
         return crate::servers::authed(agent.post(&format!("{}/api/chat", root(base))), base).send_json(native_body(body, ctx));

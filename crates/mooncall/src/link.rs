@@ -216,7 +216,7 @@ impl Engine {
             relays.extend(m.relay.clone());
             addrs.extend(m.addrs.clone());
         }
-        Some(ways(id, st.book.helpers, st.book.hide, &relays, &addrs))
+        Some(ways(id, st.book.helpers, st.hidden(), &relays, &addrs))
     }
 
     async fn dial(self: Arc<Self>, peer: String) {

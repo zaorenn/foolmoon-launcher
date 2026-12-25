@@ -200,7 +200,7 @@ pub fn provider() -> Option<crate::moon::Provider> {
 /* ---------- downloads ---------- */
 
 fn http() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(15))).timeout_global(Some(Duration::from_secs(30))).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_connect(Some(Duration::from_secs(15))).timeout_global(Some(Duration::from_secs(30))).http_status_as_error(false).build().into()
 }
 
 fn emit(id: &str, status: &str, done: u64, total: u64) {
@@ -550,7 +550,7 @@ pub fn ensure(id: &str) -> Result<(), String> {
 }
 
 fn wait_ready(tr: bool) -> Result<(), String> {
-    let quick: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(2))).http_status_as_error(false).build().into();
+    let quick: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(2))).http_status_as_error(false).build().into();
     let start = Instant::now();
     loop {
         // 503 while the model loads, 200 once it answers

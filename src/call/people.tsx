@@ -10,7 +10,7 @@ import { Cover } from './profile';
 import './people.css';
 
 export const P = ALL[lang()];
-type Me = { account: boolean; call: boolean; handle: string; asks: boolean };
+type Me = { account: boolean; call: boolean; handle: string; asks: boolean; quiet?: boolean };
 export type Person = { id?: string; handle: string; name: string; hue: number; look: Look; pic: string; back: string; me?: boolean; asks?: boolean; asked?: boolean; blocked?: boolean; often?: boolean };
 const why = (e: unknown) => P.e[String(e)] ?? (typeof e === 'string' && e.includes(' ') ? e : P.e.other);
 const pic = (b: string): Pic | undefined => (b ? { still: `data:image/${b.startsWith('R0lG') ? 'gif' : 'jpeg'};base64,${b}`, moves: '' } : undefined);
@@ -36,12 +36,12 @@ export function Handle() {
   const run = async (f: () => Promise<unknown>) => { setBusy(true); setBad(''); try { await f(); await load(); } catch (e) { setBad(why(e)); } setBusy(false); };
   const save = (handle: string, asks: boolean) => run(async () => { const r = await invoke<string>('people_save', { handle, asks }); if (r !== 'ok') throw r; setEdit(false); });
   if (!me) return bad ? <p className="pp-bad" role="alert">{bad}</p> : null;
-  const lead = !me.account ? P.signIn : !me.call ? P.needCall : '';
+  const lead = !me.account ? P.signIn : !me.call ? P.needCall : me.quiet ? P.quiet(me.handle) : '';
   return (
     <section className="pp" aria-label={P.title}>
       <b className="pp-h">{P.title}</b>
       <p>{lead || (me.handle ? P.on : P.off)}</p>
-      {lead ? <span className="pp-row"><button type="button" className="pp-btn" onClick={() => api.open(me.account ? 'call' : 'account')}>{me.account ? P.toCall : P.toAccount}</button></span>
+      {lead ? <span className="pp-row"><button type="button" className="pp-btn" onClick={() => api.open(!me.account ? 'account' : !me.call ? 'call' : 'privacy')}>{!me.account ? P.toAccount : !me.call ? P.toCall : P.toPrivacy}</button></span>
         : !me.handle || edit ? (
           <form className="pp-row" onSubmit={e => { e.preventDefault(); save(plain(text), me.handle ? me.asks : true); }}>
             <label className="pp-in"><span aria-hidden="true">@</span><input value={text} maxLength={21} placeholder={P.ph} aria-label={P.name} spellCheck={false} autoComplete="off" autoFocus={edit} onChange={e => { setText(e.target.value.replace(/^\s*@/, '')); setBad(''); }} /></label>

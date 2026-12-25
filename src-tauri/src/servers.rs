@@ -197,7 +197,7 @@ pub fn authed<B>(req: ureq::RequestBuilder<B>, base: &str) -> ureq::RequestBuild
 /// internet, gets a few seconds to connect.
 pub fn agent_for(base: &str, total: Duration) -> ureq::Agent {
     let connect = if on_this_pc(base) { Duration::from_millis(900) } else { Duration::from_secs(5) };
-    ureq::Agent::config_builder().timeout_connect(Some(connect)).timeout_global(Some(total)).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_connect(Some(connect)).timeout_global(Some(total)).http_status_as_error(false).build().into()
 }
 
 /* ---------- models ---------- */

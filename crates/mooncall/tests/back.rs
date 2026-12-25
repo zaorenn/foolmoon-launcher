@@ -23,7 +23,7 @@ async fn boot(dir: &Path, name: &str) -> Arc<Engine> {
     if !dir.join("book.json").exists() {
         std::fs::write(dir.join("book.json"), format!(r#"{{"name":"{name}","helpers":"off"}}"#)).unwrap();
     }
-    Engine::start(Config { disk: disk(dir), downloads: dir.join("down"), name: name.into(), sink: Box::new(|_| {}) }).await.unwrap()
+    Engine::start(Config { hide: false, disk: disk(dir), downloads: dir.join("down"), name: name.into(), sink: Box::new(|_| {}) }).await.unwrap()
 }
 async fn until(what: &str, f: impl Fn() -> bool) {
     for _ in 0..800 {

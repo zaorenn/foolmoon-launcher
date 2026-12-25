@@ -60,6 +60,8 @@ pub struct Config {
     pub downloads: PathBuf,
     /// The name friends see, until one is chosen.
     pub name: String,
+    /// Where this PC is stays hidden for now, whatever was chosen; needs a helper, as hiding always does.
+    pub hide: bool,
     pub sink: Sink,
 }
 
@@ -126,6 +128,8 @@ struct Moving {
 #[derive(Default)]
 struct State {
     book: Book,
+    /// Hidden for now, though the book does not say so.
+    veil: bool,
     chats: HashMap<String, Chat>,
     links: HashMap<String, Live>,
     dial: HashMap<String, Dial>,
@@ -267,8 +271,10 @@ impl Engine {
             book.hide = false;
         }
 
+        let veil = cfg.hide && book.helpers != Helpers::Off;
+
         let keep = keep::Keep::open(&cfg.disk)?;
-        let ep = endpoint(key.clone(), vec![ALPN.to_vec(), boxes::ALPN.to_vec()], relay_mode(&book), book.hide).bind().await.map_err(|e| e.to_string())?;
+        let ep = endpoint(key.clone(), vec![ALPN.to_vec(), boxes::ALPN.to_vec()], relay_mode(&book), book.hide || veil).bind().await.map_err(|e| e.to_string())?;
 
         let me = id_of(&ep.id());
         let e = Arc::new(Engine {
@@ -280,7 +286,7 @@ impl Engine {
             key,
             pools: Mutex::new(HashMap::new()),
             boot: u64::from_be_bytes(random()),
-            st: Mutex::new(State { book, looks, ..Default::default() }),
+            st: Mutex::new(State { book, looks, veil, ..Default::default() }),
             media: Mutex::new(HashMap::new()),
             wake: Notify::new(),
             save: Notify::new(),
@@ -363,7 +369,7 @@ impl Engine {
     fn where_now(&self, st: &mut State) -> bool {
         let a = self.ep.addr();
         let relay = a.relay_urls().next().map(|u| u.to_string());
-        let addrs: Vec<String> = if st.book.hide { vec![] } else { a.ip_addrs().map(|a| a.to_string()).take(8).collect() };
+        let addrs: Vec<String> = if st.hidden() { vec![] } else { a.ip_addrs().map(|a| a.to_string()).take(8).collect() };
         let new = relay != st.relay || addrs != st.addrs;
         st.relay = relay;
         st.addrs = addrs;
@@ -675,6 +681,9 @@ impl Engine {
 }
 
 impl State {
+    fn hidden(&self) -> bool {
+        self.book.hide || self.veil
+    }
     /// Whether this PC talks with that one at all.
     fn known(&self, id: &str) -> bool {
         match self.book.friends.iter().find(|f| f.id == id) {

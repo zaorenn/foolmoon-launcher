@@ -261,7 +261,7 @@ pub(crate) fn small(url: &str) -> Result<Vec<u8>, String> {
 
 /// The bytes at a public address, following at most three redirects, each checked again.
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate)
         .timeout_global(Some(Duration::from_secs(12)))
         .http_status_as_error(false)
         .max_redirects(0)
