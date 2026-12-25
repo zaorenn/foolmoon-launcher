@@ -51,6 +51,9 @@ pub struct Invite {
     pub secret: String,
     pub code: String,
     pub until: u64,
+    /// For one who asked by @name; not shown as a code to give away.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub answer: bool,
 }
 
 /// A code that opens a group for more than one person, until it is over or taken back.

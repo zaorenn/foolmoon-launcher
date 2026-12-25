@@ -673,6 +673,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .acct-pinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .acct-pinfo b{font:650 var(--f4) var(--font-display);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acct-pinfo small{color:var(--ink2);font-size:var(--f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct-card.of>.pp{padding:0;background:none}
 .acct-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:var(--sunk);color:var(--ink2);font:600 var(--f1) var(--font);white-space:nowrap}
 .acct-badge.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--sunk))}
 .acct-shead{display:flex;align-items:center;justify-content:space-between;gap:10px}

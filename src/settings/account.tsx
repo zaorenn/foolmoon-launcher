@@ -8,6 +8,9 @@ import { lang } from '../ui/bridge';
 import { collectPrefs } from '../ui/prefs';
 import { T as ALL_T } from '../i18n/settings/account';
 import { Toggle } from './field';
+import { Handle } from '../call/people';
+import { type Snap, Face } from '../call/parts';
+import { learn } from '../call/looks';
 
 const L = lang();
 const T = ALL_T[L];
@@ -85,6 +88,10 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  // one person, one profile: the one made in MoonCall
+  const [mooncall, setMooncall] = useState<Snap['me']>();
+  const inside = !!st?.signedIn;
+  useEffect(() => { if (inside) invoke<Snap | null>('call_state').then(s => { if (s?.me) { learn(s); setMooncall(s.me); } }, () => {}); }, [inside]);
 
   const load = useCallback(() => { invoke<CloudStatus | null>('cloud_status').then(s => { if (s) setSt(s); }, () => {}); }, []);
   // a backup made by itself meanwhile shows when the window is looked at again
@@ -143,11 +150,13 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
     return (
       <div className="acct-wrap">
         <div className="acct-profile">
-          <div className="acct-avatar" aria-hidden="true">{title.slice(0, 2).toUpperCase()}</div>
-          <div className="acct-pinfo"><b>{title}</b>{(st.name || st.way) && <small>{st.name ? st.email : ''}{st.name && st.way ? ' · ' : ''}{st.way ? T.through(WAYS[st.way]?.name ?? st.way) : ''}</small>}</div>
+          {mooncall ? <Face who={mooncall.id} hue={mooncall.hue} on size={46} /> : <div className="acct-avatar" aria-hidden="true">{title.slice(0, 2).toUpperCase()}</div>}
+          <div className="acct-pinfo"><b>{mooncall?.name || title}</b>{(st.name || st.way) && <small>{st.name ? st.email : ''}{st.name && st.way ? ' · ' : ''}{st.way ? T.through(WAYS[st.way]?.name ?? st.way) : ''}</small>}</div>
           {st.second && <span className="acct-badge ok"><Ic n="shield" sw={2.2} size={12} />{T.second}</span>}
           <button type="button" className="btn ghost sm" disabled={busy} onClick={() => signOut()}>{T.signOut}</button>
         </div>
+
+        {!st.again && <div className="acct-card of"><Handle /></div>}
 
         {st.again && (
           <div className="acct-card">

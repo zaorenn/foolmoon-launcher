@@ -17,6 +17,11 @@
 - Where Pocket TTS cannot use a cloned voice, because your replies are not in Turkish, Settings says so beside it.
 - "Test" beside a voice engine now lets you hear it. It only looked whether the engine works, and stayed silent.
 
+### Add friends by username
+- Choose a username in MoonCall or in Settings ▸ Account. Whoever types it in full sees your profile and can ask to be your friend. Nobody is listed or suggested, and part of a name finds nobody.
+- Nobody can write to you or call you before you accept. You can decline, block, stop receiving requests, or delete the profile from the server at any time. It is off until you choose a name.
+- FoolMoon's account shows the same picture, name and colours as MoonCall: one person, one profile.
+
 ### Your profile in MoonCall
 - Ten effects that drift over your card while a friend looks at it (snow, petals, fireflies, shooting stars…), six more frames and five more covers. All free. They play once and then rest, so an open chat costs nothing.
 

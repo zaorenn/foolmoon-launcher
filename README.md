@@ -772,6 +772,9 @@ something you ask for:
   Once you saved your personal key, a few friends (or your own server) also keep a backup of your profile, friends, conversations and that
   key of this PC, sealed with your personal key: they can see that it is yours, how large it is and when it changed, nothing in it. It can be
   turned off in MoonCall's settings.
+  If you choose a username, the profile you made in MoonCall (name, about, colours, picture, cover) is kept on the account server, readable for
+  signed-in people who type that name in full. A friend request and its answer pass through that server; messages and calls never do.
+  Turning the username off deletes the profile and the open requests there; the bare name stays reserved for you for 30 days.
 - **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
   address of the page in your browser is read only when you ask to open it on another device.
 - **YouTube, web search, music and media downloads** reach those sites when MoonAgent uses those

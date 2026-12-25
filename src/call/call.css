@@ -242,7 +242,7 @@ main header{display:flex;align-items:center;gap:12px;height:48px;flex:none;paddi
 .mem.away .wt b{color:var(--ink2)}
 .crown{display:grid;color:var(--warn)}
 .whos>.act{margin:14px 6px 0}
-.whos.card{padding:0 0 14px}
+.whos.card{position:relative;padding:0 0 14px}
 .whos.card.tint{background:linear-gradient(180deg,color-mix(in oklab,hsl(var(--hue) 60% 45%) 20%,var(--in0)),color-mix(in oklab,hsl(var(--hue2) 60% 45%) 26%,var(--in0)))}
 .banner{height:104px;flex:none;background:linear-gradient(135deg,hsl(var(--hue) 42% 46%),hsl(var(--hue) 38% 26%))}
 .bigav{position:relative;align-self:flex-start;display:grid;margin:-46px 0 0 16px;border-radius:50%;box-shadow:0 0 0 6px var(--stone);background:var(--stone)}
@@ -632,7 +632,6 @@ textarea.code:focus{box-shadow:0 0 0 1.5px var(--acc2)}
 .banner.peaks{background:conic-gradient(from 138deg at 26% 34%,hsl(var(--hue2) 34% 32%) 84deg,#0000 0),conic-gradient(from 135deg at 66% 18%,hsl(var(--hue2) 30% 44%) 90deg,#0000 0),linear-gradient(180deg,hsl(var(--hue) 54% 44%),hsl(var(--hue2) 60% 70%))}
 .abt{margin:0;font-size:var(--f3);line-height:1.5;color:var(--ink);white-space:pre-line;overflow-wrap:anywhere}
 .pf{display:flex;flex-direction:column;gap:12px;margin-bottom:8px}
-.whos.card{position:relative}
 .pfpick.words button{height:34px;padding:0 13px;border-radius:17px;font:500 var(--f2)/1 var(--font);color:var(--ink)}
 .pfcard{--stone:var(--in0);position:relative;display:flex;flex-direction:column;border-radius:var(--r3);overflow:hidden;background:var(--in0);padding-bottom:14px}
 .pfcard .banner{height:92px}

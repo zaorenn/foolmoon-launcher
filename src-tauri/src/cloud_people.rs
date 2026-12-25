@@ -1,0 +1,322 @@
+//! The profile others can find: MoonCall's own, put where somebody who types the whole @name sees it. Off until it is switched on.
+//!
+//! - Nobody is listed or suggested. Asking to be a friend needs a profile of one's own, and what a yes hands over is a MoonCall code:
+//!   messages and calls still go from PC to PC, between friends alone. The rules are kept by the server (cloud/schema.sql).
+//! - Changed in MoonCall, it changes there too, with its two pictures: a moving one as its first moment when it is large.
+
+use super::*;
+use mooncall::look::{fine, tidy, Look};
+use std::sync::OnceLock;
+use tauri::{AppHandle, Emitter};
+
+/// How often it is looked whether somebody asked, while the profile is on.
+const LOOK: Duration = Duration::from_secs(180);
+/// The most of a picture the server takes, as base64.
+const MOST: [usize; 2] = [160_000, 320_000];
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Person {
+    /// The server was asked since this sign-in.
+    known: bool,
+    handle: String,
+    asks: bool,
+    /// What was last sent, to leave out what did not change.
+    hash: String,
+    pics: [String; 2],
+    /// Codes of those who said yes, until MoonCall has taken them.
+    codes: Vec<String>,
+    /// Asks the user was told about.
+    told: Vec<String>,
+}
+
+/// What a page may know of it.
+#[derive(Serialize)]
+pub struct Me {
+    /// Signed in, and nothing is missing for it.
+    account: bool,
+    /// MoonCall runs here: the profile is made in it.
+    call: bool,
+    handle: String,
+    asks: bool,
+}
+fn me(st: &State) -> Me {
+    Me { account: !st.user_id.is_empty() && !st.again, call: crate::call::engine().is_some(), handle: st.person.handle.clone(), asks: st.person.asks }
+}
+
+fn rpc(st: &mut State, name: &str, body: Value) -> Result<Value, String> {
+    let tok = token(st)?;
+    ask("POST", &format!("/rest/v1/rpc/{name}"), &tok, &body)
+}
+/// Which profile this account has, asked once after a sign-in.
+fn meet(st: &mut State) -> Result<(), String> {
+    if st.person.known || st.user_id.is_empty() {
+        return Ok(());
+    }
+    let v = rpc(st, "profile_mine", json!({}))?;
+    st.person.known = true;
+    st.person.handle = v["handle"].as_str().unwrap_or_default().into();
+    st.person.asks = v["asks"].as_bool().unwrap_or(true);
+    save(st)
+}
+
+/// A picture as it may lie there: as it is, or its first moment as a small JPEG.
+fn still(b: &[u8], most: usize) -> Option<String> {
+    let whole = b64(b);
+    if whole.len() <= most {
+        return Some(whole);
+    }
+    let img = image::load_from_memory(b).ok()?.into_rgb8();
+    [85, 70, 50, 30].into_iter().find_map(|q| {
+        let mut out = vec![];
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, q).encode_image(&img).ok()?;
+        Some(b64(&out)).filter(|s| s.len() <= most)
+    })
+}
+
+/// Sends the profile if it is not there as it is here. The server's word: "ok", or why not.
+fn publish(st: &mut State, handle: &str, asks: bool) -> Result<String, String> {
+    let e = crate::call::engine().ok_or_else(|| t("Önce MoonCall'ı aç: profilin orada duruyor.", "Turn MoonCall on first: your profile is made there."))?;
+    send(st, &e.snapshot()["me"], |id| e.picture(id).and_then(|p| unb64(&p)), handle, asks)
+}
+fn send(st: &mut State, mine: &Value, picture: impl Fn(&str) -> Option<Vec<u8>>, handle: &str, asks: bool) -> Result<String, String> {
+    let look: Look = serde_json::from_value(mine["look"].clone()).unwrap_or_default();
+    let mut body = json!({"handle_": handle, "name_": mine["name"], "about_": look.about, "asks_": asks,
+        "look_": {"hue": mine["hue"], "hue2": look.hue2, "cover": look.cover, "edge": look.edge, "effect": look.effect}});
+    let ids = [look.pic, look.back];
+    let hash = blake3::hash(format!("{body}{ids:?}").as_bytes()).to_hex().to_string();
+    if hash == st.person.hash && !st.person.handle.is_empty() {
+        return Ok("ok".into());
+    }
+    for (i, id) in ids.iter().enumerate() {
+        if st.person.handle.is_empty() || st.person.hash.is_empty() || *id != st.person.pics[i] {
+            let b = picture(id).and_then(|b| still(&b, MOST[i])).unwrap_or_default();
+            body[["pic_", "back_"][i]] = json!(b);
+        }
+    }
+    let said = rpc(st, "profile_save", body)?.as_str().unwrap_or_default().to_string();
+    if said == "ok" {
+        st.person = Person { known: true, handle: handle.into(), asks, hash, pics: ids, ..std::mem::take(&mut st.person) };
+        save(st)?;
+    }
+    Ok(said)
+}
+
+/// Somebody else's program may have made it: what is not known is left out, and a picture is a picture or nothing.
+fn card(v: &Value) -> Value {
+    let hue = |k: &str| v["look"][k].as_u64().map(|h| (h % 360) as u16);
+    let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let l = |k: &str| v["look"][k].as_str().unwrap_or_default().to_string();
+    let k = tidy(Look { hue2: hue("hue2"), cover: l("cover"), edge: l("edge"), effect: l("effect"), about: s("about"), ..Look::default() });
+    let pic = |k: &str| v[k].as_str().filter(|p| unb64(p).is_some_and(|b| fine(&b))).unwrap_or_default().to_string();
+    json!({"id": s("id"), "handle": s("handle"), "name": mooncall::wire::name(&s("name")), "hue": hue("hue").unwrap_or(224), "look": k, "pic": pic("pic"), "back": pic("back"),
+        "me": v["me"] == true, "asks": v["asks"] != false, "asked": v["asked"] == true, "blocked": v["blocked"] == true})
+}
+
+/// Hands MoonCall the codes of those who said yes. What it cannot take now stays for later.
+fn join(st: &mut State) -> bool {
+    let Some(e) = crate::call::engine().filter(|_| !st.person.codes.is_empty()) else { return false };
+    let n = st.person.codes.len();
+    st.person.codes.retain(|c| e.join(c).is_err_and(|w| w == "many"));
+    st.person.codes.len() != n
+}
+/// Who asked. Those who said yes meanwhile become friends.
+fn news(st: &mut State) -> Result<Vec<Value>, String> {
+    let v = rpc(st, "friend_asks", json!({}))?;
+    let yes = v["yes"].as_array().into_iter().flatten().filter_map(|y| y["invite"].as_str().map(String::from));
+    // (the server gives a code once: on the disk before anything else is done with it)
+    st.person.codes.extend(yes);
+    save(st)?;
+    if join(st) {
+        save(st)?;
+    }
+    Ok(v["came"].as_array().into_iter().flatten().map(card).collect())
+}
+
+static LOOP: OnceLock<std::thread::Thread> = OnceLock::new();
+/// The profile was changed in MoonCall.
+pub fn changed() {
+    if let Some(t) = LOOP.get() {
+        t.unpark();
+    }
+}
+pub fn start(app: AppHandle) {
+    if base().is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _ = LOOP.set(std::thread::current());
+        std::thread::sleep(Duration::from_secs(20));
+        loop {
+            {
+                let _turn = TURN.guard();
+                let mut st = load();
+                if !st.user_id.is_empty() && !st.again && crate::call::engine().is_some() {
+                    round(&app, &mut st);
+                }
+            }
+            std::thread::park_timeout(LOOK);
+            // (several changes in a row are sent as one)
+            std::thread::sleep(Duration::from_secs(4));
+        }
+    });
+}
+/// With MoonCall on several PCs of one account, the profile is the one of the PC MoonCall lives on, or else of the one that sent it.
+fn here(st: &State) -> bool {
+    if st.call { st.home } else { !st.person.hash.is_empty() }
+}
+fn round(app: &AppHandle, st: &mut State) {
+    if meet(st).is_err() || st.person.handle.is_empty() || !here(st) {
+        return;
+    }
+    let (handle, asks) = (st.person.handle.clone(), st.person.asks);
+    if let Err(e) = publish(st, &handle, asks) {
+        return crate::logs::write("foolmoon", &format!("profile: {e}"));
+    }
+    let Ok(came) = news(st) else { return };
+    let ids: Vec<String> = came.iter().filter_map(|c| c["id"].as_str().map(String::from)).collect();
+    for c in came.iter().filter(|c| !st.person.told.iter().any(|i| c["id"] == i.as_str())) {
+        crate::messages::own(app, "MoonCall", &t(&format!("{} (@{}) arkadaşın olmak istiyor.", c["name"].as_str().unwrap_or_default(), c["handle"].as_str().unwrap_or_default()), &format!("{} (@{}) wants to be your friend.", c["name"].as_str().unwrap_or_default(), c["handle"].as_str().unwrap_or_default())));
+    }
+    if st.person.told != ids {
+        st.person.told = ids;
+        let _ = save(st);
+        let _ = app.emit("people", ());
+    }
+}
+
+#[tauri::command]
+pub async fn people_me() -> Result<Me, String> {
+    work(|| {
+        let mut st = load();
+        if me(&st).account {
+            meet(&mut st)?;
+        }
+        Ok(me(&st))
+    })
+    .await
+}
+/// "ok", or why not: "form", "taken", "soon", "often".
+#[tauri::command]
+pub async fn people_save(handle: String, asks: bool) -> Result<String, String> {
+    work(move || publish(&mut load(), handle.trim().trim_start_matches('@').to_lowercase().as_str(), asks)).await
+}
+#[tauri::command]
+pub async fn people_off() -> Result<(), String> {
+    work(|| {
+        let mut st = load();
+        rpc(&mut st, "profile_off", json!({}))?;
+        st.person = Person { known: true, asks: true, codes: std::mem::take(&mut st.person.codes), ..Person::default() };
+        save(&st)
+    })
+    .await
+}
+/// Whoever has exactly this name, or nobody.
+#[tauri::command]
+pub async fn people_find(handle: String) -> Result<Value, String> {
+    work(move || {
+        let v = rpc(&mut load(), "profile_find", json!({"handle_": handle.trim().trim_start_matches('@')}))?;
+        Ok(if v["often"] == true { v } else if v["handle"].is_string() { card(&v) } else { Value::Null })
+    })
+    .await
+}
+/// "ok", or why not: "profile", "often", "none", "closed".
+#[tauri::command]
+pub async fn people_ask(handle: String) -> Result<Value, String> {
+    work(move || rpc(&mut load(), "friend_ask", json!({"handle_": handle}))).await
+}
+#[tauri::command]
+pub async fn people_asks() -> Result<Vec<Value>, String> {
+    work(|| {
+        let mut st = load();
+        if !me(&st).account || crate::call::engine().is_none() {
+            return Ok(vec![]);
+        }
+        meet(&mut st)?;
+        if st.person.handle.is_empty() || !here(&st) { Ok(vec![]) } else { news(&mut st) }
+    })
+    .await
+}
+/// `answer`: "yes", "no" or "block". False when the ask is no longer there.
+#[tauri::command]
+pub async fn people_answer(id: String, answer: String) -> Result<bool, String> {
+    work(move || {
+        let e = crate::call::engine();
+        let code = match &e {
+            Some(e) if answer == "yes" => e.invite_answer().map_err(|_| t("Şu an çok fazla davetin açık. Birkaçını kapatıp yeniden dene.", "Too many of your invites are open. Close a few and try again."))?,
+            None if answer == "yes" => return Err(t("Önce MoonCall'ı aç.", "Turn MoonCall on first.")),
+            _ => String::new(),
+        };
+        let r = rpc(&mut load(), "friend_answer", json!({"ask_": id, "answer_": answer, "invite_": code}));
+        if let (Some(e), false, false) = (&e, code.is_empty(), matches!(r, Ok(Value::Bool(true)))) {
+            e.invite_cancel(&code);
+        }
+        Ok(r? == true)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn people_block(handle: String, on: bool) -> Result<(), String> {
+    work(move || rpc(&mut load(), "profile_block", json!({"handle_": handle, "on_": on})).map(drop)).await
+}
+#[tauri::command]
+pub async fn people_blocked() -> Result<Value, String> {
+    work(|| rpc(&mut load(), "profile_blocked", json!({}))).await
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+
+    /// Part of the account's own test, for there is one server for all of them.
+    pub fn a_profile_others_can_find(st: &mut State, seen: impl Fn() -> String) {
+        let gif = [b"GIF89a".as_slice(), &[1, 0, 1, 0, 0, 0, 0]].concat();
+        let pic = |id: &str| (id == "p1").then(|| gif.clone());
+        let mut mine = json!({"name": "Ay", "hue": 224, "look": {"about": "Gece", "effect": "snow", "pic": "p1"}});
+        meet(st).unwrap();
+        assert!(st.person.known && st.person.handle.is_empty());
+        assert_eq!((send(st, &mine, pic, "elif", true).unwrap().as_str(), st.person.handle.as_str()), ("taken", ""));
+        assert_eq!(send(st, &mine, pic, "ay", true).unwrap(), "ok");
+        assert_eq!((load().person.handle.as_str(), here(st), seen().matches(&b64(&gif)).count()), ("ay", true, 2));
+        // what did not change is not sent again, and neither is a picture that stayed
+        let n = seen().len();
+        send(st, &mine, pic, "ay", true).unwrap();
+        assert_eq!(seen().len(), n);
+        mine["hue"] = json!(90);
+        send(st, &mine, pic, "ay", true).unwrap();
+        assert!(seen().len() > n && seen().matches(&b64(&gif)).count() == 2);
+        // the code of a yes waits on the disk until MoonCall takes it
+        assert_eq!(news(st).unwrap()[0]["handle"], "elif");
+        assert_eq!(load().person.codes, ["MOON-x"]);
+        // signing out leaves nothing of it here
+        let mut gone = st.clone();
+        out(&mut gone);
+        assert!(gone.person.handle.is_empty() && gone.person.codes.is_empty());
+    }
+
+    #[test]
+    fn a_card_from_outside_is_only_what_is_known() {
+        let gif = b64(&[b"GIF89a".as_slice(), &[1, 0, 1, 0, 0, 0, 0]].concat());
+        let c = card(&json!({"handle": "elif", "name": "E\u{202e}lif".repeat(20), "about": "x".repeat(900), "pic": gif, "back": "PHN2Zz4=", "look": {"hue": 725, "hue2": -4, "cover": "url(x)", "edge": "crown", "effect": "snow"}, "extra": "<b>"}));
+        assert_eq!((c["hue"].as_u64(), c["look"]["edge"].as_str(), c["look"]["effect"].as_str()), (Some(5), Some("crown"), Some("snow")));
+        assert!(c["look"]["cover"].is_null() && c["look"]["hue2"].is_null() && c["extra"].is_null());
+        assert_eq!((c["pic"].as_str(), c["back"].as_str()), (Some(gif.as_str()), Some("")));
+        assert!(c["name"].as_str().unwrap().chars().count() <= 32 && !c["name"].as_str().unwrap().contains('\u{202e}'));
+        assert_eq!(c["look"]["about"].as_str().unwrap().len(), 190);
+    }
+
+    #[test]
+    fn a_large_picture_goes_as_its_first_moment() {
+        let mut rough = image::RgbImage::new(480, 180);
+        for (i, p) in rough.pixels_mut().enumerate() {
+            let n = (i as u32).wrapping_mul(2_654_435_761);
+            *p = image::Rgb([n as u8, (n >> 8) as u8, (n >> 16) as u8]);
+        }
+        let mut b = vec![];
+        rough.write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Gif).unwrap();
+        let most = b64(&b).len() - 1;
+        let s = still(&b, most).unwrap();
+        assert!(s.len() <= most && fine(&unb64(&s).unwrap()));
+        assert!(still(b"no picture", 4).is_none());
+    }
+}

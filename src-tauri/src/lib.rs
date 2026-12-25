@@ -662,6 +662,7 @@ pub fn run() {
             call::init(handle.clone());
             play::start(handle.clone());
             cloud::start();
+            cloud::people::start(app.handle().clone());
             // On the first run the setup window gets the machine to itself; the pet comes after it.
             if !settings::stored().onboarded {
                 open_onboarding(&handle);
@@ -731,6 +732,8 @@ pub fn run() {
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,
             cloud::cloud_status, cloud::cloud_prefs, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_reset, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
+            cloud::people::people_me, cloud::people::people_save, cloud::people::people_off, cloud::people::people_find, cloud::people::people_ask,
+            cloud::people::people_asks, cloud::people::people_answer, cloud::people::people_block, cloud::people::people_blocked,
             cloud::cloud_ways, cloud::cloud_way, cloud::cloud_way_stop, cloud::cloud_lock, cloud::cloud_step, cloud::cloud_step_back, cloud::cloud_unlock, cloud::cloud_fresh, cloud::cloud_new_code, cloud::cloud_second_start, cloud::cloud_second_on, cloud::cloud_second_off, cloud::cloud_password, cloud::cloud_delete,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
             widgets::widgets_show, widgets::widgets_shape, widgets::widgets_glass, widgets::widgets_covered, market::market_list, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_pick_start, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,

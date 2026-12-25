@@ -437,38 +437,40 @@ impl Engine {
 
     /// A new code. It lets in one person, once, within a day.
     pub fn invite(&self) -> Result<String, String> {
-        self.invite_until(INVITE)
+        self.invite_until(INVITE, false)
     }
     /// The code for one who asked to be a friend and got a yes.
     pub fn invite_answer(&self) -> Result<String, String> {
-        self.invite_until(ANSWER)
+        self.invite_until(ANSWER, true)
     }
-    fn invite_until(&self, span: u64) -> Result<String, String> {
+    fn invite_until(&self, span: u64, answer: bool) -> Result<String, String> {
         let mut st = self.st();
         let t = now();
         st.book.invites.retain(|i| i.until > t);
-        if st.book.invites.len() >= if span == INVITE { 20 } else { 60 } {
+        if st.book.invites.iter().filter(|i| i.answer == answer).count() >= if answer { 60 } else { 20 } {
             return Err("many".into());
         }
         let secret = random::<16>();
         let until = t + span;
         self.where_now(&mut st);
-        let code = self.code_for(&st, secret, until);
-        st.book.invites.push(Invite { secret: hex(&secret), code: code.clone(), until });
+        // (this one lies on a server for a while: where this PC is stays out of it, the helpers find it)
+        let bare = answer && st.book.helpers != Helpers::Off;
+        let code = self.code_for(&st, secret, until, !bare);
+        st.book.invites.push(Invite { secret: hex(&secret), code: code.clone(), until, answer });
         drop(st);
         self.touch();
         self.changed();
         Ok(code)
     }
 
-    fn code_for(&self, st: &State, secret: [u8; 16], until: u64) -> String {
+    fn code_for(&self, st: &State, secret: [u8; 16], until: u64, addrs: bool) -> String {
         Code {
             id: *self.ep.id().as_bytes(),
             secret,
             until: (until / 1000) as u32,
             // the usual helpers are known to every MoonCall
             relay: if st.book.helpers == Helpers::Own { st.relay.clone() } else { None },
-            addrs: st.addrs.iter().filter_map(|a| a.parse().ok()).take(4).collect(),
+            addrs: st.addrs.iter().filter(|_| addrs).filter_map(|a| a.parse().ok()).take(4).collect(),
         }
         .write()
     }
@@ -659,7 +661,7 @@ impl Engine {
                 "last": last(&r.group.id), "unread": unread(&r.group.id), "pool": pool(&r.group.id),
                 "code": st.book.room_codes.iter().find(|c| c.room == r.group.id && c.until > t).map(|c| json!({"code": c.code, "until": c.until})), "going": st.going.get(&r.group.id).map_or(0, |g| g.who.len()),
             })).collect::<Vec<_>>(),
-            "invites": st.book.invites.iter().filter(|i| i.until > t).map(|i| json!({"code": i.code, "until": i.until})).collect::<Vec<_>>(),
+            "invites": st.book.invites.iter().filter(|i| i.until > t && !i.answer).map(|i| json!({"code": i.code, "until": i.until})).collect::<Vec<_>>(),
             "waiting": st.book.waiting.iter().filter(|w| w.until > t).map(|w| json!({"id": w.id, "until": w.until})).collect::<Vec<_>>(),
             "call": st.call.as_ref().map(|c| json!({"id": c.id, "conv": c.conv, "peers": c.peers, "asked": c.asked, "since": c.since})),
             "ringing": st.ringing.as_ref().map(|r| json!({"id": r.id, "conv": r.conv, "from": r.from, "name": st.name_of(&r.from)})),

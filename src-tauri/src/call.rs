@@ -587,7 +587,11 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
     let _in = rt.enter();
     let to = |v: Result<mooncall::store::Message, String>| v.map(|m| json!(m));
     Ok(match what {
-        Do::Me { name, hue } => json!(e.set_me(&name, hue)),
+        Do::Me { name, hue } => {
+            e.set_me(&name, hue);
+            crate::cloud::people::changed();
+            Value::Null
+        }
         Do::Invite => json!(e.invite()?),
         Do::InviteCancel { code } => json!(e.invite_cancel(&code)),
         Do::Join { code } => json!(e.join(&code)?),
@@ -626,7 +630,9 @@ pub(crate) fn does(what: Do) -> Result<Value, String> {
         Do::Status { mood, line, until } => json!(e.set_status(&mood, &line, until)),
         Do::Look { look, pic, back } => {
             let b = |p: Option<String>| p.map(|p| crate::packs::b64_decode(&p).ok_or("picture")).transpose();
-            json!(e.set_look(look, b(pic)?, b(back)?)?)
+            e.set_look(look, b(pic)?, b(back)?)?;
+            crate::cloud::people::changed();
+            Value::Null
         }
         Do::Picture { id } => json!(e.picture(&id)),
         Do::Share { music, focus, play } => {

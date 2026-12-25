@@ -19,6 +19,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
+#[path = "cloud_people.rs"]
+pub mod people;
+
 /// Public client key (safe for desktop clients; protected by row-level access policies).
 const PUBLISHABLE_KEY: &str = "sb_publishable_D6Cl-2i1ciEWPdMNAmquKA_q72RZdSr";
 #[cfg(not(test))]
@@ -79,6 +82,8 @@ struct State {
     last_sync_ms: u64,
     /// The session is over; signing in again is needed.
     again: bool,
+    /// The profile others can find.
+    person: people::Person,
 }
 
 /// What a page may know.
@@ -1113,6 +1118,9 @@ mod tests {
                     self.factor &= !ok;
                     (200, json!(ok))
                 }
+                ("POST", "/rest/v1/rpc/profile_mine") => (200, Value::Null),
+                ("POST", "/rest/v1/rpc/profile_save") => (200, json!(if b["handle_"] == "elif" { "taken" } else { "ok" })),
+                ("POST", "/rest/v1/rpc/friend_asks") => (200, json!({"came": [{"id": "q1", "handle": "elif", "name": "Elif", "look": {"hue": 9}}], "yes": [{"handle": "can", "name": "Can", "invite": "MOON-x"}]})),
                 ("GET", "/rest/v1/user_backups") => (200, json!(self.row.iter().filter(|_| open).collect::<Vec<_>>())),
                 ("POST", "/rest/v1/user_backups") if open => {
                     self.n += 1;
@@ -1177,6 +1185,7 @@ mod tests {
         assert_eq!((server.guard().n, a.there.as_str(), status(&a).newer), (1, "t1", false));
         let code = tauri::async_runtime::block_on(cloud_new_code()).unwrap()["code"].as_str().unwrap().to_string();
         assert!(!status(&load()).newer && status(&load()).has_code);
+        people::tests::a_profile_others_can_find(&mut load(), || server.guard().seen.clone());
         // nothing of it can be read on the server
         for secret in [PW, "the-look", code.as_str(), load().key.as_str(), load().lock.as_str()] {
             assert!(!server.guard().seen.contains(secret), "{secret}");

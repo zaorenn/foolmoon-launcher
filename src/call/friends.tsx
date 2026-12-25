@@ -5,14 +5,16 @@ import { loose } from '../ui/text';
 import { ask, Avatar, clock, type Conv, doing, doingIcon, RoomIcon, say, shortDay, type Snap, T, wayName } from './parts';
 import { stopWaiting } from './side';
 import { Push } from './push';
+import { Asks, ByName, useAsks } from './people';
 
 export type Tab = 'on' | 'all' | 'wait' | 'add';
 
 export function Friends({ snap, convs, tab, setTab, onOpen, onCall, onInfo, when }: { snap: Snap; convs: Conv[]; tab: Tab; setTab: (t: Tab) => void; onOpen: (id: string) => void; onCall: (id: string) => void; onInfo: (id: string) => void; when: (ms: number) => string }) {
   const [q, setQ] = useState('');
+  const want = useAsks();
   const all = convs.filter(x => x.friend).sort((a, b) => a.name.localeCompare(b.name));
   const asks = convs.filter(x => x.group && !x.group.joined);
-  const waits = asks.length + (snap.waiting?.length ?? 0) + (snap.invites?.length ?? 0);
+  const waits = want.list.length + asks.length + (snap.waiting?.length ?? 0) + (snap.invites?.length ?? 0);
   const f = loose(q.trim()), list = all.filter(x => (tab === 'all' || x.live) && (!f || loose(x.name).includes(f)));
   const tabs: [Tab, string][] = [['on', T.tabOn], ['all', T.tabAll], ['wait', T.tabWait]];
   return <>
@@ -27,6 +29,7 @@ export function Friends({ snap, convs, tab, setTab, onOpen, onCall, onInfo, when
       {tab === 'add' ? <Add snap={snap} /> : tab === 'wait' ? (
         <div className="flist">
           <h2>{T.count(T.tabWait, waits)}</h2>
+          <Asks {...want} />
           {asks.map(x => <div className="fr" key={x.id}><RoomIcon name={x.name} size={36} /><span className="wt"><b>{x.name}</b><small>{T.asks}</small></span><button className="act" onClick={() => onOpen(x.id)}>{T.details}</button></div>)}
           {snap.waiting?.map(w => <div className="fr" key={w.id}><Avatar hue={0} on={false} size={36} /><span className="wt"><b>{T.waiting}</b><small>{T.until(`${shortDay(w.until)} ${clock(w.until)}`)}</small></span><button className="rnd" title={T.stopWaiting} aria-label={T.stopWaiting} onClick={() => stopWaiting(w.id)}><Ic n="x" sw={2} size={16} /></button></div>)}
           {snap.invites?.map(i => <div className="fr" key={i.code}><span className="rnd still"><Ic n="key" size={17} /></span><span className="wt"><b className="mono">{i.code}</b><small>{T.until(`${shortDay(i.until)} ${clock(i.until)}`)}</small></span><button className="rnd" title={T.drop} aria-label={T.drop} onClick={() => ask({ do: 'invite-cancel', code: i.code }).catch(() => {})}><Ic n="x" sw={2} size={16} /></button></div>)}
@@ -67,6 +70,7 @@ function Add({ snap }: { snap: Snap }) {
   const go = (e: React.FormEvent) => { e.preventDefault(); setBad(null); setJoined(false); ask({ do: 'join', code }).then(() => { setJoined(true); setCode(''); }, x => setBad(['theirs', say(x)])); };
   return (
     <div className="adds">
+      <ByName />
       <section>
         <h1>{T.mineTitle}</h1><p>{T.mineSub}</p>
         <div className="big-in">{shown ? <output className="mono">{shown}</output> : <span className="ph">MOON-…</span>}

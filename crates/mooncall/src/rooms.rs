@@ -69,7 +69,7 @@ impl Engine {
         }
         let (secret, until) = (random::<16>(), t + CODE);
         self.where_now(&mut st);
-        let code = self.code_for(&st, secret, until);
+        let code = self.code_for(&st, secret, until, true);
         st.book.room_codes.push(store::RoomCode { room: id.into(), secret: hex(&secret), code: code.clone(), until });
         drop(st);
         self.touch();

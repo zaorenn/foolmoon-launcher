@@ -69,6 +69,17 @@ impl Drop for Pc {
     }
 }
 
+/// The code a yes to somebody found by @name hands over: good for a friend, and not shown among those one gives away.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_yes_to_an_ask_makes_a_friend() {
+    let (a, b) = (pc("yes", "Ay").await, pc("yes", "Can").await);
+    let code = a.e.invite_answer().unwrap();
+    assert!(a.e.snapshot()["invites"].as_array().unwrap().is_empty());
+    b.e.join(&code).unwrap();
+    let ib = b.e.id().to_string();
+    a.until("b is a friend", |p| p.live(&ib)).await;
+}
+
 async fn friends(a: &Pc, b: &Pc) {
     b.e.join(&a.e.invite().unwrap()).unwrap();
     let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());

@@ -6,7 +6,7 @@ import { lang } from '../ui/bridge';
 import { litPath } from '../ui/moon';
 import * as i18n from '../i18n/call/main';
 import './faces.css';
-import { type Look, useLook } from './looks';
+import { type Look, type Pic, useLook } from './looks';
 
 export const L = lang();
 export const T = i18n.T[L];
@@ -76,8 +76,8 @@ export const size = (b: number) => (b < 1000 ? `${b} B` : b < 1e6 ? `${Math.roun
 export const span = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s) % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
 /** Somebody as a moon in their colour: nearly full while they are here, a thin crescent while away. */
-export function Face({ hue, on, size = 34, talk = false, who, look }: { hue: number; on: boolean; size?: number; talk?: boolean; /** Whose it is: drawn the way they chose. */ who?: string; look?: Look }) {
-  const known = useLook(who), l = look ?? known, two = useId(), pic = look ? undefined : known?.face;
+export function Face({ hue, on, size = 34, talk = false, who, look, pic: given }: { hue: number; on: boolean; size?: number; talk?: boolean; /** Whose it is: drawn the way they chose. */ who?: string; look?: Look; /** The picture of one who is no friend yet. */ pic?: Pic }) {
+  const known = useLook(who), l = look ?? known, two = useId(), pic = look ? given : known?.face;
   return (
     <span className={'face' + (on ? ' on' : '') + (talk ? ' talk' : '') + (size >= 64 ? ' big' : '')} style={{ width: size, height: size, ['--hue' as string]: hue }} aria-hidden="true">
       {pic ? <><img src={pic.still} alt="" draggable={false} />{pic.moves && <img className="mv" src={pic.moves} alt="" draggable={false} />}</> : <svg viewBox="0 0 24 24">

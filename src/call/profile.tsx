@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic } from '../ui/icons';
 import { ask, Face, Hue, HUES, say, type Snap, T } from './parts';
+import { Handle } from './people';
 import { Effect, EFFECTS } from './effects';
 import { COVERS, EDGES, type Look, type Pic, useLook } from './looks';
 
@@ -116,6 +117,7 @@ export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; o
       <input ref={file} type="file" accept="image/*" hidden onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       {cut ? <Crop cut={cut} busy={busy} onClose={() => setCut(null)} onDone={use} />
         : <span className="pfbtns"><button type="button" className="act" onClick={() => choose('pic')}><Ic n="image" size={15} />{T.pfPic}</button>{was.pic && <button type="button" className="act" onClick={() => set({}, { pic: '' })}>{T.pfNoPic}</button>}<button type="button" className="act" onClick={() => choose('back')}><Ic n="image" size={15} />{T.pfBack}</button>{was.back && <button type="button" className="act" onClick={() => set({ cover: was.cover === 'own' ? '' : was.cover }, { back: '' })}>{T.pfNoBack}</button>}</span>}
+      <Handle />
       <label className="fld"><span>{T.sName}</span><input value={name} maxLength={32} spellCheck={false} onChange={e => setName(e.target.value)} onBlur={() => { const n = name.trim(); if (n && n !== me.name) who(n, me.hue); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
       <label className="fld"><span>{T.pfAbout}</span><textarea value={about} maxLength={190} rows={2} placeholder={T.pfAboutHint} onChange={e => setAbout(e.target.value)} onBlur={() => { if (about.trim() !== (was.about ?? '')) set({}); }} /></label>
       <div className="pfrow"><b>{T.sColour}</b><Hue value={me.hue} onChange={h => who(name.trim() || me.name, h)} /></div>
