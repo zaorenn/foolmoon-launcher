@@ -6,6 +6,7 @@ import { settings } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { ask, brief, clock, type Conv, dayName, Face, type Later, type LinkInfo, M, type Msg, RoomIcon, say, shortDay, T } from './parts';
 import { SheetBox } from './sheets';
+import { ONE } from './split';
 import './extra.css';
 
 /** The picture of a message that came with it, never one fetched here. */
@@ -94,6 +95,10 @@ export function Forward({ m, from, convs, onClose }: { m: Msg; from: string; con
 }
 
 const local = (ms: number) => { const d = new Date(ms); return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+/** How much is written, once there is little room left. */
+export function Much({ n, most }: { n: number; most: number }) {
+  return n > ONE * 0.9 ? <small className={'much' + (n > most ? ' over' : '')} role="status">{n.toLocaleString()} / {most.toLocaleString()}</small> : null;
+}
 /** What is written now and goes at a time one chooses. */
 export function LaterNew({ conv, first, re, onClose, onDone }: { conv: string; first: string; re?: string; onClose: () => void; onDone: () => void }) {
   const [text, setText] = useState(first), [bad, setBad] = useState('');
@@ -104,12 +109,12 @@ export function LaterNew({ conv, first, re, onClose, onDone }: { conv: string; f
   return (
     <SheetBox title={M.later} onClose={onClose}>
       <form onSubmit={go}>
-        <label className="fld"><span>{M.laterWords}</span><textarea className="ltx" rows={3} maxLength={8000} value={text} onChange={e => setText(e.target.value)} /></label>
+        <label className="fld"><span>{M.laterWords}</span><textarea className="ltx" rows={3} value={text} onChange={e => setText(e.target.value)} /><Much n={text.trim().length} most={ONE} /></label>
         <div className="fld"><span>{M.laterTitle}</span><span className="chips">{quick.map(([t, ms]) => <button key={t} type="button" aria-pressed={at === local(ms)} onClick={() => { setAt(local(ms)); setBad(''); }}>{t}</button>)}</span></div>
         <label className="fld"><span>{M.laterOwn}</span><input type="datetime-local" value={at} min={local(Date.now())} onChange={e => { setAt(e.target.value); setBad(''); }} /></label>
         <small className="hint">{M.laterHow}</small>
         {bad && <p className="bad" role="alert">{bad}</p>}
-        <footer><span className="grow" /><button className="act main" disabled={!text.trim() || !at}>{M.laterGo}</button></footer>
+        <footer><span className="grow" /><button className="act main" disabled={!text.trim() || !at || text.trim().length > ONE}>{M.laterGo}</button></footer>
       </form>
     </SheetBox>
   );

@@ -107,20 +107,32 @@ fn place(name: &str) -> Option<String> {
 pub fn page(disk: &Disk, name: &str) -> Option<Vec<u8>> {
     (disk.read)(&disk.dir.join(place(name)?))
 }
+/// Conversations this PC's user took away, the newest last: only those may go where copies are kept. A page that is merely missing here does not say so.
+pub fn gone(disk: &Disk) -> Vec<String> {
+    disk.load("gone.json").unwrap_or_default()
+}
+pub(crate) fn let_go(disk: &Disk, conv: &str) {
+    let mut g = gone(disk);
+    g.retain(|c| c != conv);
+    g.push(conv.into());
+    let n = g.len().saturating_sub(500);
+    disk.save("gone.json", &g[n..].to_vec());
+}
 /// Puts pages from elsewhere on this disk, with the engine at rest. What was here is kept beside them; pages only this PC has stay.
-pub fn put_pages(disk: &Disk, pages: Vec<(String, Vec<u8>)>) {
+/// `false`: one of them could not be written.
+#[must_use]
+pub fn put_pages(disk: &Disk, pages: Vec<(String, Vec<u8>)>) -> bool {
     let pages: Vec<(String, Vec<Message>)> = pages.into_iter().filter_map(|(n, b)| Some((place(&n)?, serde_json::from_slice(&b).ok()?))).collect();
-    if pages.is_empty() {
-        return;
-    }
+    let mut all = true;
     for (at, p) in pages {
         if disk.dir.join(&at).exists() {
             let to = disk.dir.join(at.replacen("chats", "chats.old", 1));
             let _ = to.parent().map(std::fs::create_dir_all);
             let _ = std::fs::copy(disk.dir.join(&at), to);
         }
-        disk.save(&at, &p);
+        all &= disk.save(&at, &p);
     }
+    all
 }
 
 #[cfg(test)]
@@ -139,7 +151,11 @@ mod tests {
         let words: Vec<_> = all.iter().map(|p| (p.0.clone(), page(&a, &p.0).unwrap())).collect();
         b.save("chats/f1/0.json", &m("older"));
         b.save("chats/f2/0.json", &m("only here"));
-        put_pages(&b, [words, vec![("chat/../0".into(), b"[]".to_vec()), ("chat/f3/00".into(), b"[]".to_vec()), ("chat/f3/0".into(), b"no".to_vec())]].concat());
+        assert!(put_pages(&b, [words, vec![("chat/../0".into(), b"[]".to_vec()), ("chat/f3/00".into(), b"[]".to_vec()), ("chat/f3/0".into(), b"no".to_vec())]].concat()));
+        let_go(&b, "f1");
+        let_go(&b, "f2");
+        let_go(&b, "f1");
+        assert_eq!(gone(&b), ["f2", "f1"]);
         assert_eq!(pages(&b).len(), 3);
         assert_eq!((b.load("chats/f1/0.json"), b.load("chats.old/f1/0.json"), b.load("chats/f2/0.json")), (Some(m("one")), Some(m("older")), Some(m("only here"))));
     }

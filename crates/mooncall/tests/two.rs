@@ -801,3 +801,23 @@ async fn one_who_is_not_to_be_seen_is_here_all_the_same() {
     a.e.set_unseen(false);
     b.until("seen again", |p| p.live(&ia) && p.e.snapshot()["friends"][0]["status"]["line"] == "hi").await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_said_before_the_others_knew_of_it_comes_after_all() {
+    let (a, b, c) = (pc("early", "Ada").await, pc("early", "Bora").await, pc("early", "Can").await);
+    friends(&a, &b).await;
+    friends(&a, &c).await;
+    friends(&b, &c).await;
+    let (ib, ic) = (b.e.id().to_string(), c.e.id().to_string());
+    let g = a.e.room_new("Moon crew", &[ib.clone(), ic.clone()]).unwrap();
+    b.event("room").await;
+    c.event("room").await;
+    b.e.room_answer(&g, true);
+    b.until("b is in", |p| p.e.snapshot()["groups"][0]["joined"] == true).await;
+    // c writes the moment it is in: b, who has a way to c all along, hears of that only later, from a
+    c.e.room_answer(&g, true);
+    c.until("c may write", |p| p.e.say(&g, "early", None).is_ok()).await;
+    b.until("b has it", |p| p.texts(&g).first().is_some_and(|t| t == "early")).await;
+    a.until("a has it", |p| p.texts(&g).first().is_some_and(|t| t == "early")).await;
+    assert_eq!(b.texts(&g), ["early"], "once");
+}

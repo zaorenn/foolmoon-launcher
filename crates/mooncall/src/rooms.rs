@@ -381,20 +381,43 @@ impl Engine {
         }
         let group = tidy(group);
         let id = group.id.clone();
-        let gone: Vec<String> = {
+        let (gone, new): (Vec<String>, Vec<String>) = {
             let mut st = self.st();
             let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == group.id && r.group.owner == peer) else { return };
+            let new = group.members.iter().filter(|m| m.joined && m.id != self.me && !r.group.members.iter().any(|o| o.id == m.id && o.joined)).map(|m| m.id.clone()).collect();
             let gone = r.group.members.iter().filter(|m| !group.members.iter().any(|n| n.id == m.id)).map(|m| m.id.clone()).collect();
             r.group = group;
-            gone
+            (gone, new)
         };
         for g in gone {
             self.drop_stranger(&g);
         }
         self.channels_tend(&id);
+        self.came_in(&id, &new);
         self.touch();
         self.wake.notify_one();
         self.changed();
+    }
+
+    /// Those who came in at the same moment as this was written get it too: that they are in is only heard of now.
+    fn came_in(&self, id: &str, new: &[String]) {
+        const MOMENT: u64 = 120_000;
+        if new.is_empty() {
+            return;
+        }
+        let mine: Vec<(String, String)> = {
+            let st = self.st();
+            let Some(r) = st.room(id).filter(|r| r.joined) else { return };
+            let convs = std::iter::once(id.to_string()).chain(r.group.channels.iter().map(|c| c.id.clone()));
+            let since = now().saturating_sub(MOMENT);
+            convs.flat_map(|c| st.chats.get(&c).into_iter().flat_map(|x| x.recent()).filter(|m| m.from.is_empty() && !m.gone && m.call.is_none() && m.at >= since).map(|m| (c.clone(), m.id.clone())).collect::<Vec<_>>()).collect()
+        };
+        for (c, m) in &mine {
+            self.edit(c, m, |m| new.iter().for_each(|p| if !m.to.contains(p) { m.to.push(p.clone()) }));
+        }
+        if !mine.is_empty() {
+            new.iter().for_each(|p| self.flush(p));
+        }
     }
 
     pub(crate) fn room_joined(&self, peer: &str, id: &str) {
@@ -407,6 +430,7 @@ impl Engine {
             r.group.clone()
         };
         self.room_tell(&group);
+        self.came_in(id, &[peer.to_string()]);
     }
 
     pub(crate) fn room_left(&self, peer: &str, id: &str) {

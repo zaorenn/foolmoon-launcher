@@ -68,13 +68,22 @@ pub fn move_in(from: &Value, pics: mooncall::carry::Pictures, pages: Vec<(String
         return Err("busy".into());
     }
     stop();
-    mooncall::carry::unpack(&disk(), from, pics)?;
-    mooncall::carry::put_pages(&disk(), pages);
+    // the words first: when one of them cannot be written this PC stays who it was, and it can be tried again
+    let done = if mooncall::carry::put_pages(&disk(), pages) { mooncall::carry::unpack(&disk(), from, pics) } else { Err("disk".into()) };
+    if let Err(e) = done {
+        if let Some(a) = APP.get() {
+            let _ = again(a);
+        }
+        return Err(e);
+    }
     APP.get().map_or(Ok(()), |a| turn(a, true))
 }
 /// The conversations as they lie on the disk, for the account: the newest first.
 pub(crate) fn pages() -> Vec<crate::cloud::chats::Page> {
     mooncall::carry::pages(&disk()).into_iter().map(|(name, mark)| crate::cloud::chats::Page { name, mark }).collect()
+}
+pub(crate) fn gone() -> Vec<String> {
+    mooncall::carry::gone(&disk())
 }
 pub(crate) fn page_words(name: &str) -> Option<Vec<u8>> {
     mooncall::carry::page(&disk(), name)

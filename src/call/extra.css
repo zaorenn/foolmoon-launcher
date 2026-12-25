@@ -93,3 +93,6 @@ mark{padding:0 1px;border-radius:3px;background:color-mix(in srgb,var(--acc2) 34
 /* a long sheet scrolls as a whole; nothing in it is squeezed */
 .sheet>*{flex:none}
 .sheet .mempick{max-height:none}
+/* how much is written of what goes */
+.much{align-self:flex-end;padding:0 14px 8px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.much.over{color:var(--bad)}

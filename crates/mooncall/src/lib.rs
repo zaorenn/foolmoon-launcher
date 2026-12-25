@@ -74,7 +74,8 @@ struct Live {
     low: bool,
     boot: u64,
     /// Messages on their way over this connection.
-    flying: HashSet<String>,
+    /// Said and not yet confirmed: when the last time, and how often before that.
+    flying: HashMap<String, (Instant, u32)>,
     /// What had to be told and went out lately: told again when this connection breaks on the way.
     told: Vec<(Instant, Value)>,
     /// This PC and the friend's are in one network, straight, or helped; and how long the way is.
@@ -253,6 +254,10 @@ fn endpoint(key: SecretKey, alpns: Vec<Vec<u8>>, mode: RelayMode, hide: bool) ->
 impl Engine {
     /// Comes online with what the disk knows.
     pub async fn start(cfg: Config) -> Result<Arc<Engine>, String> {
+        // a new key would make this PC a stranger to every friend, and an empty list would take the place of the friends: rather not at all now
+        if ["key.json", "book.json", "keep.json", "looks.json"].iter().any(|f| cfg.disk.held(f)) {
+            return Err("held".into());
+        }
         let key = match cfg.disk.load::<String>("key.json").and_then(|s| unhex::<32>(&s)) {
             Some(k) => k,
             None => {
@@ -599,6 +604,7 @@ impl Engine {
 
     fn forget(&self, conv: &str) {
         if store::plain_id(conv) {
+            carry::let_go(&self.disk, conv);
             let _ = std::fs::remove_dir_all(self.disk.dir.join("chats").join(conv));
         }
         self.pool_forget(conv);

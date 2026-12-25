@@ -20,8 +20,9 @@ import { composing, loose } from '../ui/text';
 import { daysAgo } from '../ui/time';
 import { Friends, type Tab } from './friends';
 import { Message } from './message';
-import { Forward, LaterNew, Laters, LinkCard, Report, Seek, useLink } from './extra';
+import { Forward, LaterNew, Much, Laters, LinkCard, Report, Seek, useLink } from './extra';
 import { Mood } from './mood';
+import { MOST, ONE, split } from './split';
 import { mayWrite } from './roomtend';
 import { Plus } from './plus';
 import { PoolPage } from './pool';
@@ -332,16 +333,27 @@ function Window() {
   const rewrite = (m: Msg) => { if (!edit) aside.current = text; setRe(null); setEdit(m); setText(m.text ?? ''); requestAnimationFrame(() => { const a = area.current; a?.focus(); a?.setSelectionRange(a.value.length, a.value.length); }); };
   const done = () => { setEdit(null); setText(aside.current); aside.current = ''; };
   const post = () => {
-    if (!here || !text.trim()) return;
+    if (!here || !text.trim() || text.trim().length > (edit ? ONE : MOST)) return;
     if (edit) {
       const m = edit, was = text;
       done(); setBad('');
       if (was.trim() !== m.text) ask({ do: 'edit', conv: here.id, id: m.id, text: was }).catch(e => setBad(say(e)));
       return;
     }
-    const was = text, to = re, look = link;
+    const conv = here.id, to = re, look = link;
+    let left = split(text);
     setText(''); setRe(null); setBad(''); stick.current = true; told.current = 0;
-    ask({ do: 'say', conv: here.id, text: was, re: to?.id ?? null, link: look }).catch(e => { setText(was); setRe(to); setBad(say(e)); });
+    // one after the other, so they stand in their order; what did not go comes back to be sent again
+    (async () => {
+      for (let first = true; left.length; first = false, left = left.slice(1)) {
+        try { await ask({ do: 'say', conv, text: left[0], re: (first && to?.id) || null, link: first ? look : null }); } catch (e) {
+          const back = (t: string) => left.join('\n') + (t.trim() ? '\n' + t : '');
+          if (now.current.open !== conv) { DRAFTS.set(conv, back(DRAFTS.get(conv) ?? '')); return; }
+          setText(back); if (first) setRe(to); setBad(say(e));
+          return;
+        }
+      }
+    })();
   };
   const put_ = (conv: string, path: string) => ask({ do: 'pool-add', conv, kind: 'file', name: '', about: '', what: path }).then(() => {}, e => setBad(say(e)));
   const pick = () => { const to = now.current.open; invoke<string[]>('call_pick').then(l => { if (l?.length) send(l, to); }, () => {}); };
@@ -505,14 +517,15 @@ function Window() {
                   {link && !edit && <LinkCard l={link} onDrop={unlink} />}
                   <div className="cb">
                     {!rec && <><Plus onLater={() => setSheet({ k: 'later', id: here.id, text: edit ? '' : text, re: re?.id })} conv={here.id} off={!!here.friend?.blocked} onFile={pick} onPool={pickPool} onPoll={() => setSheet({ k: 'poll', id: here.id })} onBad={setBad} />
-                    <textarea ref={area} rows={1} value={text} maxLength={8000} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onPaste={paste} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } if (e.key === 'ArrowUp' && !text && !edit) { const m = [...msgs].reverse().find(x => !x.from && x.text && !x.gone && !x.gift && !x.file && !x.call); if (m) { e.preventDefault(); rewrite(m); } } }} />
+                    <textarea ref={area} rows={1} value={text} disabled={here.friend?.blocked} placeholder={here.friend?.blocked ? T.blocked : T.write(here.name)} aria-label={T.write(here.name)} onPaste={paste} onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); post(); } if (e.key === 'ArrowUp' && !text && !edit) { const m = [...msgs].reverse().find(x => !x.from && x.text && !x.gone && !x.gift && !x.file && !x.call); if (m) { e.preventDefault(); rewrite(m); } } }} />
                     <span className="emow" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setEmo(false); }}>
                       <button type="button" className={'rb' + (emo ? ' on' : '')} title={T.emoji} aria-label={T.emoji} aria-expanded={emo} disabled={here.friend?.blocked} onClick={() => setEmo(x => !x)}><Ic n="smile" size={21} /></button>
                       {emo && <span className="emos" role="group" aria-label={T.emoji}>{EMO.map(e => <button key={e} type="button" onClick={() => put(e)}>{e}</button>)}</span>}
                     </span></>}
                     {(rec || !text.trim()) && <Speak conv={here.id} off={!!here.friend?.blocked} rec={rec} onRec={on => { setRec(on); if (!on) setTimeout(() => area.current?.focus()); }} onBad={setBad} />}
-                    {!rec && <button className="rb go" title={T.send} aria-label={T.send} disabled={!text.trim()}><Ic n="send" sw={2} size={18} /></button>}
+                    {!rec && <button className="rb go" title={T.send} aria-label={T.send} disabled={!text.trim() || text.trim().length > (edit ? ONE : MOST)}><Ic n="send" sw={2} size={18} /></button>}
                   </div>
+                  <Much n={text.trim().length} most={edit ? ONE : MOST} />
                 </form>}
                 <div className={'note' + (bad ? ' on' : '')} role="status">{bad || (typing?.conv === here.id ? <span className="typ"><i /><i /><i /><b>{T.typing(names(typing.from))}</b></span> : '\u00a0')}</div>
               </div>

@@ -18,6 +18,12 @@ const FIRST: Duration = Duration::from_secs(12);
 const HELLO: usize = 4096;
 /// Messages sent without an answer yet.
 const FLYING: usize = 100;
+/// A message nobody confirmed is said again after this long, then after twice as long, and so on. The other PC keeps quiet about one for
+/// a group while it has not heard yet that who wrote it is in there.
+const AGAIN: Duration = Duration::from_secs(4);
+fn stale(said: &(Instant, u32)) -> bool {
+    said.0.elapsed() >= AGAIN * (1 << said.1.min(8))
+}
 
 /// How to look for somebody who was seen at these.
 pub(crate) fn ways(id: EndpointId, helpers: Helpers, hide: bool, relays: &[String], addrs: &[String]) -> EndpointAddr {
@@ -283,7 +289,7 @@ impl Engine {
                     return;
                 }
             }
-            let live = Live { conn: conn.clone(), tx: out, low, boot: hello.boot, flying: HashSet::new(), told: vec![], way: "", ms: 0 };
+            let live = Live { conn: conn.clone(), tx: out, low, boot: hello.boot, flying: HashMap::new(), told: vec![], way: "", ms: 0 };
             if let Some(old) = st.links.insert(peer.clone(), live) {
                 old.conn.close(OTHER, b"");
                 st.untold(&peer, old);
@@ -347,6 +353,10 @@ impl Engine {
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 if self.look(&peer, &conn) {
                     self.changed();
+                }
+                let again = self.st().links.get(&peer).is_some_and(|l| l.flying.values().any(stale));
+                if again {
+                    self.flush(&peer);
                 }
             }
         };
@@ -484,8 +494,9 @@ impl Engine {
     pub(crate) fn flush(&self, peer: &str) {
         let mut st = self.st();
         let Some(l) = st.links.get(peer) else { return };
-        let mut room = FLYING.saturating_sub(l.flying.len());
-        let flying = l.flying.clone();
+        // (those that are overdue hold up no others)
+        let mut room = FLYING.saturating_sub(l.flying.values().filter(|f| !stale(f)).count());
+        let flying: HashSet<String> = l.flying.iter().filter(|(_, f)| !stale(f)).map(|(id, _)| id.clone()).collect();
         let mut out = vec![];
         for c in st.convs_with(&self.me, peer) {
             let group = (c != peer).then(|| c.clone());
@@ -499,11 +510,18 @@ impl Engine {
             }
         }
         if let Some(l) = st.links.get_mut(peer) {
-            l.flying.extend(out.iter().filter_map(|f| if let Frame::Say(s) = f { Some(s.id.clone()) } else { None }));
+            for f in &out {
+                if let Frame::Say(s) = f {
+                    l.flying.entry(s.id.clone()).and_modify(|x| *x = (Instant::now(), x.1 + 1)).or_insert((Instant::now(), 0));
+                }
+            }
         }
+        // Handed on before anybody else picks some: two that did it at once (a new connection and the old one) mixed up their order.
+        let Some(l) = st.links.get(peer) else { return };
+        let full = out.into_iter().any(|f| l.tx.try_send(f).is_err()).then(|| l.conn.clone());
         drop(st);
-        for f in out {
-            self.send(peer, f);
+        if let Some(c) = full {
+            c.close(NOISE, b"");
         }
     }
 

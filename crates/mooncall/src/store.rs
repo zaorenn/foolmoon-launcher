@@ -17,7 +17,19 @@ pub struct Disk {
 
 impl Disk {
     pub fn load<T: for<'a> Deserialize<'a>>(&self, name: &str) -> Option<T> {
-        serde_json::from_slice(&(self.read)(&self.dir.join(name))?).ok()
+        let at = self.dir.join(name);
+        let b = (self.read)(&at)?;
+        let v = serde_json::from_slice(&b).ok();
+        if v.is_none() {
+            // damaged: out of the way of the next save, not under it
+            let to = at.with_extension(format!("broken-{}", crate::now()));
+            let _ = std::fs::rename(&at, to);
+        }
+        v
+    }
+    /// It is there but could not be read: held by another program, or Windows did not open it.
+    pub fn held(&self, name: &str) -> bool {
+        self.load::<serde_json::Value>(name).is_none() && self.dir.join(name).exists()
     }
     pub fn save<T: Serialize>(&self, name: &str, what: &T) -> bool {
         let at = self.dir.join(name);
@@ -250,6 +262,13 @@ pub struct Chat {
     pages: BTreeMap<u32, Vec<Message>>,
     last: u32,
     dirty: BTreeSet<u32>,
+    /// Pages that are there but could not be read: nothing new is written into them.
+    lost: BTreeSet<u32>,
+}
+
+/// What a message weighs in its page: a link's picture counts as much as a gift.
+fn weight(m: &Message) -> usize {
+    m.text.len() + m.gift.as_ref().map_or(0, |g| g.code.len()) + m.link.as_ref().map_or(0, |l| l.pic.len() + l.about.len())
 }
 
 impl Chat {
@@ -259,7 +278,7 @@ impl Chat {
         let last = std::fs::read_dir(disk.dir.join(&dir))
             .map(|d| d.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok()).max().unwrap_or(0))
             .unwrap_or(0);
-        let mut c = Chat { dir, pages: BTreeMap::new(), last, dirty: BTreeSet::new() };
+        let mut c = Chat { dir, pages: BTreeMap::new(), last, dirty: BTreeSet::new(), lost: BTreeSet::new() };
         c.page(disk, last);
         let (mut n, mut held) = (last, 0);
         while n > 0 && held < PAGE {
@@ -271,12 +290,21 @@ impl Chat {
 
     fn page(&mut self, disk: &Disk, n: u32) -> &mut Vec<Message> {
         let name = format!("{}/{n}.json", self.dir);
-        self.pages.entry(n).or_insert_with(|| disk.load(&name).unwrap_or_default())
+        let lost = &mut self.lost;
+        self.pages.entry(n).or_insert_with(|| {
+            let was = disk.dir.join(&name).exists();
+            disk.load(&name).unwrap_or_else(|| {
+                if was {
+                    lost.insert(n);
+                }
+                vec![]
+            })
+        })
     }
 
     pub fn push(&mut self, disk: &Disk, m: Message) {
         let p = self.page(disk, self.last);
-        if p.len() >= PAGE || p.iter().filter_map(|m| m.gift.as_ref()).map(|g| g.code.len()).sum::<usize>() >= HEAVY {
+        if p.len() >= PAGE || p.iter().map(weight).sum::<usize>() + weight(&m) > HEAVY && !p.is_empty() || self.lost.contains(&self.last) {
             self.last += 1;
         }
         let n = self.last;
@@ -460,6 +488,29 @@ mod tests {
         assert_eq!(c.last, 4);
         assert_eq!(c.recent().count(), 60, "what still waits for a friend is in memory");
         assert_eq!(c.before(&disk, Some("m14"), 10)[0].id, "m4");
+        let _ = std::fs::remove_dir_all(&disk.dir);
+    }
+
+    #[test]
+    fn a_page_that_does_not_open_is_not_written_over() {
+        let disk = scratch("lost");
+        let m = |id: &str| Message { id: id.into(), ..Default::default() };
+        let mut c = Chat::open(&disk, "a");
+        c.push(&disk, m("old"));
+        c.save(&disk);
+        std::fs::write(disk.dir.join("chats/a/0.json"), "[{ half").unwrap();
+        let mut c = Chat::open(&disk, "a");
+        c.push(&disk, m("new"));
+        c.save(&disk);
+        assert!(!disk.dir.join("chats/a/0.json").exists() && disk.dir.join("chats/a/1.json").exists());
+        let kept = std::fs::read_dir(disk.dir.join("chats/a")).unwrap().flatten().find(|e| e.file_name().to_string_lossy().starts_with("0.broken-")).unwrap();
+        assert_eq!(std::fs::read(kept.path()).unwrap(), b"[{ half");
+        // pictures of links fill a page as gifts do
+        let link = crate::wire::Link { pic: "x".repeat(HEAVY / 4), ..Default::default() };
+        for i in 0..9 {
+            c.push(&disk, Message { link: Some(link.clone()), ..m(&format!("l{i}")) });
+        }
+        assert_eq!(c.last, 3);
         let _ = std::fs::remove_dir_all(&disk.dir);
     }
 
