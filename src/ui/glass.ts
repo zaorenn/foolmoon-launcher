@@ -44,9 +44,9 @@ export function lensMap(w: number, h: number, r: number, bezel: number): Uint8Cl
   return px;
 }
 
-/** What a page's panes are made of: a light glass until the look is liquid glass, then that glass (ui/look.ts). */
+/** What a page's panes are made of: plain frost until the look is liquid glass, then that glass (ui/look.ts). */
 type Pane = Pick<Glass, 'sigma' | 'saturate' | 'gain' | 'lift' | 'refract' | 'fringe'>;
-const LIGHT: Pane = { sigma: 7, saturate: 1.4, gain: 1, lift: 0, refract: 0.5, fringe: 0 };
+const LIGHT: Pane = { sigma: 7, saturate: 1.4, gain: 1, lift: 0, refract: 0, fringe: 0 };
 let pane: Pane = LIGHT;
 const heard = new Set<() => void>();
 export function setPane(g: Pane | null) {

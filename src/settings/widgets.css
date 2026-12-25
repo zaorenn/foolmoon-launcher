@@ -20,6 +20,7 @@
 .wp-skins button.on{background:var(--raised,var(--bump));box-shadow:var(--raise-1);color:var(--ink);font-weight:600}
 .wp-skins button:focus-visible,.wp-ic:focus-visible{outline:2px solid color-mix(in srgb,var(--acc2) 70%,transparent);outline-offset:2px}
 .wp-skins i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 1px rgb(var(--fill) / .16);font:700 10px var(--font)}
+.wp-skins .k-liquid{background:linear-gradient(135deg,rgb(255 255 255 / .75),rgb(120 150 220 / .25) 45%,rgb(255 160 200 / .45))!important}
 .wp-skins .k-frost{background:linear-gradient(135deg,#fff,#b9c3dc)!important}
 .wp-skins .k-smoke{background:linear-gradient(135deg,#5b6075,#24262e)!important}
 .wp-skins .k-bare{border:1.5px dashed var(--ink3);box-shadow:none}

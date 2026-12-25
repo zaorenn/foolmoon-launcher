@@ -26,5 +26,11 @@ export const SKIN: Record<SkinId, Skin> = {
   bare: { bg: 'transparent', ink: '#fff', soft: 'rgb(255 255 255 / .85)', acc: '#ffd9d6', track: 'rgb(255 255 255 / .3)', radius: 0, bare: true },
 };
 /** How round a widget is: controls are rounder than any card, unless their skin has corners. */
-export const radiusOf = (s: Spec) => { const r = SKIN[s.skin].radius; return (s.size === 'c' || s.size === 'b') && r >= 12 ? 36.5 : r; };
+export const radiusOf = (s: Spec, glass: boolean) => { const r = dress(s, glass).radius; return (s.size === 'c' || s.size === 'b') && r >= 12 ? 36.5 : r; };
+/**
+ * What a widget really wears. Under liquid glass every card is of that glass; under a theme none is, and one that was made of glass is cut
+ * from the theme's own stone.
+ */
+const STONE: Skin = { bg: 'var(--sheen),var(--grain-img),var(--stone)', ink: 'var(--ink)', soft: 'var(--ink2)', acc: 'var(--acc2)', track: 'var(--sunk)', radius: 24, edge: 'inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi)' };
+export const dress = (s: Pick<Spec, 'skin'>, glass: boolean): Skin => (SKIN[s.skin].bare ? SKIN[s.skin] : glass ? SKIN.liquid : s.skin === 'liquid' ? STONE : SKIN[s.skin]);
 export const FONT: Record<string, string> = { display: 'var(--font-display)', serif: SERIF, mono: MONO, round: ROUND, thin: '"Segoe UI Variable Display Light","Segoe UI Light","Segoe UI",sans-serif' };

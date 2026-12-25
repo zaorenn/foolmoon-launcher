@@ -5,9 +5,9 @@ import { Moon, lit, phase, phaseName } from '../ui/moon';
 import { Ic } from '../ui/icons';
 import { TEXT } from '../i18n/widgets/main';
 import { control, running } from './controls';
-import { Pane, useOwnGlass } from './glass';
+import { Pane, useOwn } from './glass';
 import { live, poke, tell, useLive } from './live';
-import { FONT, SKIN, radiusOf } from './skins';
+import { FONT, dress, radiusOf } from './skins';
 import { SIZES, needsOf, type ControlId, type Layer, type Source, type Spec } from './spec';
 import './widgets.css';
 
@@ -216,12 +216,12 @@ export type Back = { src: string; x: number; y: number; w: number; h: number };
  */
 export const WidgetView = memo(function WidgetView({ spec, z = 1, on = false, back, mark }: { spec: Spec; z?: number; on?: boolean; back?: Back; mark?: number }) {
   useLive(needsOf(spec));
-  const now = new Date(), [w, h] = SIZES[spec.size], s = SKIN[spec.skin], lq = useOwnGlass();
+  const now = new Date(), [w, h] = SIZES[spec.size], own = useOwn(), s = dress(spec, own.on);
   const ink = (t?: string) => (!t ? 'var(--wi)' : t === 'soft' ? 'var(--ws)' : t === 'acc' ? 'var(--wa)' : t);
   return (
     <div className="wg" style={{ width: w * z, height: h * z }}>
-      <div className={'wg-card' + (s.bare ? ' bare' : '')} style={{ width: w, height: h, transform: z === 1 ? undefined : `scale(${z})`, borderRadius: radiusOf(spec), ...(s.liquid ? lq.vars : {}), fontFamily: s.font, '--wi': s.ink, '--ws': s.soft, '--wa': spec.accent || s.acc, '--wt': s.track } as CSSProperties}>
-        {s.liquid && <Pane back={back} z={z} />}
+      <div className={'wg-card' + (s.bare ? ' bare' : '')} style={{ width: w, height: h, transform: z === 1 ? undefined : `scale(${z})`, borderRadius: radiusOf(spec, own.on), ...(s.liquid ? own.vars : {}), fontFamily: s.font, '--wi': s.ink, '--ws': s.soft, '--wa': spec.accent || s.acc, '--wt': s.track } as CSSProperties}>
+        {s.liquid && !own.live && <Pane back={back} z={z} />}
         {s.glass && !s.liquid && <span className="wg-glass" style={back?.src ? { backgroundImage: `url("${back.src}")`, backgroundSize: `${back.w / z}px ${back.h / z}px`, backgroundPosition: `${40 - back.x / z}px ${40 - back.y / z}px` } : undefined} />}
         {!s.liquid && <span className="wg-bg" style={{ background: s.bg, boxShadow: s.edge }} />}
         {spec.layers.map((l, i) => (

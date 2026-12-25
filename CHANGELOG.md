@@ -2,6 +2,12 @@
 
 ## 0.9.0-beta.20
 
+### A theme, or liquid glass
+- Settings ▸ Appearance begins with one choice. With **Themes** there is no liquid glass anywhere; with **Liquid glass** the windows, the notch, the widgets and the taskbar are all made of it. Each comes back as you left it.
+- Widgets of liquid glass show what is really behind them, live: a moving wallpaper moves in them and bends at their edge. Until now they showed a still picture of the wallpaper.
+- The search window has the corners of its theme on every material, not Windows' smaller ones.
+- With a light theme and widgets on the desktop, a thin pale line no longer runs around the screen.
+
 ### MoonPlay
 - Wallpaper Engine and other programs that Steam keeps among its games stay in the list, but no longer stand in front as the game you played last.
 

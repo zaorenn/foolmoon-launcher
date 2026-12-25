@@ -12,7 +12,8 @@ test('the glass is set on a piece of it: ready ones, every knob, its colour, and
   await open(page, 'settings', { size: [1100, 1400], answers: wall });
   await toPage(page, 'Appearance');
   const lab = page.locator('.gl');
-  await expect(lab.getByRole('button', { name: 'Switch to liquid glass' })).toBeVisible();
+  await expect(lab).toHaveCount(0);
+  await page.getByRole('radio', { name: /^Liquid glass/ }).click();
   await lab.getByRole('button', { name: 'Balanced' }).click();
   await expect.poll(() => saved(page)).toMatchObject({ material: 'glass', finish: { clear: 0.7, refract: 0.65, blur: 20 } });
   await expect(lab.getByRole('button', { name: 'Balanced' })).toHaveAttribute('aria-pressed', 'true');
@@ -53,6 +54,7 @@ test('the glass is set on a piece of it: ready ones, every knob, its colour, and
 test('the piece of glass is moved by hand and by the arrows, and stays in its picture', async ({ page }) => {
   await open(page, 'settings', { size: [1100, 1400], answers: wall });
   await toPage(page, 'Appearance');
+  await page.getByRole('radio', { name: /^Liquid glass/ }).click();
   const card = page.locator('.gl-card'), stage = page.locator('.gl-stage');
   await page.waitForTimeout(500);
   const a = (await card.boundingBox())!;
@@ -66,6 +68,48 @@ test('the piece of glass is moved by hand and by the arrows, and stays in its pi
   await card.focus();
   await page.keyboard.press('ArrowRight');
   await expect.poll(async () => (await card.boundingBox())!.x).toBeGreaterThan(b.x + 8);
+});
+
+test('a theme or liquid glass: one leaves nothing of the other, and each comes back as it was', async ({ page }) => {
+  const look = { v: 2, material: 'ceramic', stone: '#efe2df', finish: { radius: 13 }, notch: 'card' };
+  await page.addInitScript(l => { if (!localStorage.getItem('fm.look')) localStorage.setItem('fm.look', l); }, JSON.stringify(look));
+  const w = await open(page, 'settings', { size: [1100, 1400], answers: { ...wall, winshell_status: { dock: { enabled: true, opaque: true } } } });
+  await toPage(page, 'Appearance');
+  const mats = page.locator('.st-mat'), kind = (n: RegExp) => page.getByRole('radio', { name: n });
+  await expect(kind(/^Themes/)).toHaveAttribute('aria-checked', 'true');
+  await expect(mats).toHaveCount(6);
+  await shot(page, 'kind-theme', '.gk');
+
+  await kind(/^Liquid glass/).click();
+  await expect.poll(() => saved(page)).toMatchObject({ material: 'crystal', notch: 'glass' });
+  await expect(mats).toHaveCount(2);
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'winshell_set_dock').map(c => c.args)).toEqual([{ patch: { opaque: false } }]);
+  await page.locator('.gl').getByRole('button', { name: 'Frosted' }).click();
+  await shot(page, 'kind-glass', '.gk');
+
+  await kind(/^Themes/).click();
+  await expect.poll(() => saved(page)).toMatchObject(look);
+  await expect(page.locator('.gl')).toHaveCount(0);
+  await kind(/^Liquid glass/).click();
+  await expect.poll(() => saved(page)).toMatchObject({ material: 'crystal', finish: { blur: 46 } });
+});
+
+test('the launcher keeps the corners of its look on every material', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'frost' })));
+  const w = await open(page, 'launcher', { size: [810, 534], answers: { frame_look: { room: 30, liquid: true } } });
+  const last = async () => (await w.calls()).filter(c => c.cmd === 'frame_look').map(c => c.args as { clear: boolean; glass: { refract: number; sigma: number } | null }).at(-1);
+  await expect.poll(last).toMatchObject({ clear: false, glass: { refract: 0, fringe: 0 } });
+  await expect(page.locator('html')).toHaveAttribute('data-frame', 'own');
+  await w.emit('liquid', true);
+  await expect(page.locator('html')).toHaveAttribute('data-frosted', '1');
+  await expect(page.locator('html')).not.toHaveAttribute('data-liquid', '1');
+  await expect.poll(() => page.locator('.lch').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  // the usual stone is so little clear that nothing has to work behind it: it is simply solid
+  await w.answer('frame_look', { room: 30, liquid: false });
+  await w.emit('fm-pref', { k: 'look', v: JSON.stringify({ v: 2, material: 'moonstone' }) });
+  await expect.poll(last).toMatchObject({ clear: false, glass: null });
+  await expect.poll(() => page.locator('.lch').evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
+  expect(await page.locator('.lch').evaluate(el => getComputedStyle(el).borderTopLeftRadius)).toBe('18px');
 });
 
 test('a window of liquid glass lets go of its own pane once the glass is behind it, and takes it back when that fails', async ({ page }) => {
@@ -84,6 +128,7 @@ test('a window of liquid glass lets go of its own pane once the glass is behind 
 test('the words on the glass read over white, black and the wallpaper, whatever ready glass it is', async ({ page }) => {
   await open(page, 'settings', { size: [1100, 1400], answers: wall });
   await toPage(page, 'Appearance');
+  await page.getByRole('radio', { name: /^Liquid glass/ }).click();
   const lab = page.locator('.gl'), pane = page.locator('.gl-pane');
   /** The worst contrast of the pane's words with what is really on the screen behind them. */
   const worst = async () => {

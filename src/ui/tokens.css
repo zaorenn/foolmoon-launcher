@@ -89,6 +89,10 @@ button{font:inherit;color:inherit}
 /* Liquid glass: the pane is drawn behind the page, live, with its own light at the edge (src-tauri/src/liquid.rs). */
 :root[data-liquid] body:not(.notch) .slab{background:none}
 :root[data-liquid] body:not(.notch) .rimmed::after{display:none}
+/* frost under the page: the pane's colour is in it, its light and grain are the page's */
+:root[data-frosted] .slab{background:var(--sheen),var(--grain-img)}
+/* nothing is behind the page that could blur what shows through: then nothing does */
+:root[data-solid="1"] .slab{background:var(--sheen),var(--grain-img),var(--stone)}
 /* a knob is what the hand holds: nothing shows through it */
 :root[data-liquid] body:not(.notch) input[type=range]::-webkit-slider-thumb{background:color-mix(in srgb,#fff 94%,var(--stone));box-shadow:0 1px 4px rgb(0 0 0 / .35)}
 /* what stays in place while the page goes by under it blurs what goes by */

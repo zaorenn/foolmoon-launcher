@@ -5,7 +5,8 @@ import '../ui/native';
 import '../ui/tokens.css';
 import { on, settings } from '../ui/bridge';
 import { pref, watchLook } from '../ui/look';
-import { SKIN, radiusOf } from './skins';
+import { useOwn } from './glass';
+import { dress, radiusOf } from './skins';
 import { SIZES, isControl, readDesk, rest, settle, type Desk, type Placed } from './spec';
 import { useRest } from './live';
 import { Ic } from '../ui/icons';
@@ -24,7 +25,7 @@ const T = TEXT[lang()];
 /** Where the desktop without the taskbar begins on the screen the wallpaper fills. */
 const corner = { x: Math.max(0, (screen as Screen & { availLeft?: number }).availLeft ?? 0), y: Math.max(0, (screen as Screen & { availTop?: number }).availTop ?? 0) };
 
-const box = (p: Placed) => { const [w, h] = SIZES[p.spec.size]; return { x: p.x, y: p.y, w: w * p.z, h: h * p.z, r: radiusOf(p.spec) * p.z }; };
+const boxed = (glass: boolean) => (p: Placed) => { const [w, h] = SIZES[p.spec.size]; return { x: p.x, y: p.y, w: w * p.z, h: h * p.z, r: radiusOf(p.spec, glass) * p.z }; };
 
 function Desktop() {
   const [desk, setDesk] = useState<Desk>(() => readDesk(localStorage.getItem('fm.widgets')));
@@ -42,7 +43,9 @@ function Desktop() {
     addEventListener('resize', size);
     return () => { un.then(f => f()); removeEventListener('resize', size); };
   }, []);
-  const glass = desk.items.some(p => SKIN[p.spec.skin].glass);
+  const own = useOwn(), box = boxed(own.on), sees = (p: Placed) => !!dress(p.spec, own.on).glass, liquid = (p: Placed) => !!dress(p.spec, own.on).liquid;
+  // only what the live glass does not show needs the desktop's picture
+  const glass = desk.items.some(p => sees(p) && !(liquid(p) && own.live));
   useEffect(() => {
     if (!glass) return;
     const load = () => { invoke<string | null>('wallpaper_thumb').then(s => setWall(s ?? ''), () => {}); };
@@ -54,6 +57,10 @@ function Desktop() {
   // a smaller screen than the one they were put on: still all on it, and back in place on the large one
   const items = desk.items.map(p => settle(p, area[0], area[1]));
   const cut = JSON.stringify([...items.map(box), ...(edit ? items.map(p => ({ x: Math.max(0, p.x - 9), y: Math.max(0, p.y - 9), w: 26, h: 26, r: 13 })) : [])]);
+  // liquid glass is drawn behind this window by the PC itself, live: whatever the desktop shows, a moving wallpaper too
+  const panes = own.on && own.x.finish.clear > 0.01 ? JSON.stringify(items.filter(liquid).map(p => ({ ...box(p), ...(held?.key === p.key ? { x: held.x, y: held.y } : {}) }))) : '[]';
+  const numbers = JSON.stringify(own.x.glass);
+  useEffect(() => { invoke('widgets_glass', { panes: JSON.parse(panes), glass: JSON.parse(numbers), dark: !own.x.tokens.light }).catch(() => {}); }, [panes, numbers, own.x.tokens.light]);
   useEffect(() => { if (!held) invoke('widgets_shape', { rects: JSON.parse(cut) }).catch(() => {}); }, [cut, !held]);
 
   const down = (e: React.PointerEvent, p: Placed) => {

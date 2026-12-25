@@ -13,7 +13,7 @@ import { Moon } from '../ui/moon';
 import { TAB_IDS, withFriends, withInbox, withLoads, type Look, type TabId } from '../ui/look';
 import { DRESS_KEYS, EDGES, FACE, FACES, NOTCH_LOOKS, PATTERNS, SPRINGS, decoClass, dressVars, glowOf, paleNotch, springOf, widthOf, worn, type NotchLook } from '../ui/ndress';
 import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
-import { NOTCHES } from '../ui/look';
+import { NOTCHES, isGlass, notchFits } from '../ui/look';
 import { TEXT } from '../i18n/settings/notchlab';
 
 type Words = (typeof TEXT)['tr'];
@@ -37,6 +37,9 @@ export function tabsOf(l: Look): TabId[] {
   return withLoads(withFriends(withInbox(out, on('inbox')), on('friends')), on('loads'));
 }
 
+/** The ready looks beside windows of liquid glass: the same dresses, on a notch of glass. */
+const inGlass: NotchLook[] = NOTCH_LOOKS.map(p => (notchFits(p.look.notch, true) ? p : { ...p, look: { ...p.look, notch: 'glass' } }));
+
 export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>) => void; L: 'tr' | 'en' }) {
   const T: Words = TEXT[L];
   const desk = useRef<HTMLDivElement>(null);
@@ -50,6 +53,9 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   const r = Math.min(32, Math.max(10, look.notchRadius || 18));
   const idle = IDLE.indexOf(look.idleShow);
   const tabs = tabsOf(look);
+  // beside windows of liquid glass the notch is of glass, beside any other it is not
+  const glass = isGlass(look), mats = MATS.filter(m => notchFits(m, glass));
+  const ready = glass ? inGlass : NOTCH_LOOKS.filter(p => notchFits(p.look.notch, false));
   const off = TAB_IDS.filter(p => !tabs.includes(p));
   const now = new Date();
   const time = now.toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit' });
@@ -105,7 +111,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
     };
   }, []);
 
-  const wearing = worn(look);
+  const wearing = worn(look, isGlass(look) ? inGlass : NOTCH_LOOKS);
   /** Puts on a ready look; the way back is the look worn before the first one tried. */
   const before = useRef<Partial<Look> | null>(null);
   const [tried, setTried] = useState(false);
@@ -138,7 +144,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   const luck = () => {
     const any = <V,>(l: readonly V[]) => l[Math.floor(Math.random() * l.length)];
     remember();
-    upd({ ...any(NOTCH_LOOKS).look, notch: any(['pill', 'pill', 'perch', 'card', 'paper', 'frost'] as const), notchColor: any(['', ...NOTCHES, ...paints]), notchPattern: any(PATTERNS), notchEdge: any(EDGES), notchFace: any(FACES), notchSpring: any(SPRINGS), notchRadius: 10 + Math.floor(Math.random() * 23), notchGlow: any([0, 0, 0.3, 0.6, 1]) });
+    upd({ ...any(ready).look, notch: any(glass ? (['glass', 'perch'] as const) : (['pill', 'pill', 'card', 'paper', 'frost'] as const)), notchColor: any(['', ...NOTCHES, ...paints]), notchPattern: any(PATTERNS), notchEdge: any(EDGES), notchFace: any(FACES), notchSpring: any(SPRINGS), notchRadius: 10 + Math.floor(Math.random() * 23), notchGlow: any([0, 0, 0.3, 0.6, 1]) });
   };
   const toy = (id: string, name: string, on: boolean, face: React.ReactNode, use: () => void, color?: string): Toy => ({ id, name, on, face, use, color });
   const ic = (n: string) => <Ic n={n} size={15} sw={1.9} />;
@@ -146,7 +152,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   // paint shows only on the solid notch and the liquid one, so it brings the first with it
   const paint = (c: string) => upd({ notchColor: c, ...(look.notch === 'pill' || look.notch === 'perch' ? {} : { notch: 'pill' as const }) });
   const shelves: Shelf[] = [
-    { id: 'mat', name: T.matTitle, icon: 'square', toys: MATS.map(m => toy(m, T[m], look.notch === m, <span className={'nl-mat m-' + m + ' tiny'}><span className="nl-sw" /></span>, () => upd({ notch: m }))) },
+    { id: 'mat', name: T.matTitle, icon: 'square', toys: mats.map(m => toy(m, T[m], look.notch === m, <span className={'nl-mat m-' + m + ' tiny'}><span className="nl-sw" /></span>, () => upd({ notch: m }))) },
     { id: 'paint', name: T.paint, icon: 'drop', paint: true, mix: (a, b) => { const c = mixed(a, b); setPaints(l => (l.includes(c) ? l : [c, ...l].slice(0, 12))); setHint(T.mixed); setTimeout(() => setHint(''), 1200); },
       toys: [...paints, ...NOTCHES, ...PAINTS.filter(c => !NOTCHES.includes(c))].map(c => toy(c, c, look.notchColor === c, null, () => paint(c), c)) },
     { id: 'pattern', name: T.patternTitle, icon: 'sparkle', toys: PATTERNS.map(v => toy('p-' + v, T.patterns[v], (look.notchPattern ?? 'none') === v, <span className="nl-chip" style={dressVars({ ...look, notchGlow: 0 }, false)}><i className={`ndeco p-${v} e-line`} /></span>, () => upd({ notchPattern: v }))) },
@@ -209,7 +215,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
       </div>
 
       <div className="nl-row">
-        <h4>{T.looksTitle}<small>{T.looksSub(NOTCH_LOOKS.length)}</small></h4>
+        <h4>{T.looksTitle}<small>{T.looksSub(ready.length)}</small></h4>
         <div className="nl-looks">
           {mine.list.map(p => (
             <span key={p.id} className="nl-mine">
@@ -217,7 +223,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
               <button className="nl-minex" title={T.dropMine} aria-label={`${T.dropMine}: ${p.name}`} onClick={() => mine.drop(p.id)}><Ic n="x" sw={2.4} size={10} /></button>
             </span>
           ))}
-          {NOTCH_LOOKS.map(p => <LookCard key={p.id} p={p} on={wearing === p.id} time={time} go={() => wear(p)} />)}
+          {ready.map(p => <LookCard key={p.id} p={p} on={wearing === p.id} time={time} go={() => wear(p)} />)}
         </div>
         <button className="btn ghost sm nl-undo" onClick={() => mine.add(T.mineName, Object.fromEntries(DRESS_KEYS.map(k => [k, look[k] ?? NOTCH_LOOKS[0].look[k]])) as Partial<Look>)}><Ic n="plus" sw={2} size={12} />{T.keepMine}</button>
         {tried && <button className="btn ghost sm nl-undo" onClick={goBack}><Ic n="back" sw={2} size={12} />{T.lookBack}</button>}
@@ -277,7 +283,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
       <div className="nl-row">
         <h4>{T.matTitle}<small>{T.matSub}</small></h4>
         <div className="nl-mats">
-          {MATS.map(m => (
+          {mats.map(m => (
             <button
               key={m}
               className={'nl-mat m-' + m + (look.notch === m ? ' on' : '')}

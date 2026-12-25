@@ -79,4 +79,4 @@ export const NOTCH_LOOKS = [
 ];
 export type NotchLook = (typeof NOTCH_LOOKS)[number];
 /** The ready look being worn, if nothing of it was changed since. */
-export const worn = (l: Look) => NOTCH_LOOKS.find(p => DRESS_KEYS.every(k => (l[k] ?? BASE[k]) === p.look[k]))?.id ?? '';
+export const worn = (l: Look, among: readonly NotchLook[] = NOTCH_LOOKS) => among.find(p => DRESS_KEYS.every(k => (l[k] ?? BASE[k]) === p.look[k]))?.id ?? '';

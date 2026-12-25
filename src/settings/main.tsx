@@ -20,7 +20,7 @@ import { B as DICT_B } from '../i18n/settings/dictation';
 import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
 import { StudioCard } from './studio';
-import { GlassLab } from './glasslab';
+import { GlassLab, KindCard } from './glasslab';
 import { NotchLab } from './notchlab';
 import { TEXT as NOTCHLAB_T } from '../i18n/settings/notchlab';
 import { AppLooks } from './applooks';
@@ -36,7 +36,7 @@ import { PermsCard } from './perms';
 import { HookCard } from './hook';
 import { WinKeysCard } from './winkeys';
 import { ResCard, EnginesIdle } from './res';
-import { ACCENTS, NOTCHES, PALE_STONES, STONES, LOOK, applyTheme, choosePackTheme, getLook, pref, setLook, setKeyboardMode, readLook, watchChoices, watchLook, type Look } from '../ui/look';
+import { ACCENTS, NOTCHES, PALE_STONES, STONES, LOOK, applyTheme, choosePackTheme, getLook, isGlass, oneKind, toKind, pref, setLook, setKeyboardMode, readLook, watchChoices, watchLook, type Look } from '../ui/look';
 import { composing, loose } from '../ui/text';
 import * as i18n from '../i18n/settings/main';
 import { TEXT as PACKS_T } from '../i18n/settings/packs';
@@ -347,7 +347,15 @@ function App() {
   const [look, setLookState] = useState<Look>(getLook);
   const [petPref, setPetPref] = useState<{ size: 'S' | 'M' | 'L'; wander: boolean; night: boolean }>(() => { try { return { size: 'M', wander: true, night: true, ...JSON.parse(localStorage.getItem('fm.pet') || '{}') }; } catch { return { size: 'M', wander: true, night: true }; } });
   const updPet = (p: Partial<typeof petPref>) => { const n = { ...petPref, ...p }; setPetPref(n); pref.set('pet', JSON.stringify(n)); };
-  const upd = (p: Partial<Look>) => { const n = { ...look, ...p }; setLookState(n); setLook(n); };
+  const upd = (p: Partial<Look>) => { const n = oneKind({ ...look, ...p }); setLookState(n); setLook(n); };
+  // the taskbar goes over with the rest: clear for glass, solid beside a theme
+  const dockKind = (glass: boolean) => {
+    type Shell = { dock: { enabled: boolean; opaque: boolean } };
+    invoke<Shell>('winshell_status').then(async s => {
+      if (!s?.dock?.enabled || s.dock.opaque === !glass) return;
+      window.dispatchEvent(new CustomEvent('fm-winshell', { detail: await invoke<Shell>('winshell_set_dock', { patch: { opaque: !glass } }) }));
+    }).catch(() => {});
+  };
   // the theme too: the notch changes it at sunset (Day and night)
   useEffect(() => { const un = watchLook(setLookState), th = on<{ k: string; v: string }>('fm-pref', p => { if (p.k === 'theme') setTheme(p.v); }); return () => { un.then(f => f()); th.then(f => f()); }; }, []);
   const packList = usePacks();
@@ -688,7 +696,8 @@ function App() {
           </Field>
         </>}
         {tab === 'look' && <>
-          <GlassLab L={L} theme={theme} look={look} onLook={upd} />
+          <KindCard L={L} theme={theme} look={look} onKind={g => { upd(toKind(look, g)); dockKind(g); }} />
+          {isGlass(look) && <GlassLab L={L} theme={theme} look={look} onLook={upd} />}
           <StudioCard L={L} theme={theme} look={look} onLook={upd} pickTheme={pickTheme} flash={flash} />
           <DayNightCard L={L} look={look} worn={() => { setLookState(getLook()); setTheme(pref.get('theme', 'blood')); }} />
           <Field title={T.accent} sub={T.accentSub}>
@@ -698,13 +707,13 @@ function App() {
               <label className="swc pick" title={T.custom}><input type="color" value={look.accent || '#e5383b'} onChange={e => upd({ accent: e.target.value })} /></label>
             </div>
           </Field>
-          <Field title={T.tint} sub={T.tintSub}>
+          {!isGlass(look) && <Field title={T.tint} sub={T.tintSub}>
             <div className="swatches">
               <button aria-pressed={!look.stone} className={'swc theme tn' + (!look.stone ? ' on' : '')} onClick={() => upd({ stone: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
-              {(look.material === 'ceramic' || look.material === 'paper' || look.material === 'crystal' ? PALE_STONES : STONES).map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.stone === c} className={'swc' + (look.stone === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ stone: c })} />)}
+              {(look.material === 'ceramic' || look.material === 'paper' ? PALE_STONES : STONES).map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.stone === c} className={'swc' + (look.stone === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ stone: c })} />)}
               <label className="swc pick" title={T.custom}><input type="color" value={look.stone || '#1e1b1c'} onChange={e => upd({ stone: e.target.value })} /></label>
             </div>
-          </Field>
+          </Field>}
           <AppLooks L={L} flash={flash} />
           <div className="grp">{T.windowGrp}</div>
           <Field title={T.font}><Range min={85} max={125} step={5} value={look.font} show={pct} onChange={v => upd({ font: v })} /></Field>

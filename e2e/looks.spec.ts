@@ -5,7 +5,7 @@ const saved = (page: import('@playwright/test').Page) => page.evaluate(() => JSO
 test('a ready look dresses the notch whole, and one press brings back what was there', async ({ page }) => {
   await open(page, 'settings', { size: [1100, 1500] });
   await toPage(page, 'Notch');
-  await expect(page.locator('.nl-look')).toHaveCount(24);
+  await expect(page.locator('.nl-look')).toHaveCount(22);
   const before = await saved(page);
   await page.locator('.nl-look', { hasText: 'Blueprint' }).click();
   await page.locator('.nl-look', { hasText: 'Neon Sign' }).click();

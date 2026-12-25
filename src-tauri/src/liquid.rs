@@ -8,7 +8,7 @@
 use crate::Lock;
 use foolmoon_core::theme::Glass;
 use rf_glass::{GlassOptions, GlassState, Material, Shadow};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Emitter, WebviewWindow};
@@ -28,6 +28,8 @@ pub(crate) enum Lie {
     Inside(f64, f64),
     /// This rectangle (page pixels: x, y, w, h, radius).
     Rect([f64; 5]),
+    /// Several panes with nothing between them (`put_panes`), all inside this rectangle (page pixels: x, y, w, h).
+    Panes([f64; 4]),
 }
 static WINDOWS: Mutex<BTreeMap<String, On>> = Mutex::new(BTreeMap::new());
 
@@ -40,7 +42,7 @@ fn made_of(g: &Glass, lie: Lie) -> Material {
     let round = match lie {
         Lie::Whole(r) | Lie::Inside(_, r) => r,
         // (the notch changes its corners while it moves: what bends at its edge keeps one curve)
-        Lie::Rect(_) => 12.,
+        Lie::Rect(_) | Lie::Panes(_) => 12.,
     };
     let c = |shift: u32| ((g.tint.0 >> shift) & 255) as f32 / 255.;
     Material { sigma: g.sigma as f32, saturate: g.saturate as f32, gain: g.gain as f32, lift: g.lift as f32, tint: [c(24), c(16), c(8)], density: g.density as f32, refract: g.refract as f32, fringe: g.fringe as f32, reflect: g.reflect as f32, angle: g.angle as f32, round: round as f32 }
@@ -58,6 +60,7 @@ fn options(w: &WebviewWindow, dark: bool, lie: Lie) -> GlassOptions {
         // (nothing to show: a speck outside the window, so that the glass is there at once when it is wanted again)
         Lie::Rect([_, _, w, h, _]) if w < 1. || h < 1. => ([-400., -400., 1., 1.], 0.),
         Lie::Rect([x, y, w, h, r]) => ([x * s, y * s, w * s, h * s], r * s),
+        Lie::Panes([x, y, w, h]) => ([x * s, y * s, w * s, h * s], 0.),
     };
     // a glass that moves throws its own shadow: one drawn by the page would be a frame ahead of it
     let shadow = matches!(lie, Lie::Rect(_)).then_some(Shadow { opacity: 0.3, dy: 6., blur: 26. });
@@ -85,6 +88,29 @@ pub(crate) fn put(w: &WebviewWindow, glass: &Glass, dark: bool, lie: Lie) -> boo
     }
     tell(w, hwnd);
     true
+}
+
+/// Puts glass under several places of one window, each a rectangle with its corner radius (page pixels). False when there is none to
+/// be had, or no place for it.
+pub(crate) fn put_panes(w: &WebviewWindow, glass: &Glass, dark: bool, panes: &[[f64; 5]]) -> bool {
+    let (Some(all), Ok(h)) = (around(panes), w.hwnd()) else {
+        take(w);
+        return false;
+    };
+    let s = w.scale_factor().unwrap_or(1.);
+    let lie = Lie::Panes(all);
+    rf_glass::set_panes(h.0 as isize, panes.iter().map(|p| p.map(|v| (v * s) as f32)).collect());
+    if !put(w, glass, dark, lie) {
+        return false;
+    }
+    fit(w, Some(lie));
+    true
+}
+/// The rectangle that holds them all.
+pub(crate) fn around(panes: &[[f64; 5]]) -> Option<[f64; 4]> {
+    let edge = |f: fn(&[f64; 5]) -> f64, pick: fn(f64, f64) -> f64| panes.iter().map(f).reduce(pick);
+    let (l, t) = (edge(|p| p[0], f64::min)?, edge(|p| p[1], f64::min)?);
+    Some([l, t, edge(|p| p[0] + p[2], f64::max)? - l, edge(|p| p[1] + p[3], f64::max)? - t])
 }
 
 /// Takes the glass off the window again.
@@ -121,23 +147,51 @@ pub(crate) fn shown(w: &WebviewWindow) {
 /// Tells the page when the first picture is there (only then does it let go of its own pane), or that there will be none. A window
 /// nobody sees has no picture yet: it is asked again when it is shown.
 fn tell(w: &WebviewWindow, hwnd: isize) {
+    if rf_glass::state(hwnd) == GlassState::Running {
+        let _ = w.emit_to(w.label(), "liquid", true);
+        return;
+    }
+    // one that waits is enough
+    if !WAITING.guard().insert(hwnd) {
+        return;
+    }
     let w = w.clone();
     std::thread::spawn(move || {
-        for _ in 0..600 {
-            match rf_glass::state(hwnd) {
-                GlassState::Running => {
-                    let _ = w.emit_to(w.label(), "liquid", true);
-                    return;
-                }
-                GlassState::Failed(why) => {
-                    crate::logs::write("foolmoon", &format!("glass on {}: {why}", w.label()));
-                    take(&w);
-                    let _ = w.emit_to(w.label(), "liquid", false);
-                    return;
-                }
-                GlassState::Off => return,
-                GlassState::Starting => std::thread::sleep(Duration::from_millis(25)),
-            }
+        let went = wait(&w, hwnd);
+        WAITING.guard().remove(&hwnd);
+        // taken away and put back just now: who put it back found this one still waiting
+        if went && rf_glass::state(hwnd) != GlassState::Off {
+            tell(&w, hwnd);
         }
     });
+}
+static WAITING: Mutex<BTreeSet<isize>> = Mutex::new(BTreeSet::new());
+
+/// Glass that nobody could see has no first picture yet: something moved on the screen, and it may be seen now.
+pub(crate) fn again(w: &WebviewWindow) {
+    let hwnd = WINDOWS.guard().get(w.label()).map(|o| o.hwnd);
+    if let Some(h) = hwnd.filter(|h| rf_glass::state(*h) == GlassState::Starting) {
+        tell(w, h);
+    }
+}
+
+/// True when the glass was taken away meanwhile.
+fn wait(w: &WebviewWindow, hwnd: isize) -> bool {
+    for _ in 0..600 {
+        match rf_glass::state(hwnd) {
+            GlassState::Running => {
+                let _ = w.emit_to(w.label(), "liquid", true);
+                return false;
+            }
+            GlassState::Failed(why) => {
+                crate::logs::write("foolmoon", &format!("glass on {}: {why}", w.label()));
+                take(w);
+                let _ = w.emit_to(w.label(), "liquid", false);
+                return false;
+            }
+            GlassState::Off => return true,
+            GlassState::Starting => std::thread::sleep(Duration::from_millis(25)),
+        }
+    }
+    false
 }

@@ -196,12 +196,34 @@ export function upgrade(raw: unknown): Partial<Look> {
   return out as Partial<Look>;
 }
 
+/* ---- liquid glass or a theme, never the two at once ---- */
+
+/** Everything is of liquid glass, or nothing is: what the windows are made of decides for the notch and the widgets too. */
+export const isGlass = (l: Pick<Look, 'material'>) => LIQUID.includes(l.material);
+const GLASS_NOTCH: Look['notch'][] = ['glass', 'perch'];
+/** What the notch may be made of beside windows of glass, or of anything else. */
+export const notchFits = (n: Look['notch'], glass: boolean) => n === 'minimal' || GLASS_NOTCH.includes(n) === glass;
+export const oneKind = (l: Look): Look => (notchFits(l.notch, isGlass(l)) ? l : { ...l, notch: isGlass(l) ? 'glass' : 'pill' });
+/** What changes to go over to glass, or to a theme: what was worn there last, else its usual kind in the same tone. */
+export function toKind(l: Look, glass: boolean, onlyLook = false): Partial<Look> {
+  if (isGlass(l) === glass) return {};
+  const { material, stone, finish, notch, notchColor } = l;
+  if (!onlyLook) keep(glass ? 'kind.theme' : 'kind.glass', JSON.stringify({ material, stone, finish, notch, notchColor }));
+  const day = resolve({ base: 'blood', material, stone, finish }).tokens.light, angle = finish.angle === undefined ? {} : { angle: finish.angle };
+  const usual: Partial<Look> = glass ? { material: day ? 'crystal' : 'glass', stone: '', finish: angle, notch: 'glass' } : { material: day ? 'ceramic' : 'moonstone', stone: '', finish: angle, notch: LOOK.notch, notchColor: '' };
+  try {
+    const was = upgrade(JSON.parse(localStorage.getItem(glass ? 'fm.kind.glass' : 'fm.kind.theme') || 'null'));
+    if (was.material && LIQUID.includes(was.material) === glass) return { ...usual, ...was };
+  } catch { /* nothing kept that can be read */ }
+  return usual;
+}
+
 const parse = (raw: string | null): Look => {
-  try { return { ...LOOK, ...(raw ? upgrade(JSON.parse(raw)) : {}) }; } catch { return { ...LOOK }; }
+  try { return oneKind({ ...LOOK, ...(raw ? upgrade(JSON.parse(raw)) : {}) }); } catch { return { ...LOOK }; }
 };
 export const getLook = () => parse(localStorage.getItem('fm.look'));
 /** A look read from a file, whole; throws when it is not one. */
-export const readLook = (raw: string): Look => ({ ...LOOK, ...upgrade(JSON.parse(raw)) });
+export const readLook = (raw: string): Look => oneKind({ ...LOOK, ...upgrade(JSON.parse(raw)) });
 
 /* ---- from theme and look to the page ---- */
 
@@ -225,11 +247,8 @@ const inkOf = (c: Record<string, string>) => ({ t: c.t, t2: c.t2, t3: c.t3, ok: 
 export const choice = (l: Look, t: Theme): Choice => ({ base: t.base, material: l.material, accent: l.accent || t.colors.acc, stone: l.stone || t.colors.tint || t.colors.glass, finish: l.finish, ink: inkOf(t.colors) });
 /** The two colours that tell a ready look apart at a glance: its accent and its stone. */
 export const resolveLook = (l: Partial<Look>, base: 'blood' | 'new') => { const t = resolve(choice({ ...LOOK, ...l }, { base, colors: {} })).tokens; return { acc: t.accent, stone: t.stone }; };
-/** The liquid glass of a thing that is always made of it: the one set in Appearance, or, while the windows are of another stone, its usual kind in the same tone. */
-export function ownGlass(): Resolved {
-  const c = choice(look, theme), x = resolve(c);
-  return LIQUID.includes(x.material) && x.finish.clear > 0.01 ? x : resolve({ ...c, material: x.tokens.light ? 'crystal' : 'glass', stone: '', finish: { angle: x.finish.angle } });
-}
+/** What the windows are made of now, worked out (the widgets are cut from the same). */
+export const worn = (): Resolved => resolve(choice(look, theme));
 /** The live glass under a notch that is of glass while the windows are; null for every other notch. */
 export function notchGlass(l: Look): Glass | null {
   if (calm || !LIQUID.includes(l.material) || (l.notch !== 'glass' && l.notch !== 'perch')) return null;
@@ -242,8 +261,8 @@ export function notchGlass(l: Look): Glass | null {
   return x.finish.clear > 0.01 ? x.glass : null;
 }
 /** What the notch is cut from: polished black, or glass, or paper, whatever the windows are. */
-export function notchChoice(l: Look, t: Theme): Choice {
-  const own = l.notchColor || t.colors.notch || '', base = { base: t.base, accent: l.accent || t.colors.acc, ink: inkOf(t.colors) };
+export function notchChoice(of: Look, t: Theme): Choice {
+  const l = oneKind(of), own = l.notchColor || t.colors.notch || '', base = { base: t.base, accent: l.accent || t.colors.acc, ink: inkOf(t.colors) };
   const f: Partial<Finish> = { angle: l.finish.angle };
   if (l.notch === 'perch') return { ...base, material: 'glass', stone: '#0e1018', finish: { ...f, clear: 0.16, gloss: 0.72, depth: 0.55 } };
   if (l.notch === 'glass' || l.notch === 'frost') return { ...base, material: l.notch, stone: l.stone || t.colors.tint, finish: { ...f, clear: l.notch === 'glass' ? 0.14 : 0.08 } };
@@ -281,17 +300,22 @@ function paint() {
 /** The window's own frame and what Windows puts behind it follow the material too. */
 function frameLook(x: Resolved) {
   const b = document.body?.classList;
-  if (!b || b.contains('notch') || b.contains('pet') || b.contains('lens')) return;
+  if (!b || b.contains('notch') || b.contains('pet') || b.contains('lens') || b.contains('widgets')) return;
   // liquid glass is drawn by the PC behind the page (src-tauri/src/liquid.rs); on a battery that is being saved the plain pane stays
   const glass = LIQUID.includes(x.material) && x.finish.clear > 0.01 && !calm && !refused ? x.glass : null;
-  const f = { light: x.tokens.light, clear: x.finish.clear > 0.01, caption: x.tokens.canvas, border: x.tokens.raise, glass, radius: frameRadius(x) };
+  const own = b.contains('launcher'), liquid = LIQUID.includes(x.material);
+  // the launcher keeps the corners of its look whatever it is made of: Windows would blur behind it only with corners of its own, so
+  // what is clear enough to see through is frosted by the same engine, without the bending
+  frosted = own && !liquid && x.finish.clear >= 0.12 && !calm && !refused;
+  const f = { light: x.tokens.light, clear: x.finish.clear > 0.01 && !own, caption: x.tokens.canvas, border: x.tokens.raise, glass: frosted ? { ...x.glass, refract: 0, fringe: 0, reflect: 0 } : glass, radius: frameRadius(x) };
   const key = JSON.stringify([f, calm]);
   if (key === frame) return;
   frame = key;
   // the launcher stands free in its window when its stone is not clear: room is left around it for its shadow
   invoke<{ room: number; liquid: boolean } | null>('frame_look', f).then(got => {
     const r = document.documentElement, room = got?.room;
-    if (!got?.liquid) delete r.dataset.liquid;
+    if (!got?.liquid) { delete r.dataset.liquid; delete r.dataset.frosted; }
+    r.dataset.solid = own && !got?.liquid ? '1' : '';
     if (room) { r.dataset.frame = 'own'; r.style.setProperty('--room', room + 'px'); }
     else { delete r.dataset.frame; r.style.removeProperty('--room'); }
   }, () => {});
@@ -301,6 +325,8 @@ function frameLook(x: Resolved) {
 const frameRadius = (x: Resolved) => Math.min(24, Math.max(8, Math.round(x.finish.radius * 1.5)));
 /** The PC could not draw the glass: this page does not ask again until it is loaded anew. */
 let refused = false;
+/** The glass behind this page is only frost, and the page goes on drawing its own light and grain. */
+let frosted = false;
 
 /** On a battery that is being saved the windows move less, as if that had been chosen. */
 let calm = false;
@@ -309,7 +335,7 @@ let game = false;
 export function setCalm(on: boolean) { if (on !== calm) { calm = on; paint(); } }
 
 export const applyTheme = (t: string | null) => { theme = readTheme(t); paint(); };
-export function applyLook(l: Look) { look = l; paint(); }
+export function applyLook(l: Look) { look = oneKind(l); paint(); }
 
 let syncTimer = 0;
 /**
@@ -327,7 +353,8 @@ export function themePayload(l: Look = getLook()) {
   return { name: tp?.name || (th.base === 'new' ? 'New Moon' : 'Blood Moon'), choice: choice(l, th), font: l.font, motion: l.anim };
 }
 
-export function setLook(l: Look) {
+export function setLook(to: Look) {
+  const l = oneKind(to);
   const v = JSON.stringify({ ...l, v: 2 });
   keep('look', v);
   applyLook(l);
@@ -344,8 +371,11 @@ export function watchLook(onChange?: (l: Look) => void) {
   invoke<boolean>('battery_saver').then(on => setCalm(on === true)).catch(() => {});
   // the first picture of the glass is on the screen: the page lets go of the pane it drew until then
   on<boolean>('liquid', there => {
-    if (there) { document.documentElement.dataset.liquid = '1'; return; }
-    delete document.documentElement.dataset.liquid;
+    const d = document.documentElement.dataset;
+    const [is, not] = frosted ? ['frosted', 'liquid'] : ['liquid', 'frosted'];
+    delete d[not];
+    if (there) { if (d[is] !== '1') d[is] = '1'; return; }
+    delete d[is];
     if (!calm) { refused = true; frame = ''; paint(); }
   });
   return on<{ k: string; v: string }>('fm-pref', p => {

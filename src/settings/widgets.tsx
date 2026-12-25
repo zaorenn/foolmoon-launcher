@@ -8,7 +8,8 @@ import { TEXT as WORDS } from '../i18n/widgets/main';
 import { GROUPS, PRESETS, SETS, layout, named, type Group } from '../widgets/presets';
 import { known, moved, type Skin } from '../widgets/movein';
 import { CARDS, CONTROLS, EDGE, FONTS, KINDS, MAX_ITEMS, MAX_LAYERS, SIZES, SKINS, SLOT, SOURCES, TOKENS, clean, decode, encode, isControl, readDesk, readOwn, rest, settle, sized, spot, type Desk, type Kind, type Layer, type Placed, type Size, type SkinId, type Spec } from '../widgets/spec';
-import { SKIN, radiusOf } from '../widgets/skins';
+import { useOwn } from '../widgets/glass';
+import { SKIN, dress, radiusOf } from '../widgets/skins';
 import { WidgetView } from '../widgets/view';
 import { useWallpaper } from './stage';
 import { onTry } from './try';
@@ -31,12 +32,16 @@ function Swatches({ value, own, label, onPick }: { value: string; own?: string; 
 function Slide({ label, min, max, step = 1, value, show = String, onChange }: { label: string; min: number; max: number; step?: number; value: number; show?: (v: number) => string; onChange: (v: number) => void }) {
   return <label className="wp-row"><span>{label}</span><span className="range"><input type="range" aria-label={label} min={min} max={max} step={step} value={value} style={{ '--v': (value - min) / (max - min) } as React.CSSProperties} onChange={e => onChange(Number(e.target.value))} /><span>{show(value)}</span></span></label>;
 }
-const Skins = ({ T, value, any, onPick }: { T: (typeof TEXT)['tr']; value: SkinId | ''; any?: boolean; onPick: (s: SkinId | '') => void }) => (
+const Skins = ({ T, value, any, onPick }: { T: (typeof TEXT)['tr']; value: SkinId | ''; any?: boolean; onPick: (s: SkinId | '') => void }) => {
+  // under liquid glass every widget is of it; only one without a card can be without it
+  const glass = useOwn().on, offered = glass ? (['liquid', 'bare'] as const) : SKINS;
+  return (
   <div className="wp-skins" role="group" aria-label={T.skin}>
     {any && <button type="button" aria-pressed={!value} className={!value ? 'on' : ''} title={T.skinAny} onClick={() => onPick('')}><i className="any" />{T.skinAny}</button>}
-    {SKINS.map(s => <button key={s} type="button" aria-pressed={value === s} className={value === s ? 'on' : ''} title={T.skins[s]} onClick={() => onPick(s)}><i className={'k-' + s} style={{ background: SKIN[s].bare ? undefined : SKIN[s].bg, color: SKIN[s].ink }}>{SKIN[s].bare ? '' : 'A'}</i>{T.skins[s]}</button>)}
+    {offered.map(s => { const k = dress({ skin: s }, glass), name = s === 'liquid' && !glass ? T.skinTheme : T.skins[s], on = value === s || (glass && !!value && s === 'liquid' && value !== 'bare'); return <button key={s} type="button" aria-pressed={on} className={on ? 'on' : ''} title={name} onClick={() => onPick(s)}><i className={k.liquid ? 'k-liquid' : 'k-' + (s === 'liquid' ? 'theme' : s)} style={{ background: k.bare ? undefined : k.bg, color: k.ink }}>{k.bare || k.liquid ? '' : 'A'}</i>{name}</button>; })}
   </div>
-);
+  );
+};
 
 /** Settings ▸ Widgets: the desktop in small on top, what to put on it below, and the workshop. */
 export function WidgetsTab({ L, s, onShown, flash }: { L: L10n; s: Settings; onShown: (v: boolean) => void; flash: (t: string, bad?: boolean) => void }) {
@@ -219,7 +224,7 @@ function Mini({ items, area, wall }: { items: Placed[]; area: [number, number]; 
 /** The desktop in small, to arrange: the real one follows every drop. */
 function Stage({ T, edit, box, desk, area, wall, sel, onSel, onDesk }: { T: (typeof TEXT)['tr']; edit: boolean; box: RefObject<HTMLDivElement | null>; desk: Desk; area: [number, number]; wall: string; sel: string; onSel: (k: string) => void; onDesk: (d: Desk) => void }) {
   const [w, setW] = useState(600);
-  const [held, setHeld] = useState<{ key: string; x: number; y: number } | null>(null);
+  const [held, setHeld] = useState<{ key: string; x: number; y: number } | null>(null), glass = useOwn().on;
   const grab = useRef({ dx: 0, dy: 0, sx: 0, sy: 0 });
   useEffect(() => { const el = box.current; if (!el) return; const r = new ResizeObserver(() => setW(el.clientWidth)); r.observe(el); return () => r.disconnect(); }, []);
   const k = w / area[0];
@@ -231,7 +236,7 @@ function Stage({ T, edit, box, desk, area, wall, sel, onSel, onDesk }: { T: (typ
     <div ref={box} className="wp-stage" role="group" aria-label={T.stage} style={{ aspectRatio: `${area[0]} / ${area[1]}`, '--ar': area[0] / area[1], backgroundImage: wall ? `url("${wall}")` : undefined } as React.CSSProperties} onPointerDown={e => { if (e.target === e.currentTarget) onSel(''); }}>
       {edit && <svg className="wp-slots" width="100%" height="100%" aria-hidden="true"><defs><pattern id="wp-slot" x={((area[0] - EDGE - 73) % SLOT) * k} y={EDGE * k} width={SLOT * k} height={SLOT * k} patternUnits="userSpaceOnUse"><circle cx={36.5 * k} cy={36.5 * k} r={36 * k} /></pattern></defs><rect width="100%" height="100%" fill="url(#wp-slot)" /></svg>}
       {desk.items.map(q => { const p = held?.key === q.key ? { ...settle(q, ...area), x: held.x, y: held.y } : settle(q, ...area); return (
-        <button key={p.key} type="button" className={'wp-w' + (sel === p.key ? ' on' : '') + (held?.key === p.key ? ' held' : '')} aria-pressed={sel === p.key} aria-label={p.spec.name} style={{ left: p.x * k, top: p.y * k, borderRadius: radiusOf(p.spec) * p.z * k }}
+        <button key={p.key} type="button" className={'wp-w' + (sel === p.key ? ' on' : '') + (held?.key === p.key ? ' held' : '')} aria-pressed={sel === p.key} aria-label={p.spec.name} style={{ left: p.x * k, top: p.y * k, borderRadius: radiusOf(p.spec, glass) * p.z * k }}
           onPointerDown={e => down(e, p)} onPointerMove={e => move(e, p)} onPointerUp={up} onPointerCancel={() => setHeld(null)} onFocus={() => onSel(p.key)}
           onKeyDown={e => { const d = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key]; if (d) { e.preventDefault(); put(p.key, p.x + d[0], p.y + d[1]); } }}>
           <WidgetView spec={p.spec} z={p.z * k} back={{ src: wall, x: p.x * k, y: p.y * k, w, h: area[1] * k }} />

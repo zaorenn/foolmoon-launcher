@@ -36,6 +36,34 @@ fn the_glass_rectangle_is_the_shape_cut_to_the_window() {
     assert_eq!(clamp_rect([1.0, 2.0, 3.0, 4.0], 10.0, 10.0), [1.0, 2.0, 3.0, 4.0]);
 }
 
+/// Glass in several places of one window: each pane is drawn exactly as it would be alone, and what is between them stays clear.
+#[test]
+fn panes_are_each_glass_of_their_own_with_nothing_between_them() {
+    let (sw, sh) = (420, 260);
+    let src = picture(sw, sh, |x, y| if (x / 13 + y / 9) % 2 == 0 { [230, 120, 40] } else { [20, 60, 200] });
+    let g = geo((10, 10, 400, 240), Some([20.0, 20.0, 330.0, 200.0]), None, 0.0);
+    let look = Look::made_of(true, &Material { sigma: 3.0, saturate: 1.4, gain: 0.8, lift: 0.0, tint: [0.0; 3], density: 0.1, refract: 0.7, fringe: 0.3, reflect: 0.8, angle: 315.0, round: 12.0 });
+    let panes = [[20.0, 20.0, 160.0, 160.0, 30.0], [200.0, 40.0, 150.0, 72.0, 36.0]];
+    for warp in drivers() {
+        if !can_draw() {
+            continue;
+        }
+        let all = with_renderer(warp, |r| unsafe { gpu::render_panes(r, &src, (sw, sh), &g, &look, &panes) }).expect("panes");
+        let clear = |x: u32, y: u32| assert_eq!(px(&all, 400, x, y)[3], 0, "{x},{y} is not clear");
+        [(190, 60), (21, 21), (5, 5), (270, 150), (390, 230)].map(|(x, y)| clear(x, y));
+        for p in panes {
+            let one = with_renderer(warp, |r| unsafe { gpu::render_panes(r, &src, (sw, sh), &g, &look, &[p]) }).expect("one pane");
+            let (cx, cy) = ((p[0] + p[2] / 2.0) as u32, (p[1] + p[3] / 2.0) as u32);
+            assert_eq!(px(&all, 400, cx, cy)[3], 255);
+            for y in p[1] as u32..(p[1] + p[3]) as u32 {
+                for x in p[0] as u32..(p[0] + p[2]) as u32 {
+                    assert_eq!(px(&all, 400, x, y), px(&one, 400, x, y), "{x},{y}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn options_with_a_shape_are_cleaned_up() {
     let o = GlassOptions { shape: Some([f32::NAN, 1.0, 2.0, 3.0]), ..GlassOptions::window(true) }.sanitized();

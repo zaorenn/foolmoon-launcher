@@ -426,7 +426,8 @@ and one focus session, straight from one another on this PC, with no server betw
 ### Widgets
 
 - A gallery of controls in the way of a control centre: round buttons, wide ones, sliders, a clock and
-  what is playing, in liquid glass; click one to add it to the desktop.
+  what is playing; click one to add it to the desktop. With liquid glass they show what is really behind
+  them, live, a moving wallpaper too; beside a theme they are of its material.
 - 30 ready ones, 15 themes, 8 layouts, and a workshop. A widget is a line of text to share, and holds
   only words, numbers and colours, so one from somebody else cannot run anything. It can be sent as a
   picture that carries it, and the community's are on a shelf of their own.
@@ -615,6 +616,8 @@ It is careful by default:
 - Every window is cut from one material: moonstone, glass, frosted glass, obsidian, ceramic, titanium,
   paper or crystal. Pick it, tint it, choose where the light falls and how deep it goes; whatever is
   picked, words stay readable, because FoolMoon moves the ink until they are.
+- A theme or liquid glass, never a mix: Settings ▸ Appearance begins with that choice. With a theme no
+  window, notch, widget or taskbar is of liquid glass; with glass all of them are.
 - Glass and crystal are liquid glass: a thick, clear pane that blurs what is really behind it, bends it
   along its round edge with a thin fringe of colour, and catches the light on its rim. Settings ▸
   Appearance changes its reflection, tint, blur, refraction, colour fringe, clearness and shadow on a

@@ -17,8 +17,8 @@ use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRg
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetClassNameW, GetForegroundWindow, GetMessageW, GetWindow, GetWindowRect, PostThreadMessageW, SetWindowPos, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
-    EVENT_SYSTEM_MOVESIZEEND, GW_HWNDPREV, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOPMOST, MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WINEVENT_OUTOFCONTEXT, WM_QUIT,
+    DispatchMessageW, GetClassNameW, GetForegroundWindow, GetMessageW, GetWindow, GetWindowRect, PostThreadMessageW, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
+    EVENT_SYSTEM_MOVESIZEEND, GW_HWNDPREV, MSG, WINEVENT_OUTOFCONTEXT, WM_QUIT,
 };
 
 pub const LABEL: &str = "widgets";
@@ -77,6 +77,8 @@ pub fn open(app: &AppHandle) {
         .build();
     if let Ok(w) = built {
         crate::glass::no_window_to_switch_to(&w);
+        // it is as large as the desktop: an edge or round corners from Windows would be a line around the whole screen
+        crate::frame_as(&w, 0xFFFF_FFFE, 0x0018_1416, false);
         fit(&w);
         *APP.guard() = Some(app.clone());
         watch();
@@ -148,6 +150,19 @@ pub fn widgets_shape(window: WebviewWindow, rects: Vec<Rect>, whole: Option<bool
     }
 }
 
+/// The widgets that are of liquid glass get it from the PC, live: what is really behind them, a moving wallpaper too. The page hears by
+/// the event `liquid` whether it is there, and draws its own over the desktop's picture where it is not.
+#[tauri::command]
+pub fn widgets_glass(window: WebviewWindow, panes: Vec<Rect>, glass: foolmoon_core::theme::Glass, dark: bool) {
+    if window.label() != LABEL {
+        return;
+    }
+    let panes: Vec<_> = panes.iter().take(96).map(|r| [r.x, r.y, r.w, r.h, r.r]).collect();
+    if !crate::liquid::put_panes(&window, &glass, dark, &panes) {
+        let _ = window.emit_to(LABEL, "liquid", false);
+    }
+}
+
 fn class_of(h: HWND) -> String {
     let mut cls = [0u16; 64];
     let n = unsafe { GetClassNameW(h, &mut cls) };
@@ -188,8 +203,7 @@ fn wallpaper_time() -> Option<SystemTime> {
 
 /// "Show desktop" lifts the desktop over every window, this one too: it goes on top for as long as
 /// the desktop is, and back under everything after that.
-fn restack(h: HWND) {
-    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+fn restack(window: &WebviewWindow, h: HWND) {
     unsafe {
         let fg = GetForegroundWindow();
         let mut above = false;
@@ -206,11 +220,13 @@ fn restack(h: HWND) {
             }
             if above {
                 RAISED.store(true, Ordering::Relaxed);
-                let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+                // (told to the window itself: as long as it is to stay at the bottom it refuses any other place)
+                let _ = window.set_always_on_bottom(false);
+                let _ = window.set_always_on_top(true);
             }
         } else if RAISED.swap(false, Ordering::Relaxed) {
-            let _ = SetWindowPos(h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
-            let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, flags);
+            let _ = window.set_always_on_top(false);
+            let _ = window.set_always_on_bottom(true);
         }
     }
 }
@@ -219,12 +235,13 @@ unsafe extern "system" fn changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: 
     let Some(app) = APP.guard().clone() else { return };
     let Some(w) = app.get_webview_window(LABEL) else { return };
     if let Ok(h) = w.hwnd() {
-        restack(HWND(h.0 as _));
+        restack(&w, HWND(h.0 as _));
     }
     let now = covered();
     if COVERED.swap(now, Ordering::Relaxed) != now {
         let _ = app.emit_to(LABEL, "widgets-rest", now);
     }
+    crate::liquid::again(&w);
     if !now {
         fit(&w);
         let t = wallpaper_time();
@@ -270,6 +287,12 @@ mod tests {
         assert_eq!(outline(&r, 1.0), [23, 23, 186, 186, 44]);
         assert_eq!(outline(&r, 1.5), [35, 35, 278, 278, 68]);
         assert_eq!(outline(&Rect { r: 0.0, ..r }, 1.0)[4], 0);
+    }
+
+    #[test]
+    fn the_glass_reaches_around_all_its_panes() {
+        assert_eq!(crate::liquid::around(&[]), None);
+        assert_eq!(crate::liquid::around(&[[20., 30., 100., 50., 9.], [200., 10., 40., 40., 20.]]), Some([20., 10., 220., 70.]));
     }
 
     #[test]

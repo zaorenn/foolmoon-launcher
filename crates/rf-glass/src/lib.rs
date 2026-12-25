@@ -388,6 +388,31 @@ pub fn set_material(hwnd: Option<isize>, material: Option<Material>) {
     send_if_running(Cmd::LookChanged);
 }
 
+/// The panes of a window whose glass is in several places at once (the desktop's widgets), each x, y, w, h and corner radius, device px.
+static PANES: Mutex<BTreeMap<isize, std::sync::Arc<Vec<[f32; 5]>>>> = Mutex::new(BTreeMap::new());
+
+/// Cuts the glass of one window into panes; none given takes that back and the glass is one piece again. They must lie inside the
+/// window's shape ([`GlassOptions::shape`]), whose backdrop they share. Cheap from any thread; the same panes again do nothing.
+pub fn set_panes(hwnd: isize, panes: Vec<[f32; 5]>) {
+    let panes: Vec<_> = panes.into_iter().filter(|p| p.iter().all(|v| v.is_finite()) && p[2] >= 1.0 && p[3] >= 1.0).collect();
+    {
+        let mut m = PANES.lock().unwrap_or_else(|p| p.into_inner());
+        if m.get(&hwnd).map_or(panes.is_empty(), |p| **p == panes) {
+            return;
+        }
+        if panes.is_empty() {
+            m.remove(&hwnd);
+        } else {
+            m.insert(hwnd, std::sync::Arc::new(panes));
+        }
+    }
+    send_if_running(Cmd::PanesChanged { hwnd });
+}
+
+pub(crate) fn panes_of(hwnd: isize) -> Option<std::sync::Arc<Vec<[f32; 5]>>> {
+    PANES.lock().unwrap_or_else(|p| p.into_inner()).get(&hwnd).cloned()
+}
+
 pub(crate) fn material_of(hwnd: isize) -> Option<Material> {
     let m = MATERIALS.lock().unwrap_or_else(|p| p.into_inner());
     m.get(&hwnd).or_else(|| m.get(&0)).copied()
@@ -417,6 +442,8 @@ pub(crate) enum Cmd {
     /// The registry of extra windows changed (see [`exclude_from_capture`]).
     ExtrasChanged,
     SetLens { hwnd: isize, slot: u8, lens: Option<LensSpec>, animate: bool },
+    /// The panes the window's glass is cut into changed ([`set_panes`]).
+    PanesChanged { hwnd: isize },
     /// The process-wide look changed (`set_look`): every window draws again.
     LookChanged,
     Shown { hwnd: isize },
@@ -447,6 +474,7 @@ impl Cmd {
             Cmd::Detach { .. } => "detach",
             Cmd::ExtrasChanged => "extras",
             Cmd::SetLens { .. } => "set_lens",
+            Cmd::PanesChanged { .. } => "panes",
             Cmd::LookChanged => "look",
             Cmd::Shown { .. } => "shown",
             Cmd::Moving { .. } => "moving",
@@ -825,6 +853,7 @@ pub fn detach(hwnd: isize) {
     crossproc::mark(hwnd, false);
     set_rim_cap(hwnd, None);
     set_material(Some(hwnd), None);
+    set_panes(hwnd, Vec::new());
     forget_lenses(hwnd);
     // The engine lifts the window's capture exclusion itself, AFTER it has taken its target off the window: lifted earlier, one more
     // frame could be captured with the window in it and bent into the glass that is just being removed. Without a running engine

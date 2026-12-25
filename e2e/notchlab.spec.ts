@@ -60,7 +60,7 @@ test('a piece from the box dropped on the notch takes hold; clicked, it flies th
   await expect.poll(async () => (await lookOf(page)).notch).toBe('pill');
   // one let go away from it falls, and changes nothing
   const b = (await lab.locator('.nl-desk').boundingBox())!;
-  await carry(page, toy('glass'), { x: b.x + 60, y: b.y + 60 }, 30);
+  await carry(page, toy("frost"), { x: b.x + 60, y: b.y + 60 }, 30);
   await expect(page.locator('.tb-fly')).toHaveCount(0, { timeout: 5000 });
   expect((await lookOf(page)).notch).toBe('pill');
   // and one thrown up at it from below meets it on its way; on a busy PC a throw can come out too weak
@@ -137,8 +137,8 @@ test('tabs turn off and on with a tap, and the opening rule is chosen', async ({
 test('a screen reader hears which material and which opening rule are chosen', async ({ page }) => {
   const lab = await workshop(page);
   await expect(lab.locator('button.nl-mat[aria-pressed="true"]')).toHaveCount(1);
-  await lab.locator('button.nl-mat.m-glass').click();
-  await expect(lab.locator('button.nl-mat.m-glass')).toHaveAttribute('aria-pressed', 'true');
+  await lab.locator('button.nl-mat.m-frost').click();
+  await expect(lab.locator('button.nl-mat.m-frost')).toHaveAttribute('aria-pressed', 'true');
   await expect(lab.locator('.nl-opt[aria-pressed="true"]')).toHaveCount(1);
 });
 

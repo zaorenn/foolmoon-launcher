@@ -482,6 +482,8 @@ struct Presented {
     lenses: LensList,
     /// Per-corner radii, per-edge rim intensity, and clip rect.
     effects: super::GlassEffects,
+    /// The fingerprint of the window's panes; 0 where the glass is one piece.
+    panes: u64,
 }
 
 struct Stats {
@@ -885,11 +887,11 @@ unsafe fn draw(gfx: &Gfx, mon: &Monitor, others: &[&Monitor], w: &mut Win) -> Re
     // the theme) is drawn.
     let params = geo.window_look(super::look(), super::FLAT_MAXIMIZED.load(std::sync::atomic::Ordering::Acquire));
     let material = super::material_of(w.hwnd);
-    let mut look = match &material {
+    let whole = match &material {
         Some(m) => Look::made_of(w.dark, m),
         None => Look::regular(w.dark, &params),
-    }
-    .sized(glass_w.min(glass_h) / geo.scale())
+    };
+    let mut look = whole.sized(glass_w.min(glass_h) / geo.scale())
     .rim_capped(super::rim_cap(w.hwnd));
     if material.is_none() {
         if let Some(op) = super::tint_opacity_override() {
@@ -936,7 +938,9 @@ unsafe fn draw(gfx: &Gfx, mon: &Monitor, others: &[&Monitor], w: &mut Win) -> Re
     prepared.set_effects(w.effects, geo.scale());
     let t1 = Instant::now();
     w.stats.prep += t1 - t0;
-    let now = Presented { hash, geo: g, look, lenses, effects: w.effects };
+    let panes = super::panes_of(w.hwnd);
+    let mark = panes.as_ref().map_or(0, |p| p.iter().flatten().fold(0xcbf2_9ce4_8422_2325u64, |h, v| (h ^ v.to_bits() as u64).wrapping_mul(0x0100_0000_01b3)) | 1);
+    let now = Presented { hash, geo: g, look, lenses, effects: w.effects, panes: mark };
     if w.presented == Some(now) {
         gfx.r.unbind();
         w.stats.skipped += 1;
@@ -946,7 +950,10 @@ unsafe fn draw(gfx: &Gfx, mon: &Monitor, others: &[&Monitor], w: &mut Win) -> Re
     let mut rtv = None;
     gfx.r.g.dev.CreateRenderTargetView(&back, None, Some(&mut rtv)).map_err(|e| ctx("render target view", e))?;
     let Some(rtv) = rtv else { return Err(Fail::Window("no render target view".into())) };
-    glass_pass(&gfx.r, region, &prepared, &g, &rtv);
+    match &panes {
+        Some(p) => gpu::panes_pass(&gfx.r, region, mirror, &g, &whole, p, &rtv),
+        None => glass_pass(&gfx.r, region, &prepared, &g, &rtv),
+    }
     target.sc.Present(0, DXGI_PRESENT(0)).ok().map_err(|e| ctx("Present", e))?;
     super::bump_present_seq(w.hwnd);
     w.stats.glass += t1.elapsed();
@@ -1274,6 +1281,12 @@ impl Engine {
                 // Every window draws again, once, with the look that `draw` reads from the process-wide value.
                 for w in self.wins.values_mut() {
                     w.restale();
+                }
+            }
+            Cmd::PanesChanged { hwnd } => {
+                if let Some(w) = self.wins.get_mut(&hwnd) {
+                    w.shape_changed = Some(Instant::now());
+                    w.dirty = true;
                 }
             }
             Cmd::SetLens { hwnd, slot, lens, animate } => {
@@ -2430,7 +2443,7 @@ mod tests {
     fn the_loop_guard_sees_a_new_look() {
         let geo = Geometry { w: 400, h: 300, origin: (0, 0), scale: 1.0, radius_px: 8.0, cut_corners: false, shape: None, shadow: None };
         let lenses = LensList::default();
-        let a = Presented { hash: 7, geo, look: Look::regular(false, &LookParams::DEFAULT), lenses, effects: super::super::GlassEffects::default() };
+        let a = Presented { hash: 7, geo, look: Look::regular(false, &LookParams::DEFAULT), lenses, effects: super::super::GlassEffects::default(), panes: 0 };
         let b = Presented { look: Look::regular(false, &LookParams { frost: 80.0, ..LookParams::DEFAULT }), ..a };
         let same = a;
         assert!(same == a && a != b);
@@ -2559,7 +2572,7 @@ mod tests {
         w.dirty = false;
         w.stale = false;
         let g = Geometry { w: geo.w, h: geo.h, origin: (geo.x, geo.y), scale: 1.0, radius_px: 8.0, cut_corners: false, shape: None, shadow: None };
-        w.presented = Some(Presented { hash: 7, geo: g, look: Look::regular(true, &LookParams::DEFAULT), lenses: LensList::default(), effects: super::super::GlassEffects::default() });
+        w.presented = Some(Presented { hash: 7, geo: g, look: Look::regular(true, &LookParams::DEFAULT), lenses: LensList::default(), effects: super::super::GlassEffects::default(), panes: 0 });
         w
     }
 

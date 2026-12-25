@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useGlass } from '../ui/glass';
 import { Ic } from '../ui/icons';
-import { choice, readTheme, type Look } from '../ui/look';
-import { LIQUID, clearest, cssVars, finishOf, resolve, type Finish, type Glass, type MaterialId } from '../ui/material';
+import { choice, isGlass, readTheme, toKind, type Look } from '../ui/look';
+import { clearest, cssVars, finishOf, resolve, type Finish, type Glass, type MaterialId } from '../ui/material';
 import { TEXT } from '../i18n/settings/glasslab';
 import { useWallpaper } from './stage';
 import './glasslab.css';
@@ -35,18 +35,33 @@ function Piece({ glass, className, children, style, ...rest }: { glass: Glass; c
 
 const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
 
+/** Settings ▸ Appearance, first of all: a theme, or liquid glass. One leaves nothing of the other anywhere. */
+export function KindCard({ L, theme, look, onKind }: { L: 'tr' | 'en'; theme: string; look: Look; onKind: (glass: boolean) => void }) {
+  const T = TEXT[L], th = readTheme(theme), wall = useWallpaper(), on = isGlass(look);
+  const face = (glass: boolean) => cssVars(resolve(choice({ ...look, ...toKind(look, glass, true) }, th))) as CSSProperties;
+  return (
+    <section className="gk" role="radiogroup" aria-label={T.kind}>
+      {([false, true]).map(g => (
+        <button key={String(g)} type="button" role="radio" aria-checked={on === g} className={on === g ? 'on' : ''} onClick={() => { if (on !== g) onKind(g); }}>
+          <span className="gk-face" style={wall ? { backgroundImage: `url(${wall})` } : undefined} aria-hidden="true"><span className={g ? 'lq' : 'gk-stone'} style={face(g)} /></span>
+          <b>{g ? T.kindGlass : T.kindTheme}</b><small>{g ? T.kindGlassSub : T.kindThemeSub}</small>
+        </button>
+      ))}
+    </section>
+  );
+}
+
 export function GlassLab({ L, theme, look, onLook }: { L: 'tr' | 'en'; theme: string; look: Look; onLook: (patch: Partial<Look>) => void }) {
   const T = TEXT[L], th = readTheme(theme), wall = useWallpaper();
-  const on = LIQUID.includes(look.material), mat: MaterialId = on ? look.material : 'glass';
-  const x = resolve({ ...choice(look, th), material: mat, ...(on ? {} : { stone: '', finish: { angle: look.finish.angle } }) });
+  const mat = look.material, x = resolve(choice(look, th));
   const day = x.tokens.light, f = x.finish, own = finishOf(mat);
   const [ground, setGround] = useState<'wall' | 'white' | 'black'>('wall');
   const [at, setAt] = useState<[number, number]>([0, 0]);
   const from = useRef<[number, number, number, number] | null>(null), stage = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null);
 
-  const set = (p: Partial<Finish>, more: Partial<Look> = {}) => onLook({ material: mat, finish: { ...(on ? look.finish : { angle: look.finish.angle }), ...p }, ...(on ? {} : { stone: '' }), ...more });
+  const set = (p: Partial<Finish>, more: Partial<Look> = {}) => onLook({ finish: { ...look.finish, ...p }, ...more });
   // the other tone keeps what was set, but how clear and how soft it is are its own
-  const tone = (m: MaterialId) => { const { clear, blur, ...rest } = look.finish; onLook({ material: m, stone: '', finish: on && m !== look.material ? rest : on ? look.finish : { angle: look.finish.angle } }); };
+  const tone = (m: MaterialId) => { const { clear, blur, ...rest } = look.finish; onLook({ material: m, stone: '', finish: m !== look.material ? rest : look.finish }); };
   const inside = (dx: number, dy: number) => {
     const s = stage.current!, c = card.current!, mx = (s.clientWidth - c.offsetWidth) / 2 - 8, my = (s.clientHeight - c.offsetHeight) / 2 - 8;
     setAt([Math.max(-mx, Math.min(mx, dx)), Math.max(-my, Math.min(my, dy))]);
@@ -54,7 +69,7 @@ export function GlassLab({ L, theme, look, onLook }: { L: 'tr' | 'en'; theme: st
   // a window made narrower must not leave the glass outside its picture
   useEffect(() => { const ro = new ResizeObserver(() => setAt([0, 0])); if (stage.current) ro.observe(stage.current); return () => ro.disconnect(); }, []);
 
-  const same = (p: (typeof GLASSES)[number]) => on && KNOBS.every(({ k }) => Math.abs(f[k] - p.f[k]) < 0.011) && (!p.stone || look.stone === p.stone[day ? 1 : 0]);
+  const same = (p: (typeof GLASSES)[number]) => KNOBS.every(({ k }) => Math.abs(f[k] - p.f[k]) < 0.011) && (!p.stone || look.stone === p.stone[day ? 1 : 0]);
   return (
     <section className="gl" aria-label={T.title}>
       <div className="st-head"><h2>{T.title}</h2><p>{T.sub}</p></div>
@@ -110,8 +125,7 @@ export function GlassLab({ L, theme, look, onLook }: { L: 'tr' | 'en'; theme: st
           {(day ? PALE : TINTS).map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.stone === c} className={'swc' + (look.stone === c ? ' on' : '')} style={{ background: c }} onClick={() => set(f.tint < 0.6 ? { tint: 1 } : {}, { stone: c })} />)}
           <label className="swc pick" title={T.custom}><input type="color" aria-label={T.custom} value={look.stone || '#2a4fae'} onChange={e => set(f.tint < 0.6 ? { tint: 1 } : {}, { stone: e.target.value })} /></label>
         </div>
-        {on ? <button className="link gl-own" disabled={!KNOBS.some(({ k }) => Math.abs(f[k] - own[k]) > 0.005) && !look.stone} onClick={() => onLook({ stone: '', finish: { angle: look.finish.angle } })}>{T.reset}</button>
-          : <button className="btn sm gl-own" onClick={() => set({})}>{T.wear}</button>}
+        <button className="link gl-own" disabled={!KNOBS.some(({ k }) => Math.abs(f[k] - own[k]) > 0.005) && !look.stone} onClick={() => onLook({ stone: '', finish: { angle: look.finish.angle } })}>{T.reset}</button>
       </div>
       <p className="gl-note">{T.note}</p>
     </section>

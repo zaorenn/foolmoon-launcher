@@ -997,6 +997,27 @@ pub(super) unsafe fn glass_pass(r: &Renderer, region: &Region, p: &Prepared, geo
     r.unbind();
 }
 
+/// Pass 3 for a window whose glass is in several places: each pane (x, y, w, h, radius, device px) is glass of its own, read from the one
+/// backdrop the window has, and the rest of the window stays clear. `look` is the look of a window; each pane takes it in its own size.
+/// Only the pixels of the panes are worked on.
+pub(super) unsafe fn panes_pass(r: &Renderer, region: &Region, src: &Source, geo: &Geometry, look: &Look, panes: &[[f32; 5]], rtv: &ID3D11RenderTargetView) {
+    let c = &r.g.ctx;
+    c.ClearRenderTargetView(rtv, &[0.0; 4]);
+    c.RSSetState(&r.scissor);
+    for &[x, y, w, h, radius] in panes {
+        let mut g = Geometry { shape: Some([x, y, w, h]), shadow: None, cut_corners: true, ..*geo };
+        let [gx, gy, gw, gh] = g.glass_rect();
+        if gw < 1.0 || gh < 1.0 {
+            continue;
+        }
+        g.radius_px = radius.clamp(0.0, gw.min(gh) / 2.0);
+        c.RSSetScissorRects(Some(&[RECT { left: gx.floor() as i32, top: gy.floor() as i32, right: (gx + gw).ceil() as i32, bottom: (gy + gh).ceil() as i32 }]));
+        r.pass(&r.ps_glass, rtv, geo.w, geo.h, &region.full_srv, &make_cb(&g, &look.sized(gw.min(gh) / g.scale), src.desktop_size(), region, false));
+    }
+    c.RSSetState(None);
+    r.unbind();
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Offscreen
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -1082,6 +1103,19 @@ pub(super) unsafe fn render_on(r: &Renderer, src_bgra: &[u8], src_w: u32, src_h:
 pub(super) unsafe fn render_on_lenses(r: &Renderer, src_bgra: &[u8], src_w: u32, src_h: u32, geo: &Geometry, look: &Look, lenses: &LensList) -> Result<Vec<u8>, String> {
     let mut v = render_on_frames(r, src_bgra, src_w, src_h, geo, look, std::slice::from_ref(lenses))?;
     v.pop().ok_or_else(|| "no picture".to_string())
+}
+
+/// A window's glass in panes over a picture.
+#[cfg(test)]
+pub(super) unsafe fn render_panes(r: &Renderer, src_bgra: &[u8], (src_w, src_h): (u32, u32), geo: &Geometry, look: &Look, panes: &[[f32; 5]]) -> Result<Vec<u8>, String> {
+    let e = |er: windows::core::Error| er.to_string();
+    let src = Source::new(&r.g, src_w, src_h, Some(src_bgra)).map_err(e)?;
+    let region = Region::new(&r.g, geo.w, geo.h, region_pad(geo.scale)).map_err(e)?;
+    prep(r, &region, &src, geo, look, true);
+    let off = tex2d(&r.g, geo.w, geo.h, 1, DXGI_FORMAT_B8G8R8A8_UNORM, (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32).map_err(e)?;
+    let rtv = rtv_mip(&r.g, &off, DXGI_FORMAT_B8G8R8A8_UNORM, 0).map_err(e)?;
+    panes_pass(r, &region, &src, geo, look, panes, &rtv);
+    readback(&r.g, &off, geo.w, geo.h, 4).map_err(e)
 }
 
 /// One picture per entry of `frames`; the backdrop is copied and blurred once.

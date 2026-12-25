@@ -474,6 +474,14 @@ fn stage(app: &AppHandle, what: &str) {
                 liquid::shown(&w);
             }
             "widgets" => widgets::open(app),
+            // over the other windows, to look at them without moving any
+            "widgets-front" => {
+                widgets::open(app);
+                if let Some(w) = app.get_webview_window(widgets::LABEL) {
+                    let _ = w.set_always_on_bottom(false);
+                    let _ = w.set_always_on_top(true);
+                }
+            }
             page => {
                 let _ = open_settings(app, page.strip_prefix("settings").map(|p| p.trim_start_matches(':').to_string()).filter(|p| !p.is_empty()));
             }
@@ -725,7 +733,7 @@ pub fn run() {
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_reset, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
             cloud::cloud_ways, cloud::cloud_way, cloud::cloud_way_stop, cloud::cloud_lock, cloud::cloud_step, cloud::cloud_step_back, cloud::cloud_unlock, cloud::cloud_fresh, cloud::cloud_new_code, cloud::cloud_second_start, cloud::cloud_second_on, cloud::cloud_second_off, cloud::cloud_password, cloud::cloud_delete,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,
-            widgets::widgets_show, widgets::widgets_shape, widgets::widgets_covered, market::market_list, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_pick_start, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
+            widgets::widgets_show, widgets::widgets_shape, widgets::widgets_glass, widgets::widgets_covered, market::market_list, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_pick_start, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
             winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,
             system::quick_controls_get, system::quick_volume_set, system::quick_mute_toggle, system::quick_dark_toggle, system::system_dark, system::quick_open_uri
         ])

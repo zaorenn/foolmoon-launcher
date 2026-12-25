@@ -134,6 +134,26 @@ test('the desktop: cut to its widgets, whole while one is carried, and following
   await expect(page.locator('.wd')).toHaveText(['only me']);
 });
 
+test('liquid glass on the desktop is the live one, on every widget; beside a theme there is none', async ({ page }) => {
+  await page.addInitScript(v => { localStorage.setItem('fm.widgets', v); localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'glass' })); }, desk(item('a', [text('one')]), item('b', [text('two')], { x: 400 })));
+  const w = await open(page, 'widgets', { lang: 'en', answers, size: [1280, 720] });
+  const asked = async () => (await w.calls()).filter(c => c.cmd === 'widgets_glass').map(c => c.args as { panes: { x: number; r: number }[]; dark: boolean }).at(-1);
+  await expect.poll(async () => (await asked())?.panes.map(p => [p.x, p.r])).toEqual([[40, 30], [400, 30]]);
+  // until its first picture is there the page shows the wallpaper through a pane of its own
+  await expect(page.locator('.wg-pane')).toHaveCount(2);
+  await w.emit('liquid', true);
+  await expect(page.locator('.wg-pane, .wg-wall, .wg-bg, .wg-glass')).toHaveCount(0);
+  // carried, the glass goes along
+  await page.mouse.move(80, 150);
+  await page.mouse.down();
+  await page.mouse.move(180, 250, { steps: 4 });
+  await expect.poll(async () => (await asked())?.panes[0].x).toBe(140);
+  await page.mouse.up();
+  await w.emit('fm-pref', { k: 'look', v: JSON.stringify({ v: 2, material: 'ceramic' }) });
+  await expect.poll(async () => (await asked())?.panes).toEqual([]);
+  await expect(page.locator('.wg-bg')).toHaveCount(2);
+});
+
 test('covered by a window, the meters stop asking; seen again, they ask at once', async ({ page }) => {
   await page.addInitScript(v => localStorage.setItem('fm.widgets', v), desk(item('a', [{ k: 'ring', x: 10, y: 10, w: 100, h: 100, v: 'cpu' }])));
   await page.clock.install();

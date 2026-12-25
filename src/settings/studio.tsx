@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import { packs, store, type Pack } from '../ui/bridge';
-import { choice, notchChoice, readTheme, themePack, type Look } from '../ui/look';
-import { MATERIALS, clearest, cssVars, finishOf, resolve, type Finish, type MaterialId, type Resolved } from '../ui/material';
+import { choice, isGlass, notchChoice, readTheme, themePack, type Look } from '../ui/look';
+import { LIQUID, MATERIALS, clearest, cssVars, finishOf, resolve, type Finish, type MaterialId, type Resolved } from '../ui/material';
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
 import { TEXT } from '../i18n/settings/studio';
@@ -139,7 +139,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
       <div className="st-head"><h2>{T.title}</h2><p>{T.sub}</p></div>
 
       <div className="st-mats" role="radiogroup" aria-label={T.title}>
-        {MATERIALS.map(m => {
+        {MATERIALS.filter(m => LIQUID.includes(m) === isGlass(look)).map(m => {
           const x = resolve({ ...now, material: m, finish: { angle: look.finish.angle }, stone: m === look.material ? now.stone : '' });
           return (
             <button key={m} role="radio" aria-checked={look.material === m} className={'st-mat' + (look.material === m ? ' on' : '')} onClick={() => pick(m)}>
@@ -168,7 +168,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
 
       <div className="grp">{T.looks}</div>
       <div className="st-looks">
-        {PRESETS.map(p => {
+        {PRESETS.filter(p => LIQUID.includes(p.look.material!) === isGlass(look)).map(p => {
           const l = { ...look, ...p.look } as Look, x = resolve(choice(l, { base: p.base, colors: {} })), n = resolve(notchChoice(l, { base: p.base, colors: {} }));
           return (
             <button key={p.id} className="st-look" onClick={() => use(p)}>
