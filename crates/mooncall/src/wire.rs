@@ -25,6 +25,9 @@ pub struct Hello {
     /// The secret of an invite, in hex, when this is the first time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invite: Option<String>,
+    /// They would rather not be seen as here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
     /// The answer to a group's code: this is the group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<Door>,
@@ -48,6 +51,9 @@ pub struct Status {
     pub until: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doing: Option<Doing>,
+    /// They would rather not be seen as here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
 }
 
 /// `music` with title and artist, `focus` with when it ends, `play` with the game.
@@ -89,6 +95,72 @@ pub struct Group {
     /// Who made it: only they change who is in it.
     pub owner: String,
     pub members: Vec<Member>,
+    /// Rooms of their own beside the first one, which is the group itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub channels: Vec<Channel>,
+    /// Those who help its owner look after it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mods: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Channel {
+    pub id: String,
+    pub name: String,
+    /// Only those who look after the group write here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
+}
+
+/// What somebody who looks after a group changes in it. Its owner's PC does it, so there is one group and not several.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "act", rename_all = "kebab-case")]
+pub enum Act {
+    Name { name: String },
+    /// Without an id a new one.
+    Channel { #[serde(default)] id: String, name: String, #[serde(default)] quiet: bool },
+    ChannelDrop { id: String },
+    Out { who: String },
+    /// Its owner alone.
+    Mod { who: String, on: bool },
+}
+
+/// A message as it travels.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Said {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    pub at: u64,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub re: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<Offer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift: Option<crate::side::Gift>,
+    /// Written somewhere else first.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fwd: bool,
+    /// It goes by itself so many seconds after it came.
+    #[serde(skip_serializing_if = "none")]
+    pub fade: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<Link>,
+}
+
+/// What an address in a message leads to, as its sender's PC saw it: the one who reads asks nobody.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Link {
+    pub url: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub about: String,
+    /// A small picture, as base64.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pic: String,
 }
 
 /// A file as its sender describes it. Never a path.
@@ -106,20 +178,13 @@ pub enum Frame {
     Me { name: String, hue: u16 },
     /// This PC is reached somewhere else now.
     Where { #[serde(default)] relay: Option<String>, #[serde(default)] addrs: Vec<String> },
-    Say {
-        id: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        group: Option<String>,
-        at: u64,
-        #[serde(default)]
-        text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        re: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        file: Option<Offer>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        gift: Option<crate::side::Gift>,
-    },
+    Say(Said),
+    /// Written anew by who wrote it.
+    Edit { id: String, text: String, at: u64 },
+    /// How long messages of this conversation stay; 0: as long as one keeps them.
+    Fade { #[serde(default, skip_serializing_if = "Option::is_none")] group: Option<String>, secs: u64 },
+    /// Letters for this PC may be left with the account service while it is away, or no longer.
+    Post { on: bool },
     /// The message is on the other PC's disk.
     Got { id: String },
     /// They have looked at everything up to this message.
@@ -137,6 +202,8 @@ pub enum Frame {
     GroupInvite { group: Group },
     GroupJoin { id: String },
     GroupLeave { id: String },
+    /// Somebody who looks after it asks its owner's PC to change it.
+    GroupAct { id: String, act: Act },
     /// Who is in it now, from its owner.
     GroupNow { group: Group },
     Ring { call: String, #[serde(default, skip_serializing_if = "Option::is_none")] group: Option<String> },
@@ -241,8 +308,16 @@ mod tests {
     fn a_newer_apps_frame_is_skipped_not_a_mistake() {
         assert_eq!(serde_json::from_str::<Frame>(r#"{"t":"hologram","x":1}"#).unwrap(), Frame::Unknown);
         assert_eq!(serde_json::from_str::<Frame>(r#"{"t":"got","id":"a","more":2}"#).unwrap(), Frame::Got { id: "a".into() });
-        let f = Frame::Say { id: "1".into(), group: None, at: 5, text: "hi".into(), re: None, file: None, gift: None };
+        let f = Frame::Say(Said { id: "1".into(), at: 5, text: "hi".into(), ..Default::default() });
         assert_eq!(serde_json::from_str::<Frame>(&serde_json::to_string(&f).unwrap()).unwrap(), f);
+    }
+
+    #[test]
+    fn what_a_group_is_asked_there_and_back() {
+        let f = Frame::GroupAct { id: "g-1".into(), act: Act::Channel { id: String::new(), name: "a".into(), quiet: true } };
+        assert_eq!(serde_json::from_str::<Frame>(&serde_json::to_string(&f).unwrap()).unwrap(), f);
+        // an older app's group has none of the new
+        assert!(serde_json::from_str::<Group>(r#"{"id":"g","name":"n","owner":"o","members":[]}"#).unwrap().channels.is_empty());
     }
 
     #[test]

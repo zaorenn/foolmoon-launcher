@@ -59,6 +59,7 @@ pub(crate) fn tidy(s: Status) -> Status {
         mood: talk::sign(&s.mood),
         line: line(&s.line, 80),
         until: s.until,
+        unseen: s.unseen,
         doing: s.doing.filter(|d| matches!(d.kind.as_str(), "music" | "focus" | "play")).map(|d| wire::Doing { kind: d.kind, a: line(&d.a, 120), b: line(&d.b, 120), until: d.until }).filter(|d| d.kind == "focus" || !d.a.is_empty()),
     }
 }
@@ -69,7 +70,7 @@ impl Engine {
         {
             let mut st = self.st();
             let doing = st.book.status.doing.take();
-            st.book.status = tidy(Status { mood: mood.into(), line: line.into(), until, doing });
+            st.book.status = tidy(Status { mood: mood.into(), line: line.into(), until, doing, unseen: false });
         }
         self.status_say(None);
         self.touch();
@@ -87,6 +88,14 @@ impl Engine {
             st.book.status.doing = new;
         }
         self.status_say(None);
+        self.changed();
+    }
+
+    /// Here, and not shown so to anybody. What one writes and calls still goes out; that one types or has read something does not.
+    pub fn set_unseen(&self, on: bool) {
+        self.st().book.unseen = on;
+        self.status_say(None);
+        self.touch();
         self.changed();
     }
 
@@ -110,24 +119,35 @@ impl Engine {
                 st.book.status = Status { doing: st.book.status.doing.take(), ..Default::default() };
             }
             let to: Vec<String> = st.book.friends.iter().filter(|f| !f.blocked && only.is_none_or(|o| o == f.id) && st.links.contains_key(&f.id)).map(|f| f.id.clone()).collect();
-            (to, st.book.status.clone())
+            let to: Vec<(String, bool)> = to.into_iter().map(|p| (p, true)).chain(st.links.keys().filter(|p| only.is_none_or(|o| o == *p) && !st.friend(p)).map(|p| (p.clone(), false))).collect();
+            (to, if st.book.unseen { Status { unseen: true, ..Default::default() } } else { st.book.status.clone() })
         };
         // to someone who just came, only when there is something to see
         if only.is_some() && status == Status::default() {
             return;
         }
-        for p in to {
-            self.send(&p, Frame::Status { status: status.clone() });
+        for (p, friend) in to {
+            // somebody known from a group alone hears no more than that one is not to be seen
+            let status = if friend { status.clone() } else { Status { unseen: status.unseen, ..Default::default() } };
+            self.send(&p, Frame::Status { status });
         }
     }
 
     pub(crate) fn status_heard(&self, peer: &str, status: Status) {
         {
             let mut st = self.st();
+            let mut new = tidy(status);
             if !st.friend(peer) {
-                return;
+                new = Status { unseen: new.unseen, ..Default::default() };
             }
-            let new = tidy(status);
+            if new.unseen {
+                // the last time they were seen is until now
+                let was = st.unseen(peer);
+                if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer && !was) {
+                    f.seen = now();
+                }
+                new = Status { unseen: true, ..Default::default() };
+            }
             if st.status.get(peer) == Some(&new) {
                 return;
             }
@@ -143,7 +163,7 @@ impl Engine {
         }
         {
             let mut st = self.st();
-            if !st.friend(to) || !st.links.contains_key(to) {
+            if !st.friend(to) || !st.links.contains_key(to) || st.unseen(to) {
                 return Err("offline".into());
             }
             if st.pushed.get(to).is_some_and(|t| t.elapsed() < PUSH) {
@@ -215,6 +235,6 @@ impl Engine {
         if gift.name.is_empty() || !gift_ok(&gift) {
             return Err(if gift.code.len() > 180 * 1024 { "large" } else { "empty" }.into());
         }
-        self.write(conv, gift.name.clone(), None, None, Some(gift))
+        self.write(conv, store::Message { text: gift.name.clone(), gift: Some(gift), ..Default::default() })
     }
 }

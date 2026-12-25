@@ -233,7 +233,7 @@ impl Engine {
     }
 
     fn owner_of(&self, conv: &str) -> Option<String> {
-        self.st().book.rooms.iter().find(|r| r.group.id == conv).map(|r| r.group.owner.clone())
+        self.st().room(conv).map(|r| r.group.owner.clone())
     }
 
     /// Everything looked at: nothing counts as new any more.
@@ -317,7 +317,7 @@ impl Engine {
     pub(crate) fn pool_go(self: &Arc<Self>) {
         let convs: Vec<String> = {
             let st = self.st();
-            st.book.friends.iter().map(|f| f.id.clone()).chain(st.book.rooms.iter().filter(|r| r.joined).map(|r| r.group.id.clone())).collect()
+            st.convs(true)
         };
         for conv in convs {
             let wants: Vec<(String, u64)> = self.pool(&conv, |p| p.wants.iter().filter_map(|w| p.at(w).map(|i| (i.id.clone(), i.size))).collect());
@@ -404,7 +404,7 @@ impl Engine {
     /// A file of the pool is all here: it gets its name when it is the one that was signed.
     pub(crate) fn pool_done(self: &Arc<Self>, peer: &str, conv: &str, id: &str, part: &Path, r: Result<blake3::Hash, String>) {
         let i = self.pool(conv, |p| p.at(id).cloned());
-        let room = self.st().book.rooms.iter().find(|r| r.group.id == conv).map(|r| r.group.name.clone());
+        let room = self.st().room_name(conv);
         let done = match (r, i) {
             (Ok(h), Some(i)) if hex(h.as_bytes()) == i.hash => {
                 let dir = room.as_deref().map(|r| self.downloads.join(files::safe_name(r))).unwrap_or_else(|| self.downloads.clone());
@@ -498,7 +498,7 @@ impl Engine {
             let st = self.st();
             let mut people = st.people(&self.me, &conv);
             people.push(self.me.clone());
-            (people, st.book.rooms.iter().find(|r| r.group.id == conv).map(|r| r.group.owner.clone()))
+            (people, st.room(&conv).map(|r| r.group.owner.clone()))
         };
         // checked before the pool is held: signatures take a moment
         let good: Vec<Item> = items
@@ -568,7 +568,7 @@ impl Engine {
         if let Some(i) = new.iter().rfind(|i| i.by != me && t.abs_diff(i.at) < 10 * 60 * 1000) {
             let (name, room, muted) = {
                 let st = self.st();
-                (st.name_of(&i.by), st.book.rooms.iter().find(|r| r.group.id == conv).map(|r| r.group.name.clone()), st.muted(&conv))
+                (st.name_of(&i.by), st.room_name(&conv), st.muted(&conv))
             };
             self.tell(json!({"t": "pool-new", "conv": conv, "name": name, "room": room, "muted": muted, "item": i.name, "kind": i.kind, "n": new.len()}));
         }

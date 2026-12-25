@@ -6,7 +6,8 @@
 //!   without a word about who is here.
 //! * Two PCs reach each other directly. A helper server only introduces them, and carries what is
 //!   already encrypted when there is no direct way; the user may name their own, or none.
-//! * What is written to a friend who is away waits on this PC and goes out when both are there.
+//! * What is written to a friend who is away waits on this PC and goes out when both are there; or it is left with the account
+//!   service as a sealed letter (letters.rs), when both are signed in to one.
 //!
 //! The app around it hands in a `Disk` that seals files and a function that takes events; it asks
 //! for everything else through `Engine`'s methods. No method waits for the network unless it is
@@ -17,6 +18,7 @@ pub mod carry;
 pub mod code;
 pub mod files;
 mod keep;
+mod letters;
 mod link;
 pub mod back;
 pub mod look;
@@ -150,6 +152,8 @@ struct State {
     have: HashMap<String, HashMap<String, HashSet<String>>>,
     /// When a friend was pushed last, and (with a <) when they pushed.
     pushed: HashMap<String, Instant>,
+    /// This PC fetches letters from the account service.
+    post: bool,
 }
 
 pub struct Engine {
@@ -274,7 +278,7 @@ impl Engine {
         let veil = cfg.hide && book.helpers != Helpers::Off;
 
         let keep = keep::Keep::open(&cfg.disk)?;
-        let ep = endpoint(key.clone(), vec![ALPN.to_vec(), boxes::ALPN.to_vec()], relay_mode(&book), book.hide || veil).bind().await.map_err(|e| e.to_string())?;
+        let ep = endpoint(key.clone(), vec![ALPN.to_vec()], relay_mode(&book), book.hide || veil).bind().await.map_err(|e| e.to_string())?;
 
         let me = id_of(&ep.id());
         let e = Arc::new(Engine {
@@ -296,7 +300,7 @@ impl Engine {
         });
         {
             let mut st = e.st();
-            let convs: Vec<String> = st.book.friends.iter().map(|f| f.id.clone()).chain(st.book.rooms.iter().map(|r| r.group.id.clone())).collect();
+            let convs = st.convs(false);
             for c in convs {
                 let chat = Chat::open(&e.disk, &c);
                 st.chats.insert(c, chat);
@@ -310,7 +314,6 @@ impl Engine {
         tokio::spawn(e.clone().watch_place());
         tokio::spawn(e.clone().keep_calls());
         tokio::spawn(e.clone().keep_backed());
-        tokio::spawn(e.clone().keep_looking());
         Ok(e)
     }
 
@@ -543,7 +546,7 @@ impl Engine {
             let mut st = self.st();
             if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == conv) {
                 f.muted = on;
-            } else if let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == conv) {
+            } else if let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == base(conv)) {
                 r.muted = on;
             }
         }
@@ -577,6 +580,7 @@ impl Engine {
             st.book.friends.retain(|f| f.id != id);
             st.book.owed.remove(id);
             st.book.read.remove(id);
+            st.forget(id);
             if st.looks.friends.remove(id).is_some() {
                 st.looks.new = true;
             }
@@ -584,7 +588,6 @@ impl Engine {
             // still someone in a group both are in
             if st.known(id) { None } else { st.links.remove(id) }
         };
-        self.keep_unfriend(id);
         if let Some(l) = link {
             self.lost(id, true);
             l.conn.close(link::BYE, b"");
@@ -622,9 +625,10 @@ impl Engine {
         st.book.friends.iter().filter(|f| !f.blocked).map(|f| (f.id.clone(), st.name_of(&f.id))).collect()
     }
 
-    /// Whether this friend is online.
+    /// Whether this friend is online, and does not mind that one knows.
     pub fn here(&self, id: &str) -> bool {
-        self.st().links.contains_key(id)
+        let st = self.st();
+        st.links.contains_key(id) && !st.unseen(id)
     }
 
     // ---- the overview ----
@@ -632,7 +636,7 @@ impl Engine {
     pub fn snapshot(&self) -> Value {
         let convs: Vec<String> = {
             let st = self.st();
-            st.book.friends.iter().map(|f| f.id.clone()).chain(st.book.rooms.iter().map(|r| r.group.id.clone())).collect()
+            st.convs(false)
         };
         // before the state is held: the two are never held at once
         let pools: HashMap<String, (usize, usize)> = convs.into_iter().map(|c| { let n = self.pool_new(&c); (c, n) }).collect();
@@ -640,7 +644,7 @@ impl Engine {
         let keep = self.keep_snapshot();
         let st = self.st();
         let t = now();
-        let live = |id: &str| st.links.get(id).map(|l| json!({"way": l.way, "ms": l.ms}));
+        let live = |id: &str| st.links.get(id).filter(|_| !st.unseen(id)).map(|l| json!({"way": l.way, "ms": l.ms}));
         let last = |c: &str| st.chats.get(c).and_then(|c| c.recent().next_back().cloned()).map(|mut m| {
             // (only its name is shown in the list, and a voice is long)
             if let Some(g) = &mut m.gift {
@@ -652,17 +656,23 @@ impl Engine {
             let read = st.book.read.get(c).copied().unwrap_or(0);
             st.chats.get(c).map_or(0, |c| c.recent().rev().take_while(|m| m.at > read).filter(|m| !m.from.is_empty() && !m.gone).count())
         };
+        let fade = |c: &str| st.book.fade.get(c).copied().unwrap_or(0);
         json!({
-            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "look": look::brief(&st.looks.me, &st.looks.here)},
+            "later": st.book.later,
+            "post": st.post,
+            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "unseen": st.book.unseen, "look": look::brief(&st.looks.me, &st.looks.here)},
             "ways": {"helpers": st.book.helpers, "own": st.book.own, "hide": st.book.hide},
             "online": st.relay.is_some(),
             "keep": keep,
             "friends": st.book.friends.iter().map(|f| json!({
                 "id": f.id, "name": f.name, "nick": f.nick, "hue": f.hue, "seen": f.seen, "blocked": f.blocked, "muted": f.muted,
-                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "status": st.status.get(&f.id), "pool": pool(&f.id), "look": st.looks.friends.get(&f.id).map(|l| look::brief(l, &st.looks.here)),
+                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "fade": fade(&f.id), "post": st.post && st.book.post.contains(&f.id), "status": st.status.get(&f.id).filter(|s| !s.unseen), "pool": pool(&f.id), "look": st.looks.friends.get(&f.id).map(|l| look::brief(l, &st.looks.here)),
             })).collect::<Vec<_>>(),
             "groups": st.book.rooms.iter().map(|r| json!({
-                "id": r.group.id, "name": r.group.name, "owner": r.group.owner, "joined": r.joined, "muted": r.muted,
+                "id": r.group.id, "name": r.group.name, "owner": r.group.owner, "joined": r.joined, "muted": r.muted, "mods": r.group.mods, "fade": fade(&r.group.id),
+                "channels": r.group.channels.iter().map(|c| { let id = channel(&r.group.id, &c.id); json!({
+                    "id": id, "name": c.name, "quiet": c.quiet, "last": last(&id), "unread": unread(&id), "pool": pool(&id), "fade": fade(&id), "going": st.going.get(&id).map_or(0, |g| g.who.len()),
+                }) }).collect::<Vec<_>>(),
                 "members": r.group.members.iter().map(|m| json!({"id": m.id, "name": st.name_of(&m.id), "hue": m.hue, "joined": m.joined, "live": live(&m.id)})).collect::<Vec<_>>(),
                 "last": last(&r.group.id), "unread": unread(&r.group.id), "pool": pool(&r.group.id),
                 "code": st.book.room_codes.iter().find(|c| c.room == r.group.id && c.until > t).map(|c| json!({"code": c.code, "until": c.until})), "going": st.going.get(&r.group.id).map_or(0, |g| g.who.len()),
@@ -680,7 +690,66 @@ impl Engine {
     }
 }
 
+/// A group's own id, out of the id of one of its channels.
+fn base(conv: &str) -> &str {
+    conv.get(..34).filter(|_| conv.starts_with("g-")).unwrap_or(conv)
+}
+
+/// What the conversation of a channel is called by.
+fn channel(group: &str, id: &str) -> String {
+    format!("{group}-{id}")
+}
+
 impl State {
+    /// The group a conversation is, or is a channel of.
+    fn room(&self, conv: &str) -> Option<&store::Room> {
+        self.book.rooms.iter().find(|r| r.group.id == base(conv))
+    }
+
+    fn channel(&self, conv: &str) -> Option<&wire::Channel> {
+        self.room(conv)?.group.channels.iter().find(|c| conv.get(35..) == Some(&c.id))
+    }
+
+    fn room_name(&self, conv: &str) -> Option<String> {
+        let r = self.room(conv)?;
+        Some(self.channel(conv).map_or_else(|| r.group.name.clone(), |c| format!("{} · {}", r.group.name, c.name)))
+    }
+
+    /// Whether this one looks after the group.
+    fn leads(&self, who: &str, conv: &str) -> bool {
+        self.room(conv).is_some_and(|r| r.group.owner == who || r.group.mods.iter().any(|m| m == who))
+    }
+
+    /// Whether they may write there.
+    fn may_write(&self, who: &str, conv: &str) -> bool {
+        self.channel(conv).is_none_or(|c| !c.quiet) || self.leads(who, conv)
+    }
+
+    /// Every conversation there is; `joined`: without groups that only asked so far.
+    fn convs(&self, joined: bool) -> Vec<String> {
+        let rooms = self.book.rooms.iter().filter(|r| r.joined || !joined).flat_map(|r| std::iter::once(r.group.id.clone()).chain(r.group.channels.iter().map(|c| channel(&r.group.id, &c.id))));
+        self.book.friends.iter().map(|f| f.id.clone()).chain(rooms).collect()
+    }
+
+    fn unseen(&self, id: &str) -> bool {
+        self.status.get(id).is_some_and(|s| s.unseen)
+    }
+
+    /// A conversation that ends takes along what was set for it.
+    fn forget(&mut self, conv: &str) {
+        self.chats.remove(conv);
+        let b = &mut self.book;
+        b.read.remove(conv);
+        b.pins.remove(conv);
+        b.fade.remove(conv);
+        b.fading.retain(|f| f.0 != conv);
+        b.later.retain(|l| l.conv != conv);
+        if !conv.starts_with("g-") {
+            b.post.remove(conv);
+            b.posted.remove(conv);
+        }
+    }
+
     fn hidden(&self) -> bool {
         self.book.hide || self.veil
     }
@@ -708,7 +777,7 @@ impl State {
         if self.book.friends.iter().any(|f| f.id == conv) {
             return if self.friend(conv) { vec![conv.to_string()] } else { vec![] };
         }
-        let Some(r) = self.book.rooms.iter().find(|r| r.group.id == conv && r.joined) else { return vec![] };
+        let Some(r) = self.room(conv).filter(|r| r.joined && (conv == r.group.id || self.channel(conv).is_some())) else { return vec![] };
         let blocked = |id: &str| self.book.friends.iter().any(|f| f.id == id && f.blocked);
         r.group.members.iter().filter(|m| m.joined && m.id != me && !blocked(&m.id)).map(|m| m.id.clone()).collect()
     }
@@ -723,12 +792,12 @@ impl State {
 
     fn convs_with(&self, me: &str, peer: &str) -> Vec<String> {
         let mut v: Vec<String> = self.friend(peer).then(|| peer.to_string()).into_iter().collect();
-        v.extend(self.book.rooms.iter().filter(|r| r.joined).map(|r| r.group.id.clone()).filter(|g| self.people(me, g).iter().any(|p| p == peer)));
+        v.extend(self.convs(true).into_iter().filter(|c| c.starts_with("g-") && self.people(me, c).iter().any(|p| p == peer)));
         v
     }
 
     fn muted(&self, conv: &str) -> bool {
-        self.book.friends.iter().any(|f| f.id == conv && f.muted) || self.book.rooms.iter().any(|r| r.group.id == conv && r.muted)
+        self.book.friends.iter().any(|f| f.id == conv && f.muted) || self.room(conv).is_some_and(|r| r.muted)
     }
 }
 

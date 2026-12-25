@@ -53,7 +53,6 @@ impl Engine {
     pub(crate) async fn keep_accepting(self: Arc<Self>) {
         // strangers can only keep a few places busy, and only for seconds
         let room = Arc::new(tokio::sync::Semaphore::new(16));
-        let visits = Arc::new(tokio::sync::Semaphore::new(8));
         loop {
             let inc = tokio::select! { i = self.ep.accept() => i, _ = self.over() => return };
             let Some(inc) = inc else { return };
@@ -61,18 +60,10 @@ impl Engine {
                 inc.refuse();
                 continue;
             };
-            let (e, visits) = (self.clone(), visits.clone());
+            let e = self.clone();
             tokio::spawn(async move {
                 let met = tokio::time::timeout(FIRST, async {
                     let conn = inc.accept().ok()?.await.ok()?;
-                    if conn.alpn() == boxes::ALPN {
-                        // somebody leaves a backup here, or is back for theirs
-                        if let Ok(visit) = visits.try_acquire_owned() {
-                            let e = e.clone();
-                            tokio::spawn(async move { e.visited(conn).await; drop(visit) });
-                        }
-                        return None;
-                    }
                     e.let_in(conn).await
                 })
                 .await;
@@ -151,7 +142,7 @@ impl Engine {
 
     fn hello(&self, invite: Option<String>) -> Hello {
         let st = self.st();
-        Hello { v: 1, boot: self.boot, name: st.book.name.clone(), hue: st.book.hue, relay: st.relay.clone(), addrs: st.addrs.clone(), invite, room: None }
+        Hello { v: 1, boot: self.boot, name: st.book.name.clone(), hue: st.book.hue, relay: st.relay.clone(), addrs: st.addrs.clone(), invite, unseen: st.book.unseen, room: None }
     }
 
     // ---- reaching out ----
@@ -300,7 +291,12 @@ impl Engine {
             if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer) {
                 f.name = wire::name(&hello.name);
                 f.hue = hello.hue % 360;
-                f.seen = now();
+                if !hello.unseen {
+                    f.seen = now();
+                }
+            }
+            if hello.unseen {
+                st.status.insert(peer.clone(), Status { unseen: true, ..Default::default() });
             }
         }
         self.placed(&peer, hello.relay, hello.addrs);
@@ -365,7 +361,8 @@ impl Engine {
                 if let Some(l) = st.links.remove(&peer) {
                     st.untold(&peer, l);
                 }
-                if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer) {
+                let unseen = st.unseen(&peer);
+                if let Some(f) = st.book.friends.iter_mut().find(|f| f.id == peer && !unseen) {
                     f.seen = now();
                 }
                 st.dial.insert(peer.clone(), Dial { next: Instant::now() + Duration::from_millis(if low == dialled { 400 } else { 1500 }), wait: Duration::from_secs(4), busy: false });
@@ -427,6 +424,8 @@ impl Engine {
             self.owe(peer, f);
         }
         self.flush(peer);
+        let on = self.st().post;
+        self.send(peer, Frame::Post { on });
         self.files_resume(peer);
         self.status_say(Some(peer));
         self.look_say(Some(peer));
@@ -496,19 +495,11 @@ impl Engine {
                     break;
                 }
                 room -= 1;
-                out.push(Frame::Say {
-                    id: m.id.clone(),
-                    group: group.clone(),
-                    at: m.at,
-                    text: m.text.clone(),
-                    re: m.re.clone(),
-                    file: m.file.as_ref().map(|f| wire::Offer { name: f.name.clone(), size: f.size }),
-                    gift: m.gift.clone(),
-                });
+                out.push(Frame::Say(talk::as_said(m, group.clone())));
             }
         }
         if let Some(l) = st.links.get_mut(peer) {
-            l.flying.extend(out.iter().filter_map(|f| if let Frame::Say { id, .. } = f { Some(id.clone()) } else { None }));
+            l.flying.extend(out.iter().filter_map(|f| if let Frame::Say(s) = f { Some(s.id.clone()) } else { None }));
         }
         drop(st);
         for f in out {
@@ -518,7 +509,7 @@ impl Engine {
 
     // ---- hearing things ----
 
-    fn heard(self: &Arc<Self>, peer: &str, f: Frame) {
+    pub(crate) fn heard(self: &Arc<Self>, peer: &str, f: Frame) {
         // it may have been blocked or taken out while this was on its way
         if !self.st().known(peer) && !matches!(f, Frame::GroupLeave { .. }) {
             return;
@@ -537,7 +528,10 @@ impl Engine {
                 self.placed(peer, relay, addrs);
                 self.touch();
             }
-            Frame::Say { id, group, at, text, re, file, gift } => self.said(peer, id, group, at, text, re, file, gift),
+            Frame::Say(s) => self.said(peer, s),
+            Frame::Edit { id, text, at } => self.reworded(peer, &id, &text, at),
+            Frame::Fade { group, secs } => self.fades(peer, group, secs),
+            Frame::Post { on } => self.takes_post(peer, on),
             Frame::Got { id } => self.got(peer, &id),
             Frame::Seen { id } => self.seen(peer, &id),
             Frame::React { id, emoji } => self.reacted(peer, &id, &emoji),
@@ -555,6 +549,7 @@ impl Engine {
             Frame::GroupNow { group } => self.room_now(peer, group),
             Frame::GroupJoin { id } => self.room_joined(peer, &id),
             Frame::GroupLeave { id } => self.room_left(peer, &id),
+            Frame::GroupAct { id, act } => self.room_asked(peer, &id, act),
             Frame::Ring { call, group } => self.rung(peer, call, group),
             Frame::Join { call, here } => self.call_joined(peer, &call, here),
             Frame::Leave { call, why } => self.call_left(peer, &call, &why),

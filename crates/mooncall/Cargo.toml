@@ -16,6 +16,10 @@ bytes = "1"
 getrandom = "0.3"
 aes-gcm = "0.11"
 flate2 = "1"
+# (all three came with iroh already)
+curve25519-dalek = "5"
+ed25519-dalek = "3"
+sha2 = "0.11"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full"] }

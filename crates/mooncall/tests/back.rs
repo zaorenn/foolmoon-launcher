@@ -1,11 +1,11 @@
-//! A PC is wiped, and everything comes back from a friend who cannot read it.
+//! A PC is wiped, and everything comes back from a server that cannot read it. Friends keep nothing of each other.
 
 use mooncall::back::Back;
 use mooncall::seal::Proof;
 use mooncall::server::{Server, Setup};
 use mooncall::store::{Disk, Helpers};
-use mooncall::{boxes, Config, Engine};
-use serde_json::Value;
+use mooncall::{Config, Engine};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -72,13 +72,18 @@ async fn round(e: &Arc<Engine>) {
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
+async fn server(name: &str) -> (Arc<Server>, PathBuf) {
+    let d = folder(name);
+    (Server::start(Setup { dir: d.clone(), name: "Şirket".into(), relay: Some(String::new()), port: 0, room: 1 << 24 }).await.unwrap(), d)
+}
 async fn found(b: &Back, n: usize) {
     until("somebody who has it", || b.snapshot()["found"].as_array().unwrap().len() == n).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn after_a_wipe_everything_comes_back_from_a_friend() {
+async fn after_a_wipe_everything_comes_back_from_the_server() {
     let (da, db, dc) = (folder("ada"), folder("bora"), folder("can"));
+    let (s, ds) = server("keeps").await;
     let (a, b, c) = (boot(&da, "Ada").await, boot(&db, "Bora").await, boot(&dc, "Can").await);
     friends(&a, &b).await;
     friends(&a, &c).await;
@@ -94,24 +99,26 @@ async fn after_a_wipe_everything_comes_back_from_a_friend() {
     until("the answer", || texts(&a, &ib).last().is_some_and(|t| t == "cevap")).await;
 
     // nothing leaves before the key was written down
+    a.keep_server(&s.code()).unwrap();
     round(&a).await;
-    assert!(keep(&b)["held"].as_array().unwrap().is_empty());
+    assert_eq!(s.holds().0, 0);
     let key = a.keep_key();
     a.keep_saved_key();
     round(&a).await;
-    assert_eq!(keep(&a)["with"].as_array().unwrap().len(), 2, "{}", keep(&a));
-    assert_eq!((keep(&b)["held"][0]["name"].as_str(), keep(&c)["held"].as_array().unwrap().len()), (Some("Ada"), 1));
+    assert_eq!(s.holds().0, 1, "{}", keep(&a));
+    // and no friend has anything of it
+    assert!(!db.join("kept").exists() && !dc.join("kept").exists());
     // whoever keeps it finds nothing in it
-    let box_ = all(&dc.join("kept"));
+    let box_ = all(&ds.join("kept"));
     assert!(box_.len() > 8000 && !says(&box_, "gizli") && !says(&box_, "Bora") && !says(&box_, &key) && !says(&box_, &std::fs::read_to_string(da.join("key.json")).unwrap()));
 
     // only what changed goes: one more message is one page and the book
     let pieces = |d: &Path| std::fs::read_dir(d.join("kept").join(&ia)).unwrap().flatten().map(|e| (e.file_name(), e.metadata().unwrap().modified().unwrap())).filter(|e| e.0.to_string_lossy().ends_with(".piece")).collect::<Vec<_>>();
-    let was = pieces(&dc);
+    let was = pieces(&ds);
     a.say(&ib, "son söz", None).unwrap();
     until("it arrived", || texts(&b, &ia).last().is_some_and(|t| t == "son söz")).await;
     round(&a).await;
-    let is = pieces(&dc);
+    let is = pieces(&ds);
     assert_eq!(is.len(), was.len());
     assert!(is.iter().filter(|p| !was.contains(p)).count() <= 2, "{was:?} {is:?}");
 
@@ -121,16 +128,16 @@ async fn after_a_wipe_everything_comes_back_from_a_friend() {
     std::fs::create_dir_all(&da).unwrap();
 
     // another key finds nothing, and a made-up one is told apart at once
-    let n = back(&mooncall::seal::new_key(), &c.invite().unwrap()).await;
+    let n = back(&mooncall::seal::new_key(), &s.code()).await;
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert!(n.snapshot()["found"].as_array().unwrap().is_empty());
     assert!(n.fetch(&Proof::default()).await.is_err_and(|e| e == "nobody"));
     n.stop().await;
     assert!(Back::start("MOONKEY-0000", Helpers::Off, "", Box::new(|_| {})).await.is_err_and(|e| e == "key"));
 
-    let r = back(&key, &c.invite().unwrap()).await;
+    let r = back(&key, &s.code()).await;
     found(&r, 1).await;
-    assert_eq!(r.snapshot()["found"][0]["name"], "Can");
+    assert_eq!(r.snapshot()["found"][0]["name"], "Şirket");
     assert!(r.snapshot()["second"].is_null());
     let got = r.fetch(&Proof::default()).await.unwrap();
     r.stop().await;
@@ -141,36 +148,29 @@ async fn after_a_wipe_everything_comes_back_from_a_friend() {
     let a = boot(&da, "somebody").await;
     assert_eq!(a.id(), ia);
     until("bora is here", || live(&a, &ib)).await;
-    let s = a.snapshot();
-    assert_eq!((s["me"]["name"].as_str(), s["me"]["look"]["about"].as_str()), (Some("Ada"), Some("gizli bahçe")));
-    assert!(a.picture(s["me"]["look"]["pic"].as_str().unwrap()).is_some());
-    assert!(s["friends"].as_array().unwrap().iter().any(|f| f["nick"] == "Boracık"));
+    let v = a.snapshot();
+    assert_eq!((v["me"]["name"].as_str(), v["me"]["look"]["about"].as_str()), (Some("Ada"), Some("gizli bahçe")));
+    assert!(a.picture(v["me"]["look"]["pic"].as_str().unwrap()).is_some());
+    assert!(v["friends"].as_array().unwrap().iter().any(|f| f["nick"] == "Boracık"));
     assert_eq!(texts(&a, &ib).last().unwrap(), "son söz");
     b.say(&ia, "hoş geldin", None).unwrap();
     until("a new word", || texts(&a, &ib).last().is_some_and(|t| t == "hoş geldin")).await;
-    // the same key goes on, and those who kept it take it from here on
+    // the same key goes on, and the server takes it from here on
     assert_eq!((a.keep_key(), keep(&a)["saved"].as_bool()), (key, Some(true)));
-    until("can is here", || live(&a, c.id())).await;
     round(&a).await;
-    assert_eq!((keep(&a)["with"].as_array().unwrap().len(), keep(&a)["other"].as_str()), (2, Some("")));
-
-    // no longer friends: what was kept goes
-    c.friend_remove(&ia);
-    assert!(all(&dc.join("kept")).is_empty());
-    b.keep_hold(false);
-    assert!(all(&db.join("kept")).is_empty());
+    assert_eq!((keep(&a)["server"]["bad"].as_str(), keep(&a)["other"].as_str()), (Some(""), Some("")));
+    s.stop().await;
     for e in [a, b, c] {
         e.stop().await;
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_server_of_ones_own_keeps_it_when_no_friend_does() {
+async fn a_server_of_ones_own_is_asked_for_its_word() {
     let (da, ds) = (folder("fuat"), folder("server"));
     let at = |d: &Path| Setup { dir: d.into(), name: "Şirket".into(), relay: Some(String::new()), port: 0, room: 1 << 20 };
     let s = Server::start(at(&ds)).await.unwrap();
     let a = boot(&da, "Fuat").await;
-    a.keep_friends(false);
     a.keep_saved_key();
     assert_eq!(a.keep_server("MOON-X").unwrap_err(), "code");
     // the right server, the wrong word
@@ -201,53 +201,23 @@ async fn a_server_of_ones_own_keeps_it_when_no_friend_does() {
     r.stop().await;
     let a = boot(&dn, "x").await;
     assert_eq!(a.id(), id);
-    assert!(keep(&a)["server"].is_object() && keep(&a)["friends"] == false);
+    assert!(keep(&a)["server"].is_object());
     a.stop().await;
     s.stop().await;
     std::fs::write(ds.join("server.json"), "{").unwrap();
     assert!(Server::start(at(&ds)).await.is_err(), "a broken file is not written over");
 }
 
-/// Over the real helper servers, with no code and no way in the same network: the friend finds whoever is back by themselves.
-/// Not run by itself, because it needs the internet: cargo test --test back -- --ignored
-#[tokio::test(flavor = "multi_thread")]
-#[ignore]
-async fn a_friend_far_away_finds_the_new_pc_by_themselves() {
-    let (da, db) = (folder("gul"), folder("hale"));
-    for (d, n) in [(&da, "Gul"), (&db, "Hale")] {
-        std::fs::write(d.join("book.json"), format!(r#"{{"name":"{n}","helpers":"free","hide":true}}"#)).unwrap();
-    }
-    let (a, b) = (boot(&da, "").await, boot(&db, "").await);
-    for _ in 0..80 {
-        if a.snapshot()["online"] == true && b.snapshot()["online"] == true { break; }
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-    friends(&a, &b).await;
-    a.keep_saved_key();
-    round(&a).await;
-    let key = a.keep_key();
-    assert_eq!(keep(&b)["held"].as_array().unwrap().len(), 1, "{}", keep(&a));
-    a.stop().await;
-    let r = Back::start(&key, Helpers::Free, "", Box::new(|_| {})).await.unwrap();
-    let t = std::time::Instant::now();
-    while r.snapshot()["found"].as_array().unwrap().is_empty() {
-        assert!(t.elapsed().as_secs() < 200, "nobody came");
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    println!("found after {:?}", t.elapsed());
-    r.fetch(&Proof::default()).await.unwrap().put(&disk(&folder("gul-new"))).unwrap();
-    r.stop().await;
-    b.stop().await;
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_step_a_new_key_and_two_pcs_at_once() {
     let (da, db) = (folder("deniz"), folder("ece"));
+    let (s, _) = server("second").await;
     let (a, b) = (boot(&da, "Deniz").await, boot(&db, "Ece").await);
     friends(&a, &b).await;
     let (ia, ib) = (a.id().to_string(), b.id().to_string());
     a.say(&ib, "merhaba", None).unwrap();
     a.keep_saved_key();
+    a.keep_server(&s.code()).unwrap();
     assert_eq!(a.keep_passkey("abc", "Phone", "x").unwrap_err(), "late");
     let code = a.keep_second_new();
     a.keep_second_on().unwrap();
@@ -256,7 +226,7 @@ async fn a_second_step_a_new_key_and_two_pcs_at_once() {
     round(&a).await;
     let old = a.keep_key();
 
-    let r = back(&old, &b.invite().unwrap()).await;
+    let r = back(&old, &s.code()).await;
     found(&r, 1).await;
     assert_eq!(r.snapshot()["second"][0]["name"], "Phone");
     assert!(r.fetch(&Proof::default()).await.is_err_and(|e| e == "second"));
@@ -272,13 +242,13 @@ async fn a_second_step_a_new_key_and_two_pcs_at_once() {
     let n = boot(&dn, "x").await;
     until("ece is here", || live(&n, &ib)).await;
     round(&n).await;
-    assert!(!keep(&n)["second"].is_null() && keep(&n)["with"].as_array().unwrap().len() == 1, "{}", keep(&n));
+    assert!(!keep(&n)["second"].is_null() && keep(&n)["server"]["bad"] == "", "{}", keep(&n));
     n.stop().await;
     let a = boot(&da, "Deniz").await;
     until("ece is here", || live(&a, &ib) && live(&b, &ia)).await;
     a.say(&ib, "eski", None).unwrap();
     round(&a).await;
-    assert_eq!(keep(&a)["other"], "Ece");
+    assert_eq!(keep(&a)["other"], "?");
     a.keep_here();
     round(&a).await;
     assert_eq!(keep(&a)["other"], "");
@@ -289,18 +259,39 @@ async fn a_second_step_a_new_key_and_two_pcs_at_once() {
     a.keep_second_off();
     a.keep_saved_key();
     round(&a).await;
-    let (r, s) = (back(&new, &b.invite().unwrap()).await, back(&old, &b.invite().unwrap()).await);
+    let (r, o) = (back(&new, &s.code()).await, back(&old, &s.code()).await);
     found(&r, 1).await;
     assert!(r.fetch(&Proof::default()).await.is_ok());
-    assert!(s.snapshot()["found"].as_array().unwrap().is_empty());
+    assert!(o.snapshot()["found"].as_array().unwrap().is_empty());
     r.stop().await;
-    s.stop().await;
-
-    // no longer with friends: they are told
-    a.keep_friends(false);
-    round(&a).await;
-    until("it is gone there", || keep(&b)["held"].as_array().unwrap().is_empty()).await;
+    o.stop().await;
     a.stop().await;
     b.stop().await;
-    assert_eq!(boxes::ALPN, b"foolmoon/keep/1");
+    s.stop().await;
+}
+
+/// What an earlier MoonCall left: the backups friends kept for each other.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_friends_kept_before_is_let_go_of() {
+    let (da, db) = (folder("eski-a"), folder("eski-b"));
+    let (a, b) = (boot(&da, "A").await, boot(&db, "B").await);
+    friends(&a, &b).await;
+    let ib = b.id().to_string();
+    a.stop().await;
+    let at = da.join("kept").join(&ib);
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join("x.piece"), "x").unwrap();
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(da.join("keep.json")).unwrap()).unwrap();
+    let mut k = read();
+    (k["saved"], k["friends"], k["with"]) = (json!(true), json!(true), json!({ ib.clone(): {"at": 5, "sum": "x"} }));
+    std::fs::write(da.join("keep.json"), k.to_string()).unwrap();
+    let a = boot(&da, "A").await;
+    assert!(!da.join("kept").exists());
+    until("b is here", || live(&a, &ib)).await;
+    for _ in 0..5 {
+        a.keep_round().await;
+    }
+    assert_eq!(read()["with"], json!({}));
+    a.stop().await;
+    b.stop().await;
 }

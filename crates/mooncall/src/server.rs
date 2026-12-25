@@ -1,5 +1,5 @@
-//! A server that keeps backups for a company, a school or anybody who would rather not leave them with friends. It speaks what
-//! friends speak (boxes.rs), is always there, and sees as little: pieces of noise, whose they are and how large. It is
+//! A server that keeps backups for a company, a school or anybody who would rather have a server of their own than an account. It
+//! speaks boxes.rs, is always there, and sees little: pieces of noise, whose they are and how large. It is
 //! known by one code, which carries the word that lets people leave something here.
 
 use crate::boxes::{self, Boxes};

@@ -592,3 +592,212 @@ async fn a_voice_a_poll_and_what_is_kept_above() {
     a.e.pin(&ib, &voice.id, true);
     assert!(a.e.pins(&ib).is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn written_anew_sent_on_found_and_gone_by_itself() {
+    let (a, b, c) = (pc("anew", "Ada").await, pc("anew", "Bora").await, pc("anew", "Can").await);
+    friends(&a, &b).await;
+    friends(&a, &c).await;
+    let (ia, ib, ic) = (a.e.id().to_string(), b.e.id().to_string(), c.e.id().to_string());
+    let m = a.e.say(&ib, "Yarin gorusuruz", None).unwrap();
+    b.until("it", |p| p.texts(&ia).len() == 1).await;
+    a.e.reword(&ib, &m.id, "Yarın görüşürüz").unwrap();
+    b.until("the new words", |p| p.msg(&ia, &m.id).text == "Yarın görüşürüz" && p.msg(&ia, &m.id).edited > 0).await;
+    // nobody writes for another
+    assert_eq!(b.e.reword(&ia, &m.id, "x").unwrap_err(), "owner");
+    // written anew while the other is away
+    let dir = b.dir.clone();
+    b.e.stop().await;
+    a.until("b is away", |p| !p.live(&ib)).await;
+    let w = a.e.say(&ib, "bir", None).unwrap();
+    a.e.reword(&ib, &w.id, "iki").unwrap();
+    a.e.reword(&ib, &m.id, "Bugün IŞIK").unwrap();
+    let b = boot(dir, "Bora").await;
+    b.until("both", |p| p.texts(&ia) == ["Bugün IŞIK", "iki"]).await;
+
+    let on = b.e.forward(&ia, &m.id, &ia).unwrap();
+    a.until("sent on", |p| p.texts(&ib).len() == 3).await;
+    assert!(a.msg(&ib, &on.id).fwd && !a.msg(&ib, &m.id).fwd);
+    for i in 0..900 {
+        a.e.say(&ic, &format!("no {i}"), None).unwrap();
+    }
+    a.e.say(&ic, "ışıklar", None).unwrap();
+    let found = |conv: Option<&str>, w: &str| a.e.find(conv, w, 50).iter().map(|v| v["msg"]["text"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(found(Some(&ib), "isik"), ["Bugün IŞIK", "Bugün IŞIK"]);
+    assert_eq!(found(None, "isik").len(), 3);
+    assert_eq!(found(Some(&ic), "NO 7").len(), 50);
+    assert!(found(None, " ").is_empty() && found(None, "nowhere").is_empty());
+    // an old one is found on the disk, and the conversation shown from there
+    c.until("all", |p| p.texts(&ia).last().is_some_and(|t| t == "ışıklar")).await;
+    let dir = c.dir.clone();
+    c.e.stop().await;
+    let c = boot(dir, "Can").await;
+    let old = c.e.find(Some(&ia), "no 5", 1000).last().unwrap()["msg"].clone();
+    assert_eq!(old["text"], "no 5");
+    let from = c.e.since(&ia, old["id"].as_str().unwrap());
+    assert_eq!((from.len(), from[5].text.as_str(), from.last().unwrap().text.as_str()), (901, "no 5", "ışıklar"));
+
+    // those that go by themselves
+    a.e.set_fade(&ib, 1).unwrap();
+    b.until("b knows", |p| p.e.snapshot()["friends"][0]["fade"] == 1).await;
+    let s = b.e.say(&ia, "short", None).unwrap();
+    a.until("short", |p| p.texts(&ib).last().is_some_and(|t| t == "short")).await;
+    b.until("it arrived", |p| !p.msg(&ia, &s.id).got.is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    for (p, conv) in [(&a, &ib), (&b, &ia)] {
+        p.e.time_due();
+        assert!(!p.texts(conv).contains(&"short".to_string()));
+        assert_eq!(p.event("drop").await["ids"][0], s.id.as_str());
+    }
+    // one nobody could fetch yet is not taken from them
+    b.e.stop().await;
+    a.until("b is away", |p| !p.live(&ib)).await;
+    a.e.say(&ib, "wait", None).unwrap();
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    a.e.time_due();
+    assert_eq!(a.texts(&ib).last().unwrap(), "wait");
+    a.e.set_fade(&ib, 0).unwrap();
+
+    // and those that are sent later
+    let soon = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64 + 700;
+    a.e.later(&ic, "later", soon, None).unwrap();
+    a.e.later(&ic, "never", soon + 1, None).unwrap();
+    assert_eq!(a.e.later(&ic, "x", 5, None).unwrap_err(), "old");
+    let id = a.e.snapshot()["later"][1]["id"].as_str().unwrap().to_string();
+    assert_eq!(a.e.later_drop(&id).unwrap().text, "never");
+    a.e.time_due();
+    assert_eq!(a.texts(&ic).last().unwrap(), "ışıklar");
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    a.e.time_due();
+    assert_eq!(a.texts(&ic).last().unwrap(), "later");
+    assert_eq!(a.e.snapshot()["later"], serde_json::json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_letter_waits_for_one_who_is_away() {
+    let (a, b) = (pc("post", "Ada").await, pc("post", "Bora").await);
+    friends(&a, &b).await;
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+    let first = b.e.say(&ia, "first", None).unwrap();
+    a.until("first", |p| p.texts(&ib).len() == 1).await;
+    a.e.set_post(true);
+    b.e.set_post(true);
+    a.until("a knows", |p| p.e.snapshot()["friends"][0]["post"] == true).await;
+    b.until("b knows", |p| p.e.snapshot()["friends"][0]["post"] == true).await;
+    let (da, db) = (a.dir.clone(), b.dir.clone());
+    b.e.stop().await;
+    a.until("b is away", |p| !p.live(&ib)).await;
+    let m = a.e.say(&ib, "gizli söz", None).unwrap();
+    a.e.react(&ib, &first.id, "🌙");
+    assert!(a.e.letters().iter().all(|l| !l.to.is_empty()));
+    tokio::time::sleep(Duration::from_millis(8200)).await;
+    let l = a.e.letters();
+    assert_eq!(l.len(), 1);
+    let (address, body) = (l[0].address.clone(), l[0].body.clone());
+    for l in l {
+        a.e.posted(l);
+    }
+    assert!(a.e.letters().is_empty(), "it lies there once");
+    // the two are never here at the same time
+    a.e.stop().await;
+    let b = boot(db, "Bora").await;
+    let words = b.e.letter_words();
+    assert_eq!((words.len(), words[0].1.as_str()), (1, ia.as_str()));
+    assert_ne!(words[0].0, address);
+    b.e.set_post(true);
+    assert!(!b.e.letter_in(&ia, "bm8="));
+    assert!(b.e.letter_in(&ia, &body) && b.e.letter_in(&ia, &body));
+    assert_eq!(b.texts(&ia), ["first", "gizli söz"]);
+    assert_eq!(b.msg(&ia, &first.id).react.get(&ia).unwrap(), "🌙");
+    b.e.read(&ia);
+    let back = b.e.letters();
+    assert_eq!(back.len(), 1);
+    b.e.stop().await;
+    let a = boot(da, "Ada").await;
+    assert!(a.e.letter_in(&ib, &back[0].body));
+    let m = a.msg(&ib, &m.id);
+    assert_eq!((m.got, m.seen), (vec![ib.clone()], vec![ib.clone()]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_group_has_channels_and_those_who_look_after_it() {
+    use mooncall::wire::Act;
+    let (a, b, c) = (pc("chan", "Ada").await, pc("chan", "Bora").await, pc("chan", "Can").await);
+    friends(&a, &b).await;
+    friends(&a, &c).await;
+    let (ia, ib, ic) = (a.e.id().to_string(), b.e.id().to_string(), c.e.id().to_string());
+    let g = a.e.room_new("Crew", &[ib.clone(), ic.clone()]).unwrap();
+    for p in [&b, &c] {
+        p.event("room").await;
+        p.e.room_answer(&g, true);
+    }
+    let group = |p: &Pc| p.e.snapshot()["groups"][0].clone();
+    a.until("both are in", |p| group(p)["members"].as_array().unwrap().iter().all(|m| m["joined"] == true)).await;
+    assert_eq!(b.e.room_act(&g, Act::Name { name: "Mine".into() }).unwrap_err(), "owner");
+    a.e.room_act(&g, Act::Channel { id: String::new(), name: "news".into(), quiet: true }).unwrap();
+    a.e.room_act(&g, Act::Mod { who: ib.clone(), on: true }).unwrap();
+    b.until("b looks after it", |p| group(p)["mods"][0] == ib.as_str() && group(p)["channels"].as_array().unwrap().len() == 1).await;
+    // b's wish is done by a, and everybody hears of it
+    b.e.room_act(&g, Act::Channel { id: String::new(), name: "talk".into(), quiet: false }).unwrap();
+    b.e.room_act(&g, Act::Name { name: "Moon crew".into() }).unwrap();
+    c.until("two channels", |p| group(p)["channels"].as_array().unwrap().len() == 2 && group(p)["name"] == "Moon crew").await;
+    let id = |n: usize| group(&c)["channels"][n]["id"].as_str().unwrap().to_string();
+    let (news, talk) = (id(0), id(1));
+    assert_eq!(c.e.say(&news, "me too", None).unwrap_err(), "quiet");
+    b.e.say(&news, "big news", None).unwrap();
+    let rude = c.e.say(&talk, "rude", None).unwrap();
+    a.until("each in its own", |p| p.texts(&news) == ["big news"] && p.texts(&talk) == ["rude"] && p.texts(&g).is_empty()).await;
+    b.until("b has it", |p| p.texts(&talk) == ["rude"]).await;
+    // whoever looks after it takes back what others wrote; nobody else does
+    c.e.take_back(&news, &b.e.page(&news, None)[0].id);
+    b.e.take_back(&talk, &rude.id);
+    for p in [&a, &c] {
+        p.until("it is gone", |p| p.msg(&talk, &rude.id).gone).await;
+    }
+    assert_eq!(a.texts(&news), ["big news"]);
+    // a channel has a call of its own
+    a.e.call_start(&talk).unwrap();
+    c.until("c rings", |p| p.e.snapshot()["ringing"]["conv"] == talk.as_str()).await;
+    a.e.call_leave();
+    // gone, with what was in it
+    let short = talk[35..].to_string();
+    b.e.room_act(&g, Act::ChannelDrop { id: short }).unwrap();
+    c.until("one channel", |p| group(p)["channels"].as_array().unwrap().len() == 1).await;
+    assert!(c.e.page(&talk, None).is_empty() && c.e.say(&talk, "x", None).is_err());
+    // a helper cannot send its maker away, but can send others
+    b.e.room_act(&g, Act::Out { who: ia.clone() }).unwrap();
+    b.e.room_act(&g, Act::Out { who: ic.clone() }).unwrap();
+    b.until("c is out", |p| group(p)["members"].as_array().unwrap().len() == 2).await;
+    assert_eq!(group(&a)["owner"], ia.as_str());
+    b.e.set_fade(&g, 60).unwrap();
+    a.until("a knows", |p| group(p)["fade"] == 60).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_who_is_not_to_be_seen_is_here_all_the_same() {
+    let (a, b) = (pc("unseen", "Ada").await, pc("unseen", "Bora").await);
+    friends(&a, &b).await;
+    let (ia, ib) = (a.e.id().to_string(), b.e.id().to_string());
+    a.e.set_status("🌙", "hi", 0);
+    b.until("a is seen", |p| p.live(&ia) && p.e.snapshot()["friends"][0]["status"]["line"] == "hi").await;
+    a.e.set_unseen(true);
+    b.until("no longer", |p| !p.live(&ia) && !p.e.here(&ia) && p.e.snapshot()["friends"][0]["status"].is_null()).await;
+    let m = b.e.say(&ia, "are you there", None).unwrap();
+    a.until("it comes", |p| p.texts(&ib).len() == 1).await;
+    b.until("it is there", |p| !p.msg(&ia, &m.id).got.is_empty()).await;
+    a.e.typing(&ib);
+    a.e.read(&ib);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(b.msg(&ia, &m.id).seen.is_empty() && !b.heard.lock().unwrap().iter().any(|v| v["t"] == "typing"));
+    // also after a restart, and never for a moment in between
+    let dir = a.dir.clone();
+    a.e.stop().await;
+    b.heard.lock().unwrap().clear();
+    let a = boot(dir, "Ada").await;
+    a.until("b is here", |p| p.live(&ib)).await;
+    a.e.say(&ib, "boo", None).unwrap();
+    b.until("boo", |p| p.texts(&ia).last().is_some_and(|t| t == "boo")).await;
+    assert!(!b.live(&ia));
+    a.e.set_unseen(false);
+    b.until("seen again", |p| p.live(&ia) && p.e.snapshot()["friends"][0]["status"]["line"] == "hi").await;
+}

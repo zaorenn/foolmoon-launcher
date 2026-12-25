@@ -1,11 +1,10 @@
-//! Back on a PC that knows nothing, with the personal key alone. This PC waits under the name the key gives; friends who keep the
-//! backup look for that name by themselves, and somebody's invite code (or a server's code) leads to them at once. What they hand
-//! over is checked and opened here.
+//! Back on a PC that knows nothing, with the personal key and the code of one's own server. What it hands over is checked and
+//! opened here.
 
 use crate::boxes::{self, hear, raw, say, Answer, Ask};
 use crate::keep::Mine;
 use crate::look::{b64, fine, unb64, Look};
-use crate::seal::{self, Head, Keys, List, Proof};
+use crate::seal::{self, Head, Keys, Proof};
 use crate::store::{plain_id, Book, Disk, Helpers, Message};
 use crate::{carry, code::Code, endpoint, endpoint_of, hex, id_of, link, look, now, relay_mode, wire, Sink};
 use iroh::endpoint::{Connection, RecvStream, SendStream};
@@ -43,7 +42,6 @@ pub struct Restored {
     key: String,
     second: Option<([u8; 32], seal::Second)>,
     me: Value,
-    list: List,
     files: Vec<(String, Vec<u8>)>,
 }
 
@@ -69,7 +67,7 @@ impl Back {
         let _ = self.over.subscribe().wait_for(|o| *o).await;
     }
 
-    /// Where to look: the code of a friend who keeps it, or of a server.
+    /// Where to look: the server's code.
     pub fn code(&self, text: &str) -> Result<(), String> {
         let c = Code::read(text).filter(|c| endpoint_of(&hex(&c.id)).is_some()).ok_or("code")?;
         let mut all = held(&self.codes);
@@ -194,7 +192,7 @@ impl Back {
             (self.sink)(json!({"t": "back-at", "n": i + 1, "of": of}));
         }
         let me = files.iter().find(|f| f.0 == "me").and_then(|f| serde_json::from_slice(&f.1).ok()).ok_or("bad")?;
-        Ok(Restored { key: self.key.clone(), second, me, list, files })
+        Ok(Restored { key: self.key.clone(), second, me, files })
     }
 }
 
@@ -243,7 +241,7 @@ impl Restored {
             }
             save("looks.json", &json!({"me": look, "friends": {}}))?;
             save("book.json", &carry::whole(&book))?;
-            save("keep.json", &json!(Mine::back(&self.key, self.second.clone(), &self.me["keep"], &self.list.with)))?;
+            save("keep.json", &json!(Mine::back(&self.key, self.second.clone(), &self.me["keep"])))?;
             save("key.json", &json!(key))?;
             Ok(n)
         };

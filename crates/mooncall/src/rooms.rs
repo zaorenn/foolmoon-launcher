@@ -2,10 +2,12 @@
 //! says yes for themselves, and messages go from each PC straight to every other.
 
 use super::*;
-use wire::{Group, Member};
+use wire::{Act, Channel, Group, Member};
 
 /// The most people in a group: everyone's PC is connected to everyone's.
 pub const ROOM: usize = 24;
+/// The most channels beside the first.
+pub const CHANNELS: usize = 20;
 /// How long a group's code opens it.
 const CODE: u64 = 7 * 24 * 3600 * 1000;
 
@@ -20,6 +22,12 @@ fn tidy(mut g: Group) -> Group {
         m.hue %= 360;
         m.addrs.truncate(8);
     }
+    let mut seen = HashSet::new();
+    g.channels.retain(|c| c.id.len() == 9 && c.id.starts_with('c') && store::plain_id(&c.id) && seen.insert(c.id.clone()));
+    g.channels.truncate(CHANNELS);
+    g.channels.iter_mut().for_each(|c| c.name = wire::name(&c.name));
+    g.mods.retain(|m| g.members.iter().any(|x| x.id == *m));
+    g.mods.truncate(ROOM);
     g
 }
 
@@ -42,7 +50,7 @@ impl Engine {
             if members.len() > ROOM || st.book.rooms.len() >= 50 {
                 return Err("many".into());
             }
-            let group = Group { id: format!("g-{}", hex(&random::<16>())), name: wire::name(name), owner: self.me.clone(), members };
+            let group = Group { id: format!("g-{}", hex(&random::<16>())), name: wire::name(name), owner: self.me.clone(), members, ..Default::default() };
             st.book.rooms.push(store::Room { group: group.clone(), joined: true, muted: false });
             let chat = Chat::open(&self.disk, &group.id);
             st.chats.insert(group.id.clone(), chat);
@@ -114,7 +122,7 @@ impl Engine {
         {
             let mut st = self.st();
             let him = Member { id: owner.into(), name: wire::name(&hello.name), hue: hello.hue % 360, relay: None, addrs: vec![], joined: true };
-            let group = tidy(Group { id: door.id.clone(), name: door.name, owner: owner.into(), members: vec![him, self.as_member(&st)] });
+            let group = tidy(Group { id: door.id.clone(), name: door.name, owner: owner.into(), members: vec![him, self.as_member(&st)], ..Default::default() });
             if !fits(&group) || st.book.rooms.len() >= 50 {
                 return;
             }
@@ -148,6 +156,7 @@ impl Engine {
                 }
             } else if who != me {
                 r.group.members.retain(|m| m.id != who);
+                r.group.mods.retain(|m| m != who);
             }
             (r.group.clone(), !add)
         };
@@ -159,6 +168,98 @@ impl Engine {
         }
         self.room_tell(&group);
         Ok(())
+    }
+
+    /// Changes a group one looks after: here when it is one's own, else its owner's PC is asked to.
+    pub fn room_act(&self, id: &str, act: Act) -> Result<(), String> {
+        let owner = {
+            let st = self.st();
+            let r = st.room(id).filter(|r| r.joined).ok_or("owner")?;
+            if !st.leads(&self.me, id) || matches!(act, Act::Mod { .. }) && r.group.owner != self.me {
+                return Err("owner".into());
+            }
+            r.group.owner.clone()
+        };
+        if owner == self.me {
+            return self.room_do(id, act);
+        }
+        self.owe(&owner, Frame::GroupAct { id: id.into(), act });
+        Ok(())
+    }
+
+    pub(crate) fn room_asked(&self, peer: &str, id: &str, act: Act) {
+        let may = {
+            let st = self.st();
+            let Some(g) = st.book.rooms.iter().map(|r| &r.group).find(|g| g.id == id) else { return };
+            let of_theirs = matches!(&act, Act::Out { who } if g.owner == *who || g.mods.contains(who));
+            g.owner == self.me && g.mods.iter().any(|m| m == peer) && !of_theirs && !matches!(act, Act::Mod { .. })
+        };
+        if may {
+            let _ = self.room_do(id, act);
+        }
+    }
+
+    fn room_do(&self, id: &str, act: Act) -> Result<(), String> {
+        if let Act::Out { who } = act {
+            return self.room_member(id, &who, false);
+        }
+        let group = {
+            let mut st = self.st();
+            let me = self.me.clone();
+            let g = st.book.rooms.iter_mut().map(|r| &mut r.group).find(|g| g.id == id && g.owner == me).ok_or("owner")?;
+            match act {
+                Act::Name { name } => g.name = wire::name(&name),
+                Act::Channel { id, name, quiet } if id.is_empty() => {
+                    if g.channels.len() >= CHANNELS {
+                        return Err("many".into());
+                    }
+                    g.channels.push(Channel { id: format!("c{}", hex(&random::<4>())), name: wire::name(&name), quiet });
+                }
+                Act::Channel { id, name, quiet } => {
+                    let c = g.channels.iter_mut().find(|c| c.id == id).ok_or("missing")?;
+                    (c.name, c.quiet) = (wire::name(&name), quiet);
+                }
+                Act::ChannelDrop { id } => g.channels.retain(|c| c.id != id),
+                Act::Mod { who, on } => {
+                    g.mods.retain(|m| *m != who);
+                    if on && g.members.iter().any(|m| m.id == who && m.joined) && who != g.owner {
+                        g.mods.push(who);
+                    }
+                }
+                Act::Out { .. } => {}
+            }
+            g.clone()
+        };
+        self.channels_tend(id);
+        self.room_tell(&group);
+        Ok(())
+    }
+
+    /// The channels there are now have a conversation each, and those that are no more leave none behind.
+    fn channels_tend(&self, id: &str) {
+        let (over, call) = {
+            let mut st = self.st();
+            let now: Vec<String> = st.convs(true).into_iter().filter(|c| c != id && base(c) == id).collect();
+            for c in &now {
+                if !st.chats.contains_key(c) {
+                    let chat = Chat::open(&self.disk, c);
+                    st.chats.insert(c.clone(), chat);
+                }
+            }
+            let over: Vec<String> = st.chats.keys().filter(|c| *c != id && base(c) == id && !now.contains(c)).cloned().collect();
+            for c in &over {
+                st.forget(c);
+                st.going.remove(c);
+            }
+            let call = st.call.as_ref().is_some_and(|c| over.contains(&c.conv));
+            (over, call)
+        };
+        if call {
+            self.call_leave();
+        }
+        for c in over {
+            self.forget(&c);
+        }
     }
 
     fn room_tell(&self, group: &Group) {
@@ -188,6 +289,9 @@ impl Engine {
             }
             owner
         };
+        if yes {
+            self.channels_tend(id);
+        }
         self.owe(&owner, if yes { Frame::GroupJoin { id: id.into() } } else { Frame::GroupLeave { id: id.into() } });
         self.touch();
         self.wake.notify_one();
@@ -196,25 +300,30 @@ impl Engine {
 
     /// Leaves a group. Its maker leaving ends it.
     pub fn room_leave(&self, id: &str) {
-        if self.st().call.as_ref().is_some_and(|c| c.conv == id) {
+        if self.st().call.as_ref().is_some_and(|c| base(&c.conv) == id) {
             self.call_leave();
         }
         let members = {
             let mut st = self.st();
             let Some(at) = st.book.rooms.iter().position(|r| r.group.id == id) else { return };
             let r = st.book.rooms.remove(at);
-            st.chats.remove(id);
-            st.book.read.remove(id);
+            let all: Vec<String> = std::iter::once(id.to_string()).chain(r.group.channels.iter().map(|c| channel(id, &c.id))).collect();
+            for c in &all {
+                st.forget(c);
+            }
             st.book.room_codes.retain(|c| c.room != id);
-            r.group.members
+            (r.group.members, all)
         };
+        let (members, all) = members;
         for m in members.iter().filter(|m| m.id != self.me) {
             self.owe(&m.id, Frame::GroupLeave { id: id.into() });
         }
         for m in members {
             self.drop_stranger(&m.id);
         }
-        self.forget(id);
+        for c in all {
+            self.forget(&c);
+        }
         self.touch();
         self.changed();
     }
@@ -271,6 +380,7 @@ impl Engine {
             return;
         }
         let group = tidy(group);
+        let id = group.id.clone();
         let gone: Vec<String> = {
             let mut st = self.st();
             let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == group.id && r.group.owner == peer) else { return };
@@ -281,6 +391,7 @@ impl Engine {
         for g in gone {
             self.drop_stranger(&g);
         }
+        self.channels_tend(&id);
         self.touch();
         self.wake.notify_one();
         self.changed();
@@ -315,6 +426,7 @@ impl Engine {
                 }
             } else {
                 r.group.members.retain(|m| m.id != peer);
+                r.group.mods.retain(|m| m != peer);
                 if r.group.owner == me {
                     tell = Some(r.group.clone());
                 }

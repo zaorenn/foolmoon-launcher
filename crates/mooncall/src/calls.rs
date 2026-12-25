@@ -76,7 +76,7 @@ impl Engine {
                 return Ok(id);
             }
             st.call = Some(Call { id: id.clone(), conv: conv.into(), peers: BTreeSet::new(), asked: asked.clone(), open: false, since: 0, mine: true });
-            let group = st.book.rooms.iter().any(|r| r.group.id == conv).then(|| conv.to_string());
+            let group = st.room(conv).is_some().then(|| conv.to_string());
             (id, asked, group)
         };
         for p in asked {
@@ -110,7 +110,7 @@ impl Engine {
                 "call": st.call.as_ref().map(|c| json!({"id": c.id, "conv": c.conv, "peers": c.peers, "asked": c.asked, "since": c.since})),
                 "ringing": st.ringing.as_ref().map(|r| json!({"id": r.id, "conv": r.conv, "from": r.from, "name": st.name_of(&r.from),
                     "hue": st.book.friends.iter().find(|f| f.id == r.from).map(|f| f.hue), "muted": st.muted(&r.conv),
-                    "room": st.book.rooms.iter().find(|g| g.group.id == r.conv).map(|g| g.group.name.clone())})),
+                    "room": st.room_name(&r.conv)})),
             })
         };
         self.tell(v);
@@ -310,7 +310,7 @@ impl Engine {
             // the last one in a group's call is gone from it too: the others stop showing it
             let group = {
                 let st = self.st();
-                if st.book.rooms.iter().any(|r| r.group.id == c.conv) { st.people(&self.me, &c.conv) } else { vec![] }
+                if st.room(&c.conv).is_some() { st.people(&self.me, &c.conv) } else { vec![] }
             };
             for p in group {
                 self.send(&p, Frame::Leave { call: c.id.clone(), why: "left".into() });
@@ -338,7 +338,7 @@ impl Engine {
             let Some(c) = st.call.take() else { return };
             let people = st.people(&self.me, &c.conv);
             // a group's call goes on without this PC, and can be come back to
-            if !c.peers.is_empty() && st.book.rooms.iter().any(|r| r.group.id == c.conv) {
+            if !c.peers.is_empty() && st.room(&c.conv).is_some() {
                 st.going.insert(c.conv.clone(), Going { call: c.id.clone(), who: c.peers.clone() });
             }
             (c, people)

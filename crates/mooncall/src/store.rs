@@ -120,6 +120,35 @@ pub struct Book {
     /// What is kept above each conversation, the newest last.
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub pins: HashMap<String, Vec<String>>,
+    /// Not shown as here to anybody.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
+    /// How many seconds messages stay, for conversations in which they go by themselves.
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub fade: HashMap<String, u64>,
+    /// Those that will go, and when.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fading: Vec<(String, String, u64)>,
+    /// Written now, to be sent later.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub later: Vec<Later>,
+    /// Those who fetch letters from the account service.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub post: BTreeSet<String>,
+    /// The messages that lie there for each of them already.
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub posted: HashMap<String, BTreeSet<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Later {
+    pub id: String,
+    pub conv: String,
+    pub at: u64,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub re: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +224,20 @@ pub struct Message {
     pub pin: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// When it was written anew; 0: never.
+    #[serde(skip_serializing_if = "none")]
+    pub edited: u64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fwd: bool,
+    /// When it goes by itself; 0: it stays.
+    #[serde(skip_serializing_if = "none")]
+    pub until: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<crate::wire::Link>,
+}
+
+fn none(n: &u64) -> bool {
+    *n == 0
 }
 
 /// How many messages one file holds.
@@ -256,6 +299,25 @@ impl Chat {
         false
     }
 
+    /// Takes one out altogether. True when it was there.
+    pub fn drop(&mut self, disk: &Disk, id: &str) -> bool {
+        for n in (0..=self.last).rev() {
+            let p = self.page(disk, n);
+            if let Some(at) = p.iter().rposition(|m| m.id == id) {
+                p.remove(at);
+                self.dirty.insert(n);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Those `f` says yes to, the newest first: from the pages in memory, and which pages have to be read for the rest.
+    pub fn sift(&self, f: impl Fn(&Message) -> bool) -> (Vec<(u32, Message)>, Vec<String>) {
+        let here = self.pages.iter().flat_map(|(n, p)| p.iter().filter(|m| f(m)).map(|m| (*n, m.clone()))).rev().collect();
+        (here, (0..=self.last).rev().filter(|n| !self.pages.contains_key(n)).map(|n| format!("{}/{n}.json", self.dir)).collect())
+    }
+
     pub fn find(&mut self, disk: &Disk, id: &str) -> Option<Message> {
         let mut out = None;
         self.change(disk, id, |m| out = Some(m.clone()));
@@ -281,6 +343,28 @@ impl Chat {
                 }
             }
         }
+    }
+
+    /// This one, up to `n` before it, and all that came after: how a conversation is shown from an old message on.
+    pub fn since(&mut self, disk: &Disk, id: &str, n: usize) -> Vec<Message> {
+        let mut out = vec![];
+        for p in (0..=self.last).rev() {
+            let page = self.page(disk, p).clone();
+            let found = page.iter().any(|m| m.id == id);
+            out.splice(0..0, page);
+            if found {
+                break;
+            }
+        }
+        let Some(at) = out.iter().position(|m| m.id == id) else { return vec![] };
+        let first = out[0].id.clone();
+        if at < n {
+            let more = self.before(disk, Some(&first), n - at);
+            out.splice(0..0, more);
+        } else {
+            out.drain(..at - n);
+        }
+        out
     }
 
     /// Up to `n` messages before the one with this id (or the newest), oldest first.
