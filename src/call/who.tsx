@@ -3,6 +3,7 @@ import { Ic } from '../ui/icons';
 import { Avatar, type Conv, doing, Face, type Hearing, type Member, say, T, wayName } from './parts';
 import { sit } from './gift';
 import { Cover } from './profile';
+import { Effect } from './effects';
 import { Duo, hearLine, listen } from './hear';
 
 export function Who({ x, me, hue, hearing, when, onInfo, onPool, onBad }: { hue: number; hearing: Hearing; onBad: (t: string) => void; x: Conv; me: string; when: (ms: number) => string; onInfo: () => void; onPool: () => void }) {
@@ -11,6 +12,7 @@ export function Who({ x, me, hue, hearing, when, onInfo, onPool, onBad }: { hue:
     return (
       <aside className={'whos card' + (f.look?.hue2 != null ? ' tint' : '')} style={{ ['--hue' as string]: f.hue, ['--hue2' as string]: f.look?.hue2 ?? f.hue }} aria-label={x.name}>
         <Cover of={f.id} hue={f.hue} />
+        <Effect key={f.id + f.look?.effect} kind={f.look?.effect} />
         <span className="bigav"><Face who={f.id} hue={f.hue} on={x.live} size={80} /><i className={x.live ? 'on' : ''} />{st?.mood && <em key={st.mood}>{st.mood}</em>}</span>
         <div className="info">
           <b>{x.name}</b>{f.nick && f.nick !== f.name && <small>{f.name}</small>}

@@ -17,6 +17,9 @@
 - Where Pocket TTS cannot use a cloned voice, because your replies are not in Turkish, Settings says so beside it.
 - "Test" beside a voice engine now lets you hear it. It only looked whether the engine works, and stayed silent.
 
+### Your profile in MoonCall
+- Ten effects that drift over your card while a friend looks at it (snow, petals, fireflies, shooting stars…), six more frames and five more covers. All free. They play once and then rest, so an open chat costs nothing.
+
 ### Dictation is faster
 - The text is there right after you let the key go. With short sentences the preview could repeat itself for two to three seconds, and the final text waited for it.
 - Spoken without a key, in a room with a fan or with a sensitive microphone, it now notices that you stopped speaking.

@@ -47,6 +47,8 @@ use wire::{Frame, Status};
 const ALPN: &[u8] = b"foolmoon/call/1";
 /// How long a code opens the door.
 const INVITE: u64 = 24 * 3600 * 1000;
+/// One made for somebody who asked by @name: they may switch their PC on only days later.
+const ANSWER: u64 = 30 * INVITE;
 /// The most friends and codes there can be, so nothing grows without end.
 const MOST: usize = 200;
 
@@ -435,14 +437,21 @@ impl Engine {
 
     /// A new code. It lets in one person, once, within a day.
     pub fn invite(&self) -> Result<String, String> {
+        self.invite_until(INVITE)
+    }
+    /// The code for one who asked to be a friend and got a yes.
+    pub fn invite_answer(&self) -> Result<String, String> {
+        self.invite_until(ANSWER)
+    }
+    fn invite_until(&self, span: u64) -> Result<String, String> {
         let mut st = self.st();
         let t = now();
         st.book.invites.retain(|i| i.until > t);
-        if st.book.invites.len() >= 20 {
+        if st.book.invites.len() >= if span == INVITE { 20 } else { 60 } {
             return Err("many".into());
         }
         let secret = random::<16>();
-        let until = t + INVITE;
+        let until = t + span;
         self.where_now(&mut st);
         let code = self.code_for(&st, secret, until);
         st.book.invites.push(Invite { secret: hex(&secret), code: code.clone(), until });

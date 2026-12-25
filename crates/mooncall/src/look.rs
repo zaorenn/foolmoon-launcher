@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 /// A moving picture as it is kept, in bytes. Small enough to be there soon and to cost no program its breath.
 pub const PICTURE: usize = 3 * 1024 * 1024;
 const PIECE: usize = 120_000;
-pub const COVERS: &[&str] = &["fade", "stars", "waves", "rings", "dawn", "own"];
-pub const EDGES: &[&str] = &["line", "dash", "orbit", "aurora", "stars", "pulse"];
+pub const COVERS: &[&str] = &["fade", "stars", "waves", "rings", "dawn", "dusk", "grid", "silk", "dots", "peaks", "own"];
+pub const EDGES: &[&str] = &["line", "dash", "orbit", "aurora", "stars", "pulse", "petals", "crown", "ears", "flame", "halo", "gems"];
+/// What drifts over the card while somebody looks at it.
+pub const EFFECTS: &[&str] = &["snow", "petals", "sparks", "fireflies", "bubbles", "rain", "hearts", "confetti", "aurora", "shooting"];
 /// A picture that did not come is asked for again after this long.
 const AGAIN: Duration = Duration::from_secs(90);
 
@@ -24,6 +26,8 @@ pub struct Look {
     pub cover: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub edge: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub effect: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub about: String,
     /// The hash of their picture, and of the one behind their name.
@@ -134,13 +138,13 @@ pub fn fine(b: &[u8]) -> bool {
 pub fn tidy(l: Look) -> Look {
     let one = |s: String, of: &[&str]| if of.contains(&s.as_str()) { s } else { String::new() };
     let id = |s: String| if s.len() == 32 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) { s } else { String::new() };
-    Look { hue2: l.hue2.map(|h| h % 360), cover: one(l.cover, COVERS), edge: one(l.edge, EDGES), about: wire::text(&l.about).chars().take(190).collect(), pic: id(l.pic), back: id(l.back) }
+    Look { hue2: l.hue2.map(|h| h % 360), cover: one(l.cover, COVERS), edge: one(l.edge, EDGES), effect: one(l.effect, EFFECTS), about: wire::text(&l.about).chars().take(190).collect(), pic: id(l.pic), back: id(l.back) }
 }
 
 /// For the overview: a picture is named once it is here.
 pub(crate) fn brief(l: &Look, here: &HashSet<String>) -> Value {
     let id = |p: &String| if here.contains(p) { p.clone() } else { String::new() };
-    json!({"hue2": l.hue2, "cover": l.cover, "edge": l.edge, "about": l.about, "pic": id(&l.pic), "back": id(&l.back)})
+    json!({"hue2": l.hue2, "cover": l.cover, "edge": l.edge, "effect": l.effect, "about": l.about, "pic": id(&l.pic), "back": id(&l.back)})
 }
 
 impl Engine {
@@ -308,9 +312,11 @@ mod tests {
 
     #[test]
     fn a_look_from_outside_is_only_what_is_known() {
-        let l = tidy(Look { hue2: Some(725), cover: "url(x)".into(), edge: "orbit".into(), about: "a\u{202e}b".repeat(200), pic: "../../x".into(), back: "ab".repeat(16) });
+        let l = tidy(Look { hue2: Some(725), cover: "url(x)".into(), edge: "orbit".into(), effect: "script".into(), about: "a\u{202e}b".repeat(200), pic: "../../x".into(), back: "ab".repeat(16) });
         assert_eq!((l.hue2, l.cover.as_str(), l.edge.as_str(), l.pic.as_str(), l.back.len()), (Some(5), "", "orbit", "", 32));
         assert_eq!(l.about.chars().count(), 190);
+        assert!(l.effect.is_empty());
+        assert_eq!(tidy(Look { effect: "snow".into(), ..Look::default() }).effect, "snow");
         assert!(!l.about.contains('\u{202e}'));
     }
 

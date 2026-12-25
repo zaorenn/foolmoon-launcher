@@ -29,12 +29,15 @@
 .face:not(.on) .edge{opacity:.45}
 .face .edge.aurora{stroke-width:3;stroke-linecap:round}
 .face .edge.pulse{stroke-width:1.5}
-.face .edge.stars{stroke:none}
+.face .edge:is(.stars,.petals,.flame){stroke:none}
+.face .edge:is(.crown,.ears,.gems){stroke-width:1.600}
+.face .edge.halo{stroke-width:1.900}
+.face .edge.halo>circle{stroke:none}
 /* what moves is still, but for the one looked at: a large face, and whatever the pointer is on */
 .face>.mv{display:none;z-index:1}
 :root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.face.big,:is(button,.mem,.fr,.tile,.msg,.merow,.nf):hover .face)>.mv{display:block}
-:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge:is(.orbit,.aurora,.dash,.stars){animation:edge-turn 9s linear infinite}
-:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge.pulse{animation:edge-beat 1.8s ease-in-out infinite}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge:is(.orbit,.aurora,.dash,.stars,.petals,.gems){animation:edge-turn 9s linear infinite}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge:is(.pulse,.flame){animation:edge-beat 1.8s ease-in-out infinite}
 @keyframes edge-turn{to{rotate:1turn}}
 @keyframes edge-beat{50%{scale:1.07;opacity:.45}}
 .av2 .face .edge,.mav .face .edge{box-shadow:none!important}

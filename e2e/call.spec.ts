@@ -145,6 +145,19 @@ test('its settings open in the window, and the parts keep the size they were giv
   expect(await wide()).toBe(244);
 });
 
+test('an effect drifts over a card, stands still without motion, and is chosen by its name', async ({ page }) => {
+  const app = await open(page, 'call', { answers: { call_state: { ...SNAP, me: { ...SNAP.me, look: { cover: 'peaks', edge: 'crown', effect: 'snow' } }, friends: [friend(ELIF, 'Elif', 350, { look: { cover: 'dusk', edge: 'petals', effect: 'hearts' } })] } }, size: [1180, 800] });
+  await page.locator('.side').getByText('Elif').click();
+  await expect(page.locator('.whos .fx.hearts i').first()).toBeAttached();
+  expect(await page.locator('.whos .fx').evaluate(f => f.getAnimations({ subtree: true }).every(a => (a.effect!.getComputedTiming().endTime as number) < 12_000))).toBe(true);
+  await page.evaluate(() => { document.documentElement.dataset.anim = 'off'; });
+  await expect(page.locator('.whos .fx')).toBeHidden();
+  await page.evaluate(() => { delete document.documentElement.dataset.anim; });
+  await page.getByRole('button', { name: 'MoonCall settings' }).click();
+  await page.getByRole('radio', { name: 'Fireflies' }).click();
+  await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'call_do').map(c => (c.args as { what: { do: string; look?: { effect: string } } }).what).filter(w => w.do === 'look').at(-1)?.look?.effect).toBe('fireflies');
+});
+
 /** Two pictures of one pixel. */
 const GIF = 'R0lGODlhAQABAPAAAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAQABAAACAkQBACH5BAAKAAAALAAAAAABAAEAAAICTAEAOw==';
 test('a profile: a picture of one\'s own, cut to a circle, colours and a few words', async ({ page }) => {
@@ -170,7 +183,7 @@ test('a profile: a picture of one\'s own, cut to a circle, colours and a few wor
   await page.evaluate(() => { document.hasFocus = () => true; dispatchEvent(new Event('focus')); });
   await page.getByRole('button', { name: 'MoonCall settings' }).click();
   await page.getByRole('radio', { name: 'Dawn' }).click();
-  await expect.poll(() => did('look')).toEqual([{ do: 'look', look: { hue2: null, cover: 'dawn', edge: '', about: '' } }]);
+  await expect.poll(() => did('look')).toEqual([{ do: 'look', look: { hue2: null, cover: 'dawn', edge: '', effect: '', about: '' } }]);
   await page.getByRole('radio', { name: 'Orbit' }).click();
   await page.getByLabel('About me').fill('Hello');
   await page.getByLabel('About me').blur();

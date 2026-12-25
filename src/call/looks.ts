@@ -4,13 +4,13 @@
 import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
-export type Look = { hue2?: number | null; cover?: string; edge?: string; about?: string; /** The hashes of the picture, and of the one behind the name. */ pic?: string; back?: string };
+export type Look = { hue2?: number | null; cover?: string; edge?: string; /** What drifts over the card. */ effect?: string; about?: string; /** The hashes of the picture, and of the one behind the name. */ pic?: string; back?: string };
 export type Pic = { still: string; /** Empty when it does not move. */ moves: string };
 export type Seen = Look & { face?: Pic; behind?: Pic };
-export const COVERS = ['fade', 'stars', 'waves', 'rings', 'dawn'], EDGES = ['line', 'dash', 'orbit', 'aurora', 'stars', 'pulse'];
+export const COVERS = ['fade', 'stars', 'waves', 'rings', 'dawn', 'dusk', 'grid', 'silk', 'dots', 'peaks'], EDGES = ['line', 'dash', 'orbit', 'aurora', 'stars', 'pulse', 'petals', 'crown', 'ears', 'flame', 'halo', 'gems'];
 
 const all = new Map<string, Seen>(), pics = new Map<string, Pic>(), asked = new Set<string>(), ears = new Set<() => void>();
-const same = (a: Look | undefined, b: Look) => !!a && a.hue2 === b.hue2 && a.cover === b.cover && a.edge === b.edge && a.about === b.about && a.pic === b.pic && a.back === b.back;
+const same = (a: Look | undefined, b: Look) => !!a && a.hue2 === b.hue2 && a.cover === b.cover && a.edge === b.edge && (a.effect ?? '') === (b.effect ?? '') && a.about === b.about && a.pic === b.pic && a.back === b.back;
 const dress = (l: Look): Seen => ({ ...l, face: pics.get(l.pic ?? ''), behind: pics.get(l.back ?? '') });
 const news = () => { all.forEach((l, id) => { const n = dress(l); if (n.face !== l.face || n.behind !== l.behind) all.set(id, n); }); ears.forEach(f => f()); };
 

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic } from '../ui/icons';
 import { ask, Face, Hue, HUES, say, type Snap, T } from './parts';
+import { Effect, EFFECTS } from './effects';
 import { COVERS, EDGES, type Look, type Pic, useLook } from './looks';
 
 /** The face, and what stands behind the name. */
@@ -80,7 +81,7 @@ export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; o
   const set = (p: Look, b: { pic?: string; back?: string } = {}) => {
     onBad('');
     const l = { ...was, about: about.trim(), ...p };
-    return ask({ do: 'look', look: { hue2: l.hue2 ?? null, cover: l.cover ?? '', edge: l.edge ?? '', about: l.about ?? '' }, ...b }).then(load, fail);
+    return ask({ do: 'look', look: { hue2: l.hue2 ?? null, cover: l.cover ?? '', edge: l.edge ?? '', effect: l.effect ?? '', about: l.about ?? '' }, ...b }).then(load, fail);
   };
   const choose = (k: Kind) => { kind.current = k; file.current?.click(); };
   const pick = async (f?: File) => {
@@ -108,6 +109,7 @@ export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; o
     <div className="pf">
       <div className="pfcard">
         <Cover hue={me.hue} look={was} pic={behind} />
+        <Effect key={was.effect} kind={was.effect} />
         <button type="button" className="bigav pfface" onClick={() => choose('pic')} title={T.pfPic} aria-label={T.pfPic}><Face who={me.id} hue={me.hue} on size={80} /><em><Ic n="image" size={16} /></em></button>
         <span className="pfname"><b>{me.name}</b>{(about.trim() || !was.about) && <small>{about.trim() || T.pfAboutHint}</small>}</span>
       </div>
@@ -122,6 +124,7 @@ export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; o
         {HUES.map(h => <button key={h} type="button" role="radio" aria-checked={was.hue2 === h} aria-label={`${h}°`} className={was.hue2 === h ? 'on' : ''} onClick={() => set({ hue2: h })}><Face hue={h} on size={24} /></button>)}
       </span></div>
       {choice(T.pfCover, was.back ? [...COVERS, 'own'] : COVERS, was.cover ?? '', T.pfCovers, k => set({ cover: k }), k => <Cover hue={me.hue} look={{ ...was, cover: k }} pic={behind} />)}
+      <div className="pfrow"><b>{T.pfEffect}</b><span className="pfpick words" role="radiogroup" aria-label={T.pfEffect}>{['', ...EFFECTS].map(k => <button key={k} type="button" role="radio" aria-checked={(was.effect ?? '') === k} className={(was.effect ?? '') === k ? 'on' : ''} onClick={() => set({ effect: k })}>{T.pfEffects[k || 'none']}</button>)}</span></div>
       {choice(T.pfEdge, EDGES, was.edge ?? '', T.pfEdges, k => set({ edge: k }), k => <Face hue={me.hue} on size={26} look={{ ...was, edge: k, pic: '' }} />)}
     </div>
   );

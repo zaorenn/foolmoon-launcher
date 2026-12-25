@@ -96,6 +96,12 @@ function Edge({ kind, hue, hue2 }: { kind: string; hue: number; hue2: number }) 
     <svg className={'edge ' + kind} viewBox="0 0 40 40" style={{ ['--hue2' as string]: hue2 }}>
       {kind === 'aurora' && <linearGradient id={two} x1="0" y1="0" x2="1" y2="1"><stop stopColor={`hsl(${hue} 85% 68%)`} /><stop offset=".5" stopColor={`hsl(${hue2} 90% 72%)`} stopOpacity=".25" /><stop offset="1" stopColor={`hsl(${hue2} 88% 64%)`} /></linearGradient>}
       {kind === 'stars' ? STARS.map(([x, y, r]) => <path key={x} className="sat" d={`M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`} />) : <circle cx="20" cy="20" r="18.6" style={kind === 'aurora' ? { stroke: `url(#${two})` } : undefined} />}
+      {kind === 'petals' && Array.from({ length: 10 }, (_, i) => <ellipse key={i} className="sat" cx="20" cy="1.200" rx="2" ry="3.400" transform={`rotate(${i * 36} 20 20)`} />)}
+      {kind === 'gems' && [45, 135, 225, 315].map(a => <path key={a} className="sat" d="M20-2.500l2.800 3.900L20 5.300l-2.800-3.900Z" transform={`rotate(${a} 20 20)`} />)}
+      {kind === 'flame' && Array.from({ length: 12 }, (_, i) => <path key={i} className="sat" d={i % 2 ? 'M17.500 2.600Q20.500 0 20-2.800Q23.500 0 22.500 2.600Z' : 'M17 2.600Q20 1 20.800-5.500Q24.500-.5 23 2.600Z'} transform={`rotate(${i * 30} 20 20)`} />)}
+      {kind === 'crown' && <path className="sat" d="M11.500 2.500 10-6l5.500 3.800L20-8.500l4.500 6.300L30-6l-1.500 8.500Q20-.8 11.500 2.500Z" />}
+      {kind === 'ears' && <><path className="sat" d="M3.500 11.500 3-4.500 15 2Q8 5 3.500 11.500Z" /><path className="sat" d="M36.500 11.500 37-4.500 25 2Q32 5 36.500 11.500Z" /></>}
+      {kind === 'halo' && <ellipse cx="20" cy="-3.500" rx="10.500" ry="2.900" />}
       {kind === 'orbit' && <circle className="sat" cx="33.2" cy="6.8" r="3" />}
     </svg>
   );
