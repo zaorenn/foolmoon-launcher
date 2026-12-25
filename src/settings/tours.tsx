@@ -23,9 +23,9 @@ export function Tours() {
   return (
     <div className="tours">
       <div className="field"><div className="ft"><span className="fth"><b>{T.title}</b></span><small>{T.sub}</small></div></div>
-      <div className="guide-cats">
+      <div className="tour-row">
         {TOURS.map(id => (
-          <button key={id} type="button" className="guide-chip" title={`${T.show}: ${T.tours[id].name}`} onClick={() => { tourAgain(id); openIt(id).catch(() => {}); }}>
+          <button key={id} type="button" className="tour-chip" title={`${T.show}: ${T.tours[id].name}`} onClick={() => { tourAgain(id); openIt(id).catch(() => {}); }}>
             <Ic n={ICON[id]} sw={1.8} size={13} /> {T.tours[id].name}
           </button>
         ))}
