@@ -66,12 +66,14 @@ fn steam_load(kv: &HashMap<String, String>) -> Option<(&'static str, u64, u64)> 
     if f & 0x800 != 0 {
         return None;
     }
-    let state = if f & PUTS != 0 || (total > 0 && done >= total) {
+    let state = if f & PUTS != 0 {
+        "finishing"
+    } else if f & PAUSED != 0 && f & LOADS == 0 {
+        "paused"
+    } else if total > 0 && done >= total {
         "finishing"
     } else if f & LOADS != 0 {
         "active"
-    } else if f & PAUSED != 0 {
-        "paused"
     } else {
         "waiting"
     };
@@ -437,6 +439,7 @@ mod tests {
         assert_eq!(of(2 | 512 | 1024, 40, 100), Some(("paused", 40, 100)));
         assert_eq!(of(6, 0, 100), Some(("waiting", 0, 100)), "an update is due");
         assert_eq!(of(0x20_0002, 100, 100), Some(("finishing", 100, 100)));
+        assert_eq!(of(1574, 100, 100), Some(("paused", 100, 100)), "all of it is here, but it was stopped before it was put in");
         assert_eq!(of(0x800, 0, 0), None);
     }
 

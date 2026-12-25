@@ -261,6 +261,10 @@ pub fn playing() -> Option<(String, String, u64)> {
     NOW.guard().clone()
 }
 
+/// Programs that Steam sells beside its games and that run all day behind everything: they are in the library, but nobody plays them.
+/// Wallpaper Engine, Lossless Scaling, OBS, Blender, Soundpad, Borderless Gaming, SteamVR, DisplayFusion, Live2DViewerEX, VTube Studio, FPS Monitor.
+const NOT_PLAYED: [&str; 11] = ["steam:431960", "steam:993090", "steam:1905180", "steam:365670", "steam:629520", "steam:388080", "steam:250820", "steam:227260", "steam:616720", "steam:1325860", "steam:274920"];
+
 /// The game a program belongs to: the one with the longest folder around it. Pure.
 fn game_of<'a>(exe: &str, games: &'a [(String, String, String)]) -> Option<&'a (String, String, String)> {
     let e = exe.to_lowercase();
@@ -294,7 +298,7 @@ pub fn start(app: AppHandle) {
         let mut unsaved = 0.0;
         loop {
             if first || read.elapsed() > Duration::from_secs(300) {
-                games = library(Duration::from_secs(200)).into_iter().filter(|i| i.installed && i.dir.components().count() > 1).map(|i| (i.id, i.name, i.dir.to_string_lossy().trim_end_matches('\\').to_lowercase())).collect();
+                games = library(Duration::from_secs(200)).into_iter().filter(|i| i.installed && i.dir.components().count() > 1 && !NOT_PLAYED.contains(&i.id.as_str())).map(|i| (i.id, i.name, i.dir.to_string_lossy().trim_end_matches('\\').to_lowercase())).collect();
                 known.clear();
                 (read, first) = (Instant::now(), false);
             }
