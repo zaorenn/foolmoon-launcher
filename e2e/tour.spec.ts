@@ -31,17 +31,57 @@ test('the launcher opens its list for the tour, and closes it after', async ({ p
   expect((await kept(page)).launcher).toBe('done');
 });
 
-test('typing goes on under the tour, and Esc ends the tour before anything else', async ({ page }) => {
+test('typing goes on under the tour and ends it for good; Esc ends the tour before anything else', async ({ page }) => {
   const app = await open(page, 'launcher', { tours: true, size: [760, 480] });
   await expect(card(page)).toBeVisible();
   await page.keyboard.type('no');
   await expect(page.locator('.tour')).toHaveCount(0);
   await expect(page.locator('.sbar input')).toHaveValue('no');
   await page.locator('.sbar input').fill('');
+  await expect(page.locator('.lch.bare')).toHaveCount(1);
+  await expect(page.locator('.tour')).toHaveCount(0);
+  expect((await kept(page)).launcher).toBe('done');
+  await app.emit('fm-tour', 'launcher');
   await expect(card(page)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.tour')).toHaveCount(0);
   expect((await app.calls()).filter(c => c.cmd === 'launcher_hide')).toEqual([]);
+});
+
+// The window goes back to its bar by itself when it is hidden (hide_launcher). With the tour still open the page has to ask for
+// the room again when it is shown, or the card and the results are cut off for good.
+test('closed and opened again with the tour still there, the launcher asks for its room again', async ({ page }) => {
+  const app = await open(page, 'launcher', { tours: true, size: [760, 480] });
+  await expect(card(page)).toBeVisible();
+  const fits = async () => (await app.calls()).filter(c => c.cmd === 'launcher_fit').map(c => (c.args as { open: boolean }).open);
+  const before = (await fits()).length;
+  await app.emit('launcher-hide', null);
+  await app.emit('launcher-show', null);
+  await expect.poll(async () => (await fits()).length).toBeGreaterThan(before);
+  await page.waitForTimeout(400);
+  expect((await fits()).at(-1)).toBe(true);
+  await page.keyboard.type('no');
+  await page.waitForTimeout(400);
+  expect((await fits()).at(-1)).toBe(true);
+});
+
+test('the ring lies around the search box also when the launcher stands free in its window', async ({ page }) => {
+  await open(page, 'launcher', { tours: true, size: [810, 534] });
+  await page.evaluate(() => { const r = document.documentElement; r.dataset.frame = 'own'; r.style.setProperty('--room', '30px'); });
+  await expect.poll(async () => {
+    const box = (await page.locator('.sbar input').boundingBox())!, ring = (await page.locator('.tour-ring').boundingBox())!;
+    return [box.x > 30, Math.round(box.x - ring.x), Math.round(box.y - ring.y)];
+  }).toEqual([true, 4, 4]);
+});
+
+test('a window too small for the card shows no piece of it, and shows it once there is room', async ({ page }) => {
+  await open(page, 'launcher', { tours: true, size: [760, 72] });
+  await page.waitForTimeout(1800);
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.locator('.tour-ring')).toHaveCount(0);
+  await page.setViewportSize({ width: 760, height: 480 });
+  await expect(card(page)).toBeVisible();
+  await expect(card(page).locator('.tour-dots i').first()).toHaveClass('on');
 });
 
 for (const [win, size, steps, answers] of [

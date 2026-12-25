@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0-beta.23
+### The search window
+- The first tip in the search window left it as small as its bar: the tip was cut off and no results came, whatever was typed. The window now takes its room each time it is shown, a tip is only drawn where it fits whole and beside what it speaks of, and typing ends the tips for good.
+
 ## 0.9.0-beta.22
 ### Answer without "Hey Moon"
 - While MoonAgent waits for a yes or a no, just say "yes" or "no". Asked for by voice, it listens for that answer (a minute at most) even with the wake word off. In a call it still takes the name or the key, so a "yes" to a friend allows nothing.

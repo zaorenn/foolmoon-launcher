@@ -818,7 +818,10 @@ function Launcher() {
     if (!bare) { api.launcherFit(true).catch(() => {}); return; }
     const t = setTimeout(() => api.launcherFit(false).catch(() => {}), 150);
     return () => clearTimeout(t);
-  }, [bare]);
+    // `rev` too: hidden, the window goes back to the bar by itself, so each time it is shown it is told again how much it needs
+  }, [bare, rev]);
+  // somebody who types knows what the box is for: the tour is over, and does not come back when the box is emptied
+  useEffect(() => { if (touring && q) toured(); }, [touring, q]);
   const findTop = () => setTop(firstInView(list.current));
   useLayoutEffect(findTop, [rows, off, view.k]);
 

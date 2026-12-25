@@ -1,6 +1,7 @@
 // A short tour of a window, shown the first time it is opened: a card beside the thing it speaks of, a few steps
 // at most, gone for good with one press. Settings ▸ Guide shows any of them again, or turns them all off.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic } from './icons';
 import { emit, lang, on } from './bridge';
@@ -58,6 +59,8 @@ export function Tour({ id, onEnd }: { id: TourId; onEnd: () => void }) {
       const e = seen(AT[id][n]), c = card.current;
       if (!e) { setAt(null); return; }
       if (!c) return;
+      // no room for the card (the launcher is still only its bar): nothing is drawn rather than a piece of it
+      if (c.offsetHeight + 16 > innerHeight || c.offsetWidth + 16 > innerWidth) { setAt(null); return; }
       const box = boxOf(e), p = placed(box, c.offsetWidth, c.offsetHeight, innerWidth, innerHeight);
       setAt(a => (a && a.x === p.x && a.y === p.y && a.box.x === box.x && a.box.y === box.y && a.box.w === box.w && a.box.h === box.h ? a : { box, ...p }));
     };
@@ -79,12 +82,13 @@ export function Tour({ id, onEnd }: { id: TourId; onEnd: () => void }) {
   const next = later(n);
   useEffect(() => {
     if (at) return;
-    const t = setTimeout(() => { const i = later(n); if (i > 0) setN(i); }, 1200);
+    const t = setTimeout(() => { if (seen(AT[id][n])) return; const i = later(n); if (i > 0) setN(i); }, 1200);
     return () => clearTimeout(t);
   });
 
   const w = words[n];
-  return (
+  // on the page itself: the launcher keeps clear room around its content, which moved the ring and the card by that much
+  return createPortal(
     <>
       {at && <i className="tour-ring" aria-hidden="true" style={{ left: at.box.x - 4, top: at.box.y - 4, width: at.box.w + 8, height: at.box.h + 8 }} />}
       <div className={'tour' + (at ? '' : ' wait')} ref={card} role="dialog" aria-label={T.tours[id].name} aria-live="polite" style={at ? { left: at.x, top: at.y } : undefined} onMouseDown={e => e.stopPropagation()}>
@@ -96,7 +100,8 @@ export function Tour({ id, onEnd }: { id: TourId; onEnd: () => void }) {
           <button type="button" className="tour-go" onClick={() => { if (next > 0) return setN(next); invoke('trophies_did', { id: 'tour' }).catch(() => {}); onEnd(); }}>{next > 0 ? T.next : <><Ic n="check" sw={2.2} size={13} />{T.done}</>}</button>
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
