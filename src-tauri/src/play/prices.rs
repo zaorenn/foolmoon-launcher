@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 const WHO: &str = "game-price-client/1.0";
-const SHARK: &str = "https://www.cheapshark.com";
+pub const SHARK: &str = "https://www.cheapshark.com";
 
 /// One shop's price for a game.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -56,18 +56,55 @@ pub struct Wish {
 /// One for all, so that a way to a shop that is open is used again.
 fn agent() -> &'static ureq::Agent {
     static ONE: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
-    ONE.get_or_init(|| ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(5))).timeout_global(Some(Duration::from_secs(12))).http_status_as_error(true).build().into())
+    ONE.get_or_init(|| ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(4))).timeout_global(Some(Duration::from_secs(12))).http_status_as_error(false).build().into())
+}
+/// The shops whose door did not open, or that asked to be left alone, and until when: nobody waits for them meanwhile, so that one
+/// of them does not hold up the others.
+static SHUT: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+/// When a shop last answered: one that just did is not down because a single way to it stayed closed.
+static HEARD: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+fn heard(url: &str) {
+    HEARD.guard().get_or_insert_default().insert(door(url).into(), Instant::now());
+}
+fn heard_lately(url: &str) -> bool {
+    HEARD.guard().get_or_insert_default().get(door(url)).is_some_and(|t| t.elapsed() < Duration::from_secs(120))
+}
+fn door(url: &str) -> &str {
+    url.split('/').nth(2).unwrap_or_default()
+}
+fn is_shut(url: &str) -> bool {
+    SHUT.guard().get_or_insert_default().get(door(url)).is_some_and(|t| *t > Instant::now())
+}
+fn shut(url: &str, secs: u64) {
+    SHUT.guard().get_or_insert_default().insert(door(url).into(), Instant::now() + Duration::from_secs(secs.clamp(5, 300)));
 }
 pub fn bytes(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let one = || agent().get(url).header("User-Agent", WHO).call().and_then(|mut r| r.body_mut().with_config().limit(limit).read_to_vec());
+    if is_shut(url) {
+        return Err("no answer".into());
+    }
+    let one = || {
+        let mut r = agent().get(url).header("User-Agent", WHO).call()?;
+        heard(url);
+        if !r.status().is_success() {
+            if r.status().as_u16() == 429 {
+                shut(url, r.headers().get("retry-after").and_then(|h| h.to_str().ok()?.trim().parse().ok()).unwrap_or(60));
+            }
+            return Err(ureq::Error::StatusCode(r.status().as_u16()));
+        }
+        r.body_mut().with_config().limit(limit).read_to_vec()
+    };
     match one() {
+        Err(e @ ureq::Error::Timeout(ureq::Timeout::Connect)) if !heard_lately(url) => {
+            shut(url, 60);
+            Err(e)
+        }
         // a shop that says no is not asked again; a way that did not open is tried once more
         Err(e) if !matches!(e, ureq::Error::StatusCode(_) | ureq::Error::BodyExceedsLimit(_)) => one(),
         r => r,
     }
     .map_err(|e| e.to_string())
 }
-fn get(url: &str) -> Result<Value, String> {
+pub fn get(url: &str) -> Result<Value, String> {
     serde_json::from_slice(&bytes(url, 8 << 20)?).map_err(|e| e.to_string())
 }
 
@@ -77,24 +114,31 @@ fn locale(what: u32) -> Option<String> {
     (n > 1).then(|| String::from_utf16_lossy(&b[..n as usize - 1]))
 }
 /// The country Windows is set to, in two letters.
-fn country() -> String {
+pub fn country() -> String {
     let mut b = [0u16; 8];
     let n = unsafe { windows::Win32::Globalization::GetUserDefaultGeoName(&mut b) };
     let c = if n > 1 { String::from_utf16_lossy(&b[..n as usize - 1]) } else { String::new() };
     if c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()) { c } else { "US".into() }
 }
 /// The money of the user's settings.
-fn money() -> String {
+pub fn money() -> String {
     locale(windows::Win32::Globalization::LOCALE_SINTLSYMBOL).filter(|c| c.len() == 3).unwrap_or_else(|| "USD".into())
 }
-fn at_home(p: &mut Price) {
+pub fn at_home(p: &mut Price) {
     p.here = crate::convert::change(p.now, &p.cur, &money());
 }
 
 /// What Steam's shop says of up to fifty of its numbers.
 pub fn steam_items(ids: &[String], assets: bool) -> Result<Vec<Value>, String> {
+    steam_ask(ids, json!({"include_assets": assets}))
+}
+/// A game's films and pictures.
+pub fn steam_seen(id: &str) -> Result<Value, String> {
+    Ok(steam_ask(&[id.to_string()], json!({"include_trailers": true, "include_screenshots": true}))?.into_iter().next().unwrap_or_default())
+}
+fn steam_ask(ids: &[String], what: Value) -> Result<Vec<Value>, String> {
     let ids: Vec<Value> = ids.iter().filter_map(|i| i.parse::<u32>().ok()).map(|i| json!({"appid": i})).collect();
-    let q = json!({"ids": ids, "context": {"language": if crate::tools::tr() { "turkish" } else { "english" }, "country_code": country()}, "data_request": {"include_assets": assets}});
+    let q = json!({"ids": ids, "context": {"language": if crate::tools::tr() { "turkish" } else { "english" }, "country_code": country()}, "data_request": what});
     let v = get(&format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json={}", enc(&q.to_string())))?;
     v["response"]["store_items"].as_array().cloned().ok_or_else(|| "empty".into())
 }
@@ -105,7 +149,7 @@ pub fn steam_items(ids: &[String], assets: bool) -> Result<Vec<Value>, String> {
 fn sign(s: &str) -> Option<&'static str> {
     [("TL", "TRY"), ("₺", "TRY"), ("€", "EUR"), ("£", "GBP"), ("CDN$", "CAD"), ("A$", "AUD"), ("R$", "BRL"), ("zł", "PLN"), ("₴", "UAH"), ("₹", "INR"), ("¥", "JPY"), ("₩", "KRW"), ("CHF", "CHF"), ("руб", "RUB"), ("₸", "KZT"), ("kr", "NOK"), ("$", "USD")].iter().find(|(a, _)| s.contains(a)).map(|x| x.1)
 }
-fn steam_price(v: &Value) -> Option<Price> {
+pub fn steam_price(v: &Value) -> Option<Price> {
     let id = v["appid"].as_u64()?;
     let base = Price { shop: "Steam".into(), url: format!("https://store.steampowered.com/app/{id}"), cur: "USD".into(), ..Default::default() };
     if v["is_free"] == true {
@@ -117,14 +161,14 @@ fn steam_price(v: &Value) -> Option<Price> {
     let until = p["active_discounts"].as_array().and_then(|d| d.iter().filter_map(|d| d["discount_end_date"].as_u64()).max()).unwrap_or(0);
     Some(Price { now, was: cents("original_price_in_cents").unwrap_or(now), off: p["discount_pct"].as_u64().unwrap_or(0) as u32, cur: sign(p["formatted_final_price"].as_str()?)?.into(), until, ..base })
 }
-fn gog_price(p: &Value) -> Option<Price> {
+pub fn gog_price(p: &Value) -> Option<Price> {
     let n = |k: &str| p["price"][k]["amount"].as_str().and_then(|s| s.parse::<f64>().ok());
     let (now, was) = (n("finalMoney")?, n("baseMoney")?);
     let off = if was > 0.0 { ((1.0 - now / was) * 100.0).round() as u32 } else { 0 };
     Some(Price { shop: "GOG".into(), title: p["title"].as_str()?.into(), now, was, off, cur: p["price"]["finalMoney"]["currency"].as_str()?.into(), url: p["storeLink"].as_str()?.into(), ..Default::default() })
 }
-/// The price anybody pays: an offer for members only names what one has to have.
-fn ms_price(p: &Value) -> Option<Price> {
+/// The price anybody pays for it on a PC: an offer for members only names what one has to have, and many games are for the console only.
+pub fn ms_price(p: &Value) -> Option<Price> {
     let id = p["ProductId"].as_str()?;
     let (mut now, mut was, mut cur, mut until) = (f64::MAX, 0.0, String::new(), 0);
     for d in p["DisplaySkuAvailabilities"].as_array()? {
@@ -133,7 +177,9 @@ fn ms_price(p: &Value) -> Option<Price> {
             let member = a["Remediations"].as_array().is_some_and(|r| !r.is_empty());
             let o = &a["OrderManagementData"]["Price"];
             let (Some(l), Some(m)) = (o["ListPrice"].as_f64(), o["MSRP"].as_f64()) else { continue };
-            if d["Sku"]["SkuType"] == "trial" || !can || member || l >= now {
+            let on = a["Conditions"]["ClientConditions"]["AllowedPlatforms"].as_array();
+            let here = on.is_none_or(|l| l.is_empty() || l.iter().any(|x| x["PlatformName"].as_str().is_some_and(|n| n != "Windows.Xbox")));
+            if d["Sku"]["SkuType"] == "trial" || !can || member || !here || l >= now {
                 continue;
             }
             (now, was, cur) = (l, m, o["CurrencyCode"].as_str().unwrap_or("USD").to_string());
@@ -157,10 +203,11 @@ fn when(s: &str) -> Option<u64> {
     u64::try_from(days * 86_400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19)?).ok()
 }
 /// CheapShark's numbers for the shops it knows (Steam and GOG are asked themselves).
-const SHOPS: [(&str, &str); 11] = [
-    ("25", "Epic"), ("3", "Green Man Gaming"), ("15", "Fanatical"), ("11", "Humble"), ("13", "Ubisoft"), ("2", "GamersGate"), ("21", "WinGameStore"), ("23", "GameBillet"), ("27", "Gamesplanet"), ("30", "IndieGala"), ("35", "DreamGame"),
+pub const SHOPS: [(&str, &str); 11] = [
+    // (Humble no longer tells its prices there)
+    ("25", "Epic"), ("3", "Green Man Gaming"), ("15", "Fanatical"), ("13", "Ubisoft"), ("2", "GamersGate"), ("21", "WinGameStore"), ("23", "GameBillet"), ("27", "Gamesplanet"), ("30", "IndieGala"), ("35", "DreamGame"), ("32", "AllYouPlay"),
 ];
-fn shark_price(d: &Value) -> Option<Price> {
+pub fn shark_price(d: &Value) -> Option<Price> {
     let shop = SHOPS.iter().find(|s| d["storeID"] == s.0)?.1;
     let n = |v: &Value| v.as_str().and_then(|s| s.parse::<f64>().ok());
     let now = n(&d["price"]).or_else(|| n(&d["salePrice"]))?;
@@ -174,24 +221,29 @@ fn same(want: &str, title: &str) -> bool {
     !w.is_empty() && (w == h || h.strip_prefix(&format!("{w} ")).is_some_and(edition))
 }
 /// The one with the very name, or else the first edition of it.
-fn choose<'a>(want: &str, all: &'a [Value], title: impl Fn(&Value) -> String) -> Option<&'a Value> {
-    all.iter().find(|p| norm(&title(p)) == norm(want)).or_else(|| all.iter().find(|p| same(want, &title(p))))
+pub fn choose<'a>(want: &str, all: &'a [Value], title: impl Fn(&Value) -> String) -> Option<&'a Value> {
+    choices(want, all, title).into_iter().next()
+}
+fn choices<'a>(want: &str, all: &'a [Value], title: impl Fn(&Value) -> String) -> Vec<&'a Value> {
+    let mut l: Vec<&Value> = all.iter().filter(|p| same(want, &title(p))).collect();
+    l.sort_by_key(|p| norm(&title(p)) != norm(want));
+    l
 }
 
 /* ---------- one game ---------- */
 
-fn gog_find(q: &str, n: u32) -> Result<Vec<Value>, String> {
+pub fn gog_find(q: &str, n: u32) -> Result<Vec<Value>, String> {
     let v = get(&format!("https://catalog.gog.com/v1/catalog?limit={n}&query=like:{}&countryCode={}&currencyCode=USD&locale=en-US&productType=in:game,pack", enc(q).replace('+', "%20"), country()))?;
     Ok(v["products"].as_array().cloned().unwrap_or_default())
 }
-fn ms_find(q: &str) -> Result<Vec<Value>, String> {
+pub fn ms_find(q: &str) -> Result<Vec<Value>, String> {
     let v = get(&format!("https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market={}&languages={}&productFamilyNames=Games&query={}", country(), lang(), enc(q)))?;
     Ok(v["Results"].as_array().into_iter().flatten().flat_map(|r| r["Products"].as_array().cloned().unwrap_or_default()).collect())
 }
 fn lang() -> &'static str {
     if crate::tools::tr() { "tr-TR" } else { "en-US" }
 }
-fn ms_products(ids: &[String]) -> Result<Vec<Value>, String> {
+pub fn ms_products(ids: &[String]) -> Result<Vec<Value>, String> {
     let v = get(&format!("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market={}&languages={}&MS-CV=a.1", ids.join(","), country(), lang()))?;
     Ok(v["Products"].as_array().cloned().unwrap_or_default())
 }
@@ -207,44 +259,140 @@ pub struct Found {
     money: String,
 }
 
-type Part = Result<(Vec<Price>, Option<(f64, u64)>), String>;
-/// Asks every shop at the same time.
-fn everywhere(name: &str, steam: &str) -> Found {
-    let ask = |shop: &str| -> Part {
-        let one = |p: Option<Price>| Ok((p.into_iter().collect(), None));
-        match shop {
-            "Steam" if steam.is_empty() => {
-                let v = get(&format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc={}", enc(name), country()))?;
-                let all = v["items"].as_array().cloned().unwrap_or_default();
-                let Some(id) = choose(name, &all, |p| p["name"].as_str().unwrap_or_default().into()).and_then(|p| p["id"].as_u64()) else { return one(None) };
-                one(steam_items(&[id.to_string()], false)?.first().and_then(steam_price))
-            }
-            "Steam" => one(steam_items(&[steam.to_string()], false)?.first().and_then(steam_price)),
-            "GOG" => one(choose(name, &gog_find(name, 12)?, |p| p["title"].as_str().unwrap_or_default().into()).and_then(gog_price)),
-            "Microsoft" => {
-                let l = ms_find(name)?;
-                let Some(id) = choose(name, &l, |p| p["Title"].as_str().unwrap_or_default().into()).and_then(|p| p["ProductId"].as_str()) else { return one(None) };
-                one(ms_products(&[id.to_string()])?.first().and_then(ms_price))
-            }
-            _ => {
-                let l = match steam.is_empty() {
-                    false => get(&format!("{SHARK}/api/1.0/games?steamAppID={}", enc(steam)))?,
-                    true => get(&format!("{SHARK}/api/1.0/games?title={}&limit=20", enc(name)))?,
-                };
-                let all = l.as_array().cloned().unwrap_or_default();
-                let g = if steam.is_empty() { choose(name, &all, |p| p["external"].as_str().unwrap_or_default().into()) } else { all.first() };
-                let Some(id) = g.and_then(|g| g["gameID"].as_str()) else { return one(None) };
-                let v = get(&format!("{SHARK}/api/1.0/games?id={}", enc(id)))?;
-                let low = v["cheapestPriceEver"]["price"].as_str().and_then(|p| p.parse().ok()).zip(v["cheapestPriceEver"]["date"].as_u64());
-                Ok((v["deals"].as_array().into_iter().flatten().filter_map(shark_price).collect(), low))
-            }
+/// A game to ask the shops about. `steam` is its number there, when it is known.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Ask {
+    pub name: String,
+    pub steam: String,
+}
+
+/// Does the same with each, up to eight at a time; the answers come in the order of the list.
+pub fn par<T: Sync, R: Send>(l: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut all: Vec<(usize, R)> = std::thread::scope(|s| {
+        let work: Vec<_> = (0..l.len().min(8))
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = vec![];
+                    while let Some((i, x)) = Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).and_then(|i| Some((i, l.get(i)?))) {
+                        mine.push((i, f(x)));
+                    }
+                    mine
+                })
+            })
+            .collect();
+        work.into_iter().flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    all.sort_by_key(|x| x.0);
+    all.into_iter().map(|x| x.1).collect()
+}
+
+type Low = Option<(f64, u64)>;
+type Part = Result<(Vec<Price>, Low), String>;
+fn one(p: Option<Price>) -> Part {
+    Ok((p.into_iter().collect(), None))
+}
+/// Finds what each game is called in a shop, and then asks for all those at once. `many`: how many fit into one question.
+fn in_two(asks: &[Ask], many: usize, find: impl Fn(&Ask) -> Result<Option<String>, String> + Sync, read: impl Fn(&[String]) -> Result<HashMap<String, (Vec<Price>, Low)>, String>) -> Vec<Part> {
+    let ids = par(asks, find);
+    let mut want: Vec<String> = ids.iter().flatten().flatten().cloned().collect();
+    want.sort();
+    want.dedup();
+    let mut got: HashMap<String, Result<(Vec<Price>, Low), String>> = HashMap::new();
+    for some in want.chunks(many) {
+        match read(some) {
+            Ok(mut m) => got.extend(some.iter().map(|i| (i.clone(), Ok(m.remove(i).unwrap_or_default())))),
+            Err(e) => got.extend(some.iter().map(|i| (i.clone(), Err(e.clone())))),
         }
-    };
-    let mut f = Found { money: money(), ..Default::default() };
-    std::thread::scope(|s| {
-        let all: Vec<_> = ["Steam", "GOG", "Microsoft", "CheapShark"].map(|n| (n, s.spawn(move || ask(n)))).into_iter().collect();
-        for (n, h) in all {
-            match h.join().unwrap_or_else(|_| Err("stopped".into())) {
+    }
+    ids.into_iter().map(|i| i?.map_or_else(|| one(None), |i| got.get(&i).cloned().unwrap_or_else(|| one(None)))).collect()
+}
+fn ask(shop: &str, asks: &[Ask]) -> Vec<Part> {
+    let num = |v: &Value| v.as_str().and_then(|p| p.parse::<f64>().ok());
+    match shop {
+        "Steam" => in_two(
+            asks,
+            50,
+            |a| if a.steam.is_empty() { super::shelf::steam_number(&a.name) } else { Ok(Some(a.steam.clone())) },
+            |ids| Ok(steam_items(ids, false)?.iter().filter_map(|v| Some((v["appid"].as_u64()?.to_string(), (steam_price(v).into_iter().collect(), None)))).collect()),
+        ),
+        "GOG" => par(asks, |a| one(choose(&a.name, &gog_find(&a.name, 12)?, |p| p["title"].as_str().unwrap_or_default().into()).and_then(gog_price))),
+        "Microsoft" => in_two(
+            asks,
+            6,
+            // (the game itself may be for the console only, and an edition of it for the PC)
+            |a| {
+                let all = ms_find(&a.name)?;
+                let ids: Vec<&str> = choices(&a.name, &all, |p| p["Title"].as_str().unwrap_or_default().into()).iter().filter_map(|p| p["ProductId"].as_str()).take(3).collect();
+                Ok((!ids.is_empty()).then(|| ids.join(",")))
+            },
+            |sets| {
+                let all = ms_products(sets)?;
+                let price = |id: &str| all.iter().find(|p| p["ProductId"] == id).and_then(ms_price);
+                Ok(sets.iter().map(|s| (s.clone(), (s.split(',').find_map(price).into_iter().collect(), None))).collect())
+            },
+        ),
+        _ => {
+            // the numbers it has for many of Steam's come in one answer, as far as somebody sells them
+            let many: Vec<&str> = asks.iter().map(|a| a.steam.as_str()).filter(|s| !s.is_empty()).collect();
+            let known: Result<HashMap<String, String>, String> = if many.len() < 3 {
+                Ok(HashMap::new())
+            } else {
+                (0..6).try_fold(HashMap::new(), |mut m, page| {
+                    if page < 99 && !m.contains_key("") {
+                        let v = get(&format!("{SHARK}/api/1.0/deals?steamAppID={}&pageSize=60&pageNumber={page}", many.join(",")))?;
+                        let l = v.as_array().cloned().unwrap_or_default();
+                        m.extend(l.iter().filter_map(|d| Some((d["steamAppID"].as_str()?.to_string(), d["gameID"].as_str()?.to_string()))));
+                        if l.len() < 60 {
+                            m.insert(String::new(), String::new());
+                        }
+                    }
+                    Ok(m)
+                })
+            };
+            in_two(
+                asks,
+                25,
+                |a| {
+                    if !a.steam.is_empty() && many.len() >= 3 {
+                        return Ok(known.as_ref().map_err(Clone::clone)?.get(&a.steam).cloned());
+                    }
+                    let l = match a.steam.is_empty() {
+                        false => get(&format!("{SHARK}/api/1.0/games?steamAppID={}", enc(&a.steam)))?,
+                        true => get(&format!("{SHARK}/api/1.0/games?title={}&limit=20", enc(&a.name)))?,
+                    };
+                    let all = l.as_array().cloned().unwrap_or_default();
+                    let g = if a.steam.is_empty() { choose(&a.name, &all, |p| p["external"].as_str().unwrap_or_default().into()) } else { all.first() };
+                    Ok(g.and_then(|g| Some(g["gameID"].as_str()?.to_string())))
+                },
+                |ids| {
+                    let v = get(&format!("{SHARK}/api/1.0/games?ids={}", ids.join(",")))?;
+                    Ok(v.as_object().into_iter().flatten().map(|(id, g)| (id.clone(), (g["deals"].as_array().into_iter().flatten().filter_map(shark_price).collect(), num(&g["cheapestPriceEver"]["price"]).zip(g["cheapestPriceEver"]["date"].as_u64())))).collect())
+                },
+            )
+        }
+    }
+}
+
+pub fn cheapest_first(l: &mut [Price]) {
+    // (at the same price, the one that is sure: a price of the user's own country)
+    l.sort_by(|a, b| a.here.unwrap_or(f64::MAX).total_cmp(&b.here.unwrap_or(f64::MAX)).then(a.us.cmp(&b.us)));
+}
+/// Asks every shop about these games, all shops at the same time.
+pub fn together(asks: &[Ask]) -> Vec<Found> {
+    const FROM: [&str; 4] = ["Steam", "GOG", "Microsoft", "CheapShark"];
+    // Steam's number is looked for once, for Steam and for CheapShark: that one tells many games in one answer by it, and but one by its
+    // name, and it stops answering when it is asked much
+    let asks: Vec<Ask> = par(asks, |a| {
+        let steam = if a.steam.is_empty() { super::shelf::steam_number(&a.name).ok().flatten().unwrap_or_default() } else { a.steam.clone() };
+        Ask { name: a.name.clone(), steam }
+    });
+    let asks = &asks[..];
+    let home = money();
+    let mut out: Vec<Found> = asks.iter().map(|_| Found { money: home.clone(), ..Default::default() }).collect();
+    for (n, parts) in FROM.iter().zip(par(&FROM, |s| ask(s, asks))) {
+        for (f, part) in out.iter_mut().zip(parts) {
+            match part {
                 Ok((p, low)) => {
                     f.prices.extend(p);
                     f.low = f.low.or(low);
@@ -252,38 +400,61 @@ fn everywhere(name: &str, steam: &str) -> Found {
                 Err(_) => f.silent.push(n),
             }
         }
-    });
-    for p in &mut f.prices {
-        at_home(p);
-        if norm(&p.title) == norm(name) {
-            p.title.clear();
-        }
     }
-    f.prices.sort_by(|a, b| a.here.unwrap_or(f64::MAX).total_cmp(&b.here.unwrap_or(f64::MAX)));
-    f
+    for (f, a) in out.iter_mut().zip(asks) {
+        for p in &mut f.prices {
+            at_home(p);
+            if norm(&p.title) == norm(&a.name) {
+                p.title.clear();
+            }
+        }
+        cheapest_first(&mut f.prices);
+    }
+    out
+}
+fn everywhere(name: &str, steam: &str) -> Found {
+    together(&[Ask { name: name.into(), steam: steam.into() }]).pop().unwrap_or_default()
 }
 
 static SEEN: Mutex<Option<HashMap<String, (Instant, Value)>>> = Mutex::new(None);
+fn recall(key: &str, long: Duration) -> Option<Value> {
+    SEEN.guard().get_or_insert_default().get(key).filter(|x| x.0.elapsed() < long).map(|x| x.1.clone())
+}
+fn remember(key: String, v: &Value) {
+    let mut s = SEEN.guard();
+    let m = s.get_or_insert_default();
+    m.retain(|_, x| x.0.elapsed() < Duration::from_secs(3600));
+    m.insert(key, (Instant::now(), v.clone()));
+}
 /// An answer is good for a while: the shops are not asked again for each look.
-fn once(key: String, long: Duration, f: impl FnOnce() -> Result<(Value, bool), String>) -> Result<Value, String> {
-    if let Some((at, v)) = SEEN.guard().get_or_insert_default().get(&key) {
-        if at.elapsed() < long {
-            return Ok(v.clone());
-        }
+pub fn once(key: String, long: Duration, f: impl FnOnce() -> Result<(Value, bool), String>) -> Result<Value, String> {
+    if let Some(v) = recall(&key, long) {
+        return Ok(v);
     }
     let (v, whole) = f()?;
     if whole {
-        let mut s = SEEN.guard();
-        let m = s.get_or_insert_default();
-        m.retain(|_, x| x.0.elapsed() < Duration::from_secs(3600));
-        m.insert(key, (Instant::now(), v.clone()));
+        remember(key, &v);
     }
     Ok(v)
 }
-async fn away<R: Send + 'static>(f: impl FnOnce() -> Result<R, String> + Send + 'static) -> Result<R, String> {
+fn key_of(a: &Ask) -> String {
+    format!("one|{}|{}", a.steam, norm(&a.name))
+}
+/// The prices of a game, if they were asked for lately.
+pub fn known(a: &Ask) -> Option<Value> {
+    recall(&key_of(a), Duration::from_secs(1800))
+}
+pub fn keep(a: &Ask, f: &Found) -> Value {
+    let v = told(f);
+    if f.silent.is_empty() {
+        remember(key_of(a), &v);
+    }
+    v
+}
+pub async fn away<R: Send + 'static>(f: impl FnOnce() -> Result<R, String> + Send + 'static) -> Result<R, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
-fn offline() -> String {
+pub fn offline() -> String {
     t("Mağazalara ulaşılamadı; internet bağlantısını kontrol et.", "The shops could not be reached; check the internet connection.")
 }
 fn told(f: &Found) -> Value {
@@ -294,58 +465,17 @@ fn told(f: &Found) -> Value {
 #[tauri::command]
 pub async fn play_prices(name: String, steam: String) -> Result<Value, String> {
     away(move || {
-        once(format!("one|{steam}|{}", norm(&name)), Duration::from_secs(1800), || {
-            let f = everywhere(&name, &steam);
-            if f.silent.len() == 4 {
-                return Err(offline());
-            }
-            Ok((told(&f), f.silent.is_empty()))
-        })
-    })
-    .await
-}
-
-/// Games of this name in all shops: one line for each, whoever sells it.
-#[tauri::command]
-pub async fn play_search(q: String) -> Result<Value, String> {
-    away(move || {
-        let q = q.trim().chars().take(80).collect::<String>();
-        if norm(&q).len() < 2 {
-            return Ok(json!([]));
+        let a = Ask { name, steam };
+        if let Some(v) = known(&a) {
+            return Ok(v);
         }
-        once(format!("find|{}", norm(&q)), Duration::from_secs(1800), || {
-            let (steam, gog, ms) = std::thread::scope(|s| {
-                let a = s.spawn(|| get(&format!("https://store.steampowered.com/api/storesearch/?term={}&l=english&cc={}", enc(&q), country())));
-                let b = s.spawn(|| gog_find(&q, 12));
-                let c = s.spawn(|| ms_find(&q));
-                (a.join().unwrap_or_else(|_| Err(String::new())), b.join().unwrap_or_else(|_| Err(String::new())), c.join().unwrap_or_else(|_| Err(String::new())))
-            });
-            if steam.is_err() && gog.is_err() && ms.is_err() {
-                return Err(offline());
-            }
-            let whole = steam.is_ok() && gog.is_ok() && ms.is_ok();
-            let mut out: Vec<Value> = vec![];
-            let mut put = |name: &str, id: String, art: String| {
-                if !name.is_empty() && !norm(name).ends_with("soundtrack") && !out.iter().any(|o| norm(o["name"].as_str().unwrap_or_default()) == norm(name)) {
-                    out.push(json!({"name": name, "steam": id, "art": art}));
-                }
-            };
-            for i in steam.ok().and_then(|v| v["items"].as_array().cloned()).unwrap_or_default() {
-                put(i["name"].as_str().unwrap_or_default(), i["id"].to_string(), i["tiny_image"].as_str().unwrap_or_default().into());
-            }
-            for i in gog.unwrap_or_default() {
-                put(i["title"].as_str().unwrap_or_default(), String::new(), i["coverHorizontal"].as_str().unwrap_or_default().into());
-            }
-            for i in ms.unwrap_or_default() {
-                put(i["Title"].as_str().unwrap_or_default(), String::new(), i["Icon"].as_str().map(|u| format!("https:{u}?w=231&h=231")).unwrap_or_default());
-            }
-            Ok((json!(out), whole))
-        })
+        let f = everywhere(&a.name, &a.steam);
+        if f.silent.len() == 4 { Err(offline()) } else { Ok(keep(&a, &f)) }
     })
     .await
 }
 
-/* ---------- what is cheaper now ---------- */
+/* ---------- what costs nothing now ---------- */
 
 /// Epic's games that cost nothing for a while; the ones of next week too. Pure.
 fn free(v: &Value, tr: bool) -> Vec<Value> {
@@ -364,73 +494,14 @@ fn free(v: &Value, tr: bool) -> Vec<Value> {
         .collect()
 }
 
-fn deal(name: &str, steam: String, art: &str, mut p: Price) -> Value {
-    at_home(&mut p);
-    p.title.clear();
-    json!({"name": name, "steam": steam, "art": art, "price": p})
-}
-
-fn deals_of(shop: &str) -> Result<Vec<Value>, String> {
-    let mut out: Vec<Value> = vec![];
-    match shop {
-        "steam" => {
-            let v = get(&format!("https://store.steampowered.com/api/featuredcategories?cc={}&l=english", country()))?;
-            for i in ["specials", "top_sellers", "new_releases"].iter().flat_map(|k| v[k]["items"].as_array().cloned().unwrap_or_default()) {
-                let id = i["id"].to_string();
-                let (Some(now), Some(was), Some(name)) = (i["final_price"].as_f64(), i["original_price"].as_f64(), i["name"].as_str()) else { continue };
-                if i["discounted"] != true || i["type"].as_u64() != Some(0) || out.iter().any(|o| o["steam"] == id.as_str()) {
-                    continue;
-                }
-                let p = Price { shop: "Steam".into(), now: now / 100.0, was: was / 100.0, off: i["discount_percent"].as_u64().unwrap_or(0) as u32, cur: i["currency"].as_str().unwrap_or("USD").into(), url: format!("https://store.steampowered.com/app/{id}"), until: i["discount_expiration"].as_u64().unwrap_or(0), ..Default::default() };
-                out.push(deal(name, id, i["header_image"].as_str().unwrap_or_default(), p));
-            }
-        }
-        "gog" => {
-            let v = get(&format!("https://catalog.gog.com/v1/catalog?limit=30&discounted=eq:true&order=desc:trending&countryCode={}&currencyCode=USD&locale=en-US&productType=in:game,pack", country()))?;
-            for p in v["products"].as_array().into_iter().flatten() {
-                if let Some(x) = gog_price(p) {
-                    out.push(deal(p["title"].as_str().unwrap_or_default(), String::new(), p["coverHorizontal"].as_str().unwrap_or_default(), x));
-                }
-            }
-        }
-        _ => {
-            let ids: Vec<&str> = SHOPS.iter().map(|s| s.0).collect();
-            let v = get(&format!("{SHARK}/api/1.0/deals?storeID={}&onSale=1&pageSize=60&sortBy=DealRating", ids.join(",")))?;
-            for d in v.as_array().into_iter().flatten() {
-                let name = d["title"].as_str().unwrap_or_default();
-                // (the same game in the next shop: the first is the better offer)
-                if out.iter().any(|o| norm(o["name"].as_str().unwrap_or_default()) == norm(name)) {
-                    continue;
-                }
-                if let Some(x) = shark_price(d) {
-                    out.push(deal(name, d["steamAppID"].as_str().unwrap_or_default().into(), d["thumb"].as_str().unwrap_or_default(), x));
-                }
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// The offers of the shops, and Epic's free games. (Microsoft has no list of its offers to ask for; its price stands with each game.)
+/// Epic's free games.
 #[tauri::command]
-pub async fn play_deals() -> Result<Value, String> {
+pub async fn play_gifts() -> Result<Value, String> {
     away(|| {
-        once("deals".into(), Duration::from_secs(1800), || {
-            const FROM: [(&str, &str); 3] = [("steam", "Steam"), ("gog", "GOG"), ("others", "CheapShark")];
-            let (parts, gifts) = std::thread::scope(|s| {
-                let all: Vec<_> = FROM.iter().map(|f| s.spawn(|| deals_of(f.0))).collect();
-                let e = s.spawn(|| get(&format!("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale={}&country={}", if crate::tools::tr() { "tr" } else { "en-US" }, country())));
-                (all.into_iter().map(|h| h.join().unwrap_or_else(|_| Err(String::new()))).collect::<Vec<_>>(), e.join().unwrap_or_else(|_| Err(String::new())))
-            });
-            let mut silent: Vec<&str> = parts.iter().zip(FROM).filter(|(p, _)| p.is_err()).map(|(_, f)| f.1).collect();
-            if gifts.is_err() {
-                silent.push("Epic");
-            }
-            if silent.len() == 4 {
-                return Err(offline());
-            }
-            let list: Vec<Value> = parts.into_iter().flatten().flatten().collect();
-            Ok((json!({"list": list, "free": gifts.map(|g| free(&g, crate::tools::tr())).unwrap_or_default(), "silent": silent, "money": money()}), silent.is_empty()))
+        once("gifts".into(), Duration::from_secs(1800), || {
+            let tr = crate::tools::tr();
+            let v = get(&format!("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale={}&country={}", if tr { "tr" } else { "en-US" }, country()))?;
+            Ok((json!(free(&v, tr)), true))
         })
     })
     .await
@@ -550,11 +621,25 @@ mod tests {
         let m = json!({"ProductId": "9M", "LocalizedProperties": [{"ProductTitle": "Hollow Knight: Voidheart Edition"}], "DisplaySkuAvailabilities": [{"Sku": {"SkuType": "full"}, "Availabilities": [a(48.25, 96.5, "Purchase", Value::Null), a(0.0, 0.0, "Purchase", json!([{"Type": "Upsell"}])), a(0.0, 0.0, "License", Value::Null)]}, {"Sku": {"SkuType": "trial"}, "Availabilities": [a(0.0, 0.0, "Purchase", Value::Null)]}]});
         let p = ms_price(&m).unwrap();
         assert_eq!((p.now, p.was, p.off, p.cur.as_str()), (48.25, 96.5, 50, "TRY"), "what members pay is not everybody's price");
+        let on = |w: &[&str]| {
+            let mut m = m.clone();
+            m["DisplaySkuAvailabilities"][0]["Availabilities"][0]["Conditions"]["ClientConditions"] = json!({"AllowedPlatforms": w.iter().map(|n| json!({"PlatformName": n})).collect::<Vec<_>>()});
+            ms_price(&m).is_some()
+        };
+        assert!(on(&["Windows.Desktop", "Windows.Xbox"]) && !on(&["Windows.Xbox"]), "a game for the console only is not sold for a PC");
         let c = shark_price(&json!({"storeID": "25", "dealID": "a%3D", "price": "9.99", "retailPrice": "39.99", "savings": "75.01"})).unwrap();
         assert_eq!((c.shop.as_str(), c.off, c.us, c.url.as_str()), ("Epic", 75, true, "https://www.cheapshark.com/redirect?dealID=a%3D"));
         assert!(shark_price(&json!({"storeID": "1", "dealID": "a", "price": "1"})).is_none(), "Steam is asked itself");
     }
 
+    #[test]
+    fn nobody_waits_for_a_shut_shop() {
+        shut("https://shut.test/a?b=1", 60);
+        assert!(is_shut("https://shut.test/other") && !is_shut("https://open.test/a"));
+        assert!(bytes("https://shut.test/a", 9).is_err());
+        heard("https://open.test/a");
+        assert!(heard_lately("https://open.test/b") && !heard_lately("https://shut.test/a"));
+    }
     #[test]
     fn a_date_is_read() {
         assert_eq!(when("1970-01-02T00:00:01.000Z"), Some(86_401));
@@ -603,9 +688,6 @@ mod tests {
     fn ask_them() {
         for (n, s) in [("Hollow Knight", "367520"), ("Alan Wake 2", ""), ("Hades II", "")] {
             println!("{n}: {:#?}", everywhere(n, s));
-        }
-        for s in ["steam", "gog", "others"] {
-            println!("{s}: {:?}", deals_of(s).map(|l| (l.len(), l.first().cloned())));
         }
     }
 }

@@ -119,11 +119,17 @@ for (const material of MATERIALS) test(`the launcher, the chat and the first run
     await check('call ' + s);
   }
   await open(page, 'play', { size: [1180, 760], answers: PLAY });
-  await page.locator('.covers button').first().click();
+  await page.locator('.covers button').first().waitFor();
   await check('play');
-  await page.locator('.mw nav > button').nth(1).click();
-  await page.locator('.deals li').first().waitFor();
-  await check('deals');
+  await page.locator('.covers button').first().click();
+  await page.getByRole('complementary').waitFor();
+  await check('a game');
+  await page.getByRole('button', { name: 'Shop', exact: true }).click();
+  await page.locator('.window li .best').first().waitFor();
+  await check('the shop window');
+  await page.locator('.window li button').first().click();
+  await page.locator('.costs li').first().waitFor();
+  await check('its prices');
   await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false } } });
   await page.waitForTimeout(600);
   for (let i = 0; i < 7; i++) {

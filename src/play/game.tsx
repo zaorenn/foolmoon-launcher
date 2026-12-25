@@ -3,11 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { files, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { Art, cost, day, type Lib, type Look, LOC, money, type Price, since, size, span, T, type Wish } from './parts';
+import { Art, cost, day, type Found, Glance, type Lib, type Look, LOC, money, shopName, since, size, span, T, type Wish } from './parts';
 
 type Copy = { file: string; at: number; kind: string; size: number };
 type Saves = { places: string[]; own: boolean; list: Copy[] };
-type Found = { prices: Price[]; low: { now: number; at: number; here: number | null } | null; silent: string[]; money: string };
 
 function SaveBox({ id, playing, say }: { id: string; playing: boolean; say: (s: string, bad?: boolean) => void }) {
   const [s, setS] = useState<Saves | null>(null);
@@ -69,14 +68,14 @@ function Prices({ look, wish, done, say }: { look: Look; wish?: Wish; done: () =
       <h3><Ic n="shop" size={16} />{T.prices}</h3>
       {bad ? <p className="bad" role="alert">{bad} <button className="mpb" onClick={load}>{T.again}</button></p> : !f ? <p className="wait">{T.priceLooks}</p> : <>
         {f.prices.length ? <ul className="costs">{f.prices.map((p, i) => (
-          <li key={p.shop}><button title={T.toShop(p.shop)} onClick={() => { invoke('play_shop', { url: p.url }).catch(e => say(String(e), true)); }}>
-            <span><b>{p.shop}{i === 0 && p.now > 0 && f.prices.length > 1 && <em>{T.best}</em>}</b><small title={p.us ? T.usSub : undefined}>{[p.title, p.us && T.us, p.off > 0 && p.until > 0 && T.until(day(p.until))].filter(Boolean).join(' · ')}</small></span>
+          <li key={p.shop}><button title={T.toShop(shopName(p.shop))} onClick={() => { invoke('play_shop', { url: p.url }).catch(e => say(String(e), true)); }}>
+            <span><b>{shopName(p.shop)}{i === 0 && p.now > 0 && f.prices.length > 1 && <em>{T.best}</em>}</b><small title={p.us ? T.usSub : undefined}>{[p.title, p.us && T.us, p.off > 0 && p.until > 0 && T.until(day(p.until))].filter(Boolean).join(' · ')}</small></span>
             {p.off > 0 && <i className="off">−{p.off}%</i>}
             <span className="sum">{p.off > 0 && <s>{money(p.was, p.cur)}</s>}<b>{cost(p, f.money)}</b>{p.cur !== f.money && p.now > 0 && p.here !== null && <small>{money(p.now, p.cur)}</small>}</span>
           </button></li>
         ))}</ul> : <p>{T.noPrices}</p>}
         {f.low && f.prices.length > 0 && <p className="low">{us <= f.low.now ? T.lowNow : T.low(f.low.here === null ? money(f.low.now, 'USD') : '≈ ' + money(f.low.here, f.money), day(f.low.at))}</p>}
-        {f.silent.length > 0 && <p className="low">{T.silent(f.silent.join(', '))}</p>}
+        {f.silent.length > 0 && <p className="low">{T.silent(f.silent.map(shopName).join(', '))}</p>}
         {f.prices.some(p => p.now > 0) && <Follow key={String(wish?.target)} look={look} wish={wish} home={f.money} done={done} say={say} />}
       </>}
     </section>
@@ -93,7 +92,8 @@ export function GamePage({ look, lib, onClose, reload, say }: { look: Look; lib:
   const fav = !!g && lib.fav.includes(g.id), hid = !!g && lib.hidden.includes(g.id), playing = !!g && lib.now?.id === g.id, two = g ? lib.recent[g.id] ?? 0 : 0;
   return (
     <aside className="game" aria-label={look.name} tabIndex={-1} ref={box} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <header><Art id={g?.id} url={g ? undefined : look.art} name={look.name} />
+      {(!g || look.buy) && <div className="pic"><Art url={look.art} name={look.name} /><Glance name={look.name} steam={look.steam} /></div>}
+      <header>{g && !look.buy && <Art id={g.id} name={look.name} />}
         <div><h2>{look.name}</h2>
           {g && <p>{playing ? <b className="live">{T.now}</b> : g.minutes ? span(g.minutes) : T.noTime}</p>}
           <button className="mpi x" title={T.close} aria-label={T.close} onClick={onClose}><Ic n="x" size={16} /></button>
@@ -103,7 +103,7 @@ export function GamePage({ look, lib, onClose, reload, say }: { look: Look; lib:
           </div>}
         </div>
       </header>
-      {g && <>
+      {g && !look.buy && <>
         <dl>
           <div><dt>{T.shop}</dt><dd>{g.store}</dd></div>
           {g.last > 0 && <div><dt>{T.last}</dt><dd>{since(g.last)}</dd></div>}

@@ -461,14 +461,19 @@ and one focus session, straight from one another on this PC, with no server betw
 
 - The games of every shop on one screen: Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net, Riot, Rockstar, Amazon and itch. They are read
   from the files the shops keep on this PC, so there is nothing to sign in to.
+- The game you played last fills the window, the others stand in a row under it: choose with the arrows, the wheel or a game controller,
+  or let it pick one for you. Below are shelves of what you play most, your favourites and what you forgot. Just type to find one.
 - Start a game, download or remove it (its own shop does that), and see how far the downloads are, also in the notch.
 - How long and when each was played: Steam's own count, and FoolMoon's for the shops that do not count.
 - Copies of a game's saves, made by themselves when it closes, and back to an older one with two presses. The present one is copied first.
-- What a game costs in every shop, in your own money, with the discounts, the lowest price it ever had, and Epic's free games. Follow a
+- One shop window for all shops: every game stands there once, with its lowest price, and moves when the pointer rests on it. A press
+  shows what each shop asks. Go through what is on sale, sells best, is new or free, in all shops or in one, up to a price you set.
+- The lowest price a game ever had, and Epic's free games. Follow a
   game, with a price of your own if you like, and the notch tells you when it is cheaper. No account anywhere.
 - Friends in MoonCall see what you play, if you let them.
 - What it cannot do: a shop's download can only be paused in the shop. Epic does not write down how far one is, so that is measured on
-  the disk. Only Steam, GOG and Microsoft tell your country's price; those of the others are US prices and marked so.
+  the disk. Only Steam, GOG and Microsoft tell your country's price; those of the others are US prices and marked so. Microsoft tells
+  no list of what is on sale, only that of PC Game Pass.
 
 ### Account
 
@@ -755,7 +760,8 @@ something you ask for:
   be turned off in Settings ▸ Appearance.
 - **MoonPlay** asks Steam's shop for the names of the numbers Steam keeps on this PC and for missing covers, once each. Prices come from
   Steam, GOG, Microsoft, Epic and [CheapShark](https://www.cheapshark.com) when you look at a game or the deals, and four times a day for
-  games you follow. They are given the game's name or number and the country Windows is set to. Saves are copied on this PC only.
+  games you follow; the shops' lists, pictures and short films come from them while you look at the shop window. They are given the game's
+  name or number and the country Windows is set to. Saves are copied on this PC only.
 - **MoonCall** is off until you turn it on. On, it keeps a connection to a helper server so friends can find this PC: helpers see
   internet addresses, never what is written or said. Friends see your internet address unless you hide it. Conversations are kept on
   the PCs of those in them, always sealed for your Windows account like the list of friends and this PC's key, and MoonAgent does not read them.

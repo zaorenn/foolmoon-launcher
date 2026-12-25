@@ -4,6 +4,7 @@
 
 pub mod prices;
 mod saves;
+pub mod shelf;
 mod shops;
 
 use crate::games::norm;
@@ -243,11 +244,64 @@ fn cover(id: &str, art: &str) -> Option<Vec<u8>> {
     r.limits(lim);
     let i = r.decode().ok()?;
     let i = if i.width() > 300 { i.thumbnail(300, 600) } else { i };
+    let out = jpeg(&i)?;
+    let _ = std::fs::create_dir_all(at.parent()?);
+    let _ = crate::store::write(&at, &out);
+    Some(out)
+}
+fn jpeg(i: &image::DynamicImage) -> Option<Vec<u8>> {
     let mut out = std::io::Cursor::new(vec![]);
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 84).encode_image(&i.to_rgb8()).ok()?;
-    let _ = std::fs::create_dir_all(at.parent()?);
-    let _ = crate::store::write(&at, out.get_ref());
     Some(out.into_inner())
+}
+
+/// How many of the wide pictures are kept; the ones made first go.
+const HEROES: usize = 120;
+/// The wide picture of a game, to fill the window with. Steam's own files have it for most of its games; for the rest, and for the games
+/// of other shops that Steam sells too, its shop is asked once.
+fn hero(id: &str, name: &str) -> Option<Vec<u8>> {
+    let all = dir().join("heroes");
+    let at = all.join(format!("{}.jpg", &blake3::hash(id.as_bytes()).to_hex()[..24]));
+    if let Ok(b) = std::fs::read(&at) {
+        return (!b.is_empty()).then_some(b);
+    }
+    let _ = std::fs::create_dir_all(&all);
+    let raw = match id.strip_prefix("steam:").and_then(shops::steam_hero).and_then(|p| std::fs::read(p).ok()) {
+        Some(b) => b,
+        None => {
+            // (no answer is asked for again; "there is none" is written down as an empty file)
+            let none = || drop(crate::store::write(&at, b""));
+            let n = match id.strip_prefix("steam:") {
+                Some(n) => n.to_string(),
+                None => shelf::steam_number(name).ok()?.or_else(|| {
+                    none();
+                    None
+                })?,
+            };
+            let v = prices::steam_items(&[n], true).ok()?;
+            let a = v.first().map(|v| &v["assets"])?;
+            let Some(url) = a["library_hero"].as_str().and_then(|f| Some(format!("{STEAM_ART}{}", a["asset_url_format"].as_str()?.replace("${FILENAME}", f)))) else {
+                none();
+                return None;
+            };
+            prices::bytes(&url, 16 << 20).ok()?
+        }
+    };
+    let mut r = image::ImageReader::new(std::io::Cursor::new(raw)).with_guessed_format().ok()?;
+    let mut lim = image::Limits::default();
+    (lim.max_image_width, lim.max_image_height) = (Some(6000), Some(6000));
+    r.limits(lim);
+    let i = r.decode().ok()?;
+    let out = jpeg(&if i.width() > 1920 { i.thumbnail(1920, 1920) } else { i })?;
+    let _ = crate::store::write(&at, &out);
+    let mut old: Vec<_> = std::fs::read_dir(&all).into_iter().flatten().flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+    if old.len() > HEROES {
+        old.sort();
+        for (_, p) in &old[..old.len() - HEROES] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    Some(out)
 }
 fn data(b: Vec<u8>) -> String {
     format!("data:image/jpeg;base64,{}", mooncall::look::b64(&b))
@@ -451,10 +505,36 @@ pub async fn play_list(app: AppHandle) -> Result<Value, String> {
 pub async fn play_cover(id: String) -> Result<Option<String>, String> {
     away(move || Ok(find(&id).ok().and_then(|i| cover(&i.id, &i.art)).map(data))).await
 }
-/// A picture of a shop's page, by its address.
+#[tauri::command]
+pub async fn play_hero(id: String) -> Result<Option<String>, String> {
+    away(move || Ok(find(&id).ok().and_then(|i| hero(&i.id, &i.name)).map(data))).await
+}
+/// A picture of a shop's page, by its address: as the shop has it, and not kept on the disk, for there is no end to the shops.
 #[tauri::command]
 pub async fn play_picture(url: String) -> Result<Option<String>, String> {
-    away(move || Ok(prices::known_host(&url).then(|| cover("", &url)).flatten().map(data))).await
+    away(move || {
+        if !prices::known_host(&url) {
+            return Ok(None);
+        }
+        let b = prices::bytes(&url, 8 << 20)?;
+        let kind = match image::guess_format(&b) {
+            Ok(image::ImageFormat::Jpeg) => "jpeg",
+            Ok(image::ImageFormat::Png) => "png",
+            Ok(image::ImageFormat::WebP) => "webp",
+            _ => return Ok(None),
+        };
+        // (a large one is made smaller: hundreds of them stay in the window)
+        if b.len() > 200_000 {
+            let mut r = image::ImageReader::new(std::io::Cursor::new(&b)).with_guessed_format().map_err(|e| e.to_string())?;
+            let mut lim = image::Limits::default();
+            (lim.max_image_width, lim.max_image_height) = (Some(6000), Some(6000));
+            r.limits(lim);
+            let i = r.decode().map_err(|e| e.to_string())?;
+            return Ok(jpeg(&if i.width() > 640 { i.thumbnail(640, 960) } else { i }).map(data));
+        }
+        Ok(Some(format!("data:image/{kind};base64,{}", mooncall::look::b64(&b))))
+    })
+    .await
 }
 
 fn go(target: &str, args: &[String], dir: &Path) -> Result<(), String> {

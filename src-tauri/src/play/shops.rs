@@ -91,8 +91,15 @@ pub fn steam_saves(id: &str) -> Option<PathBuf> {
 
 /// The picture of a game that Steam has on this PC already.
 pub fn steam_cover(id: &str) -> Option<PathBuf> {
+    steam_picture(id, &["library_600x900.jpg", "library_capsule.jpg"])
+}
+/// The wide one, to fill a window with.
+pub fn steam_hero(id: &str) -> Option<PathBuf> {
+    steam_picture(id, &["library_hero.jpg"])
+}
+fn steam_picture(id: &str, names: &[&str]) -> Option<PathBuf> {
     let dir = steam_root()?.join(r"appcache\librarycache").join(id.parse::<u32>().ok()?.to_string());
-    let is = |p: &PathBuf| p.file_name().is_some_and(|n| ["library_600x900.jpg", "library_capsule.jpg"].iter().any(|w| n.eq_ignore_ascii_case(w)));
+    let is = |p: &PathBuf| p.file_name().is_some_and(|n| names.iter().any(|w| n.eq_ignore_ascii_case(w)));
     let near = files(&dir);
     near.iter().find(|p| is(p)).cloned().or_else(|| near.iter().filter(|p| p.is_dir()).flat_map(|p| files(p)).find(is))
 }

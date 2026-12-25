@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "FoolMoon",
-  "version": "0.9.0-beta.18",
+  "version": "0.9.0-beta.19",
   "identifier": "app.foolmoon",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -53,7 +53,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://api.frankfurter.dev https://open.er-api.com; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://api.frankfurter.dev https://open.er-api.com; media-src blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
       "devCsp": null
     }
   },

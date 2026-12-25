@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0-beta.19
+
+### MoonPlay looks new
+- The game you played last fills the window, the others stand in a row under it; the arrows, the wheel or a game controller choose, or it picks one for you.
+- Shelves of what you play most, your favourites and what you have not opened for long. Typing finds a game at once.
+- One shop window for all shops: a game stands there once, with its lowest price, and moves when the pointer rests on it. A press shows what each shop asks.
+- Games that Microsoft sells for the console only are no longer taken for the cheapest price on a PC.
+
 ## 0.9.0-beta.18
 
 ### MoonPlay, a window of its own
