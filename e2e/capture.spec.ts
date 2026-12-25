@@ -5,10 +5,12 @@ import type { Page } from '@playwright/test';
 
 const SIZE: [number, number] = [750, 474];
 const now = Date.now();
-const shot = (name: string, x: object = {}) => ({ path: `C:\\Shots\\${name}.png`, name, time: now - 60_000, size: 240_000, w: 400, h: 240, app: '', text: '', read: true, ...x });
+/** "A minute ago" is still today when the tests run right after midnight. */
+const today = (ago: number) => Math.max(new Date(now).setHours(0, 0, 0, 0), now - ago);
+const shot = (name: string, x: object = {}) => ({ path: `C:\\Shots\\${name}.png`, name, time: today(60_000), size: 240_000, w: 400, h: 240, app: '', text: '', read: true, ...x });
 const SHOTS = [
   shot('Chrome 1', { app: 'Chrome', text: 'Flight TK1981\nGate B12, boarding 18:45' }),
-  shot('Terminal 1', { app: 'Terminal', text: 'error: Access is denied. (os error 5)', time: now - 120_000 }),
+  shot('Terminal 1', { app: 'Terminal', text: 'error: Access is denied. (os error 5)', time: today(120_000) }),
   shot('Ekran 3', { time: now - 3 * 86_400_000, read: false }),
 ];
 /** A 400 × 240 picture: the left half blue, the right half white with thin black lines. */
