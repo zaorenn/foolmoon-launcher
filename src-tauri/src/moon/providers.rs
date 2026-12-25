@@ -161,8 +161,13 @@ pub(super) fn start_server(kind: &str, asked: bool) -> bool {
 /// when its model is used, and a server nobody uses stays closed. True when one was started.
 pub(super) fn start_for_request(providers: &[Provider]) -> bool {
     let chosen = crate::settings::stored().moon_provider;
+    start_these(&chosen, providers, pick(providers).is_some())
+}
+
+/// The same for this choice.
+pub(super) fn start_these(chosen: &str, providers: &[Provider], picked: bool) -> bool {
     let mut started = false;
-    for k in to_start(&chosen, providers, pick(providers).is_some()) {
+    for k in to_start(chosen, providers, picked) {
         started |= start_server(k, false);
     }
     started
@@ -243,14 +248,23 @@ pub fn detect() -> Vec<Provider> {
 /// Picks a model that handles tool calls well and fits ordinary PCs, unless the user chose one.
 pub(super) fn pick(providers: &[Provider]) -> Option<(String, String)> {
     let s = crate::settings::stored();
-    if !s.moon_model.is_empty() {
-        if let Some(p) = providers.iter().find(|p| p.running && (s.moon_provider.is_empty() || p.kind == s.moon_provider) && p.models.contains(&s.moon_model)) {
-            return Some((p.base.clone(), s.moon_model.clone()));
+    // the user's order, where its models are concerned
+    if let Some(m) = s.moon_order.iter().find_map(|who| order::model_of(who, &s, providers)) {
+        return Some(m);
+    }
+    pick_from(providers, &s.moon_provider, &s.moon_model)
+}
+
+/// The one chosen (`kind` and `model`, either empty for automatic), or the one that suits best.
+pub(super) fn pick_from(providers: &[Provider], kind: &str, model: &str) -> Option<(String, String)> {
+    if !model.is_empty() {
+        if let Some(p) = providers.iter().find(|p| p.running && (kind.is_empty() || p.kind == kind) && p.models.iter().any(|m| m == model)) {
+            return Some((p.base.clone(), model.to_string()));
         }
     }
     // a server added by address, chosen without a model: the one set for it, or its first
-    if crate::servers::is_custom(&s.moon_provider) {
-        if let Some(p) = providers.iter().find(|p| p.kind == s.moon_provider && p.running && !p.models.is_empty()) {
+    if crate::servers::is_custom(kind) {
+        if let Some(p) = providers.iter().find(|p| p.kind == kind && p.running && !p.models.is_empty()) {
             return Some((p.base.clone(), p.models[0].clone()));
         }
     }

@@ -69,6 +69,10 @@ pub struct Settings {
     /// MoonAgent's model server ("foolmoon" / "lmstudio" / "ollama") and model; empty picks one automatically.
     pub moon_provider: String,
     pub moon_model: String,
+    /// Who MoonAgent asks, first to last: "pc" (the models here), "custom:<id>" (a server added by
+    /// address) or an agent's id ("hermes", "opencode"…); the next when one does not answer. Empty =
+    /// the one chosen above, nobody else.
+    pub moon_order: Vec<String>,
     /// The context MoonAgent's model is loaded with, in tokens (8192–131072); 0 = automatic, sized
     /// to the conversation and to the graphics card's memory.
     pub moon_ctx: u32,

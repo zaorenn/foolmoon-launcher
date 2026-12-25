@@ -232,7 +232,7 @@ impl Acp {
     }
 
     fn status(&self, agent: &str, state: &str, detail: &str) {
-        let _ = self.app.emit("acp-status", json!({"agent":agent,"state":state,"detail":detail}));
+        let _ = self.app.emit("acp-status", json!({"agent":crate::moon::order::shown_as(agent),"state":state,"detail":detail}));
     }
 
     async fn ensure(&self, agent: &str) -> Result<Arc<Conn>, String> {
@@ -346,13 +346,19 @@ impl Acp {
                                 continue;
                             }
                         }
-                        let _ = app.emit("acp-update", json!({"agent":reader.id,"update":update}));
+                        if update["sessionUpdate"] == "tool_call" {
+                            crate::moon::order::acted();
+                        }
+                        let _ = app.emit("acp-update", json!({"agent":crate::moon::order::shown_as(&reader.id),"update":update}));
                     }
                     _ => {}
                 }
             }
             reader.pending.guard().clear();
-            let _ = app.emit("acp-status", json!({"agent":reader.id,"state":"exited","detail":""}));
+            // (asked for MoonAgent, its end is not the turn's: the next one is asked)
+            if !crate::moon::order::stands_in(&reader.id) {
+                let _ = app.emit("acp-status", json!({"agent":reader.id,"state":"exited","detail":""}));
+            }
         });
 
         // an agent that never answers must not hold every other agent's start behind it

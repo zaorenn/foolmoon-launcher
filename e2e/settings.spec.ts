@@ -169,7 +169,7 @@ test('Start next to a model server starts only that one; opening the page only l
   const oll = { kind: 'ollama', name: 'Ollama', base: 'http://127.0.0.1:11434/v1', models: [], running: false, installed: true };
   const w = await open(page, 'settings', { size: SIZE, answers: { moon_detect: [lms, oll] } });
   await toPage(page, 'MoonAgent');
-  const row = page.locator('.prov', { hasText: 'Ollama' });
+  const row = page.locator('div.prov', { hasText: 'Ollama' });
   await expect(row).toBeVisible();
   const scans = () => w.calls().then(c => c.filter(x => x.cmd === 'moon_detect').map(x => x.args as { start?: boolean; kind?: string }));
   expect((await scans()).every(a => !a.start), 'opening the page starts nothing').toBe(true);
@@ -900,4 +900,34 @@ test('Speech: a Piper voice is added by dropping its files or by its link, is ch
   await page.locator('.vrow', { hasText: 'Cem' }).getByRole('button', { name: 'Remove' }).click();
   await expect.poll(() => calls('voice_piper_remove')).toEqual([{ id: 'tr_TR-cem-high' }]);
   await expect.poll(saved).toMatchObject({ tts_voice: { piper: '' } });
+});
+
+test('who MoonAgent asks is put in order: OpenRouter first, then this PC, then an agent', async ({ page }) => {
+  const lms = { kind: 'lmstudio', name: 'LM Studio', base: 'http://127.0.0.1:1234/v1', models: ['qwen3.5-9b'], running: true, installed: true };
+  const router = { kind: 'custom:or', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', models: ['z-ai/glm-latest:free'], running: true, installed: true };
+  const agents = [{ id: 'moon', name: 'MoonAgent', installed: true }, { id: 'chatgpt', name: 'ChatGPT', installed: true }, { id: 'hermes', name: 'Hermes Agent', installed: true }, { id: 'opencode', name: 'opencode', installed: true }, { id: 'codex', name: 'Codex', installed: false }];
+  const w = await open(page, 'settings', { size: SIZE, answers: { moon_detect: [lms, router], agents_list: agents, settings_get: { ...SETTINGS, moon_provider: 'lmstudio', moon_model: 'qwen3.5-9b' } } });
+  await toPage(page, 'MoonAgent');
+  const list = page.getByRole('list', { name: 'Who to ask' });
+  const more = page.locator('.askmore button');
+  const names = () => list.locator('li b').allTextContents();
+  const saved = async () => ((await w.calls()).filter(c => c.cmd === 'settings_set').at(-1)?.args as { value: { moon_order?: string[]; moon_provider: string } }).value;
+  // one: the one chosen, with nothing to move
+  expect(await names()).toEqual(['The model on this PC']);
+  await expect(list.locator('button')).toHaveCount(0);
+  // ChatGPT only talks, MoonAgent is who asks, Codex is not here
+  await expect(more).toHaveText(['OpenRouter', 'Hermes Agent', 'opencode']);
+  await more.filter({ hasText: 'OpenRouter' }).click();
+  await more.filter({ hasText: 'Hermes' }).click();
+  expect((await saved()).moon_order).toEqual(['pc', 'custom:or', 'hermes']);
+  await list.getByRole('button', { name: 'OpenRouter: move up' }).click();
+  expect((await saved()).moon_order).toEqual(['custom:or', 'pc', 'hermes']);
+  expect(await names()).toEqual(['OpenRouter', 'The model on this PC', 'Hermes Agent']);
+  await expect(list.getByRole('button', { name: 'OpenRouter: move up' })).toBeDisabled();
+  await expect(list.getByRole('button', { name: 'Hermes Agent: move down' })).toBeDisabled();
+  // back to the chosen one alone: no order is kept
+  await list.getByRole('button', { name: 'OpenRouter: take off the list' }).click();
+  await list.getByRole('button', { name: 'Hermes Agent: take off the list' }).click();
+  expect((await saved()).moon_order).toEqual([]);
+  expect(await names()).toEqual(['The model on this PC']);
 });

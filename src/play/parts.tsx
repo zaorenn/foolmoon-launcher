@@ -12,7 +12,7 @@ export type Game = { id: string; name: string; store: string; installed: boolean
 export type Price = { shop: string; title: string; now: number; was: number; off: number; cur: string; here: number | null; url: string; until: number; us: boolean };
 export type Found = { prices: Price[]; low: { now: number; at: number; here: number | null } | null; silent: string[]; money: string };
 export type Wish = { name: string; steam: string; art: string; target: number | null; best: Price | null };
-export type Lib = { games: Game[]; naming: number; now: { id: string; name: string; since: number } | null; week: number[]; recent: Record<string, number>; hidden: string[]; fav: string[]; wish: Wish[]; copies: boolean; shared: boolean; friends: boolean };
+export type Lib = { games: Game[]; naming: number; now: { id: string; name: string; since: number } | null; week: number[]; recent: Record<string, number>; hidden: string[]; fav: string[]; /** Programs that stand among the games: listed, but not what one plays. */ tools: string[]; wish: Wish[]; copies: boolean; shared: boolean; friends: boolean };
 export type Load = { id: string; name: string; store: string; total: number; done: number; state: string; about: boolean };
 /** A game to look at: one of the library, one from the shops, or both. */
 export type Look = { name: string; steam: string; art: string; game?: Game; /** It was opened to see what it costs. */ buy?: boolean };

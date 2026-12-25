@@ -7,7 +7,7 @@ use crate::Lock;
 use serde_json::{json, Map, Value};
 
 /// Settings that are not carried over, either way.
-const LEAVE: [&str; 11] = ["autostart", "onboarded", "intro_done", "intro_offers", "models_dir", "dict_mic", "moon_model", "moon_provider", "vision_model", "moon_ctx", "dict_model"];
+const LEAVE: [&str; 12] = ["moon_order", "autostart", "onboarded", "intro_done", "intro_offers", "models_dir", "dict_mic", "moon_model", "moon_provider", "vision_model", "moon_ctx", "dict_model"];
 
 /// The backup as JSON. `prefs` are the windows' own choices (look, theme, pet…), "fm.*" keys.
 pub fn make(prefs: &Map<String, Value>) -> Value {

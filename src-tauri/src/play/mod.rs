@@ -226,7 +226,7 @@ fn view() -> Value {
     all.retain(|i| !i.name.is_empty());
     all.sort_by_key(|i| norm(&i.name));
     let cache = crate::settings::stored();
-    json!({ "games": all, "naming": missing.len(), "now": playing().map(|p| json!({"id": p.0, "name": p.1, "since": p.2})), "week": week, "recent": recent, "hidden": k.hidden, "fav": k.fav, "wish": k.wish, "copies": k.copies, "shared": cache.call_play, "friends": cache.call })
+    json!({ "games": all, "naming": missing.len(), "now": playing().map(|p| json!({"id": p.0, "name": p.1, "since": p.2})), "week": week, "recent": recent, "hidden": k.hidden, "fav": k.fav, "tools": NOT_PLAYED, "wish": k.wish, "copies": k.copies, "shared": cache.call_play, "friends": cache.call })
 }
 
 /* ---------- pictures ---------- */

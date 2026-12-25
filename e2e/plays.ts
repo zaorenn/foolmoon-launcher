@@ -7,7 +7,7 @@ export const LIB = {
     G('steam:1', 'Hollow Knight', { installed: true, size: 9e9, minutes: 2700, last: now - 86400, page: 'https://store.steampowered.com/app/1' }),
     G('epic:2', 'Alan Wake 2', { installed: true, size: 9e10, minutes: 30, last: now }), G('steam:3', 'Hades', { minutes: 6100, last: now - 90 * 86400 }), G('steam:4', 'Celeste', { unsure: true }), G('xbox:5', 'Gizli Oyun'),
   ],
-  naming: 0, now: null, week: [0, 0, 30, 0, 90, 0, 0, 12, 0, 0, 0, 45, 0, 20], recent: { 'steam:1': 197 }, hidden: ['xbox:5'], fav: ['steam:3'],
+  naming: 0, now: null, week: [0, 0, 30, 0, 90, 0, 0, 12, 0, 0, 0, 45, 0, 20], recent: { 'steam:1': 197 }, hidden: ['xbox:5'], fav: ['steam:3'], tools: ['steam:431960'],
   wish: [{ name: 'Hades II', steam: '9', art: '', target: 300, best: P('Steam', { now: 8.99, was: 14.99, off: 40, cur: 'USD', here: 463.92 }) }], copies: true, shared: false, friends: true,
 };
 const PRICES = { prices: [P('Microsoft', { title: 'Hollow Knight: Voidheart Edition' }), P('Steam', { now: 2.99, was: 5.99, cur: 'USD', here: 154.3 }), P('Epic', { now: 7.5, was: 14.99, cur: 'USD', here: 387, us: true, until: 0 })], low: { now: 2.49, at: now - 9e6, here: 128 }, silent: ['GOG'], money: 'TRY' };

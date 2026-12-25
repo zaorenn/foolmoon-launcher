@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0-beta.20
+
+### MoonPlay
+- Wallpaper Engine and other programs that Steam keeps among its games stay in the list, but no longer stand in front as the game you played last.
+
+### You choose who MoonAgent asks, and who next
+- Settings ▸ MoonAgent ▸ Who to ask: OpenRouter or another service, the model on this PC, Hermes Agent, OpenCode and the other agents, in your order. When one does not answer, the next one is asked.
+- A job half done is never started again by another. Whoever answers uses the same tools with the same permissions, and it stays one conversation.
+
 ## 0.9.0-beta.19
 
 ### MoonPlay looks new

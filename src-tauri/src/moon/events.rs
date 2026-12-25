@@ -20,6 +20,7 @@ pub(super) fn think_chunk(t: &str) {
 }
 
 pub(crate) fn tool_start(id: &str, title: &str, kind: &str, input: &Value) {
+    order::acted();
     crate::logs::write("agent", &format!("{id} [{kind}] {title}"));
     emit_update(json!({"sessionUpdate":"tool_call","toolCallId":id,"title":title,"kind":kind,"status":"in_progress","rawInput":input}));
 }

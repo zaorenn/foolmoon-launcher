@@ -164,25 +164,28 @@ impl Drop for Waiting {
     }
 }
 
+/// The thinking part of it: what the agent said is kept with the cards FoolMoon's tools showed.
+pub(super) fn think(agent: &str, t: &str, ask: impl Fn(&str) -> Result<(String, String), String>) -> Result<String, String> {
+    status("starting", "");
+    // (the chat has no tools to open)
+    let _open = (agent != crate::acp::CHAT).then(|| {
+        OPEN.fetch_add(1, Ordering::SeqCst);
+        Waiting
+    });
+    let (end, said) = ask(t)?;
+    let blocks = crate::cards::finish(!said.trim().is_empty());
+    let mut a = json!({"role": "assistant", "content": said});
+    if !blocks.is_empty() {
+        a["blocks"] = json!(blocks);
+    }
+    remember(vec![json!({"role": "user", "content": t}), a]);
+    Ok(end)
+}
+
 /// One turn with another agent: `ask` gets the message and gives back how it ended and what was said. What needs no model is
 /// done on the spot, as with MoonAgent, and the conversation is kept the same way.
 pub(crate) fn prompt_by(agent: &str, text: &str, ask: impl Fn(&str) -> Result<(String, String), String>) -> Result<String, String> {
-    let think = |t: &str| {
-            status("starting", "");
-            // (the chat has no tools to open)
-            let _open = (agent != crate::acp::CHAT).then(|| {
-                OPEN.fetch_add(1, Ordering::SeqCst);
-                Waiting
-            });
-            let (end, said) = ask(t)?;
-            let blocks = crate::cards::finish(!said.trim().is_empty());
-            let mut a = json!({"role": "assistant", "content": said});
-            if !blocks.is_empty() {
-                a["blocks"] = json!(blocks);
-            }
-            remember(vec![json!({"role": "user", "content": t}), a]);
-            Ok(end)
-    };
+    let think = |t: &str| think(agent, t, &ask);
     // what is said in the chat goes to the chat, not to what MoonAgent does by itself
     if agent == crate::acp::CHAT {
         one_turn(text, |t| {

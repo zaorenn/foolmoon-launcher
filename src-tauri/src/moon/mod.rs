@@ -29,6 +29,7 @@ mod context;
 mod events;
 mod history;
 mod ollama;
+pub(crate) mod order;
 pub(crate) mod outside;
 mod persona;
 mod providers;
@@ -103,7 +104,7 @@ pub(crate) fn say_first(t: &str) {
 
 /// Whether there is a model that could answer.
 pub(crate) fn has_model() -> bool {
-    pick(&detect()).is_some()
+    order::has_agent(&crate::settings::stored().moon_order) || pick(&detect()).is_some()
 }
 
 pub fn init(app: AppHandle) {
@@ -118,6 +119,10 @@ pub(crate) fn app() -> Option<&'static AppHandle> {
     APP.get()
 }
 
+/// Tests that run a turn share the conversation, the last failure and the answers to permission
+/// questions, so they take turns.
+#[cfg(test)]
+static FAIL_LOCK: Mutex<()> = Mutex::new(());
 #[cfg(test)]
 pub(crate) static EVENTS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 #[cfg(test)]
@@ -153,12 +158,15 @@ pub fn reset() {
 }
 
 fn run(text: &str) -> Result<String, String> {
+    let order = crate::settings::stored().moon_order;
+    if !order.is_empty() {
+        return order::run(&order, text);
+    }
     status("starting", "");
     let mut providers = detect();
     if start_for_request(&providers) {
         providers = detect();
     }
-    let tr = crate::tools::tr();
     let Some((base, model)) = pick(&providers) else {
         status("ready", "");
         // Settings is shown on the way to a model once. After that FoolMoon may well be used
@@ -175,15 +183,20 @@ fn run(text: &str) -> Result<String, String> {
         );
         return Err(format!("{} {without}", none_reason(&providers)));
     };
-    if base == crate::engine::BASE && !crate::engine::ready_for(&model) {
-        status("starting", if tr { "Model yükleniyor" } else { "Loading the model" });
-        if let Err(e) = crate::engine::ensure(&model) {
+    answer_with(&base, &model, text)
+}
+
+/// The turn with this model, which is loaded first when it is FoolMoon's own engine's.
+fn answer_with(base: &str, model: &str, text: &str) -> Result<String, String> {
+    if base == crate::engine::BASE && !crate::engine::ready_for(model) {
+        status("starting", if crate::tools::tr() { "Model yükleniyor" } else { "Loading the model" });
+        if let Err(e) = crate::engine::ensure(model) {
             status("ready", "");
             return Err(e);
         }
     }
-    status("ready", &model);
-    let r = run_on(&base, &model, text);
+    status("ready", model);
+    let r = run_on(base, model, text);
     if base == crate::engine::BASE {
         crate::engine::touch();
     }
@@ -762,6 +775,29 @@ mod tests {
     /// Hosted services are sent nothing, and a server that turns the setting down is asked again
     /// without it, and from then on.
     #[test]
+    fn a_service_whose_limit_is_used_up_gives_way_to_the_next_model() {
+        let _l = FAIL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        CANCEL.store(false, Ordering::Relaxed);
+        let (full, asked) = status_server(vec![(429, r#"{"error":{"message":"free-models-per-day"}}"#); 8]);
+        // nothing listens here: a server that was closed
+        let shut = format!("http://{}/v1", TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap());
+        let (good, seen) = mock_server(vec![json!({"text": "Hello there."})]);
+        let list = ["full".to_string(), "shut".to_string(), "good".to_string()];
+        let at = |w: &str| match w { "full" => full.clone(), "shut" => shut.clone(), _ => good.clone() };
+        EVENTS.guard().clear();
+        let r = order::in_turn(&list, |w| w.to_string(), |w| answer_with(&at(w), "mock-model", "hi"));
+        assert_eq!(r, Ok("end_turn".into()));
+        assert!(!asked.lock().unwrap().is_empty());
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        // the user's message is in the conversation once, with the one answer
+        let h = HISTORY.guard().clone();
+        assert_eq!(h.iter().filter(|m| m["role"] == "user").count(), 1, "{h:?}");
+        assert_eq!(h.last().unwrap()["content"], "Hello there.");
+        reset();
+    }
+
+    #[test]
     fn whether_to_think_reaches_the_model_server() {
         for on in [false, true] {
             let mut b = json!({"model": "m"});
@@ -818,9 +854,6 @@ mod tests {
         assert_eq!(turn["stream"], true);
     }
 
-    /// Tests that run a turn share the conversation, the last failure and the answers to permission
-    /// questions, so they take turns.
-    static FAIL_LOCK: Mutex<()> = Mutex::new(());
 
     /// An answer that comes after a new conversation was started goes to the one it was asked in;
     /// one whose conversation was deleted meanwhile is not saved, and the deleted one stays gone.

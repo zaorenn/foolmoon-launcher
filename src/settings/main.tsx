@@ -8,6 +8,7 @@ import { api, components as C, dec, files, lang, pct, moon, on, packs, settings 
 import { Moon } from '../ui/moon';
 import { Logo } from '../ui/logo';
 import { LiquidSelect } from '../ui/liquid';
+import { OrderCard, useServer } from './order';
 import { ServersCard } from './servers';
 import { ModelAdvice } from './models';
 import { Ic } from '../ui/icons';
@@ -767,7 +768,7 @@ function App() {
         </>}
         {tab === 'moon' && s && <>
           <p className="lead">{T.moonLead}</p>
-          <ModelAdvice L={L} current={s.moon_model} vision={s.vision_model} onUse={(id, role, source) => { const n = role === 'vision' ? { ...s, vision_model: id } : { ...s, moon_provider: source, moon_model: id }; save(n); scan(); }} />
+          <ModelAdvice L={L} current={s.moon_model} vision={s.vision_model} onUse={(id, role, source) => { const n = role === 'vision' ? { ...s, vision_model: id } : useServer(s, source, id); save(n); scan(); }} />
           <PersonaCard L={L} s={s} save={save} />
           <div className="grp">{T.computer}</div>
           <Field title={T.computerUse} sub={T.computerUseSub}><Toggle on={!s.computer_off} onChange={v => save({ ...s, computer_off: !v })} /></Field>
@@ -785,7 +786,8 @@ function App() {
               {!p.running && <button className="btn ghost sm" onClick={() => scan(true, p.kind)}>{T.start}</button>}
             </div>
           ))}
-          <ServersCard L={L} providers={providers} active={s.moon_provider} onChange={() => scan()} onUse={(kind, model) => S.get().then(cur => save({ ...cur, moon_provider: kind, moon_model: model })).then(() => scan())} />
+          <ServersCard L={L} providers={providers} active={s.moon_provider} onChange={() => scan()} onUse={(kind, model) => S.get().then(cur => save(useServer(cur, kind, model))).then(() => scan())} />
+          <OrderCard L={L} s={s} save={save} providers={providers} agents={agents} />
           <Field title={T.aiCmds} sub={T.aiCmdsSub}><button className="btn ghost sm" onClick={() => upd({ aiCmds: [...(look.aiCmds ?? []), { id: Date.now().toString(36), key: '', name: '', prompt: '' }] })}><Ic n="plus" sw={1.8} size={14} />{T.aiAdd}</button></Field>
           {(look.aiCmds ?? []).map(c => {
             const set = (p: Partial<typeof c>) => upd({ aiCmds: (look.aiCmds ?? []).map(x => (x.id === c.id ? { ...x, ...p } : x)) });
@@ -800,13 +802,13 @@ function App() {
           })}
           <More id="moon">
           <Field title={T.provider} sub={T.providerSub}>
-            <select className="sel" value={s.moon_provider} onChange={e => save({ ...s, moon_provider: e.target.value, moon_model: '' })}>
+            <select className="sel" value={s.moon_provider} onChange={e => save(useServer(s, e.target.value, ''))}>
               <option value="">{T.auto}</option>
               {providers?.map(p => <option key={p.kind} value={p.kind}>{p.name}</option>)}
             </select>
           </Field>
           <Field title={T.model} sub={T.modelSub}>
-            <select className="sel" value={s.moon_model} onChange={e => { const m = e.target.value; const p = providers?.find(x => x.models.includes(m)); save({ ...s, moon_model: m, moon_provider: m ? p?.kind ?? s.moon_provider : s.moon_provider }); }}>
+            <select className="sel" value={s.moon_model} onChange={e => { const m = e.target.value; const p = providers?.find(x => x.models.includes(m)); save(useServer(s, m ? p?.kind ?? s.moon_provider : s.moon_provider, m)); }}>
               <option value="">{T.auto}</option>
               {providers?.filter(p => !s.moon_provider || p.kind === s.moon_provider).flatMap(p => p.models.map(m => <option key={p.kind + m} value={m}>{m}</option>))}
             </select>

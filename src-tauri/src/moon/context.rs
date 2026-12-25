@@ -143,6 +143,10 @@ pub fn warm() {
         *g = Some(std::time::Instant::now());
     }
     std::thread::spawn(|| {
+        // an agent comes first in the user's order: no model of ours is loaded for nothing
+        if crate::settings::stored().moon_order.first().is_some_and(|w| w != order::PC && !crate::servers::is_custom(w)) {
+            return;
+        }
         let Some((base, model)) = pick(&detect()) else { return };
         if base == crate::engine::BASE {
             if !crate::engine::ready_for(&model) && crate::engine::ensure(&model).is_err() {

@@ -271,6 +271,7 @@ and switch between them in Settings ▸ MoonAgent.
 | [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) on this PC | The app and a model. FoolMoon finds it and, when MoonAgent uses it, starts its server in the background, without its window. |
 | LM Studio or Ollama on another computer | Its server shared on your home network. See below. |
 | An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. OpenRouter's free models come first in the list and never fall over to a paid one. |
+| Several, in your order | Settings ▸ MoonAgent ▸ Who to ask: a service, the model on this PC, Hermes Agent, OpenCode… The next one is asked when the one before does not answer. |
 
 <p align="center">
   <img src="docs/settings-models.webp" width="720" alt="Settings ▸ MoonAgent suggesting models for this PC's graphics card and memory">

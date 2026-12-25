@@ -171,3 +171,12 @@ test('downloads, settings, an empty PC and no connection', async ({ page }) => {
   await page.getByRole('button', { name: 'Try again' }).click();
   expect((await said(o, 'play_shelf')).length).toBe(2);
 });
+
+test('a wallpaper program among the games is listed, but is never the game in front', async ({ page }) => {
+  const paper = { id: 'steam:431960', name: 'Wallpaper Engine', store: 'Steam', installed: true, size: 1e9, minutes: 999999, last: Math.floor(Date.now() / 1000), page: '', unsure: false };
+  await open(page, 'play', { lang: 'en', answers: { ...A, play_list: { ...LIB, games: [paper, ...LIB.games] } } });
+  const all = page.getByRole('region', { name: 'All your games' });
+  await expect(all.getByRole('button', { name: 'Wallpaper Engine' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Wallpaper Engine' })).toHaveCount(1);
+  await expect(page.locator('h1')).not.toHaveText('Wallpaper Engine');
+});

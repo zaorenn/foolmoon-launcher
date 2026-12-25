@@ -424,9 +424,13 @@ pub fn remove(id: &str) {
     list.retain(|s| s.id != id);
     let _ = store(list);
     let mut st = crate::settings::get();
+    let had = st.moon_order.len();
+    st.moon_order.retain(|w| *w != kind(id));
     if st.moon_provider == kind(id) {
         st.moon_provider.clear();
         st.moon_model.clear();
+        crate::settings::set(st);
+    } else if st.moon_order.len() != had {
         crate::settings::set(st);
     }
 }

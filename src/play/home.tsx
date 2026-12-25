@@ -95,7 +95,7 @@ function Stage({ lib, list, sel, set, look, open, close, act }: P & { list: Game
 /** "Pick a game for me": of those that are here; more often one that was not played for long. */
 function Dice({ lib, not, set }: { lib: Lib; not: Game; set: (g: Game) => void }) {
   const roll = () => {
-    const seen = lib.games.filter(g => g.id !== not.id && !lib.hidden.includes(g.id) && !g.unsure), here = seen.filter(g => g.installed);
+    const seen = lib.games.filter(g => g.id !== not.id && !lib.hidden.includes(g.id) && !lib.tools.includes(g.id) && !g.unsure), here = seen.filter(g => g.installed);
     const from = here.length > 2 ? here : seen;
     if (!from.length) return;
     const week = Date.now() / 1000 - 7 * 86400, all = from.flatMap(g => (g.last < week ? [g, g, g] : [g]));
@@ -119,6 +119,8 @@ export function HomePage(p: P) {
   const hidden = useMemo(() => new Set(lib.hidden), [lib]);
   const fav = useMemo(() => new Set(lib.fav), [lib]);
   const seen = useMemo(() => lib.games.filter(g => !hidden.has(g.id)), [lib, hidden]);
+  // (Wallpaper Engine and the like are in the list and in a search, never in front)
+  const games = useMemo(() => seen.filter(g => !lib.tools.includes(g.id)), [seen, lib]);
   const inPart = useCallback((g: Game, x: Part) => (x === 'hidden' ? hidden.has(g.id) : !hidden.has(g.id) && (x === 'all' || (x === 'here' ? g.installed : x === 'fav' ? fav.has(g.id) : !g.minutes && !g.last))), [hidden, fav]);
   const shops = useMemo(() => [...new Set(seen.map(g => g.store))].sort(), [seen]);
   const words = loose(q).split(/\s+/).filter(Boolean);
@@ -130,17 +132,17 @@ export function HomePage(p: P) {
   }, [lib, part, shop, q, sort, inPart, hidden]);
   // what is played, then what was played last, then what is here
   const row = useMemo(() => {
-    const l = seen.filter(g => g.last || g.installed).sort((a, b) => +(b.id === lib.now?.id) - +(a.id === lib.now?.id) || b.last - a.last || +b.installed - +a.installed || a.name.localeCompare(b.name, L)).slice(0, 24);
-    return l.length ? l : seen.slice(0, 24);
-  }, [seen, lib.now]);
+    const l = games.filter(g => g.last || g.installed).sort((a, b) => +(b.id === lib.now?.id) - +(a.id === lib.now?.id) || b.last - a.last || +b.installed - +a.installed || a.name.localeCompare(b.name, L)).slice(0, 24);
+    return l.length ? l : games.slice(0, 24);
+  }, [games, lib.now]);
   const chosen = pick && seen.find(g => g.id === pick.id);
   const rail = useMemo(() => (chosen && !row.some(g => g.id === chosen.id) ? [chosen, ...row] : row), [row, chosen]);
   const sel = chosen ?? rail[0];
   const shelves = useMemo(() => {
     const month = Date.now() / 1000 - 60 * 86400;
-    const time = seen.filter(g => g.minutes > 0).sort((a, b) => b.minutes - a.minutes);
-    return { time: time.length > 2 ? time.slice(0, 15) : [], fav: seen.filter(g => fav.has(g.id)), old: time.filter(g => g.minutes > 60 && g.last > 0 && g.last < month).slice(0, 12), never: seen.filter(g => !g.minutes && !g.last && !g.unsure).sort((a, b) => +b.installed - +a.installed).slice(0, 12) };
-  }, [seen, fav]);
+    const time = games.filter(g => g.minutes > 0).sort((a, b) => b.minutes - a.minutes);
+    return { time: time.length > 2 ? time.slice(0, 15) : [], fav: seen.filter(g => fav.has(g.id)), old: time.filter(g => g.minutes > 60 && g.last > 0 && g.last < month).slice(0, 12), never: games.filter(g => !g.minutes && !g.last && !g.unsure).sort((a, b) => +b.installed - +a.installed).slice(0, 12) };
+  }, [games, seen, fav]);
   const two = lib.week.reduce((a, b) => a + b, 0), most = Math.max(1, ...lib.week);
   const line = (g: Game) => (g.minutes ? span(g.minutes) : g.store);
   const cover = (g: Game, sub: string) => <Cover g={g} on={look?.game?.id === g.id} fav={fav.has(g.id)} sub={sub} open={open} act={act} />;
