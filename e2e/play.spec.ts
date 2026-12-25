@@ -114,7 +114,7 @@ test('the shop window: each game once, its lowest price, and every shop on a pre
   await page.getByRole('slider').fill('11');
   await page.getByRole('button', { name: 'GOG', exact: true }).click();
   await page.getByRole('button', { name: 'Çok satanlar' }).click();
-  expect((await said(o, 'play_shelf')).at(-1)).toEqual({ kind: 'top', shop: 'GOG', page: 0 });
+  await expect.poll(async () => (await said(o, 'play_shelf')).at(-1)).toEqual({ kind: 'top', shop: 'GOG', page: 0 });
   await cards.filter({ hasText: 'Red Dead' }).getByRole('button').click();
   await expect(page.getByRole('complementary', { name: 'Red Dead Redemption 2' }).locator('.costs li')).toHaveCount(3);
 });
