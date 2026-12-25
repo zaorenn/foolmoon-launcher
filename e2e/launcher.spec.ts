@@ -934,3 +934,15 @@ test('MoonPlay and MoonCall stand among the apps: opened from there, and kept in
   await page.keyboard.press('Enter');
   await expect.poll(() => w.calls().then(c => c.filter(x => x.cmd === 'play_open' || x.cmd === 'own_app_link').map(x => [x.cmd, x.args]))).toEqual([['own_app_link', { id: 'moonplay', on: true }], ['play_open', {}]]);
 });
+
+test('what is typed into the search goes to YouTube only when it is asked for', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: SIZE, answers: { youtube_search: [] } });
+  const q = page.locator('.sbar input'), sent = async () => (await w.calls()).filter(c => c.cmd === 'youtube_search').map(c => (c.args as { query: string }).query);
+  for (const own of ['Elif: maaşım yattı', 'hunter2-Sifre!', 'boşanma avukatı']) {
+    await q.fill(own);
+    await page.waitForTimeout(600);
+  }
+  expect(await sent()).toEqual([]);
+  await q.fill('yt uzun ince bir yoldayım');
+  await expect.poll(sent).toEqual(['uzun ince bir yoldayım']);
+});

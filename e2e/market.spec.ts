@@ -125,3 +125,17 @@ test('a card let go on Settings or pasted there opens what it carries, on whatev
   await expect(page.locator('.mk-name b')).toHaveText('Ebb');
   expect((await w.calls()).filter(c => c.cmd === 'postcard_read').map(c => c.args)).toEqual([{ path: 'C:/kart.png' }, { data: 'AQID' }]);
 });
+
+test('one’s own item that was hidden after reports is asked back once', async ({ page }) => {
+  const mine = { ...GOOD, pack: TIDE, mine: true, hidden: true };
+  const w = await go(page, { store_list: [mine], store_again: 'wait' });
+  await page.locator('.mk-pick .seg button').nth(1).click();
+  await page.locator('.mk-card', { hasText: 'Tide' }).click();
+  await expect(page.locator('.mk-card', { hasText: 'Tide' })).toContainText('Hidden because of reports');
+  const ask = page.getByRole('button', { name: 'Tide: Ask us to look again' }).first();
+  await ask.click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'store_again').map(c => c.args)).toEqual([{ id: GOOD.id }]);
+  // asked once: the button is gone, the item still says that it is hidden
+  await expect(page.getByRole('button', { name: 'Tide: Ask us to look again' })).toHaveCount(0);
+  await expect(page.locator('.mk-card', { hasText: 'Tide' })).toContainText('Hidden because of reports');
+});

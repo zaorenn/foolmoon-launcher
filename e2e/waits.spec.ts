@@ -89,3 +89,13 @@ test('the launcher says what a sentence does before it is done', async ({ page }
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await w.calls()).filter(c => /emit/.test(c.cmd)).map(c => JSON.stringify(c.args)).join()).toContain('shut down the pc when the downloads are done');
 });
+
+test('with the language left to Windows the focus tab opens too', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('fm.lang', 'system'));
+  const w = await open(page, 'notch', { size: SIZE, answers: { waits_list: WAITS, wait_choices: CHOICES } });
+  await page.evaluate(() => localStorage.setItem('fm.lang', 'system'));
+  await page.reload();
+  await focusTab(page, w);
+  await expect(page.getByRole('list', { name: 'Waiting' }).locator('li')).toHaveCount(2);
+  await expect(page.locator('.crash, .oops')).toHaveCount(0);
+});
