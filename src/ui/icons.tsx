@@ -71,6 +71,8 @@ const P: Record<string, string> = {
   clip: '<rect x="5.5" y="4.5" width="13" height="16.5" rx="2.5"/><path d="M9 4.5V3h6v1.5"/><g class="i2"><path d="M9 11h6M9 15.5h3.5"/></g>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.2"/><g class="i2"><path d="M8 14a4.6 4.6 0 0 0 8 0"/></g>',
   folder: '<path d="M3 8a2.5 2.5 0 0 1 2.5-2.5H9l2.5 2.5h7A2.5 2.5 0 0 1 21 10.5v6a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><g class="i2"><path d="M7 14.5h4"/></g>',
+  below: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><g class="i2"><path d="M3 13.5h18"/></g>',
+  tiny: '<path d="M21 10V6.5A2.5 2.5 0 0 0 18.5 4h-13A2.5 2.5 0 0 0 3 6.5v9A2.5 2.5 0 0 0 5.5 18H9"/><g class="i2"><rect x="12.5" y="13" width="8.5" height="7" rx="1.8" class="f"/></g>',
   win: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><g class="i2"><path d="M12 4v16"/></g>',
   desk: '<rect x="3" y="4" width="18" height="12.5" rx="2.2"/><path d="M8.5 20.5h7"/><g class="i2"><path d="M13 4v12.5M13 10h8"/></g>',
   cup: '<path d="M4.5 9.5h12v5.5a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5z"/><path d="M16.5 11h1.2a2.6 2.6 0 0 1 0 5.2h-1.3"/><g class="i2"><path d="M8.5 3.5v2.7M12.5 3.5v2.7"/></g>',

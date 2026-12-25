@@ -17,16 +17,20 @@ export function useSizes() {
 
 /** The edge beside a part. `after`: the part it sizes comes after it, so it grows the other way. */
 export function Grip({ k, label, value, onSize, after = false }: { k: keyof Sizes; label: string; value: number; onSize: (k: keyof Sizes, n: number) => void; after?: boolean }) {
+  // (the chat's edge stands before what is above the chat, too)
+  const next = (e: HTMLElement) => (k === 'chat' ? e.parentElement!.querySelector(':scope>.under') : e.nextElementSibling);
   const tall = k === 'stage', way = after ? -1 : 1, name = (tall ? '--h-' : '--w-') + k;
-  const part = (e: HTMLElement) => { const p = (after ? e.nextElementSibling : e.previousElementSibling)!.getBoundingClientRect(); return tall ? p.height : p.width; };
+  const part = (e: HTMLElement) => { const p = (after ? next(e) : e.previousElementSibling)!.getBoundingClientRect(); return tall ? p.height : p.width; };
+  /** With the list at the right everything stands the other way round. */
+  const turned = (e: HTMLElement) => (!tall && getComputedStyle(e.parentElement!).flexDirection === 'row-reverse' ? -1 : 1);
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button) return;
     e.preventDefault();
-    const el = e.currentTarget, cw = el.closest<HTMLElement>('.cw')!, was = part(el), from = tall ? e.clientY : e.clientX;
+    const el = e.currentTarget, cw = el.closest<HTMLElement>('.cw')!, dir = way * turned(el), was = part(el), from = tall ? e.clientY : e.clientX;
     let n = 0;
     el.setPointerCapture(e.pointerId);
     cw.classList.add('sizing');
-    const move = (m: PointerEvent) => { n = fit(k, was + way * ((tall ? m.clientY : m.clientX) - from)); cw.style.setProperty(name, n + 'px'); };
+    const move = (m: PointerEvent) => { n = fit(k, was + dir * ((tall ? m.clientY : m.clientX) - from)); cw.style.setProperty(name, n + 'px'); };
     const up = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('lostpointercapture', up);
@@ -42,7 +46,7 @@ export function Grip({ k, label, value, onSize, after = false }: { k: keyof Size
     if (e.key === 'Home') { e.preventDefault(); onSize(k, FIRST[k]); }
     if (!d) return;
     e.preventDefault();
-    onSize(k, fit(k, part(e.currentTarget) + d * way * (e.shiftKey ? 48 : 16)));
+    onSize(k, fit(k, part(e.currentTarget) + d * way * turned(e.currentTarget) * (e.shiftKey ? 48 : 16)));
   };
   return <div className={'grip' + (tall ? ' flat' : '')} role="separator" tabIndex={0} aria-orientation={tall ? 'horizontal' : 'vertical'} aria-label={label} aria-valuemin={ENDS[k][0]} aria-valuemax={ENDS[k][1]} aria-valuenow={value || ENDS[k][0]} title={T.zGrip} onPointerDown={down} onDoubleClick={() => onSize(k, FIRST[k])} onKeyDown={key} />;
 }

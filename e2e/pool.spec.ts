@@ -48,7 +48,7 @@ test('the pool keeps what was put there: found, taken, opened, and taken out by 
 
 test('notes, links and dropped files go into the pool that is open', async ({ page }) => {
   const o = await start(page, { call_do: { ...DO, map: { ...DO.map, pool: [] } }, call_pick: ['C:\\a\\film.mkv'] });
-  await page.locator('.rl[title="Film gecesi"]').click();
+  await page.locator('.who:has-text("Film gecesi")').click();
   await page.getByRole('button', { name: /^Pool/ }).first().click();
   await expect(page.getByText('The pool is empty')).toBeVisible();
   expect(await clear(page)).toEqual([]);
@@ -132,8 +132,8 @@ test('small pushes go out and come in; a group has a code', async ({ page }) => 
   await o.emit('call', { t: 'nudge', from: ELIF, name: 'Elif', hue: 350, kind: 'poke' });
   await expect(page.locator('.nudged')).toContainText('Elif nudged you');
   await expect(page.locator('.nudged')).toHaveCount(0, { timeout: 5000 });
-  await page.locator('.rl[title="Film gecesi"]').click();
-  await page.locator('.roomtop').click();
+  await page.locator('.who:has-text("Film gecesi")').click();
+  await page.locator('.ttl2').click();
   await page.getByRole('button', { name: 'Make a code' }).click();
   await expect.poll(() => did(o, 'room-code')).toEqual([{ do: 'room-code', id: ROOM, new: false }]);
   await o.answer('call_state', { ...ALL, groups: [{ ...ALL.groups[0], code: { code: 'MOON-GRUP-AAAA-BBBB', until: Date.now() + 6 * 864e5 } }] });

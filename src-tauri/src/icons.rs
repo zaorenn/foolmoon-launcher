@@ -137,6 +137,26 @@ fn keep(dir: &Path, id: &str, stamp: &str, draw: impl FnOnce() -> Option<Vec<u8>
     Some(png)
 }
 
+pub fn data_url(png: &[u8]) -> String {
+    data_url_as("image/png", png)
+}
+
+pub fn data_url_as(mime: &str, png: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(mime.len() + 13 + png.len() * 4 / 3 + 4);
+    s.push_str("data:");
+    s.push_str(mime);
+    s.push_str(";base64,");
+    for c in png.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        s.push(A[(n >> 18) as usize & 63] as char);
+        s.push(A[(n >> 12) as usize & 63] as char);
+        s.push(if c.len() > 1 { A[(n >> 6) as usize & 63] as char } else { '=' });
+        s.push(if c.len() > 2 { A[n as usize & 63] as char } else { '=' });
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,24 +189,4 @@ mod tests {
             }
         }
     }
-}
-
-pub fn data_url(png: &[u8]) -> String {
-    data_url_as("image/png", png)
-}
-
-pub fn data_url_as(mime: &str, png: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::with_capacity(mime.len() + 13 + png.len() * 4 / 3 + 4);
-    s.push_str("data:");
-    s.push_str(mime);
-    s.push_str(";base64,");
-    for c in png.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        s.push(A[(n >> 18) as usize & 63] as char);
-        s.push(A[(n >> 12) as usize & 63] as char);
-        s.push(if c.len() > 1 { A[(n >> 6) as usize & 63] as char } else { '=' });
-        s.push(if c.len() > 2 { A[n as usize & 63] as char } else { '=' });
-    }
-    s
 }

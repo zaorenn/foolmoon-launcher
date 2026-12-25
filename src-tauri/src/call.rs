@@ -471,7 +471,10 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
             api.prevent_close();
             let _ = w2.hide();
         }
-        tauri::WindowEvent::Destroyed => *EARLY.guard() = Some(vec![]),
+        tauri::WindowEvent::Destroyed => {
+            *EARLY.guard() = Some(vec![]);
+            *WAS.guard() = None;
+        }
         tauri::WindowEvent::DragDrop(d) => {
             let v = match d {
                 tauri::DragDropEvent::Enter { paths, position: p } => json!({"over": true, "n": paths.len(), "x": p.x, "y": p.y}),
@@ -483,6 +486,44 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
         }
         _ => {}
     });
+    Ok(())
+}
+
+/// How the window was before it became small: its place, its size, and whether it filled the screen.
+type Was = (tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>, bool);
+static WAS: std::sync::Mutex<Option<Was>> = std::sync::Mutex::new(None);
+
+/// The window with nothing but the call in it, small in the corner of its screen and over all others; and back as it was.
+#[tauri::command]
+pub async fn call_small(app: AppHandle, on: bool) -> Result<(), String> {
+    let Some(w) = app.get_webview_window(LABEL) else { return Ok(()) };
+    let e = |e: tauri::Error| e.to_string();
+    if !on {
+        let Some((at, size, whole)) = WAS.guard().take() else { return Ok(()) };
+        w.set_always_on_top(false).map_err(e)?;
+        w.set_min_size(Some(tauri::LogicalSize::new(720.0, 480.0))).map_err(e)?;
+        w.set_size(size).map_err(e)?;
+        w.set_position(at).map_err(e)?;
+        return if whole { w.maximize().map_err(e) } else { Ok(()) };
+    }
+    if WAS.guard().is_some() {
+        return Ok(());
+    }
+    let whole = w.is_maximized().map_err(e)?;
+    if whole {
+        w.unmaximize().map_err(e)?;
+    }
+    let was = (w.outer_position().map_err(e)?, w.inner_size().map_err(e)?, whole);
+    let k = w.scale_factor().map_err(e)?;
+    *WAS.guard() = Some(was);
+    w.set_min_size(Some(tauri::LogicalSize::new(280.0, 190.0))).map_err(e)?;
+    w.set_size(tauri::LogicalSize::new(420.0, 280.0)).map_err(e)?;
+    w.set_always_on_top(true).map_err(e)?;
+    if let Some(m) = w.current_monitor().map_err(e)? {
+        let a = m.work_area();
+        let (ww, wh, gap) = ((420.0 * k) as i32, (280.0 * k) as i32, (18.0 * k) as i32);
+        w.set_position(tauri::PhysicalPosition::new(a.position.x + a.size.width as i32 - ww - gap, a.position.y + a.size.height as i32 - wh - gap)).map_err(e)?;
+    }
     Ok(())
 }
 

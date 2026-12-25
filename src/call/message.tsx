@@ -15,10 +15,10 @@ function Words({ text }: { text: string }) {
 /** A message that is nothing but a few emoji is set large. */
 const onlyEmoji = (t: string) => t.length <= 24 && /^(?:[\p{Extended_Pictographic}\u200d\ufe0f\u{1f3fb}-\u{1f3ff}]|\s)+$/u.test(t);
 
-const LOOKS = /\.(png|jpe?g|webp|bmp|gif|heic|avif|mp4|mov|mkv|webm)$/i;
+export const LOOKS = /\.(png|jpe?g|webp|bmp|gif|heic|avif|mp4|mov|mkv|webm)$/i;
 const FILM = /\.(mp4|mov|mkv|webm)$/i;
 /** A photo or a film that is on this PC, small; a press opens it. */
-function Pic({ path, name }: { path: string; name: string }) {
+export function Pic({ path, name }: { path: string; name: string }) {
   const [src, set] = useState('');
   useEffect(() => { let on = true; invoke<string | null>('call_thumb', { path }).then(s => { if (on && s) set(s); }, () => {}); return () => { on = false; }; }, [path]);
   if (!src) return null;

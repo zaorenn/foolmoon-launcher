@@ -87,7 +87,9 @@ test('files: several at once, let go on somebody in the list, pasted; a harmless
   await page.locator('.who').filter({ hasText: 'Elif' }).click();
   await page.locator('.file').first().getByRole('button', { name: 'Accept' }).click();
   await expect.poll(async () => (await did(o, 'take')).length).toBe(1);
-  await expect(page.locator('.pic img')).toBeVisible();
+  await expect(page.locator('.file .pic img')).toBeVisible();
+  // and once more among the pictures of this friend, at the side
+  await expect(page.locator('.pics .pic img')).toBeVisible();
   const offers = async () => (await did(o, 'offer')).map(c => c as { conv: string; path: string });
   await page.getByRole('button', { name: 'Add', exact: true }).last().click();
   await page.getByRole('menuitem', { name: /Send a file/ }).click();
@@ -138,11 +140,11 @@ test('its settings open in the window, and the parts keep the size they were giv
   await page.mouse.down();
   await page.mouse.move(at.x + 80, 300, { steps: 4 });
   await page.mouse.up();
-  expect(await wide()).toBe(324);
+  expect(await wide()).toBe(348);
   await page.reload();
-  await expect.poll(wide).toBe(324);
+  await expect.poll(wide).toBe(348);
   await edge.dblclick();
-  expect(await wide()).toBe(244);
+  expect(await wide()).toBe(268);
 });
 
 test('an effect drifts over a card, stands still without motion, and is chosen by its name', async ({ page }) => {
@@ -211,12 +213,12 @@ test('a profile: a picture of one\'s own, cut to a circle, colours and a few wor
 
 test('codes, details and a group that asks', async ({ page }) => {
   const o = await open(page, 'call', { lang: 'tr', answers: { call_state: SNAP, call_do: DO }, size: [1040, 700] });
-  await page.locator('.rail').getByRole('button', { name: 'Yeni', exact: true }).click();
+  await page.locator('.side').getByRole('button', { name: 'Yeni', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Arkadaş davet et' }).click();
   await expect(page.locator('output.code')).toHaveText('MOON-AAAA-BBBB-CCCC');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.locator('.rail').getByRole('button', { name: 'Yeni', exact: true }).click();
+  await page.locator('.side').getByRole('button', { name: 'Yeni', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Davet kodum var' }).click();
   await page.getByRole('textbox', { name: 'Arkadaşının kodu' }).fill('MOON-XYZ');
   await page.getByRole('dialog').getByRole('button', { name: 'Ekle' }).click();
@@ -224,7 +226,7 @@ test('codes, details and a group that asks', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('Eklendi');
   await page.getByRole('dialog').getByRole('button', { name: 'Kapat' }).last().click();
   // nobody is in a group before they said yes
-  await page.locator('.rail').getByRole('button', { name: 'Film gecesi' }).click();
+  await page.locator('.side').getByRole('button', { name: 'Film gecesi' }).click();
   await expect(page.locator('main')).toContainText('Katılırsan gruptakilerin bilgisayarları da seninkine bağlanır');
   await page.getByRole('button', { name: 'Katıl', exact: true }).click();
   expect((await did(o, 'room-answer'))[0]).toMatchObject({ id: ROOM, yes: true });
@@ -300,7 +302,7 @@ test('two windows in a call hear and see each other, and find each other again',
   const frames = () => v.evaluate((x: HTMLVideoElement) => x.getVideoPlaybackQuality().totalVideoFrames);
   await expect.poll(frames, { timeout: 10_000 }).toBeGreaterThan(10);
   // so does a shared screen
-  await b.locator('.voice').getByRole('button', { name: 'Share your screen' }).click();
+  await b.locator('.stage').getByRole('button', { name: 'Share your screen' }).click();
   await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
   await expect.poll(() => a.locator('.scr video').evaluate((x: HTMLVideoElement) => x.videoWidth), { timeout: 10_000 }).toBeGreaterThan(100);
   await a.screenshot({ path: test.info().outputPath('call.png') });
@@ -350,16 +352,15 @@ test('two windows in a call hear and see each other, and find each other again',
   await expect(a.locator('.scr')).not.toContainText('Click or draw');
   await a.locator('.stage').getByRole('button', { name: 'Take the pen' }).click();
   // how long the way there is stands at the bottom left, with who and how under it
-  await expect(a.locator('.voice .ping')).toContainText(/\d+ ms/);
-  await a.locator('.voice .ping').hover();
-  await expect(a.locator('.voice .pingc')).toBeVisible();
-  await expect(a.locator('.voice .pingc')).toContainText('Elif');
+  await expect(a.locator('.stage .ping')).toContainText(/\d+ ms/);
+  await a.locator('.stage .ping').hover();
+  await expect(a.locator('.stage .pingc')).toBeVisible();
+  await expect(a.locator('.stage .pingc')).toContainText('Elif');
   // and how the shared screen comes in: never the whole of it at a few pictures a second
-  await expect(a.locator('.voice .pingc')).toContainText(/\d+p \d+ FPS/, { timeout: 8000 });
-  test.info().annotations.push({ type: 'screen', description: await a.locator('.voice .pingc .wt small').innerText() });
+  await expect(a.locator('.stage .pingc')).toContainText(/\d+p \d+ FPS/, { timeout: 8000 });
+  test.info().annotations.push({ type: 'screen', description: await a.locator('.stage .pingc .wt small').innerText() });
   await a.screenshot({ path: test.info().outputPath('ping.png') });
   // large, the conversation stands beside it; it can be put away, and the edge between them is dragged
-  await a.locator('.stage').getByRole('button', { name: 'Larger' }).click();
   await expect(a.locator('.convo textarea')).toBeVisible();
   const chat = () => a.locator('.under').evaluate(e => Math.round(e.getBoundingClientRect().width));
   const was = await chat(), g = (await a.getByRole('separator', { name: 'Width of the chat' }).boundingBox())!;
@@ -374,7 +375,7 @@ test('two windows in a call hear and see each other, and find each other again',
   await a.locator('.stage').getByRole('button', { name: 'Show the chat' }).click();
   // the whole screen, and back with Escape (the pen first)
   await a.locator('.scr').getByRole('button', { name: 'Full screen' }).click();
-  await expect(a.locator('.rail')).toBeHidden();
+  await expect(a.locator('.side')).toBeHidden();
   // the shared screen has all of it; the conversation comes back with its button
   await expect(a.locator('.convo textarea')).toBeHidden();
   const whole = () => a.locator('.scr').evaluate(e => { const r = e.getBoundingClientRect(); return [r.x, Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom)]; });
@@ -391,7 +392,7 @@ test('two windows in a call hear and see each other, and find each other again',
   await a.locator('.stage').getByRole('button', { name: 'Show the chat' }).click();
   await expect(a.locator('.convo textarea')).toBeVisible();
   await a.keyboard.press('Escape');
-  await expect(a.locator('.rail')).toBeVisible();
+  await expect(a.locator('.side')).toBeVisible();
   await expect(a.locator('.convo textarea')).toBeVisible();
   // somebody is brought to the front; the screen waits among the tiles, and everybody can be shown alike
   await a.getByRole('button', { name: 'Bring to the front: Elif' }).click();
@@ -403,13 +404,14 @@ test('two windows in a call hear and see each other, and find each other again',
   await a.screenshot({ path: test.info().outputPath('alike.png') });
   // a double click on a screen's tile gives it the whole screen at once
   await a.getByRole('button', { name: 'Bring the screen to the front: Elif' }).dblclick();
-  await expect(a.locator('.rail')).toBeHidden();
+  await expect(a.locator('.side')).toBeHidden();
   expect(await whole()).toEqual([0, 0, 0]);
   await a.keyboard.press('Escape');
-  await expect(a.locator('.rail')).toBeVisible();
+  await expect(a.locator('.side')).toBeVisible();
   await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
   await a.locator('.stage').getByRole('button', { name: 'Take the pen' }).click();
-  await a.locator('.stage').getByRole('button', { name: 'Smaller' }).click();
+  await a.locator('.stage').getByRole('button', { name: 'Move the chat below' }).click();
+  await expect(a.locator('main.large')).toHaveCount(0);
   // not wanted any more: the picture is only looked at
   await b.locator('.stage').getByRole('button', { name: 'Sound and picture' }).click();
   await b.getByLabel('Friends may point on my screen').uncheck();
@@ -506,8 +508,8 @@ test('Settings has all of it: on and off, the name, and how PCs find each other'
 
 test('a group call that goes on is there to join', async ({ page }) => {
   const o = await open(page, 'call', { lang: 'tr', answers: { call_state: GOING, call_do: DO }, size: [1040, 700] });
-  await page.locator('.rail').getByRole('button', { name: 'Film gecesi' }).click();
-  await expect(page.locator('.side')).toContainText('2 kişi içeride');
+  await page.locator('.side').getByRole('button', { name: 'Film gecesi' }).click();
+  await expect(page.locator('.side')).toContainText('arama sürüyor · 2 kişi');
   await expect(page.getByRole('button', { name: 'Ara', exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('button', { name: 'Aramaya katıl' }).click();
   expect((await did(o, 'start'))[0]).toMatchObject({ conv: ROOM });
@@ -537,7 +539,7 @@ test('the ways in are on the page for whoever has nobody yet, and a friend is ca
 test('a call is drawn when something happens in it, not over and over; the microphone and the sound go off for all of it', async ({ page }) => {
   await page.addInitScript(() => { const w = window as unknown as { __n: number }; w.__n = 0; new MutationObserver(l => { w.__n += l.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); });
   await open(page, 'call', { answers: { call_state: { ...SNAP, call: { id: 'c', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() } }, call_do: DO, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
-  await expect(page.locator('.voice')).toContainText('Voice connected');
+  await expect(page.locator('.sthead')).toContainText('Elif');
   await expect(page.locator('.stage')).toBeVisible();
   const n = () => page.evaluate(() => (window as unknown as { __n: number }).__n);
   await page.waitForTimeout(600);
@@ -765,4 +767,69 @@ test('what happens in a call is heard: it opens, somebody comes and goes, the mi
   await now(call({ id: 'e', peers: [ELIF], since: t0 }), { cues: false }); await now(null, { cues: false });
   await page.waitForTimeout(500);
   expect((await heard()).length).toBe(m);
+});
+
+test('the window is arranged while one looks at it, and stays so', async ({ page }) => {
+  await open(page, 'call', { answers: { call_state: SNAP, call_do: DO }, size: [1180, 760] });
+  await page.locator('.who', { hasText: 'Elif' }).click();
+  await page.getByRole('button', { name: 'Customize' }).click();
+  const box = page.getByRole('dialog', { name: 'Customize the layout' });
+  await box.getByRole('radio', { name: 'Lines' }).click();
+  await expect(page.locator('.cw')).toHaveClass(/lines/);
+  await box.getByRole('radio', { name: 'Right' }).click();
+  await box.getByRole('switch', { name: 'Person' }).click();
+  await expect(page.locator('.whos .card')).toHaveCount(0);
+  await box.getByRole('button', { name: 'Shortcuts: Move up' }).click();
+  expect(await clear(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await page.reload();
+  await page.locator('.who', { hasText: 'Elif' }).click();
+  const x = (s: string) => page.locator(s).evaluate(e => e.getBoundingClientRect().x);
+  expect(await x('.side')).toBeGreaterThan(await x('main'));
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('call.arrange')!))).toMatchObject({ talk: 'line', list: 'right', cards: ['who', 'music', 'tools', 'photos'], off: ['who'] });
+  // the edges still go the way they are dragged
+  const edge = page.getByRole('separator', { name: 'Width of the list' }), at = (await edge.boundingBox())!;
+  await page.mouse.move(at.x + 5, 300); await page.mouse.down(); await page.mouse.move(at.x - 35, 300, { steps: 4 }); await page.mouse.up();
+  expect(await page.locator('.side').evaluate(e => Math.round(e.getBoundingClientRect().width))).toBe(308);
+});
+
+test('a call goes on, heard and in sight, while another conversation is open; and in a small window of its own', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: { ...SNAP, call: { id: 'c', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() } }, call_do: DO, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
+  // the call and the chat are both there
+  await expect(page.locator('.stage')).toBeVisible();
+  await expect(page.locator('.composer textarea')).toBeVisible();
+  await page.evaluate(() => document.querySelectorAll('audio').forEach(a => { (a as unknown as { same: boolean }).same = true; }));
+  await page.locator('.who', { hasText: 'Can' }).click();
+  await expect(page.locator('.stage.mini')).toBeVisible();
+  await page.waitForTimeout(400); // it has come to rest
+  // the very same sound: nothing of it was put away and begun anew
+  expect(await page.locator('audio').evaluateAll(l => l.map(a => (a as unknown as { same?: boolean }).same))).toEqual([true, true]);
+  const box = () => page.locator('.stage').evaluate(e => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.floor(r.y), w: Math.round(r.width) }; });
+  const was = await box();
+  await page.mouse.move(was.x + 60, was.y + 18); await page.mouse.down(); await page.mouse.move(was.x - 40, was.y + 118, { steps: 5 }); await page.mouse.up();
+  const now = await box();
+  expect([now.w, now.x]).toEqual([was.w, was.x - 100]);
+  expect(Math.abs(now.y - was.y - 100)).toBeLessThan(2);
+  await page.locator('.stgrow').press('ArrowLeft');
+  expect((await box()).w).toBe(was.w + 24);
+  await page.locator('.stage').getByRole('button', { name: 'Show the call' }).click();
+  await expect(page.locator('.ttl2')).toContainText('Elif');
+  await expect(page.locator('.stage.mini')).toHaveCount(0);
+  await page.locator('.stage').getByRole('button', { name: 'Small window, always on top' }).click();
+  await expect(page.locator('.side')).toBeHidden();
+  await expect(page.locator('.tbar')).toBeHidden();
+  await page.setViewportSize({ width: 420, height: 280 });
+  expect(await clear(page)).toEqual([]);
+  await expect(page.locator('.cbtn.leave')).toBeInViewport({ ratio: 1 });
+  await page.locator('.stage').getByRole('button', { name: 'Back to the full window' }).click();
+  await page.setViewportSize({ width: 1180, height: 760 });
+  await expect(page.locator('.side')).toBeVisible();
+  expect((await o.calls()).filter(c => c.cmd === 'call_small').map(c => c.args)).toEqual([{ on: true }, { on: false }]);
+  // over, it is gone, and the window is whole again
+  await page.locator('.stage').getByRole('button', { name: 'Small window, always on top' }).click();
+  await o.answer('call_state', SNAP);
+  await o.emit('call', { t: 'call', call: null, ringing: null });
+  await expect(page.locator('.stage')).toHaveCount(0);
+  await expect(page.locator('.side')).toBeVisible();
 });

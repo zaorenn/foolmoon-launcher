@@ -194,7 +194,7 @@ from whoever has them, with no server that keeps a copy. Focus together, see wha
 wave from the notch, or drop a file on their moon.
 
 <p align="center">
-  <img src="docs/mooncall.webp" width="760" alt="MoonCall: groups down the edge, friends as moons, a conversation with a file and an answer, and the friend's card on the right">
+  <img src="docs/mooncall.webp" width="760" alt="MoonCall: friends and groups in one list, a conversation in bubbles with a file and an answer, and cards about the friend on the right">
 </p>
 
 ### Your phone and your other PC beside this one
@@ -436,6 +436,9 @@ and one focus session, straight from one another on this PC, with no server betw
 
 - Messages with replies, reactions and taking back; files up to 10 GB; voice, video and screen sharing; groups of up to 24, with
   a code to come in by; up to eight in one call.
+- The chat stays beside the call, or below it. Open another conversation and the call shrinks to a picture you can drag and size; or
+  make it a small window that stays over everything else.
+- Arrange the window while you look at it: bubbles or lines, the list left or right, the spacing, and which cards stand at the side.
 - Voice messages of up to a minute, polls, and pinned messages that stay above the conversation for everybody in it.
 - Push to talk with any key or mouse button, and a sound board: short sounds into the call, also while your microphone is off.
 - A pool for every conversation: signed, kept on everybody's PC, and fetched from whoever has the file and is nearest.

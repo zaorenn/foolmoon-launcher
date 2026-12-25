@@ -17,7 +17,7 @@ const AT: Record<TourId, string[]> = {
   files: ['.lch .sbar input', '.lch .foot .ab'],
   shots: ['.lch .list', '.lch .foot .ab'],
   chat: ['.side-head .ib', '.side-head .find', '.composer'],
-  call: ['.rail .plus .room', '.meb .mewho', '.meb .sb:last-of-type'],
+  call: ['.lists .plus', '.meb .mewho', '.meb .sb:last-of-type'],
   play: ['.mw nav', '.mpfind', '.mw .mpi'],
   settings: ['.set nav .find', '.set nav .steps', '.set nav [data-k="privacy"]', '.set nav [data-k="guide"]'],
 };

@@ -102,7 +102,7 @@ function tryOut(id: string) {
   if (to) to.then(go, go); else go();
 }
 
-export function Setup({ first = 'me', snap, call, load, onClose, words, onWords, onSizes }: { /** The page it opens on. */ first?: Page; snap: Snap; call: Call | null; load: () => void; onClose: () => void; words: number; onWords: (n: number) => void; onSizes: () => void }) {
+export function Setup({ onDress, first = 'me', snap, call, load, onClose, words, onWords, onSizes }: { onDress: () => void; /** The page it opens on. */ first?: Page; snap: Snap; call: Call | null; load: () => void; onClose: () => void; words: number; onWords: (n: number) => void; onSizes: () => void }) {
   const [page, setPage] = useState<Page>(first);
   const [bad, setBad] = useState('');
   const [v, setV] = useState(voice);
@@ -146,6 +146,7 @@ export function Setup({ first = 'me', snap, call, load, onClose, words, onWords,
           </>}
           {page === 'chat' && <>
             <Row title={T.zWords}><span className="seg2" role="radiogroup" aria-label={T.zWords}>{WORDS.map(n => <button key={n} role="radio" aria-checked={words === n} className={words === n ? 'on' : ''} onClick={() => onWords(n)}>{pct(n)}</button>)}</span></Row>
+            <Row title={T.aTitle}><button className="act" onClick={onDress}><Ic n="palette" size={15} />{T.aOpen}</button></Row>
             <Row title={T.zSizes} sub={T.zSizesSub}><button className="act" onClick={onSizes}>{T.zReset}</button></Row>
           </>}
           {page === 'files' && <>
