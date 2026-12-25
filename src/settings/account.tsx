@@ -149,6 +149,18 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
     const row = (icon: string, t: string, sub: string, act: React.ReactNode) => <div className="acct-row"><Ic n={icon} size={17} sw={1.8} /><div><b>{t}</b><small>{sub}</small></div>{act}</div>;
     const btn = (t: string, f: () => void, on = true) => <button type="button" className="btn ghost sm" disabled={busy || !on} onClick={f}>{t}</button>;
     const cancel = <button type="button" className="btn ghost" disabled={busy} onClick={() => open('')}>{T.cancel}</button>;
+    // everybody can leave, also with a backup that does not open or has no password yet; who has no password for the account shows it in the browser
+    const goRow = row('trash', T.del, T.delSub, btn(T.del, () => open('delete')));
+    const goPanel = (
+      <form className="acct-panel" onSubmit={form(async () => {
+        if (st.way) setOut(st.way);
+        try { const s = await invoke<CloudStatus | null>('cloud_delete', { password: old }); if (!s) return; setSt(s); setMode('up'); open(''); return T.deleted; } finally { setOut(''); }
+      })}>
+        <Head icon="trash" title={T.del} sub={st.way ? (out ? T.waitSub(WAYS[st.way]?.name ?? st.way) : T.delWay(WAYS[st.way]?.name ?? st.way)) : T.delSub} />
+        {!st.way && <Password value={old} onChange={setOld} />}
+        <div className="acct-acts"><button type="submit" className="btn danger" disabled={busy}>{T.delGo}</button>{out ? <button type="button" className="btn ghost" onClick={() => { invoke('cloud_way_stop').catch(() => {}); }}>{T.cancel}</button> : cancel}</div>
+      </form>
+    );
     return (
       <div className="acct-wrap">
         <div className="acct-profile">
@@ -212,7 +224,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
               {row('doc', T.rescue, T.rescueSub, btn(st.hasCode ? T.rescueNew : T.rescueMake, () => makeCode(false)))}
               {row('shield', T.second, st.second ? T.secondOn : T.secondOff, st.second ? btn(T.turnOff, () => open('off')) : btn(T.turnOn, () => (st.hasCode ? run(startScan) : makeCode(true))))}
               {row('lock', st.way ? T.own : T.change, T.changeSub, btn(T.changeGo, () => open('password')))}
-              {row('trash', T.del, T.delSub, btn(T.del, () => open('delete')))}
+              {goRow}
             </>}
             {panel === 'code' && <>
               <Head icon="doc" title={T.rescue} sub={T.rescueSave} />
@@ -246,15 +258,10 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
                 <div className="acct-acts"><button type="submit" className="btn" disabled={busy}>{T.changeGo}</button>{cancel}</div>
               </form>
             )}
-            {panel === 'delete' && (
-              <form className="acct-panel" onSubmit={form(async () => { setSt(await invoke<CloudStatus>('cloud_delete', { password: old })); setMode('up'); open(''); return T.deleted; })}>
-                <Head icon="trash" title={T.del} sub={T.delSub} />
-                <Password value={old} onChange={setOld} />
-                <div className="acct-acts"><button type="submit" className="btn danger" disabled={busy}>{T.delGo}</button>{cancel}</div>
-              </form>
-            )}
+            {panel === 'delete' && goPanel}
           </div>
         )}
+        {!st.again && (st.locked || !!st.need) && <div className="acct-card">{panel === 'delete' ? goPanel : goRow}</div>}
         {said}
       </div>
     );
@@ -287,7 +294,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
 
       {shut && <p className="acct-card muted" role="status">{T.shut}</p>}
       {!shut && st?.step && (
-        <form className="acct-card" onSubmit={form(async () => came(await invoke<CloudStatus>('cloud_step', { code, lost })))}>
+        <form className="acct-card" onSubmit={form(async () => { const s = await invoke<CloudStatus>('cloud_step', { code, lost }); await came(s); return lost && s.signedIn ? T.codeSpent : ''; })}>
           <Head icon="shield" title={T.stepTitle} sub={lost ? T.lostSub : T.stepSub} />
           {lost ? <Rescue value={code} onChange={setCode} /> : <Code value={code} onChange={setCode} />}
           {submit(T.stepGo)}

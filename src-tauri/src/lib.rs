@@ -735,7 +735,7 @@ pub fn run() {
             cloud::cloud_status, cloud::cloud_prefs, cloud::cloud_signup, cloud::cloud_verify_otp, cloud::cloud_resend,
             cloud::cloud_signin, cloud::cloud_recover, cloud::cloud_reset, cloud::cloud_signout, cloud::cloud_push, cloud::cloud_pull,
             veil::veil_get, veil::veil_set, cloud::people::people_me, cloud::people::people_save, cloud::people::people_off, cloud::people::people_find, cloud::people::people_ask,
-            cloud::chats::cloud_chats, cloud::chats::cloud_chats_set, cloud::chats::cloud_chats_leave, cloud::sync::cloud_sync, cloud::shop::store_list, cloud::shop::store_put, cloud::shop::store_drop, cloud::shop::store_mark, cloud::shop::store_report, call::call_link, call::call_caption, call::call_caption_can,
+            cloud::chats::cloud_chats, cloud::chats::cloud_chats_set, cloud::chats::cloud_chats_leave, cloud::sync::cloud_sync, cloud::shop::store_list, cloud::shop::store_put, cloud::shop::store_drop, cloud::shop::store_again, cloud::shop::store_mark, cloud::shop::store_report, call::call_link, call::call_caption, call::call_caption_can,
             cloud::people::people_asks, cloud::people::people_answer, cloud::people::people_block, cloud::people::people_blocked,
             cloud::cloud_ways, cloud::cloud_way, cloud::cloud_way_stop, cloud::cloud_lock, cloud::cloud_step, cloud::cloud_step_back, cloud::cloud_unlock, cloud::cloud_fresh, cloud::cloud_new_code, cloud::cloud_second_start, cloud::cloud_second_on, cloud::cloud_second_off, cloud::cloud_password, cloud::cloud_delete,
             notch::active_space_now, system::audio_sessions_list, system::audio_session_set,

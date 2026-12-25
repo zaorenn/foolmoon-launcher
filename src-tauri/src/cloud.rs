@@ -188,6 +188,9 @@ fn t(tr: &str, en: &str) -> String {
 fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
+fn closed() -> String {
+    t("Önce yedeğinin kilidini aç.", "Unlock your backup first.")
+}
 fn key_of(s: &str) -> Option<Key> {
     (s.len() == 64 && s.is_ascii()).then_some(())?;
     let mut k = Key::default();
@@ -246,7 +249,7 @@ fn from_code(code: &str) -> (Key, String) {
 }
 
 fn box_up(st: &State, plain: &Value) -> Result<Value, String> {
-    let key = key_of(&st.key).ok_or("locked")?;
+    let key = key_of(&st.key).ok_or_else(closed)?;
     let mut z = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::best());
     z.write_all(plain.to_string().as_bytes()).map_err(|e| e.to_string())?;
     Ok(json!({"v": 1, "box": b64(&seal(&key, &format!("{} backup", st.user_id), &z.finish().map_err(|e| e.to_string())?))}))
@@ -273,7 +276,8 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
         .unwrap_or("")
         .to_string();
     let low = msg.to_ascii_lowercase();
-    let known: [(bool, &str, &str); 13] = [
+    let known: [(bool, &str, &str); 14] = [
+        (low.contains("files left"), "Sunucudaki dosyaların tam silinemedi, hesabın duruyor. Biraz sonra yeniden dene.", "Your files on the server could not all be deleted, so your account is still there. Try again in a moment."),
         (low.contains("unverified email") || low.contains("error getting user email"), "O hesabın doğrulanmış bir e-posta adresi yok. Önce orada doğrula, sonra yeniden dene.", "That account has no verified email address. Verify it there first, then try again."),
         (low.contains("provider is not enabled") || low.contains("unsupported provider"), "Bu yolla giriş şu an kapalı.", "This way of signing in is off at the moment."),
         (low.contains("access_denied") || low.contains("denied"), "Girişe izin verilmedi.", "The sign-in was not allowed."),
@@ -291,7 +295,8 @@ pub fn friendly_error(status: u16, body: &str, tr: bool) -> String {
     if let Some((_, t, e)) = known.iter().find(|k| k.0) {
         return (if tr { t } else { e }).to_string();
     }
-    if !msg.is_empty() && !NOT_FOR_PEOPLE.iter().any(|w| low.contains(w)) {
+    // (what the server says is in English: in Turkish it is said that it did not work, not in what words)
+    if !tr && !msg.is_empty() && !NOT_FOR_PEOPLE.iter().any(|w| low.contains(w)) {
         msg
     } else if tr {
         format!("İşlem tamamlanamadı (hata {status}). Lütfen tekrar dene.")
@@ -415,6 +420,31 @@ fn lock_with(st: &State, by: &Key, what: &str) -> Value {
 fn unlock_with(st: &State, by: &Key, what: &str) -> Option<String> {
     unseal(by, &format!("{} {what}", st.user_id), &unb64(st.keys[what].as_str()?)?).map(|k| hex(&k)).filter(|k| k.len() == 64)
 }
+/// While the password is being changed the key lies there twice: locked with the old one, and with the new one as "next".
+fn opened(st: &State, by: &Key) -> Option<String> {
+    unlock_with(st, by, slot(st)).or_else(|| unlock_with(st, by, "next"))
+}
+/// A change of the password that was cut off after the password itself had changed is brought to its end.
+fn tidy(st: &mut State) -> Result<(), String> {
+    let Some(lock) = key_of(&st.lock).filter(|_| !st.key.is_empty()) else { return Ok(()) };
+    if unlock_with(st, &lock, slot(st)).is_some() || unlock_with(st, &lock, "next").is_none() {
+        return Ok(());
+    }
+    let mine = st.seen == st.there;
+    lock_again(st, &lock);
+    st.there = write_keys(st)?;
+    if mine {
+        st.seen = st.there.clone();
+    }
+    Ok(())
+}
+fn lock_again(st: &mut State, lock: &Key) {
+    let slot = slot(st);
+    st.keys[slot] = lock_with(st, lock, slot);
+    if let Some(k) = st.keys.as_object_mut() {
+        k.remove("next");
+    }
+}
 
 /// Signed in all the way: is there a backup, and does it open?
 fn arrive(st: &mut State) -> Result<(), String> {
@@ -427,9 +457,13 @@ fn arrive(st: &mut State) -> Result<(), String> {
         }
         Some(r) => {
             (st.keys, st.there) = (r.keys, r.at);
-            if let Some(k) = key_of(&st.lock).and_then(|l| unlock_with(st, &l, slot(st))) {
+            if let Some(k) = key_of(&st.lock).and_then(|l| opened(st, &l)) {
                 st.key = k;
                 look_in(st, &r.payload);
+                // (it is open either way; the next time tries again)
+                if let Err(e) = tidy(st) {
+                    crate::logs::write("foolmoon", &format!("account keys: {e}"));
+                }
             }
         }
     }
@@ -474,17 +508,25 @@ fn pic_path(st: &State, i: usize) -> String {
     format!("/storage/v1/object/pictures/{}/{}", st.user_id, SLOTS[i])
 }
 fn send_pic(st: &mut State, i: usize, b: &[u8]) -> Result<(), String> {
-    let (tok, key) = (token(st)?, key_of(&st.key).ok_or("locked")?);
+    let (tok, key) = (token(st)?, key_of(&st.key).ok_or_else(closed)?);
     let (code, b) = wire("POST", &pic_path(st, i), &tok, "application/octet-stream", seal(&key, &format!("{} {}", st.user_id, SLOTS[i]), b), "true")?;
     if code >= 400 { Err(friendly_error(code, &String::from_utf8_lossy(&b), tools::tr())) } else { Ok(()) }
 }
-fn take_pic(st: &mut State, i: usize, id: &str) -> Option<(String, Vec<u8>)> {
+/// None when there is none. One that is there and could not be fetched is a failure: the picture would be lost for good otherwise.
+fn take_pic(st: &mut State, i: usize, id: &str) -> Result<Option<(String, Vec<u8>)>, String> {
     if id.is_empty() {
-        return None;
+        return Ok(None);
     }
-    let (tok, key) = (token(st).ok()?, key_of(&st.key)?);
-    let (code, b) = wire("GET", &pic_path(st, i), &tok, "application/octet-stream", vec![], "").ok()?;
-    (code < 300).then(|| unseal(&key, &format!("{} {}", st.user_id, SLOTS[i]), &b)).flatten().map(|b| (id.to_string(), b))
+    let (tok, key) = (token(st)?, key_of(&st.key).ok_or_else(closed)?);
+    let (code, b) = wire("GET", &pic_path(st, i), &tok, "application/octet-stream", vec![], "")?;
+    if code >= 300 {
+        let said: Value = serde_json::from_slice(&b).unwrap_or_default();
+        if code == 404 || said["statusCode"] == "404" || said["error"] == "not_found" {
+            return Ok(None);
+        }
+        return Err(friendly_error(code, &said.to_string(), tools::tr()));
+    }
+    Ok(unseal(&key, &format!("{} {}", st.user_id, SLOTS[i]), &b).map(|b| (id.to_string(), b)))
 }
 
 /// Backs up. By itself (`auto`) only when something changed here and nobody else wrote in between. `prefs`: the windows' choices;
@@ -510,7 +552,7 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
             None => {
                 // another PC began a new backup, with a new key: this one learns that key first. Written with the old key, nobody else could open it
                 // any more, not even with the right password.
-                let new = key_of(&st.lock).and_then(|l| unlock_with(st, &l, slot(st))).filter(|k| *k != st.key);
+                let new = key_of(&st.lock).and_then(|l| opened(st, &l)).filter(|k| *k != st.key);
                 st.key = new.unwrap_or_default();
                 (st.pics, st.hash) = Default::default();
                 chats::anew(st);
@@ -548,15 +590,22 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
         brought = true;
     }
     let mut pics = [None, None];
+    let mut stays = Value::Null;
     if st.call && !st.home && !claim {
         (new["call"], new["pc"]) = (old["call"].clone(), old["pc"].clone());
+        stays = old["stays"].clone();
     } else if let Some((call, p)) = crate::call::pack() {
         (new["call"], new["pc"]) = (call, json!(st.pc));
         pics = p;
+        stays = st.chats.stay();
+    }
+    // the conversations that are to stay on one PC stay out of the backup on the next one too
+    if stays.is_array() {
+        new["stays"] = stays;
     }
     let hash = blake3::hash(new.to_string().as_bytes()).to_hex().to_string();
     // (it has what the others have, but for what belongs to one PC: writing it would only make them look again)
-    let nothing_new = brought && new["call"] == old["call"] && sync::merge(&old, &old, &new) == old;
+    let nothing_new = brought && new["call"] == old["call"] && new["stays"] == old["stays"] && sync::merge(&old, &old, &new) == old;
     if nothing_new {
         (st.seen, st.last_sync_ms) = (st.there.clone(), crate::chats::now_ms());
         st.hash = hash;
@@ -578,7 +627,7 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
             st.keys = json!({});
         }
         let slot = slot(st);
-        st.keys[slot] = lock_with(st, &key_of(&st.lock).ok_or("locked")?, slot);
+        st.keys[slot] = lock_with(st, &key_of(&st.lock).ok_or_else(closed)?, slot);
         body["keys"] = st.keys.clone();
     }
     st.there = write(st, body)?;
@@ -597,7 +646,11 @@ fn pull(st: &mut State, call: bool) -> Result<Value, String> {
     let mut v = look_in(st, &r.payload).ok_or_else(|| t("Yedeğin açılamadı.", "Your backup could not be opened."))?;
     let moves = call && st.call && !st.home;
     if moves {
-        let pics = [0, 1].map(|i| take_pic(st, i, v["call"]["look"][SLOTS[i]].as_str().unwrap_or_default()));
+        let mut pics = [None, None];
+        for (i, p) in pics.iter_mut().enumerate() {
+            *p = take_pic(st, i, v["call"]["look"][SLOTS[i]].as_str().unwrap_or_default())?;
+        }
+        st.chats.stay_too(&v["stays"]);
         let pages = chats::pull(st, |n, of| crate::moon::emit("cloud-chats", json!({"n": n, "of": of})))?;
         crate::call::move_in(&v["call"], pics, pages).map_err(|e| match e.as_str() {
             "busy" => t("Önce görüşmeyi bitir.", "End the call first."),
@@ -728,21 +781,9 @@ pub async fn cloud_ways() -> Result<Vec<String>, String> {
 pub async fn cloud_way(app: tauri::AppHandle, way: String) -> Result<Option<Status>, String> {
     use tauri::Manager;
     let r = tauri::async_runtime::spawn_blocking(move || {
-        let base = base();
-        if base.is_empty() || !cloud_way::WAYS.contains(&way.as_str()) {
-            return Err(t("Bu yolla giriş şu an kapalı.", "This way of signing in is off at the moment."));
-        }
-        let door = cloud_way::Door::open().map_err(|e| e.to_string())?;
-        crate::shell::open_web(&door.page(&base, &way))?;
-        match door.wait(tools::tr()) {
-            cloud_way::Came::Code(code) => {
-                let _turn = TURN.guard();
-                come_in(&way, &code, &door.secret).map(Some)
-            }
-            cloud_way::Came::No(why) => Err(friendly_error(400, &json!({"msg": why}).to_string(), tools::tr())),
-            cloud_way::Came::GivenUp => Ok(None),
-            cloud_way::Came::TooLate => Err(t("Tarayıcıdan yanıt gelmedi. Yeniden dene.", "Nothing came back from the browser. Try again.")),
-        }
+        let Some((code, secret)) = from_browser(&way)? else { return Ok(None) };
+        let _turn = TURN.guard();
+        come_in(&way, &code, &secret).map(Some)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -752,6 +793,21 @@ pub async fn cloud_way(app: tauri::AppHandle, way: String) -> Result<Option<Stat
         }
     }
     r
+}
+/// The code the browser comes back with, and the secret it works with. None: the wait was given up.
+fn from_browser(way: &str) -> Result<Option<(String, String)>, String> {
+    let base = base();
+    if base.is_empty() || !cloud_way::WAYS.contains(&way) {
+        return Err(t("Bu yolla giriş şu an kapalı.", "This way of signing in is off at the moment."));
+    }
+    let door = cloud_way::Door::open().map_err(|e| e.to_string())?;
+    crate::shell::open_web(&door.page(&base, way))?;
+    match door.wait(tools::tr()) {
+        cloud_way::Came::Code(code) => Ok(Some((code, door.secret))),
+        cloud_way::Came::No(why) => Err(friendly_error(400, &json!({"msg": why}).to_string(), tools::tr())),
+        cloud_way::Came::GivenUp => Ok(None),
+        cloud_way::Came::TooLate => Err(t("Tarayıcıdan yanıt gelmedi. Yeniden dene.", "Nothing came back from the browser. Try again.")),
+    }
 }
 #[tauri::command]
 pub fn cloud_way_stop() {
@@ -784,7 +840,7 @@ pub async fn cloud_lock(password: String) -> Result<Status, String> {
             let r = row(&mut st)?.ok_or_else(|| over(&mut st))?;
             (st.keys, st.there) = (r.keys, r.at);
             // an account that began with an email address and a password has its backup under that one
-            let found = unlock_with(&st, &lock, "own").or_else(|| unlock_with(&st, &from_password(&st.email, &password).ok()?.1, "pw"));
+            let found = opened(&st, &lock).or_else(|| unlock_with(&st, &from_password(&st.email, &password).ok()?.1, "pw"));
             st.key = found.ok_or_else(|| t("Yedek şifresi yanlış.", "The backup password is wrong."))?;
             look_in(&mut st, &r.payload);
         }
@@ -792,7 +848,7 @@ pub async fn cloud_lock(password: String) -> Result<Status, String> {
         if !st.there.is_empty() && unlock_with(&st, &lock, "own").is_none() {
             let r = row(&mut st)?.ok_or_else(|| over(&mut st))?;
             st.keys = r.keys;
-            st.keys["own"] = lock_with(&st, &lock, "own");
+            lock_again(&mut st, &lock);
             st.there = write_keys(&mut st)?;
         }
         save(&st)?;
@@ -824,6 +880,13 @@ pub async fn cloud_step(code: String, lost: bool) -> Result<Status, String> {
         st.factor = factor;
         if lost && st.key.is_empty() {
             let _ = open_with_code(&mut st, &code);
+        }
+        // the code worked once and is no second step any more: a new one is made (Settings says so)
+        if lost && !st.key.is_empty() && st.keys["code"].is_string() {
+            if let Some(k) = st.keys.as_object_mut() {
+                k.remove("code");
+            }
+            st.there = write_keys(&mut st)?;
         }
         save(&st)?;
         Ok(status(&st))
@@ -919,10 +982,11 @@ pub async fn cloud_new_code() -> Result<Value, String> {
         st.keys = r.keys;
         let code = new_code();
         let (key, secret) = from_code(&code);
-        let tok = token(&mut st)?;
-        ask("POST", "/rest/v1/rpc/set_rescue", &tok, &json!({"secret": secret}))?;
-        st.keys["code"] = lock_with(&st, &key, "code");
-        st.there = write_keys(&mut st)?;
+        // (both in one go: a connection lost in between leaves the old code as it was, or the new one whole)
+        let locked = lock_with(&st, &key, "code");
+        let at = people::rpc(&mut st, "new_rescue", json!({"secret": secret, "key_": locked}))?;
+        st.there = at.as_str().map(String::from).ok_or_else(|| over(&mut st))?;
+        st.keys["code"] = locked;
         if mine {
             st.seen = st.there.clone();
         }
@@ -981,33 +1045,74 @@ pub async fn cloud_second_off(code: String) -> Result<Status, String> {
     .await
 }
 
+/// Is this the password as it is now? This PC may still know an older one, so the server or the backup is asked.
+fn is_right(st: &mut State, password: &str) -> Result<bool, String> {
+    let pw = password_of(st, password)?;
+    if st.way.is_empty() {
+        let (code, b) = wire("POST", "/auth/v1/token?grant_type=password", "", "application/json", json!({"email": st.email, "password": pw.0}).to_string().into_bytes(), "")?;
+        let said = String::from_utf8_lossy(&b);
+        if code >= 400 {
+            return if said.to_ascii_lowercase().contains("invalid") { Ok(false) } else { Err(friendly_error(code, &said, tools::tr())) };
+        }
+        leave_again(&serde_json::from_str(&said).unwrap_or_default());
+        st.lock = hex(&pw.1);
+        return Ok(true);
+    }
+    match row(st)? {
+        Some(r) => {
+            st.keys = r.keys;
+            let ok = opened(st, &pw.1).is_some();
+            if ok {
+                st.lock = hex(&pw.1);
+            }
+            Ok(ok)
+        }
+        None => Ok(hex(&pw.1) == st.lock),
+    }
+}
+/// A session that was only made to see whether somebody is who they say.
+fn leave_again(v: &Value) {
+    if let Some(tok) = v["access_token"].as_str() {
+        let _ = ask("POST", "/auth/v1/logout?scope=local", tok, &Value::Null);
+    }
+}
+
 #[tauri::command]
 pub async fn cloud_password(old: String, new: String) -> Result<Status, String> {
     work(move || {
         let mut st = load();
         long_enough(&new)?;
-        if hex(&password_of(&st, &old)?.1) != st.lock {
+        if !is_right(&mut st, &old)? {
             return Err(t("Şu anki şifren yanlış.", "Your current password is wrong."));
         }
         let pw = password_of(&st, &new)?;
-        if st.way.is_empty() {
-            let tok = token(&mut st)?;
-            ask("PUT", "/auth/v1/user", &tok, &json!({"password": pw.0}))?;
-        }
-        st.lock = hex(&pw.1);
-        save(&st)?;
+        // first the backup opens with both passwords, then the password changes, then the old lock goes: wherever this is cut off,
+        // the password that is in force opens it
         if !st.there.is_empty() && !st.key.is_empty() {
             let r = row(&mut st)?.ok_or_else(|| over(&mut st))?;
             let mine = st.seen == r.at;
             st.keys = r.keys;
-            let slot = slot(&st);
-            st.keys[slot] = lock_with(&st, &pw.1, slot);
+            if unlock_with(&st, &key_of(&st.lock).ok_or_else(closed)?, slot(&st)).is_none() {
+                let old = key_of(&st.lock).ok_or_else(closed)?;
+                lock_again(&mut st, &old);
+            }
+            st.keys["next"] = lock_with(&st, &pw.1, "next");
             st.there = write_keys(&mut st)?;
             if mine {
                 st.seen = st.there.clone();
             }
             save(&st)?;
         }
+        if st.way.is_empty() {
+            let tok = token(&mut st)?;
+            ask("PUT", "/auth/v1/user", &tok, &json!({"password": pw.0}))?;
+        }
+        st.lock = hex(&pw.1);
+        save(&st)?;
+        if let Err(e) = tidy(&mut st) {
+            crate::logs::write("foolmoon", &format!("account keys: {e}"));
+        }
+        save(&st)?;
         Ok(status(&st))
     })
     .await
@@ -1027,25 +1132,48 @@ pub async fn cloud_signout() -> Result<Status, String> {
     .await
 }
 
-/// The account and everything it kept on the server. What is on this PC stays.
+/// The account and everything it kept on the server. What is on this PC stays. Whoever has a password for the account gives it; the
+/// others come in once more through their browser. `null`: that was given up.
 #[tauri::command]
-pub async fn cloud_delete(password: String) -> Result<Status, String> {
-    work(move || {
-        let mut st = load();
-        if hex(&password_of(&st, &password)?.1) != st.lock {
-            return Err(t("Şifren yanlış.", "Your password is wrong."));
-        }
-        let tok = token(&mut st)?;
-        for i in 0..SLOTS.len() {
-            let _ = ask("DELETE", &pic_path(&st, i), &tok, &Value::Null);
-        }
-        chats::end(&mut st);
-        ask("POST", "/rest/v1/rpc/delete_me", &tok, &json!({}))?;
-        out(&mut st);
-        save(&st)?;
-        Ok(status(&st))
+pub async fn cloud_delete(password: String) -> Result<Option<Status>, String> {
+    let way = load().way;
+    if way.is_empty() {
+        return work(move || {
+            let mut st = load();
+            if !is_right(&mut st, &password)? {
+                return Err(t("Şifren yanlış.", "Your password is wrong."));
+            }
+            wipe(st).map(Some)
+        })
+        .await;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some((code, secret)) = from_browser(&way)? else { return Ok(None) };
+        let _turn = TURN.guard();
+        wipe_after(&code, &secret).map(Some)
     })
     .await
+    .map_err(|e| e.to_string())?
+}
+/// Deleted only when who came back from the browser is who is signed in here.
+fn wipe_after(code: &str, secret: &str) -> Result<Status, String> {
+    let v = ask("POST", "/auth/v1/token?grant_type=pkce", "", &json!({"auth_code": code, "code_verifier": secret}))?;
+    leave_again(&v);
+    let st = load();
+    if st.user_id.is_empty() || v["user"]["id"] != st.user_id.as_str() {
+        return Err(t("Tarayıcıda başka bir hesapla girdin. Hiçbir şey silinmedi.", "You came in with another account in the browser. Nothing was deleted."));
+    }
+    wipe(st)
+}
+/// First the files, then the account: the server does not let it go while files of it are left.
+fn wipe(mut st: State) -> Result<Status, String> {
+    let tok = token(&mut st)?;
+    ask("DELETE", "/storage/v1/object/pictures", &tok, &json!({"prefixes": SLOTS.map(|s| format!("{}/{s}", st.user_id))}))?;
+    chats::end(&mut st)?;
+    people::rpc(&mut st, "delete_me", json!({}))?;
+    out(&mut st);
+    save(&st)?;
+    Ok(status(&st))
 }
 
 #[tauri::command]
@@ -1131,6 +1259,7 @@ mod tests {
         assert!(tr("Invalid TOTP code entered").contains("uygulamadaki") || tr("Invalid TOTP code entered").contains("Uygulamadaki"));
         assert!(tr("new row violates row-level security policy").contains("yeniden giriş"));
         assert!(friendly_error(429, "{}", true).contains("Çok sık"));
+        assert!(tr("Signups not allowed for this instance").contains("tamamlanamadı") && !tr("Signups not allowed for this instance").contains("Signups"));
         assert!(PUBLISHABLE_KEY.starts_with("sb_publishable_"));
     }
 
@@ -1145,6 +1274,11 @@ mod tests {
         seen: String,
         pages: std::collections::BTreeMap<String, Vec<u8>>,
         letters: Vec<Value>,
+        /// Something of it does not answer now.
+        stuck: bool,
+        gone: bool,
+        asked_got: bool,
+        got: bool,
     }
     impl Server {
         fn answer(&mut self, method: &str, path: &str, strong: bool, body: &str) -> (u16, Value) {
@@ -1165,6 +1299,7 @@ mod tests {
                 ("POST", "/auth/v1/token") if b["password"] == self.password.as_str() => (200, session("one")),
                 ("POST", "/auth/v1/token") => (400, json!({"msg": "Invalid login credentials"})),
                 ("POST", "/auth/v1/verify") => (200, session("one")),
+                ("PUT", "/auth/v1/user") if self.stuck => (500, json!({"message": "away"})),
                 ("PUT", "/auth/v1/user") if open => {
                     self.password = b["password"].as_str().unwrap().into();
                     (200, json!({}))
@@ -1172,13 +1307,27 @@ mod tests {
                 ("POST", "/auth/v1/factors/f1/challenge") => (200, json!({"id": "c1"})),
                 ("POST", "/auth/v1/factors/f1/verify") if b["code"] == "123456" => (200, session("two")),
                 ("POST", "/auth/v1/factors/f1/verify") => (422, json!({"msg": "Invalid TOTP code entered"})),
-                ("POST", "/rest/v1/rpc/set_rescue") if open => {
+                ("POST", "/rest/v1/rpc/new_rescue") if open => {
                     self.rescue = b["secret"].as_str().unwrap().into();
-                    (200, Value::Null)
+                    self.n += 1;
+                    let r = self.row.as_mut().unwrap();
+                    (r["keys"]["code"], r["updated_at"]) = (b["key_"].clone(), json!(format!("t{}", self.n)));
+                    (200, r["updated_at"].clone())
                 }
+                ("POST", "/auth/v1/logout") => (204, Value::Null),
+                ("DELETE", "/storage/v1/object/pictures") if self.stuck => (500, json!({"message": "storage is away"})),
+                ("DELETE", "/storage/v1/object/pictures") => (200, json!([])),
+                ("POST", "/rest/v1/rpc/delete_me") if open && self.pages.is_empty() => {
+                    (self.row, self.gone) = (None, true);
+                    (204, Value::Null)
+                }
+                ("POST", "/rest/v1/rpc/delete_me") => (400, json!({"message": "files left"})),
                 ("POST", "/rest/v1/rpc/use_rescue") => {
-                    let ok = b["secret"] == self.rescue.as_str();
+                    let ok = !self.rescue.is_empty() && b["secret"] == self.rescue.as_str();
                     self.factor &= !ok;
+                    if ok {
+                        self.rescue.clear();
+                    }
                     (200, json!(ok))
                 }
                 ("POST", "/rest/v1/rpc/chats_there") => (200, json!(self.pages.iter().map(|(k, v)| (k.clone(), v.len())).collect::<std::collections::BTreeMap<_, _>>())),
@@ -1200,7 +1349,16 @@ mod tests {
                 }
                 ("POST", "/rest/v1/rpc/profile_mine" | "/rest/v1/rpc/profile_off") => (200, Value::Null),
                 ("POST", "/rest/v1/rpc/profile_save") => (200, json!(if b["handle_"] == "elif" { "taken" } else { "ok" })),
-                ("POST", "/rest/v1/rpc/friend_asks") => (200, json!({"came": [{"id": "q1", "handle": "elif", "name": "Elif", "look": {"hue": 9}}], "yes": [{"handle": "can", "name": "Can", "invite": "MOON-x"}]})),
+                ("POST", "/rest/v1/rpc/friend_news") => (200, json!({"came": [{"id": "q1", "handle": "elif", "name": "Elif", "look": {"hue": 9}}], "yes": if self.got { json!([]) } else { json!([{"id": "y1", "invite": "MOON-x"}]) }})),
+                // (the first time the answer is lost on its way)
+                ("POST", "/rest/v1/rpc/friend_got") if !self.asked_got => {
+                    self.asked_got = true;
+                    (500, json!({"message": "away"}))
+                }
+                ("POST", "/rest/v1/rpc/friend_got") => {
+                    self.got = b["ids_"] == json!(["y1"]);
+                    (204, Value::Null)
+                }
                 ("GET", "/rest/v1/user_backups") => (200, json!(self.row.iter().filter(|_| open).collect::<Vec<_>>())),
                 ("POST", "/rest/v1/user_backups") if open => {
                     self.n += 1;
@@ -1338,10 +1496,30 @@ mod tests {
         assert!(run(Box::pin(cloud_step(new_code(), true))).is_err());
         let s = run(Box::pin(cloud_step(code.to_lowercase(), true))).unwrap();
         assert!(s.signed_in && !s.second && !s.locked);
+        assert!(!s.has_code && server.guard().rescue.is_empty(), "it works once");
         assert_eq!(server.guard().password, from_password("ay@example.com", "a new password").unwrap().0);
         let s = sign_in("ay@example.com", "a new password").unwrap();
         assert!(s.signed_in && !s.locked, "the new password opens the old backup from now on");
         assert_eq!(open_up(&load(), &payload).unwrap()["prefs"]["fm.look"], "mine again");
+        // changed again, and the connection goes right before the password itself changes: the old one opens it as before
+        server.guard().stuck = true;
+        assert!(run(Box::pin(cloud_password("a new password".into(), "one more password".into()))).is_err());
+        server.guard().stuck = false;
+        let kept = server.guard().row.clone().unwrap()["keys"].clone();
+        assert!(kept["next"].is_string() && !sign_in("ay@example.com", "a new password").unwrap().locked);
+        // and right after it: the new one opens it, and what was left open is brought to its end
+        server.guard().password = from_password("ay@example.com", "one more password").unwrap().0;
+        assert!(run(Box::pin(cloud_password("a new password".into(), "x".repeat(9)))).is_err(), "the password this PC still knows is not the one in force");
+        assert!(!sign_in("ay@example.com", "one more password").unwrap().locked);
+        let kept = server.guard().row.clone().unwrap()["keys"].clone();
+        assert!(kept["next"].is_null() && kept["pw"].is_string());
+        // another PC of the same person, which only knows the one before
+        let mut late = load();
+        late.lock = "ab".repeat(32);
+        save(&late).unwrap();
+        run(Box::pin(cloud_password("one more password".into(), "a new password".into()))).unwrap();
+        assert!(!sign_in("ay@example.com", "a new password").unwrap().locked && server.guard().row.clone().unwrap()["keys"]["next"].is_null());
+        let code = tauri::async_runtime::block_on(cloud_new_code()).unwrap()["code"].as_str().unwrap().to_string();
 
         // the same person through an account elsewhere: the backup under the old password opens, and gets one of its own
         assert_eq!(tauri::async_runtime::block_on(cloud_ways()).unwrap(), ["google", "discord"]);
@@ -1412,7 +1590,22 @@ mod tests {
         let s = run(Box::pin(cloud_step("123456".into(), false))).unwrap();
         assert_eq!((s.signed_in, s.second, s.need, s.way.as_str()), (true, true, "open", "discord"));
         assert!(!run(Box::pin(cloud_lock("fifth password".into()))).unwrap().locked);
-        for secret in ["a new password", "third password", "fourth password", "fifth password"] {
+        // the account goes with its files, or not at all; and only for who comes back from the browser as the same person
+        server.guard().pages.insert("0".repeat(32), vec![1]);
+        assert!(wipe_after("bad", "secret").is_err());
+        server.guard().stuck = true;
+        assert!(wipe_after("good", "secret").is_err() && load().user_id == "u1" && !server.guard().gone);
+        server.guard().stuck = false;
+        let mut other = load();
+        other.user_id = "u2".into();
+        save(&other).unwrap();
+        assert!(wipe_after("good", "secret").is_err() && !server.guard().gone);
+        other.user_id = "u1".into();
+        // (a backup that was never opened is no reason to keep somebody)
+        (other.key, other.lock) = Default::default();
+        save(&other).unwrap();
+        assert!(!wipe_after("good", "secret").unwrap().signed_in && server.guard().gone && server.guard().pages.is_empty());
+        for secret in ["a new password", "one more password", "third password", "fourth password", "fifth password"] {
             assert!(!server.guard().seen.contains(secret), "{secret}");
         }
         TEST_SERVER.guard().clear();

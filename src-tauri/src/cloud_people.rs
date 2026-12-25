@@ -26,6 +26,8 @@ pub(super) struct Person {
     pics: [String; 2],
     /// Codes of those who said yes, until MoonCall has taken them.
     codes: Vec<String>,
+    /// Which answers those codes came with, until the server knows that they are here.
+    got: Vec<String>,
     /// Asks the user was told about.
     told: Vec<String>,
     /// The name whose profile was taken away for privacy, and comes back with the full moon.
@@ -159,11 +161,22 @@ fn join(st: &mut State) -> bool {
 }
 /// Who asked. Those who said yes meanwhile become friends.
 fn news(st: &mut State) -> Result<Vec<Value>, String> {
-    let v = rpc(st, "friend_asks", json!({}))?;
-    let yes = v["yes"].as_array().into_iter().flatten().filter_map(|y| y["invite"].as_str().map(String::from));
-    // (the server gives a code once: on the disk before anything else is done with it)
-    st.person.codes.extend(yes);
+    let v = rpc(st, "friend_news", json!({}))?;
+    let mut ids = vec![];
+    for y in v["yes"].as_array().into_iter().flatten() {
+        let (Some(id), Some(code)) = (y["id"].as_str(), y["invite"].as_str()) else { continue };
+        if !st.person.got.iter().any(|g| g == id) {
+            st.person.codes.push(code.into());
+        }
+        ids.push(id.to_string());
+    }
+    // (the server keeps a code until it is told that it is on this disk; until then it comes again, and is not taken twice)
+    st.person.got = ids;
     save(st)?;
+    if !st.person.got.is_empty() && rpc(st, "friend_got", json!({"ids_": st.person.got.clone()})).is_ok() {
+        st.person.got.clear();
+        save(st)?;
+    }
     if join(st) {
         save(st)?;
     }
@@ -334,7 +347,11 @@ pub(super) mod tests {
         assert!(seen().len() > n && seen().matches(&b64(&gif)).count() == 2);
         // the code of a yes waits on the disk until MoonCall takes it
         assert_eq!(news(st).unwrap()[0]["handle"], "elif");
-        assert_eq!(load().person.codes, ["MOON-x"]);
+        assert_eq!((load().person.codes, load().person.got), (vec!["MOON-x".to_string()], vec!["y1".to_string()]));
+        // the word that it is here was lost: it comes once more and is not taken twice
+        news(st).unwrap();
+        news(st).unwrap();
+        assert_eq!((load().person.codes.len(), load().person.got.len()), (1, 0));
         // away for privacy: off the server, and the name is remembered here
         let mut away = st.clone();
         rest(&mut away, true).unwrap();

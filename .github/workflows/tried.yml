@@ -1,0 +1,35 @@
+name: tried
+
+# Signs that MoonBrowser goes well with a new Firefox (see scripts/sign-tried.mjs). Started by hand, after MoonBrowser's own tests ran
+# through on that Firefox; the file it makes is put into zaorenn/moonbrowser as tried.json.
+on:
+  workflow_dispatch:
+    inputs:
+      firefox:
+        description: Number of the Firefox, like 163
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          FIREFOX: ${{ inputs.firefox }}
+        run: node scripts/sign-tried.mjs "$FIREFOX" tried.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tried
+          path: tried.json
+          if-no-files-found: error

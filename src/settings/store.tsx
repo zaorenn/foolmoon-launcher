@@ -8,7 +8,7 @@ import { TEXT } from '../i18n/settings/store';
 import './store.css';
 
 export const S = TEXT[lang()];
-export type Good = { id: string; kind: 'look' | 'widget'; name: string; about: string; by: string; code: string; tags: string[]; likes: number; uses: number; liked: boolean; mine: boolean; hidden: boolean; pack?: Pack };
+export type Good = { id: string; kind: 'look' | 'widget'; name: string; about: string; by: string; code: string; tags: string[]; likes: number; uses: number; liked: boolean; mine: boolean; hidden: boolean; /** Somebody is to look at it before it is shown again. */ waits?: boolean; pack?: Pack };
 type Order = 'liked' | 'used' | 'new' | 'mine';
 const PAGE = 36;
 
@@ -53,9 +53,11 @@ export function GoodActs({ g, s, flash, small, onReport }: { g: Good; s: Store; 
     invoke<boolean>('store_mark', { id: g.id, what: 'like', on: !g.liked }).then(ok => { if (ok) s.patch(g.id, { liked: !g.liked, likes: Math.max(0, g.likes + (g.liked ? -1 : 1)) }); else flash(S.signIn, true); }, e => flash(String(e), true)).finally(() => setBusy(false));
   };
   const drop = () => { if (!ask) { setAsk(true); return; } setAsk(false); invoke('store_drop', { id: g.id }).then(() => { s.patch(g.id, null); flash(S.dropped); }, e => flash(String(e), true)); };
+  const again = () => { setBusy(true); invoke<string>('store_again', { id: g.id }).then(r => { flash(S.asked[r] ?? S.asked.none, r !== 'ok' && r !== 'wait'); if (r === 'ok') s.patch(g.id, { hidden: false }); if (r === 'wait') s.patch(g.id, { waits: true }); }, e => flash(String(e), true)).finally(() => setBusy(false)); };
   const cls = small ? 'wp-ic' : 'btn ghost sm', px = small ? 13 : 14;
   return <>
     <button type="button" className={cls + ' st-like' + (g.liked ? ' on' : '')} disabled={busy} aria-pressed={g.liked} aria-label={`${g.name}: ${g.liked ? S.liked : S.like} (${g.likes})`} title={g.liked ? S.liked : S.like} onClick={like}><Ic n="star" sw={1.9} size={px} />{(!small || g.likes > 0) && <span>{g.likes}</span>}</button>
+    {g.mine && g.hidden && !g.waits && <button type="button" className={cls} disabled={busy} aria-label={`${g.name}: ${S.ask}`} title={S.ask} onClick={again}><Ic n="refresh" sw={1.9} size={px} />{!small && S.ask}</button>}
     {g.mine
       ? <button type="button" className={cls + (ask ? ' sure' : '')} aria-label={`${g.name}: ${ask ? S.sure : S.drop}`} title={ask ? S.sure : S.drop} onBlur={() => setAsk(false)} onClick={drop}><Ic n={ask && small ? 'check' : 'trash'} sw={1.8} size={px} />{!small && (ask ? S.sure : S.drop)}</button>
       : <button type="button" className={cls} aria-label={`${g.name}: ${S.report}`} title={S.report} onClick={() => onReport(g)}><Ic n="alert" sw={1.8} size={px} />{!small && S.report}</button>}

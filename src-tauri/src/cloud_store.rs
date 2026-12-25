@@ -12,7 +12,7 @@ fn shelf(v: &Value) -> Vec<Value> {
         let look = g["kind"] == "look";
         let mut out = json!({"id": g["id"].as_str().filter(|i| i.len() == 36)?, "kind": if look { "look" } else { "widget" }, "name": s("name", 48), "about": s("about", 140), "by": s("by", 20), "code": code,
             "tags": g["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).take(4).map(|t| market::line(t, 20).to_lowercase()).collect::<Vec<_>>(),
-            "likes": g["likes"].as_u64().unwrap_or(0), "uses": g["uses"].as_u64().unwrap_or(0), "liked": g["liked"] == true, "mine": g["mine"] == true, "hidden": g["hidden"] == true});
+            "likes": g["likes"].as_u64().unwrap_or(0), "uses": g["uses"].as_u64().unwrap_or(0), "liked": g["liked"] == true, "mine": g["mine"] == true, "hidden": g["hidden"] == true, "waits": g["appeal"] == "wait", "asked": g["appeal"] == "again"});
         if look {
             out["pack"] = json!(crate::packs::decode_share(code).ok()?);
         } else if !market::widget_code(code) {
@@ -34,7 +34,7 @@ pub async fn store_list(kind: String, order: String, words: String, skip: u32) -
     })
     .await
 }
-/// "ok", or why not: "account", "profile", "often", "there" (somebody has put the same one in), "form".
+/// "ok", or why not: "account", "profile", "often", "there" (somebody has put the same one in), "barred" (it was taken out after reports), "form".
 #[tauri::command]
 pub async fn store_put(kind: String, name: String, about: String, tags: Vec<String>, code: String) -> Result<Value, String> {
     if people::quiet() {
@@ -56,6 +56,11 @@ pub async fn store_put(kind: String, name: String, about: String, tags: Vec<Stri
 #[tauri::command]
 pub async fn store_drop(id: String) -> Result<(), String> {
     work(move || people::rpc(&mut load(), "goods_drop", json!({"id_": id})).map(drop)).await
+}
+/// Its maker asks to look again at what was hidden after reports: "ok" (it is shown again), "wait" (somebody looks at it first), "often".
+#[tauri::command]
+pub async fn store_again(id: String) -> Result<Value, String> {
+    work(move || people::rpc(&mut load(), "goods_again", json!({"id_": id}))).await
 }
 /// `what`: like, use.
 #[tauri::command]

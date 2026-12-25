@@ -85,26 +85,60 @@ begin
     on conflict (user_id) do update set hash = excluded.hash;
 end $$;
 
+-- it works once, and ten tries a day are enough for whoever has it
 create or replace function public.use_rescue(secret text) returns boolean
   language plpgsql security definer set search_path = '' as $$
+declare me uuid := (select auth.uid());
 begin
-  if not exists (select 1 from private.rescue r where r.user_id = (select auth.uid()) and r.hash = sha256(convert_to(secret, 'UTF8'))) then
+  if me is null then
     return false;
   end if;
-  delete from auth.mfa_factors f where f.user_id = (select auth.uid());
+  perform pg_advisory_xact_lock(hashtextextended(me::text || 'rescue', 0));
+  delete from private.tries t where t.user_id = me and t.what = 'rescue' and t.at < now() - interval '1 day';
+  if (select count(*) from private.tries t where t.user_id = me and t.what = 'rescue') >= 10 then
+    return false;
+  end if;
+  delete from private.rescue r where r.user_id = me and r.hash = sha256(convert_to(secret, 'UTF8'));
+  if not found then
+    insert into private.tries (user_id, what) values (me, 'rescue');
+    return false;
+  end if;
+  delete from auth.mfa_factors f where f.user_id = me;
   return true;
 end $$;
 
-create or replace function public.delete_me() returns void
+-- a new recovery code: what the server knows it by and the backup's key locked with it change together, or neither does
+create or replace function public.new_rescue(secret text, key_ text) returns timestamptz
   language plpgsql security definer set search_path = '' as $$
+declare me uuid := (select auth.uid()); r timestamptz;
 begin
-  if (select auth.uid()) is null or not private.strong() then
+  if me is null or not private.strong() or secret !~ '^[0-9a-f]{64}$' or key_ !~ '^[A-Za-z0-9+/=]+$' or char_length(key_) not between 40 and 400 then
     raise exception 'not allowed';
   end if;
-  delete from auth.users u where u.id = (select auth.uid());
+  update public.user_backups b set keys = b.keys || jsonb_build_object('code', key_) where b.user_id = me returning b.updated_at into r;
+  if r is null then
+    return null;
+  end if;
+  insert into private.rescue (user_id, hash) values (me, sha256(convert_to(secret, 'UTF8')))
+    on conflict (user_id) do update set hash = excluded.hash;
+  return r;
 end $$;
-revoke execute on function public.set_rescue(text), public.use_rescue(text), public.delete_me() from public, anon;
-grant execute on function public.set_rescue(text), public.use_rescue(text), public.delete_me() to authenticated;
+
+-- the account and all its rows. Its files go first, by the program: rows without their owner nobody could find again.
+create or replace function public.delete_me() returns void
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := (select auth.uid());
+begin
+  if me is null or not private.strong() then
+    raise exception 'not allowed';
+  end if;
+  if exists (select 1 from storage.objects o where o.bucket_id in ('chats', 'pictures') and o.name like me::text || '/%') then
+    raise exception 'files left';
+  end if;
+  delete from auth.users u where u.id = me;
+end $$;
+revoke execute on function public.set_rescue(text), public.new_rescue(text, text), public.use_rescue(text), public.delete_me() from public, anon;
+grant execute on function public.set_rescue(text), public.new_rescue(text, text), public.use_rescue(text), public.delete_me() to authenticated;
 
 
 -- Profiles: off until somebody switches theirs on. Unlike the backup, what is on it can be read here: who types the whole @name sees it.
@@ -143,6 +177,28 @@ create table if not exists private.tries (
   at timestamptz not null default now()
 );
 create index if not exists tries_of on private.tries (user_id, what, at);
+-- a name given up in any way (another one, the profile off, the account deleted) is kept from others for a month
+create or replace function private.keep_handle() returns trigger
+  language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and new.handle = old.handle then
+    return null;
+  end if;
+  -- (with the account itself gone it is nobody's)
+  insert into private.old_handles (handle, user_id, until) values (old.handle, (select u.id from auth.users u where u.id = old.user_id), now() + interval '30 days')
+    on conflict (handle) do update set user_id = excluded.user_id, until = excluded.until;
+  return null;
+end $$;
+revoke execute on function private.keep_handle() from public, anon, authenticated;
+drop trigger if exists keep_handle on public.profiles;
+create trigger keep_handle after update or delete on public.profiles for each row execute function private.keep_handle();
+-- names that would pass for us, also written with dots, lines or numbers in place of letters
+create or replace function private.not_a_name(h text) returns boolean
+  language sql immutable set search_path = '' as $$
+  select translate(replace(replace(h, '_', ''), '.', ''), '0134578', 'oieastb') ~ '(foolmoon|moon(call|agent|play|files|get|browser|notes|term|task|keep))'
+    or h ~ '(^|[_.0-9])(admin|administrator|mod|moderator|support|official|resmi|destek|yonetici|yonetim|sistem|system|security|guvenlik)([_.0-9]|$)'
+$$;
+revoke execute on function private.not_a_name(text) from public, anon, authenticated;
 create table if not exists private.blocks (
   user_id uuid not null references auth.users (id) on delete cascade,
   other uuid not null references auth.users (id) on delete cascade,
@@ -214,7 +270,7 @@ begin
   if h is null or h !~ '^[a-z0-9][a-z0-9_.]{1,18}[a-z0-9]$' or h ~ '[_.]{2}' then
     return 'form';
   end if;
-  if h ~ '(foolmoon|mooncall|moonagent|admin|moderator|support|official|resmi|destek|yonetici)' then
+  if private.not_a_name(h) then
     return 'taken';
   end if;
   if not private.may('save', 60, interval '1 hour') then
@@ -231,8 +287,11 @@ begin
       if was.handle_at > now() - interval '7 days' and was.handle_at > (select u.created_at from auth.users u where u.id = me) + interval '1 day' then
         return 'soon';
       end if;
-      insert into private.old_handles (handle, user_id, until) values (was.handle, me, now() + interval '30 days')
-        on conflict (handle) do update set user_id = excluded.user_id, until = excluded.until;
+    -- (nor by way of taking the profile off in between)
+    elsif h is distinct from (select o.handle from private.old_handles o where o.user_id = me order by o.until desc limit 1)
+      and exists (select 1 from private.old_handles o where o.user_id = me and o.until > now() + interval '23 days'
+        and o.until - interval '30 days' > (select u.created_at from auth.users u where u.id = me) + interval '1 day') then
+      return 'soon';
     end if;
     delete from private.old_handles o where o.handle = h;
   end if;
@@ -247,17 +306,14 @@ end $$;
 -- off again: the row is gone, with its pictures and what was asked
 create or replace function public.profile_off() returns void
   language plpgsql security definer set search_path = '' as $$
-declare me uuid := private.me(); h text;
+declare me uuid := private.me();
 begin
-  delete from public.profiles p where p.user_id = me returning p.handle into h;
-  if h is not null then
-    insert into private.old_handles (handle, user_id, until) values (h, me, now() + interval '30 days')
-      on conflict (handle) do update set user_id = excluded.user_id, until = excluded.until;
-  end if;
+  delete from public.profiles p where p.user_id = me;
   delete from private.asks a where a.sender = me or a.receiver = me;
 end $$;
 
--- only the whole name finds somebody; one who blocked you is not there, and neither is one you have not written right
+-- only the whole name finds somebody; who said no is not told apart from who has not answered; one who blocked you is not there, and
+-- neither is one you have not written right
 create or replace function public.profile_find(handle_ text) returns jsonb
   language plpgsql security definer set search_path = '' as $$
 declare me uuid := private.me(); p public.profiles;
@@ -270,7 +326,7 @@ begin
     return null;
   end if;
   return private.card(p, true) || jsonb_build_object('me', p.user_id = me, 'asks', p.asks,
-    'asked', exists (select 1 from private.asks a where a.sender = me and a.receiver = p.user_id and a.state = 'open'),
+    'asked', exists (select 1 from private.asks a where a.sender = me and a.receiver = p.user_id and a.state in ('open', 'no') and a.at > now() - interval '30 days'),
     'blocked', exists (select 1 from private.blocks b where b.user_id = me and b.other = p.user_id));
 end $$;
 
@@ -294,18 +350,34 @@ begin
   end if;
   delete from private.asks a where a.at < now() - interval '30 days' and (a.sender = me or a.receiver = me);
   select * into was from private.asks a where a.sender = me and a.receiver = p.user_id;
-  -- a no is not told, and is not asked again for a month
-  if was.id is null or was.state = 'yes' then
+  -- a no is not told, and is not asked again for a month; a yes is on its way already
+  if was.id is null then
     if (select count(*) from private.asks a where a.receiver = p.user_id and a.state = 'open') >= 100 then
       return 'closed';
     end if;
-    insert into private.asks (sender, receiver) values (me, p.user_id)
-      on conflict (sender, receiver) do update set state = 'open', invite = '', at = now();
+    insert into private.asks (sender, receiver) values (me, p.user_id) on conflict do nothing;
   end if;
   return 'ok';
 end $$;
 
--- who asked, and which of one's own were said yes to. A code is given out once.
+-- the same without taking the codes away: they stay until the program says they are on its disk (friend_got)
+create or replace function public.friend_news() returns jsonb
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me();
+begin
+  delete from private.asks a where (a.sender = me or a.receiver = me) and a.at < now() - interval '30 days';
+  return jsonb_build_object(
+    'came', (select coalesce(jsonb_agg(private.card(p, false) || jsonb_build_object('id', a.id, 'at', a.at) order by a.at desc), '[]'::jsonb)
+      from private.asks a join public.profiles p on p.user_id = a.sender where a.receiver = me and a.state = 'open'),
+    'yes', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'invite', a.invite)), '[]'::jsonb) from private.asks a where a.sender = me and a.state = 'yes'));
+end $$;
+create or replace function public.friend_got(ids_ uuid[]) returns void
+  language plpgsql security definer set search_path = '' as $$
+begin
+  delete from private.asks a where a.id = any (ids_) and a.sender = private.me() and a.state = 'yes';
+end $$;
+
+-- for programs from before friend_news. A code is given out once.
 create or replace function public.friend_asks() returns jsonb
   language plpgsql security definer set search_path = '' as $$
 declare me uuid := private.me(); came jsonb; yes jsonb;
@@ -337,12 +409,17 @@ begin
   return true;
 end $$;
 
+-- (blocking tells no more than looking for the name would: who blocked you is not there, unless they asked you themselves)
 create or replace function public.profile_block(handle_ text, on_ boolean) returns void
   language plpgsql security definer set search_path = '' as $$
-declare me uuid := private.me(); who uuid;
+declare me uuid := private.me(); who uuid; asked boolean;
 begin
   select p.user_id into who from public.profiles p where p.handle = lower(btrim(handle_)) and p.user_id <> me;
-  if who is null then
+  asked := exists (select 1 from private.asks a where a.sender = who and a.receiver = me);
+  if on_ and not asked and not private.may('block', 40, interval '1 hour') then
+    raise sqlstate 'PT429' using message = 'rate limit';
+  end if;
+  if who is null or (on_ and not asked and exists (select 1 from private.blocks b where b.user_id = who and b.other = me)) then
     return;
   end if;
   if on_ then
@@ -361,9 +438,9 @@ begin
 end $$;
 
 revoke execute on function public.profile_mine(), public.profile_save(text, text, text, jsonb, boolean, text, text), public.profile_off(), public.profile_find(text),
-  public.friend_ask(text), public.friend_asks(), public.friend_answer(uuid, text, text), public.profile_block(text, boolean), public.profile_blocked() from public, anon;
+  public.friend_ask(text), public.friend_asks(), public.friend_news(), public.friend_got(uuid[]), public.friend_answer(uuid, text, text), public.profile_block(text, boolean), public.profile_blocked() from public, anon;
 grant execute on function public.profile_mine(), public.profile_save(text, text, text, jsonb, boolean, text, text), public.profile_off(), public.profile_find(text),
-  public.friend_ask(text), public.friend_asks(), public.friend_answer(uuid, text, text), public.profile_block(text, boolean), public.profile_blocked() to authenticated;
+  public.friend_ask(text), public.friend_asks(), public.friend_news(), public.friend_got(uuid[]), public.friend_answer(uuid, text, text), public.profile_block(text, boolean), public.profile_blocked() to authenticated;
 
 
 -- MoonCall's letters: a message for a friend whose PC is off waits here, sealed between the two. A box is the hash of a word only
@@ -383,20 +460,39 @@ create or replace function private.box_of(word text) returns text
   language sql immutable set search_path = '' as $$ select encode(sha256(convert_to(word, 'UTF8')), 'hex') $$;
 revoke execute on function private.box_of(text) from public, anon, authenticated;
 
+-- how much each person left on each day, and nothing of where to: 4 MB a day, 20 MB a month
+create table if not exists private.post_size (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null default current_date,
+  bytes bigint not null default 0,
+  primary key (user_id, day)
+);
+alter table private.post_size enable row level security;
+revoke all on private.post_size from public, anon, authenticated;
+
 create or replace function public.post_drop(box_ text, body_ text) returns text
   language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me(); today bigint; month bigint;
 begin
-  perform private.me();
   if box_ is null or box_ !~ '^[0-9a-f]{64}$' or body_ is null or octet_length(body_) not between 1 and 70000 or body_ !~ '^[A-Za-z0-9+/=]*$' then
     return 'form';
+  end if;
+  delete from private.letters l where l.at < now() - interval '30 days';
+  -- (a full box is said first: it costs nothing of what one may write to others today)
+  if (select count(*) from private.letters l where l.box = box_) >= 60 then
+    return 'full';
   end if;
   if not private.may('post', 400, interval '1 day') then
     return 'often';
   end if;
-  delete from private.letters l where l.at < now() - interval '30 days';
-  if (select count(*) from private.letters l where l.box = box_) >= 60 then
-    return 'full';
+  delete from private.post_size s where s.user_id = me and s.day <= current_date - 30;
+  select coalesce(sum(s.bytes) filter (where s.day = current_date), 0), coalesce(sum(s.bytes), 0) into today, month from private.post_size s where s.user_id = me;
+  if today + octet_length(body_) > 4000000 or month + octet_length(body_) > 20000000
+    -- (all of it together; the table itself does not shrink when letters go, so what is in it is counted once it is big)
+    or (pg_total_relation_size('private.letters') > 300000000 and (select sum(octet_length(l.body)) from private.letters l) > 250000000) then
+    return 'often';
   end if;
+  insert into private.post_size as s (user_id, bytes) values (me, octet_length(body_)) on conflict (user_id, day) do update set bytes = s.bytes + excluded.bytes;
   insert into private.letters (box, body) values (box_, body_);
   return 'ok';
 end $$;
@@ -435,14 +531,15 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
   values ('chats', 'chats', false, 3145728, array['application/octet-stream']) on conflict (id) do nothing;
 create or replace function private.chat_room(name_ text) returns boolean
   language plpgsql stable security definer set search_path = '' as $$
-declare me text := (select auth.uid())::text; n bigint; size bigint; there boolean;
+declare me text := (select auth.uid())::text; n bigint; size bigint;
 begin
   if me is null or not private.strong() or name_ !~ ('^' || me || '/[0-9a-f]{32}$') then
     return false;
   end if;
-  select count(*), coalesce(sum((o.metadata ->> 'size')::bigint), 0), coalesce(bool_or(o.name = name_), false) into n, size, there
-    from storage.objects o where o.bucket_id = 'chats' and o.name like me || '/%';
-  return there or (n < 400 and size < 26214400);
+  -- (a page written over counts as gone: what the others take is what decides, for a new one and for an old one alike)
+  select count(*), coalesce(sum((o.metadata ->> 'size')::bigint), 0) into n, size
+    from storage.objects o where o.bucket_id = 'chats' and o.name like me || '/%' and o.name <> name_;
+  return n < 400 and size < 26214400;
 end $$;
 revoke execute on function private.chat_room(text) from public, anon;
 grant execute on function private.chat_room(text) to authenticated;
@@ -479,6 +576,53 @@ create table if not exists private.goods (
 create unique index if not exists goods_code on private.goods (md5(code));
 create index if not exists goods_owner on private.goods (owner);
 create index if not exists goods_kind on private.goods (kind, at desc);
+-- '': nobody asked us to look again. 'again': shown again after its maker asked, once. 'wait': hidden until we have looked.
+alter table private.goods add column if not exists appeal text not null default '' check (appeal in ('', 'again', 'wait'));
+alter table private.goods add column if not exists appeal_words text not null default '' check (char_length(appeal_words) <= 500);
+-- what was hidden is not put in again by taking it out first
+create table if not exists private.goods_barred (
+  code text primary key,
+  at timestamptz not null default now()
+);
+alter table private.goods_barred enable row level security;
+revoke all on private.goods_barred from public, anon, authenticated;
+create or replace function private.bar_good() returns trigger
+  language plpgsql security definer set search_path = '' as $$
+begin
+  if old.hidden then
+    insert into private.goods_barred (code) values (md5(old.code)) on conflict do nothing;
+  end if;
+  return null;
+end $$;
+revoke execute on function private.bar_good() from public, anon, authenticated;
+drop trigger if exists bar_good on private.goods;
+create trigger bar_good after delete on private.goods for each row execute function private.bar_good();
+-- how often the store was asked in this hour, by whom: a hash that is another one every day, for a day
+create table if not exists private.looks (
+  who text not null,
+  hour timestamptz not null,
+  n integer not null default 1,
+  primary key (who, hour)
+);
+create table if not exists private.salt (day date primary key, salt uuid not null default gen_random_uuid());
+alter table private.looks enable row level security;
+alter table private.salt enable row level security;
+revoke all on private.looks, private.salt from public, anon, authenticated;
+create or replace function private.may_look(most integer) returns boolean
+  language plpgsql security definer set search_path = '' as $$
+declare h jsonb := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb; who_ text; c integer; s uuid;
+begin
+  insert into private.salt (day) values (current_date) on conflict do nothing;
+  if found then
+    delete from private.salt x where x.day < current_date;
+    delete from private.looks l where l.hour < now() - interval '1 day';
+  end if;
+  select x.salt into s from private.salt x where x.day = current_date;
+  who_ := encode(sha256(convert_to(s::text || coalesce((select auth.uid())::text, h ->> 'cf-connecting-ip', split_part(h ->> 'x-forwarded-for', ',', 1), ''), 'UTF8')), 'hex');
+  insert into private.looks as l (who, hour) values (who_, date_trunc('hour', now())) on conflict (who, hour) do update set n = l.n + 1 returning l.n into c;
+  return c <= most;
+end $$;
+revoke execute on function private.may_look(integer) from public, anon, authenticated;
 create table if not exists private.goods_marks (
   item uuid not null references private.goods (id) on delete cascade,
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -506,20 +650,24 @@ revoke all on private.goods, private.goods_marks, private.reports from public, a
 create or replace function private.good(g private.goods, me uuid) returns jsonb
   language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', g.id, 'kind', g.kind, 'name', g.name, 'about', g.about, 'tags', g.tags, 'code', g.code, 'likes', g.likes, 'uses', g.uses, 'at', g.at,
-    'by', coalesce((select p.handle from public.profiles p where p.user_id = g.owner), ''), 'mine', coalesce(g.owner = me, false),
+    -- (who made it is told to those who have an account; asks go to people, not to whoever passes by)
+    'by', case when me is null then '' else coalesce((select p.handle from public.profiles p where p.user_id = g.owner), '') end, 'appeal', case when g.owner = me then g.appeal else '' end, 'mine', coalesce(g.owner = me, false),
     'liked', exists (select 1 from private.goods_marks m where m.item = g.id and m.user_id = me and m.what = 'like'), 'hidden', g.hidden)
 $$;
 revoke execute on function private.good(private.goods, uuid) from public, anon, authenticated;
 
 create or replace function public.goods_list(kind_ text, order_ text default 'liked', words_ text default '', skip_ integer default 0) returns jsonb
-  language plpgsql stable security definer set search_path = '' as $$
+  language plpgsql security definer set search_path = '' as $$
 declare me uuid := (select auth.uid()); w text := lower(left(btrim(coalesce(words_, '')), 40));
 begin
+  if not private.may_look(600) then
+    raise sqlstate 'PT429' using message = 'rate limit';
+  end if;
   return (select coalesce(jsonb_agg(private.good(x.g, me) order by x.n), '[]'::jsonb) from (
     select g, row_number() over (order by case when order_ = 'liked' then g.likes end desc nulls last, case when order_ = 'used' then g.uses end desc nulls last, g.at desc, g.id) as n
       from private.goods g where g.kind = kind_ and (case when order_ = 'mine' then g.owner = me else not g.hidden end)
         and (w = '' or position(w in lower(g.name || ' ' || g.about || ' ' || array_to_string(g.tags, ' '))) > 0
-          or exists (select 1 from public.profiles p where p.user_id = g.owner and p.handle = ltrim(w, '@')))
+          or (me is not null and exists (select 1 from public.profiles p where p.user_id = g.owner and p.handle = ltrim(w, '@'))))
       order by n limit 36 offset least(greatest(coalesce(skip_, 0), 0), 2000)) x);
 end $$;
 
@@ -533,6 +681,9 @@ begin
   if (select count(*) from private.goods g where g.owner = me) >= 100 or not private.may('put', 20, interval '1 day') then
     return 'often';
   end if;
+  if exists (select 1 from private.goods_barred b where b.code = md5(code_)) then
+    return 'barred';
+  end if;
   insert into private.goods (owner, kind, name, about, tags, code) values (me, kind_, btrim(name_), btrim(coalesce(about_, '')), coalesce(tags_, '{}'), code_)
     on conflict do nothing;
   return case when found then 'ok' else 'there' end;
@@ -543,6 +694,24 @@ create or replace function public.goods_drop(id_ uuid) returns void
   language plpgsql security definer set search_path = '' as $$
 begin
   delete from private.goods g where g.id = id_ and g.owner = private.me();
+end $$;
+-- its maker asks to look again. It is shown again at once, the first time, and then stands more reports; where something grave was
+-- reported, or the second time, somebody looks at it first.
+create or replace function public.goods_again(id_ uuid, words_ text default '') returns text
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me(); g private.goods; grave boolean;
+begin
+  if not private.may('again', 20, interval '1 day') then
+    return 'often';
+  end if;
+  select * into g from private.goods x where x.id = id_ and x.owner = me for update;
+  if g.id is null or not g.hidden then
+    return 'none';
+  end if;
+  grave := exists (select 1 from private.reports r where r.kind = 'item' and r.about = id_::text and r.why in ('child', 'sexual', 'threat'));
+  update private.goods x set appeal = case when g.appeal = '' and not grave then 'again' else 'wait' end, hidden = g.appeal <> '' or grave,
+    appeal_words = left(btrim(coalesce(words_, '')), 500) where x.id = id_;
+  return case when g.appeal = '' and not grave then 'ok' else 'wait' end;
 end $$;
 -- `what_`: 'like', which can be taken back, or 'use', which counts once for each person
 create or replace function public.goods_mark(id_ uuid, what_ text, on_ boolean) returns void
@@ -572,18 +741,20 @@ begin
   end if;
   insert into private.reports as r (sender, kind, about, why, words, proof) values (me, kind_, about_, why_, coalesce(words_, ''), coalesce(proof_, '[]'::jsonb))
     on conflict (sender, kind, about) do update set why = excluded.why, words = excluded.words, proof = excluded.proof, at = now();
-  -- (accounts made for this alone do not count)
-  if kind_ = 'item' and (select count(*) from private.reports r join auth.users u on u.id = r.sender
-      where r.kind = 'item' and r.about = about_ and u.created_at < now() - interval '1 day') >= 3 then
-    update private.goods g set hidden = true where g.id::text = about_;
+  -- (accounts made for this alone do not count; what many use needs more than three to go, and so does what was shown again)
+  if kind_ = 'item' then
+    update private.goods g set hidden = true where g.id::text = about_ and not g.hidden
+      and (select count(*) from private.reports r join auth.users u on u.id = r.sender
+        where r.kind = 'item' and r.about = about_ and r.sender <> g.owner and u.created_at < now() - interval '3 days')
+        >= greatest(case when g.appeal = '' then 3 else 8 end, (g.likes + g.uses) / 50);
   end if;
   return 'ok';
 exception when check_violation or not_null_violation then
   return 'form';
 end $$;
 revoke execute on function public.goods_list(text, text, text, integer), public.goods_put(text, text, text, text[], text), public.goods_drop(uuid),
-  public.goods_mark(uuid, text, boolean), public.report(text, text, text, text, jsonb) from public, anon;
-grant execute on function public.goods_put(text, text, text, text[], text), public.goods_drop(uuid), public.goods_mark(uuid, text, boolean),
+  public.goods_mark(uuid, text, boolean), public.goods_again(uuid, text), public.report(text, text, text, text, jsonb) from public, anon;
+grant execute on function public.goods_put(text, text, text, text[], text), public.goods_drop(uuid), public.goods_mark(uuid, text, boolean), public.goods_again(uuid, text),
   public.report(text, text, text, text, jsonb) to authenticated;
 grant execute on function public.goods_list(text, text, text, integer) to anon, authenticated;
 create index if not exists reports_about on private.reports (kind, about);

@@ -812,6 +812,29 @@ test('switching the second step on: first a recovery code, then the square to sc
   expect((await w.calls()).filter(c => c.cmd.startsWith('cloud_second')).map(c => c.cmd)).toEqual(['cloud_second_start', 'cloud_second_on']);
 });
 
+test('everybody can delete the account: with its password, or by coming in once more through the browser', async ({ page }) => {
+  // came in through Google and never chose a password for the backup
+  const w = await open(page, 'settings', { size: SIZE, answers: { cloud_status: { ...KEPT, way: 'google', need: 'make', backup: '' }, cloud_delete: null, cloud_way_stop: null } });
+  await toPage(page, 'Account');
+  await page.getByRole('button', { name: 'Delete account' }).click();
+  await expect(page.locator('main')).toContainText('sign in with Google in your browser once more');
+  // given up in the browser: nothing happened
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page.getByRole('button', { name: 'Delete for good' })).toBeEnabled();
+  await w.answer('cloud_delete', NOBODY);
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page.locator('main [role=status]').first()).toContainText('has been deleted');
+  // a backup that does not open is no reason to stay
+  const page2 = await page.context().newPage();
+  const l = await open(page2, 'settings', { size: SIZE, answers: { cloud_status: { ...KEPT, locked: true }, cloud_delete: NOBODY } });
+  await toPage(page2, 'Account');
+  await page2.getByRole('button', { name: 'Delete account' }).click();
+  await page2.getByLabel('Password', { exact: true }).fill('moon-and-stars');
+  await page2.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page2.locator('main [role=status]').first()).toContainText('has been deleted');
+  expect((await l.calls()).find(c => c.cmd === 'cloud_delete')?.args).toEqual({ password: 'moon-and-stars' });
+});
+
 test('a new PC is offered the backup, with MoonCall or without; writing over it takes two presses', async ({ page }) => {
   const w = await open(page, 'settings', { size: SIZE, answers: { cloud_status: { ...KEPT, newer: true, call: true, callKnown: true }, cloud_pull: { prefs: { 'fm.test': '1', other: 'x' }, items: 2, status: { ...KEPT, call: true, callHere: true } } } });
   await toPage(page, 'Account');

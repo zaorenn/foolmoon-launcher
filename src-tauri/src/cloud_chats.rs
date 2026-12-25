@@ -21,6 +21,15 @@ pub(super) struct Chats {
     /// Older pages there was no room for.
     left: usize,
 }
+impl Chats {
+    /// The conversations that stay on this PC, as the backup tells the next one. Null when there are none.
+    pub(super) fn stay(&self) -> Value {
+        if self.out.is_empty() { Value::Null } else { json!(self.out) }
+    }
+    pub(super) fn stay_too(&mut self, v: &Value) {
+        self.out.extend(v.as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from));
+    }
+}
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Sent {
     /// Its size and time on the disk, to leave out reading it again.
@@ -87,7 +96,7 @@ pub(super) fn push(st: &mut State, pages: &[Page], gone: &[String], read: impl F
     if !st.chats.on || !st.home {
         return Ok(());
     }
-    let key = key_of(&st.key).ok_or("locked")?;
+    let key = key_of(&st.key).ok_or_else(closed)?;
     let there = there(st)?;
     let (mut keep, mut size, mut left, mut send) = (BTreeSet::new(), 0, 0, vec![]);
     let mut drop: BTreeSet<String> = gone.iter().chain(&st.chats.out).flat_map(|c| (0..2000).map(move |i| format!("chat/{c}/{i}"))).map(|p| name(&key, &p)).filter(|n| there.contains_key(n)).collect();
@@ -147,7 +156,7 @@ pub(super) fn push(st: &mut State, pages: &[Page], gone: &[String], read: impl F
 
 /// Everything that is there, as (page, words). What does not open is not this account's, and is passed over.
 pub(super) fn pull(st: &mut State, seen: impl Fn(usize, usize)) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let key = key_of(&st.key).ok_or("locked")?;
+    let key = key_of(&st.key).ok_or_else(closed)?;
     let names: Vec<String> = there(st)?.into_keys().collect();
     let mut out = vec![];
     for (i, n) in names.iter().enumerate() {
@@ -241,10 +250,9 @@ pub async fn cloud_chats_leave(conv: String, out: bool) -> Result<Value, String>
 }
 
 /// Before the account goes: what is there goes with it.
-pub(super) fn end(st: &mut State) {
-    if let Ok(all) = there(st) {
-        let _ = drop_all(st, all.into_keys());
-    }
+pub(super) fn end(st: &mut State) -> Result<(), String> {
+    let all = there(st)?;
+    drop_all(st, all.into_keys())
 }
 
 #[cfg(test)]
@@ -301,5 +309,10 @@ pub(super) mod tests {
         st.chats.out.insert("big".into());
         push(st, &many, &["elif".into()], big).unwrap();
         assert!(there_now().is_empty());
+        // the next PC is told that it is left out
+        let mut next = Chats::default();
+        assert!(next.stay().is_null());
+        next.stay_too(&st.chats.stay());
+        assert_eq!(next.stay(), json!(["big"]));
     }
 }
