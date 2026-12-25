@@ -343,6 +343,8 @@ function Notch() {
   cardsRef.current = cards.length;
   const [lines, setLines] = useState<Line[]>([]);
   const [perm, setPerm] = useState<Permission | null>(null);
+  /** "Yes" is heard for the card without the wake word. */
+  const [permEars, setPermEars] = useState(false);
   const [permMore, setPermMore] = useState(false);
   // what another agent calls its step is its own word for it: the whole of it is open from the start
   useEffect(() => setPermMore(!!perm && perm.agent !== 'moon'), [perm]);
@@ -830,8 +832,10 @@ function Notch() {
     if (!perm) return;
     invoke('afar_ask', { id: perm.id, title: perm.toolCall.title ?? '', detail: perm.toolCall.detail ?? null, wait: !!perm.wait }).catch(() => {});
     barge(false);
-    invoke('perm_open', { id: perm.id, title: perm.toolCall.title ?? '', wait: !!perm.wait, aloud: voiceRun.current && !finished.current, muted: sp.current!.muted }).catch(() => {});
-    return () => { invoke('afar_over', { id: perm.id }).catch(() => {}); invoke('perm_over', { id: perm.id }).catch(() => {}); };
+    setPermEars(false);
+    let gone = false;
+    invoke<boolean | null>('perm_open', { id: perm.id, title: perm.toolCall.title ?? '', wait: !!perm.wait, aloud: voiceRun.current && !finished.current, muted: sp.current!.muted }).then(on => { if (!gone) setPermEars(!!on); }, () => {});
+    return () => { gone = true; invoke('afar_over', { id: perm.id }).catch(() => {}); invoke('perm_over', { id: perm.id }).catch(() => {}); };
   }, [perm]);
   const undo = () => {
     clearTimeout(collapse.current);
@@ -1543,7 +1547,7 @@ function Notch() {
                   ))}
                   {permMore && perm.toolCall.detail && <pre className="pdet">{perm.toolCall.detail}</pre>}
                   <span className="pkeys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> {T.pick} · <kbd>↵</kbd> {T.answer}</span>
-                  {(hears || (voiceRun.current && (ears || cmdKey))) && <span className="pears" role="status"><Ic n="mic" sw={2} size={13} />{!hears ? T.howYes(ears, cmdKey) : dict?.state === 'listening' ? T.sayYes : dictText || T.sayYes}</span>}
+                  {(hears || permEars || (voiceRun.current && (ears || cmdKey))) && <span className="pears" role="status"><Ic n="mic" sw={2} size={13} />{permEars && !hears ? T.sayYes : !hears ? T.howYes(ears, cmdKey) : dict?.state === 'listening' ? T.sayYes : dictText || T.sayYes}</span>}
                 </motion.div>
               )}
             </AnimatePresence>

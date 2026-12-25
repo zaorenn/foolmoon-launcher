@@ -259,8 +259,9 @@ fn real_request(rest: &str, names: &[String], secs: f32) -> Option<String> {
 const HEAD: usize = RATE * 5 / 2;
 
 /// One thing said: transcribe it and look for the wake word. Returns what followed the name when
-/// it was there (never during a test, which only reports what was heard).
-fn check(samples: &[f32]) -> Option<String> {
+/// it was there (never during a test, which only reports what was heard). `began`: when it was begun, for a card that waits for a
+/// yes or a no, which needs no name.
+fn check(samples: &[f32], began: Instant) -> Option<String> {
     let app = app()?;
     let names = names();
     // a prompt with the names helps Whisper spell them
@@ -287,7 +288,12 @@ fn check(samples: &[f32]) -> Option<String> {
         let _ = app.emit("wake-heard", Heard { text, woke: found.is_some(), rest: found.unwrap_or_default() });
         return None;
     }
-    found
+    if found.is_none() && samples.len() <= HEAD {
+        let again = || crate::whisper::transcribe_with(samples, lang, false, Duration::from_secs(4), "").and_then(Result::ok);
+        crate::yesno::overheard(&app, &text, began, again);
+    }
+    // the wake word is off, and this listens for a card's answer only
+    found.filter(|rest| ON.load(Ordering::Relaxed) || crate::yesno::answers(rest))
 }
 
 /// The wake word was heard, but the short pause that ended the piece may only have been a breath
@@ -390,6 +396,7 @@ fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
     let mut quiet_until = Instant::now();
     let mut looked = Instant::now().checked_sub(Duration::from_secs(2)).unwrap_or_else(Instant::now);
     let mut end = end_frames(0);
+    let mut began = Instant::now();
     while GEN.load(Ordering::SeqCst) == gen {
         std::thread::sleep(Duration::from_millis(30));
         let raw = rec.take();
@@ -403,6 +410,11 @@ fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
         // A game or a video fills the screen: its sound and the voice chat are not for us.
         if looked.elapsed() >= Duration::from_secs(1) {
             looked = Instant::now();
+            // it was only for a card, and that is answered or has waited long enough
+            if !wanted() {
+                let _ = GEN.compare_exchange(gen, gen + 1, Ordering::SeqCst, Ordering::SeqCst).map(|_| RUNNING.store(false, Ordering::SeqCst));
+                return;
+            }
             let st = crate::settings::stored();
             end = end_frames(st.vad_ms);
             if crate::notch::fullscreen_in_front() && !st.wake_in_games {
@@ -434,6 +446,7 @@ fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
                 above = if level > thr { above + 1 } else { 0 };
                 if above >= 3 {
                     speaking = true;
+                    began = Instant::now().checked_sub(Duration::from_millis(100)).unwrap_or_else(Instant::now);
                     below = 0;
                     seg = pre.drain(..).collect();
                 }
@@ -447,7 +460,7 @@ fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
                     let s = std::mem::take(&mut seg);
                     if s.len() >= RATE * 35 / 100 {
                         let quiet = Duration::from_millis(if below >= end { end as u64 * 30 } else { 0 });
-                        if let Some(rest) = check(&s) {
+                        if let Some(rest) = check(&s, began) {
                             let after = std::mem::take(&mut pending);
                             woke(rest_of(rec, s, after, rest, thr, quiet));
                         }
@@ -581,9 +594,20 @@ pub fn pause() {
     }
 }
 
-/// Listens again, if the wake word is on.
+/// Something is to be listened for: the wake word, its test in Settings, or the answer to a card asked for by voice (that only with
+/// Whisper: the Windows listener knows the name alone).
+fn wanted() -> bool {
+    ON.load(Ordering::Relaxed) || TEST.load(Ordering::Relaxed) || (crate::yesno::wants_ears() && crate::components::whisper().is_some())
+}
+
+/// Whether a "yes" said without the name reaches a card that waits. `aloud`: the card was asked for by voice.
+pub fn can_overhear(aloud: bool) -> bool {
+    (ON.load(Ordering::Relaxed) || aloud) && crate::components::whisper().is_some() && PROBLEM.guard().is_empty()
+}
+
+/// Listens again, if there is something to listen for.
 pub fn resume() {
-    if !(ON.load(Ordering::Relaxed) || TEST.load(Ordering::Relaxed)) || RUNNING.swap(true, Ordering::SeqCst) {
+    if !wanted() || RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
     if crate::components::whisper().is_some() {

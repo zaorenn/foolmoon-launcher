@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.0-beta.22
+### Answer without "Hey Moon"
+- While MoonAgent waits for a yes or a no, just say "yes" or "no". Asked for by voice, it listens for that answer (a minute at most) even with the wake word off. In a call it still takes the name or the key, so a "yes" to a friend allows nothing.
+
+### Achievements, tags and looks
+- 47 small goals, each of which shows you something FoolMoon can do. They grow a moon through eight phases, which opens 16 looks. Everything is free, and what was free before stays free.
+- Wear up to three tags; the first stands beside your name in MoonCall. They are counted on your PC only, and can be silenced, cleared or switched off.
+
+### Sharing a game
+- Your own preview of a shared screen runs slowly and rests while the game is in front, so that it no longer takes speed from the game.
+
+### Account and store
+- Everybody can delete their account, also those who came with Google, Discord or GitHub. A recovery code works once, then you make a new one.
+- What you put in the store can be looked at again when reports have hidden it.
+- Choose or change your @username in Settings ▸ Account.
+
+### MoonAgent asks before it acts
+- It opens documents, pictures and films by itself; for everything else it asks. A yes counts for exactly what was asked, and several questions wait in a queue.
+- "Stop" also works while a model loads. An answer that was cut off runs nothing.
+- Conversations can be pinned, and up to 1000 are kept. When one web search gives nothing, another is asked.
+
+### Safer
+- Downloads of engines, models and voices are checked against their published sums. The installer script checks the signature.
+- The first start asks how private you want to be.
+- Pages are read from the public internet only, and other programs can no longer allow pairing or remote use by themselves.
+
+### Fixed
+- A file of settings that could not be read is no longer written over. A message to a group reaches those who came in at the same moment. Long messages go in parts.
+- When an update fails, the app that was closed for it opens again.
+- More than a hundred smaller faults that were found and reported.
+
 ## 0.9.0-beta.21
 
 ### MoonCall: messages

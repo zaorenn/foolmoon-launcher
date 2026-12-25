@@ -25,6 +25,13 @@ for (const [yes, option] of [[true, 'allow'], [false, 'reject']] as const) test(
   expect(await args('agent_prompt')).toEqual([]);
 });
 
+test('while it listens without the name, the card says so', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { perm_open: true } });
+  await w.emit('notch-hover', true);
+  await w.emit('acp-permission', ASKS);
+  await expect(page.locator('.perm .pears')).toHaveText('Say “yes” or “no”');
+});
+
 test('a question asked for by voice says how to answer it, and does not open the microphone', async ({ page }) => {
   const w = await open(page, 'notch', { size: [680, 460], answers: { agent_prompt: { __wait: 'said' } } });
   await w.emit('agent-ask', { agent: 'moon', text: 'close Chrome', voice: true });

@@ -1,6 +1,9 @@
 //! A question on a permission card answered by voice. While a card is open, what is said to MoonAgent is a "yes" or a "no" to it:
-//! it goes to the card at once and never to a model. It counts only when it is said to MoonAgent: after the wake word or with the voice
-//! key held. A card never opens the microphone, and talk in the room allows nothing. Asked for by voice, the card is also read out.
+//! it goes to the card at once and never to a model. Asked for by voice, the card is also read out.
+//!
+//! While a card waits, "evet" or "hayır" needs no wake word: the wake listener hands over what it hears (`overheard`), and where the
+//! wake word is off, a card asked for by voice opens the microphone for up to a minute. Without the name an answer has to be short,
+//! begun after the card came, and a clear yes; in a call, where "evet" is said to friends, it still takes the name or the key.
 
 use crate::Lock;
 use serde_json::{json, Value};
@@ -16,19 +19,30 @@ struct Card {
     aloud: bool,
     /// How often an answer was not understood.
     missed: u8,
+    /// Since when it can be answered: when it came, or when it had been read out.
+    asked: Instant,
 }
+
+/// How long a card keeps the microphone open where the wake word is off.
+const EARS: Duration = Duration::from_secs(60);
+/// How long after the question "tamam" and the like are meant for it.
+const FRESH: Duration = Duration::from_secs(20);
 
 static OPEN: Mutex<Option<Card>> = Mutex::new(None);
 
-/// The notch shows a card. `aloud`: what it is about was asked for by voice.
+/// The notch shows a card. `aloud`: what it is about was asked for by voice. Says whether "yes" is heard without the name.
 #[tauri::command]
-pub fn perm_open(app: AppHandle, id: Value, title: String, wait: bool, aloud: bool, muted: bool) {
-    *OPEN.guard() = Some(Card { id: id.clone(), wait, aloud, missed: 0 });
+pub fn perm_open(app: AppHandle, id: Value, title: String, wait: bool, aloud: bool, muted: bool) -> bool {
+    *OPEN.guard() = Some(Card { id: id.clone(), wait, aloud, missed: 0, asked: Instant::now() });
+    // (a listener that runs already goes on)
+    std::thread::spawn(crate::wake::resume);
+    let hears = crate::wake::can_overhear(aloud) && !crate::call::in_call();
     if !aloud || wait {
-        return;
+        return hears;
     }
     let q = crate::tools::t("İzin veriyor musun?", "Do you allow it?");
     ask(app, id, if muted { String::new() } else { format!("{}. {q}", title.trim().trim_end_matches(['.', '?', ':'])) });
+    hears
 }
 
 /// The card is answered or gone.
@@ -38,6 +52,41 @@ pub fn perm_over(id: Value) {
     if o.as_ref().is_some_and(|c| c.id == id) {
         *o = None;
     }
+}
+
+/// A card asked for by voice waits for its answer: the microphone is open for it even where the wake word is off.
+pub fn wants_ears() -> bool {
+    OPEN.guard().as_ref().is_some_and(|c| c.aloud && c.asked.elapsed() < EARS)
+}
+
+/// What an answer said without the name may be: whether the easy words ("tamam") count too. None when no card waits, or when the
+/// words were begun before it did.
+fn open_for(began: Instant) -> Option<bool> {
+    let o = OPEN.guard();
+    let c = o.as_ref().filter(|c| began >= c.asked)?;
+    Some(c.aloud && c.asked.elapsed() < FRESH)
+}
+
+/// Something short was heard without the wake word. True when it answered the card that waits. `again` reads the same sound once more:
+/// out of a cough Whisper may write "Evet.", and seldom twice.
+pub fn overheard(app: &AppHandle, text: &str, began: Instant, again: impl FnOnce() -> Option<String>) -> bool {
+    let Some(yes) = open_for(began).and_then(|easy| bare(text, easy)) else { return false };
+    if crate::call::in_call() {
+        return false;
+    }
+    if yes && again().and_then(|t| bare(&t, true)) != Some(true) {
+        return false;
+    }
+    // (it may have been answered with the mouse meanwhile, and another card come)
+    let id = {
+        let mut o = OPEN.guard();
+        if !o.as_ref().is_some_and(|c| began >= c.asked) {
+            return false;
+        }
+        o.take().map(|c| c.id)
+    };
+    let _ = app.emit("perm-said", json!({"id": id, "yes": yes}));
+    true
 }
 
 fn still(id: &Value) -> bool {
@@ -69,6 +118,9 @@ fn ask(app: AppHandle, id: Value, text: String) {
                 crate::tts::stop();
             }
         }
+        if let Some(c) = OPEN.guard().as_mut().filter(|c| c.id == id) {
+            c.asked = Instant::now();
+        }
     });
 }
 
@@ -78,11 +130,12 @@ pub fn answers(text: &str) -> bool {
 }
 
 /// Something said to MoonAgent, on its way to it. An open card takes it as its answer when MoonAgent was `called`: by its name, or with
-/// the voice key. What a conversation just picked up is no answer.
+/// the voice key. What a conversation just picked up has to be a clear answer, or it is no answer at all.
 pub fn hand_over(app: &AppHandle, asked: Value, called: bool) {
     let text = asked["text"].as_str().unwrap_or("");
+    let in_call = crate::call::in_call();
     let mut o = OPEN.guard();
-    let Some(c) = o.as_mut().filter(|_| called) else {
+    let Some(c) = o.as_mut().filter(|c| called || (!in_call && bare(text, c.aloud && c.asked.elapsed() < FRESH).is_some())) else {
         drop(o);
         let _ = app.emit("agent-ask", asked);
         return;
@@ -116,7 +169,7 @@ const NO: &[&str] = &[
 /// These turn the word after them round ("don't allow it").
 const NOT: &[&str] = &["dont", "don't", "not", "never"];
 /// Said with an answer, no answer by themselves.
-const WITH: &[&str] = &["izin", "et", "ediyorum", "lutfen", "ki", "bunu", "ona", "buna", "please", "it", "that", "ahead", "i", "hey", "moon"];
+const WITH: &[&str] = &["izin", "et", "ediyorum", "lutfen", "ki", "bunu", "ona", "buna", "please", "it", "that", "ahead", "i", "hey", "moon", "ya"];
 /// "Done", to a card that waits for something the user does.
 const DONE: &[&str] = &["bitti", "bitirdim", "oldu", "hazir", "hazirim", "girdim", "done", "ready", "finished"];
 
@@ -137,9 +190,87 @@ fn answer(text: &str, wait: bool) -> Option<bool> {
     }
 }
 
+/// Words that mean yes whenever they are said; the others of `YES` ("tamam", "go") turn up in any talk.
+const SURE: &[&str] = &["evet", "onayla", "onayliyorum", "onayladim", "kabul", "yes", "yep", "allow", "approve", "approved", "confirm", "confirmed", "accept"];
+
+/// An answer said without the name: at most four words. A no always counts, a yes when it is a clear one, or with `easy` any.
+fn bare(text: &str, easy: bool) -> Option<bool> {
+    let words: Vec<String> = text.split(|c: char| !(c.is_alphanumeric() || c == '\'')).map(crate::wake::fold).filter(|w| !w.is_empty()).collect();
+    if words.len() > 4 {
+        return None;
+    }
+    let sure = words.iter().any(|w| SURE.iter().any(|s| crate::wake::fold(s) == *w)) || (words.iter().any(|w| w == "izin") && words.iter().any(|w| w.starts_with("ver")));
+    answer(text, false).filter(|yes| !yes || sure || easy)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_the_name_only_a_clear_yes_counts() {
+        for t in ["Evet.", "Evet, evet.", "İzin ver", "İzin veriyorum.", "Onaylıyorum.", "Evet, yap.", "Kabul ediyorum.", "Yes, please.", "Allow it.", "Yes, go ahead."] {
+            assert_eq!(bare(t, false), Some(true), "{t}");
+        }
+        for t in ["Tamam.", "Olur.", "Devam et.", "Yap.", "Okay.", "Yeah.", "Go.", "Sure."] {
+            assert_eq!(bare(t, false), None, "{t}");
+            assert_eq!(bare(t, true), Some(true), "{t}");
+        }
+        for t in ["Hayır.", "Hayır, yapma.", "İptal et.", "Vazgeç.", "No.", "Don't."] {
+            assert_eq!(bare(t, false), Some(false), "{t}");
+        }
+        for t in ["Evet mi?", "Evet, dün akşam geldi.", "evet evet evet evet evet", "Altyazı M.K.", "Teşekkürler.", "izin", ""] {
+            assert_eq!(bare(t, true), None, "{t}");
+        }
+    }
+
+    /// Short answers through the real Whisper, the way the wake listener reads them. FM_CLIPS holds 16 kHz mono f32 .raw files: y… is
+    /// a yes, n… a no, anything else must answer nothing. One misheard may answer nothing, but never the wrong thing.
+    /// FM_CLIPS=<folder> cargo test --lib answers_through_whisper -- --ignored --nocapture
+    #[test]
+    #[ignore = "needs Whisper and recordings"]
+    fn answers_through_whisper() {
+        crate::whisper::warm();
+        let (mut bad, mut missed) = (0, 0);
+        let mut files: Vec<_> = std::fs::read_dir(std::env::var("FM_CLIPS").unwrap()).unwrap().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "raw")).collect();
+        files.sort();
+        for p in files {
+            let s: Vec<f32> = std::fs::read(&p).unwrap().as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+            let name = p.file_stem().unwrap().to_string_lossy().into_owned();
+            let t = Instant::now();
+            let first = crate::whisper::transcribe_with(&s, "tr", true, Duration::from_secs(40), "Hey Moon.").unwrap().unwrap();
+            let took = t.elapsed();
+            let again = crate::whisper::transcribe_with(&s, "tr", false, Duration::from_secs(4), "").unwrap().unwrap();
+            let said = bare(&first, true).filter(|yes| !yes || bare(&again, true) == Some(true));
+            let want = match name.as_bytes()[0] {
+                b'y' => Some(true),
+                b'n' => Some(false),
+                _ => None,
+            };
+            bad += usize::from(said.is_some() && said != want);
+            missed += usize::from(said != want);
+            println!("{} {name}: {first:?} / {again:?} -> {said:?} in {took:?}, {:?} with the second", if said == want { "ok " } else { "BAD" }, t.elapsed());
+        }
+        assert_eq!(bad, 0);
+        assert!(missed <= 4, "{missed} were not understood");
+    }
+
+    #[test]
+    fn only_what_was_begun_after_the_question_answers_it() {
+        let before = Instant::now();
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(open_for(Instant::now()), None);
+        let card = |aloud| *OPEN.guard() = Some(Card { id: json!("c"), wait: false, aloud, missed: 0, asked: Instant::now() });
+        card(false);
+        assert_eq!(open_for(before), None);
+        assert_eq!(open_for(Instant::now()), Some(false));
+        assert!(!wants_ears(), "a card asked for by typing opens no microphone");
+        card(true);
+        assert_eq!(open_for(Instant::now()), Some(true));
+        assert!(wants_ears());
+        *OPEN.guard() = None;
+        assert!(!wants_ears());
+    }
 
     #[test]
     fn yes_and_no_in_both_languages() {
