@@ -62,25 +62,44 @@ pub fn is_sealed(bytes: &[u8]) -> bool {
 
 /// The plain bytes of a file's content: plain content as it is, sealed content opened. None when it
 /// is sealed and Windows will not open it.
+#[cfg(test)]
 pub fn unseal(bytes: &[u8]) -> Option<Vec<u8>> {
+    open_sealed(bytes).ok()
+}
+
+/// The same; the error says whether it is for good: this account never opens it.
+fn open_sealed(bytes: &[u8]) -> Result<Vec<u8>, bool> {
     if !is_sealed(bytes) {
-        return Some(bytes.to_vec());
+        return Ok(bytes.to_vec());
     }
     let (inp, ent) = (blob(&bytes[MAGIC.len()..]), blob(ENTROPY));
     let mut out = CRYPT_INTEGER_BLOB::default();
-    unsafe { CryptUnprotectData(&inp, None, Some(&ent), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
-    Some(take(out))
+    unsafe { CryptUnprotectData(&inp, None, Some(&ent), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.map_err(|e| {
+        // ERROR_INVALID_DATA, NTE_BAD_KEY_STATE, NTE_BAD_KEY, NTE_BAD_DATA
+        matches!(e.code().0 as u32, 0x8007_000D | 0x8009_000B | 0x8009_0003 | 0x8009_0005)
+    })?;
+    Ok(take(out))
 }
 
 /// Reads one of FoolMoon's private files, sealed or plain. None when there is none; a sealed file
 /// that cannot be opened is moved aside, noted in the log, and reads as none.
 pub fn read(path: &Path) -> Option<Vec<u8>> {
-    let bytes = std::fs::read(path).ok()?;
-    let plain = unseal(&bytes);
-    if plain.is_none() {
-        set_aside(path);
+    let bytes = crate::store::bytes(path)?;
+    for wait in [0, 60, 250, 700] {
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        match open_sealed(&bytes) {
+            Ok(v) => return Some(v),
+            // another account or PC sealed it, or it is damaged: asking again does not help
+            Err(true) => {
+                set_aside(path);
+                return None;
+            }
+            Err(false) => {}
+        }
     }
-    plain
+    // Windows could not open anything just now (its service was still starting): the file stays where it is, and is not written over
+    crate::store::hold(path, "Windows did not open it");
+    None
 }
 
 /// Keeps a file Windows will not open next to where it was, so the next save does not replace it
@@ -132,7 +151,7 @@ pub fn write_sealed(path: &Path, plain: &[u8]) -> std::io::Result<()> {
 
 /// Seals a file of that kind an earlier version, or the setting, left plain.
 pub fn seal_old(path: &Path) {
-    if let Ok(b) = std::fs::read(path) {
+    if let Some(b) = crate::store::bytes(path) {
         if !b.is_empty() && !is_sealed(&b) {
             let _ = write_sealed(path, &b);
         }

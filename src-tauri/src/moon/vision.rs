@@ -46,6 +46,21 @@ fn sees_by_name(model: &str) -> bool {
 }
 
 /// The model of this turn sees the screenshots itself.
+/// The turn's model runs on this PC or in the home: what it is shown does not go to the internet.
+pub fn at_home() -> bool {
+    let (base, _) = TURN_MODEL.guard().clone();
+    !crate::servers::hosted(&base)
+}
+/// The same of the model that describes the screen, when one is chosen.
+fn eyes_at_home() -> bool {
+    let want = crate::settings::stored().vision_model;
+    want.is_empty() || cfg!(test) || detect().into_iter().find(|p| p.running && p.models.iter().any(|m| m == &want)).is_none_or(|p| !crate::servers::hosted(&p.base))
+}
+/// Whether a picture of the screen, or its text, would leave the home.
+pub fn screen_leaves() -> bool {
+    !at_home() || !eyes_at_home()
+}
+
 pub fn sees() -> bool {
     SEES.load(Ordering::Relaxed)
 }

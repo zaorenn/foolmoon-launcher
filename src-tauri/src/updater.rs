@@ -264,6 +264,12 @@ pub(crate) fn pick(release: &Value) -> Option<Update> {
     let assets = release["assets"].as_array()?;
     let setup = assets.iter().find(|a| a["name"].as_str().is_some_and(|n| n.to_lowercase().ends_with("_x64-setup.exe")))?;
     let name = setup["name"].as_str()?.to_string();
+    let version = tag.trim_start_matches(['v', 'V']).to_string();
+    // the signature covers the file's name: an old signed setup must not go out under a new version's tag
+    // (which program it is, the caller looks at: the other apps come this way too)
+    if !name.split_once('_').is_some_and(|(_, rest)| rest.eq_ignore_ascii_case(&format!("{version}_x64-setup.exe"))) {
+        return None;
+    }
     let next_to = |ext: &str, at: &str| {
         assets
             .iter()
@@ -275,7 +281,7 @@ pub(crate) fn pick(release: &Value) -> Option<Update> {
     let (sha_url, sig_url) = (next_to("sha256", "browser_download_url"), next_to("sig", "browser_download_url"));
     let notes: String = without_comments(release["body"].as_str().unwrap_or("")).trim().chars().take(1500).collect();
     Some(Update {
-        version: tag.trim_start_matches(['v', 'V']).to_string(),
+        version,
         notes,
         page: release["html_url"].as_str().unwrap_or("").to_string(),
         url: setup["browser_download_url"].as_str()?.to_string(),

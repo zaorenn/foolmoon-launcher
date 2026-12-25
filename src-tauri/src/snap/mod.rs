@@ -228,7 +228,7 @@ fn roll(at: windows::Win32::Foundation::RECT, dir: &Path, on: &dyn Fn(bool)) {
         }
         *now = Some(talk.clone());
     }
-    let was: Heard = std::fs::read(heard()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let was: Heard = crate::store::bytes(&heard()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     talk.sound.store(was.sound, Relaxed);
     talk.mic.store(was.mic, Relaxed);
     let mid = ((at.left + at.right) / 2, (at.top + at.bottom) / 2);

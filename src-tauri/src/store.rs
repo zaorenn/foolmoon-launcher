@@ -5,8 +5,37 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+use crate::Lock;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
+/// Files that are there but could not be read since FoolMoon started: nothing may take their place.
+static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// The content of one of FoolMoon's files. `None`: there is none. A file that is there but cannot be read (an antivirus or a backup holds it) is
+/// asked for again for about a second; still held, it reads as none too, but is not written over until FoolMoon starts again (see `write`).
+pub fn bytes(path: &Path) -> Option<Vec<u8>> {
+    match foolmoon_core::shared::slurp(path) {
+        Ok(b) => b,
+        Err(e) => {
+            hold(path, &e.to_string());
+            None
+        }
+    }
+}
+
+/// What is in `path` is not known to us: it is kept from being replaced.
+pub fn hold(path: &Path, why: &str) {
+    let mut h = HELD.guard();
+    if !h.iter().any(|p| p == path) {
+        h.push(path.to_path_buf());
+        log(&format!("{} is there but could not be read ({why}); it is not written over until FoolMoon starts again", name(path)));
+    }
+}
+pub fn is_held(path: &Path) -> bool {
+    HELD.guard().iter().any(|p| p == path)
+}
 
 /// FoolMoon's folder in %APPDATA%: settings, notes, chats, the logs and the rest. A test run gets a
 /// folder of its own in %TEMP%, so tests never read the user's settings or write into their files.
@@ -26,7 +55,12 @@ pub fn shared_dir() -> PathBuf {
 /// Writes `bytes` to `path` all at once: readers see the old file or the new one, never a part.
 /// A write that fails goes into foolmoon.log by the file's name, since most callers carry on
 /// without it and a full disk or a locked folder would otherwise leave no trace.
+/// A file that was there and could not be read stays as it is; what was to be written goes beside it, as `<name>.unsaved`.
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if is_held(path) {
+        let _ = put(&path.with_file_name(format!("{}.unsaved", name(path))), bytes);
+        return Err(std::io::Error::other("the file could not be read before, so it is not replaced"));
+    }
     let r = put(path, bytes);
     if let Err(e) = &r {
         log(&format!("could not save {}: {e}", name(path)));
@@ -36,7 +70,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Reads one of FoolMoon's saved files. None when there is none or it does not read; see `parse`.
 pub fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
-    parse(path, std::fs::read(path).ok())
+    parse(path, bytes(path))
 }
 
 /// The content of a saved file, already read from `path`. Content that is there but does not read
@@ -62,7 +96,7 @@ pub fn parse<T: serde::de::DeserializeOwned>(path: &Path, bytes: Option<Vec<u8>>
 /// where before one value mistyped by hand reset all of them. The file as it was is set aside as
 /// `<name>.broken-<time>`, and what could be kept is saved in its place.
 pub fn read_values<T: serde::de::DeserializeOwned + serde::Serialize + Default>(path: &Path) -> Option<T> {
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = bytes(path)?;
     if let Ok(v) = serde_json::from_slice::<T>(&bytes) {
         return Some(v);
     }
@@ -153,6 +187,34 @@ mod tests {
         super::write(&f, b"two").unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"two");
         assert_eq!(std::fs::read_dir(f.parent().unwrap()).unwrap().count(), 1, "no temporary file is left behind");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// An antivirus that held the notes for a moment made them read as empty, and the next save put the empty list in their place.
+    #[test]
+    #[cfg(windows)]
+    fn a_file_somebody_holds_is_never_replaced() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("foolmoon-store-held-{}", std::process::id()));
+        let (f, g) = (d.join("notes.json"), d.join("later.json"));
+        super::write(&f, b"[1]").unwrap();
+        super::write(&g, b"[2]").unwrap();
+        let alone = |p: &std::path::Path| std::fs::OpenOptions::new().read(true).share_mode(0).open(p).unwrap();
+        // let go after a moment: read as if nothing had been
+        let h = alone(&g);
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            drop(h);
+        });
+        assert_eq!(super::read::<Vec<u32>>(&g), Some(vec![2]));
+        t.join().unwrap();
+        // held on: not read, and not written over either, now or later
+        let h = alone(&f);
+        assert_eq!(super::read::<Vec<u32>>(&f), None);
+        drop(h);
+        assert!(super::write(&f, b"[]").is_err());
+        assert_eq!(std::fs::read(&f).unwrap(), b"[1]");
+        assert_eq!(std::fs::read(d.join("notes.json.unsaved")).unwrap(), b"[]");
         let _ = std::fs::remove_dir_all(&d);
     }
 

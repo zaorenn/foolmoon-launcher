@@ -106,6 +106,21 @@ fn live_context_line() -> Option<String> {
     (!parts.is_empty()).then(|| format!("[Active context: {}]", parts.join(" | ")))
 }
 
+/// What the user said at the start of this turn, without the notes FoolMoon puts before it.
+static ASKED: Mutex<String> = Mutex::new(String::new());
+
+/// The user's own words: neither the note before them nor what FoolMoon says to the model on the way (a screenshot, a check).
+fn asked_in(messages: &[Value]) -> String {
+    let asked = ASKED.guard().clone();
+    let here = !asked.is_empty() && messages.iter().any(|m| m["role"] == "user" && m["content"].as_str().is_some_and(|c| c.ends_with(&asked)));
+    if here { asked } else { latest_user_prompt(messages).to_string() }
+}
+/// The tools called since the user last spoke.
+fn used_in<'a>(messages: &'a [Value], asked: &str) -> Vec<&'a str> {
+    let from = messages.iter().rposition(|m| m["role"] == "user" && m["content"].as_str().is_some_and(|c| c.ends_with(asked))).unwrap_or(0);
+    messages[from..].iter().filter_map(|m| m["tool_calls"].as_array()).flatten().filter_map(|c| c["function"]["name"].as_str()).collect()
+}
+
 fn latest_user_prompt(messages: &[Value]) -> &str {
     messages
         .iter()
@@ -130,7 +145,7 @@ pub(super) fn start_of_turn() -> Vec<Value> {
 /// What a turn sends: the conversation, relevant tools (pruned for compact local models like 4B–9B),
 /// optional local RAG excerpts, and how to sample. The warm-up sends the same (prefill_body).
 pub(super) fn turn_body(base: &str, model: &str, messages: &[Value]) -> Value {
-    let prompt = latest_user_prompt(messages);
+    let prompt = &asked_in(messages);
     let mut cleaned = clean_calls(messages);
     if !cfg!(test) && !prompt.is_empty() && prompt != "…" {
         if let Some(snips) = super::rag::relevant_snippets(prompt) {
@@ -142,7 +157,7 @@ pub(super) fn turn_body(base: &str, model: &str, messages: &[Value]) -> Value {
         }
     }
     let tools = if !crate::servers::hosted(base) {
-        crate::perms::offered(crate::tools::schema_for_prompt(prompt, model))
+        crate::perms::offered(crate::tools::schema_for_prompt(prompt, model, &used_in(messages, prompt)))
     } else {
         crate::perms::offered(crate::tools::schema())
     };
@@ -771,6 +786,7 @@ pub(crate) fn run_on(base: &str, model: &str, text: &str) -> Result<String, Stri
     SEES.store(APP.get().is_some() && can_see(&base, &model), Ordering::Relaxed);
     *TURN_MODEL.guard() = (base.clone(), model.clone());
     let mut msgs = start_of_turn();
+    *ASKED.guard() = text.to_string();
     msgs.push(json!({"role":"user","content": format!("{}\n{text}", context_note(text))}));
     if let Some((url, read)) = take_attached() {
         with_picture(&mut msgs, &url, &|| read.clone(), text, Seen::Part);

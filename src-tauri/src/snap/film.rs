@@ -389,6 +389,10 @@ impl Ears {
 /// Films until it is told to stop. `at` is on the screen `mon` itself, from its corner.
 pub fn film(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> std::result::Result<(), String> {
     let _com = crate::com::Com::mta();
+    // the film needs room beside what Windows itself needs
+    if crate::engine::free_bytes(path) < 300 << 20 {
+        return Err(t("Diskte kayıt için yer yok (en az 300 MB gerekir).", "There is no room on the disk for a recording (300 MB at least)."));
+    }
     let no = |e: windows::core::Error| {
         crate::logs::write("film", &format!("{e} ({:08x})", e.code().0));
         t("Kayıt yapılamadı: ekran kartının video kodlayıcısı kullanılamıyor.", "It couldn't be recorded: the graphics card's video encoder isn't available.")
@@ -433,7 +437,17 @@ fn go(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> Result<()> {
     let (mut wrote, mut fresh) = (None::<i64>, None::<i64>);
     let mut due = Instant::now();
     let mut lost = 0;
+    // something went wrong on the way: what was filmed until then is closed properly and kept
+    let mut broke = None;
+    let mut looked = Instant::now();
     while !talk.over() {
+        if looked.elapsed() > Duration::from_secs(2) {
+            looked = Instant::now();
+            if crate::engine::free_bytes(path) < 150 << 20 {
+                crate::logs::write("film", "the disk is nearly full: the film ends here");
+                break;
+            }
+        }
         let here = now();
         clock.pause(talk.pause.load(Relaxed), here);
         talk.long.store(clock.long(here), Relaxed);
@@ -453,15 +467,21 @@ fn go(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> Result<()> {
                 _ => None,
             };
             if let Some(to) = to {
-                if reel.picture(&dye, to, step)? {
-                    (wrote, fresh) = (Some(to), None);
-                } else {
-                    lost += 1;
+                match reel.picture(&dye, to, step) {
+                    Ok(true) => (wrote, fresh) = (Some(to), None),
+                    Ok(false) => lost += 1,
+                    Err(e) => {
+                        broke = Some(e);
+                        break;
+                    }
                 }
             }
             // what is heard arrives a little later than what is seen
             if wrote.is_some() {
-                ears.write(&reel, talk, samples(t - 2_000_000))?;
+                if let Err(e) = ears.write(&reel, talk, samples(t - 2_000_000)) {
+                    broke = Some(e);
+                    break;
+                }
             }
         }
         due += Duration::from_nanos(step as u64 * 100);
@@ -477,19 +497,24 @@ fn go(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> Result<()> {
     }
     let end = clock.long(now());
     if wrote.is_none() {
-        return Err(windows::core::Error::new(MF_E_NOT_INITIALIZED, "no picture came"));
+        return Err(broke.unwrap_or_else(|| windows::core::Error::new(MF_E_NOT_INITIALIZED, "no picture came")));
+    }
+    if let Some(e) = &broke {
+        crate::logs::write("film", &format!("it ends early: {e}"));
     }
     ears.listen(talk, &clock);
     // the last picture stays until the end
-    if wrote.is_some_and(|w| end - step > w + step / 2) {
+    if broke.is_none() && wrote.is_some_and(|w| end - step > w + step / 2) {
         for _ in 0..50 {
-            if reel.picture(&dye, end - step, step)? {
+            if !matches!(reel.picture(&dye, end - step, step), Ok(false)) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
     }
-    ears.write(&reel, talk, samples(end))?;
+    if broke.is_none() {
+        let _ = ears.write(&reel, talk, samples(end));
+    }
     drop((dye, eye));
     unsafe { reel.to.Finalize()? };
     crate::logs::write("film", &format!("{w}x{h} at {} a second, {:.1} s, {lost} left out", reel.fps, end as f64 / 1e7));

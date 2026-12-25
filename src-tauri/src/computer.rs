@@ -26,6 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, Se
 
 /// The user allowed control of the mouse and keyboard for the current task.
 static ALLOWED: AtomicBool = AtomicBool::new(false);
+/// The user let a model on the internet see the screen, for the current task.
+static SHOWN: AtomicBool = AtomicBool::new(false);
 /// The latest screenshot, waiting to be shown to a model that can see.
 static PENDING: Mutex<Option<String>> = Mutex::new(None);
 /// The screen the current task works on, as x, y, width and height on the desktop. Chosen when it
@@ -42,6 +44,7 @@ fn t(a: &str, b: &str) -> String {
 /// Called at the start of every MoonAgent turn.
 pub fn new_turn() {
     ALLOWED.store(false, Ordering::Relaxed);
+    SHOWN.store(false, Ordering::Relaxed);
     PENDING.guard().take();
     AREA.guard().take();
 }
@@ -605,6 +608,24 @@ pub fn allow(call_id: &str) -> Result<(), String> {
     }
 }
 
+/// Before the screen is looked at: the switch in Settings holds for eyes as for hands, and a model on the internet is shown it only
+/// after a yes, once for each task.
+fn may_look(call_id: &str) -> Result<(), String> {
+    if crate::settings::stored().computer_off {
+        return Err(t("Bilgisayar kontrolü Ayarlar’da kapalı; ekrana da bakılmaz.", "Computer control is turned off in Settings, looking at the screen too."));
+    }
+    if SHOWN.load(Ordering::Relaxed) || !crate::moon::screen_leaves() {
+        return Ok(());
+    }
+    let title = t("Ekranının resmi internetteki modele gönderilsin mi? (Bu iş için bir kez sorulur)", "Send a picture of your screen to the model on the internet? (Asked once for this task)");
+    if crate::moon::ask_permission(call_id, &title, "read", &json!({})) {
+        SHOWN.store(true, Ordering::Relaxed);
+        Ok(())
+    } else {
+        Err(t("Kullanıcı ekranını göstermedi.", "The user did not want to show the screen."))
+    }
+}
+
 fn mouse(flags: MOUSE_EVENT_FLAGS, data: i32) -> INPUT {
     INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
 }
@@ -808,7 +829,10 @@ pub fn look(question: &str) -> Result<String, String> {
 pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
     let s = |k: &str| a[k].as_str().unwrap_or("").to_string();
     match name {
-        "look_at_screen" => look(&s("question")),
+        "look_at_screen" => {
+            may_look(call_id)?;
+            look(&s("question"))
+        }
         "click" => {
             allow(call_id)?;
             let (x, y) = point(a, "x", "y")?;

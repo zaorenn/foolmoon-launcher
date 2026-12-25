@@ -39,6 +39,11 @@ fn what(st: &State, name: &str) -> String {
     format!("{} chats {name}", st.user_id)
 }
 
+/// The key changed: nothing that was sent before opens any more.
+pub(super) fn anew(st: &mut State) {
+    st.chats.sent.clear();
+}
+
 fn there(st: &mut State) -> Result<BTreeMap<String, u64>, String> {
     let v = people::rpc(st, "chats_there", json!({}))?;
     Ok(v.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_u64().unwrap_or(0))).collect())
@@ -58,14 +63,34 @@ pub(crate) struct Page {
     pub mark: (u64, u64),
 }
 
-/// Sends what changed. `read` gives a page's words; `pages`: the newest first.
-pub(super) fn push(st: &mut State, pages: &[Page], read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), String> {
+/// A page as it is sent. One that is too heavy goes without the pictures of its links, which are only a look at what the link itself still says.
+fn wrapped(key: &Key, what: &str, page: &str, words: &[u8]) -> Result<Vec<u8>, String> {
+    let small = |words: &str| {
+        let mut z = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::default());
+        z.write_all(&serde_json::to_vec(&json!([page, words])).unwrap_or_default()).and_then(|()| z.finish()).map(|z| seal(key, what, &z)).map_err(|e| e.to_string())
+    };
+    let words = String::from_utf8_lossy(words);
+    let b = small(&words)?;
+    if b.len() <= PAGE {
+        return Ok(b);
+    }
+    let Ok(mut v) = serde_json::from_str::<Value>(&words) else { return Ok(b) };
+    for l in v.as_array_mut().into_iter().flatten().filter_map(|m| m.get_mut("link")?.as_object_mut()) {
+        l.remove("pic");
+    }
+    small(&v.to_string())
+}
+
+/// Sends what changed. `read` gives a page's words; `pages`: the newest first; `gone`: the conversations the user took away.
+/// Only what somebody took away or left out is deleted there. A page that is merely missing or unreadable here stays, as long as there is room.
+pub(super) fn push(st: &mut State, pages: &[Page], gone: &[String], read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), String> {
     if !st.chats.on || !st.home {
         return Ok(());
     }
     let key = key_of(&st.key).ok_or("locked")?;
     let there = there(st)?;
     let (mut keep, mut size, mut left, mut send) = (BTreeSet::new(), 0, 0, vec![]);
+    let mut drop: BTreeSet<String> = gone.iter().chain(&st.chats.out).flat_map(|c| (0..2000).map(move |i| format!("chat/{c}/{i}"))).map(|p| name(&key, &p)).filter(|n| there.contains_key(n)).collect();
     for p in pages {
         if p.name.split('/').nth(1).is_some_and(|c| st.chats.out.contains(c)) {
             continue;
@@ -75,15 +100,20 @@ pub(super) fn push(st: &mut State, pages: &[Page], read: impl Fn(&str) -> Option
         let (len, body) = match sent {
             Some(s) => (s, None),
             None => {
-                let Some(b) = read(&p.name) else { continue };
-                let mut z = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::default());
-                z.write_all(&serde_json::to_vec(&json!([p.name, String::from_utf8_lossy(&b)])).unwrap_or_default()).map_err(|e| e.to_string())?;
-                let b = seal(&key, &what(st, &n), &z.finish().map_err(|e| e.to_string())?);
-                (b.len() as u64, Some(b))
+                match read(&p.name).map(|b| wrapped(&key, &what(st, &n), &p.name, &b)).transpose()?.filter(|b| b.len() <= PAGE) {
+                    Some(b) => (b.len() as u64, Some(b)),
+                    // it cannot be read now, or is too large: what is there stays
+                    None => {
+                        left += 1;
+                        let Some(was) = there.get(&n) else { continue };
+                        (*was, None)
+                    }
+                }
             }
         };
-        if len as usize > PAGE || size + len > ROOM || keep.len() >= PAGES {
+        if size + len > ROOM || keep.len() >= PAGES {
             left += 1;
+            drop.insert(n);
             continue;
         }
         size += len;
@@ -92,8 +122,14 @@ pub(super) fn push(st: &mut State, pages: &[Page], read: impl Fn(&str) -> Option
             send.push((p, n, b));
         }
     }
-    let gone: Vec<String> = there.keys().filter(|n| !keep.contains(*n)).cloned().collect();
-    drop_all(st, gone.into_iter())?;
+    for (n, len) in there.iter().filter(|(n, _)| !keep.contains(*n)) {
+        if size + len > ROOM || keep.len() + send.len() >= PAGES {
+            drop.insert(n.clone());
+        } else if !drop.contains(n) {
+            size += len;
+        }
+    }
+    drop_all(st, drop.into_iter().filter(|n| !keep.contains(n) && there.contains_key(n)))?;
     st.chats.sent.retain(|p, _| keep.contains(&name(&key, p)));
     for (p, n, b) in send {
         let size = b.len() as u64;
@@ -139,7 +175,7 @@ pub(super) fn round(st: &mut State) {
         return;
     }
     let pages = crate::call::pages();
-    if let Err(e) = push(st, &pages, crate::call::page_words) {
+    if let Err(e) = push(st, &pages, &crate::call::gone(), crate::call::page_words) {
         crate::logs::write("foolmoon", &format!("conversations: {e}"));
     }
 }
@@ -176,7 +212,7 @@ pub async fn cloud_chats_set(on: bool) -> Result<Value, String> {
             }
             st.chats.on = true;
             save(&st)?;
-            push(&mut st, &crate::call::pages(), crate::call::page_words)?;
+            push(&mut st, &crate::call::pages(), &crate::call::gone(), crate::call::page_words)?;
         } else {
             let all = there(&mut st)?;
             drop_all(&mut st, all.into_keys())?;
@@ -198,7 +234,7 @@ pub async fn cloud_chats_leave(conv: String, out: bool) -> Result<Value, String>
             st.chats.out.remove(&conv);
         }
         save(&st)?;
-        push(&mut st, &crate::call::pages(), crate::call::page_words)?;
+        push(&mut st, &crate::call::pages(), &crate::call::gone(), crate::call::page_words)?;
         Ok(shown(&st))
     })
     .await
@@ -221,17 +257,32 @@ pub(super) mod tests {
         let page = |n: &str, at: u64| Page { name: format!("chat/{n}"), mark: (9, at) };
         let (a, b, c) = (page("elif/1", 5), page("elif/0", 1), page("can/0", 1));
         st.home = true;
-        push(st, &[page("x/0", 1)], words).unwrap();
+        push(st, &[page("x/0", 1)], &[], words).unwrap();
         assert!(there_now().is_empty(), "nothing goes before it is switched on");
         st.chats.on = true;
-        push(st, &[a, b, c], words).unwrap();
+        push(st, &[a, b, c], &[], words).unwrap();
         let all = there_now();
         assert_eq!((all.len(), st.chats.sent.len(), st.chats.left), (3, 3, 0));
         assert!(all.iter().all(|(n, b)| n.len() == 32 && !n.contains("elif") && !String::from_utf8_lossy(b).contains("secret")));
         // only what changed is read and sent; one that went here goes there
         let asked = std::cell::RefCell::new(vec![]);
-        push(st, &[page("elif/1", 6), page("elif/0", 1)], |p| { asked.borrow_mut().push(p.to_string()); words(p) }).unwrap();
+        push(st, &[page("elif/1", 6), page("elif/0", 1)], &["can".into()], |p| { asked.borrow_mut().push(p.to_string()); words(p) }).unwrap();
         assert_eq!((asked.into_inner(), there_now().len()), (vec!["chat/elif/1".to_string()], 2));
+        // a page that cannot be read here, and one that is not here any more, stay there
+        push(st, &[page("elif/1", 7)], &[], |_| None).unwrap();
+        assert_eq!(there_now().len(), 2);
+        // too heavy: without the pictures of its links
+        let heavy = |p: &str| {
+            let mut b = vec![0; 40_000];
+            blake3::Hasher::new().update(p.as_bytes()).finalize_xof().fill(&mut b);
+            let pic = b64(&b);
+            Some(json!((0..90).map(|i| json!({"id": i, "link": {"url": "https://example.com", "pic": pic.chars().rev().skip(i).collect::<String>() + &hex(&random::<20000>())}})).collect::<Vec<_>>()).to_string().into_bytes())
+        };
+        push(st, &[page("links/0", 1)], &[], heavy).unwrap();
+        let got = pull(st, |_, _| {}).unwrap();
+        let v: Value = serde_json::from_slice(&got.iter().find(|p| p.0 == "chat/links/0").unwrap().1).unwrap();
+        assert_eq!((v[89]["link"]["url"].as_str(), &v[89]["link"]["pic"]), (Some("https://example.com"), &Value::Null));
+        push(st, &[page("elif/1", 6), page("elif/0", 1)], &["links".into()], words).unwrap();
         // it opens with the account's own key only
         let mut got = pull(st, |_, _| {}).unwrap();
         got.sort();
@@ -244,11 +295,11 @@ pub(super) mod tests {
             Some(b.into_iter().map(|x| b' ' + x % 90).collect::<Vec<u8>>())
         };
         let many: Vec<Page> = (0..16).map(|i| page(&format!("big/{i}"), 1)).collect();
-        push(st, &many, big).unwrap();
+        push(st, &many, &["elif".into()], big).unwrap();
         assert!(st.chats.left > 0 && there_now().iter().map(|p| p.1.len() as u64).sum::<u64>() <= ROOM);
         assert!(st.chats.sent.contains_key("chat/big/0") && !st.chats.sent.contains_key("chat/big/15"));
         st.chats.out.insert("big".into());
-        push(st, &many, big).unwrap();
+        push(st, &many, &["elif".into()], big).unwrap();
         assert!(there_now().is_empty());
     }
 }

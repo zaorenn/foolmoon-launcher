@@ -531,22 +531,20 @@ fn arm(app: &AppHandle, t: Timer) -> Timer {
 /// Waits for a listed timer to end (or be cancelled), then rings and says it.
 fn watch(app: &AppHandle, t: Timer) {
     let tr = crate::tools::tr();
-    let (a, timer) = (app.clone(), t);
+    let a = app.clone();
     std::thread::spawn(move || {
-        loop {
-            let left = timer.ends.saturating_sub(now_ms());
-            if left == 0 {
-                break;
-            }
+        // looked up in the list each time: it may have been cancelled, or given five minutes more
+        let timer = loop {
+            let left = {
+                let Ok(mut list) = TIMERS.lock() else { return };
+                let Some(at) = list.iter().position(|x| x.id == t.id) else { return };
+                match list[at].ends.saturating_sub(now_ms()) {
+                    0 => break list.remove(at),
+                    left => left,
+                }
+            };
             std::thread::sleep(Duration::from_millis(left.min(500)));
-            // cancelled?
-            if !TIMERS.lock().map(|l| l.iter().any(|x| x.id == timer.id)).unwrap_or(false) {
-                return;
-            }
-        }
-        if let Ok(mut list) = TIMERS.lock() {
-            list.retain(|x| x.id != timer.id);
-        }
+        };
         broadcast(&a);
         crate::away::note(crate::away::Kind::Timer, &timer.label, "", if timer.alarm { "alarm" } else { "" }, None);
         // The PC slept through it (a closed lid): as after a restart, a moment more than an hour

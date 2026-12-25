@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { invoke } from '@tauri-apps/api/core';
-import { on } from '../ui/bridge';
-import { pref } from '../ui/look';
+import { lang, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import * as i18n from '../i18n/notch/recap';
 import './recap.css';
 
-const L = pref.get('lang', 'tr') as 'tr' | 'en';
+const L = lang();
 const T = i18n.T[L];
 
 export type Thing = { kind: 'call' | 'message' | 'agent' | 'timer' | 'download'; at: number; n: number; who: string; app: string; text: string; conv: string | null };

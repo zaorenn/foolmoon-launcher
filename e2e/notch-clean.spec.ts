@@ -25,6 +25,9 @@ test('the card says what can be freed and frees only what is chosen', async ({ p
   await card.getByRole('button', { name: /Temporary/ }).click();
   await expect(card).toContainText('300 MB can be freed');
   await card.getByRole('button', { name: 'Clean', exact: true }).click();
+  await expect(card).toContainText('Delete them for good?');
+  expect((await w.calls()).some(c => c.cmd === 'clean_run')).toBe(false);
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'clean_run').map(c => c.args)).toEqual([{ what: ['leftovers'] }]);
 });
 

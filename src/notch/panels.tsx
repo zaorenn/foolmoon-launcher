@@ -364,6 +364,8 @@ export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; c
   const [off, setOff] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [freed, setFreed] = useState<number | null>(null);
+  const [sure, setSure] = useState(false);
+  useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 6000); return () => clearTimeout(t); }, [sure]);
   const look = () => invoke<CleanScan>('clean_scan').then(setScan, () => {});
   useEffect(() => { look(); }, []);
   if (!scan) return null;
@@ -371,14 +373,16 @@ export function CleanCard({ hog = null }: { hog?: { pid: number; name: string; c
   const chosen = parts.filter(k => !off.includes(k));
   const total = chosen.reduce((n, k) => n + scan[k].bytes, 0);
   if (!parts.length && !hog && freed === null) return null;
+  // what is deleted does not come back: asked once more
   const run = () => {
-    setBusy(true);
+    if (!sure) { setSure(true); return; }
+    setSure(false); setBusy(true);
     invoke<number>('clean_run', { what: chosen }).then(n => { setFreed(n); cue('done'); look(); }, () => {}).finally(() => setBusy(false));
   };
   return (
     <div className="clean">
-      <div className="cltop"><Ic n="trash" sw={2} size={13} /><span>{freed !== null && !parts.length ? T.cleanFreed(size(freed)) : T.cleanCan(size(total))}</span><span className="sp" />
-        {parts.length > 0 && <button className="sbtn" onClick={run} disabled={busy || !chosen.length}>{busy ? T.cleaning : T.clean}</button>}
+      <div className="cltop"><Ic n="trash" sw={2} size={13} /><span>{sure ? T.cleanAsk : freed !== null && !parts.length ? T.cleanFreed(size(freed)) : T.cleanCan(size(total))}</span><span className="sp" />
+        {parts.length > 0 && <button className="sbtn" onClick={run} disabled={busy || !chosen.length}>{busy ? T.cleaning : sure ? T.cleanSure : T.clean}</button>}
       </div>
       {parts.length > 0 && (
         <div className="clparts">

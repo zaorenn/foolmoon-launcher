@@ -90,7 +90,7 @@ fn file() -> PathBuf {
 
 /// The servers in mcp.json, in file order, with their secrets filled back in.
 pub fn configs() -> Vec<(String, Config)> {
-    let Some(v) = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return Vec::new() };
+    let Some(v) = crate::store::bytes(&file()).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return Vec::new() };
     let mut plain = false;
     let list: Vec<(String, Config)> = v["mcpServers"]
         .as_object()
@@ -182,7 +182,7 @@ fn forget_secrets(c: &Config) {
 fn write_configs(list: &[(String, Config)]) -> Result<(), String> {
     // other keys in the file (written by hand or another app) are kept, and a file with a mistake
     // in it is left alone rather than replaced by only what FoolMoon knows of it
-    let mut root = match std::fs::read(file()).ok().map(|b| serde_json::from_slice::<Value>(&b)) {
+    let mut root = match crate::store::bytes(&file()).map(|b| serde_json::from_slice::<Value>(&b)) {
         Some(Err(e)) => {
             let (l, c) = (e.line(), e.column());
             return Err(if crate::tools::tr() { format!("mcp.json dosyasında {l}. satır, {c}. sütunda bir yanlış var. Düzelt ya da dosyayı başka yere taşı, sonra yeniden dene.") } else { format!("mcp.json has a mistake on line {l}, column {c}. Fix it or move the file elsewhere, then try again.") });

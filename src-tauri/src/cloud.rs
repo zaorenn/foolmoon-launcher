@@ -505,7 +505,30 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
         let was_home = st.home;
         st.there = r.at;
         st.keys = r.keys;
-        old = look_in(st, &r.payload).unwrap_or_default();
+        old = match look_in(st, &r.payload) {
+            Some(v) => v,
+            None => {
+                // another PC began a new backup, with a new key: this one learns that key first. Written with the old key, nobody else could open it
+                // any more, not even with the right password.
+                let new = key_of(&st.lock).and_then(|l| unlock_with(st, &l, slot(st))).filter(|k| *k != st.key);
+                st.key = new.unwrap_or_default();
+                (st.pics, st.hash) = Default::default();
+                chats::anew(st);
+                let v = if st.key.is_empty() { None } else { look_in(st, &r.payload) };
+                let Some(v) = v else {
+                    st.key.clear();
+                    st.lock.clear();
+                    sync::set_same(None);
+                    save(st)?;
+                    return Err(t("Yedeğin başka bir bilgisayarda yeniden kuruldu. Buradan açmak için oradaki şifreni yaz.", "Your backup was made anew on another PC. Enter the password you set there to open it here."));
+                };
+                v
+            }
+        };
+        // a backup an earlier version wrote with one key and kept under another: locked with the one that opens it
+        if key_of(&st.lock).and_then(|l| unlock_with(st, &l, slot(st))).is_some_and(|k| k != st.key) {
+            st.keys = json!({});
+        }
         if was_home && !st.home && st.call && !claim {
             crate::call::move_out();
         }
@@ -1352,6 +1375,37 @@ mod tests {
         assert_eq!((s.need, s.backup.as_str(), server.guard().row.is_none()), ("make", "", true));
         run(Box::pin(cloud_lock("fifth password".into()))).unwrap();
         push(&mut load(), Some(&prefs), false, false).unwrap();
+        // begun anew on another PC, with a new key: this one takes that key, or asks for the password; it never writes under the old one
+        let old = load();
+        let theirs = |lock: &str| {
+            let mut s = State { key: hex(&random::<32>()), lock: lock.into(), ..old.clone() };
+            s.keys = json!({});
+            s.keys["own"] = lock_with(&s, &key_of(lock).unwrap(), "own");
+            let body = json!({"payload": box_up(&s, &json!({"prefs": {"fm.look": "theirs"}})).unwrap(), "keys": s.keys});
+            write(&mut s, body).unwrap();
+            s
+        };
+        let new = theirs(&old.lock);
+        let mut a = old.clone();
+        push(&mut a, None, false, false).unwrap();
+        assert_eq!(a.key, new.key);
+        assert!(open_up(&new, &server.guard().row.clone().unwrap()["payload"]).is_some());
+        let new = theirs(&"ab".repeat(32));
+        let n = server.guard().n;
+        assert!(push(&mut a, None, false, false).is_err() && a.key.is_empty() && status(&a).need == "open");
+        assert_eq!(server.guard().n, n, "nothing was written");
+        // what an earlier version left: sealed with one key, another one kept under the password
+        let mut s = new.clone();
+        s.keys["own"] = lock_with(&State { key: "cd".repeat(32), ..new.clone() }, &key_of(&new.lock).unwrap(), "own");
+        write_keys(&mut s).unwrap();
+        push(&mut new.clone(), None, false, false).unwrap();
+        s.keys = server.guard().row.clone().unwrap()["keys"].clone();
+        assert_eq!(unlock_with(&s, &key_of(&new.lock).unwrap(), "own"), Some(new.key.clone()));
+        let mut back = old.clone();
+        server.guard().row = None;
+        push(&mut State { there: String::new(), seen: String::new(), keys: json!({}), ..back.clone() }, Some(&prefs), false, false).unwrap();
+        back.there = super::row(&mut back).unwrap().unwrap().at;
+        save(&back).unwrap();
         // the second step is asked for on this way too
         server.guard().factor = true;
         assert!(come_in("discord", "good", "secret").unwrap().step);

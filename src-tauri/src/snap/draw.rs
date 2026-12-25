@@ -688,7 +688,7 @@ unsafe fn show(on: Option<RECT>, shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, 
     let (r, _, k) = *all.iter().find(|(r, ..)| p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom).or(all.first())?;
     let (w, h) = (r.right - r.left, r.bottom - r.top);
     let theme = foolmoon_core::Theme::load().unwrap_or_default();
-    let kept: Kept = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let kept: Kept = crate::store::bytes(&file()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut back = Back::new(w, h)?;
     BOARD.set(Some(Board::new((w as f32, h as f32), k, theme.choice.resolve(), theme.motion != "full", kept)));
     let inst = GetModuleHandleW(None).ok()?;

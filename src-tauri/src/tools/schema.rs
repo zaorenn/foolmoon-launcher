@@ -54,9 +54,14 @@ pub fn schema() -> Value {
 /// latency and tool-selection accuracy.
 pub fn is_compact_model(model: &str) -> bool {
     let m = model.to_ascii_lowercase();
+    // "35b-a3b": thirty-five billion, of which three work at a time. Its size is the first number
+    let whole = m.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')).any(|w| w.strip_suffix('b').and_then(|n| n.parse::<f32>().ok()).is_some_and(|n| n > 9.0));
+    if whole {
+        return false;
+    }
     for tag in ["0.5b", "1b", "1.5b", "2b", "3b", "4b", "5b", "6b", "7b", "8b", "9b"] {
         if let Some(pos) = m.find(tag) {
-            let before_ok = pos == 0 || !m.as_bytes()[pos - 1].is_ascii_digit();
+            let before_ok = pos == 0 || !(m.as_bytes()[pos - 1].is_ascii_alphanumeric() || m.as_bytes()[pos - 1] == b'.');
             let after_pos = pos + tag.len();
             let after_ok = after_pos >= m.len() || !m.as_bytes()[after_pos].is_ascii_alphanumeric();
             if before_ok && after_ok {
@@ -67,65 +72,92 @@ pub fn is_compact_model(model: &str) -> bool {
     false
 }
 
-/// Dynamic tool router for compact local models (4B–9B): narrows the tool list to the relevant
-/// intent buckets while preserving safe core fallbacks so small models stay fast and accurate.
-pub fn schema_for_prompt(prompt: &str, model: &str) -> Value {
+/// Small models always have these, whatever was asked.
+const CORE: &[&str] = &["open_app", "search_web", "open_settings", "enable_tools", "undo_last", "remember", "forget", "learn", "set_persona", "open_conversations", "open_connections", "wait_for_user"];
+
+/// What a small model is offered for what was asked: the first letters of the words that call for it, the kinds of tools (perms::GROUPS) and
+/// single tools beside them. A test sees to it that every tool there is stands somewhere.
+struct Bucket {
+    words: &'static [&'static str],
+    groups: &'static [&'static str],
+    tools: &'static [&'static str],
+}
+const BUCKETS: &[Bucket] = &[
+    Bucket {
+        words: &["cal", "muzi", "sarki", "play", "song", "music", "spotify", "youtube", "video", "durakla", "pause", "sonraki", "onceki", "ses", "volume", "mute", "sessiz", "hoparlor", "kulakli", "speaker", "headphone", "headset", "film", "izle", "watch"],
+        groups: &["media"],
+        tools: &["play_music", "youtube_play", "download_media", "open_url"],
+    },
+    Bucket {
+        words: &["ara", "web", "internet", "site", "link", "url", "http", "fiyat", "urun", "satin", "buy", "price", "resim", "foto", "image", "picture", "nedir", "kimdir", "kim", "what", "who", "ozet", "summar", "oku", "read", "hava", "weather", "google", "tarayici", "browser", "haber", "news", "sayfa", "page", "bul", "find"],
+        groups: &["web"],
+        tools: &["list_browsers"],
+    },
+    Bucket {
+        words: &["dosya", "klasor", "masaustu", "indir", "belge", "file", "folder", "desktop", "download", "document", "tasi", "move", "kopyala", "copy", "sil", "delete", "donustur", "convert", "webp", "png", "jpg", "pdf", "mp3", "mp4", "zip", "cop", "recycle", "yer", "bul", "find", "ac", "open", "rename", "adini"],
+        groups: &["files", "read_files"],
+        tools: &["open_path", "download_media", "clipboard_get", "clipboard_set"],
+    },
+    Bucket {
+        words: &["not", "note", "yapilacak", "todo", "liste", "list", "pano", "clipboard", "metin", "text", "yaz", "write", "type", "secili", "select", "cevir", "translate", "duzelt", "hatirlat", "remind"],
+        groups: &["clipboard"],
+        tools: &["note_add", "notes_read", "todo_add", "todos_list", "todo_done", "timer", "alarm", "write_text"],
+    },
+    Bucket {
+        words: &["pencere", "window", "sol", "sag", "left", "right", "yarim", "yari", "tam", "maximi", "minimi", "kapat", "close", "ac", "open", "baslat", "start", "launch", "odak", "focus", "oyun", "game", "program", "uygulama", "app"],
+        groups: &["apps"],
+        tools: &["list_running_apps", "list_games", "list_browsers"],
+    },
+    Bucket {
+        words: &["timer", "sayac", "alarm", "hatirlat", "remind", "koyu", "acik", "dark", "light", "tema", "theme", "kilit", "lock", "uyku", "uyut", "sleep", "kapat", "shut", "restart", "yeniden", "cpu", "islemci", "ram", "bellek", "memory", "pil", "batarya", "battery", "sistem", "system", "yavas", "slow", "disk", "bilgisayar", "computer", "pc", "bitince", "olunca", "when", "dakika", "saat", "minute", "hour", "dk"],
+        groups: &["system", "commands"],
+        tools: &["timer", "alarm", "timers_list", "timer_cancel", "wait_for", "system_info", "pc_slow", "list_running_apps", "close_app", "empty_recycle_bin"],
+    },
+    Bucket {
+        words: &["mesaj", "message", "whatsapp", "discord", "telegram", "instagram", "yaz", "write", "soyle", "tell", "gonder", "send", "cevap", "reply", "kim", "who"],
+        groups: &["messages"],
+        tools: &[],
+    },
+    Bucket {
+        words: &["ekran", "screen", "bak", "look", "gor", "see", "tikla", "tikli", "click", "bas", "press", "tus", "key", "kaydir", "scroll", "surukle", "drag", "fare", "mouse", "imlec", "dugme", "button", "doldur", "fill", "yaz", "type", "su", "bu", "this", "that"],
+        groups: &[],
+        tools: &["look_at_screen", "click", "click_text", "click_element", "move_mouse", "drag", "scroll", "press_keys", "type_here", "wait", "type_text"],
+    },
+    Bucket {
+        words: &["powershell", "komut", "command", "terminal", "kod", "code", "git", "commit", "proje", "project", "repo", "derle", "build", "test", "hata", "error", "bug", "script", "betik", "fonksiyon", "function"],
+        groups: &["commands", "code", "read_files", "files"],
+        tools: &[],
+    },
+    Bucket { words: &["ajan", "agent", "claude", "codex", "gemini", "opencode", "hermes", "beceri", "skill"], groups: &["services"], tools: &[] },
+];
+
+/// The words of a sentence, without the marks on letters.
+fn words_of(text: &str) -> Vec<String> {
+    crate::text::loose(text).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
+}
+/// A word begins with `start`: Turkish hangs its endings behind. Two letters are too few for that and have to be all of it, or all but an ending
+/// after an apostrophe, which is a word of its own here.
+fn begins(word: &str, start: &str) -> bool {
+    if start.len() <= 2 { word == start } else { word.starts_with(start) }
+}
+
+/// Fewer tools for a small model on this PC (4B–9B), chosen by what was asked: it is faster and picks better. `used`: the tools this task has
+/// called already, whose neighbours stay at hand.
+pub fn schema_for_prompt(prompt: &str, model: &str, used: &[&str]) -> Value {
     let full = schema();
     let trimmed = prompt.trim();
     if !is_compact_model(model) || trimmed.is_empty() || trimmed == "…" {
         return full;
     }
     let Some(arr) = full.as_array() else { return full };
-    let q = crate::text::loose(trimmed);
-    let any = |words: &[&str]| words.iter().any(|w| q.contains(w));
-
-    let mut keep: std::collections::HashSet<&str> = [
-        "open_app",
-        "search_web",
-        "open_settings",
-        "enable_tools",
-        "undo_last",
-        "remember",
-        "learn",
-    ]
-    .into_iter()
-    .collect();
-
-    let music = any(&["cal", "muzik", "sarki", "play", "song", "music", "spotify", "youtube", "video", "duraklat", "pause", "sonraki", "onceki", "ses", "volume", "mute", "sessiz", "hoparlor", "kulakli", "speaker", "headphone", "headset"]);
-    let web = any(&["ara", "web", "site", "link", "url", "http", "fiyat", "urun", "satin", "buy", "price", "resim", "foto", "image", "nedir", "kimdir", "ozet", "summary", "oku", "read", "hava", "weather", "google", "tarayici", "browser"]);
-    let files = any(&["dosya", "klasor", "masaustu", "indirilen", "belge", "file", "folder", "desktop", "download", "document", "tasi", "move", "kopyala", "copy", "sil", "delete", "donustur", "convert", "webp", "png", "pdf", "mp3", "mp4", "not", "note", "yapilacak", "todo", "pano", "clipboard", "metin", "yaz"]);
-    let sys = any(&["pencere", "window", "sol", "sag", "yarim", "yariya", "tam ekran", "maximize", "minimize", "kapat", "close", "odak", "focus", "timer", "sayac", "alarm", "hatirlat", "koyu", "acik", "dark", "light", "tema", "kilitle", "lock", "uyku", "sleep", "cpu", "ram", "pil", "battery", "sistem", "system", "mesaj", "whatsapp", "discord", "oyun", "game", "ekran", "screen", "tikla", "click", "powershell", "komut", "kod", "code", "git"]);
-
-    let matched_any = music || web || files || sys;
-    if !matched_any {
+    let words = words_of(trimmed);
+    let holds = |b: &Bucket, tool: &str| b.tools.contains(&tool) || crate::perms::group_of(tool).is_some_and(|g| b.groups.contains(&g));
+    let on: Vec<&Bucket> = BUCKETS.iter().filter(|b| words.iter().any(|w| b.words.iter().any(|x| begins(w, x))) || used.iter().any(|t| !CORE.contains(t) && holds(b, t))).collect();
+    if on.is_empty() {
         return full;
     }
-    if music {
-        keep.extend(["play_music", "youtube_play", "media", "download_media", "open_url"]);
-    }
-    if web {
-        keep.extend(["open_url", "read_page", "find_products", "find_images", "look_up", "open_search_page", "weather", "list_browsers"]);
-    }
-    if files {
-        keep.extend(["list_dir", "make_dir", "move_path", "copy_path", "delete_path", "find_files", "read_text", "write_text", "open_path", "reveal_path", "convert_file", "download_media", "note_add", "notes_read", "todo_add", "todos_list", "todo_done", "clipboard_get", "clipboard_set", "type_text"]);
-    }
-    if sys {
-        keep.extend(["window_layout", "list_running_apps", "close_app", "focus_app", "dark_mode", "system_info", "pc_slow", "system_power", "empty_recycle_bin", "timer", "alarm", "timers_list", "timer_cancel", "wait_for", "messages_recent", "send_message", "run_powershell", "start_game", "list_games", "clipboard_get", "type_text", "wait_for_user"]);
-    }
-
-    let filtered: Vec<Value> = arr
-        .iter()
-        .filter(|t| {
-            let name = t["function"]["name"].as_str().unwrap_or("");
-            keep.contains(name) || name.starts_with("mcp_")
-        })
-        .cloned()
-        .collect();
-    if filtered.len() < 4 {
-        full
-    } else {
-        Value::Array(filtered)
-    }
+    let keep = |name: &str| CORE.contains(&name) || name.starts_with("mcp_") || name == "use_skill" || on.iter().any(|b| holds(b, name));
+    Value::Array(arr.iter().filter(|t| keep(t["function"]["name"].as_str().unwrap_or(""))).cloned().collect())
 }
 
 /// Tools that reach past this PC's own tools: connections, skills and other agents. Skills and
@@ -354,21 +386,58 @@ mod router_tests {
         assert!(is_compact_model("gemma3:9b"));
         assert!(!is_compact_model("qwen3.5-32b"));
         assert!(!is_compact_model("gpt-4o"));
+        // a mixture is as big as all of it, not as the part that works at a time
+        assert!(!is_compact_model("qwen3.6-35b-a3b"));
+        assert!(!is_compact_model("qwen3-30b-a3b-instruct"));
+        assert!(is_compact_model("gemma-4-e4b-it") || !is_compact_model("gemma-4-26b-a4b"));
+        assert!(is_compact_model("lfm2.5-1.2b") || is_compact_model("qwen3.5-0.5b"));
     }
 
     #[test]
     fn narrows_tools_for_4b_model_by_intent() {
         let full_len = schema().as_array().unwrap().len();
-        let music = schema_for_prompt("Tarkan çal", "qwen3.5-4b");
+        let music = schema_for_prompt("Tarkan çal", "qwen3.5-4b", &[]);
         let music_len = music.as_array().unwrap().len();
         assert!(music_len < full_len, "expected fewer tools ({music_len} < {full_len})");
         assert!(music.as_array().unwrap().iter().any(|t| t["function"]["name"] == "play_music"));
 
-        let win = schema_for_prompt("pencereyi sol yarıya al", "qwen3.5-4b");
+        let win = schema_for_prompt("pencereyi sol yarıya al", "qwen3.5-4b", &[]);
         assert!(win.as_array().unwrap().iter().any(|t| t["function"]["name"] == "window_layout"));
         assert!(win.as_array().unwrap().len() < full_len);
 
         // Large models always receive the full schema
-        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b").as_array().unwrap().len(), full_len);
+        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len);
+    }
+
+    fn offered(prompt: &str, used: &[&str]) -> Vec<String> {
+        schema_for_prompt(prompt, "qwen3.5-4b", used).as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn every_tool_there_is_can_reach_a_small_model() {
+        let mut all: Vec<Value> = base_schema().as_array().unwrap().clone();
+        all.extend(crate::computer::schema());
+        all.extend(crate::code::schema());
+        all.extend(reach_schema());
+        for t in all {
+            let name = t["function"]["name"].as_str().unwrap().to_string();
+            let held = CORE.contains(&name.as_str()) || name == "use_skill" || BUCKETS.iter().any(|b| b.tools.contains(&name.as_str()) || crate::perms::group_of(&name).is_some_and(|g| b.groups.contains(&g)));
+            assert!(held, "{name} is in no bucket: a small model never sees it");
+        }
+        // and every kind and tool named above is there
+        for b in BUCKETS {
+            assert!(b.groups.iter().all(|g| crate::perms::GROUPS.iter().any(|(n, _)| n == g)));
+        }
+    }
+
+    #[test]
+    fn a_small_model_has_what_was_asked_for() {
+        for (say, tool) in [("ekrana bak", "look_at_screen"), ("şuna tıkla", "click_text"), ("look at my screen", "look_at_screen"), ("Elif'e yaz: yoldayım", "send_message"), ("tell Can I am late", "send_message"), ("sesi kıs", "media"), ("10 dk sonra hatırlat", "timer"), ("Word'ü kapat", "close_app"), ("indirilenleri aç", "list_dir")] {
+            assert!(offered(say, &[]).iter().any(|t| t == tool), "{say}: {tool}");
+        }
+        // "ram" is no part of "program"
+        assert!(!offered("programı küçült", &[]).iter().any(|t| t == "system_info"));
+        // what the task began with stays at hand
+        assert!(offered("müzik", &["look_at_screen"]).iter().any(|t| t == "click"));
     }
 }

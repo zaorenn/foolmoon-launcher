@@ -109,7 +109,8 @@ const YT_LEAD = /^(yt|youtube|çal|cal|oynat|dinle|şarkı|sarki|müzik|muzik|vi
 const YT_TAIL = /^(.+?)\s+(çal|cal|oynat|dinle|izle|şarkısı|sarkisi)$/i;
 const YT_MUSIC_KW = /^(?:çal|cal|oynat|dinle|şarkı|sarki|şarkısı|sarkisi|müzik|muzik|play)$/i;
 const YT_SKIP = /^(?:todo|to-do|yapılacak|yapilacak|yapılacaklar|yapilacaklar|note|not|timer|zamanlayıcı|zamanlayici|sayaç|sayac|focus|odak|odaklan|pomodoro|emoji|:|vol|volume|ses|port|help|yardım|yardim|kısayol|kisayol|shortcuts?)\b/i;
-function parseYt(raw: string): { query: string; explicit: boolean; music: boolean } | null {
+/** What to look for on YouTube, only when the words ask for it ("yt …", "… çal"): what is typed is otherwise nobody's business. */
+function parseYt(raw: string): { query: string; music: boolean } | null {
   const s = raw.trim();
   if (!s || isUrl(s)) return null;
   const lead = YT_LEAD.exec(s);
@@ -117,15 +118,12 @@ function parseYt(raw: string): { query: string; explicit: boolean; music: boolea
     const kw = lead[1];
     const q = lead[2].trim();
     const tail = YT_TAIL.exec(q);
-    if (tail && tail[1].trim().length >= 2) return { query: tail[1].trim(), explicit: true, music: YT_MUSIC_KW.test(kw) || YT_MUSIC_KW.test(tail[2]) };
-    return { query: q, explicit: true, music: YT_MUSIC_KW.test(kw) };
+    if (tail && tail[1].trim().length >= 2) return { query: tail[1].trim(), music: YT_MUSIC_KW.test(kw) || YT_MUSIC_KW.test(tail[2]) };
+    return { query: q, music: YT_MUSIC_KW.test(kw) };
   }
   const tail = YT_TAIL.exec(s);
   if (tail && tail[1].trim().length >= 2 && !YT_SKIP.test(s)) {
-    return { query: tail[1].trim(), explicit: true, music: YT_MUSIC_KW.test(tail[2]) };
-  }
-  if (s.length >= 3 && !YT_SKIP.test(s)) {
-    return { query: s, explicit: false, music: false };
+    return { query: tail[1].trim(), music: YT_MUSIC_KW.test(tail[2]) };
   }
   return null;
 }
@@ -369,7 +367,6 @@ function Launcher() {
   useEffect(() => {
     if (!ytSpec) { setYtHits({ q: '', list: [] }); return; }
     let live = true;
-    const delay = ytSpec.explicit ? 160 : 280;
     const targetQ = ytSpec.query;
     const t = setTimeout(() => {
       Yt.search(targetQ, 6).then(list => {
@@ -382,9 +379,9 @@ function Launcher() {
           Yt.thumb(v.id).then(url => { if (url) setYtThumbs(old => ({ ...old, [v.id]: url })); }, () => {});
         });
       }, () => { if (live) setYtHits({ q: targetQ, list: [] }); });
-    }, delay);
+    }, 300);
     return () => { live = false; clearTimeout(t); };
-  }, [ytSpec?.query, ytSpec?.explicit]);
+  }, [ytSpec?.query]);
   // Timers count down every second, so they are kept out of the list below, which would otherwise
   // be searched and ranked again each time. Cancelling one asks once more, as deleting does.
   const timerRows: Row[] = useMemo(() => {
@@ -572,7 +569,7 @@ function Launcher() {
         ],
       };
     });
-    if (ytSpec?.explicit && ytRows.length) {
+    if (ytSpec && ytRows.length) {
       out.push(...ytRows);
       const ytLink = links.find(x => x.id === 'youtube');
       if (ytLink) out.push({ ...linkRow(ytLink, ytSpec.query, T.ytSec), key: 'yt-all', title: T.ytAll, sub: ytSpec.query, tag: 'YouTube', icon: 'globe', color: '#c92a2a' });
@@ -580,7 +577,7 @@ function Launcher() {
     if (sp > 0) {
       const kw = fold(raw.slice(0, sp)), rest = raw.slice(sp + 1).trim();
       const hit = links.find(x => x.keyword && fold(x.keyword) === kw);
-      const skipYtQuick = ytSpec?.explicit && ytRows.length > 0 && (kw === 'yt' || kw === 'youtube');
+      const skipYtQuick = ytRows.length > 0 && (kw === 'yt' || kw === 'youtube');
       if (hit && rest && !skipYtQuick) out.push(linkRow(hit, rest));
     }
     // "todo buy milk" / "yapılacak süt al" goes straight onto the list, "note …" / "not …" into a note
@@ -773,9 +770,6 @@ function Launcher() {
       out.push({ ...cmds.find(c => c.key === 'c-files')!, key: 'f-more', sec: T.filesSec, title: T.moreFiles(raw.length > 24 ? raw.slice(0, 24) + '…' : raw), acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => setView({ k: 'files', q: raw }) }] });
     }
 
-    if (!ytSpec?.explicit && ytRows.length) {
-      out.push(...ytRows.slice(0, 4));
-    }
     // Fallbacks, like Raycast's "Use … with": the default web search comes first.
     const sec = T.useWith(raw.length > 24 ? raw.slice(0, 24) + '…' : raw);
     const engine = links.find(x => x.id === 'google') ?? links.find(x => x.url.includes('{query}'));

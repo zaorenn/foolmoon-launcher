@@ -109,7 +109,7 @@ fn before_path() -> std::path::PathBuf {
     crate::store::dir().join("tweaks-before.json")
 }
 fn before() -> Map<String, Value> {
-    std::fs::read(before_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    crate::store::bytes(&before_path()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 fn keep(m: &Map<String, Value>) -> Result<(), String> {
     let (p, tmp) = (before_path(), before_path().with_extension("tmp"));

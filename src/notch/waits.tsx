@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { invoke } from '@tauri-apps/api/core';
-import { api, on } from '../ui/bridge';
-import { pref } from '../ui/look';
+import { api, lang, on } from '../ui/bridge';
 import { cue } from '../ui/sound';
 import { Ic } from '../ui/icons';
 import * as i18n from '../i18n/notch/waits';
 import './waits.css';
 
-const T = i18n.T[pref.get('lang', 'tr') as 'tr' | 'en'];
+const T = i18n.T[lang()];
 
 type Kind = 'closed' | 'quiet' | 'download' | 'song' | 'friend' | 'message' | 'battery' | 'net' | 'phone';
 export type Shown = { id: number; when: string; then: string; kind: Kind; since: number };
