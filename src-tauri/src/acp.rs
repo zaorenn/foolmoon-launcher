@@ -34,7 +34,7 @@ fn spec(id: &str) -> Option<(&'static [&'static str], Vec<&'static str>, &'stati
     match id {
         "hermes" => Some((&["hermes"], vec!["acp"], "Hermes Agent")),
         "openclaw" => Some((&["openclaw"], vec!["acp"], "OpenClaw")),
-        "opencode" => Some((&["opencode"], vec!["acp"], "opencode")),
+        "opencode" => Some((&["opencode"], vec!["acp"], "OpenCode")),
         "claude" => Some((&["claude-agent-acp", "claude-code-acp"], vec![], "Claude Code")),
         "gemini" => Some((&["gemini"], vec!["--acp"], "Gemini CLI")),
         "codex" => Some((&["codex-acp"], vec![], "Codex")),

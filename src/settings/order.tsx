@@ -50,7 +50,7 @@ export function OrderCard({ L, s, save, providers, agents }: { L: 'tr' | 'en'; s
               <span className="sp" />
               {order.length > 1 && <>
                 <button className="btn ghost sm" disabled={!i} aria-label={T.up(a.name)} title={T.up(a.name)} onClick={() => move(i, -1)}><Ic n="up" sw={1.8} size={14} /></button>
-                <button className="btn ghost sm" disabled={i === order.length - 1} aria-label={T.down(a.name)} title={T.down(a.name)} onClick={() => move(i, 1)}><Ic n="down" sw={1.8} size={14} /></button>
+                <button className="btn ghost sm" disabled={i === order.length - 1} aria-label={T.down(a.name)} title={T.down(a.name)} onClick={() => move(i, 1)}><Ic n="chevd" sw={1.8} size={14} /></button>
                 <button className="btn ghost sm" aria-label={T.drop(a.name)} title={T.drop(a.name)} onClick={() => put(order.filter(o => o !== id))}><Ic n="trash" sw={1.8} size={14} /></button>
               </>}
             </li>
