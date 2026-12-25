@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Ic } from '../ui/icons';
 import { lang } from '../ui/bridge';
 import { T as ALL_T } from '../i18n/settings/guide';
+import { Tours } from './tours';
 
 const L = lang();
 const T = ALL_T[L];
@@ -35,6 +36,8 @@ export function GuideTab({ goTab, account }: { goTab: (tab: string) => void; acc
           <small>{T.sub}</small>
         </div>
       </div>
+
+      <Tours />
 
       <div className="guide-cats">
         {cats.map(([id, label]) => (

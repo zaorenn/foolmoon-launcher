@@ -109,10 +109,12 @@ export const test = base.extend<{ errors: string[] }>({
 export { expect };
 
 /** Opens a window's page with the stand-in in place. */
-export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en'; answers?: Record<string, unknown>; size?: [number, number] } = {}): Promise<Opened> {
+export async function open(page: Page, window: string, opts: { tours?: boolean; lang?: 'tr' | 'en'; answers?: Record<string, unknown>; size?: [number, number] } = {}): Promise<Opened> {
   await page.addInitScript(
-    ({ label, lang, answers }) => {
+    ({ label, lang, answers, tours }) => {
       localStorage.setItem('fm.lang', lang);
+      // the cards of a first visit would lie over what a test presses
+      if (!tours && !localStorage.getItem('fm.tours')) localStorage.setItem('fm.tours', '{"off":true}');
       const calls: { cmd: string; args: unknown; headers?: Record<string, string> }[] = [];
       const callbacks = new Map<number, (x: unknown) => void>();
       const listeners = new Map<string, Set<number>>();
@@ -175,7 +177,7 @@ export async function open(page: Page, window: string, opts: { lang?: 'tr' | 'en
       };
       w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     },
-    { label: window, lang: opts.lang ?? 'en', answers: { ...ANSWERS, ...opts.answers } },
+    { label: window, lang: opts.lang ?? 'en', answers: { ...ANSWERS, ...opts.answers }, tours: !!opts.tours },
   );
   if (opts.size) await page.setViewportSize({ width: opts.size[0], height: opts.size[1] });
   await page.goto(`/${window}.html`);

@@ -26,6 +26,7 @@ import { listen } from '../call/hear';
 import { TimeView } from './views/time';
 import { WM } from './wmcmds';
 import { Logo } from '../ui/logo';
+import { FirstTour, Tour, useTour } from '../ui/tour';
 import { LiquidSelect } from '../ui/liquid';
 import { Ic } from '../ui/icons';
 import { calc } from './calc';
@@ -807,7 +808,8 @@ function Launcher() {
   useEffect(() => { if (q === '?' && !ai && view.k === 'root') { setQ(''); setView({ k: 'help' }); } }, [q, ai, view.k]);
   // One plain search bar until something is typed: no suggestions under it. Results open below with the first letter; the window
   // grows first and shrinks after the list has folded away, so nothing is cut off on the way.
-  const bare = view.k === 'root' && !q && !ai && !dict && !onlySnips && !menu && !opened;
+  const [touring, toured] = useTour('launcher');
+  const bare = view.k === 'root' && !q && !ai && !dict && !onlySnips && !menu && !opened && !touring;
   // the list asked for goes away with the first letter: emptied again, the bar is plain again
   useEffect(() => { if (q) setOpened(false); }, [q]);
   const typed = q.trim().length > 1;
@@ -910,12 +912,12 @@ function Launcher() {
   if (view.k === 'snippet') return <div className="lch slab rimmed"><SnippetForm item={view.item} onDone={back} /></div>;
   if (view.k === 'desk') return <div className="lch slab rimmed"><DeskForm onDone={back} /></div>;
   if (view.k === 'link') return <div className="lch slab rimmed"><LinkForm item={view.item} onDone={back} /></div>;
-  if (view.k === 'clip') return <ClipboardView onBack={back} hide={hide} />;
-  if (view.k === 'shots') return <ShotsView onBack={back} hide={hide} />;
+  if (view.k === 'clip') return <><ClipboardView onBack={back} hide={hide} /><FirstTour id="clip" /></>;
+  if (view.k === 'shots') return <><ShotsView onBack={back} hide={hide} /><FirstTour id="shots" /></>;
   if (view.k === 'time') return <TimeView onBack={back} hide={hide} initial={view.back} />;
   if (view.k === 'emoji') return <EmojiView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'notes') return <NotesView onBack={back} initial={view.tab} key={view.tab} />;
-  if (view.k === 'files') return <FilesView onBack={back} hide={hide} initial={view.q} />;
+  if (view.k === 'files') return <><FilesView onBack={back} hide={hide} initial={view.q} /><FirstTour id="files" /></>;
   if (view.k === 'apps') return <AppsView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'help') return <HelpView onBack={back} onTry={t => { setView({ k: 'root' }); setQ(t); requestAnimationFrame(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(t.length, t.length); } }); }} />;
   let lastSec = '';
@@ -986,6 +988,7 @@ function Launcher() {
         {acts.length > 1 && <><span className="bar" /><button aria-expanded={menu === 'acts'} className={'pa ab' + (menu === 'acts' ? ' on' : '')} onClick={() => { setAt(undefined); setMenu(m => (m === 'acts' ? '' : 'acts')); }}>{T.actions} <Keys keys={['Ctrl', 'K']} /></button></>}
       </div>
       {menu === 'acts' && <Menu title={actTitle} acts={acts} side="right" at={at} search={T.searchActs} onClose={() => { setMenu(''); setAt(undefined); input.current?.focus(); }} />}
+      {touring && !q && !ai && !dict && !menu && <Tour id="launcher" onEnd={toured} />}
       {menu === 'main' && <Menu title={T.version} acts={mainActs} side="left" search={T.searchActs} onClose={() => { setMenu(''); input.current?.focus(); }} />}
     </div>
   );

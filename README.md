@@ -747,6 +747,11 @@ when it is finished: tested, in both languages, and with Settings saying what it
 something stands in its way, why. Settings that most people never need sit under **Advanced** at
 the foot of each page; searching Settings finds them too.
 
+## Learning your way around
+
+A window opened for the first time shows a few short tips about itself, closed for good with one press or `Esc`. **Settings ▸ Guide** shows any of these
+tours again, turns them off, and has a page of live examples of what FoolMoon can do.
+
 ## Privacy
 
 **Settings ▸ Privacy has four levels**, named after the moon as it hides:

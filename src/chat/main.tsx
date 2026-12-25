@@ -3,6 +3,7 @@
 // spoken conversation. A question asked here runs through the notch like any other, so it shows
 // its steps and speaks there too.
 import { mount } from '../ui/safe';
+import { FirstTour } from '../ui/tour';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
@@ -427,6 +428,7 @@ function Chat() {
           <p className={'note' + (talk ? ' on' : '')}>{talk ? T.talkNote : ' '}</p>
         </div>
       </main>
+      <FirstTour id="chat" ready={!voice && !talk} />
     </div>
   );
 }

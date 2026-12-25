@@ -59,6 +59,7 @@ import { VoiceCmdsTab } from './voicecmds';
 import { AccountTab } from './account';
 import { PrivacyTab } from './privacy';
 import { GuideTab } from './guide';
+import { FirstTour } from '../ui/tour';
 import { WinShellHub } from './winshell';
 import { T as WS_T } from '../i18n/settings/winshell';
 import { DevicesTab } from './devices';
@@ -618,6 +619,7 @@ function App() {
         <Jobs />
         {toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role={toast.bad ? 'alert' : 'status'}>{toast.t}</div>}
       </nav>
+      <FirstTour id="settings" ready={!hits} />
       {hits && <main className="finds" role="listbox" aria-label={T.find}
         onKeyDown={e => {
           const all = [...e.currentTarget.querySelectorAll<HTMLElement>('.fhit')], i = all.indexOf(document.activeElement as HTMLElement);

@@ -10,6 +10,7 @@ import { titleBar } from '../ui/titlebar';
 import { on } from '../ui/bridge';
 import { AppIcon, Ic } from '../ui/icons';
 import { watchLook } from '../ui/look';
+import { FirstTour } from '../ui/tour';
 import { GamePage } from './game';
 import { HomePage } from './home';
 import { type Game, L, type Lib, type Load, type Look, T } from './parts';
@@ -100,6 +101,7 @@ function Window() {
         </main>
         {look && <GamePage key={look.name + look.steam} look={look} lib={lib} onClose={close} reload={load} say={say} />}
       </div>
+      <FirstTour id="play" ready={!look && !setup} />
       {note && <div className={'said' + (note.bad ? ' bad' : '')} role={note.bad ? 'alert' : 'status'} key={note.n}>{note.s}</div>}
     </div>
   );

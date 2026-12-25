@@ -15,6 +15,7 @@ import { titleBar } from '../ui/titlebar';
 import { api, emit, on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { watchLook } from '../ui/look';
+import { FirstTour } from '../ui/tour';
 import { composing, loose } from '../ui/text';
 import { daysAgo } from '../ui/time';
 import { Friends, type Tab } from './friends';
@@ -486,6 +487,7 @@ function Window() {
       </main>
 
       {nudged && <div className={'nudged ' + nudged.kind} key={nudged.n} role="status"><i aria-hidden="true">{pushSign(nudged.kind)}</i><span><Face hue={nudged.hue} on size={26} /><b>{T.pushed[nudged.kind]?.(nudged.name) ?? nudged.name}</b></span></div>}
+      <FirstTour id="call" ready={!sheet && !ringing && !c} />
       {sheet?.k === 'mood' && <Mood snap={snap} onClose={() => setSheet(null)} />}
       {sheet?.k === 'setup' && <Setup first={sheet.page} snap={snap} call={call.current} load={load} onClose={() => setSheet(null)} words={words} onWords={n => { setWords(n); localStorage.setItem('call.words', String(n)); }} onSizes={sizesBack} />}
       {sheet?.k === 'invite' && <Invite snap={snap} onClose={() => setSheet(null)} />}

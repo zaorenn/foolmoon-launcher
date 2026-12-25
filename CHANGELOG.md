@@ -17,6 +17,10 @@
 - Where Pocket TTS cannot use a cloned voice, because your replies are not in Turkish, Settings says so beside it.
 - "Test" beside a voice engine now lets you hear it. It only looked whether the engine works, and stayed silent.
 
+### Short tours
+- The first time you open a window, a few short tips show what it can do: the search window, clipboard history, file search, screenshots, MoonAgent's conversations, MoonCall, MoonPlay and Settings. One press or Esc closes them for good.
+- Settings ▸ Guide shows any of them again, and has a switch to turn them off.
+
 ### Four levels of privacy
 - Settings ▸ Privacy: **Full Moon** (open), **Half Moon** (friends only), **Crescent** (hidden) and **New Moon** (this PC only).
 - Half Moon takes your profile off the server and closes friend requests. Crescent also turns down every file, hides what you play and hear, and hides your internet address from friends.
