@@ -76,7 +76,7 @@ impl Apps {
             crate::background_thread();
             let _com = crate::com::Com::sta();
             for id in ids {
-                let _ = crate::icons::get(&dir, &id);
+                crate::icons::renew(&dir, &id);
             }
         });
     }
