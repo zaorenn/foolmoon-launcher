@@ -168,20 +168,20 @@ test('a profile: a picture of one\'s own, cut to a circle, colours and a few wor
   const did = async (what: string) => (await app.calls()).filter(c => c.cmd === 'call_do').map(c => (c.args as { what: Record<string, unknown> }).what).filter(w => w.do === what);
   // a friend's picture is asked for once, and stands wherever they do
   const row = page.locator('.side').getByRole('button', { name: 'Elif' }).locator('.face');
-  await expect(row.locator('.mv')).toHaveAttribute('src', 'data:image/gif;base64,' + GIF);
+  await expect(row.locator('.alive')).toHaveAttribute('src', 'data:image/gif;base64,' + GIF);
   // it moves only under the pointer, and on their card
-  await expect(row.locator('.mv')).toBeHidden();
+  await expect(row.locator('.alive')).toBeHidden();
   await expect(row.locator('img').first()).toBeVisible();
   await row.hover();
-  await expect(row.locator('.mv')).toBeVisible();
+  await expect(row.locator('.alive')).toBeVisible();
   await page.locator('.side').getByText('Elif').click();
   await expect(page.locator('.whos .banner')).toHaveClass(/waves/);
   await expect(page.locator('.whos')).toContainText('Night owl');
   expect(await did('picture')).toEqual([{ do: 'picture', id: 'abc' }]);
-  await expect(page.locator('.whos .bigav .mv')).toBeVisible();
+  await expect(page.locator('.whos .bigav .alive')).toBeVisible();
   // another window in front: everything stands still
   await page.evaluate(() => { document.hasFocus = () => false; dispatchEvent(new Event('blur')); });
-  await expect(page.locator('.whos .bigav .mv')).toBeHidden();
+  await expect(page.locator('.whos .bigav .alive')).toBeHidden();
   await page.evaluate(() => { document.hasFocus = () => true; dispatchEvent(new Event('focus')); });
   await page.getByRole('button', { name: 'MoonCall settings' }).click();
   await page.getByRole('radio', { name: 'Dawn' }).click();
@@ -209,6 +209,25 @@ test('a profile: a picture of one\'s own, cut to a circle, colours and a few wor
   // something that is no picture is said to be none
   await page.locator('.pf input[type=file]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nothing') });
   await expect(page.getByRole('alert')).toContainText('did not open');
+});
+
+test('pictures that move fill the cover and the circle to their edges, on the card in the settings and on a friend\'s', async ({ page }) => {
+  const look = { hue2: 350, cover: 'own', edge: 'orbit', about: 'Hi', pic: 'abc', back: 'def' };
+  await open(page, 'call', { answers: { call_state: { ...SNAP, me: { ...SNAP.me, look }, friends: [friend(ELIF, 'Elif', 350, { look })] }, call_do: { ...DO, map: { ...DO.map, picture: GIF } } }, size: [1180, 800] });
+  const full = async (at: string) => {
+    for (const [pic, box] of [['.banner>.alive', '.banner'], ['.bigav .alive', '.bigav .face']]) {
+      await expect(page.locator(`${at} ${pic}`)).toBeVisible();
+      expect(await page.evaluate(([p, b]) => {
+        const i = document.querySelector<HTMLElement>(p)!, r = i.getBoundingClientRect(), o = document.querySelector(b)!.getBoundingClientRect();
+        return [getComputedStyle(i).padding, ...(['left', 'top', 'right', 'bottom'] as const).map(k => Math.abs(r[k] - o[k]) < 0.6)];
+      }, [`${at} ${pic}`, `${at} ${box}`])).toEqual(['0px', true, true, true, true]);
+    }
+  };
+  await page.locator('.side').getByText('Elif').click();
+  await full('.whos');
+  await page.getByRole('button', { name: 'MoonCall settings' }).click();
+  await full('.pfcard');
+  await page.screenshot({ path: test.info().outputPath('card.png') });
 });
 
 test('codes, details and a group that asks', async ({ page }) => {

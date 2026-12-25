@@ -91,7 +91,7 @@ export function Face({ hue, on, size = 34, talk = false, who, look, pic: given }
   const known = useLook(who), l = look ?? known, two = useId(), pic = look ? given : known?.face;
   return (
     <span className={'face' + (on ? ' on' : '') + (talk ? ' talk' : '') + (size >= 64 ? ' big' : '')} style={{ width: size, height: size, ['--hue' as string]: hue }} aria-hidden="true">
-      {pic ? <><img src={pic.still} alt="" draggable={false} />{pic.moves && <img className="mv" src={pic.moves} alt="" draggable={false} />}</> : <svg viewBox="0 0 24 24">
+      {pic ? <><img src={pic.still} alt="" draggable={false} />{pic.moves && <img className="alive" src={pic.moves} alt="" draggable={false} />}</> : <svg viewBox="0 0 24 24">
         {l?.hue2 != null && <linearGradient id={two} x1="0" y1="0" x2="1" y2="1"><stop stopColor={`hsl(${hue} 78% 72%)`} /><stop offset="1" stopColor={`hsl(${l.hue2} 78% 66%)`} /></linearGradient>}
         <circle cx="12" cy="12" r="11" className="fd" /><path d={litPath(on ? 0.42 : 0.1, 12, 12, 11)} className="fl" style={l?.hue2 != null && on ? { fill: `url(#${two})` } : undefined} />
       </svg>}

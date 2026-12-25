@@ -34,8 +34,8 @@
 .face .edge.halo{stroke-width:1.900}
 .face .edge.halo>circle{stroke:none}
 /* what moves is still, but for the one looked at: a large face, and whatever the pointer is on */
-.face>.mv{display:none;z-index:1}
-:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.face.big,:is(button,.mem,.fr,.tile,.msg,.merow,.nf):hover .face)>.mv{display:block}
+.face>.alive{display:none;z-index:1}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.face.big,:is(button,.mem,.fr,.tile,.msg,.merow,.nf):hover .face)>.alive{display:block}
 :root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge:is(.orbit,.aurora,.dash,.stars,.petals,.gems){animation:edge-turn 9s linear infinite}
 :root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge:is(.pulse,.flame){animation:edge-beat 1.8s ease-in-out infinite}
 @keyframes edge-turn{to{rotate:1turn}}

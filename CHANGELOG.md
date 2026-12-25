@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0-beta.24
+### Profile
+- A cover or a profile picture that moves fills its place to the edges, without a strip of colour beside it, and the frame lies evenly round the face.
+- The moving cover of a friend moves on their card.
+
 ## 0.9.0-beta.23
 ### The search window
 - The first tip in the search window left it as small as its bar: the tip was cut off and no results came, whatever was typed. The window now takes its room each time it is shown, a tip is only drawn where it fits whole and beside what it speaks of, and typing ends the tips for good.

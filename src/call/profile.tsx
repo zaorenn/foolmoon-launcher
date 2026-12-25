@@ -68,7 +68,7 @@ function Crop({ cut: { b, kind, gif }, busy, onDone, onClose }: { cut: Cut; busy
 /** What stands behind a name: a pattern in one's colours, or a picture. */
 export function Cover({ of, hue, look, pic }: { of?: string; hue: number; look?: Look; pic?: Pic }) {
   const known = useLook(of), l = look ?? known, own = l?.cover === 'own' ? pic ?? known?.behind : undefined;
-  return <div className={'banner' + (l?.cover ? ' ' + l.cover : '')} style={{ ['--hue' as string]: hue, ['--hue2' as string]: l?.hue2 ?? hue }} aria-hidden="true">{own && <img src={own.still} alt="" draggable={false} />}{own?.moves && <img className="mv" src={own.moves} alt="" draggable={false} />}</div>;
+  return <div className={'banner' + (l?.cover ? ' ' + l.cover : '')} style={{ ['--hue' as string]: hue, ['--hue2' as string]: l?.hue2 ?? hue }} aria-hidden="true">{own && <img src={own.still} alt="" draggable={false} />}{own?.moves && <img className="alive" src={own.moves} alt="" draggable={false} />}</div>;
 }
 
 export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; onBad: (t: string) => void }) {
