@@ -344,7 +344,9 @@ function Notch() {
   const [lines, setLines] = useState<Line[]>([]);
   const [perm, setPerm] = useState<Permission | null>(null);
   const [permMore, setPermMore] = useState(false);
-  useEffect(() => setPermMore(false), [perm]);
+  // what another agent calls its step is its own word for it: the whole of it is open from the start
+  useEffect(() => setPermMore(!!perm && perm.agent !== 'moon'), [perm]);
+  const permWaits = useRef<Permission[]>([]);
   const [hover, setHover] = useState(false);
   /** The notch has the keyboard (its shortcut, in keyboard mode): it is open as if the pointer were on it. */
   const [kb, setKbState] = useState(false);
@@ -461,6 +463,14 @@ function Notch() {
   const permRef = useRef(perm);
   permRef.current = perm;
   const permAnswer = useRef<(opt: string | null) => void>(() => {});
+  /** The question that came while another was open, if there is one. */
+  const nextPerm = () => {
+    const p = permWaits.current.shift() ?? null;
+    permRef.current = p;
+    setPerm(p);
+    if (p) cue('ask');
+    return !!p;
+  };
   /** The reply box of a message card took the keyboard; the app gets it back when the card goes. */
   const msgKeys = useRef(false);
   /** The list's reply box took it: the notch stays on the tab it is in. */
@@ -637,7 +647,7 @@ function Notch() {
       on<boolean>('pet-near', setPetNear),
       on('settings-changed', () => loadPet()),
       on<boolean>('moon-intro', v => { intro.current = v; }),
-      on<Permission>('acp-permission', p => { cue('ask'); setPerm(p); setPanel('agent'); if (!document.hasFocus()) permKeys.current = true; api.notchFocus(); }),
+      on<Permission>('acp-permission', p => { if (permRef.current && permRef.current.id !== p.id) { permWaits.current.push(p); return; } cue('ask'); permRef.current = p; setPerm(p); setPanel('agent'); if (!document.hasFocus()) permKeys.current = true; api.notchFocus(); }),
       // "evet" or "no" said while the card is open (yesno.rs); neither, and the card stays
       on<{ id: unknown; yes: boolean | null }>('perm-said', p => {
         const q = permRef.current;
@@ -655,8 +665,9 @@ function Notch() {
       }),
       // a wait card that finished by itself (the user signed in) goes away
       on<{ id: unknown }>('acp-permission-done', p => {
+        permWaits.current = permWaits.current.filter(x => x.id !== p.id);
         if (permRef.current?.id !== p.id) return;
-        setPerm(null);
+        if (nextPerm()) return;
         if (permKeys.current) { permKeys.current = false; if (document.hasFocus()) leaveKeysRef.current(); }
       }),
       on<{ task: number; what: string[] } | null>('moon-undo', u => { undoRef.current = !!u; setUndoable(u); }),
@@ -772,7 +783,7 @@ function Notch() {
     clearTimeout(collapse.current);
     sp.current!.reset();
     answerRef.current = ''; finished.current = false; followed.current = false;
-    setAgent(id); setPrompt(text); setSteps([]); setPlan([]); setAnswer(''); setCards([]); setLines([]); setPerm(null); setErr(''); setTyping(false); setDraft(''); setUndoNote('');
+    setAgent(id); setPrompt(text); setSteps([]); setPlan([]); setAnswer(''); setCards([]); setLines([]); dropPerms(); setErr(''); setTyping(false); setDraft(''); setUndoNote('');
     setPh('thinking'); setPanel('agent');
     try {
       const stop = await api.prompt(id, text);
@@ -792,6 +803,11 @@ function Notch() {
 
   /** A follow-up or a comparison picked on a card goes to the agent that showed it. */
   const ask = (text: string) => run(runAgent.current || agent, text);
+  /** A new request: what the one before still asked is answered with no, so nothing waits for it forever. */
+  const dropPerms = () => {
+    for (const p of [permRef.current, ...permWaits.current]) if (p) api.permission(p.agent, p.id, null);
+    permWaits.current = []; permRef.current = null; setPerm(null);
+  };
   // the same function for the life of the notch, calling the newest ask
   const askRef = useRef(ask);
   askRef.current = ask;
@@ -803,7 +819,7 @@ function Notch() {
   const answerPerm = (opt: string | null) => {
     permAns.current = perm?.options.find(o => o.optionId === opt)?.kind.startsWith('allow') ? 'ok' : 'no';
     if (perm) api.permission(perm.agent, perm.id, opt);
-    setPerm(null);
+    if (nextPerm()) return;
     // only while the notch still has it: given to another app meanwhile, it stays there
     if (kbRef.current || (permKeys.current && document.hasFocus())) leaveKeys();
     permKeys.current = false;

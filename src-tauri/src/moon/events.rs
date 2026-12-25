@@ -38,27 +38,27 @@ pub(super) fn tool_done(id: &str, ok: bool, text: &str) {
 /// The whole of what a permission card asks about, for its "details" drawer: every line of a
 /// script, the full address, what a file will hold, the text that will be sent or remembered.
 /// The card's title is one short line, and a harmful second line must not hide behind it.
-pub(super) fn permission_detail(input: &Value) -> Option<String> {
+pub(crate) fn permission_detail(input: &Value) -> Option<String> {
     let s = |k: &str| input.get(k).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty());
     let cut = |t: &str, n: usize| if t.chars().count() > n { t.chars().take(n).collect::<String>() + "…" } else { t.to_string() };
     if let Some(x) = s("script") {
-        return Some(cut(x, 2000));
+        return Some(cut(x, 200_000));
     }
     if let (Some(p), Some(c)) = (s("path"), s("content")) {
-        return Some(format!("{p}\n\n{}", cut(c, 1000)));
+        return Some(format!("{p}\n\n{}", cut(c, 200_000)));
     }
     // a patch: what goes out and what comes in
     if let (Some(p), Some(old)) = (s("path"), s("old")) {
-        let minus: String = cut(old, 700).lines().map(|l| format!("- {l}\n")).collect();
-        let plus: String = cut(s("new").unwrap_or(""), 700).lines().map(|l| format!("+ {l}\n")).collect();
+        let minus: String = cut(old, 200_000).lines().map(|l| format!("- {l}\n")).collect();
+        let plus: String = cut(s("new").unwrap_or(""), 200_000).lines().map(|l| format!("+ {l}\n")).collect();
         return Some(format!("{p}\n\n{minus}{plus}"));
     }
     if let Some(m) = s("message") {
-        return Some(cut(m, 1000));
+        return Some(cut(m, 200_000));
     }
     for k in ["url", "text", "agent_notes", "notes", "fact", "lesson", "task", "query"] {
         if let Some(x) = s(k) {
-            return Some(cut(x, 1000));
+            return Some(cut(x, 200_000));
         }
     }
     None

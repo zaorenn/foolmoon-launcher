@@ -17,18 +17,16 @@ jobs:
   sign:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: signing
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           FIREFOX: ${{ inputs.firefox }}
         run: node scripts/sign-tried.mjs "$FIREFOX" tried.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tried
           path: tried.json

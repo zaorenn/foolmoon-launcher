@@ -957,6 +957,14 @@ pub async fn wait_make(text: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || make(&text)).await.map_err(|e| e.to_string())?
 }
 
+/// The sentence ends in more than word of it, and the user did not say it like this themselves: what the model put together is asked about.
+pub fn does_something(text: &str) -> bool {
+    meant(text).is_some_and(|a| a.then != Then::Tell) && !crate::guard::said_so(text)
+}
+pub fn in_words(text: &str) -> Option<String> {
+    meant(text).map(|a| says(&a))
+}
+
 /// A sentence that has to be about waiting: from the notch's box, or from the model.
 pub fn make(text: &str) -> Result<String, String> {
     meant(text).and_then(run).unwrap_or_else(|| Err(t("Bunu anlayamadım. “Blender kapanınca haber ver” gibi yaz.", "I didn't get that. Try “tell me when Blender closes”.")))

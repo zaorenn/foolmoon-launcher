@@ -116,6 +116,7 @@ pub fn question(name: &str, a: &Value) -> String {
             };
             (x.to_string(), y.to_string())
         }
+        "wait_for" => crate::waits::in_words(s(a, "sentence")).map(|w| (format!("Kurulsun mu? {w}"), format!("Set this up? {w}"))).unwrap_or_else(|| ("Bu kurulsun mu?".into(), "Set this up?".into())),
         "write_text" => (format!("{} yazılsın mı?", short(s(a, "path"))), format!("Write {}?", short(s(a, "path")))),
         "patch_file" => (format!("{} değiştirilsin mi?", short(s(a, "path"))), format!("Change {}?", short(s(a, "path")))),
         "project_run" => {
@@ -359,7 +360,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
                 return Err(t(&format!("Bulunamadı: {}", p.display()), &format!("Not found: {}", p.display())));
             }
             // opening a program or a script runs it
-            if runs_on_its_own(&p) || executable(&p) {
+            if !only_shown(&p) || p.to_string_lossy().starts_with("\\\\") {
                 ask(call_id, name, a)?;
             }
             crate::shell::open(&p.to_string_lossy(), "open")?;
@@ -514,7 +515,13 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             Ok(t(&format!("Alarm kuruldu: {} ({}).", crate::intent::local_text(tm.ends), tm.label), &format!("Alarm set for {} ({}).", crate::intent::local_text(tm.ends), tm.label)))
         }
         "timers_list" => Ok(crate::intent::timers_text()),
-        "wait_for" => crate::waits::make(s(a, "sentence")),
+        "wait_for" => {
+            // the PC going off, or anything done later, is asked about when it is set up, unless the user said it just so
+            if crate::waits::does_something(s(a, "sentence")) {
+                ask(call_id, name, a)?;
+            }
+            crate::waits::make(s(a, "sentence"))
+        }
         "timer_cancel" => crate::intent::cancel_text(s(a, "which")),
         "messages_recent" => Ok(crate::messages::recent_text(s(a, "app"), tr())),
         "send_message" => {
@@ -534,7 +541,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             }
             // a script that only looks runs freely, but not once something from outside was read:
             // then even looking could be a step of what that text asked for
-            if !ps_read_only(script) || crate::guard::read_outside() {
+            if !ps_read_only(script) || crate::guard::read_outside() || !ps_reader_agrees(script) {
                 ask(call_id, name, a)?;
             }
             let mut c = Command::new("powershell.exe");
@@ -703,11 +710,40 @@ mod tests {
             "Get-Content \\\\attacker\\share\\x",
             "Get-Process -ComputerName attacker",
             "Get-Help Get-Item -Online",
+            "Format-Volume -DriveLetter D",
+            "foreach ($x in clc a.txt) { $x }",
+            "foreach ($x in Clear-Content a.txt) { $x }",
+            "Select-Object -First 1 | Format-Volume",
+            "Get-Content ([char]92)",
         ] {
             assert!(!ps_read_only(no), "{no}");
         }
         assert!(ps_read_only("foreach ($p in Get-Process) { $p.Name }"));
         assert!(ps_read_only("Resolve-Path ~\\Desktop; Test-Path C:\\x"));
+    }
+
+    #[test]
+    fn powershell_itself_is_asked_what_a_script_runs() {
+        for ok in ["Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name, CPU", "$p = Get-Process x -ErrorAction SilentlyContinue; if ($p) { $p.Count } else { 'none' }", "gci $env:USERPROFILE | ? { $_.Length -gt 10 } | ft Name"] {
+            assert!(ps_reader_agrees(ok), "{ok}");
+        }
+        for no in ["Format-Volume -DriveLetter D", "foreach ($x in clc a.txt) { $x }", "Get-Process -Comp evil", "${c:\\a.txt} = ''", "gc a.txt > b.txt", "& 'x.exe'", "if (", "gc ('\\' + '\\evil\\x')", "Get-Process | Clear–Content"] {
+            assert!(!ps_reader_agrees(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn only_what_is_just_looked_at_opens_without_asking() {
+        for ok in ["C:\\a\\rapor.pdf", "C:\\a\\B.JPG", "C:\\a\\x.docx", "C:\\Windows"] {
+            assert!(only_shown(Path::new(ok)), "{ok}");
+        }
+        for no in ["C:\\a\\x.py", "C:\\a\\x.ahk", "C:\\a\\x.msc", "C:\\a\\x.iso", "C:\\a\\x.docm", "C:\\a\\x.pdf.exe", "C:\\a\\x.exe.", "C:\\a\\x", "C:\\a\\x.newkind"] {
+            assert!(!only_shown(Path::new(no)), "{no}");
+        }
+        for yes in ["C:\\a\\x.py", "C:\\a\\x.exe. ", "C:\\a\\x.txt:y", "C:\\a\\x.docm"] {
+            assert!(executable(Path::new(yes)), "{yes}");
+        }
+        assert!(!executable(Path::new("C:\\a\\x.txt")));
     }
 
     #[test]

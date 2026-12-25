@@ -69,7 +69,7 @@ pub(super) fn unsample(body: &mut Value, base: &str, model: &str, said: &str) ->
 
 /// Compact, non-blocking snapshot of what the user is working on right now (foreground window,
 /// MoonBrowser active tab, active Space). Skipped in tests.
-fn live_context_line() -> Option<String> {
+pub(super) fn live_context_line() -> Option<String> {
     if cfg!(test) {
         return None;
     }
@@ -132,12 +132,7 @@ fn latest_user_prompt(messages: &[Value]) -> &str {
 
 /// What every turn starts with: the instructions, active context, and the conversation so far.
 pub(super) fn start_of_turn() -> Vec<Value> {
-    let mut sys = system_prompt();
-    if let Some(ctx) = live_context_line() {
-        sys.push_str("\n\n");
-        sys.push_str(&ctx);
-    }
-    let mut msgs = vec![json!({"role":"system","content": sys})];
+    let mut msgs = vec![json!({"role":"system","content": system_prompt()})];
     msgs.extend(earlier(&HISTORY.guard()));
     msgs
 }
@@ -149,9 +144,10 @@ pub(super) fn turn_body(base: &str, model: &str, messages: &[Value]) -> Value {
     let mut cleaned = clean_calls(messages);
     if !cfg!(test) && !prompt.is_empty() && prompt != "…" {
         if let Some(snips) = super::rag::relevant_snippets(prompt) {
-            if let Some(first) = cleaned.first_mut().filter(|m| m["role"] == "system") {
-                if let Some(s) = first["content"].as_str().map(|s| format!("{s}\n\n[Relevant local notes/memory:\n{snips}]")) {
-                    first["content"] = Value::String(s);
+            // with the question, not in the instructions: a model server keeps what it read only up to the first word that changed
+            if let Some(last) = cleaned.iter_mut().rev().find(|m| m["role"] == "user") {
+                if let Some(s) = last["content"].as_str().map(|s| format!("[Relevant local notes/memory:\n{snips}]\n{s}")) {
+                    last["content"] = Value::String(s);
                 }
             }
         }
@@ -310,6 +306,8 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
     let thought = std::cell::Cell::new(0usize);
     let mut overthought = false;
     let mut finish = String::new();
+    // the server's word that the reply is whole; without it a call may be half of one
+    let mut whole = false;
     let mut out = |l: Lane, s: &str| match l {
         Lane::Say => {
             said.borrow_mut().push_str(s);
@@ -324,12 +322,14 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
     };
     for line in reader.lines() {
         if cancelled() {
+            whole = true;
             break;
         }
         let Ok(line) = line else { break };
         let v = if let Some(data) = line.strip_prefix("data:") {
             let data = data.trim();
             if data == "[DONE]" {
+                whole = true;
                 break;
             }
             let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
@@ -345,6 +345,7 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
         };
         if let Some(f) = v["choices"][0]["finish_reason"].as_str() {
             finish = f.to_string();
+            whole = true;
         }
         let d = &v["choices"][0]["delta"];
         if let Some(r) = v["timings"]["predicted_per_second"].as_f64() {
@@ -377,6 +378,7 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
                     emit_update(json!({"sessionUpdate":"agent_message_reset"}));
                     say_chunk(&clean);
                     pending.clear();
+                    whole = true;
                     break;
                 }
             }
@@ -408,9 +410,11 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
         }
         if may_think && thought.get() > THINK_BUDGET && calls.is_empty() && said.borrow().trim().is_empty() && !crate::servers::hosted(base) {
             overthought = true;
+            whole = true;
             break;
         }
     }
+    let cut_call = matches!(lane, Lane::Call);
     // the reply is let go (the server stops when the connection closes) and asked for again
     if overthought && !cancelled() {
         crate::logs::write("foolmoon", &format!("moon: {model} thought past {THINK_BUDGET} characters with nothing said; asked again not to think"));
@@ -430,6 +434,14 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
             out(Lane::Call, "");
         }
         _ => {}
+    }
+    // The connection went, or the room for the answer ran out, in the middle of a call: "delete C:\\Users" may have gone on. Nothing of it
+    // is run. (Small models that stop short of a brace of their own accord say that they are done; parse_args mends those.)
+    let half = |c: &Call| !c.args.trim().is_empty() && !serde_json::from_str::<Value>(&c.args).is_ok_and(|v| v.is_object());
+    let in_call = !calls.is_empty() || cut_call || !written.is_empty();
+    if (!whole && in_call) || (finish == "length" && (cut_call || calls.iter().any(half))) {
+        crate::logs::write("foolmoon", &format!("moon: {model}'s reply ended in the middle of a call ({finish}); nothing was run"));
+        return Err(crate::tools::t("Modelin cevabı yarıda kesildi, o yüzden hiçbir şey çalıştırmadım. Yeniden dener misin?", "The model's answer was cut off, so I ran nothing. Please try again."));
     }
     // Some models (Qwen among them) now and then write a call as text instead of making it.
     // Run it rather than reading "<tool_call>…" aloud and stopping there.

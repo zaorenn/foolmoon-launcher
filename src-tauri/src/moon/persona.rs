@@ -44,6 +44,10 @@ pub(super) fn context_note(text: &str) -> String {
     if let Some(m) = crate::media::describe() {
         parts.push(format!("playing: {m}"));
     }
+    // window and page titles are other people's words: on one line, and never able to close the note
+    if let Some(l) = super::turns::live_context_line() {
+        parts.push(l.replace(['\n', '\r', '[', ']', '<', '>'], " "));
+    }
     // Small models drift back to the language they are spoken to in; the reminder rides along.
     let fixed = reply_language(&crate::settings::stored().reply_lang);
     if !fixed.is_empty() {

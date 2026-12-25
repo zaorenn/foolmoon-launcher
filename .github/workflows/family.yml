@@ -1,7 +1,8 @@
 name: family
 
 # The installers of the family's apps, signed with the key the launcher asks for before it installs anything. The key lives in this
-# repository only, so they are built here, from the app's own tag, and put into the app's release from the artifact. Started by hand.
+# repository only, so they are built here, from the app's own tag, and put into the app's release from the artifact. The job that
+# builds never sees the key; the one that signs runs nothing but Node and scripts/sign-update.mjs. Started by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -26,21 +27,21 @@ jobs:
       APP: ${{ inputs.app }}
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: zaorenn/${{ inputs.app }}
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
-      # the kit that signs is this repository's own: nothing of the app runs while the key is there
-      - uses: actions/checkout@v4
+      # the kit that packs is this repository's own
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: .launcher
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ${{ inputs.app }}
 
@@ -85,15 +86,41 @@ jobs:
         run: if (-not (Test-Path 'C:/Program Files (x86)/NSIS/makensis.exe')) { winget install --id NSIS.NSIS -e --silent --accept-package-agreements --accept-source-agreements }
 
       - name: Installer
+        shell: bash
+        run: node .launcher/crates/foolmoon-core/kit/pack.mjs dist/app dist/out --version "$VERSION"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned
+          path: dist/out/Moon*_x64-setup.exe
+          if-no-files-found: error
+
+  sign:
+    needs: installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: signing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            src-tauri/src/updater.rs
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned
+          path: out
+      - name: Sign
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        shell: bash
         run: |
-          node .launcher/crates/foolmoon-core/kit/pack.mjs dist/app dist/out --version "$VERSION"
-          test -s dist/out/*_x64-setup.exe.sig
-
-      - uses: actions/upload-artifact@v4
+          node scripts/sign-update.mjs "$(ls out/*_x64-setup.exe)"
+          test -s out/*_x64-setup.exe.sig
+          test -s out/*_x64-setup.exe.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ inputs.app }}
-          path: dist/out/Moon*
+          path: out/Moon*
           if-no-files-found: error

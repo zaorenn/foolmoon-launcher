@@ -7,14 +7,13 @@ use super::*;
 /// without a question, so the agent can use the terminal freely; anything that may change
 /// something asks. When unsure it says no: a needless question beats a silent change.
 pub fn ps_read_only(script: &str) -> bool {
-    const VERBS: &[&str] = &["get", "test", "measure", "select", "where", "sort", "format", "convertto", "convertfrom", "resolve", "compare", "group", "join", "split", "foreach"];
     const WORDS: &[&str] = &["ls", "dir", "gci", "cat", "gc", "type", "echo", "select", "where", "sort", "measure", "ft", "fl", "gps", "ps", "gsv", "gi", "gp", "gm", "pwd", "%", "?", "foreach", "if", "else", "elseif", "in", "sls"];
     const METHODS: &[&str] = &["tostring", "trim", "split", "replace", "contains", "startswith", "endswith", "tolower", "toupper", "substring", "indexof", "round"];
     let low = script.fold();
     // redirection, the call operator, .NET calls, escapes, running more code; network shares and
     // addresses (a \\server path hands out the user's Windows sign-in), other computers, the web
     if [
-        "`", ">", "&", "::", "iex", "invoke", "encodedcommand", "-command", "add-type", "scriptblock", "\\\\", "//", "-computername", "-cimsession", "-session", "-online", "resolve-dnsname",
+        "[char]", "`", ">", "&", "::", "iex", "invoke", "encodedcommand", "-command", "add-type", "scriptblock", "\\\\", "//", "-computername", "-cimsession", "-session", "-online", "resolve-dnsname",
     ]
     .iter()
     .any(|p| low.contains(p))
@@ -70,16 +69,9 @@ pub fn ps_read_only(script: &str) -> bool {
             from = at + w.len();
         }
     }
-    let safe_cmdlet = |w: &str| match w.split_once('-') {
-        Some(("out", n)) => matches!(n, "string" | "null" | "host"),
-        Some(("write", n)) => matches!(n, "output" | "host"),
-        // Test-Connection and Test-NetConnection reach other computers
-        Some(("test", n)) => matches!(n, "path" | "json"),
-        Some(("resolve", n)) => n == "path",
-        Some((v, n)) => !n.is_empty() && VERBS.contains(&v),
-        None => false,
-    };
-    for seg in low.split(['\n', '\r', ';', '|', '{', '}', '(', ')', '=']) {
+    let safe_cmdlet = |w: &str| LOOKS.contains(&w);
+    // (what follows "in" is run too: foreach ($x in Get-Process))
+    for seg in low.replace(" in ", "\n").split(['\n', '\r', ';', '|', '{', '}', '(', ')', '=']) {
         let mut words = seg.split_whitespace();
         if let Some(first) = words.next() {
             // ".Count" after a bracket reads a property; ".\x", "./x" and "..\x" run a file
@@ -97,12 +89,82 @@ pub fn ps_read_only(script: &str) -> bool {
     true
 }
 
-/// Files that run code when opened: programs, scripts, shortcuts, registry files.
+/// The commands that only look, by name. (A verb is no promise: Format-Table shows, Format-Volume empties a drive.)
+const LOOKS: &[&str] = &[
+    "get-childitem", "get-content", "get-item", "get-itemproperty", "get-itempropertyvalue", "get-process", "get-service", "get-date", "get-location", "get-command", "get-alias", "get-member", "get-help", "get-host",
+    "get-hotfix", "get-computerinfo", "get-ciminstance", "get-volume", "get-disk", "get-partition", "get-physicaldisk", "get-psdrive", "get-netadapter", "get-netipaddress", "get-netipconfiguration", "get-nettcpconnection",
+    "get-netroute", "get-printer", "get-scheduledtask", "get-scheduledtaskinfo", "get-winevent", "get-eventlog", "get-filehash", "get-acl", "get-appxpackage", "get-package", "get-timezone", "get-culture", "get-uiculture",
+    "get-unique", "get-variable", "get-random", "get-clipboard", "get-pnpdevice", "get-localuser", "get-startapps", "get-counter", "get-mpcomputerstatus", "get-module", "get-authenticodesignature", "test-path", "measure-object",
+    "select-object", "select-string", "where-object", "sort-object", "group-object", "compare-object", "foreach-object", "format-table", "format-list", "format-wide", "format-custom", "format-hex", "convertto-json",
+    "convertto-csv", "convertto-html", "convertto-xml", "convertfrom-json", "convertfrom-csv", "convertfrom-stringdata", "convert-path", "resolve-path", "join-path", "split-path", "out-string", "out-null", "out-host",
+    "write-output", "write-host",
+];
+
+/// The same question put to PowerShell's own reader, which cannot be fooled about where a command begins: every command by its plain
+/// name and on the lists above, no part of a program, nothing written to a file. It reads the script and runs none of it. Anything
+/// that goes wrong is a no.
+pub(super) fn ps_reader_agrees(script: &str) -> bool {
+    let b64 = |b: &[u8]| crate::icons::data_url_as("a", b).split_once(',').map(|x| x.1.to_string()).unwrap_or_default();
+    use std::os::windows::process::CommandExt;
+    const SHORT: &str = "ls dir gci cat gc type echo select where sort measure ft fl gps ps gsv gi gp gm pwd % ? foreach sls";
+    // -ComputerName and its like may be written short ("-comp"), so each beginning of them counts
+    let reader = r#"
+$e=$null;$t=$null
+$s=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:FM_SCRIPT))
+$a=[Management.Automation.Language.Parser]::ParseInput($s,[ref]$t,[ref]$e)
+if($e.Count){'no';exit}
+$ok=$env:FM_LOOKS -split ' '
+$far='computername','cimsession','session','online','cn','credential','stream','wait'
+$kinds='FileRedirectionAst','FunctionDefinitionAst','TypeDefinitionAst','UsingStatementAst','DataStatementAst','TrapStatementAst','ParamBlockAst','ConfigurationDefinitionAst','DynamicKeywordStatementAst','TypeExpressionAst'
+$bad=$a.FindAll({param($n)
+ $k=$n.GetType().Name
+ if($kinds -contains $k){return $true}
+ if($k -eq 'CommandAst'){ $c=$n.GetCommandName(); return ($n.InvocationOperator -ne 'Unknown') -or (-not $c) -or ($ok -notcontains $c) }
+ if($k -eq 'CommandParameterAst'){ $p=$n.ParameterName; return [bool]($far | Where-Object {$_.StartsWith($p,'OrdinalIgnoreCase')}) }
+ if($k -eq 'AssignmentStatementAst'){ return ($n.Left.GetType().Name -ne 'VariableExpressionAst') -or ($n.Left.VariablePath.UserPath -match ':') }
+ if($k -eq 'UnaryExpressionAst'){ return ("$($n.TokenKind)" -match 'PlusPlus|MinusMinus') }
+ if($k -eq 'VariableExpressionAst'){ return ($n.VariablePath.IsDriveQualified -and $n.VariablePath.DriveName -ne 'env') }
+ if($k -eq 'StringConstantExpressionAst'){ return ($n.Value -match '^[\\/]+$') }
+ $false},$true)
+if(@($bad).Count){'no'}else{'yes'}"#;
+    let enc: Vec<u8> = reader.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut c = Command::new("powershell.exe");
+    c.args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &b64(&enc)])
+        .env("FM_SCRIPT", b64(script.as_bytes()))
+        .env("FM_LOOKS", format!("{SHORT} {}", LOOKS.join(" ")))
+        .creation_flags(0x0800_0000);
+    c.output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "yes")
+}
+
+/// The ending Windows goes by: "a.exe." and "a.exe " are programs too.
+fn ending(p: &Path) -> String {
+    let n = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    n.trim_end_matches(['.', ' ']).rsplit_once('.').map(|x| x.1.to_string()).unwrap_or_default()
+}
+
+/// What may be opened without asking: folders, and kinds of files that are only looked at. Everything else asks, also a kind nobody here
+/// has heard of: a program on this PC may run it.
+pub(crate) fn only_shown(p: &Path) -> bool {
+    p.is_dir()
+        || matches!(
+            ending(p).as_str(),
+            "txt" | "md" | "log" | "csv" | "tsv" | "json" | "yaml" | "yml" | "toml" | "ini" | "srt" | "vtt" | "rtf" | "pdf" | "epub" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "html" | "htm" | "png" | "jpg" | "jpeg" | "jfif" | "gif"
+                | "webp" | "avif" | "bmp" | "ico" | "tif" | "tiff" | "heic" | "heif" | "svg" | "psd" | "kra" | "raw" | "dng" | "cr2" | "nef" | "arw" | "mp3" | "wav" | "flac" | "ogg" | "opus" | "m4a" | "aac" | "wma" | "aiff" | "mp4" | "mkv" | "mov" | "avi"
+                | "webm" | "wmv" | "m4v" | "mpg" | "mpeg" | "zip" | "7z" | "rar" | "gz" | "xz" | "tar" | "ics" | "vcf" | "eml" | "ttf" | "otf" | "glb" | "gltf" | "stl" | "obj"
+        )
+}
+
+/// Files that run code when opened: programs, scripts, shortcuts, registry files, disks, Office files with macros.
 pub(crate) fn executable(p: &Path) -> bool {
-    let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    // a second stream written behind a file's name ("a.txt:b.exe")
+    if p.file_name().is_some_and(|n| n.to_string_lossy().contains(':')) {
+        return true;
+    }
     matches!(
-        ext.as_str(),
-        "exe" | "com" | "bat" | "cmd" | "ps1" | "psm1" | "psd1" | "vbs" | "vbe" | "js" | "jse" | "wsf" | "wsh" | "hta" | "lnk" | "url" | "scr" | "pif" | "msi" | "msp" | "reg" | "cpl" | "dll" | "jar" | "appref-ms" | "settingcontent-ms" | "library-ms" | "inf" | "application" | "gadget"
+        ending(p).as_str(),
+        "py" | "pyw" | "pyz" | "pyc" | "ahk" | "au3" | "rb" | "pl" | "php" | "lua" | "sh" | "bash" | "mjs" | "cjs" | "msc" | "iso" | "img" | "vhd" | "vhdx" | "docm" | "dotm" | "xlsm" | "xltm" | "xlam" | "xll" | "pptm" | "potm" | "ppam" | "ppsm" | "chm" | "hlp"
+            | "msix" | "msixbundle" | "appx" | "appxbundle" | "appinstaller" | "mst" | "sct" | "wsc" | "ws" | "ps1xml" | "psc1" | "cdxml" | "scf" | "search-ms" | "searchconnector-ms" | "website" | "theme" | "themepack" | "diagcab" | "xaml" | "sys" | "ocx" | "job"
+            | "rdp" | "one" | "wsb" | "vsix" | "code-workspace" | "exe" | "com" | "bat" | "cmd" | "ps1" | "psm1" | "psd1" | "vbs" | "vbe" | "js" | "jse" | "wsf" | "wsh" | "hta" | "lnk" | "url" | "scr" | "pif" | "msi" | "msp" | "reg" | "cpl" | "dll" | "jar" | "appref-ms" | "settingcontent-ms" | "library-ms" | "inf" | "application" | "gadget"
     )
 }
 

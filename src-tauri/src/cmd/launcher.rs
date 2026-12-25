@@ -146,7 +146,7 @@ pub fn open_link(target: String) -> Result<(), String> {
     let low = target.trim().to_ascii_lowercase();
     let web = ["http://", "https://", "mailto:"].iter().any(|p| low.starts_with(p));
     let p = std::path::Path::new(target.trim());
-    if !web && !(openable(&target) && p.exists() && !tools::runs_on_its_own(p)) {
+    if !web && !(openable(&target) && p.exists() && tools::only_shown(p)) {
         return Err("this link is not opened from a conversation".into());
     }
     shell::open_web(target.trim())

@@ -7,6 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
@@ -15,18 +18,18 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
@@ -120,19 +123,47 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
         run: npx tauri build --config src-tauri/vcrt.conf.json
 
-      # Release tags must be signed for the in-app updater. Branch builds stay unsigned so normal
-      # CI can still verify the installer and clean-machine install before signing is configured.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: FoolMoon-unsigned
+          path: src-tauri/target/release/bundle/nsis/*_x64-setup.exe
+          if-no-files-found: error
+
+  # Release tags must be signed for the in-app updater. This is the only job that gets the key, and nothing else runs in it: no
+  # packages, no crates, no code of a build, only Node as the machine brings it and scripts/sign-update.mjs. Branch builds pass
+  # through unsigned, so the jobs after it are the same for both.
+  sign:
+    needs: windows
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            src-tauri/src/updater.rs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: FoolMoon-unsigned
+          path: setup
+
       - name: Sign the installer for the updater
         if: github.ref_type == 'tag'
-        shell: pwsh
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: node scripts/sign-update.mjs (Get-ChildItem src-tauri/target/release/bundle/nsis/*_x64-setup.exe | Select-Object -First 1).FullName
+        run: node scripts/sign-update.mjs "$(ls setup/*_x64-setup.exe | head -1)"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: FoolMoon-setup
-          path: src-tauri/target/release/bundle/nsis/*_x64-setup.exe*
+          path: setup/*
           if-no-files-found: error
 
   # MoonKeep, which keeps MoonCall's backups on a machine of one's own (docs/moonkeep.md)
@@ -144,11 +175,11 @@ jobs:
           - { os: ubuntu-22.04, from: moonkeep, to: moonkeep-linux-x64, flags: '' }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: crates/mooncall
 
@@ -170,7 +201,7 @@ jobs:
           done
           test "$(grep '^MOON-' out1.txt | cut -c1-60)" = "$(grep '^MOON-' out2.txt | cut -c1-60)"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.to }}
           path: ${{ matrix.to }}
@@ -181,9 +212,9 @@ jobs:
   ui:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
@@ -194,7 +225,7 @@ jobs:
       - name: Windows in the browser
         run: npm run test:ui
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: ui-traces
@@ -203,13 +234,13 @@ jobs:
 
   # A fresh machine every run: install with the terminal script, start it, look at it, remove it.
   install:
-    needs: windows
+    needs: sign
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: FoolMoon-setup
           path: setup
@@ -250,7 +281,7 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("$PWD\first-start.png")
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: first-start
@@ -272,11 +303,11 @@ jobs:
   # from 1.6 on the old version is started with --update-from and does all of it itself,
   # download, checksum and signature included.
   update:
-    needs: windows
+    needs: sign
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: FoolMoon-setup
           path: new
@@ -395,20 +426,20 @@ jobs:
   # A version tag makes a draft release with the signed installer and its checksum. It stays a
   # draft until someone publishes it by hand.
   release:
-    needs: [windows, keep, ui, install, update]
+    needs: [windows, sign, keep, ui, install, update]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: FoolMoon-setup
           path: setup
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: moonkeep-*
           path: keep

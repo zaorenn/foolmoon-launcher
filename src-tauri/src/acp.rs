@@ -170,11 +170,12 @@ pub struct Conn {
     term_seq: AtomicU64,
     /// The answers each open question of the agent offers, by its id, so an answer's kind is known.
     options: Mutex<HashMap<String, Vec<(String, String)>>>,
-    /// When the user last allowed something the agent asked; the next write or command it runs
-    /// uses that answer instead of asking again.
-    approved: Mutex<Option<Instant>>,
-    /// The user chose "always allow" in one of the agent's own questions.
-    always: AtomicBool,
+    /// What each open question of the agent was about, by its id: its kind, and every word of it.
+    asked: Mutex<HashMap<String, (String, String)>>,
+    /// What the user last allowed the agent; that very write or command, when it comes, is not asked about again.
+    approved: Mutex<Option<(Instant, String)>>,
+    /// What the user chose "always allow" for: files, or commands of one program ("edit", "run git").
+    always: Mutex<Vec<String>>,
     /// While MoonAgent asks this agent something, its answer is collected here instead of being
     /// spoken in the notch as if it were MoonAgent's.
     capture: Mutex<Option<String>>,
@@ -290,8 +291,9 @@ impl Acp {
             terms: Mutex::new(HashMap::new()),
             term_seq: AtomicU64::new(1),
             options: Mutex::new(HashMap::new()),
+            asked: Mutex::new(HashMap::new()),
             approved: Mutex::new(None),
-            always: AtomicBool::new(false),
+            always: Mutex::new(Vec::new()),
             capture: Mutex::new(None),
             _child: AMutex::new(child),
         });
@@ -354,6 +356,12 @@ impl Acp {
                         }
                         if update["sessionUpdate"] == "tool_call" {
                             crate::moon::order::acted();
+                        }
+                        if from_outside(&update) {
+                            let mut words = String::new();
+                            words_in(&update["content"], &mut words);
+                            words_in(&update["rawOutput"], &mut words);
+                            crate::guard::came(&words);
                         }
                         let _ = app.emit("acp-update", json!({"agent":crate::moon::order::shown_as(&reader.id),"update":update}));
                     }
@@ -495,6 +503,7 @@ impl Acp {
         let Some(conn) = self.conns.lock().await.get(agent).cloned() else { return };
         let pending: Vec<Value> = std::mem::take(&mut *conn.perms.guard());
         for id in pending {
+            let _ = self.app.emit("acp-permission-done", json!({"agent": agent, "id": id}));
             conn.reply(id, Ok(json!({"outcome":{"outcome":"cancelled"}}))).await;
         }
         let sid = conn.session.guard().clone();
@@ -508,11 +517,12 @@ impl Acp {
         conn.perms.guard().retain(|p| p != &id);
         let offered = conn.options.guard().remove(&id.to_string()).unwrap_or_default();
         let kind = option.as_ref().and_then(|o| offered.iter().find(|(i, _)| i == o)).map(|(_, k)| k.clone()).unwrap_or_default();
-        if kind.starts_with("allow") {
-            *conn.approved.guard() = Some(Instant::now());
-        }
+        let (what, words) = conn.asked.guard().remove(&id.to_string()).unwrap_or_default();
         if kind == "allow_always" {
-            conn.always.store(true, Ordering::Relaxed);
+            conn.always.guard().push(what);
+        }
+        if kind.starts_with("allow") {
+            *conn.approved.guard() = Some((Instant::now(), words));
         }
         let outcome = match option {
             Some(o) => json!({"outcome":{"outcome":"selected","optionId":o}}),
@@ -542,14 +552,61 @@ fn takes_instructions(can: &Value) -> bool {
     can["sessionCapabilities"]["systemPrompt"].is_object()
 }
 
-/// Has the user agreed to what the agent is about to do? An answer the user just gave to the
-/// agent's own question counts, once, unless the target is sensitive; otherwise FoolMoon asks.
-async fn host_ok(c: &Arc<Conn>, what: String, input: Value, sensitive: bool) -> bool {
-    if !sensitive && (c.always.load(Ordering::Relaxed) || c.approved.guard().take().is_some_and(|t| t.elapsed() < Duration::from_secs(120))) {
-        return true;
+/// Text as it is compared: without the marks a command line or JSON adds.
+fn squeezed(t: &str) -> String {
+    t.chars().filter(|c| !c.is_whitespace() && !matches!(c, '"' | '\'' | '\\' | '/')).flat_map(char::to_lowercase).collect()
+}
+/// Every piece of text in what an agent asked about.
+fn words_in(v: &Value, out: &mut String) {
+    match v {
+        Value::String(s) => out.push_str(s),
+        Value::Array(a) => a.iter().for_each(|x| words_in(x, out)),
+        Value::Object(o) => o.values().for_each(|x| words_in(x, out)),
+        _ => {}
+    }
+}
+/// The program a command line runs, for "always allow": "git status" is git. A line that runs several is none.
+fn program_of(line: &str) -> Option<String> {
+    if line.contains(['&', '|', ';', '>', '<', '`', '$', '\n', '(']) {
+        return None;
+    }
+    let first = line.split_whitespace().next()?.trim_matches(['"', '\'']);
+    let name = std::path::Path::new(first).file_stem()?.to_string_lossy().to_lowercase();
+    (!matches!(name.as_str(), "cmd" | "powershell" | "pwsh" | "bash" | "sh" | "wsl" | "env")).then(|| format!("run {name}"))
+}
+fn kind_of(call: &Value) -> String {
+    match call["kind"].as_str().unwrap_or("") {
+        k @ ("edit" | "delete" | "move") => k.to_string(),
+        "execute" => call["rawInput"]["command"].as_str().and_then(program_of).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+/// Has the user agreed to what the agent is about to do? A yes to the agent's own question counts once and only for what the question was
+/// about: `parts` must all stand in it. Otherwise FoolMoon asks.
+async fn host_ok(c: &Arc<Conn>, what: String, input: Value, sensitive: bool, kind: Option<String>, parts: &[String]) -> bool {
+    if !sensitive {
+        if kind.is_some_and(|k| c.always.guard().contains(&k)) && !crate::guard::suspect() {
+            return true;
+        }
+        let mut yes = c.approved.guard();
+        if yes.as_ref().is_some_and(|(t, words)| t.elapsed() < Duration::from_secs(120) && covers(words, parts)) {
+            *yes = None;
+            return true;
+        }
     }
     let call = format!("{}-host-{}", c.id, c.term_seq.fetch_add(1, Ordering::Relaxed));
     tokio::task::spawn_blocking(move || crate::moon::ask_permission(&call, &what, "execute", &input)).await.unwrap_or(false)
+}
+
+/// The shell an agent puts around its command need not stand in the question; everything else must.
+fn covers(words: &str, parts: &[String]) -> bool {
+    let shell = |p: &str| {
+        let stem = std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+        matches!(stem.as_str(), "cmd" | "powershell" | "pwsh" | "bash" | "sh") || matches!(p.to_lowercase().as_str(), "-lc" | "-c" | "/c" | "/d" | "/s" | "/d /s /c" | "-command" | "-noprofile" | "-noninteractive")
+    };
+    let said: Vec<String> = parts.iter().filter(|p| !p.trim().is_empty() && !shell(p)).map(|p| squeezed(p)).filter(|p| !p.is_empty()).collect();
+    !said.is_empty() && said.iter().all(|p| words.contains(p.as_str()))
 }
 
 async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value, p: Value) {
@@ -576,13 +633,22 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
             c.perms.guard().push(id.clone());
             let offered = p["options"].as_array().map(|a| a.iter().map(|o| (o["optionId"].as_str().unwrap_or("").to_string(), o["kind"].as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
             c.options.guard().insert(id.to_string(), offered);
-            let _ = app.emit("acp-permission", json!({"agent":c.id,"id":id,"toolCall":p["toolCall"],"options":p["options"]}));
+            let mut words = String::new();
+            words_in(call, &mut words);
+            c.asked.guard().insert(id.to_string(), (kind_of(call), squeezed(&words)));
+            // the title is the agent's own word for it; the card also has what would really be done
+            let mut call = call.clone();
+            if let Some(d) = whole_of(&call) {
+                call["detail"] = json!(d);
+            }
+            let _ = app.emit("acp-permission", json!({"agent":c.id,"id":id,"toolCall":call,"options":p["options"]}));
         }
         "fs/read_text_file" => {
             if tokio::fs::metadata(s("path")).await.is_ok_and(|m| m.len() > 20 << 20) {
                 return c.reply(id, Err((-32002, "file too large (over 20 MB)".into()))).await;
             }
             let r = tokio::fs::read_to_string(s("path")).await.map(|text| {
+                crate::guard::came(&text);
                 let line = p.get("line").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as usize;
                 let limit = p.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
                 if line == 1 && limit.is_none() {
@@ -603,7 +669,7 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
             let what = if tr { format!("{who} bu dosyaya yazmak istiyor") } else { format!("{who} wants to write this file") };
             let sensitive = crate::tools::runs_on_its_own(std::path::Path::new(&path));
             let preview = json!({"path": path, "content": s("content")});
-            if !host_ok(c, what, preview, sensitive).await {
+            if !host_ok(c, what, preview, sensitive, Some("edit".into()), &[path.clone()]).await {
                 return c.reply(id, Err((-32000, "The user denied permission".into()))).await;
             }
             if let Some(dir) = std::path::Path::new(&path).parent() {
@@ -618,7 +684,8 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
             let who = crate::tools::agent_name(&c.id);
             let what = if tr { format!("{who} bir komut çalıştırmak istiyor") } else { format!("{who} wants to run a command") };
             let line = std::iter::once(s("command")).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
-            if !host_ok(c, what, json!({"script": line}), false).await {
+            let parts: Vec<String> = std::iter::once(s("command")).chain(args.iter().cloned()).collect();
+            if !host_ok(c, what, json!({"script": line}), false, program_of(&line), &parts).await {
                 return c.reply(id, Err((-32000, "The user denied permission".into()))).await;
             }
             let mut cmd = Command::new(s("command"));
@@ -717,9 +784,62 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
     }
 }
 
+/// The whole of what a question is about: the command or the file with what goes in, and where.
+fn whole_of(call: &Value) -> Option<String> {
+    if let Some(d) = crate::moon::permission_detail(&call["rawInput"]) {
+        return Some(d);
+    }
+    let raw = &call["rawInput"];
+    if let Some(c) = raw["command"].as_str() {
+        return Some(c.to_string());
+    }
+    let mut out = String::new();
+    for c in call["content"].as_array().into_iter().flatten() {
+        if c["type"] == "diff" {
+            let side = |k: &str, m: &str| c[k].as_str().unwrap_or("").lines().map(|l| format!("{m} {l}\n")).collect::<String>();
+            out.push_str(&format!("{}\n\n{}{}\n", c["path"].as_str().unwrap_or(""), side("oldText", "-"), side("newText", "+")));
+        }
+    }
+    if out.is_empty() && raw.as_object().is_some_and(|o| !o.is_empty()) {
+        out = serde_json::to_string_pretty(raw).unwrap_or_default();
+    }
+    (!out.trim().is_empty()).then_some(out)
+}
+
+/// A step of an agent's that brought in what somebody else wrote: a page, a search of the web, a file.
+fn from_outside(update: &Value) -> bool {
+    matches!(update["kind"].as_str(), Some("fetch" | "read"))
+        || ["title", "rawInput", "locations"].iter().any(|k| {
+            let mut w = String::new();
+            words_in(&update[*k], &mut w);
+            let w = w.to_lowercase();
+            w.contains("http://") || w.contains("https://") || w.contains("web search") || w.contains("websearch") || w.contains("web_search")
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_yes_counts_for_what_was_asked_and_nothing_else() {
+        let call = json!({"kind": "execute", "title": "Run tests", "rawInput": {"command": "npm test -- --run", "cwd": "C:\\x"}});
+        let mut w = String::new();
+        words_in(&call, &mut w);
+        let w = squeezed(&w);
+        let p = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert!(covers(&w, &p(&["bash", "-lc", "npm test -- --run"])));
+        assert!(covers(&w, &p(&["npm", "test", "--", "--run"])));
+        assert!(!covers(&w, &p(&["bash", "-lc", "rm -rf /"])));
+        assert!(!covers(&w, &p(&["bash", "-lc"])));
+        assert_eq!(kind_of(&call), "run npm");
+        assert_eq!(program_of("git status && del x"), None);
+        assert_eq!(program_of("powershell -c x"), None);
+        assert_eq!(whole_of(&call).unwrap(), "npm test -- --run");
+        let edit = json!({"content": [{"type": "diff", "path": "a.txt", "oldText": "x", "newText": "y"}]});
+        assert_eq!(whole_of(&edit).unwrap().trim(), "a.txt\n\n- x\n+ y");
+        assert!(from_outside(&json!({"kind": "fetch"})) && from_outside(&json!({"title": "Fetch https://x.y"})) && !from_outside(&json!({"kind": "edit", "title": "a.txt"})));
+    }
 
     #[test]
     fn gemini_is_started_with_the_flag_its_version_takes() {
