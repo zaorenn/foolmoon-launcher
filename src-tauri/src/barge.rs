@@ -50,12 +50,13 @@ pub fn watch(on: bool, talk: bool) {
         TALK.store(talk, Ordering::SeqCst);
     }
     ARMED.store(on, Ordering::SeqCst);
-    if !on || RUNNING.swap(true, Ordering::SeqCst) {
+    if !on {
         return;
     }
-    let _ = std::thread::Builder::new().name("foolmoon-barge".into()).spawn(|| {
+    let Some(taken) = crate::Taken::take(&RUNNING) else { return };
+    let _ = std::thread::Builder::new().name("foolmoon-barge".into()).spawn(move || {
         listen();
-        RUNNING.store(false, Ordering::SeqCst);
+        drop(taken);
         // armed again just as this one was finishing
         if ARMED.load(Ordering::SeqCst) {
             watch(true, TALK.load(Ordering::SeqCst));

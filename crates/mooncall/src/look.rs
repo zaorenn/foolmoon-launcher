@@ -10,10 +10,26 @@ use serde::{Deserialize, Serialize};
 /// A moving picture as it is kept, in bytes. Small enough to be there soon and to cost no program its breath.
 pub const PICTURE: usize = 3 * 1024 * 1024;
 const PIECE: usize = 120_000;
-pub const COVERS: &[&str] = &["fade", "stars", "waves", "rings", "dawn", "dusk", "grid", "silk", "dots", "peaks", "own"];
-pub const EDGES: &[&str] = &["line", "dash", "orbit", "aurora", "stars", "pulse", "petals", "crown", "ears", "flame", "halo", "gems"];
+pub const COVERS: &[&str] = &["fade", "stars", "waves", "rings", "dawn", "dusk", "grid", "silk", "dots", "peaks", "tide", "nebula", "eclipse", "own"];
+pub const EDGES: &[&str] = &["line", "dash", "orbit", "aurora", "stars", "pulse", "petals", "crown", "ears", "flame", "halo", "gems", "tide", "phases", "comet", "constellation", "eclipse"];
 /// What drifts over the card while somebody looks at it.
-pub const EFFECTS: &[&str] = &["snow", "petals", "sparks", "fireflies", "bubbles", "rain", "hearts", "confetti", "aurora", "shooting"];
+pub const EFFECTS: &[&str] = &["snow", "petals", "sparks", "fireflies", "bubbles", "rain", "hearts", "confetti", "aurora", "shooting", "moons", "lanterns", "stardust"];
+/// How the name itself is written.
+pub const INKS: &[&str] = &["two", "glow", "frost", "ember", "shine", "aurora", "eclipse"];
+/// The most tags worn at once.
+pub const TAGS: usize = 3;
+/// Given by hand, not chosen: worn only by whom the server names.
+pub const MAKER: &str = "maker";
+
+/// A tag's name as it may be worn: a word, and the step it reached. Which words there are, the page that draws them knows.
+pub fn tag(t: &str) -> bool {
+    let (word, step) = t.split_once('.').unwrap_or((t, "1"));
+    (2..=16).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') && matches!(step, "1" | "2" | "3")
+}
+/// An id as the public list of makers names it.
+pub fn print_of(id: &str) -> String {
+    blake3::hash(format!("foolmoon maker {id}").as_bytes()).to_hex().to_string()
+}
 /// A picture that did not come is asked for again after this long.
 const AGAIN: Duration = Duration::from_secs(90);
 
@@ -28,6 +44,14 @@ pub struct Look {
     pub edge: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub effect: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub ink: String,
+    /// The tags beside the name, the first one everywhere the name stands.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// How far their moon has grown (achievements).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moon: Option<u8>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub about: String,
     /// The hash of their picture, and of the one behind their name.
@@ -138,16 +162,38 @@ pub fn fine(b: &[u8]) -> bool {
 pub fn tidy(l: Look) -> Look {
     let one = |s: String, of: &[&str]| if of.contains(&s.as_str()) { s } else { String::new() };
     let id = |s: String| if s.len() == 32 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) { s } else { String::new() };
-    Look { hue2: l.hue2.map(|h| h % 360), cover: one(l.cover, COVERS), edge: one(l.edge, EDGES), effect: one(l.effect, EFFECTS), about: wire::text(&l.about).chars().take(190).collect(), pic: id(l.pic), back: id(l.back) }
+    let mut tags: Vec<String> = vec![];
+    for t in l.tags {
+        if tag(&t) && tags.len() < TAGS && !tags.contains(&t) {
+            tags.push(t);
+        }
+    }
+    Look { ink: one(l.ink, INKS), tags, moon: l.moon.filter(|m| *m < 8), hue2: l.hue2.map(|h| h % 360), cover: one(l.cover, COVERS), edge: one(l.edge, EDGES), effect: one(l.effect, EFFECTS), about: wire::text(&l.about).chars().take(190).collect(), pic: id(l.pic), back: id(l.back) }
 }
 
-/// For the overview: a picture is named once it is here.
-pub(crate) fn brief(l: &Look, here: &HashSet<String>) -> Value {
+/// For the overview: a picture is named once it is here, and the maker's tag is there for makers.
+pub(crate) fn brief(l: &Look, here: &HashSet<String>, maker: bool) -> Value {
+    let tags: Vec<&String> = l.tags.iter().filter(|t| maker || *t != MAKER).collect();
     let id = |p: &String| if here.contains(p) { p.clone() } else { String::new() };
-    json!({"hue2": l.hue2, "cover": l.cover, "edge": l.edge, "effect": l.effect, "about": l.about, "pic": id(&l.pic), "back": id(&l.back)})
+    json!({"hue2": l.hue2, "cover": l.cover, "edge": l.edge, "effect": l.effect, "ink": l.ink, "tags": tags, "moon": l.moon, "about": l.about, "pic": id(&l.pic), "back": id(&l.back)})
 }
 
 impl Engine {
+    /// Who may wear the maker's tag.
+    pub fn set_makers(&self, prints: HashSet<String>) {
+        if std::mem::replace(&mut self.st().makers, prints.clone()) != prints {
+            self.changed();
+        }
+    }
+    /// A friend says to wear the maker's tag.
+    pub fn claims_maker(&self) -> bool {
+        self.st().looks.friends.values().any(|l| l.tags.iter().any(|t| t == MAKER))
+    }
+    /// The print of this PC's own id, for the server to give the tag to.
+    pub fn my_print(&self) -> String {
+        print_of(&self.me)
+    }
+
     pub(crate) fn looks_open(disk: &Disk) -> Looks {
         let mut l: Looks = disk.load("looks.json").unwrap_or_default();
         l.here = std::fs::read_dir(disk.dir.join("looks")).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json").map(String::from)).collect();
@@ -312,12 +358,24 @@ mod tests {
 
     #[test]
     fn a_look_from_outside_is_only_what_is_known() {
-        let l = tidy(Look { hue2: Some(725), cover: "url(x)".into(), edge: "orbit".into(), effect: "script".into(), about: "a\u{202e}b".repeat(200), pic: "../../x".into(), back: "ab".repeat(16) });
+        let l = tidy(Look { hue2: Some(725), cover: "url(x)".into(), edge: "orbit".into(), effect: "script".into(), about: "a\u{202e}b".repeat(200), pic: "../../x".into(), back: "ab".repeat(16), ..Look::default() });
         assert_eq!((l.hue2, l.cover.as_str(), l.edge.as_str(), l.pic.as_str(), l.back.len()), (Some(5), "", "orbit", "", 32));
         assert_eq!(l.about.chars().count(), 190);
         assert!(l.effect.is_empty());
         assert_eq!(tidy(Look { effect: "snow".into(), ..Look::default() }).effect, "snow");
         assert!(!l.about.contains('\u{202e}'));
+    }
+
+    #[test]
+    fn tags_are_words_and_the_makers_is_not_for_everybody() {
+        let of = |t: &[&str]| tidy(Look { tags: t.iter().map(|t| t.to_string()).collect(), ink: "x".into(), moon: Some(9), ..Look::default() });
+        assert_eq!(of(&["clip.2", "clip.2", "<b>", "f-cat", "maker", "shot.1"]).tags, ["clip.2", "f-cat", "maker"]);
+        assert!(!tag("clip.4") && !tag("Clip") && !tag("a") && tag("f-night-owl"));
+        assert_eq!((of(&[]).ink.as_str(), of(&[]).moon), ("", None));
+        let l = of(&["maker", "f-cat"]);
+        assert_eq!(brief(&l, &HashSet::new(), false)["tags"], json!(["f-cat"]));
+        assert_eq!(brief(&l, &HashSet::new(), true)["tags"], json!(["maker", "f-cat"]));
+        assert!(serde_json::to_string(&tidy(Look::default())).unwrap().len() < 5, "nothing chosen, nothing said");
     }
 
     #[test]

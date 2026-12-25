@@ -6,6 +6,8 @@ import { ask, Face, Hue, HUES, say, type Snap, T } from './parts';
 import { Handle } from './people';
 import { Effect, EFFECTS } from './effects';
 import { COVERS, EDGES, type Look, type Pic, useLook } from './looks';
+import { draw, FREE_TAGS, G, INKS, MOST as TAGS, Name, Tag, useTrophies, Worn } from './tags';
+import { settings } from '../ui/bridge';
 
 /** The face, and what stands behind the name. */
 const SHAPE = { pic: { w: 192, h: 192, show: [160, 160] }, back: { w: 720, h: 270, show: [320, 120] } } as const;
@@ -77,12 +79,13 @@ export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; o
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null), kind = useRef<Kind>('pic');
   const behind = useLook(me.id)?.behind;
+  const won = useTrophies();
   const fail = (e: unknown) => onBad(say(e));
   const who = (n: string, hue: number) => { onBad(''); ask({ do: 'me', name: n, hue }).then(load, fail); };
   const set = (p: Look, b: { pic?: string; back?: string } = {}) => {
     onBad('');
     const l = { ...was, about: about.trim(), ...p };
-    return ask({ do: 'look', look: { hue2: l.hue2 ?? null, cover: l.cover ?? '', edge: l.edge ?? '', effect: l.effect ?? '', about: l.about ?? '' }, ...b }).then(load, fail);
+    return ask({ do: 'look', look: { hue2: l.hue2 ?? null, cover: l.cover ?? '', edge: l.edge ?? '', effect: l.effect ?? '', ink: l.ink ?? '', tags: l.tags ?? [], moon: won && !won.off ? won.phase : l.moon ?? null, about: l.about ?? '' }, ...b }).then(load, fail);
   };
   const choose = (k: Kind) => { kind.current = k; file.current?.click(); };
   const pick = async (f?: File) => {
@@ -103,16 +106,30 @@ export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; o
     } catch { onBad(T.pfBad); }
     setBusy(false);
   };
-  const choice = (label: string, list: string[], now: string, names: Record<string, string>, onPick: (k: string) => void, draw: (k: string) => React.ReactNode) => (
-    <div className="pfrow"><b>{label}</b><span className="pfpick" role="radiogroup" aria-label={label}>{['', ...list].map(k => <button key={k} type="button" role="radio" aria-checked={now === k} aria-label={names[k || 'none']} title={names[k || 'none']} className={now === k ? 'on' : ''} onClick={() => onPick(k)}>{draw(k)}</button>)}</span></div>
+  // what comes with the phases of one's moon stands last, closed until then; what is worn already stays
+  const choice = (label: string, kind: string, list: string[], now: string, names: Record<string, string>, onPick: (k: string) => void, show: (k: string) => React.ReactNode, words = false) => (
+    <div className="pfrow"><b>{label}</b><span className={'pfpick' + (words ? ' words' : '')} role="radiogroup" aria-label={label}>{[...['', ...list].map(id => ({ id, open: true, phase: 0 })), ...won?.earned.filter(e => e.kind === kind) ?? []].map(({ id: k, open, phase }) => {
+      const shut = !open && now !== k, name = names[k || 'none'], t = shut ? `${name} · ${G.opens(won!.names[phase])}` : name;
+      return <button key={k} type="button" role="radio" aria-checked={now === k} aria-disabled={shut || undefined} aria-label={t} title={t} className={now === k ? 'on' : shut ? 'shut' : ''} onClick={() => { if (!shut) onPick(k); }}>{show(k)}{shut && <Ic n="lock" size={11} />}</button>;
+    })}</span></div>
   );
+  const tags = was.tags ?? [];
+  const wear = (id: string) => {
+    if (tags.includes(id)) return set({ tags: tags.filter(t => t !== id) });
+    return tags.length < TAGS ? set({ tags: [...tags, id] }) : onBad(G.most);
+  };
+  const tagList = (list: string[]) => <span className="tagpick" style={{ ['--hue' as string]: me.hue, ['--hue2' as string]: was.hue2 ?? me.hue }}>{list.filter(id => draw(id, won)).map(id => <button key={id} type="button" aria-pressed={tags.includes(id)} aria-label={tags.includes(id) ? G.take(draw(id, won)!.name) : draw(id, won)!.name} className={tags.includes(id) ? 'on' : ''} onClick={() => wear(id)}><Tag id={id} /></button>)}</span>;
+  const mine = [...(won?.maker ? ['maker'] : []), ...won?.goals.filter(g => g.at.length).map(g => `${g.id}.${g.at.length}`) ?? []];
+  // (a step higher takes the place of the one that is worn)
+  const grown = tags.map(t => { const [w, n] = t.split('.'); return n ? `${w}.${Math.max(Number(n), won?.goals.find(g => g.id === w)?.at.length ?? 0)}` : t; });
+  useEffect(() => { if (won && !won.off && (grown.join() !== tags.join() || (tags.length > 0 && was.moon !== won.phase))) set({ tags: grown }); }, [won, tags.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pf">
       <div className="pfcard">
         <Cover hue={me.hue} look={was} pic={behind} />
         <Effect key={was.effect} kind={was.effect} />
         <button type="button" className="bigav pfface" onClick={() => choose('pic')} title={T.pfPic} aria-label={T.pfPic}><Face who={me.id} hue={me.hue} on size={80} /><em><Ic n="image" size={16} /></em></button>
-        <span className="pfname"><b>{me.name}</b>{(about.trim() || !was.about) && <small>{about.trim() || T.pfAboutHint}</small>}</span>
+        <span className="pfname"><Name hue={me.hue} look={was}>{me.name}</Name><Worn look={{ ...was, moon: won?.off ? was.moon : won?.phase }} />{(about.trim() || !was.about) && <small>{about.trim() || T.pfAboutHint}</small>}</span>
       </div>
       <input ref={file} type="file" accept="image/*" hidden onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       {cut ? <Crop cut={cut} busy={busy} onClose={() => setCut(null)} onDone={use} />
@@ -125,9 +142,15 @@ export function Profile({ snap, load, onBad }: { snap: Snap; load: () => void; o
         <button type="button" role="radio" aria-checked={was.hue2 == null} aria-label={T.pfNone} title={T.pfNone} className={was.hue2 == null ? 'on' : ''} onClick={() => set({ hue2: null })}><Ic n="x" size={14} /></button>
         {HUES.map(h => <button key={h} type="button" role="radio" aria-checked={was.hue2 === h} aria-label={`${h}°`} className={was.hue2 === h ? 'on' : ''} onClick={() => set({ hue2: h })}><Face hue={h} on size={24} /></button>)}
       </span></div>
-      {choice(T.pfCover, was.back ? [...COVERS, 'own'] : COVERS, was.cover ?? '', T.pfCovers, k => set({ cover: k }), k => <Cover hue={me.hue} look={{ ...was, cover: k }} pic={behind} />)}
-      <div className="pfrow"><b>{T.pfEffect}</b><span className="pfpick words" role="radiogroup" aria-label={T.pfEffect}>{['', ...EFFECTS].map(k => <button key={k} type="button" role="radio" aria-checked={(was.effect ?? '') === k} className={(was.effect ?? '') === k ? 'on' : ''} onClick={() => set({ effect: k })}>{T.pfEffects[k || 'none']}</button>)}</span></div>
-      {choice(T.pfEdge, EDGES, was.edge ?? '', T.pfEdges, k => set({ edge: k }), k => <Face hue={me.hue} on size={26} look={{ ...was, edge: k, pic: '' }} />)}
+      {choice(G.ink, 'ink', INKS, was.ink ?? '', G.inks, k => set({ ink: k }), k => <Name hue={me.hue} look={{ ...was, ink: k }}>{me.name || G.inks[k || 'none']}</Name>, true)}
+      <div className="pfrow"><b>{G.title}</b><p className="pfsub">{G.sub}</p>
+        <h4>{G.mine}</h4>{mine.length ? tagList(mine) : <p className="pfsub">{G.none}</p>}
+        <h4>{G.free}</h4>{tagList(FREE_TAGS)}
+        <button type="button" className="act all" onClick={() => settings.open('trophies').catch(() => {})}><Ic n="star" size={15} />{G.all}</button>
+      </div>
+      {choice(T.pfCover, 'cover', was.back ? [...COVERS, 'own'] : COVERS, was.cover ?? '', T.pfCovers, k => set({ cover: k }), k => <Cover hue={me.hue} look={{ ...was, cover: k }} pic={behind} />)}
+      {choice(T.pfEffect, 'effect', EFFECTS, was.effect ?? '', T.pfEffects, k => set({ effect: k }), k => T.pfEffects[k || 'none'], true)}
+      {choice(T.pfEdge, 'edge', EDGES, was.edge ?? '', T.pfEdges, k => set({ edge: k }), k => <Face hue={me.hue} on size={26} look={{ ...was, edge: k, pic: '' }} />)}
     </div>
   );
 }

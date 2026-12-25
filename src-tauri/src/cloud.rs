@@ -603,9 +603,12 @@ fn push(st: &mut State, prefs: Option<&Map<String, Value>>, auto: bool, claim: b
     if stays.is_array() {
         new["stays"] = stays;
     }
-    let hash = blake3::hash(new.to_string().as_bytes()).to_hex().to_string();
+    // (what was counted since is no reason to write a new one; a step that was reached is)
+    let mut plain = new.clone();
+    plain["trophies"] = new["trophies"]["got"].clone();
+    let hash = blake3::hash(plain.to_string().as_bytes()).to_hex().to_string();
     // (it has what the others have, but for what belongs to one PC: writing it would only make them look again)
-    let nothing_new = brought && new["call"] == old["call"] && new["stays"] == old["stays"] && sync::merge(&old, &old, &new) == old;
+    let nothing_new = brought && new["call"] == old["call"] && new["stays"] == old["stays"] && new["trophies"]["got"] == old["trophies"]["got"] && sync::merge(&old, &old, &new) == old;
     if nothing_new {
         (st.seen, st.last_sync_ms) = (st.there.clone(), crate::chats::now_ms());
         st.hash = hash;
@@ -1023,6 +1026,7 @@ pub async fn cloud_second_on(code: String) -> Result<Status, String> {
         let (tok, factor) = (token(&mut st)?, NEW_FACTOR.guard().clone());
         let v = prove(&tok, &factor, &code)?;
         enter(&mut st, &v);
+        crate::trophies::did("lock", 1);
         st.factor = factor;
         save(&st)?;
         Ok(status(&st))

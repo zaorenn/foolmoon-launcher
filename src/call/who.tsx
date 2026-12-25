@@ -6,6 +6,7 @@ import { Avatar, type Conv, doing, Face, type Hearing, type Member, type Msg, sa
 import { sit } from './gift';
 import { Cover } from './profile';
 import { Effect } from './effects';
+import { Name, Worn } from './tags';
 import { Duo, hearLine, listen } from './hear';
 import { LOOKS, Pic } from './message';
 import type { Arrange, Card } from './arrange';
@@ -27,8 +28,9 @@ export function Who({ x, me, hue, hearing, when, msgs, arr, onInfo, onPool, onBa
         <Effect key={f.id + f.look?.effect} kind={f.look?.effect} />
         <span className="bigav"><Face who={f.id} hue={f.hue} on={x.live} size={72} /><i className={x.live ? 'on' : ''} />{st?.mood && <em key={st.mood}>{st.mood}</em>}</span>
         <div className="info">
-          <b>{x.name}</b>{f.nick && f.nick !== f.name && <small>{f.name}</small>}
+          <Name who={f.id} hue={f.hue}>{x.name}</Name>{f.nick && f.nick !== f.name && <small>{f.name}</small>}
           <small>{f.blocked ? T.blocked : x.live ? `${wayName(f.live)}${f.live!.ms ? ` · ${f.live!.ms} ms` : ''}` : f.seen ? T.seen(when(f.seen)) : T.never}</small>
+          <Worn look={f.look} />
           {f.look?.about && <p className="abt">{f.look.about}</p>}
           {st?.line && <p className="stl">{st.line}</p>}
         </div>

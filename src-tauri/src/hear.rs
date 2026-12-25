@@ -11,7 +11,7 @@ use mooncall::side::Song;
 use mooncall::Engine;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -322,9 +322,7 @@ pub fn over() {
 }
 
 fn work(e: &Arc<Engine>, app: &AppHandle) {
-    if RUNS.swap(true, Ordering::SeqCst) {
-        return;
-    }
+    let Some(taken) = crate::Taken::take(&RUNS) else { return };
     let (weak, app) = (Arc::downgrade(e), app.clone());
     std::thread::spawn(move || {
         let mut told: (Option<Song>, Instant, usize) = (None, Instant::now(), 0);
@@ -352,7 +350,7 @@ fn work(e: &Arc<Engine>, app: &AppHandle) {
             }
             follow(&e, &app);
         }
-        RUNS.store(false, Ordering::SeqCst);
+        drop(taken);
         // somebody may have come between the last look and now
         if let Some(e) = weak.upgrade() {
             if !EARS.guard().is_empty() || ALONG.guard().is_some() {

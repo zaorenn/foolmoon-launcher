@@ -258,17 +258,40 @@ pub fn project_run(folder: &Path, action: &str) -> Result<String, String> {
 
 /* ---------- git ---------- */
 
+/// Looking at a repository runs none of what its own settings name: no watcher, no diff program, no fetching on the side.
+const LOOKING: [&str; 8] = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL", "-c", "log.showSignature=false", "-c", "core.untrackedCache=false"];
+
+/// A filter that the repository's own settings run on its files when they are compared (Git LFS' own is known).
+fn foreign_filter(folder: &Path) -> Option<String> {
+    let set = git(folder, &["config", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$"]).ok()?;
+    set.lines().filter_map(|l| l.split_once(' ')).map(|(_, v)| v.trim()).find(|v| !v.is_empty() && !["git-lfs clean -- %f", "git-lfs smudge -- %f", "git-lfs filter-process"].contains(v)).map(str::to_string)
+}
+fn look(folder: &Path, args: &[&str]) -> Result<String, String> {
+    git(folder, &[&LOOKING, args].concat())
+}
+/// What a commit would take, for the question before it.
+pub fn changed(folder: &Path) -> Vec<String> {
+    if foreign_filter(folder).is_some() {
+        return Vec::new();
+    }
+    look(folder, &["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all"]).unwrap_or_default().lines().filter_map(|l| l.get(3..)).map(|l| l.trim_matches('"').to_string()).collect()
+}
+
 fn git(folder: &Path, args: &[&str]) -> Result<String, String> {
-    let o = Command::new("git").arg("-C").arg(folder).args(args).env("GIT_PAGER", "cat").stdin(Stdio::null()).creation_flags(NO_WINDOW).output().map_err(|_| t("git bulunamadı.", "git is not installed."))?;
+    let o = Command::new("git").arg("-C").arg(folder).args(args).env("GIT_PAGER", "cat").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_NO_LAZY_FETCH", "1").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).creation_flags(NO_WINDOW).output().map_err(|_| t("git bulunamadı.", "git is not installed."))?;
     let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     if o.status.success() { Ok(text) } else { Err(text.trim().chars().take(2000).collect()) }
 }
 
 pub fn git_inspect(folder: &Path, what: &str) -> Result<String, String> {
+    if let Some(f) = foreign_filter(folder).filter(|_| what != "log") {
+        return Err(t(&format!("Bu deponun kendi ayarı, dosyalara bakılırken bir program çalıştırıyor ({f}); o yüzden bakmadım."), &format!("This repository's own settings run a program when its files are looked at ({f}), so I did not look.")));
+    }
+    let diff = |more: &[&str]| look(folder, &[&["diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"], more].concat());
     let out = match what {
-        "diff" => format!("{}\n{}", git(folder, &["diff", "--stat"])?, git(folder, &["diff"])?),
-        "log" => git(folder, &["log", "--oneline", "-20"])?,
-        _ => git(folder, &["status", "--short", "--branch"])?,
+        "diff" => format!("{}\n{}", diff(&["--stat"])?, diff(&[])?),
+        "log" => look(folder, &["log", "--oneline", "-20"])?,
+        _ => look(folder, &["status", "--short", "--branch", "--ignore-submodules=all"])?,
     };
     let mut s: String = out.trim().chars().take(12_000).collect();
     if s.len() < out.trim().len() {

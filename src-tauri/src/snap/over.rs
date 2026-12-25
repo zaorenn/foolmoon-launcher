@@ -206,13 +206,15 @@ pub fn run(mode: Mode) -> Got {
         }
         return Got::Nothing;
     }
-    if BUSY.swap(true, Ordering::AcqRel) {
-        return Got::Nothing;
+    let Some(_taken) = crate::Taken::take(&BUSY) else { return Got::Nothing };
+    struct Down;
+    impl Drop for Down {
+        fn drop(&mut self) {
+            UP.store(0, Ordering::Release);
+        }
     }
-    let got = unsafe { show(mode) }.unwrap_or(Got::Nothing);
-    UP.store(0, Ordering::Release);
-    BUSY.store(false, Ordering::Release);
-    got
+    let _down = Down;
+    unsafe { show(mode) }.unwrap_or(Got::Nothing)
 }
 
 unsafe fn show(mode: Mode) -> Option<Got> {

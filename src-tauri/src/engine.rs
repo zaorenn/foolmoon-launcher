@@ -286,7 +286,9 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
     let size_of = |f: &str| sizes.iter().find(|(p, _)| p == f).map(|(_, s)| *s);
     let main = size_of(m.file).ok_or("the model file is missing on Hugging Face")?;
     let proj = if m.sees { size_of(m.mmproj) } else { None };
-    let engine = if engine_exe().is_none() { Some(engine_asset()?) } else { None };
+    // an engine of long ago does not know the models of today: it is renewed with the next model, when nothing runs on it
+    let old = engine_old() && SERVER.guard().is_none();
+    let engine = if engine_exe().is_none() { Some(engine_asset()?) } else if old { engine_asset().ok() } else { None };
 
     // (status, url, destination, size)
     let mut parts: Vec<(&str, String, PathBuf, u64)> = Vec::new();
@@ -325,7 +327,7 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
     for (status, url, dest, size) in &parts {
         // another download may be fetching the engine: wait for it, and skip it if it is there now
         let _engine = (*status == "engine").then(|| ENGINE_DL.lock().unwrap_or_else(|e| e.into_inner()));
-        if *status == "engine" && engine_exe().is_some() {
+        if *status == "engine" && engine_exe().is_some() && !(old && engine_old()) {
             before += size;
             continue;
         }
@@ -345,13 +347,28 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
     Ok(())
 }
 
+/// The engine was put there more than two months ago.
+fn engine_old() -> bool {
+    engine_exe().and_then(|p| std::fs::metadata(p).ok()?.created().ok()?.elapsed().ok()).is_some_and(|a| a > Duration::from_secs(60 * 86_400))
+}
+
 fn unpack_engine(zip: &Path) -> Result<(), String> {
     let dir = bin();
-    let _ = std::fs::remove_dir_all(&dir);
-    let st = crate::components::unzip(zip, &dir);
+    // the one that works stays until the new one is whole
+    let new = dir.with_extension("new");
+    let _ = std::fs::remove_dir_all(&new);
+    let st = crate::components::unzip(zip, &new);
     let _ = std::fs::remove_file(zip);
-    if st.is_err() || engine_exe().is_none() {
+    let whole = st.is_ok() && crate::components::find_exe(&new, "llama-server.exe", 2).is_some();
+    if whole {
+        stop();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    if !whole || std::fs::rename(&new, &dir).is_err() || engine_exe().is_none() {
+        let _ = std::fs::remove_dir_all(&new);
+        if engine_exe().is_some() {
+            return Ok(());
+        }
         return Err(crate::tools::t("llama-server.exe indirilen arşivden çıkarılamadı; yeniden dene.", "llama-server.exe could not be unpacked from the download; try again."));
     }
     Ok(())
@@ -395,13 +412,20 @@ pub fn move_to(to: &Path) -> Result<(), String> {
         for e in std::fs::read_dir(&from).into_iter().flatten().flatten() {
             let p = e.path();
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if !name.ends_with(".gguf") {
+            // only FoolMoon's own: another program may keep its models in the same folder
+            if !CATALOG.iter().any(|m| gguf_in(&from, m) == p || projector_in(&from, m) == p) {
                 continue;
             }
             let dest = to.join(&name);
             if std::fs::rename(&p, &dest).is_err() {
-                // another drive: copy, then remove the original
-                std::fs::copy(&p, &dest).map_err(|e| e.to_string())?;
+                // another drive: copied under another name until it is whole, then the original goes
+                let half = to.join(format!("{name}.moving"));
+                let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                let done = std::fs::copy(&p, &half).map_err(|e| e.to_string()).and_then(|n| if n == size { std::fs::rename(&half, &dest).map_err(|e| e.to_string()) } else { Err(crate::components::short()) });
+                if let Err(e) = done {
+                    let _ = std::fs::remove_file(&half);
+                    return Err(e);
+                }
                 let _ = std::fs::remove_file(&p);
             }
         }

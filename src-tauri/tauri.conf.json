@@ -68,7 +68,7 @@
     "shortDescription": "A launcher and notch for Windows",
     "longDescription": "FoolMoon replaces the Windows key with a fast keyboard launcher and adds a notch that shows timers, dictation and local agents. Everything runs on your PC.",
     "homepage": "https://github.com/zaorenn/foolmoon-launcher",
-    "license": "MIT",
+    "license": "AGPL-3.0-or-later",
     "resources": { "../THIRD_PARTY.txt": "THIRD_PARTY.txt", "../LICENSE": "LICENSE.txt", "../NOTICE": "NOTICE.txt", "../crates/foolmoon-core/kit/icons/mooncall.ico": "mooncall.ico", "../crates/foolmoon-core/kit/icons/moonplay.ico": "moonplay.ico", "../crates/moonmean/model/moon-meaning.bin": "moon-meaning.bin" },
     "icon": [
       "icons/32x32.png",

@@ -388,6 +388,8 @@ fn file() -> std::path::PathBuf {
 /// What may still happen after FoolMoon was closed and started again: a program or a download that was waited for is another by then.
 fn lasts(w: &Wait, now: u64) -> bool {
     matches!(w.when, When::Friend { .. } | When::Message { .. } | When::Battery { .. } | When::Net | When::Phone) && now < w.since + KEEP_MS
+        // (nobody expects the PC to go off days later, for something said before it was last started)
+        && !matches!(&w.then, Then::Power { act } if act != "lock")
 }
 
 pub fn init(app: AppHandle) {

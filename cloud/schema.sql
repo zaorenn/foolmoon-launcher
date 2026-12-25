@@ -245,9 +245,37 @@ begin
   insert into private.tries (user_id, what) values (me, what_);
   return true;
 end $$;
+-- The maker's tag: given by hand, to an account; nobody can put it on by saying so. `who` is the print of the MoonCall that account uses
+-- (a hash of its public id, which is nowhere else), so friends' apps can tell the real one from somebody who only claims it.
+create table if not exists private.makers (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  who text unique check (who ~ '^[0-9a-f]{64}$')
+);
+alter table private.makers enable row level security;
+revoke all on private.makers from public, anon, authenticated;
+create or replace function public.maker_claim(who_ text) returns boolean
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me();
+begin
+  if who_ is null or who_ !~ '^[0-9a-f]{64}$' then
+    return false;
+  end if;
+  update private.makers m set who = who_ where m.user_id = me;
+  return found;
+end $$;
+revoke execute on function public.maker_claim(text) from public, anon;
+grant execute on function public.maker_claim(text) to authenticated;
+create or replace function public.makers() returns jsonb
+  language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(m.who), '[]'::jsonb) from private.makers m where m.who is not null
+$$;
+revoke execute on function public.makers() from public;
+grant execute on function public.makers() to anon, authenticated;
+
 create or replace function private.card(p public.profiles, pictures boolean) returns jsonb
   language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('handle', p.handle, 'name', p.name, 'about', p.about, 'look', p.look, 'pic', p.pic, 'back', case when pictures then p.back else '' end)
+  select jsonb_build_object('handle', p.handle, 'name', p.name, 'about', p.about, 'look', p.look, 'pic', p.pic, 'back', case when pictures then p.back else '' end,
+    'maker', exists (select 1 from private.makers m where m.user_id = p.user_id))
 $$;
 revoke execute on function private.me(), private.may(text, integer, interval), private.card(public.profiles, boolean) from public, anon, authenticated;
 

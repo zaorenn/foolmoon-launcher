@@ -766,10 +766,7 @@ pub fn card(app: AppHandle, pic: Arc<Pic>, kept: bool, file: Arc<OnceLock<PathBu
                 true
             }
             Act::Trash => {
-                if let Some(p) = path() {
-                    super::shots::forget(&app, &p);
-                }
-                true
+                path().is_none_or(|p| super::shots::forget(&app, &p).is_ok())
             }
             _ => false,
         }

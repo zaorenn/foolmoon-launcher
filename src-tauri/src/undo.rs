@@ -104,6 +104,10 @@ pub fn resave() {
 
 /// A new task starts: what it changes is grouped under the user's request.
 pub fn begin(request: &str) {
+    #[cfg(test)]
+    {
+        *BY.guard() = Some(std::thread::current().id());
+    }
     TASK.fetch_add(1, Ordering::SeqCst);
     *TITLE.guard() = request.chars().take(120).collect();
 }
@@ -114,6 +118,11 @@ fn current() -> u64 {
 
 /// Writes down a change of the running task.
 pub fn record(what: &str, op: Op) {
+    // (tests run side by side, and there is one journal)
+    #[cfg(test)]
+    if BY.guard().is_some_and(|t| t != std::thread::current().id()) {
+        return;
+    }
     let task = current();
     let title = TITLE.guard().clone();
     with(true, |log| {
@@ -398,6 +407,9 @@ pub(crate) fn use_dir(d: PathBuf) {
 /// Held by a test that uses the journal or the notes: there is one of each.
 #[cfg(test)]
 pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
+/// Whose task runs, among tests.
+#[cfg(test)]
+static BY: Mutex<Option<std::thread::ThreadId>> = Mutex::new(None);
 
 #[cfg(test)]
 mod tests {

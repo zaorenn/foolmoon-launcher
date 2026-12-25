@@ -151,9 +151,10 @@ pub fn note(p: &Path, pic: &Pic, app: &str) {
 /// list is open.
 pub fn watch(app: &AppHandle, open: bool) {
     OPEN.store(open, Ordering::Release);
-    if !open || WORKING.swap(true, Ordering::AcqRel) {
+    if !open {
         return;
     }
+    let Some(taken) = crate::Taken::take(&WORKING) else { return };
     let app = app.clone();
     let _ = std::thread::Builder::new().name("foolmoon-shots".into()).spawn(move || {
         use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
@@ -183,13 +184,14 @@ pub fn watch(app: &AppHandle, open: bool) {
             save();
             let _ = app.emit("shots-changed", ());
         }
-        WORKING.store(false, Ordering::Release);
+        drop(taken);
     });
 }
 
 /// To the Recycle Bin, and out of the list.
-pub fn forget(app: &AppHandle, p: &Path) {
-    match crate::files::trash(&p.to_string_lossy()) {
+pub fn forget(app: &AppHandle, p: &Path) -> Result<(), String> {
+    let r = crate::files::trash(&p.to_string_lossy());
+    match &r {
         Ok(()) => {
             with(|n| n.remove(&key(p)));
             save();
@@ -197,6 +199,7 @@ pub fn forget(app: &AppHandle, p: &Path) {
         Err(e) => crate::logs::write("capture", &format!("delete: {e}")),
     }
     let _ = app.emit("shots-changed", ());
+    r.map_err(|e| crate::tools::t(&format!("Silinemedi: {e}"), &format!("Couldn't delete it: {e}")))
 }
 
 /// As a PNG, packed for speed rather than for the last kilobyte.

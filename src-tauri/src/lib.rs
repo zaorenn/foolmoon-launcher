@@ -91,6 +91,7 @@ mod sent;
 mod system;
 mod text;
 mod toast;
+mod trophies;
 mod theme_sync;
 mod tools;
 mod updater;
@@ -141,6 +142,19 @@ pub(crate) trait Lock<T> {
 impl<T> Lock<T> for Mutex<T> {
     fn guard(&self) -> MutexGuard<'_, T> {
         self.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Taken by one at a time, and given back whatever happens to who took it: a panic ends its thread, not what it was busy with.
+pub(crate) struct Taken(&'static AtomicBool);
+impl Taken {
+    pub(crate) fn take(by: &'static AtomicBool) -> Option<Taken> {
+        (!by.swap(true, Ordering::SeqCst)).then_some(Taken(by))
+    }
+}
+impl Drop for Taken {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -678,7 +692,9 @@ pub fn run() {
             winkey::install(handle);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
+            trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
@@ -742,7 +758,12 @@ pub fn run() {
             widgets::widgets_show, widgets::widgets_shape, widgets::widgets_glass, widgets::widgets_covered, market::market_peek, market::wallpaper_thumb, winshell::winshell_status, winshell::winshell_set_dock, winshell::winshell_pick_start, winshell::winshell_apply_dock_style, winshell::winshell_set_shell_guard,
             winshell::winshell_set_tweak, winshell::winshell_apply_preset, winshell::winshell_restore_windows,
             system::quick_controls_get, system::quick_volume_set, system::quick_mute_toggle, system::quick_dark_toggle, system::system_dark, system::quick_open_uri
-        ])
+            ]);
+            move |i| {
+                trophies::saw(i.message.command(), i.message.payload());
+                all(i)
+            }
+        })
         .build(context())
         .expect("error while running FoolMoon")
         .run(|_, event| {
@@ -750,11 +771,15 @@ pub fn run() {
                 // The job ends these with FoolMoon anyway; stopping them here lets the model leave
                 // the GPU and the voice worker finish its file before the process is gone.
                 // the Win key is Windows' (or MoonFiles') again once FoolMoon is gone
+                trophies::save();
                 let _ = foolmoon_core::shared::set_flag("launcherWinKey", false);
                 let _ = foolmoon_core::shared::set_flag("launcherNotch", false);
                 let _ = foolmoon_core::focus::set(None, &[]);
                 let _ = foolmoon_core::shared::set_flag("launcherTaskKey", false);
                 snap::stop_film(true);
+                if let Some(h) = clipboard::HIST.get() {
+                    h.save();
+                }
                 call::stop();
                 engine::stop();
                 whisper::stop();

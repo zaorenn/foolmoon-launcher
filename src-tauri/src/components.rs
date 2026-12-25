@@ -262,8 +262,51 @@ fn disk(e: std::io::Error) -> String {
 /// Streams `url` into `dest` through a .part file, calling `progress(done, total)` a few times a
 /// second. A .part left by an earlier try is continued where it stopped when the server allows,
 /// so a big model does not start over after a dropped connection. Cancelling keeps the .part.
+///
+/// What came is held against the sum its home lists for it (GitHub for a release's file, Hugging Face for a model): a piece of another
+/// version, a broken disk or a copy changed on the way is thrown away.
 pub(crate) fn fetch(url: &str, dest: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<u64, String> {
-    fetch_with(url, dest, &[], cancel, progress)
+    let want = listed_sum(url);
+    let n = fetch_with(url, dest, &[], cancel, progress)?;
+    if let Some(want) = want {
+        let got = crate::updater::sha256_file(dest).map_err(|e| e.to_string())?;
+        if !got.eq_ignore_ascii_case(&want) {
+            let _ = std::fs::remove_file(dest);
+            crate::logs::write("foolmoon", &format!("download thrown away, its sum is {got}, not {want}: {url}"));
+            return Err(crate::tools::t("İnen dosya kaynağındakiyle aynı değil; silindi. Yeniden dene.", "What was downloaded is not what its source lists, so it was deleted. Try again."));
+        }
+    }
+    Ok(n)
+}
+
+/// Which release a GitHub download belongs to: owner/name, the tag (none: the newest) and the file. Pure.
+fn release_of(url: &str) -> Option<(String, Option<String>, String)> {
+    let p: Vec<&str> = url.strip_prefix("https://github.com/")?.split('/').collect();
+    match p[..] {
+        [o, r, "releases", "download", tag, file] => Some((format!("{o}/{r}"), Some(tag.into()), file.into())),
+        [o, r, "releases", "latest", "download", file] => Some((format!("{o}/{r}"), None, file.into())),
+        _ => None,
+    }
+}
+fn is_sum(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+/// The SHA-256 the place a file comes from lists for it, when it lists one (older releases and small text files have none).
+fn listed_sum(url: &str) -> Option<String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(15))).max_redirects(0).max_redirects_will_error(false).http_status_as_error(false).build().into();
+    if let Some((repo, tag, file)) = release_of(url) {
+        let at = tag.map_or("latest".to_string(), |t| format!("tags/{t}"));
+        let mut r = agent.get(&format!("https://api.github.com/repos/{repo}/releases/{at}")).header("User-Agent", "FoolMoon").header("Accept", "application/vnd.github+json").call().ok()?;
+        let v: Value = r.body_mut().read_json().ok()?;
+        let d = v["assets"].as_array()?.iter().find(|a| a["name"] == file.as_str())?["digest"].as_str()?.strip_prefix("sha256:")?.to_string();
+        return is_sum(&d).then_some(d);
+    }
+    if url.starts_with("https://huggingface.co/") && url.contains("/resolve/") {
+        let r = agent.head(url).header("User-Agent", "FoolMoon").call().ok()?;
+        let d = r.headers().get("x-linked-etag")?.to_str().ok()?.trim_matches('"').to_string();
+        return is_sum(&d).then_some(d);
+    }
+    None
 }
 
 /// The same, saying more to the server. A key among `head` stays with that server: it is not
@@ -274,6 +317,8 @@ pub(crate) fn fetch_with(url: &str, dest: &Path, head: &[(&str, &str)], cancel: 
         Some(ext) => dest.with_extension(format!("{ext}.part")),
         None => dest.with_extension("part"),
     };
+    // which file the .part is a piece of: "the newest" is another one next week
+    let mark = part.with_extension("part-of");
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let mut req = agent().get(url).header("User-Agent", "FoolMoon");
     for (k, v) in head {
@@ -284,6 +329,7 @@ pub(crate) fn fetch_with(url: &str, dest: &Path, head: &[(&str, &str)], cancel: 
     }
     let resp = req.call().map_err(crate::tools::unreached)?;
     let code = resp.status().as_u16();
+    let tag = resp.headers().get("etag").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let range = resp.headers().get("content-range").and_then(|v| v.to_str().ok()).and_then(content_range);
     if code == 416 && have > 0 {
         // Whole already only when the server says the file is exactly that long; a .part longer
@@ -299,11 +345,13 @@ pub(crate) fn fetch_with(url: &str, dest: &Path, head: &[(&str, &str)], cancel: 
     if code != 200 && code != 206 {
         return Err(crate::tools::t(&format!("İndirme sunucusu dosyayı vermedi (HTTP {code})."), &format!("The download server didn't give the file (HTTP {code}).")));
     }
-    if code == 206 && range.map(|(start, _)| start) != Some(have) {
+    let another = std::fs::read_to_string(&mark).is_ok_and(|t| !t.is_empty() && !tag.is_empty() && t != tag);
+    if code == 206 && (another || range.map(|(start, _)| start) != Some(have)) {
         // a piece from somewhere else than where the .part stops would corrupt the file
         std::fs::remove_file(&part).map_err(|e| e.to_string())?;
         return fetch_with(url, dest, head, cancel, progress);
     }
+    let _ = std::fs::write(&mark, &tag);
     let len: u64 = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
     let resumed = code == 206;
     let mut done = if resumed { have } else { 0 };
@@ -360,6 +408,7 @@ pub(crate) fn fetch_with(url: &str, dest: &Path, head: &[(&str, &str)], cancel: 
         return Err(short());
     }
     let _ = std::fs::remove_file(dest);
+    let _ = std::fs::remove_file(&mark);
     std::fs::rename(&part, dest).map_err(|e| e.to_string())?;
     progress(done, done);
     Ok(done)

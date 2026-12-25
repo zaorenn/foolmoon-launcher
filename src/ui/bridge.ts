@@ -39,7 +39,8 @@ export const api = {
   launch: (id: string, admin = false) => invoke<void>('app_launch', { id, admin }),
   refreshApps: () => invoke<void>('apps_refresh'),
   typeText: (text: string) => invoke<void>('type_text', { text }),
-  quit: () => invoke<void>('app_quit'),
+  /** Ends FoolMoon. Not `sure`: it says what is going on instead, when something is. */
+  quit: (sure = false) => invoke<string>('app_quit', { sure }),
   winkey: (on: boolean) => invoke<void>('winkey_enable', { on }),
   reveal: (path: string) => invoke<void>('file_reveal', { path }),
   peek: (path: string) => invoke<void>('file_peek', { path }),

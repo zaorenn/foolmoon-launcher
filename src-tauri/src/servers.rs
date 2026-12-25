@@ -182,7 +182,7 @@ pub fn key_for(base: &str) -> Option<String> {
     if base == crate::engine::BASE {
         return Some(crate::engine::key().to_string());
     }
-    all().into_iter().find(|s| s.base == base).and_then(|s| key(&s.id))
+    all().into_iter().filter(|s| s.base == base).find_map(|s| key(&s.id))
 }
 
 /// A request to `base` with the user's key for it, if it has one.
@@ -410,6 +410,10 @@ pub fn save(mut s: Server, key: Option<String>) -> Result<Server, String> {
         set_key(&s.id, k.trim())?;
     }
     let mut list = all();
+    // one entry for an address: with two, whose key goes out would be a guess
+    if let Some(x) = list.iter().find(|x| x.base == s.base && x.id != s.id) {
+        return Err(t(&format!("Bu adres zaten ekli: {}. Onu düzenle.", x.name), &format!("That address is already added: {}. Edit that one.", x.name)));
+    }
     match list.iter_mut().find(|x| x.id == s.id) {
         Some(x) => *x = s.clone(),
         None => list.push(s.clone()),

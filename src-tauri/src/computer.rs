@@ -608,6 +608,38 @@ pub fn allow(call_id: &str) -> Result<(), String> {
     }
 }
 
+/// Programs that carry out what is typed into them.
+const SHELLS: [&str; 16] = ["cmd", "powershell", "pwsh", "powershell_ise", "windowsterminal", "conhost", "openconsole", "wsl", "mintty", "bash", "alacritty", "wezterm-gui", "moonterm", "regedit", "mmc", "taskmgr"];
+
+/// Whether what is typed now would be run as a command: a command line is in front, or the Run box.
+fn runs_what_is_typed() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let h = unsafe { GetForegroundWindow() };
+    let exe = crate::procs::exe_of_window(h).unwrap_or_default();
+    let name = std::path::Path::new(&exe).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    SHELLS.contains(&name.as_str()) || (name == "explorer" && {
+        let mut cls = [0u16; 32];
+        let n = unsafe { windows::Win32::UI::WindowsAndMessaging::GetClassNameW(h, &mut cls) }.max(0) as usize;
+        String::from_utf16_lossy(&cls[..n]) == "#32770"
+    })
+}
+/// Whether these keys open such a place: Win+R, Win+X, and Win alone or Win+S, where a command can be typed too.
+fn opens_shell(combo: &str) -> bool {
+    let keys: Vec<Option<u16>> = combo.split('+').filter(|p| !p.trim().is_empty()).map(|p| vk_of(p).map(|k| k.0)).collect();
+    keys.contains(&Some(0x5B)) && (keys.len() == 1 || b"RXSQ".iter().any(|k| keys.contains(&Some(u16::from(*k)))))
+}
+/// The yes for mouse and keyboard is given once for a task; a command typed with them is asked about each time, as one run directly is.
+fn may_command(call_id: &str, what: &str) -> Result<(), String> {
+    let shown: String = what.chars().take(300).collect();
+    let title = t(&format!("Bu, komut olarak çalışabilir. Yazılsın mı? {shown}"), &format!("This may run as a command. Type it? {shown}"));
+    if crate::moon::ask_permission(call_id, &title, "execute", &json!({"command": what})) {
+        keys_to_app();
+        check()
+    } else {
+        Err(t("Kullanıcı izin vermedi.", "The user denied permission."))
+    }
+}
+
 /// Before the screen is looked at: the switch in Settings holds for eyes as for hands, and a model on the internet is shown it only
 /// after a yes, once for each task.
 fn may_look(call_id: &str) -> Result<(), String> {
@@ -680,7 +712,8 @@ fn vk_of(name: &str) -> Option<(u16, bool)> {
     let k = match n.as_str() {
         "ctrl" | "control" | "strg" => 0x11,
         "shift" => 0x10,
-        "alt" | "option" | "altgr" => 0x12,
+        "alt" | "option" => 0x12,
+        "altgr" => 0xA5,
         "win" | "windows" | "super" | "cmd" | "meta" => 0x5B,
         "enter" | "return" => 0x0D,
         "esc" | "escape" => 0x1B,
@@ -731,7 +764,7 @@ fn vk_of(name: &str) -> Option<(u16, bool)> {
             }
         }
     };
-    let ext = matches!(k, 0x21..=0x28 | 0x2D | 0x2E | 0x5B | 0x5D | 0x90);
+    let ext = matches!(k, 0x21..=0x28 | 0x2D | 0x2E | 0x5B | 0x5D | 0x90 | 0xA5);
     Some((k, ext))
 }
 
@@ -750,7 +783,20 @@ fn kb(vk: u16, ext: bool, up: bool) -> INPUT {
 /// Presses a key combination such as "ctrl+shift+s", "alt+tab" or "enter".
 pub fn hotkey(combo: &str) -> Result<(), String> {
     let mut keys = Vec::new();
-    for part in combo.split('+').map(str::trim).filter(|p| !p.is_empty()) {
+    let parts: Vec<&str> = combo.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
+    // a sign alone ("?") is the keys this keyboard types it with
+    if let [one] = parts[..] {
+        let mut c = one.chars();
+        if let (Some(c), None) = (c.next(), c.next()) {
+            let r = if c.is_ascii_alphanumeric() { 0 } else { unsafe { VkKeyScanW(c as u16) } };
+            for (bit, vk) in [(1, 0x10), (2, 0x11), (4, 0x12)] {
+                if r != -1 && (r >> 8) & bit != 0 {
+                    keys.push((vk, false));
+                }
+            }
+        }
+    }
+    for part in parts {
         keys.push(vk_of(part).ok_or_else(|| format!("{} {part}", t("Bilinmeyen tuş:", "Unknown key:")))?);
     }
     if keys.is_empty() {
@@ -900,7 +946,11 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         }
         "press_keys" => {
             allow(call_id)?;
-            for combo in combos(&s("keys")) {
+            let list = combos(&s("keys"));
+            if list.iter().any(|c| opens_shell(c)) || runs_what_is_typed() {
+                may_command(call_id, &s("keys"))?;
+            }
+            for combo in list {
                 hotkey(&combo)?;
                 std::thread::sleep(Duration::from_millis(80));
             }
@@ -909,6 +959,9 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         }
         "type_here" => {
             allow(call_id)?;
+            if runs_what_is_typed() {
+                may_command(call_id, &s("text"))?;
+            }
             crate::snippets::type_plain(&s("text"));
             if a["enter"].as_bool().unwrap_or(false) {
                 std::thread::sleep(Duration::from_millis(60));

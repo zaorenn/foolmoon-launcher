@@ -131,6 +131,8 @@ struct Moving {
 #[derive(Default)]
 struct State {
     book: Book,
+    /// Who may wear the maker's tag: prints of their ids, as the server says ([`look::print_of`]).
+    makers: HashSet<String>,
     /// Hidden for now, though the book does not say so.
     veil: bool,
     chats: HashMap<String, Chat>,
@@ -666,13 +668,13 @@ impl Engine {
         json!({
             "later": st.book.later,
             "post": st.post,
-            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "unseen": st.book.unseen, "look": look::brief(&st.looks.me, &st.looks.here)},
+            "me": {"id": self.me, "name": st.book.name, "hue": st.book.hue, "status": st.book.status, "unseen": st.book.unseen, "look": look::brief(&st.looks.me, &st.looks.here, st.makers.contains(&look::print_of(&self.me)))},
             "ways": {"helpers": st.book.helpers, "own": st.book.own, "hide": st.book.hide},
             "online": st.relay.is_some(),
             "keep": keep,
             "friends": st.book.friends.iter().map(|f| json!({
                 "id": f.id, "name": f.name, "nick": f.nick, "hue": f.hue, "seen": f.seen, "blocked": f.blocked, "muted": f.muted,
-                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "fade": fade(&f.id), "post": st.post && st.book.post.contains(&f.id), "status": st.status.get(&f.id).filter(|s| !s.unseen), "pool": pool(&f.id), "look": st.looks.friends.get(&f.id).map(|l| look::brief(l, &st.looks.here)),
+                "live": live(&f.id), "last": last(&f.id), "unread": unread(&f.id), "fade": fade(&f.id), "post": st.post && st.book.post.contains(&f.id), "status": st.status.get(&f.id).filter(|s| !s.unseen), "pool": pool(&f.id), "look": st.looks.friends.get(&f.id).map(|l| look::brief(l, &st.looks.here, st.makers.contains(&look::print_of(&f.id)))),
             })).collect::<Vec<_>>(),
             "groups": st.book.rooms.iter().map(|r| json!({
                 "id": r.group.id, "name": r.group.name, "owner": r.group.owner, "joined": r.joined, "muted": r.muted, "mods": r.group.mods, "fade": fade(&r.group.id),

@@ -135,7 +135,10 @@ pub(super) fn start_server(kind: &str, asked: bool) -> bool {
         }
         _ => {
             let Some(exe) = ollama_exe() else { return false };
-            let _ = spawn_quiet(&exe, &["serve"]);
+            // what FoolMoon started goes with FoolMoon
+            if let Some(c) = spawn_quiet(&exe, &["serve"]) {
+                crate::engine::tie_to_app(&c);
+            }
         }
     }
     let mut up = false;

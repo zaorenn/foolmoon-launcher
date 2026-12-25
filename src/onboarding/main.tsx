@@ -388,6 +388,7 @@ function Onboarding() {
   const [prov, setProv] = useState<Provider[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [model, setModel] = useState<{ kind: string; name: string } | null>(null);
+  const again = useRef(false);
   const [dictKey, setDictKey] = useState('RightAlt');
   const [levels, setLevels] = useState<number[]>(() => Array(20).fill(0));
   const [heard, setHeard] = useState('');
@@ -399,7 +400,11 @@ function Onboarding() {
   useEffect(() => {
     applyTheme(theme);
     applyLook(getLook());
-    S.get().then(v => { setS(v); setDictKey(v.dict_key || 'RightAlt'); setAutostart(v.autostart || !v.onboarded); });
+    S.get().then(v => { setS(v); setDictKey(v.dict_key || 'RightAlt'); setAutostart(v.autostart || !v.onboarded);
+      // opened again from Settings: what is chosen already stays chosen
+      again.current = v.onboarded;
+      if (v.onboarded && v.moon_model) setModel({ kind: v.moon_provider, name: v.moon_model });
+    });
     const un = [
       on<number>('dict-level', l => setLevels(v => [...v.slice(1), l])),
       on<{ text: string }>('dict-text', p => setHeard(p.text)),
@@ -413,7 +418,7 @@ function Onboarding() {
     moon.detect(start, kind).then(p => {
       setProv(p);
       setScanning(false);
-      if (!model) {
+      if (!model && !again.current) {
         const running = p.filter(x => x.running && x.models.length);
         for (const want of PREF_MODELS) {
           for (const x of running) {
@@ -508,7 +513,7 @@ function Onboarding() {
     const cur = await S.get().catch(() => s);
     // a choice that could not be saved must not keep anyone on this page; it can be made again in Settings
     if (cur) await S.set({ ...cur, dict_key: dictKey, moon_provider: model?.kind ?? cur.moon_provider, moon_model: model?.name ?? cur.moon_model, lang: langPick, autostart }).catch(e => uiLog('first run settings: ' + String(e)));
-    pref.set('agent', 'moon');
+    if (!again.current) pref.set('agent', 'moon');
     await S.finishOnboarding();
   };
 

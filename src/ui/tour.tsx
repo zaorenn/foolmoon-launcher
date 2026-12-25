@@ -1,6 +1,7 @@
 // A short tour of a window, shown the first time it is opened: a card beside the thing it speaks of, a few steps
 // at most, gone for good with one press. Settings ▸ Guide shows any of them again, or turns them all off.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { Ic } from './icons';
 import { emit, lang, on } from './bridge';
 import { readJSON } from './safe';
@@ -92,7 +93,7 @@ export function Tour({ id, onEnd }: { id: TourId; onEnd: () => void }) {
         <div>
           <span className="tour-dots" aria-hidden="true">{words.map((_, i) => <i key={i} className={i === n ? 'on' : ''} />)}</span>
           {next > 0 && <button type="button" className="tour-skip" onClick={onEnd}>{T.skip}</button>}
-          <button type="button" className="tour-go" onClick={() => (next > 0 ? setN(next) : onEnd())}>{next > 0 ? T.next : <><Ic n="check" sw={2.2} size={13} />{T.done}</>}</button>
+          <button type="button" className="tour-go" onClick={() => { if (next > 0) return setN(next); invoke('trophies_did', { id: 'tour' }).catch(() => {}); onEnd(); }}>{next > 0 ? T.next : <><Ic n="check" sw={2.2} size={13} />{T.done}</>}</button>
         </div>
       </div>
     </>

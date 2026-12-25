@@ -255,7 +255,13 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
     let mut tries = 0;
     let resp = loop {
         ensure_context(base, model, need);
-        let resp = post_chat(base, &body, Duration::from_secs(600)).map_err(|e| unreached(base, e))?;
+        let (b, v) = (base.to_string(), body.clone());
+        let resp = match aside(move || post_chat(&b, &v, Duration::from_secs(600))) {
+            Some(r) => r.map_err(|e| unreached(base, e))?,
+            // stopped before the first word: the turn sees that it was
+            None if cancelled() => return Ok((String::new(), Vec::new())),
+            None => return Err(crate::tools::t("Model sunucusu cevap vermedi.", "The model server did not answer.")),
+        };
         let code = resp.status().as_u16();
         if code == 200 {
             break resp;
@@ -289,7 +295,16 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
         }
         return Err(crate::servers::chat_error(code, &t));
     };
-    let reader = BufReader::new(resp.into_body().into_reader());
+    // read on a thread of its own, which ends with the reply or with nobody taking its lines
+    let (tx, lines) = std::sync::mpsc::sync_channel::<String>(64);
+    std::thread::Builder::new().name("foolmoon-reply".into()).spawn(move || {
+        for line in BufReader::new(resp.into_body().into_reader()).lines() {
+            let Ok(line) = line else { break };
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    }).map_err(|e| e.to_string())?;
     // shared with `out` below, which adds to it while the loop reads it
     let said = std::cell::RefCell::new(String::new());
     let mut calls: Vec<Call> = Vec::new();
@@ -320,12 +335,13 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
         Lane::Call if s.is_empty() => written.push(std::mem::take(&mut cur)),
         Lane::Call => cur.push_str(s),
     };
-    for line in reader.lines() {
+    loop {
+        let line = heard(&lines);
         if cancelled() {
             whole = true;
             break;
         }
-        let Ok(line) = line else { break };
+        let Some(line) = line else { break };
         let v = if let Some(data) = line.strip_prefix("data:") {
             let data = data.trim();
             if data == "[DONE]" {
@@ -545,6 +561,29 @@ pub fn prompt(text: &str) -> Result<String, String> {
     one_turn(text, turn)
 }
 
+/// A mistake inside a turn ends that turn with a word, not MoonAgent (what happened is in the log).
+pub(super) fn whole(go: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or_else(|_| Err(crate::tools::t("Bir iç hata oldu, bu iş yarıda kaldı. Yeniden sorabilirsin.", "Something went wrong inside and this was left half done. You can ask again.")))
+}
+
+/// The next of what another thread sends, given up when the user says stop: "stop" is heard while a model is still being loaded or has
+/// gone quiet. What is left behind ends by itself, and nobody takes its answer.
+fn heard<T>(rx: &std::sync::mpsc::Receiver<T>) -> Option<T> {
+    loop {
+        match rx.recv_timeout(Duration::from_millis(60)) {
+            Ok(v) => return Some(v),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !cancelled() => {}
+            Err(_) => return None,
+        }
+    }
+}
+/// Does `work` on a thread of its own and waits for it as `heard` does.
+pub(super) fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new().name("foolmoon-ask".into()).spawn(move || { let _ = tx.send(work()); }).ok()?;
+    heard(&rx)
+}
+
 /// The same for whoever thinks in it.
 pub(super) fn one_turn(text: &str, go: impl Fn(&str) -> Result<String, String>) -> Result<String, String> {
     if BUSY.load(Ordering::SeqCst) {
@@ -556,9 +595,7 @@ pub(super) fn one_turn(text: &str, go: impl Fn(&str) -> Result<String, String>) 
         }
         REPLACED.store(false, Ordering::SeqCst);
     }
-    if BUSY.swap(true, Ordering::SeqCst) {
-        return Err("MoonAgent is busy".into());
-    }
+    let Some(taken) = crate::Taken::take(&BUSY) else { return Err("MoonAgent is busy".into()) };
     CANCEL.store(false, Ordering::Relaxed);
     crate::computer::new_turn();
     crate::code::new_turn();
@@ -566,10 +603,13 @@ pub(super) fn one_turn(text: &str, go: impl Fn(&str) -> Result<String, String>) 
     crate::cards::new_turn();
     crate::guard::asked(text);
     crate::undo::begin(text);
-    let r = go(text);
+    let r = whole(|| go(text));
+    if r.is_ok() && !cancelled() {
+        crate::trophies::did("moon", 1);
+    }
     crate::undo::finish();
     let replaced = REPLACED.load(Ordering::SeqCst);
-    BUSY.store(false, Ordering::SeqCst);
+    drop(taken);
     if replaced {
         return Ok("cancelled".into());
     }
@@ -836,6 +876,9 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             return Ok("cancelled".into());
         }
         let (mut said, mut calls) = complete(&base, &model, msgs)?;
+        if cancelled() && calls.is_empty() && said.trim().is_empty() {
+            return Ok("cancelled".into());
+        }
         if calls.is_empty() && !pressed && !cancelled() && announces(&said) {
             // "Minecraft'ı başlatıyorum." and nothing called: after list_games Qwen 3.5 9B ended
             // the round so two times in six, and no game started. The round is asked for again as
@@ -861,7 +904,8 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             let mut nudge = msgs.clone();
             let ask = if crate::tools::tr() { "(Az önce olanları bana kısaca, düz cümlelerle anlat.)" } else { "(Tell me briefly, in plain words, what just happened.)" };
             nudge.push(json!({"role":"user","content": ask}));
-            said = complete_plain(&base, &model, &nudge, false).unwrap_or_default();
+            let (b, m) = (base.clone(), model.clone());
+            said = aside(move || complete_plain(&b, &m, &nudge, false).unwrap_or_default()).unwrap_or_default();
             if said.trim().is_empty() && round > 1 {
                 said = last_tool_result(turn).unwrap_or_else(|| if crate::tools::tr() { "Tamam.".into() } else { "Done.".into() });
             }
@@ -981,7 +1025,7 @@ pub(super) fn one_tool(id: &str, name: &str, args: &Value) -> (bool, String, Str
     } else if (crate::guard::needs_ok(name, args) || crate::perms::must_ask(name, args)) && !ask() {
         Err(if tr { "Kullanıcı izin vermedi.".to_string() } else { "The user denied permission.".to_string() })
     } else {
-        crate::tools::run(id, name, args)
+        crate::tools::run(id, name, args).inspect(|_| crate::trophies::did("task", 1))
     };
     crate::cards::used(name);
     let (ok, out) = match res {

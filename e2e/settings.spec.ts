@@ -6,7 +6,7 @@ test('every page opens', async ({ page }) => {
   await open(page, 'settings', { size: SIZE });
   const nav = page.locator('nav > button');
   // eight lines: the pages belong together in four groups, and only the open page's group shows them
-  await expect(nav).toHaveText(['Home', 'Discover', 'Desktop', 'Moon', 'Together', 'This PC', 'Privacy', 'Account', 'Guide', 'About']);
+  await expect(nav).toHaveText(['Home', 'Discover', 'Desktop', 'Moon', 'Together', 'This PC', 'Privacy', 'Account', 'Achievements', 'Guide', 'About']);
   for (const name of TABS) {
     await toPage(page, name);
     await expect(nav.filter({ hasText: name })).toHaveClass(/\bon\b/);

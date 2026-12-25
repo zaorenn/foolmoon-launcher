@@ -496,9 +496,22 @@ fn watch_games() {
         Ok(w) => std::mem::forget(w), // for as long as FoolMoon runs
         Err(e) => crate::logs::write("foolmoon", &format!("the shared settings are not watched: {e}")),
     }
-    let _ = std::thread::Builder::new().name("foolmoon-ac-watch".into()).spawn(|| loop {
+    let _ = std::thread::Builder::new().name("foolmoon-ac-watch".into()).spawn(|| {
+      let (mut front, mut since, mut looked) = (0isize, std::time::Instant::now(), None::<std::time::Instant>);
+      let mut ac: Option<String> = None;
+      loop {
         let s = crate::settings::stored();
-        let ac = if s.hook_in_games { None } else { crate::computer::anti_cheat() };
+        // every program there is gone through: often after another window came to the front (a game starts), now and then otherwise
+        let f = crate::fg::front_now().0 as isize;
+        if f != front {
+            (front, since) = (f, std::time::Instant::now());
+        }
+        let gap = std::time::Duration::from_secs(if since.elapsed().as_secs() < 40 { 4 } else { 20 });
+        if s.hook_in_games {
+            (ac, looked) = (None, None);
+        } else if looked.is_none_or(|t| t.elapsed() >= gap) {
+            (ac, looked) = (crate::computer::anti_cheat(), Some(std::time::Instant::now()));
+        }
         FULLSCREEN_FRONT.store(if s.hook_in_games { false } else { crate::notch::fullscreen_in_front() }, Ordering::Relaxed);
         let was = PAUSE.load(Ordering::Relaxed) & BY_GAME != 0;
         if let Some(name) = &ac {
@@ -512,6 +525,7 @@ fn watch_games() {
             set_pause(BY_GAME, ac.is_some());
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
+      }
     });
 }
 

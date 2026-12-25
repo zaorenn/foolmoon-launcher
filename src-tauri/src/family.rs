@@ -45,6 +45,11 @@ const FAMILY: &[Member] = &[
     Member { id: "moonnotes", name: "MoonNotes", repo: "zaorenn/moonnotes", dir: "MoonNotes", exe: "moonnotes-app.exe", setup: "MoonNotes", license: "AGPL-3.0", runs: &["moonnotes-app.exe"] },
 ];
 
+/// How many of the apps are on this PC.
+pub fn count() -> u32 {
+    FAMILY.iter().filter(|m| m.program().is_some()).count() as u32
+}
+
 pub fn has_app(id: &str) -> bool {
     member(id).is_some_and(|m| m.program().is_some())
 }
@@ -248,9 +253,7 @@ fn ask(m: &'static Member, key: Option<&str>, beta: bool) -> Found {
 
 /// Asks GitHub about every app at once. What was known stays when it cannot be reached.
 pub fn check(app: &AppHandle) {
-    if CHECKING.swap(true, Ordering::AcqRel) {
-        return;
-    }
+    let Some(taken) = crate::Taken::take(&CHECKING) else { return };
     let _ = app.emit("family", ());
     let beta = crate::settings::stored().update_beta;
     let key = key();
@@ -267,7 +270,7 @@ pub fn check(app: &AppHandle) {
         }
     });
     CHECKED.store(foolmoon_core::shared::now_ms(), Ordering::Relaxed);
-    CHECKING.store(false, Ordering::Release);
+    drop(taken);
     // each app says it itself too, without looking for updates of its own
     for c in page().apps {
         let _ = foolmoon_core::apps::set_newer(c.id, c.latest.as_ref().filter(|_| c.newer).map(|u| u.version.as_str()));

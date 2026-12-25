@@ -41,11 +41,11 @@ fn place_file() -> PathBuf {
 }
 
 /// Whether a program that ended with this code crashed. Windows ends programs at sign-out with codes of the same kind, and
-/// Task Manager or an installer with 1. Pure.
+/// Task Manager or an installer with 1. 101 is a panic on the main thread. Pure.
 fn crashed(code: u32) -> bool {
     const CTRL_C: u32 = 0xC000_013A;
     const DLL_INIT_FAILED: u32 = 0xC000_0142;
-    code >= 0xC000_0000 && !matches!(code, CTRL_C | DLL_INIT_FAILED) || code == 0x8000_0003
+    code >= 0xC000_0000 && !matches!(code, CTRL_C | DLL_INIT_FAILED) || matches!(code, 0x8000_0003 | 101)
 }
 
 /// How many of the crashes belong to the trouble at `now`. Pure.
@@ -60,6 +60,7 @@ fn name_of(code: u32) -> &'static str {
         0xC000_0409 => "stopped itself",
         0xC000_00FD => "stack overflow",
         0xC000_001D => "illegal instruction",
+        101 => "panic",
         _ => "crash",
     }
 }
@@ -180,11 +181,11 @@ mod tests {
 
     #[test]
     fn only_a_crash_brings_it_back() {
-        for code in [0xC000_0005, 0xC000_0374, 0xC000_0409, 0xC000_00FD, 0x8000_0003] {
+        for code in [0xC000_0005, 0xC000_0374, 0xC000_0409, 0xC000_00FD, 0x8000_0003, 101] {
             assert!(crashed(code), "{code:#x}");
         }
         // quit, Task Manager and the installer, sign-out
-        for code in [0, 1, 2, 101, 0xC000_013A, 0xC000_0142, 0x4001_0004] {
+        for code in [0, 1, 2, 0xC000_013A, 0xC000_0142, 0x4001_0004] {
             assert!(!crashed(code), "{code:#x}");
         }
     }

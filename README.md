@@ -459,7 +459,10 @@ and one focus session, straight from one another on this PC, with no server betw
   sealed on the server, up to 30 days, and is deleted there once they have it. Without an account it waits on your PC until you are both on.
 - A friend's file shows its name, size and kind first and is taken by holding the button. Programs carry a warning, nothing opens by
   itself, and Windows is told that the file came from outside.
-- A profile, free down to the last frame: a picture or GIF of your own, another as the cover, two colours, frames, a few words.
+- A profile, free down to the last frame: a picture or GIF of your own, another as the cover, two colours, frames, a few words, name
+  styles and up to three tags. Some tags are for everybody, the others are earned.
+- Achievements (Settings ▸ Achievements): 47 small goals, each showing one thing FoolMoon can do, with up to three steps. They give tags,
+  grow your moon from new moon to eclipse, and open more frames, covers, effects and name styles. Nothing can be bought.
 - Whoever shares a screen decides whether others may draw on it; whoever watches decides how loud it is for them.
 - A backup that outlives the PC, if you turn it on: your conversations sealed in your FoolMoon account, 25 MB for each person. You see
   how much each one takes and leave out what you like. Nobody else's PC holds anything of yours.
@@ -811,6 +814,9 @@ something you ask for:
   If you choose a username, the profile you made in MoonCall (name, about, colours, picture, cover) is kept on the account server, readable for
   signed-in people who type that name in full. A friend request and its answer pass through that server; calls and files never do.
   Turning the username off deletes the profile and the open requests there; the bare name stays reserved for you for 30 days.
+- **Achievements** are counted on this PC: how often you did a thing, never what it was. Friends see the tags you choose to wear and your
+  moon's phase, nothing else. The counts go along in your backup, and counting can be turned off. While a friend says to wear the maker's
+  tag, the account server is asked for the short list of who really may, at most once a day and without saying who asks.
 - **The store** is asked for when you open it. What you put in is public, with your username beside it. The server counts likes and uses of
   signed-in people.
 - **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
@@ -978,6 +984,7 @@ src-tauri/src/        Rust back end
   call.rs             holds MoonCall's engine while it is on, rings, passes its events to the windows
   play/               MoonPlay: the shops' games, play time, copies of saves, prices
   hear.rs             listening along with a friend: keeps the player here level with theirs
+  trophies.rs         achievements: what is counted, and what it opens
   pals.rs             MoonCall's friends by name, in what is said to MoonAgent
   snap/               screenshots, recordings, text and colours from the screen
   remake/             a file as something else: pictures, PDFs, films, GIFs, sound

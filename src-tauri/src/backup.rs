@@ -20,7 +20,7 @@ pub fn make(prefs: &Map<String, Value>) -> Value {
     let st = crate::snippets::Store::get();
     let snippets = serde_json::to_value(&*st.snippets.guard()).unwrap_or(Value::Null);
     let links = serde_json::to_value(&*st.links.guard()).unwrap_or(Value::Null);
-    json!({"foolmoon": "backup", "version": env!("CARGO_PKG_VERSION"), "made": crate::chats::now_ms(), "settings": s, "snippets": snippets, "links": links, "prefs": only_prefs(prefs)})
+    json!({"foolmoon": "backup", "version": env!("CARGO_PKG_VERSION"), "made": crate::chats::now_ms(), "settings": s, "snippets": snippets, "links": links, "trophies": crate::trophies::carry(), "prefs": only_prefs(prefs)})
 }
 
 fn only_prefs(p: &Map<String, Value>) -> Map<String, Value> {
@@ -69,6 +69,7 @@ pub fn restore(b: &Value, tr: bool) -> Result<(Map<String, Value>, usize), Strin
     }
     let cur = serde_json::to_value(crate::settings::get()).map_err(|e| e.to_string())?;
     crate::settings::set(fitted(cur, &b["settings"]));
+    crate::trophies::take(&b["trophies"]);
 
     let st = crate::snippets::Store::get();
     let mut n = 0;

@@ -41,3 +41,12 @@
 @keyframes edge-turn{to{rotate:1turn}}
 @keyframes edge-beat{50%{scale:1.07;opacity:.45}}
 .av2 .face .edge,.mav .face .edge{box-shadow:none!important}
+/* frames that come with the phases of the moon (Settings ▸ Achievements) */
+.face .edge:is(.phases,.constellation,.comet){stroke:none}
+.face .edge.phases .sat{fill:hsl(var(--hue2) 40% 82%)}
+.face .edge.phases .off{fill:hsl(var(--hue2) 20% 40%)}
+.face .edge.constellation path{fill:none;stroke:hsl(var(--hue2) 60% 72%/.6);stroke-width:.8}
+.face .edge.tide{stroke-width:1.700;stroke-linejoin:round}
+.face .edge.eclipse{stroke:#f0c36a;stroke-width:1.500;filter:drop-shadow(0 0 2.500px #f0a63a)}
+.face .edge.eclipse .sat{fill:#ffe9b8}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.bigav,.pfpick button:hover) .edge:is(.tide,.phases,.comet,.constellation,.eclipse){animation:edge-turn 14s linear infinite}

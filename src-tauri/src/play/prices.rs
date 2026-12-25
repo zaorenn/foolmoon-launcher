@@ -147,7 +147,7 @@ fn steam_ask(ids: &[String], what: Value) -> Result<Vec<Value>, String> {
 
 /// "$2.99", "₺96,50", "2,99€", "1.499,00 TL": which money it is, where the shop does not say it any other way.
 fn sign(s: &str) -> Option<&'static str> {
-    [("TL", "TRY"), ("₺", "TRY"), ("€", "EUR"), ("£", "GBP"), ("CDN$", "CAD"), ("A$", "AUD"), ("R$", "BRL"), ("zł", "PLN"), ("₴", "UAH"), ("₹", "INR"), ("¥", "JPY"), ("₩", "KRW"), ("CHF", "CHF"), ("руб", "RUB"), ("₸", "KZT"), ("kr", "NOK"), ("$", "USD")].iter().find(|(a, _)| s.contains(a)).map(|x| x.1)
+    [("TL", "TRY"), ("₺", "TRY"), ("€", "EUR"), ("£", "GBP"), ("CDN$", "CAD"), ("A$", "AUD"), ("R$", "BRL"), ("zł", "PLN"), ("₴", "UAH"), ("₹", "INR"), ("¥", "JPY"), ("₩", "KRW"), ("CHF", "CHF"), ("руб", "RUB"), ("₸", "KZT"), ("kr", "NOK"), ("US$", "USD"), ("NZ$", "NZD"), ("HK$", "HKD"), ("NT$", "TWD"), ("MX$", "MXN"), ("Mex$", "MXN"), ("CLP$", "CLP"), ("COL$", "COP"), ("ARS$", "ARS"), ("S$", "SGD"), ("$", "USD")].iter().find(|(a, _)| s.contains(a)).map(|x| x.1)
 }
 pub fn steam_price(v: &Value) -> Option<Price> {
     let id = v["appid"].as_u64()?;

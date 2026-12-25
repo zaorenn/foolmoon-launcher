@@ -30,6 +30,8 @@ pub(super) struct Person {
     got: Vec<String>,
     /// Asks the user was told about.
     told: Vec<String>,
+    /// The MoonCall the server was told of, in case the maker's tag is this account's.
+    print: String,
     /// The name whose profile was taken away for privacy, and comes back with the full moon.
     rests: String,
 }
@@ -121,7 +123,7 @@ fn publish(st: &mut State, handle: &str, asks: bool) -> Result<String, String> {
 fn send(st: &mut State, mine: &Value, picture: impl Fn(&str) -> Option<Vec<u8>>, handle: &str, asks: bool) -> Result<String, String> {
     let look: Look = serde_json::from_value(mine["look"].clone()).unwrap_or_default();
     let mut body = json!({"handle_": handle, "name_": mine["name"], "about_": look.about, "asks_": asks,
-        "look_": {"hue": mine["hue"], "hue2": look.hue2, "cover": look.cover, "edge": look.edge, "effect": look.effect}});
+        "look_": {"hue": mine["hue"], "hue2": look.hue2, "cover": look.cover, "edge": look.edge, "effect": look.effect, "ink": look.ink, "tags": look.tags, "moon": look.moon}});
     let ids = [look.pic, look.back];
     let hash = blake3::hash(format!("{body}{ids:?}").as_bytes()).to_hex().to_string();
     if hash == st.person.hash && !st.person.handle.is_empty() {
@@ -146,7 +148,9 @@ fn card(v: &Value) -> Value {
     let hue = |k: &str| v["look"][k].as_u64().map(|h| (h % 360) as u16);
     let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
     let l = |k: &str| v["look"][k].as_str().unwrap_or_default().to_string();
-    let k = tidy(Look { hue2: hue("hue2"), cover: l("cover"), edge: l("edge"), effect: l("effect"), about: s("about"), ..Look::default() });
+    let k = tidy(Look { hue2: hue("hue2"), cover: l("cover"), edge: l("edge"), effect: l("effect"), ink: l("ink"), moon: v["look"]["moon"].as_u64().map(|m| m.min(255) as u8),
+        // (the maker's tag stands there when the server says so, not when the look does)
+        tags: v["look"]["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).filter(|t| *t != mooncall::look::MAKER || v["maker"] == true).map(String::from).collect(), about: s("about"), ..Look::default() });
     let pic = |k: &str| v[k].as_str().filter(|p| unb64(p).is_some_and(|b| fine(&b))).unwrap_or_default().to_string();
     json!({"id": s("id"), "handle": s("handle"), "name": mooncall::wire::name(&s("name")), "hue": hue("hue").unwrap_or(224), "look": k, "pic": pic("pic"), "back": pic("back"),
         "me": v["me"] == true, "asks": v["asks"] != false, "asked": v["asked"] == true, "blocked": v["blocked"] == true})
@@ -183,6 +187,63 @@ fn news(st: &mut State) -> Result<Vec<Value>, String> {
     Ok(v["came"].as_array().into_iter().flatten().map(card).collect())
 }
 
+/// Who may wear the maker's tag, as the server last said it: prints, no names.
+static MAKERS: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+fn makers_file() -> std::path::PathBuf {
+    crate::store::dir().join("makers.json")
+}
+/// Asked once a day at most, and only while a friend says to wear it; nothing of who asks or about whom goes along.
+fn makers() {
+    static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    use std::sync::atomic::Ordering::Relaxed;
+    let now = crate::chats::now_ms() / 1000;
+    if MAKERS.guard().is_none() {
+        *MAKERS.guard() = Some(crate::store::read(&makers_file()).unwrap_or_default());
+    }
+    if now > ASKED.load(Relaxed) && crate::call::engine().is_some_and(|e| e.claims_maker()) {
+        // (one that did not answer is asked again in an hour)
+        ASKED.store(now + 3600, Relaxed);
+        if let Ok(v) = ask("POST", "/rest/v1/rpc/makers", "", &json!({})) {
+            let list: std::collections::HashSet<String> = v.as_array().into_iter().flatten().filter_map(|w| w.as_str()).filter(|w| w.len() == 64).take(100).map(String::from).collect();
+            let _ = crate::store::write(&makers_file(), &serde_json::to_vec(&list).unwrap_or_default());
+            *MAKERS.guard() = Some(list);
+            ASKED.store(now + 86_400, Relaxed);
+        }
+    }
+    if let (Some(e), Some(m)) = (crate::call::engine(), MAKERS.guard().clone()) {
+        e.set_makers(m);
+    }
+}
+/// This PC's own MoonCall may wear it.
+pub fn am_maker() -> bool {
+    crate::call::engine().is_some_and(|e| MAKERS.guard().as_ref().is_some_and(|m| m.contains(&e.my_print())))
+}
+/// Whose account the tag was given to says once which MoonCall is theirs.
+fn claim(st: &mut State) {
+    let Some(print) = crate::call::engine().map(|e| e.my_print()) else { return };
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = crate::chats::now_ms() / 1000;
+    if st.person.print == print || now < NEXT.swap(now + 3600, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    if let Ok(v) = rpc(st, "maker_claim", json!({"who_": print})) {
+        // (it may still be given to this account: asked again tomorrow)
+        NEXT.store(now + 86_400, std::sync::atomic::Ordering::Relaxed);
+        if v == true {
+            st.person.print = print.clone();
+            let _ = save(st);
+            let list = {
+                let mut m = MAKERS.guard();
+                let list = m.get_or_insert_with(Default::default);
+                list.insert(print);
+                serde_json::to_vec(list).unwrap_or_default()
+            };
+            let _ = crate::store::write(&makers_file(), &list);
+            makers();
+        }
+    }
+}
+
 static LOOP: OnceLock<std::thread::Thread> = OnceLock::new();
 /// The profile was changed in MoonCall.
 pub fn changed() {
@@ -199,9 +260,15 @@ pub fn start(app: AppHandle) {
         std::thread::sleep(Duration::from_secs(20));
         loop {
             {
+                if !quiet() {
+                    makers();
+                }
                 let _turn = TURN.guard();
                 let mut st = load();
                 if !st.user_id.is_empty() && !st.again && !crate::veil::closed() {
+                    if !quiet() {
+                        claim(&mut st);
+                    }
                     // (what could not be done when the level was chosen is done now)
                     let _ = rest(&mut st, quiet());
                     if !quiet() && crate::call::engine().is_some() {

@@ -102,9 +102,17 @@ fn ask(call_id: &str, name: &str, args: &Value) -> Result<(), String> {
 /// What a permission card asks, as short as it can be: "Spotify kapatılsın mı?".
 pub fn question(name: &str, a: &Value) -> String {
     let app = s(a, "name");
+    // what would go with it is said when it is more than the one window
+    let going = if name == "close_app" { crate::procs::would_close(app) } else { Vec::new() };
+    let going = if going.len() > 1 || going.iter().any(|t| !t.fold().contains(&app.fold())) {
+        let more = if going.len() > 4 { format!(" +{}", going.len() - 4) } else { String::new() };
+        format!(" ({}{more})", going.iter().take(4).map(|t| short(t)).collect::<Vec<_>>().join(" · "))
+    } else {
+        String::new()
+    };
     let (trq, enq) = match name {
-        "close_app" if b(a, "force") => (format!("{app} zorla kapatılsın mı?"), format!("Force {app} to close?")),
-        "close_app" => (format!("{app} kapatılsın mı?"), format!("Close {app}?")),
+        "close_app" if b(a, "force") => (format!("{app} zorla kapatılsın mı?{going}"), format!("Force {app} to close?{going}")),
+        "close_app" => (format!("{app} kapatılsın mı?{going}"), format!("Close {app}?{going}")),
         "delete_path" => (format!("{} silinsin mi?", short(s(a, "path"))), format!("Delete {}?", short(s(a, "path")))),
         "empty_recycle_bin" => ("Geri dönüşüm kutusu boşaltılsın mı?".into(), "Empty the Recycle Bin?".into()),
         "system_power" => {
@@ -123,7 +131,13 @@ pub fn question(name: &str, a: &Value) -> String {
             let cmd = path(s(a, "folder")).ok().and_then(|f| crate::code::command_for(&f, s(a, "action"))).unwrap_or_default();
             (format!("“{cmd}” çalışsın mı? Projenin kendi betikleri çalışır."), format!("Run “{cmd}”? The project's own scripts will run."))
         }
-        "git_commit" => ("Değişiklikler commit'lensin mi?".into(), "Commit the changes?".into()),
+        "git_commit" => {
+            let files = path(s(a, "folder")).ok().map(|f| crate::code::changed(&f)).unwrap_or_default();
+            let n = files.len();
+            let shown = files.iter().take(8).cloned().collect::<Vec<_>>().join(", ");
+            let more = if n > 8 { format!(" +{}", n - 8) } else { String::new() };
+            (format!("Bu {n} dosyadaki değişiklikler commit'lensin mi? {shown}{more}"), format!("Commit the changes in these {n} files? {shown}{more}"))
+        },
         "open_path" => (format!("{} açılsın mı? Program ya da betikse çalışır.", short(s(a, "path"))), format!("Open {}? A program or script will run.", short(s(a, "path")))),
         "run_powershell" => ("Bu PowerShell komutu çalışsın mı?".into(), "Run this PowerShell command?".into()),
         "open_url" => (format!("{} açılsın mı?", host_of(s(a, "url"))), format!("Open {}?", host_of(s(a, "url")))),
@@ -568,7 +582,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             if !(url.starts_with("http://") || url.starts_with("https://")) {
                 return Err(t("Yalnızca http/https adresleri okunur.", "Only http/https pages can be read."));
             }
-            let html = get_text(&url)?;
+            let html = get_public(&url)?;
             let title = between(&html, "<title", "</title>").map(|t| page_text(t.split_once('>').map(|x| x.1).unwrap_or(t))).unwrap_or_default();
             let mut text: String = page_text(&html).chars().take(15_000).collect();
             if text.trim().is_empty() {

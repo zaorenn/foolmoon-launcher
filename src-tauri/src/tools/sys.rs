@@ -323,7 +323,9 @@ pub(super) fn open_app(name: &str) -> Result<String, String> {
             return Ok(t(&format!("{} açıldı.", a.name), &format!("Opened {}.", a.name)));
         }
     }
-    if let Some(p) = which(name) {
+    // a program that signs out or changes Windows as soon as it starts is not an app to open
+    const NOT_APPS: [&str; 9] = ["logoff", "tsdiscon", "shutdown", "systemreset", "sysprep", "wininit", "winlogon", "rundll32", "reset"];
+    if let Some(p) = which(name).filter(|p| !p.file_stem().is_some_and(|s| NOT_APPS.contains(&s.to_string_lossy().to_lowercase().as_str()))) {
         crate::shell::open(&p.to_string_lossy(), "open")?;
         return Ok(t(&format!("{name} açıldı."), &format!("Opened {name}.")));
     }

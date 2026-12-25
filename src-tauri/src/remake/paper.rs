@@ -68,7 +68,8 @@ pub fn to_pictures(from: &Path, at: &mut dyn FnMut(f64)) -> Result<Vec<PathBuf>,
     use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
     let no = |_| t(&format!("Bu PDF açılamadı: {}", stem(from)), &format!("That PDF couldn't be opened: {}", stem(from)));
     let doc = (|| PdfDocument::LoadFromFileAsync(&StorageFile::GetFileFromPathAsync(&HSTRING::from(from.as_os_str()))?.get()?)?.get())().map_err(no)?;
-    let n = doc.PageCount().map_err(no)?.min(500);
+    let n = doc.PageCount().map_err(no)?;
+    let wide = n.to_string().len().max(2);
     let draw = |i: u32| -> windows::core::Result<Vec<u8>> {
         let page = doc.GetPage(i)?;
         let o = PdfPageRenderOptions::new()?;
@@ -96,7 +97,7 @@ pub fn to_pictures(from: &Path, at: &mut dyn FnMut(f64)) -> Result<Vec<PathBuf>,
             break;
         }
         let img = image::load_from_memory(&draw(i).map_err(no)?).map_err(|e| e.to_string())?;
-        let p = if n > 1 { dir.join(format!("{} {:02}.jpg", stem(from), i + 1)) } else { one.clone() };
+        let p = if n > 1 { dir.join(format!("{} {:0wide$}.jpg", stem(from), i + 1)) } else { one.clone() };
         std::fs::write(&p, jpg(&img, 90)?).map_err(|e| e.to_string())?;
         out.push(p);
         at((i + 1) as f64 / n as f64);

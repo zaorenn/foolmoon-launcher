@@ -62,6 +62,7 @@ fn change(f: impl FnOnce(&mut Day)) {
 }
 
 pub fn focused(minutes: u32) {
+    crate::trophies::did("focus", minutes);
     change(|d| d.focus_min += minutes);
 }
 

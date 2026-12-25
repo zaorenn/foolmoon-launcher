@@ -160,24 +160,52 @@ pub fn processes() -> Vec<Proc> {
     out
 }
 
-fn matches(query: &str, exe: &str, title: &str) -> bool {
+/// How well a name fits a program or its window, the best first: 0 its own name or one it is known by, 1 the name with words around it
+/// ("Discord app"), 2 the beginning of its name ("epicgames"), 3 whole words of the window's title. Only the best that fits is meant:
+/// "word" is Word when Word is open, not the browser that has "Word tips" in its title.
+fn rank(query: &str, exe: &str, title: &str) -> Option<u8> {
     let q = query.trim().fold();
     let q = q.strip_suffix(".exe").unwrap_or(&q);
-    if q.is_empty() {
-        return false;
+    fn words(t: &str) -> Vec<&str> {
+        t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect()
     }
     let s = stem(exe);
-    if s == q {
-        return true;
+    let (qw, sw) = (words(q), words(&s));
+    if qw.is_empty() || sw.is_empty() {
+        return None;
     }
-    // "a" or "co" must not close every window with an a in its title, or Chrome and Code at once
-    if q.chars().count() >= 3 && (title.fold().contains(q) || s.starts_with(q)) {
-        return true;
+    let (qj, sj) = (qw.concat(), sw.concat());
+    if s == q || sj == qj || ALIASES.iter().any(|(e, names)| s == *e && names.contains(&q)) {
+        return Some(0);
     }
-    if s.len() >= 3 && q.contains(&s) {
-        return true;
+    let within = |all: &[&str], part: &[&str]| all.windows(part.len()).any(|w| w == part);
+    // (short ones say too little: "a" or "co" must not mean every program with an a in it)
+    if sw.starts_with(&qw) && qj.chars().count() >= 3 || within(&qw, &sw) && sj.chars().count() >= 3 {
+        return Some(1);
     }
-    ALIASES.iter().any(|(e, names)| s == *e && names.contains(&q))
+    if qj.chars().count() >= 4 && sj.starts_with(&qj) {
+        return Some(2);
+    }
+    (qj.chars().count() >= 3 && within(&words(&title.fold()), &qw)).then_some(3)
+}
+/// The ones meant by a name, out of these: those it fits best, never Windows' own parts.
+fn meant<T>(query: &str, all: Vec<T>, of: impl Fn(&T) -> (String, String)) -> (Option<u8>, Vec<T>) {
+    let ranked: Vec<(Option<u8>, T)> = all.into_iter().map(|x| { let (exe, title) = of(&x); (rank(query, &exe, &title), x) }).collect();
+    let best = ranked.iter().filter_map(|r| r.0).min();
+    (best, ranked.into_iter().filter(|r| r.0.is_some() && r.0 == best).map(|r| r.1).collect())
+}
+fn meant_windows(query: &str) -> (Option<u8>, Vec<Win>) {
+    meant(query, windows().into_iter().filter(|w| !protected(&w.exe)).collect(), |w| (w.exe.clone(), w.title.clone()))
+}
+/// The windows that closing a program by this name would close, for the question before it.
+pub(crate) fn would_close(query: &str) -> Vec<String> {
+    let mut v: Vec<String> = meant_windows(query).1.into_iter().map(|w| w.title).filter(|t| !t.trim().is_empty()).collect();
+    v.dedup();
+    v
+}
+
+fn matches(query: &str, exe: &str, title: &str) -> bool {
+    rank(query, exe, title).is_some()
 }
 
 /// Whether a program goes by that name.
@@ -313,10 +341,14 @@ pub fn running_text(background: bool, tr: bool) -> String {
 /// Closes an app politely (like clicking X, so it can ask to save). With `force`, processes
 /// that do not close (or have no window) are ended. Returns what happened.
 pub fn close(query: &str, force: bool, tr: bool) -> Result<String, String> {
-    let wins: Vec<Win> = windows().into_iter().filter(|w| matches(query, &w.exe, &w.title)).collect();
+    let (how, wins) = meant_windows(query);
     let mut pids: Vec<u32> = wins.iter().map(|w| w.pid).collect();
     if force {
-        pids.extend(processes().into_iter().filter(|p| matches(query, &p.exe, "")).map(|p| p.pid));
+        // the program's other processes, by its name as well as the windows were found; found only by a title, the window's own one
+        let (by, more) = meant(query, processes(), |p| (p.exe.clone(), String::new()));
+        if how.is_none() || by <= how {
+            pids.extend(more.into_iter().map(|p| p.pid));
+        }
     }
     pids.sort();
     pids.dedup();
@@ -423,7 +455,7 @@ pub fn alive(pid: u32) -> bool {
 
 /// Brings an app's window to the front (restoring it if minimised).
 pub fn focus(query: &str, tr: bool) -> Result<String, String> {
-    let w = windows().into_iter().find(|w| matches(query, &w.exe, &w.title)).ok_or_else(|| if tr { format!("\"{query}\" açık değil.") } else { format!("\"{query}\" is not open.") })?;
+    let w = meant(query, windows(), |w| (w.exe.clone(), w.title.clone())).1.into_iter().next().ok_or_else(|| if tr { format!("\"{query}\" açık değil.") } else { format!("\"{query}\" is not open.") })?;
     if !bring_front(w.hwnd) {
         return Err(if tr { format!("Windows {} penceresini öne almama izin vermedi.", w.title) } else { format!("Windows did not let {} come to the front.", w.title) });
     }
@@ -734,6 +766,17 @@ mod tests {
         assert!(!matches("co", r"C:\x\Code.exe", "main.rs"));
         assert!(protected(r"C:\Windows\System32\audiodg.exe"));
         assert!(!matches("word", r"C:\x\chrome.exe", "Google Docs"));
+        // parts of words mean nothing
+        assert!(!matches("not", r"C:\x\chrome.exe", "Notlar - Google Chrome") && !matches("paint", r"C:\x\chrome.exe", "How to do repainting"));
+        assert!(!matches("wordpad", r"C:\x\word.exe", ""), "another program's name around it");
+        // the best fit alone is meant
+        let open = vec![(r"C:\x\chrome.exe", "Spotify nasıl silinir - Chrome"), (r"C:\x\Spotify.exe", "Artist - Song")];
+        let of = |x: &(&str, &str)| (x.0.to_string(), x.1.to_string());
+        assert_eq!(meant("spotify", open.clone(), of), (Some(0), vec![open[1]]));
+        assert_eq!(meant("spotify", open[..1].to_vec(), of), (Some(3), vec![open[0]]));
+        assert_eq!(rank("epic games", r"C:\x\EpicGamesLauncher.exe", ""), Some(2));
+        assert_eq!(rank("adobe premiere", r"C:\x\Adobe Premiere Pro.exe", ""), Some(1));
+        assert_eq!(rank("discord uygulaması", r"C:\x\Discord.exe", ""), Some(1));
     }
 
     #[test]

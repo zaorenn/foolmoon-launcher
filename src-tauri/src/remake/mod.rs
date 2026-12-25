@@ -28,7 +28,16 @@ pub enum Kind {
 fn ext(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
+/// A film cut into packets, each beginning with the same byte; most files called .ts are TypeScript.
+fn packets(p: &Path) -> bool {
+    use std::io::Read;
+    let mut b = Vec::new();
+    std::fs::File::open(p).is_ok_and(|f| f.take(600).read_to_end(&mut b).is_ok()) && [[0, 188, 376], [4, 196, 388]].iter().any(|at| at.iter().all(|i| b.get(*i) == Some(&0x47)))
+}
 pub fn kind(p: &Path) -> Option<Kind> {
+    if ext(p) == "ts" && !packets(p) {
+        return None;
+    }
     Some(match ext(p).as_str() {
         "png" | "jpg" | "jpeg" | "jfif" | "webp" | "bmp" | "gif" | "ico" | "tif" | "tiff" | "heic" | "heif" | "avif" => Kind::Picture,
         "mp4" | "mov" | "m4v" | "mkv" | "webm" | "avi" | "wmv" | "3gp" | "ts" | "mts" => Kind::Film,
@@ -281,6 +290,13 @@ pub fn opening(from: &Path, to: &Path, secs: u32) -> Result<(), String> {
 
 /// One kind of new file from one or more files. `at` hears how far it is, from 0 to 1.
 pub fn make(from: &[PathBuf], way: &str, at: &mut dyn FnMut(f64)) -> Result<Vec<PathBuf>, String> {
+    let r = made(from, way, at);
+    if r.is_ok() {
+        crate::trophies::did("make", 1);
+    }
+    r
+}
+fn made(from: &[PathBuf], way: &str, at: &mut dyn FnMut(f64)) -> Result<Vec<PathBuf>, String> {
     let _com = crate::com::Com::mta();
     STOP.store(false, Relaxed);
     if !ways(from).contains(&way) {
@@ -325,9 +341,9 @@ pub fn remake_ways(paths: Vec<String>) -> Vec<&'static str> {
 #[tauri::command]
 pub async fn remake(app: AppHandle, paths: Vec<String>, way: String) -> Result<Vec<String>, String> {
     static BUSY: AtomicBool = AtomicBool::new(false);
-    if BUSY.swap(true, Relaxed) {
+    let Some(taken) = crate::Taken::take(&BUSY) else {
         return Err(t("Bir dönüştürme zaten sürüyor.", "Something is being converted already."));
-    }
+    };
     let r = tauri::async_runtime::spawn_blocking(move || {
         let from: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
         let mut last = std::time::Instant::now();
@@ -344,7 +360,7 @@ pub async fn remake(app: AppHandle, paths: Vec<String>, way: String) -> Result<V
     })
     .await
     .map_err(|e| e.to_string());
-    BUSY.store(false, Relaxed);
+    drop(taken);
     r?
 }
 #[tauri::command]

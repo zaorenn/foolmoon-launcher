@@ -7,6 +7,7 @@ import { Effect } from './effects';
 import type { Look, Pic } from './looks';
 import { Face } from './parts';
 import { Cover } from './profile';
+import { Name, Worn } from './tags';
 import './people.css';
 
 export const P = ALL[lang()];
@@ -68,7 +69,7 @@ function Card({ p, children }: { p: Person; children: React.ReactNode }) {
       <Cover hue={p.hue} look={p.look} pic={pic(p.back)} />
       <Effect kind={p.look.effect} />
       <span className="pp-face"><Face hue={p.hue} on size={80} look={p.look} pic={pic(p.pic)} /></span>
-      <span className="pp-who"><b>{p.name}</b><small>@{p.handle}</small>{p.look.about && <p>{p.look.about}</p>}</span>
+      <span className="pp-who"><Name hue={p.hue} look={p.look}>{p.name}</Name><small>@{p.handle}</small><Worn look={p.look} />{p.look.about && <p>{p.look.about}</p>}</span>
       <span className="pp-row">{children}</span>
     </div>
   );

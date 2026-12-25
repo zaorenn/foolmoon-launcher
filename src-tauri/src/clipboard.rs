@@ -85,7 +85,21 @@ pub struct Clip {
     pub pinned: bool,
     #[serde(default)]
     pub copies: u32,
+    /// A picture's sum and how many bytes it takes, so that the same one is known without reading every older one. 0: not known yet.
+    #[serde(default, skip_serializing_if = "none")]
+    pub sum: u64,
+    #[serde(default, skip_serializing_if = "none")]
+    pub size: u64,
 }
+fn none(n: &u64) -> bool {
+    *n == 0
+}
+/// FNV-1a over the bytes; never 0.
+fn sum_of(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)).max(1)
+}
+/// The pictures of the history take at most this much; the oldest that are not pinned go first.
+const PICTURES: u64 = 1 << 30;
 
 pub struct History {
     dir: PathBuf,
@@ -115,16 +129,39 @@ impl History {
         let id: String = id.chars().filter(char::is_ascii_alphanumeric).take(40).collect();
         self.dir.join("img").join(format!("{}.png", if id.is_empty() { "none" } else { &id }))
     }
+    /// Written in a moment, together with whatever else is copied until then: the whole list is written each time.
+    fn save_soon(&self) {
+        static WAITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let Some(taken) = crate::Taken::take(&WAITS) else { return };
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            drop(taken);
+            if let Some(h) = HIST.get() {
+                h.save();
+            }
+        });
+    }
     pub fn save(&self) {
         // serialised under the lock, written whole: two saves at once cannot interleave
         let bytes = serde_json::to_vec(&*self.items.guard()).unwrap_or_default();
         let _ = crate::vault::write(&self.file(), &bytes);
     }
     fn add(&self, mut c: Clip, png: Option<Vec<u8>>) {
+        if let Some(p) = &png {
+            (c.sum, c.size) = (sum_of(p), p.len() as u64);
+        }
         {
             let mut items = self.items.guard();
+            // pictures kept by an older version: of those with the same measures the sum is made once
+            if c.kind == "image" {
+                for o in items.iter_mut().filter(|o| o.kind == "image" && o.sum == 0 && o.w == c.w && o.h == c.h) {
+                    if let Some(b) = crate::vault::read(&self.img(&o.id)) {
+                        (o.sum, o.size) = (sum_of(&b), b.len() as u64);
+                    }
+                }
+            }
             // Same content again: move the old entry to the top instead of duplicating it.
-            let same = |o: &Clip| o.kind == c.kind && o.text == c.text && o.files == c.files && (c.kind != "image" || (o.w == c.w && o.h == c.h && png_eq(self, &o.id, png.as_deref())));
+            let same = |o: &Clip| o.kind == c.kind && o.text == c.text && o.files == c.files && (c.kind != "image" || (o.w == c.w && o.h == c.h && o.sum == c.sum && o.size == c.size && o.sum != 0));
             if let Some(i) = items.iter().position(same) {
                 let mut o = items.remove(i);
                 o.time = c.time;
@@ -147,10 +184,17 @@ impl History {
                         break;
                     }
                 }
+                let mut all: u64 = items.iter().map(|x| x.size).sum();
+                while all > PICTURES {
+                    let Some(pos) = items.iter().rposition(|x| !x.pinned && x.size > 0).filter(|p| *p > 0) else { break };
+                    let old = items.remove(pos);
+                    all -= old.size;
+                    let _ = std::fs::remove_file(self.img(&old.id));
+                }
             }
         }
         self.prune();
-        self.save();
+        self.save_soon();
         let _ = self.app.emit("clip-changed", ());
     }
     /// Forgets unpinned entries older than the days set in Settings. Returns whether any went.
@@ -173,12 +217,6 @@ impl History {
     }
 }
 
-fn png_eq(h: &History, id: &str, png: Option<&[u8]>) -> bool {
-    match (png, crate::vault::read(&h.img(id))) {
-        (Some(a), Some(b)) => a.len() == b.len() && a == b.as_slice(),
-        _ => false,
-    }
-}
 
 /* ---------- reading the clipboard ---------- */
 
@@ -566,7 +604,7 @@ fn capture() {
         // paused from the launcher, or copied from a program kept out of the history
         let private = private || paused_until() > 0 || QUIET_UNTIL.load(std::sync::atomic::Ordering::Relaxed) > now() || skipped(&app, &crate::settings::get().clip_skip);
         if !private {
-            let base = |kind: &str| Clip { id: new_id(), kind: kind.into(), text: String::new(), files: vec![], w: 0, h: 0, app: app.clone(), time: now(), pinned: false, copies: 0 };
+            let base = |kind: &str| Clip { id: new_id(), kind: kind.into(), text: String::new(), files: vec![], w: 0, h: 0, app: app.clone(), time: now(), pinned: false, copies: 0, sum: 0, size: 0 };
             if IsClipboardFormatAvailable(CF_HDROP).is_ok() {
                 if let Some(files) = read_files() {
                     entry = Some((Clip { files, ..base("files") }, None));
@@ -687,7 +725,7 @@ pub fn add_picture(png: Vec<u8>, w: u32, h: u32, app: &str) {
         return;
     }
     if let Some(hist) = HIST.get() {
-        hist.add(Clip { id: new_id(), kind: "image".into(), text: String::new(), files: vec![], w, h, app: app.into(), time: now(), pinned: false, copies: 0 }, Some(png));
+        hist.add(Clip { id: new_id(), kind: "image".into(), text: String::new(), files: vec![], w, h, app: app.into(), time: now(), pinned: false, copies: 0, sum: 0, size: 0 }, Some(png));
     }
 }
 
@@ -934,7 +972,7 @@ mod family_tests {
     use super::*;
 
     fn clip(kind: &str, text: &str, time: u64) -> Clip {
-        Clip { id: time.to_string(), kind: kind.into(), text: text.into(), files: vec![], w: 0, h: 0, app: "code".into(), time, pinned: false, copies: 1 }
+        Clip { id: time.to_string(), kind: kind.into(), text: text.into(), files: vec![], w: 0, h: 0, app: "code".into(), time, pinned: false, copies: 1, sum: 0, size: 0 }
     }
 
     #[test]

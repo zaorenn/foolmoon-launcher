@@ -222,7 +222,7 @@ pub fn public_ip(ip: IpAddr) -> bool {
 }
 
 /// The address may be fetched: http(s), a name, and every address that name has is public.
-fn allowed(url: &str) -> Result<(), String> {
+pub(crate) fn allowed(url: &str) -> Result<(), String> {
     let lower = url.to_ascii_lowercase();
     let https = lower.starts_with("https://");
     if !https && !lower.starts_with("http://") {
@@ -242,6 +242,34 @@ fn allowed(url: &str) -> Result<(), String> {
         return Err("not a public address".into());
     }
     Ok(())
+}
+
+/// Looks names up as always and hands on only public addresses: a name that was public when it was checked may be the router's a moment later.
+#[derive(Debug, Default)]
+struct PublicOnly(ureq::unversioned::resolver::DefaultResolver);
+impl ureq::unversioned::resolver::Resolver for PublicOnly {
+    fn resolve(&self, uri: &ureq::http::Uri, config: &ureq::config::Config, timeout: ureq::unversioned::transport::NextTimeout) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let found = self.0.resolve(uri, config, timeout)?;
+        // the way out the user set up may well be on this PC
+        if config.proxy().is_some_and(|p| uri.host() == Some(p.host())) {
+            return Ok(found);
+        }
+        let mut out = self.empty();
+        for a in found.iter().filter(|a| public_ip(a.ip())) {
+            out.push(*a);
+        }
+        if out.is_empty() { Err(ureq::Error::HostNotFound) } else { Ok(out) }
+    }
+}
+/// A connection that reaches the public internet and nothing nearer.
+pub(crate) fn public_agent(total: Duration, redirects: u32) -> ureq::Agent {
+    let c = ureq::Agent::config_builder().middleware(crate::veil::gate)
+        .timeout_global(Some(total))
+        .http_status_as_error(false)
+        .max_redirects(redirects)
+        .max_redirects_will_error(false)
+        .build();
+    ureq::Agent::with_parts(c, ureq::unversioned::transport::DefaultConnector::default(), PublicOnly::default())
 }
 
 fn cache_dir() -> PathBuf {
@@ -265,13 +293,7 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
 }
 /// A page's first half megabyte, or a picture; with where it was in the end.
 fn get(url: &str, page: bool) -> Result<(Vec<u8>, String), String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate)
-        .timeout_global(Some(Duration::from_secs(12)))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .build()
-        .into();
+    let agent = public_agent(Duration::from_secs(12), 0);
     let mut url = url.to_string();
     for _ in 0..4 {
         allowed(&url)?;

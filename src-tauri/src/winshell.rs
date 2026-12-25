@@ -1153,10 +1153,11 @@ pub async fn winshell_apply_preset(preset: String) -> Result<WinShellStatus, Str
                 let _ = apply_tweak("classicContextMenu", true);
             }
             "floating_glass" | "perch_glass" => {
-                if family::has_app("moonfiles") {
-                    write_dock_pairs(&style_in_full("floating_glass").unwrap())?;
-                    sync_dock_process(true, true);
+                if !family::has_app("moonfiles") {
+                    return Err(t("Bu görünüm için MoonFiles gerekiyor; önce Uygulamalar sayfasından kur.", "This look needs MoonFiles; install it from the Apps page first."));
                 }
+                write_dock_pairs(&style_in_full("floating_glass").unwrap())?;
+                sync_dock_process(true, true);
                 let _ = apply_tweak("cleanTaskbarBloat", true);
             }
             _ => return Err(t("Bilinmeyen önayar.", "Unknown preset.")),

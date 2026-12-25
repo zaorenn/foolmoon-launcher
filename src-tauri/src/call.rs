@@ -221,6 +221,7 @@ fn heard(app: &AppHandle, v: Value) {
             ring_for(&v["ringing"], &v["call"]);
         }
         "call-over" => {
+            crate::trophies::did("talk", (v["secs"].as_u64().unwrap_or(0) / 60).min(600) as u32);
             if let Some(q) = EARLY.guard().as_mut() {
                 q.clear();
             }

@@ -253,7 +253,14 @@ pub fn parse_toast(lines: &[String]) -> Option<(String, String, String)> {
     // a message of several lines comes as several lines; all of them are the message
     let (from, text) = match rest.as_slice() {
         [] => return None,
-        [only] => (String::new(), only.to_string()),
+        // a friend who wrote just "now" or "close": the word right after the name, with the toast's own buttons still to come
+        [only] => {
+            let at = lines.iter().position(|l| l == only).unwrap_or(0);
+            match lines.get(at + 1).filter(|w| lines.len() > at + 2 && ["now", "şimdi", "simdi", "close", "kapat", "okundu"].contains(&w.fold().as_str())) {
+                Some(word) => (only.to_string(), word.to_string()),
+                None => (String::new(), only.to_string()),
+            }
+        }
         [from, text @ ..] => (from.to_string(), text.join("\n")),
     };
     // WhatsApp groups: "Group: Person" or "Person @ Group" -> keep as the chat name.
@@ -545,12 +552,39 @@ fn front_exe() -> String {
     }
 }
 
-/// Whether the window in front shows `chat` as a word in any of its UI Automation names. None
-/// when the window exposes too little to tell.
-fn shows_chat(chat: &str) -> Option<bool> {
+/// The chat Discord names in its window's title: "(2) Discord | @Ayşe", "#genel | Sunucu - Discord". Pure.
+fn titled(title: &str) -> Vec<String> {
+    let t = title.replace(" - ", " | ");
+    t.split(" | ").map(|p| p.trim().trim_start_matches(|c: char| "•@#".contains(c) || c.is_whitespace()).trim().to_string()).filter(|p| {
+        let f = p.fold();
+        !f.is_empty() && f != "discord" && !(f.starts_with('(') && f.ends_with("discord"))
+    }).collect()
+}
+
+/// Whether the chat that is open is `chat`: by the window's title in Discord, by the name of the box to write in elsewhere ("Type to
+/// Ayşe"). A name that only stands somewhere in the window, in the list of chats, says nothing. None: it cannot be told.
+fn shows_chat(app: &str, chat: &str) -> Option<bool> {
     let h = unsafe { GetForegroundWindow() };
-    let lines = toast_lines(h).ok().filter(|l| l.len() >= 3)?;
-    Some(lines.iter().any(|l| has_word(&l.fold(), &chat.fold())))
+    if app == "Discord" {
+        let mut buf = [0u16; 512];
+        let n = unsafe { GetWindowTextW(h, &mut buf) }.max(0) as usize;
+        let parts = titled(&String::from_utf16_lossy(&buf[..n]));
+        return if parts.is_empty() { None } else { Some(parts.iter().any(|p| has_word(&p.fold(), &chat.fold()))) };
+    }
+    let name = focused_name(h)?;
+    has_word(&name.fold(), &chat.fold()).then_some(true)
+}
+/// The name of what the keys go to now, inside that window.
+fn focused_name(h: HWND) -> Option<String> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
+    let _com = crate::com::Com::mta();
+    unsafe {
+        let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+        // (waking the window's tree: some apps build it only once somebody looks)
+        let _ = ua.ElementFromHandle(h).ok()?;
+        ua.GetFocusedElement().ok()?.CurrentName().ok().map(|n| n.to_string()).filter(|n| !n.trim().is_empty())
+    }
 }
 
 /// `needle` in `hay`, starting where a word starts ("ali" in "Ali Kaya", not in "Halil").
@@ -610,13 +644,24 @@ pub fn send(app_name: &str, chat: &str, text: &str, tr: bool) -> Result<String, 
     }
     // A search that found someone else, or nobody, must not get the message typed into whatever
     // chat was open before.
-    let mut seen = shows_chat(chat);
+    let mut seen = shows_chat(app, chat);
     for _ in 0..4 {
-        if seen != Some(false) {
+        if seen == Some(true) {
             break;
         }
-        std::thread::sleep(Duration::from_millis(500));
-        seen = shows_chat(chat);
+        std::thread::sleep(Duration::from_millis(400));
+        seen = shows_chat(app, chat);
+    }
+    if seen.is_none() {
+        // it cannot be told whose chat is open: the user, who sees it, says so before anything is typed
+        let q = t(format!("{app} penceresinde {chat} sohbeti mi açık? Mesaj oraya yazılacak."), format!("Is {chat}'s chat open in {app}? The message will be typed there."));
+        if !crate::moon::ask_permission("message-chat", &q, "execute", &serde_json::json!({"message": text.trim()})) {
+            return Err(t("Mesaj gönderilmedi.".into(), "Nothing was sent.".into()));
+        }
+        if crate::procs::focus(app, tr).is_err() {
+            return abort();
+        }
+        std::thread::sleep(Duration::from_millis(400));
     }
     if seen == Some(false) {
         press(&[VK_ESCAPE]);
@@ -650,6 +695,8 @@ mod tests {
         assert_eq!(parse_toast(&l(&["New notification", "Discord", "mert", "pushed the fix", "Dismiss"])), Some(("Discord".into(), "mert".into(), "pushed the fix".into())));
         assert_eq!(parse_toast(&l(&["Microsoft Edge", "Your download finished"])), None, "only chat apps");
         assert_eq!(parse_toast(&l(&["WhatsApp"])), None);
+        assert_eq!(parse_toast(&l(&["New notification", "WhatsApp", "Ayşe", "Şimdi", "Dismiss"])), Some(("WhatsApp".into(), "Ayşe".into(), "Şimdi".into())));
+        assert_eq!(parse_toast(&l(&["New notification", "WhatsApp", "Ayşe", "Dismiss"])), Some(("WhatsApp".into(), String::new(), "Ayşe".into())));
         // the toast reader gets a message of several lines as several lines
         assert_eq!(parse_toast(&l(&["New notification", "WhatsApp", "Ayşe", "Selam!", "Akşam geliyor musun?", "Dismiss"])), Some(("WhatsApp".into(), "Ayşe".into(), "Selam!\nAkşam geliyor musun?".into())));
     }
@@ -675,6 +722,14 @@ mod tests {
         file_at("Mail", "order-c", "x", 2_000).unwrap();
         let mine: Vec<String> = recent(Some("mail")).into_iter().map(|m| m.from).filter(|f| f.starts_with("order-")).collect();
         assert_eq!(mine, ["order-a", "order-c", "order-b"], "newest first");
+    }
+
+    #[test]
+    fn discords_title_says_whose_chat_is_open() {
+        assert_eq!(titled("(2) Discord | @Ayşe"), ["Ayşe"]);
+        assert_eq!(titled("• Discord | #genel | Bizim Sunucu"), ["genel", "Bizim Sunucu"]);
+        assert_eq!(titled("@mert - Discord"), ["mert"]);
+        assert!(titled("Discord").is_empty());
     }
 
     #[test]

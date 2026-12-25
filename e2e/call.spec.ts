@@ -185,7 +185,7 @@ test('a profile: a picture of one\'s own, cut to a circle, colours and a few wor
   await page.evaluate(() => { document.hasFocus = () => true; dispatchEvent(new Event('focus')); });
   await page.getByRole('button', { name: 'MoonCall settings' }).click();
   await page.getByRole('radio', { name: 'Dawn' }).click();
-  await expect.poll(() => did('look')).toEqual([{ do: 'look', look: { hue2: null, cover: 'dawn', edge: '', effect: '', about: '' } }]);
+  await expect.poll(() => did('look')).toEqual([{ do: 'look', look: { hue2: null, cover: 'dawn', edge: '', effect: '', ink: '', tags: [], moon: null, about: '' } }]);
   await page.getByRole('radio', { name: 'Orbit' }).click();
   await page.getByLabel('About me').fill('Hello');
   await page.getByLabel('About me').blur();

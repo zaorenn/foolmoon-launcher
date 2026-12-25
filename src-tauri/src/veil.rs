@@ -97,6 +97,10 @@ fn choose(app: &AppHandle, to: Level) -> Result<Value, String> {
     } else if again {
         crate::call::again(app)?;
     }
+    if was == Level::New && to != Level::New {
+        // the connected services stood still in the new moon
+        crate::mcp::start();
+    }
     let _ = app.emit("call", json!({"t": "state"}));
     let _ = app.emit("veil", to.word());
     LAST.set(true);

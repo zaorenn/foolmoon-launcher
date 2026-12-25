@@ -245,6 +245,12 @@ function Launcher() {
     const un = [on('desks', get), on<{ on: boolean }>('awake', a => setAwake(a.on))];
     return () => { un.forEach(u => u.then(f => f())); };
   }, []);
+  const quitAt = useRef(0);
+  /** Quits; while a call, a recording or a download goes on, only when it is asked for again within a few seconds. */
+  const quit = () => {
+    const sure = Date.now() - quitAt.current < 5000;
+    api.quit(sure).then(what => { if (what) { quitAt.current = Date.now(); say(T.quitAgain(what)); } });
+  };
   const say = (t: string) => { setToast(t); setTimeout(() => setToast(x => (x === t ? '' : x)), 1600); };
   const copyAndClose = (text: string) => { store.copy(text); say(T.copied); setTimeout(hide, 350); };
   // asking MoonAgent from here: its model loads and reads ahead while the question is typed
@@ -839,7 +845,7 @@ function Launcher() {
     { id: 'winkey', title: T.winkey, icon: 'keyb', on: winkey, run: () => { const v = !winkey; setWinkey(v); api.winkey(v); pref.set('winkey', v ? '1' : '0'); } },
     { id: 'keys', title: T.keysMode, icon: 'keyb', on: keysOn, run: () => { setKeysOn(!keysOn); setKeyboardMode(!keysOn); } },
     { id: 'settings', title: T.settings, icon: 'keyb', sep: true, keys: ['Ctrl', ','], run: () => settings.open() },
-    { id: 'quit', title: T.quit, icon: 'power', sep: true, keys: ['Ctrl', 'Q'], run: () => api.quit() },
+    { id: 'quit', title: T.quit, icon: 'power', sep: true, keys: ['Ctrl', 'Q'], run: quit },
   ];
 
   const pick = (i: number) => {
@@ -865,7 +871,7 @@ function Launcher() {
     if (d && !ai && !bare) { e.preventDefault(); pick(top + d - 1); return; }
     if (c === 'Ctrl+K') { e.preventDefault(); if (acts.length) { setAt(undefined); setMenu('acts'); } return; }
     if (c === 'Ctrl+M') { e.preventDefault(); setAt(undefined); setMenu('main'); return; }
-    if (c === 'Ctrl+Q') { e.preventDefault(); api.quit(); return; }
+    if (c === 'Ctrl+Q') { e.preventDefault(); quit(); return; }
     if (c === 'Ctrl+,') { e.preventDefault(); settings.open(); return; }
     if (e.key === 'F1') { e.preventDefault(); setView({ k: 'help' }); return; }
     // nothing out of sight is run or picked: the first ↓ or Enter on the plain bar shows the list

@@ -31,7 +31,7 @@ use windows::Foundation::TypedEventHandler;
 use windows::Media::SpeechRecognition::{SpeechContinuousRecognitionSession, SpeechRecognitionResultStatus, SpeechRecognitionScenario, SpeechRecognitionTopicConstraint, SpeechRecognizer};
 
 const RATE: u32 = 16_000;
-const MAX_SECS: usize = 300;
+const MAX_SECS: usize = 600;
 
 pub enum Ev {
     /// A key went down; `agent` when it was the voice command key.
@@ -691,8 +691,29 @@ fn whisper_cli(samples: &[f32]) -> Result<String, String> {
             .arg(&file)
             .current_dir(exe.parent().unwrap_or(std::path::Path::new(".")))
             .creation_flags(0x0800_0000)
-            .output()
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .map_err(|e| e.to_string())?;
+        crate::engine::tie_to_app(&out);
+        // one that hangs is ended: a minute, and five times as long as was spoken
+        let limit = Duration::from_secs(60) + Duration::from_secs_f32(samples.len() as f32 / RATE as f32 * 5.0);
+        let pid = out.id();
+        let (done, wait) = channel::<()>();
+        let late = std::thread::spawn(move || {
+            let over = wait.recv_timeout(limit) == Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+            if over {
+                crate::engine::kill_tree(pid);
+            }
+            over
+        });
+        let out = out.wait_with_output().map_err(|e| e.to_string());
+        let _ = done.send(());
+        if late.join().unwrap_or(false) {
+            return Err(crate::tools::t("Whisper zamanında bitiremedi. Daha küçük bir model seçmeyi dene.", "Whisper did not finish in time. Try a smaller model."));
+        }
+        let out = out?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
             return Err(format!("whisper: {}", err.lines().last().unwrap_or("failed")));
@@ -831,6 +852,8 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
         };
         crate::wake::pause();
         let started = Instant::now();
+        // where the words are meant for
+        let front = crate::fg::front_now();
         crate::fg::remember(0);
         // Say right away when nothing can listen, instead of drawing a waveform that leads nowhere.
         let fail = |p: Problem, eng: &str| {
@@ -908,6 +931,10 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     let lv = f32::from_bits(LEVEL.swap(0, Ordering::Relaxed));
                     let _ = app.emit("dict-level", lv);
+                    // more is not recorded: what was said until now is taken rather than the rest lost
+                    if !hands && started.elapsed() > Duration::from_secs(MAX_SECS as u64) {
+                        break Some(to_agent);
+                    }
                     if let (true, Some(r)) = (live, &rec) {
                         while let Ok(t) = prx.try_recv() {
                             let _ = app.emit("dict-text", json!({"text": t, "final": false}));
@@ -941,7 +968,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                         }
                         let t = started.elapsed();
                         let quiet = heard.map(|h| h.elapsed() > pause).unwrap_or(t > Duration::from_secs(6));
-                        if (has_level && quiet) || t > Duration::from_secs(if has_level { 15 } else { 7 }) + pause.saturating_sub(Duration::from_millis(1200)) {
+                        if (has_level && quiet) || t > Duration::from_secs(if has_level { 90 } else { 7 }) + pause.saturating_sub(Duration::from_millis(1200)) {
                             if follow && heard.is_none() && has_level {
                                 break None;
                             }
@@ -988,7 +1015,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                     // after a lone wake word (hands-free, not a conversation) it is a one-off
                     crate::yesno::hand_over(&app, json!({"agent": crate::live::agent(), "text": t, "voice": true, "wake": hands && !follow}), !follow);
                 } else if !crate::launcher_dictated(&app, &t) {
-                    typed(&app, t, eng);
+                    typed(&app, t, eng, front);
                 }
             }
             Ok(_) if follow => {
@@ -1023,17 +1050,29 @@ impl Room {
 }
 
 /// Dictated words on their way into the app in front, written the way that was asked for (style.rs).
-fn typed(app: &AppHandle, said: String, eng: &str) {
-    if !crate::style::wanted(&said) {
-        return crate::snippets::type_plain(&said);
-    }
-    let front = crate::fg::front_now();
-    emit_state(app, "transcribing", false, eng, &said);
-    let (text, failed) = crate::style::dictated(said);
-    // the model takes a moment: the words go where they were meant for, not where the user went meanwhile
-    if crate::fg::front_now() != front {
+fn typed(app: &AppHandle, said: String, eng: &str, front: windows::Win32::Foundation::HWND) {
+    crate::trophies::did("say", 1);
+    // the words go where they were meant for, not where the user went meanwhile
+    let there = || {
+        if crate::fg::front_now() == front || front.is_invalid() {
+            return true;
+        }
         crate::fg::activate(front);
         std::thread::sleep(Duration::from_millis(180));
+        crate::fg::front_now() == front
+    };
+    let lost = |text: &str| {
+        let kept = crate::snippets::set_clipboard(text);
+        let (tr, en) = if kept { ("Yazacağın pencere artık yok; söylediğin panoda.", "The window you were writing in is gone; what you said is on the clipboard.") } else { ("Yazacağın pencere artık yok.", "The window you were writing in is gone.") };
+        emit_problem(app, eng, &Problem { text: crate::tools::t(tr, en), action: "" });
+    };
+    if !crate::style::wanted(&said) {
+        return if there() { crate::snippets::type_plain(&said) } else { lost(&said) };
+    }
+    emit_state(app, "transcribing", false, eng, &said);
+    let (text, failed) = crate::style::dictated(said);
+    if !there() {
+        return lost(&text);
     }
     if failed.is_some() {
         crate::snippets::type_plain(&text);

@@ -8,7 +8,7 @@ use crate::Lock;
 use foolmoon_core::paint::{Canvas, Mask, Rect};
 use foolmoon_core::Color;
 use serde::Deserialize;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::{w, PCWSTR};
@@ -225,10 +225,10 @@ pub fn put(on: &Shown, who: &str, name: &str, hue: u16, m: Put) -> bool {
     let Some(r) = place(on) else { return false };
     let k = monitors().iter().find(|(m, ..)| r.left >= m.left && r.left < m.right && r.top >= m.top && r.top < m.bottom).map_or(1., |m| m.2);
     add(&mut ALL.guard(), r, k, who, name, hue, m);
-    if !RUNS.swap(true, SeqCst) {
-        let _ = std::thread::Builder::new().name("foolmoon-marks".into()).spawn(|| {
+    if let Some(taken) = crate::Taken::take(&RUNS) {
+        let _ = std::thread::Builder::new().name("foolmoon-marks".into()).spawn(move || {
             unsafe { run() };
-            RUNS.store(false, SeqCst);
+            drop(taken);
         });
     }
     true
@@ -453,9 +453,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(25));
         }
         assert!(unsafe { FindWindowW(w!("FoolMoonMarks"), None) }.is_ok());
-        while RUNS.load(SeqCst) && t0.elapsed().as_secs() < 9 {
+        while RUNS.load(std::sync::atomic::Ordering::SeqCst) && t0.elapsed().as_secs() < 9 {
             std::thread::sleep(Duration::from_millis(50));
         }
-        assert!(!RUNS.load(SeqCst) && unsafe { FindWindowW(w!("FoolMoonMarks"), None) }.is_err());
+        assert!(!RUNS.load(std::sync::atomic::Ordering::SeqCst) && unsafe { FindWindowW(w!("FoolMoonMarks"), None) }.is_err());
     }
 }

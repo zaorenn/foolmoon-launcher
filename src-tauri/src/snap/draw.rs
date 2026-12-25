@@ -667,14 +667,18 @@ pub fn run(on: Option<RECT>, shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, i32)
         }
         return;
     }
-    if BUSY.swap(true, Ordering::AcqRel) {
-        return;
+    let Some(_taken) = crate::Taken::take(&BUSY) else { return };
+    // (a panic in there must not leave the next one believing a board is still up)
+    struct Down;
+    impl Drop for Down {
+        fn drop(&mut self) {
+            UP.store(0, Ordering::Release);
+            THROUGH.store(false, Ordering::Release);
+            BOARD.set(None);
+        }
     }
+    let _down = Down;
     let _ = unsafe { show(on, shot, left) };
-    UP.store(0, Ordering::Release);
-    THROUGH.store(false, Ordering::Release);
-    BOARD.set(None);
-    BUSY.store(false, Ordering::Release);
 }
 
 unsafe fn show(on: Option<RECT>, shot: &dyn Fn(foolmoon_core::paint::Pic, (i32, i32)), left: &dyn Fn()) -> Option<()> {

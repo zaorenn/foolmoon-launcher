@@ -462,8 +462,14 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
     });
 
   const applyPreset = async (preset: 'full_eco' | 'floating_glass') => {
-    await runWs(() => invoke<WinShellStatus>('winshell_apply_preset', { preset }), preset === 'floating_glass' ? T.presetGlassOk : T.presetEcoOk);
-    if (preset === 'floating_glass') {
+    let done = false;
+    await runWs(async () => {
+      const r = await invoke<WinShellStatus>('winshell_apply_preset', { preset });
+      done = true;
+      return r;
+    }, preset === 'floating_glass' ? T.presetGlassOk : T.presetEcoOk);
+    // the notch goes with the bar: not when that could not be changed
+    if (done && preset === 'floating_glass') {
       updLook({ notch: 'perch', place: 'island', tabsPlace: 'top' });
     }
     refresh(true);

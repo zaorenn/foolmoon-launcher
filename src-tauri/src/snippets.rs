@@ -316,6 +316,16 @@ pub fn paste(text: &str) -> bool {
     crate::fg::send_paste();
     // the app reads the clipboard when the keys arrive; give it that moment before putting it back
     std::thread::sleep(std::time::Duration::from_millis(400));
+    // a program that is busy has not come to the keys yet: put back too soon, it would paste what was there before
+    let t0 = std::time::Instant::now();
+    unsafe {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, SMTO_NORMAL, WM_NULL};
+        SendMessageTimeoutW(crate::fg::front_now(), WM_NULL, WPARAM(0), LPARAM(0), SMTO_NORMAL, 4000, None);
+    }
+    if t0.elapsed().as_millis() > 40 {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+    }
     if let Some(b) = before {
         b.put_back();
     }

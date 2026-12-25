@@ -100,19 +100,25 @@ export function Face({ hue, on, size = 34, talk = false, who, look, pic: given }
   );
 }
 const STARS = [[4, 9, 2.2], [36.5, 12, 2.8], [33, 34.5, 1.8], [6.5, 32, 2.600], [20, 0.8, 1.5]];
+/** A ring that swells and falls twelve times. */
+const TIDE = Array.from({ length: 73 }, (_, i) => { const a = (i / 72) * Math.PI * 2, r = 18.8 + Math.sin(a * 12) * 0.9; return `${i ? 'L' : 'M'}${(20 + Math.cos(a) * r).toFixed(2)} ${(20 + Math.sin(a) * r).toFixed(2)}`; }).join('') + 'Z';
 /** What goes round a face. */
 function Edge({ kind, hue, hue2 }: { kind: string; hue: number; hue2: number }) {
   const two = useId();
   return (
     <svg className={'edge ' + kind} viewBox="0 0 40 40" style={{ ['--hue2' as string]: hue2 }}>
       {kind === 'aurora' && <linearGradient id={two} x1="0" y1="0" x2="1" y2="1"><stop stopColor={`hsl(${hue} 85% 68%)`} /><stop offset=".5" stopColor={`hsl(${hue2} 90% 72%)`} stopOpacity=".25" /><stop offset="1" stopColor={`hsl(${hue2} 88% 64%)`} /></linearGradient>}
-      {kind === 'stars' ? STARS.map(([x, y, r]) => <path key={x} className="sat" d={`M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`} />) : <circle cx="20" cy="20" r="18.6" style={kind === 'aurora' ? { stroke: `url(#${two})` } : undefined} />}
+      {kind === 'tide' ? <path d={TIDE} /> : kind === 'stars' ? STARS.map(([x, y, r]) => <path key={x} className="sat" d={`M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`} />) : <circle cx="20" cy="20" r="18.6" style={kind === 'aurora' ? { stroke: `url(#${two})` } : undefined} />}
       {kind === 'petals' && Array.from({ length: 10 }, (_, i) => <ellipse key={i} className="sat" cx="20" cy="1.200" rx="2" ry="3.400" transform={`rotate(${i * 36} 20 20)`} />)}
       {kind === 'gems' && [45, 135, 225, 315].map(a => <path key={a} className="sat" d="M20-2.500l2.800 3.900L20 5.300l-2.800-3.900Z" transform={`rotate(${a} 20 20)`} />)}
       {kind === 'flame' && Array.from({ length: 12 }, (_, i) => <path key={i} className="sat" d={i % 2 ? 'M17.500 2.600Q20.500 0 20-2.800Q23.500 0 22.500 2.600Z' : 'M17 2.600Q20 1 20.800-5.500Q24.500-.5 23 2.600Z'} transform={`rotate(${i * 30} 20 20)`} />)}
       {kind === 'crown' && <path className="sat" d="M11.500 2.500 10-6l5.500 3.800L20-8.500l4.500 6.300L30-6l-1.500 8.500Q20-.8 11.500 2.500Z" />}
       {kind === 'ears' && <><path className="sat" d="M3.500 11.500 3-4.500 15 2Q8 5 3.500 11.500Z" /><path className="sat" d="M36.500 11.500 37-4.500 25 2Q32 5 36.500 11.500Z" /></>}
       {kind === 'halo' && <ellipse cx="20" cy="-3.500" rx="10.500" ry="2.900" />}
+      {kind === 'phases' && Array.from({ length: 8 }, (_, i) => <g key={i} transform={`rotate(${i * 45} 20 20)`}><circle className="off" cx="20" cy="0.500" r="2.300" />{i > 0 && <path className="sat" d={litPath(i / 8, 20, 0.5, 2.3)} />}</g>)}
+      {kind === 'comet' && Array.from({ length: 9 }, (_, i) => <circle key={i} className="sat" cx="20" cy="1" r={2.6 - i * 0.26} opacity={1 - i * 0.1} transform={`rotate(${40 - i * 11} 20 20)`} />)}
+      {kind === 'constellation' && <><path d="M3.500 11 11 2.500 20 0.500 30.500 3.500 37.500 13M35.500 30 26 38.500 13.500 38 4.500 30.500" />{[[3.5, 11, 1.4], [11, 2.5, 1.9], [20, 0.5, 1.3], [30.5, 3.5, 2.2], [37.5, 13, 1.4], [35.5, 30, 1.9], [26, 38.5, 1.3], [13.5, 38, 1.8], [4.5, 30.5, 1.4]].map(([x, y, r]) => <circle key={x} className="sat" cx={x} cy={y} r={r} />)}</>}
+      {kind === 'eclipse' && <circle className="sat" cx="33.2" cy="6.8" r="2.400" />}
       {kind === 'orbit' && <circle className="sat" cx="33.2" cy="6.8" r="3" />}
     </svg>
   );

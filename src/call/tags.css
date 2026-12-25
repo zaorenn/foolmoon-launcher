@@ -1,0 +1,45 @@
+/* Tags beside a name, name styles and the phases of one's moon (tags.tsx); in MoonCall and in Settings. */
+.worn{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{--tl:light-dark(34%,80%);display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;height:24px;padding:0 9px 0 7px;border-radius:12px;background:var(--sunk);color:var(--ink2);font:600 var(--f2)/1 var(--font);letter-spacing:0;white-space:nowrap}
+.tag svg{flex:none}
+.tag>span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.tag.small{flex:none;gap:4px;max-width:130px;height:18px;padding:0 7px 0 5px;border-radius:9px;font-size:var(--f1);align-self:center}
+.tag.s1{color:hsl(var(--hue,215) 45% var(--tl));background:hsl(var(--hue,215) 45% 50%/.14)}
+.tag.s2{color:hsl(var(--hue,215) 65% var(--tl));background:hsl(var(--hue,215) 65% 50%/.2);box-shadow:inset 0 0 0 1px hsl(var(--hue,215) 65% 60%/.45)}
+.tag.s3:not(.maker){color:#fff;background:linear-gradient(120deg,hsl(var(--hue,215) 62% 38%),hsl(var(--hue2,var(--hue,250)) 62% 32%));box-shadow:inset 0 1px 0 #ffffff40}
+.tag.maker{color:#ffe3a1;background:linear-gradient(120deg,#17130b,#3a2c10 55%,#17130b);box-shadow:inset 0 0 0 1px #d9ae5499}
+.tag.moonp{padding-left:5px}
+.moonat{display:block;flex:none;overflow:visible}
+.moonat .mo{fill:light-dark(#c3c6d1,#2b2d36)}
+.moonat .ml{fill:light-dark(#7d859e,#eceff8)}
+.moonat .mr{fill:none;stroke:light-dark(#7d859e66,#eceff866);stroke-width:2}
+.moonat.p6 .ml{fill:#c9573f}.moonat.p6 .mr{stroke:#c9573f88}
+.moonat.p7 .mo{fill:#0d0e13}.moonat.p7 .mr{stroke:#f0c36a;stroke-width:2.500;filter:drop-shadow(0 0 3px #f0c36a)}
+/* name styles: each stays readable on light and on dark, and as plain text where colours are the system's */
+b.ink{align-self:start;width:fit-content;max-width:100%;color:light-dark(hsl(var(--hue) 70% 34%),hsl(var(--hue) 85% 76%))}
+b.ink:is(.two,.frost,.ember,.shine,.aurora,.eclipse){background:linear-gradient(95deg,var(--g));background-size:var(--gs,100%) 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important}
+b.ink.two{--g:light-dark(hsl(var(--hue) 70% 34%),hsl(var(--hue) 85% 76%)),light-dark(hsl(var(--hue2) 70% 34%),hsl(var(--hue2) 88% 74%))}
+b.ink.glow{text-shadow:0 0 10px hsl(var(--hue) 90% 62%/light-dark(.35,.6))}
+b.ink.frost{--g:light-dark(#14628f,#e8f8ff),light-dark(#2d86b8,#8fd2f7),light-dark(#14628f,#dff4ff)}
+b.ink.ember{--g:light-dark(#a3340c,#ffd08a),light-dark(#b8450a,#ff8f4d),light-dark(#8e1f1f,#ff6b5e)}
+b.ink.shine{--gs:220%;--g:light-dark(#4a4e5e,#b9bfd0) 35%,light-dark(#8a90a4,#fff) 50%,light-dark(#4a4e5e,#b9bfd0) 65%}
+b.ink.aurora{--gs:200%;--g:light-dark(#0d7a56,#7dfbc8),light-dark(#1a68a3,#7cc8ff),light-dark(#7a3fae,#d3a1ff),light-dark(#0d7a56,#7dfbc8)}
+b.ink.eclipse{--gs:200%;--g:light-dark(#7a5200,#f6cf7c),light-dark(#a34a12,#ff9d5c),light-dark(#3b2a60,#c4a9ff),light-dark(#7a5200,#f6cf7c)}
+:root:not([data-back],[data-anim=off],[data-anim=reduced]) :is(.card,.pfcard,.pp-card,.msg,.m,.pfpick button):hover b.ink:is(.shine,.aurora,.eclipse){animation:ink-run 3.2s ease-in-out 1}
+@keyframes ink-run{0%{background-position:0 0}50%{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){b.ink{animation:none!important}}
+@media (forced-colors:active){b.ink{background:none!important;color:CanvasText!important}.tag{border:1px solid CanvasText}}
+/* choosing them, in the profile */
+.tagpick{display:flex;flex-wrap:wrap;gap:7px}
+.tagpick button{display:inline-flex;padding:3px;border:0;border-radius:16px;background:none}
+.tagpick button .tag{height:28px;padding:0 11px 0 9px;border-radius:14px;cursor:pointer}
+.tagpick button.on{box-shadow:0 0 0 2px var(--acc2)}
+.tagpick button:hover .tag{filter:brightness(1.12)}
+.tagpick button:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.pfrow .pfsub{margin:-4px 0 0;color:var(--ink2);font-size:var(--f2);line-height:1.45}
+.pfrow h4{margin:6px 0 0;color:var(--ink2);font:500 var(--f2) var(--font)}
+.pfrow .act.all{align-self:flex-start}
+.pfpick button.shut{position:relative;opacity:.55}
+.pfpick button.shut>svg:last-child{position:absolute;right:3px;bottom:3px;padding:2px;border-radius:50%;background:var(--isl,var(--bump));box-sizing:content-box}
+.pfpick.words button.shut{gap:6px;display:inline-flex;align-items:center}
+.pfpick.words button.shut>svg:last-child{position:static;background:none}

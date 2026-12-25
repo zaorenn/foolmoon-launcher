@@ -33,7 +33,15 @@ pub fn unreached(e: ureq::Error) -> String {
 }
 
 pub(super) fn get_text(url: &str) -> Result<String, String> {
-    let mut r = http().get(url).header("User-Agent", UA).header("Accept-Language", if tr() { "tr-TR,tr;q=0.9,en;q=0.8" } else { "en-US,en;q=0.9" }).call().map_err(unreached)?;
+    text_of(http(), url)
+}
+/// The same for an address someone else may have written: only what is on the public internet, wherever it redirects to.
+pub(super) fn get_public(url: &str) -> Result<String, String> {
+    crate::cards::allowed(url).map_err(|_| t("Bu adres internette değil (bu bilgisayar ya da ev ağı); sayfa okuma yalnız internetteki adresler için.", "That address is not on the internet (this PC or the home network); pages are read from the internet only."))?;
+    text_of(crate::cards::public_agent(Duration::from_secs(12), 8), url)
+}
+fn text_of(agent: ureq::Agent, url: &str) -> Result<String, String> {
+    let mut r = agent.get(url).header("User-Agent", UA).header("Accept-Language", if tr() { "tr-TR,tr;q=0.9,en;q=0.8" } else { "en-US,en;q=0.9" }).call().map_err(unreached)?;
     let code = r.status().as_u16();
     if code != 200 {
         return Err(refusal(code));
@@ -79,7 +87,7 @@ pub(crate) fn get_json(url: &str) -> Result<Value, String> {
 }
 
 /// The pages of Settings, as the settings window names its tabs.
-pub(super) const SETTINGS_PAGES: &[&str] = &["general", "market", "look", "notch", "dock", "widgets", "windows", "notices", "moon", "speech", "voice", "cmds", "links", "devices", "call", "keys", "search", "comps", "privacy", "account", "guide", "about"];
+pub(super) const SETTINGS_PAGES: &[&str] = &["general", "market", "look", "notch", "dock", "widgets", "windows", "notices", "moon", "speech", "voice", "cmds", "links", "devices", "call", "keys", "search", "comps", "privacy", "account", "trophies", "guide", "about"];
 
 /// A page of Settings as its tab is titled ("" for a page that does not exist).
 pub(crate) fn page_name(page: &str, tr: bool) -> &'static str {
@@ -104,6 +112,7 @@ pub(crate) fn page_name(page: &str, tr: bool) -> &'static str {
         "search" => ("Dosya arama", "File Search"),
         "privacy" => ("Gizlilik", "Privacy"),
         "account" => ("Hesap", "Account"),
+        "trophies" => ("Başarımlar", "Achievements"),
         "guide" => ("Kılavuz", "Guide"),
         "about" => ("Hakkında", "About"),
         _ => ("", ""),

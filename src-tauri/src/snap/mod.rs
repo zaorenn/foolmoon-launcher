@@ -149,6 +149,7 @@ fn said(s: String, swatch: Option<Color>) {
 /// The picture goes to the clipboard first, then the card comes up, and only then it is packed,
 /// kept as a file, put into the clipboard history and read.
 fn taken(app: &AppHandle, pic: Pic, from: &str, at: (i32, i32)) {
+    crate::trophies::did("shot", 1);
     let s = crate::settings::stored();
     let pic = Arc::new(pic);
     if !crate::clipboard::set_pic(&pic) {
@@ -182,6 +183,9 @@ fn taken(app: &AppHandle, pic: Pic, from: &str, at: (i32, i32)) {
 /// The film that is being made.
 static FILM: Mutex<Option<Arc<film::Talk>>> = Mutex::new(None);
 
+pub fn filming() -> bool {
+    FILM.guard().as_ref().is_some_and(|t| !t.done.load(Relaxed))
+}
 /// Ends the film that is being made; whether there was one. `wait`: until its file is whole.
 pub fn stop_film(wait: bool) -> bool {
     let Some(talk) = FILM.guard().clone() else { return false };
@@ -292,6 +296,7 @@ fn roll(at: windows::Win32::Foundation::RECT, dir: &Path, on: &dyn Fn(bool)) {
         Err(e) => said(e, None),
         Ok(()) if talk.drop.load(Relaxed) => {}
         Ok(()) => {
+            crate::trophies::did("film", 1);
             let size = std::fs::metadata(&path).map_or(0, |m| m.len());
             let say = format!("{}  ·  {}", card::clock(talk.long().as_secs().max(1)), megabytes(size));
             let pic = still.unwrap_or_else(|| Pic::new(160, 90));
@@ -340,8 +345,8 @@ fn done(face: card::Card, path: PathBuf, at: (i32, i32), k: f32, quiet: bool) {
             true
         }
         card::Act::Trash => {
-            let _ = crate::files::trash(&path.to_string_lossy());
-            true
+            // (a film still being read by another program stays, and so does its card)
+            crate::files::trash(&path.to_string_lossy()).is_ok()
         }
         _ => false,
     });
@@ -549,8 +554,7 @@ pub async fn shot_pin(path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn shot_delete(app: AppHandle, path: String) -> Result<(), String> {
     off(move || {
-        shots::forget(&app, &shots::ours(&path)?);
-        Ok(())
+        shots::forget(&app, &shots::ours(&path)?)
     })
     .await
 }

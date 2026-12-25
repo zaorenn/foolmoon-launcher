@@ -12,7 +12,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{oneshot, watch, Mutex as AMutex};
@@ -179,7 +179,23 @@ pub struct Conn {
     /// While MoonAgent asks this agent something, its answer is collected here instead of being
     /// spoken in the notch as if it were MoonAgent's.
     capture: Mutex<Option<String>>,
-    _child: AMutex<Child>,
+    /// Its program ended: nothing it is asked is answered any more.
+    gone: AtomicBool,
+    child: Option<Child>,
+}
+
+impl Drop for Conn {
+    /// The agent goes with its connection, and so does what it started (it runs under cmd.exe).
+    fn drop(&mut self) {
+        if let Some(child) = self.child.take() {
+            std::thread::spawn(move || {
+                if let Some(pid) = child.id() {
+                    crate::engine::kill_tree(pid);
+                }
+                drop(child);
+            });
+        }
+    }
 }
 
 impl Conn {
@@ -195,6 +211,10 @@ impl Conn {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         self.pending.guard().insert(id, tx);
+        if self.gone.load(Ordering::SeqCst) {
+            self.pending.guard().remove(&id);
+            return Err("agent exited".into());
+        }
         self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params})).await?;
         match rx.await {
             Ok(Ok(v)) => Ok(v),
@@ -225,11 +245,14 @@ fn code_hint(e: &Value) -> String {
 pub struct Acp {
     app: AppHandle,
     conns: AMutex<HashMap<String, Arc<Conn>>>,
+    /// Each agent's own turn at being started, and the word that calls it off.
+    starts: Mutex<HashMap<String, Starting>>,
 }
+type Starting = (Arc<AMutex<()>>, Arc<tokio::sync::Notify>);
 
 impl Acp {
     pub fn new(app: AppHandle) -> Self {
-        Acp { app, conns: AMutex::new(HashMap::new()) }
+        Acp { app, conns: AMutex::new(HashMap::new()), starts: Mutex::new(HashMap::new()) }
     }
 
     fn status(&self, agent: &str, state: &str, detail: &str) {
@@ -238,15 +261,38 @@ impl Acp {
 
     /// Ends every agent that runs.
     pub async fn stop_all(&self) {
+        self.starts.guard().values().for_each(|(_, off)| off.notify_waiters());
         self.conns.lock().await.clear();
+    }
+
+    /// The one that runs, if it still does.
+    async fn running(&self, agent: &str) -> Option<Arc<Conn>> {
+        self.conns.lock().await.get(agent).filter(|c| !c.gone.load(Ordering::SeqCst)).cloned()
     }
 
     async fn ensure(&self, agent: &str) -> Result<Arc<Conn>, String> {
         crate::veil::shut()?;
-        let mut conns = self.conns.lock().await;
-        if let Some(c) = conns.get(agent) {
-            return Ok(c.clone());
+        if let Some(c) = self.running(agent).await {
+            return Ok(c);
         }
+        // starting may take minutes: only this agent's next question waits for it, and "stop" ends it
+        let (turn, off) = self.starts.guard().entry(agent.to_string()).or_default().clone();
+        let _turn = turn.lock().await;
+        if let Some(c) = self.running(agent).await {
+            return Ok(c);
+        }
+        let conn = tokio::select! {
+            r = self.begin(agent) => r?,
+            _ = off.notified() => return Err(crate::tools::t("Durduruldu.", "Stopped.")),
+        };
+        // (the new moon may have come up meanwhile)
+        crate::veil::shut()?;
+        self.conns.lock().await.insert(agent.to_string(), conn.clone());
+        Ok(conn)
+    }
+
+    /// Starts an agent and shakes hands with it.
+    async fn begin(&self, agent: &str) -> Result<Arc<Conn>, String> {
         let (bins, mut args, _) = spec(agent).ok_or("unknown agent")?;
         self.status(agent, "starting", "");
         let bin = tokio::task::spawn_blocking(move || found(bins)).await.ok().flatten().unwrap_or(bins[0]);
@@ -295,7 +341,8 @@ impl Acp {
             approved: Mutex::new(None),
             always: Mutex::new(Vec::new()),
             capture: Mutex::new(None),
-            _child: AMutex::new(child),
+            gone: AtomicBool::new(false),
+            child: Some(child),
         });
 
         // stderr: keep the last lines for error messages
@@ -309,11 +356,14 @@ impl Acp {
         });
 
         // stdout: newline-delimited JSON-RPC
-        let reader = conn.clone();
+        // (it does not hold the connection: one that nobody holds any more ends, and its program with it)
+        let held = Arc::downgrade(&conn);
         let app = self.app.clone();
+        let id = agent.to_string();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(l)) = lines.next_line().await {
+                let Some(reader) = held.upgrade() else { break };
                 let Ok(msg) = serde_json::from_str::<Value>(&l) else { continue };
                 let method = msg.get("method").and_then(|m| m.as_str()).map(str::to_string);
                 match (method, msg.get("id").cloned()) {
@@ -368,10 +418,20 @@ impl Acp {
                     _ => {}
                 }
             }
-            reader.pending.guard().clear();
+            // one that ended by itself is not asked again: the next question starts a new one
+            if let Some(c) = held.upgrade() {
+                c.gone.store(true, Ordering::SeqCst);
+                c.pending.guard().clear();
+                if let Some(acp) = app.try_state::<Arc<Acp>>().map(|a| a.inner().clone()) {
+                    let mut conns = acp.conns.lock().await;
+                    if conns.get(&id).is_some_and(|x| Arc::ptr_eq(x, &c)) {
+                        conns.remove(&id);
+                    }
+                }
+            }
             // (asked for MoonAgent, its end is not the turn's: the next one is asked)
-            if !crate::moon::order::stands_in(&reader.id) {
-                let _ = app.emit("acp-status", json!({"agent":reader.id,"state":"exited","detail":""}));
+            if !crate::moon::order::stands_in(&id) {
+                let _ = app.emit("acp-status", json!({"agent":id,"state":"exited","detail":""}));
             }
         });
 
@@ -399,7 +459,6 @@ impl Acp {
         }
         let title = init["agentInfo"]["title"].as_str().or(init["agentInfo"]["name"].as_str()).unwrap_or(agent).to_string();
         self.status(agent, "ready", &title);
-        conns.insert(agent.to_string(), conn.clone());
         Ok(conn)
     }
 
@@ -500,6 +559,10 @@ impl Acp {
     }
 
     pub async fn cancel(&self, agent: &str) {
+        let start = self.starts.guard().get(agent).cloned();
+        if let Some((_, off)) = start {
+            off.notify_waiters();
+        }
         let Some(conn) = self.conns.lock().await.get(agent).cloned() else { return };
         let pending: Vec<Value> = std::mem::take(&mut *conn.perms.guard());
         for id in pending {
@@ -669,7 +732,7 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
             let what = if tr { format!("{who} bu dosyaya yazmak istiyor") } else { format!("{who} wants to write this file") };
             let sensitive = crate::tools::runs_on_its_own(std::path::Path::new(&path));
             let preview = json!({"path": path, "content": s("content")});
-            if !host_ok(c, what, preview, sensitive, Some("edit".into()), &[path.clone()]).await {
+            if !host_ok(c, what, preview, sensitive, Some("edit".into()), std::slice::from_ref(&path)).await {
                 return c.reply(id, Err((-32000, "The user denied permission".into()))).await;
             }
             if let Some(dir) = std::path::Path::new(&path).parent() {

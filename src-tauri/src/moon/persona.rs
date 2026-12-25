@@ -181,22 +181,20 @@ pub(super) fn watch_intro() {
 /// Starts the getting-to-know-you chat in the notch now (also from Settings, "Get to know me
 /// again"). False when MoonAgent is busy with something else.
 pub fn intro() -> bool {
-    if BUSY.swap(true, Ordering::SeqCst) {
-        return false;
-    }
+    let Some(taken) = crate::Taken::take(&BUSY) else { return false };
     INTRO_RAN.store(true, Ordering::Relaxed);
     emit("moon-intro", json!(true));
-    std::thread::spawn(|| {
+    std::thread::spawn(move || {
         let ask = "(FoolMoon: this is your first conversation with the user, or they asked you to get to know them again. Say hello in one short sentence and ask your first question to get to know them.)";
         CANCEL.store(false, Ordering::Relaxed);
         crate::computer::new_turn();
         crate::guard::new_turn();
         crate::undo::begin("");
         let chat = TurnChat::begin();
-        let r = run(ask);
+        let r = whole(|| run(ask));
         drop(chat);
         crate::undo::finish();
-        BUSY.store(false, Ordering::SeqCst);
+        drop(taken);
         if let Err(e) = &r {
             say_chunk(&format!("\n{e}"));
         }

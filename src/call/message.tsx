@@ -6,6 +6,7 @@ import { api } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { GiftCard } from './gift';
 import { LinkCard } from './extra';
+import { First, Name } from './tags';
 import { ask, brief, clock, Face, type FileInfo, Hold, M, type Move, type Msg, pace, say, shortDay, size, T } from './parts';
 
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -74,7 +75,7 @@ export const Message = memo(function Message({ m, conv, who, head, when, reTo, m
       {reTo && <button type="button" className="quote" onClick={() => onGo(m.re!)}><b style={{ ['--hue' as string]: reTo.hue }}>{reTo.who}</b><span>{reTo.text}</span></button>}
       <span className="mav">{head ? <Face who={who.id} hue={who.hue} on={who.on} size={40} /> : <time>{clock(m.at)}</time>}</span>
       <div className="mb">
-        {head && <div className="mh"><b style={{ ['--hue' as string]: who.hue }}>{who.name}</b><time>{when}</time></div>}
+        {head && <div className="mh"><Name who={who.id} hue={who.hue}>{who.name}</Name><First who={who.id} /><time>{when}</time></div>}
         <div className={'bub' + (m.gone ? ' gone' : '') + (m.text && !m.gone && onlyEmoji(m.text) ? ' jumbo' : '')}>
           {m.fwd && !m.gone && <span className="fwd"><Ic n="send" size={11} />{M.fwd}</span>}
           {m.pin && !m.gone && <span className="pinm" title={T.pinned}><Ic n="pin" size={11} /></span>}

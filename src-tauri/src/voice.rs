@@ -1039,6 +1039,7 @@ struct Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
+        let _ = WORKER_PID.compare_exchange(self.child.id(), 0, Ordering::SeqCst, Ordering::SeqCst);
         let _ = self.child.kill();
         // waited for, so its files are free to be removed right after
         let _ = self.child.wait();
@@ -1051,9 +1052,28 @@ static PENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 static REQ_SEQ: AtomicU64 = AtomicU64::new(1);
 
+/// The worker's process, for ending it while a request holds it.
+static WORKER_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 pub fn stop_worker() {
     crate::pocket::stop();
-    WORKER_PROC.guard().take();
+    // one that is busy, or stuck, is not waited for: its program is ended, and whoever waits for its answer hears that it stopped
+    if let Ok(mut g) = WORKER_PROC.try_lock() {
+        g.take();
+        return;
+    }
+    let pid = WORKER_PID.load(Ordering::SeqCst);
+    if pid != 0 {
+        crate::engine::kill_tree(pid);
+    }
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until {
+        if let Ok(mut g) = WORKER_PROC.try_lock() {
+            g.take();
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// Stops the worker when it has not spoken for `idle`. One busy with a sentence holds the lock and
@@ -1083,7 +1103,8 @@ pub fn stop_idle_gpu_worker() -> bool {
 
 /// Whether a neural voice is loaded right now.
 pub fn worker_running() -> bool {
-    WORKER_PROC.guard().is_some() || crate::pocket::running()
+    // (held means it is speaking or loading now)
+    WORKER_PROC.try_lock().map_or(true, |g| g.is_some()) || crate::pocket::running()
 }
 
 /// The worker's answer to request `id` (any answer for None), waiting at most `limit`. Answers
@@ -1146,6 +1167,7 @@ fn spawn_worker(engine: &str) -> Result<Worker, String> {
         .spawn()
         .map_err(|e| e.to_string())?;
     crate::engine::tie_to_app(&child);
+    WORKER_PID.store(child.id(), Ordering::SeqCst);
     let stdin = child.stdin.take().ok_or("no stdin")?;
     let stdout = BufReader::new(child.stdout.take().ok_or("no stdout")?);
     let (tx, lines) = channel();

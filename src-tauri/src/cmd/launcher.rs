@@ -109,8 +109,21 @@ pub async fn wm_run(app: AppHandle, cmd: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn app_quit(app: AppHandle) {
+pub fn app_quit(app: AppHandle, sure: bool) -> String {
+    let what = if crate::call::busy() {
+        crate::tools::t("Görüşme sürüyor", "A call is going on")
+    } else if crate::snap::filming() {
+        crate::tools::t("Ekran kaydı sürüyor", "The screen is being recorded")
+    } else if !crate::jobs::list().is_empty() {
+        crate::tools::t("Bir indirme sürüyor", "A download is going on")
+    } else {
+        String::new()
+    };
+    if !sure && !what.is_empty() {
+        return what;
+    }
     app.exit(0);
+    String::new()
 }
 
 #[tauri::command]

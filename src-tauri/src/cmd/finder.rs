@@ -103,7 +103,7 @@ pub async fn file_trash(path: String) -> Result<(), String> {
 /// Copies files themselves (not their paths), so they can be pasted in Explorer.
 #[tauri::command]
 pub fn file_copy(paths: Vec<String>) -> bool {
-    let c = clipboard::Clip { id: String::new(), kind: "files".into(), text: String::new(), files: paths, w: 0, h: 0, app: String::new(), time: 0, pinned: false, copies: 0 };
+    let c = clipboard::Clip { id: String::new(), kind: "files".into(), text: String::new(), files: paths, w: 0, h: 0, app: String::new(), time: 0, pinned: false, copies: 0, sum: 0, size: 0 };
     clipboard::set(&c)
 }
 
@@ -137,7 +137,7 @@ pub async fn shelf_clear() -> Vec<shelf::Item> {
 /// Puts the files on the clipboard, ready to paste into a folder, a chat or a mail.
 #[tauri::command]
 pub fn shelf_copy(paths: Vec<String>) -> Result<(), String> {
-    let c = clipboard::Clip { id: String::new(), kind: "files".into(), text: String::new(), files: paths, w: 0, h: 0, app: String::new(), time: 0, pinned: false, copies: 0 };
+    let c = clipboard::Clip { id: String::new(), kind: "files".into(), text: String::new(), files: paths, w: 0, h: 0, app: String::new(), time: 0, pinned: false, copies: 0, sum: 0, size: 0 };
     clipboard::set(&c).then_some(()).ok_or_else(|| "clipboard busy".into())
 }
 

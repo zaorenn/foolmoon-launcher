@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import './effects.css';
 
-const MANY: Record<string, number> = { snow: 18, petals: 12, sparks: 16, fireflies: 12, bubbles: 12, rain: 22, hearts: 11, confetti: 20, aurora: 3, shooting: 5 };
-export const EFFECTS = Object.keys(MANY);
+const MANY: Record<string, number> = { snow: 18, petals: 12, sparks: 16, fireflies: 12, bubbles: 12, rain: 22, hearts: 11, confetti: 20, aurora: 3, shooting: 5, moons: 12, lanterns: 9, stardust: 24 };
+/** The ones everybody has; the others come with the phases of one's moon (tags.tsx). */
+export const EFFECTS = Object.keys(MANY).slice(0, 10);
 /** Always the same scatter for the same place, so nothing jumps when the card is drawn anew. */
 const at = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 

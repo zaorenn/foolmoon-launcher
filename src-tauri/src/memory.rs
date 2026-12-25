@@ -137,7 +137,8 @@ fn add_as(text: &str, kind: &str) -> Result<(), String> {
     with(true, |facts| {
         facts.retain(|f| {
             let k = norm(&f.text);
-            f.kind != kind || (k != key && !key.contains(&k))
+            // said again, or said again with more after it; one that only has the same words inside stays
+            f.kind != kind || !key.strip_prefix(k.as_str()).is_some_and(|more| more.is_empty() || more.starts_with(' '))
         });
         facts.push(Fact { text, at: crate::notes::now(), kind: kind.to_string(), said: String::new() });
         // the oldest of this kind go first

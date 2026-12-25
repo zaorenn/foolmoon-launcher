@@ -68,8 +68,10 @@ static COMES: Mutex<Option<Map<String, Value>>> = Mutex::new(None);
 
 /// Brings what another PC changed. Returns this PC's state afterwards.
 pub(super) fn bring(mine: &Value, theirs: &Value) -> Option<Value> {
+    crate::trophies::take(&theirs["trophies"]);
     let base = same()?;
-    let all = merge(&base, mine, theirs);
+    let mut all = merge(&base, mine, theirs);
+    all["trophies"] = crate::trophies::carry();
     if all == *mine {
         return Some(all);
     }

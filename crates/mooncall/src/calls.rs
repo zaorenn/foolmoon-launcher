@@ -328,7 +328,7 @@ impl Engine {
         } else {
             self.note_call(&c.conv, "", why, 0);
         }
-        self.tell(json!({"t": "call-over", "conv": c.conv, "why": if c.since > 0 { "talked" } else { why }}));
+        self.tell(json!({"t": "call-over", "conv": c.conv, "why": if c.since > 0 { "talked" } else { why }, "secs": if c.since > 0 { now().saturating_sub(c.since) / 1000 } else { 0 }}));
         self.call_now();
     }
 

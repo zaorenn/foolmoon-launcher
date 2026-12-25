@@ -91,6 +91,7 @@ fn asks(file: &Value) -> Vec<(String, Message)> {
 
 /// Follows the file for as long as FoolMoon runs.
 pub fn watch(app: AppHandle) {
+    vouch();
     let first = read();
     SEEN.store(first.as_ref().map(|v| notes(v).iter().filter_map(|n| n.get("at")?.as_u64()).max().unwrap_or(0)).unwrap_or(0), Ordering::Relaxed);
     let mut before = first.as_ref().map(there).unwrap_or_default();
@@ -190,6 +191,22 @@ fn song(m: &Value) -> Value {
     m
 }
 
+/// The words this program left there in the last minute. Every program can write that file: Ferry asks here whether a word is ours
+/// before it opens anything ([`vouch`]).
+static SAID: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
+
+/// Answers Ferry's question, for as long as FoolMoon runs.
+fn vouch() {
+    static ANSWERS: Mutex<Option<foolmoon_core::pipe::Server>> = Mutex::new(None);
+    match foolmoon_core::pipe::serve(&foolmoon_core::pipe::said_name(), 2, |line| if is_mine(line) { "yes" } else { "no" }.into()) {
+        Ok(s) => *ANSWERS.guard() = Some(s),
+        Err(e) => crate::logs::write("foolmoon", &format!("the bridge cannot ask whose words it is given: {e}")),
+    }
+}
+fn is_mine(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|v| SAID.guard().iter().any(|(_, w)| *w == v))
+}
+
 /// Puts words into `phone-out.json` for Ferry; gives their id.
 fn leave(peer: &str, mut what: Value) -> Result<String, String> {
     static N: AtomicU64 = AtomicU64::new(0);
@@ -198,6 +215,11 @@ fn leave(peer: &str, mut what: Value) -> Result<String, String> {
     what["id"] = id.as_str().into();
     what["peer"] = peer.into();
     what["at"] = now.into();
+    {
+        let mut mine = SAID.guard();
+        mine.retain(|(at, _)| now.saturating_sub(*at) < 60_000);
+        mine.push((now, what.clone()));
+    }
     shared::update(&shared::path("phone-out.json"), |m| {
         let mut list: Vec<Value> = m.get("words").and_then(Value::as_array).cloned().unwrap_or_default();
         // (what nobody took for a minute is not wanted any more)

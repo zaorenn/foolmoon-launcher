@@ -12,7 +12,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const SKIP: &[&str] = &["node_modules", ".git", ".svn", ".hg", "target", "appdata", "$recycle.bin", ".cache", ".npm", ".cargo", ".rustup", "__pycache__", ".venv", "venv", ".gradle", ".idea", ".vs", "bin", "obj", "dist", "build", ".next", "incremental", "site-packages", "dist-packages"];
+const SKIP: &[&str] = &["node_modules", ".git", ".svn", ".hg", "target", "appdata", "$recycle.bin", ".cache", ".npm", ".cargo", ".rustup", "__pycache__", ".venv", "venv", ".gradle", ".idea", ".vs", ".next", "incremental", "site-packages", "dist-packages"];
+/// What a build leaves, where there is something to build; anywhere else a folder of that name is the user's.
+const BUILT: &[&str] = &["bin", "obj", "dist", "build", "out"];
+fn is_project(name: &str) -> bool {
+    matches!(name, "package.json" | "cargo.toml" | "pom.xml" | "build.gradle" | "build.gradle.kts" | "cmakelists.txt" | "makefile" | "setup.py" | "pyproject.toml" | "go.mod" | "meson.build") || [".csproj", ".vbproj", ".fsproj", ".vcxproj", ".sln", ".slnx"].iter().any(|e| name.ends_with(e))
+}
 /// Windows' own folders at the top of the system drive; the rest of it (C:\Projects) is searched.
 const SYSTEM_TOP: &[&str] = &["windows", "boot", "program files", "program files (x86)", "programdata", "users", "recovery", "perflogs", "msocache", "intel", "amd", "nvidia", "drivers", "inetpub", "onedrivetemp", "$windows.~bt", "$windows.~ws", "$winreagent", "windows.old", "esd", "config.msi"];
 const CAP: usize = 400_000;
@@ -124,7 +129,9 @@ fn walk(dir: &Path, depth: u32, out: &mut Vec<Entry>, until: usize) {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
+    let all: Vec<_> = rd.flatten().collect();
+    let project = all.iter().any(|e| is_project(&e.file_name().to_string_lossy().to_lowercase()));
+    for e in all {
         let name = e.file_name().to_string_lossy().into_owned();
         if name.starts_with('.') && name != ".config" {
             continue;
@@ -137,7 +144,7 @@ fn walk(dir: &Path, depth: u32, out: &mut Vec<Entry>, until: usize) {
         let path = e.path();
         let mtime = e.metadata().map(|m| secs(m.modified())).unwrap_or(0);
         if ft.is_dir() {
-            if SKIP.contains(&lower.as_str()) || hidden_system(&e) {
+            if SKIP.contains(&lower.as_str()) || (project && BUILT.contains(&lower.as_str())) || hidden_system(&e) {
                 continue;
             }
             let path_s = path.to_string_lossy().into_owned();

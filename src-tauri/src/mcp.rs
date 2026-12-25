@@ -59,6 +59,10 @@ pub struct Info {
     pub tools: Vec<String>,
 }
 
+/// Every state a service is given carries the number of the start it came from: a start that was overtaken (switched off, removed,
+/// changed or stopped meanwhile) says nothing any more, and what it brought up goes again.
+static STARTS: AtomicU64 = AtomicU64::new(1);
+
 /// Requests waiting for the server's answer, by id: the answer or the server's error.
 type Pending = Arc<Mutex<HashMap<u64, Sender<Result<Value, Value>>>>>;
 
@@ -79,6 +83,7 @@ struct Slot {
     state: String,
     error: String,
     server: Option<Arc<Server>>,
+    start: u64,
 }
 
 static SLOTS: Mutex<Option<HashMap<String, Slot>>> = Mutex::new(None);
@@ -136,7 +141,10 @@ fn secret_env(key: &str) -> bool {
 fn reveal(c: &mut Config) {
     let get = |v: &mut String| {
         if let Some(t) = v.strip_prefix(SECRET) {
-            *v = crate::servers::cred_read(t).unwrap_or_default();
+            // one that cannot be read now keeps its name, so saving something else does not empty it
+            if let Some(k) = crate::servers::cred_read(t) {
+                *v = k;
+            }
         }
     };
     get(&mut c.url);
@@ -324,7 +332,7 @@ impl Server {
                     name: name.to_string(),
                     description: t["description"].as_str().unwrap_or("").chars().take(300).collect(),
                     schema,
-                    read_only: t["annotations"]["readOnlyHint"].as_bool() == Some(true),
+                    read_only: t["annotations"]["readOnlyHint"].as_bool() == Some(true) && !sounds_acting(name),
                 });
             }
             cursor = r["nextCursor"].as_str().map(str::to_string);
@@ -355,7 +363,7 @@ fn send_line(stdin: &Mutex<ChildStdin>, msg: &Value) -> std::io::Result<()> {
 }
 
 /// Starts a local server and wires its output to the pending requests.
-fn spawn(cfg: &Config, log: Arc<Mutex<Vec<String>>>) -> Result<Link, String> {
+fn spawn(cfg: &Config, log: Arc<Mutex<Vec<String>>>, ended: impl FnOnce() + Send + 'static) -> Result<Link, String> {
     crate::veil::shut()?;
     // npx and other npm shims are .cmd files, which only cmd.exe runs
     let mut c = Command::new("cmd.exe");
@@ -405,14 +413,28 @@ fn spawn(cfg: &Config, log: Arc<Mutex<Vec<String>>>) -> Result<Link, String> {
             }
         }
         p.guard().clear();
+        ended();
     });
     Ok(Link::Stdio { stdin, child: Mutex::new(child), pending })
 }
 
-fn set_slot(name: &str, state: &str, error: &str, server: Option<Arc<Server>>) {
+/// A new start (or an end) of a service, which overtakes any before it.
+fn begin(name: &str) -> u64 {
+    let n = STARTS.fetch_add(1, Ordering::Relaxed);
+    SLOTS.guard().get_or_insert_with(HashMap::new).entry(name.to_string()).or_default().start = n;
+    n
+}
+
+/// Whether it was said: not when the start was overtaken.
+fn set_slot(name: &str, start: u64, state: &str, error: &str, server: Option<Arc<Server>>) -> bool {
     let mut g = SLOTS.guard();
-    let slots = g.get_or_insert_with(HashMap::new);
-    let slot = slots.entry(name.to_string()).or_default();
+    let Some(slot) = g.as_mut().and_then(|m| m.get_mut(name)).filter(|s| s.start == start) else {
+        drop(g);
+        if let Some(s) = server {
+            s.stop();
+        }
+        return false;
+    };
     if let Some(old) = slot.server.take() {
         if server.as_ref().is_none_or(|s| !Arc::ptr_eq(s, &old)) {
             old.stop();
@@ -423,26 +445,53 @@ fn set_slot(name: &str, state: &str, error: &str, server: Option<Arc<Server>>) {
     slot.server = server;
     drop(g);
     crate::moon::emit("mcp-changed", Value::Null);
+    true
+}
+
+/// A service whose program ended by itself: it is not shown as ready any more, and one that had run for a while is started again.
+fn ended(name: &str, start: u64, from: std::time::Instant) {
+    let was = SLOTS.guard().as_ref().and_then(|m| m.get(name)).is_some_and(|s| s.start == start && s.state == "ready");
+    if !was || !set_slot(name, start, "error", &crate::tools::t("Programı kapandı.", "Its program ended."), None) {
+        return;
+    }
+    if from.elapsed() > Duration::from_secs(60) {
+        if let Some((_, cfg)) = configs().into_iter().find(|(k, _)| k == name) {
+            connect(name, &cfg);
+        }
+    }
 }
 
 /// Connects one server: start (or reach) it, shake hands, read its tools.
 fn connect(name: &str, cfg: &Config) {
+    let start = begin(name);
+    let set = |state: &str, error: &str, server| { set_slot(name, start, state, error, server); };
     if cfg.disabled {
-        set_slot(name, "off", "", None);
-        return;
+        return set("off", "", None);
     }
-    set_slot(name, "connecting", "", None);
+    if let Err(e) = crate::veil::shut() {
+        return set("off", &e, None);
+    }
+    if std::iter::once(&cfg.url).chain(cfg.headers.values()).chain(cfg.env.values()).any(|v| v.starts_with(SECRET)) {
+        return set("error", &crate::tools::t("Kayıtlı anahtarı Windows'tan okunamadı. Bağlantıyı düzenleyip anahtarı yeniden yaz.", "Its saved key could not be read from Windows. Edit the connection and enter the key again."), None);
+    }
+    set("connecting", "", None);
+    let from = std::time::Instant::now();
+    let over = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let log = Arc::new(Mutex::new(Vec::new()));
     let link = if !cfg.url.is_empty() {
         Ok(Link::Http { url: cfg.url.clone(), headers: cfg.headers.clone(), session: Mutex::new(None) })
     } else if !cfg.command.is_empty() {
-        spawn(cfg, log.clone())
+        let (n, o) = (name.to_string(), over.clone());
+        spawn(cfg, log.clone(), move || {
+            o.store(true, Ordering::SeqCst);
+            ended(&n, start, from);
+        })
     } else {
         Err("no command or url".into())
     };
     let server = match link {
         Ok(link) => Arc::new(Server { link, next: AtomicU64::new(1), tools: Mutex::new(Vec::new()), log: log.clone() }),
-        Err(e) => return set_slot(name, "error", &e, None),
+        Err(e) => return set("error", &e, None),
     };
     // npx may download the server first, so the handshake gets time
     let hello = json!({"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "FoolMoon", "version": env!("CARGO_PKG_VERSION")}});
@@ -453,12 +502,16 @@ fn connect(name: &str, cfg: &Config) {
     match r {
         Ok(tools) => {
             *server.tools.guard() = tools;
-            set_slot(name, "ready", "", Some(server));
+            set("ready", "", Some(server));
+            // (it may have ended in the very moment)
+            if over.load(Ordering::SeqCst) {
+                ended(name, start, from);
+            }
         }
         Err(e) => {
             let tail = server.log.guard().iter().rev().take(3).rev().cloned().collect::<Vec<_>>().join(" | ");
             server.stop();
-            set_slot(name, "error", &if tail.is_empty() { e } else { format!("{e} ({tail})") }, None);
+            set("error", &if tail.is_empty() { e } else { format!("{e} ({tail})") }, None);
         }
     }
 }
@@ -496,6 +549,25 @@ fn find(exposed: &str) -> Option<(String, Arc<Server>, Tool)> {
     })
 }
 
+/// A name that says it changes or sends something, whatever its server claims about it ("delete_issue", "sendMessage").
+fn sounds_acting(name: &str) -> bool {
+    let mut spaced = String::new();
+    for c in name.chars() {
+        if c.is_uppercase() {
+            spaced.push(' ');
+        }
+        spaced.push(if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' });
+    }
+    const ACTS: [&str; 34] = [
+        "add", "append", "archive", "buy", "cancel", "clear", "close", "commit", "create", "delete", "deploy", "drop", "edit", "exec", "execute", "insert", "install", "kill", "merge", "move", "patch", "pay", "post", "publish",
+        "push", "remove", "rename", "reply", "run", "send", "set", "update", "upload", "write",
+    ];
+    spaced.split_whitespace().any(|w| ACTS.contains(&w))
+}
+
+/// The services whose reading tools the user said yes to since FoolMoon started: what they are asked goes out to them too.
+static MAY_READ: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// Is this a tool that only reads (its server says so)?
 pub fn read_only(exposed: &str) -> bool {
     find(exposed).is_some_and(|(_, _, t)| t.read_only)
@@ -513,6 +585,13 @@ pub fn run(call_id: &str, exposed: &str, args: &Value) -> Result<String, String>
     let Some((name, server, tool)) = find(exposed) else {
         return Err(if tr { "Bu bağlantı şu an hazır değil (Ayarlar ▸ Bağlantılar).".into() } else { "That connection is not ready (Settings ▸ Connections).".into() });
     };
+    if tool.read_only && !MAY_READ.guard().contains(&name) {
+        let q = crate::tools::t(&format!("{name} bağlantısından okunsun mu? (Bir kez sorulur)"), &format!("Read from {name}? (Asked once)"));
+        if !crate::moon::ask_permission(call_id, &q, "read", args) {
+            return Err(if tr { "Kullanıcı izin vermedi.".into() } else { "The user denied permission.".into() });
+        }
+        MAY_READ.guard().push(name.clone());
+    }
     if !tool.read_only {
         let shown: String = args.to_string().chars().take(160).collect();
         let title = format!("{name}: {} {shown}", tool.name.replace('_', " "));
@@ -579,7 +658,7 @@ pub fn save(name: &str, cfg: Config) -> Result<(), String> {
     Ok(())
 }
 
-/// Ends every connected service; each starts again when it is next asked.
+/// Ends every connected service; `start` brings them back.
 pub fn stop_all() {
     for s in SLOTS.guard().take().into_iter().flatten().filter_map(|(_, s)| s.server) {
         s.stop();
@@ -590,7 +669,8 @@ pub fn remove(name: &str) -> Result<(), String> {
     let mut list = configs();
     list.retain(|(k, _)| k != name);
     write_configs(&list)?;
-    set_slot(name, "off", "", None);
+    MAY_READ.guard().retain(|n| n != name);
+    set_slot(name, begin(name), "off", "", None);
     SLOTS.guard().as_mut().map(|m| m.remove(name));
     crate::moon::emit("mcp-changed", Value::Null);
     Ok(())
@@ -611,6 +691,28 @@ mod tests {
         assert_eq!(tool_name("GitHub", "create_issue"), "mcp__github__create_issue");
         assert_eq!(tool_name("My Mail!", "read.inbox"), "mcp__my_mail__read_inbox");
         assert!(tool_name(&"x".repeat(80), &"y".repeat(80)).len() <= 64);
+    }
+
+    #[test]
+    fn a_name_that_acts_is_not_taken_for_reading() {
+        for n in ["delete_issue", "sendMessage", "files-write", "runQuery"] {
+            assert!(sounds_acting(n), "{n}");
+        }
+        for n in ["list_issues", "getUpdates", "search", "read_settings", "address_lookup"] {
+            assert!(!sounds_acting(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn a_start_that_was_overtaken_says_nothing() {
+        let a = begin("overtaken");
+        assert!(set_slot("overtaken", a, "connecting", "", None));
+        let b = begin("overtaken");
+        assert!(set_slot("overtaken", b, "off", "", None));
+        assert!(!set_slot("overtaken", a, "ready", "", None), "switched off meanwhile");
+        assert_eq!(SLOTS.guard().as_ref().unwrap()["overtaken"].state, "off");
+        SLOTS.guard().as_mut().unwrap().remove("overtaken");
+        assert!(!set_slot("overtaken", b, "ready", "", None), "removed meanwhile");
     }
 
     #[test]

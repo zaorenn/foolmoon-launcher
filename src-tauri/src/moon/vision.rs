@@ -113,7 +113,10 @@ pub fn describe_screen(image_url: &str, question: &str) -> Option<String> {
     }
     // describing what is on screen needs no thinking, only eyes
     think(&mut body, &p.base, false);
-    let send = |b: &Value| post_chat(&p.base, b, Duration::from_secs(120)).ok();
+    let send = |b: &Value| {
+        let (base, b) = (p.base.clone(), b.clone());
+        aside(move || post_chat(&base, &b, Duration::from_secs(120)))?.ok()
+    };
     let mut r = send(&body)?;
     // a server that does not take a setting is asked once more without it
     if r.status().as_u16() == 400 {
