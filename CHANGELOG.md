@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.9.0-beta.18
 
 ### MoonPlay, a window of its own
 - The games of eleven shops on one screen, without signing in to any of them: play, download, remove, and how long each was played.
