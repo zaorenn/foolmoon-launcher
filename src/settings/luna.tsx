@@ -1,4 +1,4 @@
-// Settings ▸ Luna: what it opens, the code that opens it for a week, and, for whoever makes FoolMoon, new codes to give away.
+// Settings ▸ Luna: what it opens, the code that opens it, and, for whoever makes FoolMoon, new codes to give away.
 import { useEffect, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { on } from '../ui/bridge';
@@ -8,7 +8,7 @@ import type { LunaState } from '../ui/luna';
 import { TEXT } from '../i18n/settings/luna';
 import './luna.css';
 
-export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch') => void }) {
+export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'account') => void }) {
   const T = TEXT[L];
   const [s, setS] = useState<LunaState | null>(null), [code, setCode] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState(false), [made, setMade] = useState('');
   useEffect(() => { invoke<LunaState>('luna_state').then(setS).catch(() => {}); const off = on<LunaState>('luna', setS); return () => { off.then(f => f()); }; }, []);
@@ -23,13 +23,14 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
   const parts = [['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch']] as const;
   return (
     <div className="lunap">
-      <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub}</p>
-        {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.maker ? T.maker : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : T.soon}</p>}</div></div>
+      <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
+        {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : T.soon}</p>}</div></div>
       <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => go(page)}>{T.see}</button></li>)}</ul>
-      {s && !s.maker && (
+      {s && !s.forever && (
         <form className="luna-code" onSubmit={use}>
           <label htmlFor="luna-code">{T.code}</label>
-          <span><input id="luna-code" value={code} placeholder={T.ph} spellCheck={false} autoComplete="off" onChange={e => { setCode(e.target.value); setErr(''); }} /><button type="submit" className="btn" disabled={busy || !code.trim()}>{T.use}</button></span>
+          <p>{s.account ? T.tied : <>{T.signIn} <button type="button" className="link" onClick={() => go('account')}>{T.toAccount}</button></>}</p>
+          <span><input id="luna-code" value={code} placeholder={T.ph} spellCheck={false} autoComplete="off" onChange={e => { setCode(e.target.value); setErr(''); }} /><button type="submit" className="btn" disabled={busy || !code.trim() || !s.account}>{T.use}</button></span>
         </form>
       )}
       {s?.maker && (

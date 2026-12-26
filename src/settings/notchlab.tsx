@@ -33,7 +33,8 @@ const Y: Record<Look['place'], number> = { island: 34, top: 0, bottom: 128 };
 /** The ready looks beside windows of liquid glass: the same dresses, on a notch of glass. */
 const inGlass: NotchLook[] = NOTCH_LOOKS.map(p => (notchFits(p.look.notch, true) ? p : { ...p, look: { ...p.look, notch: 'glass' } }));
 
-export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>) => void; L: 'tr' | 'en' }) {
+/** `brief`: the parts one plays with (the first setup); every number of it is in Settings. */
+export function NotchLab({ look, upd, L, brief = false }: { look: Look; upd: (p: Partial<Look>) => void; L: 'tr' | 'en'; brief?: boolean }) {
   const T: Words = TEXT[L];
   const desk = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLDivElement>(null);
@@ -223,7 +224,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
         {tried && <button className="btn ghost sm nl-undo" onClick={goBack}><Ic n="back" sw={2} size={12} />{T.lookBack}</button>}
       </div>
 
-      <div className="nl-row nl-direct">
+      {!brief && <div className="nl-row nl-direct">
         <div className="nl-field full">
           <h4>{T.placeTitle}</h4>
           <div className="seg">{PLACES.map(p => <button key={p} aria-pressed={look.place === p} className={look.place === p ? 'on' : ''} onClick={() => upd({ place: p })}>{T[p]}</button>)}</div>
@@ -280,7 +281,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="nl-row">
         <h4>{T.matTitle}<small>{T.matSub}</small></h4>
@@ -310,7 +311,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
         )}
       </div>
 
-      <div className="nl-row">
+      {!brief && <div className="nl-row">
         <h4>{T.openTitle}</h4>
         <div className="nl-open">
           {(['smart', 'last', 'first'] as const).map(o => (
@@ -320,8 +321,8 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
             </button>
           ))}
         </div>
-      </div>
-      {look.notch !== 'minimal' && <FxLab look={look} upd={upd} L={L} />}
+      </div>}
+      {!brief && look.notch !== 'minimal' && <FxLab look={look} upd={upd} L={L} />}
     </div>
   );
 }

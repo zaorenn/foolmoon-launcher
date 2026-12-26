@@ -86,12 +86,12 @@ const NEWER: Record<string, unknown> = {
   startLayout: 0, startPlaces: 0, panelCorner: 255, panelForm: 0, trayCols: 6, iconPlate: 0,
 };
 /** A look, or a change of one, as the dock on this PC will draw it. */
-const drawable = <P extends object>(p: P, lacks: readonly string[] = []): P =>
+export const drawable = <P extends object>(p: P, lacks: readonly string[] = []): P =>
   (lacks.length ? { ...p, ...Object.fromEntries(Object.entries(NEWER).filter(([k]) => k in p && lacks.includes(k))), ...(lacks.includes('startMoon') && (p as { startIcon?: string }).startIcon === 'moon' ? { startIcon: '' } : {}) } : p);
 /** The pieces of the box that would do nothing on an older dock. */
 const NEWER_TOYS = /^(iconStyle|runningMark|plate)-|^(rim|handle|together|start-moon|clockLine|clockPlate)$/;
 
-const EDIT_KEYS = [
+export const EDIT_KEYS = [
   'position', 'sizePct', 'tint', 'autohide', 'autohideSlide', 'backdropAlways', 'maximizedBackdrop',
   'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland',
   'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'lively',
@@ -99,7 +99,7 @@ const EDIT_KEYS = [
   'leftCentre', 'rightCentre', 'gap', 'float', 'rim', 'startCols', 'startIcons', 'startHeight', 'startLayout', 'startPlaces', 'panelCorner', 'panelForm', 'trayCols', 'iconPlate', 'iconStyle', 'runningMark', 'startIcon', 'statusHidden', 'sideSame', ...SWITCH_IDS,
 ] as const;
 /** Two values of a setting are the same (a list is compared by what is in it). */
-const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every(x => b.includes(x)) : a === b);
+export const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every(x => b.includes(x)) : a === b);
 
 /** The buttons of the right island that can be put away (src-tauri/src/winshell.rs `DOCK_STATUS`). */
 const STATUS = ['network', 'volume', 'battery', 'language', 'security', 'eject'] as const;
@@ -143,7 +143,7 @@ const gathered = (d: { leftCentre: boolean; rightCentre: boolean }) => (d.leftCe
 const rimLine = (rim: number): React.CSSProperties => (rim ? { outline: `1px solid rgb(255 255 255 / ${(rim / 100 * 0.6).toFixed(2)})`, outlineOffset: -1 } : {});
 
 /** A ready look in small, drawn from its own settings. */
-function DockPreview({ d, glass }: { d: (typeof DOCK_LOOKS)[number]['look']; glass?: DockGlass }) {
+export function DockPreview({ d, glass }: { d: (typeof DOCK_LOOKS)[number]['look']; glass?: DockGlass }) {
   const right = d.position === 'right', k = d.sizePct / 85, full = isOneBar(d);
   // (one bar has no corners: it goes from edge to edge)
   const fill = { ...dockFill(d, glass), borderRadius: full ? 0 : Math.min(12, d.cornerRadius * 0.42), ...rimLine(d.rim) };

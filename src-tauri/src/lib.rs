@@ -705,10 +705,13 @@ pub fn run() {
             luna::watch(app.handle().clone());
             cloud::people::start(app.handle().clone());
             cloud::letters::start();
-            // On the first run the setup window gets the machine to itself; the pet comes after it.
-            if !settings::stored().onboarded {
+            // On the first run the setup window gets the machine to itself; the pet comes after it. Whoever knows FoolMoon already sees a new
+            // setup once, beside everything they have.
+            let first = !settings::stored().onboarded;
+            if first || (settings::setup_due(&settings::stored()) && !plain) {
                 open_onboarding(&handle);
-            } else if !settings::stored().pet_off && !plain {
+            }
+            if !first && !settings::stored().pet_off && !plain {
                 pet::open(&handle);
             }
             if settings::stored().onboarded && settings::stored().widgets && !plain {

@@ -89,6 +89,17 @@ pub(super) fn rpc(st: &mut State, name: &str, body: Value) -> Result<Value, Stri
     let tok = token(st)?;
     ask("POST", &format!("/rest/v1/rpc/{name}"), &tok, &body)
 }
+/// The account of this PC; empty when nobody is signed in.
+pub fn account() -> String {
+    if base().is_empty() { String::new() } else { load().user_id }
+}
+/// Asks a function of the server as this account; also says as whom.
+pub fn as_me(name: &str, body: Value) -> Result<(String, Value), String> {
+    let _turn = TURN.guard();
+    let mut st = load();
+    let v = rpc(&mut st, name, body)?;
+    Ok((st.user_id, v))
+}
 /// Which profile this account has, asked once after a sign-in.
 fn meet(st: &mut State) -> Result<(), String> {
     if st.person.known || st.user_id.is_empty() {
@@ -203,7 +214,9 @@ fn makers() {
     if now > ASKED.load(Relaxed) && crate::call::engine().is_some_and(|e| e.claims_maker()) {
         // (one that did not answer is asked again in an hour)
         ASKED.store(now + 3600, Relaxed);
-        if let Ok(list) = fetch_makers() {
+        if let Ok(v) = ask("POST", "/rest/v1/rpc/makers", "", &json!({})) {
+            let list: std::collections::HashSet<String> = v.as_array().into_iter().flatten().filter_map(|w| w.as_str()).filter(|w| w.len() == 64).take(100).map(String::from).collect();
+            let _ = crate::store::write(&makers_file(), &serde_json::to_vec(&list).unwrap_or_default());
             *MAKERS.guard() = Some(list);
             ASKED.store(now + 86_400, Relaxed);
         }
@@ -215,27 +228,6 @@ fn makers() {
 /// This PC's own MoonCall may wear it.
 pub fn am_maker() -> bool {
     crate::call::engine().is_some_and(|e| MAKERS.guard().as_ref().is_some_and(|m| m.contains(&e.my_print())))
-}
-/// Whether the server's list is here at all.
-pub fn knows_makers() -> bool {
-    MAKERS.guard().as_ref().is_some_and(|m| !m.is_empty())
-}
-/// Is this MoonCall key the maker's? From the list that is kept, and when it is not in there, asked of the server, without saying which.
-pub fn is_maker(key: &str) -> Result<bool, String> {
-    let print = mooncall::look::print_of(key);
-    if MAKERS.guard().get_or_insert_with(|| crate::store::read(&makers_file()).unwrap_or_default()).contains(&print) {
-        return Ok(true);
-    }
-    let list = fetch_makers()?;
-    let is = list.contains(&print);
-    *MAKERS.guard() = Some(list);
-    Ok(is)
-}
-fn fetch_makers() -> Result<std::collections::HashSet<String>, String> {
-    let v = ask("POST", "/rest/v1/rpc/makers", "", &json!({}))?;
-    let list: std::collections::HashSet<String> = v.as_array().into_iter().flatten().filter_map(|w| w.as_str()).filter(|w| w.len() == 64).take(100).map(String::from).collect();
-    let _ = crate::store::write(&makers_file(), &serde_json::to_vec(&list).unwrap_or_default());
-    Ok(list)
 }
 /// Whose account the tag was given to says once which MoonCall is theirs.
 fn claim(st: &mut State) {

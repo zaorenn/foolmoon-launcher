@@ -2,7 +2,7 @@
 import { test, expect, open, toPage } from './tauri';
 
 const lookOf = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.look') || '{}'));
-const NO = { has: false, maker: false, left: 0, tried: false };
+const NO = { has: false, maker: false, forever: false, left: 0, tried: false, account: true };
 
 test('without Luna grain and the animations can be watched, not worn, and lead to the Luna page', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'grain', notch: 'grain', fx: { music: 'tide' } })));
@@ -16,21 +16,30 @@ test('without Luna grain and the animations can be watched, not worn, and lead t
   await expect(page.locator('.lunap')).toBeVisible();
   expect((await lookOf(page)).fx.music).toBe('tide');
   // a code opens it, and what was chosen is back at once
-  await page.getByLabel('Your trial code').fill('LUNA-xyz');
+  await page.getByLabel('Your Luna code').fill('LUNA-xyz');
   await page.locator('.lunap form').getByRole('button').click();
   expect((await w.calls()).filter(c => c.cmd === 'luna_use').at(-1)?.args).toMatchObject({ code: 'LUNA-xyz' });
-  await w.emit('luna', { has: true, maker: false, left: 7 * 86_400, tried: true });
+  await w.emit('luna', { ...NO, has: true, left: 7 * 86_400, tried: true });
   await expect(page.locator('html')).toHaveAttribute('data-mat', 'grain');
   await expect(page.locator('.luna-is')).toContainText('7 days left');
   await expect(page.locator('.luna-made')).toHaveCount(0);
 });
 
-test('the maker makes codes to give away', async ({ page }) => {
-  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { has: true, maker: true, left: 0, tried: false }, luna_code: 'LUNA-' + 'aB3_'.repeat(36) } });
+test('a code needs an account to be tied to', async ({ page }) => {
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, account: false } } });
   await toPage(page, 'Luna');
-  await expect(page.getByLabel('Your trial code')).toHaveCount(0);
+  await page.getByLabel('Your Luna code').fill('LUNA-xyz');
+  await expect(page.locator('.lunap form [type=submit]')).toBeDisabled();
+  await page.getByRole('button', { name: 'Go to Account' }).click();
+  await expect(page.locator('.lunap')).toHaveCount(0);
+});
+
+test('the maker makes codes to give away', async ({ page }) => {
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, has: true, maker: true, forever: true }, luna_code: 'LUNA-0123-4567-89AB-CDEF-GHJK' } });
+  await toPage(page, 'Luna');
+  await expect(page.getByLabel('Your Luna code')).toHaveCount(0);
   await page.getByRole('button', { name: 'Make a new code' }).click();
-  await expect(page.locator('.luna-made')).toContainText('LUNA-aB3_');
+  await expect(page.locator('.luna-made')).toContainText('LUNA-0123-4567-89AB-CDEF-GHJK');
 });
 
 test('with Luna an animation is picked by its picture, and the notch draws it only while something sounds', async ({ page }) => {

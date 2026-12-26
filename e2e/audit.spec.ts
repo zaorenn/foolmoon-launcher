@@ -135,11 +135,9 @@ for (const material of MATERIALS) test(`the launcher, the chat and the first run
   await check('its prices');
   await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false } } });
   await page.waitForTimeout(600);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     await check(`first run ${i}`);
-    const next = page.locator('.btn.cta, .obf .btn:not(.ghost)').last();
-    if (!(await next.count())) break;
-    await next.click();
+    if (i < 9) await page.locator('.obf .btn.main').click();
   }
   expect([...new Set(wrong)]).toEqual([]);
 });

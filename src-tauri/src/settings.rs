@@ -107,6 +107,8 @@ pub struct Settings {
     pub lang: String,
     /// The first-run setup was completed.
     pub onboarded: bool,
+    /// Which setup that was (`SETUP`): a new one is shown once to everybody.
+    pub setup: u32,
     /// command id -> alias typed in the launcher ("lock" -> "l")
     pub aliases: BTreeMap<String, String>,
     /// The user's own voice commands (Settings ▸ Voice commands), done with no model.
@@ -314,10 +316,17 @@ pub fn dict_vk(name: &str) -> u16 {
     }
 }
 
+/// The setup of this version. Raised only when there is a new one that everybody should see; what somebody has set stays as it is.
+pub const SETUP: u32 = 2;
+/// The setup is still to be shown: to somebody new, and once to whoever knows only an earlier one.
+pub fn setup_due(s: &Settings) -> bool {
+    !s.onboarded || s.setup < SETUP
+}
 /// Marks the first-run setup as done.
 pub fn mark_onboarded() {
     let mut s = get();
     s.onboarded = true;
+    s.setup = SETUP;
     set(s);
 }
 
@@ -333,6 +342,7 @@ pub(crate) fn put(mut s: Settings) -> Vec<String> {
     // Startup page) used to be deleted by a pet or voice change that never meant to touch it.
     let old = stored();
     s.onboarded |= old.onboarded; // a window opened before setup finished must not undo it
+    s.setup = s.setup.max(old.setup);
     let roots_changed = old.roots != s.roots;
     if old.autostart != s.autostart {
         set_autostart(s.autostart);
@@ -623,6 +633,16 @@ fn set_autostart(on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_setup_is_shown_once_to_everybody() {
+        let s = |onboarded, setup| Settings { onboarded, setup, ..Settings::default() };
+        assert!(setup_due(&s(false, 0)) && setup_due(&s(true, 0)) && setup_due(&s(true, SETUP - 1)));
+        assert!(!setup_due(&s(true, SETUP)));
+        // a file from before knows nothing of it, and keeps everything else
+        let old: Settings = serde_json::from_str(r#"{"onboarded": true, "dict_key": "F13"}"#).unwrap();
+        assert!(setup_due(&old) && old.onboarded && old.dict_key == "F13");
+    }
 
     #[test]
     fn a_terminal_is_known_by_its_program() {

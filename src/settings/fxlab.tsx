@@ -52,14 +52,14 @@ const pill = (g: CanvasRenderingContext2D, b: Box, ground: string) => { g.fillSt
 const Mini = ({ name, k, speed }: { name: string; k: 'o' | 't'; speed: number }) => <span className={`fxm ${k}-${name}`} style={{ '--fxs': 1 / speed } as CSSProperties}><span><i /><i /><i /></span></span>;
 
 export function FxLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>) => void; L: 'tr' | 'en' }) {
-  const T = TEXT[L], luna = useLuna(), fx = useMemo(() => ({ ...FX, ...fxOf(look, true) }), [JSON.stringify(look.fx)]);
-  const set = (p: Partial<Fx>) => { if (luna) upd({ fx: { ...look.fx, ...p } }); };
+  const T = TEXT[L], notch = useLuna('notch'), voice = useLuna('voice'), luna = notch || voice, may = (k: keyof Fx) => (k === 'voice' || k === 'around' || k === 'wait' ? voice : k === 'power' || k === 'speed' || k === 'ink' || k === 'ink2' ? luna : notch), fx = useMemo(() => ({ ...FX, ...fxOf(look, true) }), [JSON.stringify(look.fx)]);
+  const set = (p: Partial<Fx>) => { if (Object.keys(p).every(k => may(k as keyof Fx))) upd({ fx: { ...look.fx, ...p } }); };
   const small = { ...fx, power: fx.power * 0.62 };
   const row = <V extends string>(title: string, key: keyof Fx, of: readonly V[], names: Record<V, string>, pic: (v: V) => React.ReactNode, sub?: string) => (
     <div className="fxrow">
       <h4>{title}{sub && <small>{sub}</small>}</h4>
       <div className="fxtiles" role="group" aria-label={title}>
-        {of.map(v => <button key={v} type="button" className={'fxt' + (fx[key] === v ? ' on' : '')} aria-pressed={fx[key] === v} onClick={() => (luna ? set({ [key]: v }) : toLuna())}>{pic(v)}<b>{names[v]}</b></button>)}
+        {of.map(v => <button key={v} type="button" className={'fxt' + (fx[key] === v ? ' on' : '')} aria-pressed={fx[key] === v} onClick={() => (may(key) ? set({ [key]: v }) : toLuna())}>{pic(v)}<b>{names[v]}</b></button>)}
       </div>
     </div>
   );
@@ -77,10 +77,10 @@ export function FxLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>) =>
   return (
     <section className="nl-row fxlab" id="fx">
       <h4>{T.title}<span className="fxluna"><Ic n="moon" sw={2} size={11} />{T.luna}</span><small>{T.sub}</small></h4>
-      {!luna && <p className="fxlock"><Ic n="lock" sw={2} size={13} /><span>{T.lock} <button type="button" className="link" onClick={toLuna}>{T.more}</button></span></p>}
+      {!(notch && voice) && <p className="fxlock"><Ic n="lock" sw={2} size={13} /><span>{T.lock} <button type="button" className="link" onClick={toLuna}>{T.more}</button></span></p>}
       <div className="fxset">{range('power', 0.4, 1.6)}{range('speed', 0.5, 2)}{colours('ink', T.auto)}{colours('ink2', T.auto2)}</div>
       {row(T.musicT, 'music', MUSIC, T.music, v => music(v, songAt))}
-      {fx.music !== 'off' && <label className="fxmix"><input type="checkbox" checked={fx.mix} disabled={!luna} onChange={e => set({ mix: e.target.checked })} />{T.mix}</label>}
+      {fx.music !== 'off' && <label className="fxmix"><input type="checkbox" checked={fx.mix} disabled={!notch} onChange={e => set({ mix: e.target.checked })} />{T.mix}</label>}
       {row(T.beatT, 'beat', BEAT, T.beat, v => <Pic fx={fx} sound={songAt} draw={(g, w, _h, t, _e, c) => { const b = PILL(w), at = t % 1.5; if (v !== 'sweep') paintBeat(g, v, b, at / 0.62, Math.floor(t / 1.5), c, small.power); pill(g, b, c.ground); if (v === 'sweep') paintBeat(g, v, b, at / 0.62, Math.floor(t / 1.5), c, fx.power); }} />)}
       {row(T.chargeT, 'charge', CHARGE, T.charge, v => <Pic fx={fx} sound={songAt} draw={(g, w, _h, t, _e, c) => { const b = { ...PILL(w), y: 16, h: 24, r: 12 }; pill(g, b, c.ground); paintCharge(g, v, b, (((t + 0.4) * 1000) % (CHARGE_MS + 900)) / CHARGE_MS, 0.78, c, c.ground, c.words, c.font); }} />, T.chargeSub)}
       {row(T.openT, 'open', OPEN, T.open, v => <Mini k="o" name={v} speed={fx.speed} />)}

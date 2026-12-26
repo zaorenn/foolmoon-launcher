@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/first-run.webp" width="880" alt="The first start: the FoolMoon mark over a dark sea, and a button to begin">
+  <img src="docs/first-run.webp" width="880" alt="The first start: ten looks as small grainy balls to choose from, and the FoolMoon mark beginning as a red ring">
 </p>
 
 FoolMoon puts a search box on the Windows key and a small notch at the top of the screen. The
@@ -83,10 +83,11 @@ installed and has to update itself to the new one, close, and come back.
 Fresh installs follow the beta channel so they can receive later beta fixes. Beta updates are
 installed only after you choose Update. An existing settings file keeps its saved channel choice.
 
-On the first start a short setup picks the look, offers to take over the Windows key (Win+X
-combinations stay with Windows), connects MoonAgent to a model, sets up dictation and asks how
-private you want to be (the four moon levels below). Any step
-can be skipped and changed later in Settings, and Settings ▸ General plays it again.
+On the first start you build your own FoolMoon: pick a look and what it is made of, press the Windows key
+short and long (Win+X combinations stay with Windows), drag your taskbar, Start menu and notch into shape,
+connect MoonAgent to a model, try dictation, choose how private you want to be (the four moon levels below),
+and practise on a small desktop. Any step can be skipped and changed later in Settings, and Settings ▸ General
+plays it again. When the setup itself is new, everybody sees it once; it changes only what you change in it.
 
 ## A quick tour
 
@@ -641,8 +642,10 @@ It is careful by default:
 
 - Luna is a membership that is still being made; it is not on sale and nothing that is free today moves into it. Grain, and the notch's
   and the dictation's new animations, are the first things in it. All of them can be watched in Settings.
-- A trial code opens it for a week. The maker signs each code, and your PC checks the signature itself: the server is only asked
-  who the maker is, never told which code you use.
+- New things come to Luna first, and to everybody later (`EARLY` in `src/ui/look.ts` has the days).
+- A code opens it for the FoolMoon account that uses it, and after that for nobody else. The server keeps only a hash of each code and
+  decides alone (`cloud/schema.sql`); your PC remembers its answer for up to 30 days, so Luna stays open offline. FoolMoon's code is open:
+  this protects codes and accounts, not a copy somebody changed for themselves.
 - Whatever is drawn to music reads one number from Windows, how loud the PC is. No sound is listened to or recorded.
 
 ### Look and feel

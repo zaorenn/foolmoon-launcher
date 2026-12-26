@@ -114,7 +114,8 @@ vec2 map(vec3 p){
 }
 // the ground: dark (or pale), with the colour coming up from one side of it
 float field(vec2 f){vec2 u=(f-R*FL.yz)/R.y;float w=vn(u*1.5+vec2(T*.05,2.-T*.03))-.5;float x=1.02-length(u*vec2(.80,1.02))*mix(1.32,.66,FL.x)+w*.26;return clamp(x,0.,1.);}
-vec3 ground(vec2 f,vec3 c[6],float g){float x=field(f)*clamp(FL.x*1.5,0.,1.);float a=smoothstep(.02,.40,x);vec3 r=ramp(c,x*.80+g*.30);vec3 b=c[5]*(1.+g*.32)+g*.012;return mix(b,r,a*smoothstep(0.,.06,FL.x));}
+// (on a pale ground the colour comes up out of the paleness itself: through its own shade it would look like dirt)
+vec3 ground(vec2 f,vec3 c[6],float g){float x=field(f)*clamp(FL.x*1.5,0.,1.),pale=smoothstep(.45,.62,dot(c[5],vec3(.333)));float a=smoothstep(.02,mix(.40,.72,pale),x);vec3 r=ramp(c,mix(x*.80+g*.30,.60-x*.12+g*.22,pale));vec3 b=c[5]*(1.+g*mix(.32,.10,pale))+g*.012;return mix(b,r,a*smoothstep(0.,.06,FL.x));}
 void main(){
   vec2 f=gl_FragCoord.xy;float g=grain(f);
   // the wave a new colour comes with
@@ -276,15 +277,16 @@ export function startForge(canvas: HTMLCanvasElement, first: Paint, still: () =>
     if (moving || alive > 0) raf = requestAnimationFrame(frame);
     else last = 0;
   };
-  const wake = () => {
-    woke = performance.now();
+  /** `gently`: something small moves, and then it rests again at once. */
+  const wake = (gently = false) => {
+    if (!gently) woke = performance.now();
     if (dead) return;
     if (still()) { for (const k of KEYS) { now[k] = want[k]; speed[k] = 0; } wipe = 9; lx = ly = wx = wy = 0; lid = 1; shut = 0; t = 3; if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!dead) draw(0); }); return; }
     if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); }
   };
   const seen = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else wake(); };
   document.addEventListener('visibilitychange', seen);
-  const ro = new ResizeObserver(wake);
+  const ro = new ResizeObserver(() => wake());
   ro.observe(canvas);
   const lost = (e: Event) => { e.preventDefault(); dead = true; canvas.classList.add('gone'); };
   canvas.addEventListener('webglcontextlost', lost);
@@ -302,8 +304,8 @@ export function startForge(canvas: HTMLCanvasElement, first: Paint, still: () =>
       if (place) { from = place; wipe = 0; } else wipe = 9;
       wake();
     },
-    look: (x, y) => { wx = Math.max(-1, Math.min(1, x)); wy = Math.max(-1, Math.min(1, y)); if (!still()) wake(); },
-    blink: () => { shut = 0.2; wake(); },
+    look: (x, y) => { wx = Math.max(-1, Math.min(1, x)); wy = Math.max(-1, Math.min(1, y)); if (!still()) wake(true); },
+    blink: () => { shut = 0.2; wake(true); },
     stop: () => { dead = true; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', seen); canvas.removeEventListener('webglcontextlost', lost); },
   };
 }

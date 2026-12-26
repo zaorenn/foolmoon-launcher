@@ -365,7 +365,14 @@ export function setCalm(on: boolean) { if (on !== calm) { calm = on; paint(); } 
 
 /** What belongs to Luna can be used here; remembered, so that a window is drawn right before the answer has come (luna.rs). */
 let luna = typeof localStorage !== 'undefined' && localStorage.getItem('fm.luna') === '1';
-export const lunaOpen = () => luna;
+/**
+ * New things come to Luna first. Each is here with the day it opens for everybody ("2027-03-01"); '' while no day is set. When its day
+ * has come nothing asks for Luna any more, with no update needed.
+ */
+export const EARLY = { grain: '', notch: '', voice: '' };
+export type Early = keyof typeof EARLY;
+export const free = (day: string, now = Date.now()) => !!day && now >= Date.parse(day + 'T00:00:00Z');
+export const lunaOpen = (what: Early = 'grain') => luna || free(EARLY[what]);
 function setLuna(has: boolean) {
   if (has === luna) return;
   luna = has;
@@ -373,8 +380,13 @@ function setLuna(has: boolean) {
   applyLook(getLook());
   syncSharedTheme();
 }
+/** Follows whether Luna is open; every window that wears a look asks for it once. */
+export function watchLuna() {
+  on<{ has: boolean }>('luna', s => setLuna(s?.has === true));
+  invoke<{ has: boolean }>('luna_state').then(s => { if (s) setLuna(s.has === true); }).catch(() => {});
+}
 /** The look as it can be worn: grain belongs to Luna. What was chosen stays chosen, and is back when Luna is. */
-export const wearable = (l: Look, has = luna): Look => (has || (l.material !== 'grain' && l.notch !== 'grain') ? l
+export const wearable = (l: Look, has = lunaOpen('grain')): Look => (has || (l.material !== 'grain' && l.notch !== 'grain') ? l
   : { ...l, ...(l.material === 'grain' ? { material: 'moonstone' as const, finish: l.finish.angle === undefined ? {} : { angle: l.finish.angle } } : {}), ...(l.notch === 'grain' ? { notch: 'pill' as const } : {}) });
 
 export const applyTheme = (t: string | null) => { theme = readTheme(t); paint(); };
@@ -409,8 +421,7 @@ export function setLook(to: Look) {
 export function watchLook(onChange?: (l: Look) => void) {
   theme = readTheme(pref.get('theme', 'blood'));
   applyLook(getLook());
-  on<{ has: boolean }>('luna', s => setLuna(s?.has === true));
-  invoke<{ has: boolean }>('luna_state').then(s => { if (s) setLuna(s.has === true); }).catch(() => {});
+  watchLuna();
   on<{ saver: boolean }>('power', p => setCalm(!!p?.saver));
   on<boolean>('game', v => { if ((v === true) !== game) { game = v === true; paint(); } });
   invoke<boolean>('battery_saver').then(on => setCalm(on === true)).catch(() => {});

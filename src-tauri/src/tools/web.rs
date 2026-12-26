@@ -87,13 +87,14 @@ pub(crate) fn get_json(url: &str) -> Result<Value, String> {
 }
 
 /// The pages of Settings, as the settings window names its tabs.
-pub(super) const SETTINGS_PAGES: &[&str] = &["general", "market", "look", "notch", "dock", "widgets", "windows", "notices", "moon", "speech", "voice", "cmds", "links", "devices", "call", "keys", "search", "comps", "privacy", "account", "trophies", "guide", "about"];
+pub(super) const SETTINGS_PAGES: &[&str] = &["general", "market", "luna", "look", "notch", "dock", "widgets", "windows", "notices", "moon", "speech", "voice", "cmds", "links", "devices", "call", "keys", "search", "comps", "privacy", "account", "trophies", "guide", "about"];
 
 /// A page of Settings as its tab is titled ("" for a page that does not exist).
 pub(crate) fn page_name(page: &str, tr: bool) -> &'static str {
     let (a, b) = match page {
         "general" => ("Ana sayfa", "Home"),
         "market" => ("Keşfet", "Discover"),
+        "luna" => ("Luna", "Luna"),
         "look" => ("Görünüm", "Appearance"),
         "notch" => ("Notch", "Notch"),
         "dock" => ("Görev çubuğu", "Taskbar"),

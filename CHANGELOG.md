@@ -1,6 +1,11 @@
 # Changelog
 
 ## Next
+### A new setup, for everybody
+- FoolMoon's setup is new, and this version shows it once to everybody. It begins black and red, and turns into the colour and the material you pick; meanwhile the FoolMoon mark puts itself together, one piece at each step.
+- All the ready looks and materials are there, liquid glass too. You build your own taskbar, Start menu and notch by dragging, press the Windows key short and long, and try the shelf, windows and lyrics on a small desktop.
+- Coming from an earlier version you lose nothing: your settings and data stay, and only what you change in the setup changes. "Keep everything as it is" leaves it at once.
+
 ### The notch
 - Every tab is in sight with its name under it, large enough to hit without aiming. Press and hold a tab, or click the sliders at the end of the row, and arrange them right there: drag them into order, hide them, give one a colour, make them larger, or move the row to the top or to the side.
 - The shelf opens as soon as you start dragging a file, anywhere on the screen.
@@ -13,7 +18,7 @@
 - FoolMoon's logo, and the pet, are cut from the material you chose: porcelain, glass, titanium, paper, in your own colour.
 
 ### Luna
-- A page for Luna in Settings. Luna is not on sale yet; a trial code opens it for a week. Everything that was free stays free.
+- A page for Luna in Settings. Luna is not on sale yet; a code opens it for your FoolMoon account. Each code is for one person: the server ties it to the first account that uses it. New things come to Luna first and to everybody later. Everything that was free stays free.
 - Grain, a new material: black film with your colour burning in its folds. The light moves when a window opens and when you speak, and stands still otherwise.
 - New animations for the notch, each with its strength, speed and colours: round it to music, on a strong beat, when a charger goes in, how it opens and goes from tab to tab, and how your voice looks while you dictate.
 

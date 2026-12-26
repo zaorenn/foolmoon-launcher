@@ -30,9 +30,10 @@ const one = <T extends string>(l: readonly T[], v: unknown, d: T): T => (l.inclu
 const num = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
 const col = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : '');
 /** What is set, with every wrong value put right; without Luna the notch as it always was. */
-export function fxOf(l: Pick<Look, 'fx'>, luna: boolean): Fx {
-  const f = l.fx;
-  if (!luna || !f) return FX;
+/** `notch` and `voice`: whether those animations can be used here (Luna, or their day has come). */
+export function fxOf(l: Pick<Look, 'fx'>, notch: boolean, voice = notch): Fx {
+  if (!(notch || voice) || !l.fx) return FX;
+  const { voice: v, around, wait, ...rest } = l.fx, f = { ...(notch ? l.fx : { power: rest.power, speed: rest.speed, ink: rest.ink, ink2: rest.ink2 }), ...(voice ? { voice: v, around, wait } : { voice: undefined, around: undefined, wait: undefined }) } as Partial<Fx>;
   return { music: one(MUSIC, f.music, 'off'), beat: one(BEAT, f.beat, 'off'), charge: one(CHARGE, f.charge, 'off'), open: one(OPEN, f.open, 'today'), turn: one(TURN, f.turn, 'today'), voice: one(VOICE, f.voice, 'wave'), around: one(MUSIC, f.around, 'off'), wait: one(WAIT, f.wait, 'scan'), power: num(f.power, 0.4, 1.6, 1), speed: num(f.speed, 0.5, 2, 1), mix: f.mix === true, ink: col(f.ink), ink2: col(f.ink2) };
 }
 /** The effect of this song, when every song has its own. */

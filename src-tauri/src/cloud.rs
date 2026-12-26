@@ -678,7 +678,10 @@ fn pull(st: &mut State, call: bool) -> Result<Value, String> {
 async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _turn = TURN.guard();
-        f()
+        let r = f();
+        // (somebody may be in or out now, and Luna is an account's)
+        crate::luna::wake();
+        r
     })
     .await
     .map_err(|e| e.to_string())?
@@ -786,7 +789,9 @@ pub async fn cloud_way(app: tauri::AppHandle, way: String) -> Result<Option<Stat
     let r = tauri::async_runtime::spawn_blocking(move || {
         let Some((code, secret)) = from_browser(&way)? else { return Ok(None) };
         let _turn = TURN.guard();
-        come_in(&way, &code, &secret).map(Some)
+        let r = come_in(&way, &code, &secret).map(Some);
+        crate::luna::wake();
+        r
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -1341,6 +1346,7 @@ mod tests {
                     }
                     (200, json!([]))
                 }
+                ("POST", "/rest/v1/rpc/luna_mine") if open => (200, json!({"forever": false, "left": 604_800, "used": 1, "owner": false})),
                 ("POST", "/rest/v1/rpc/post_drop") if b["box_"] == "full" => (200, json!("full")),
                 ("POST", "/rest/v1/rpc/post_drop") => {
                     self.letters.push(json!({"id": "l1", "word": "word-1", "body": b["body_"]}));
@@ -1442,6 +1448,9 @@ mod tests {
         people::tests::a_profile_others_can_find(&mut load(), || server.guard().seen.clone());
         chats::tests::conversations_come_along(&mut load(), || server.guard().pages.clone().into_iter().collect());
         letters::tests::a_letter_goes_and_comes(&mut load());
+        // Luna is asked for as this account, and the answer goes with its name
+        let (who, v) = people::as_me("luna_mine", json!({})).unwrap();
+        assert_eq!((who.as_str(), v["left"].as_u64(), people::account()), ("u1", Some(604_800), who.clone()));
         // nothing of it can be read on the server
         for secret in [PW, "the-look", code.as_str(), load().key.as_str(), load().lock.as_str()] {
             assert!(!server.guard().seen.contains(secret), "{secret}");

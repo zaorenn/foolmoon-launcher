@@ -1,12 +1,5 @@
-The fonts in this folder are the brand fonts of rustyfiles (the speed test card, the About page, the
-wordmark). Each is used under the SIL Open Font License, Version 1.1, unchanged except that
-Doto-Black.ttf is the variable Doto font fixed at its Black weight (wght 900, ROND 0).
-
-BricolageGrotesque96pt-SemiBold.otf, BricolageGrotesque-Regular.otf:
+BricolageGrotesque96pt-SemiBold.otf, the headings of the first-run setup, unchanged:
 Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
-
-Doto-Black.ttf:
-Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

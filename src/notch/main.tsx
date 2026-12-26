@@ -860,7 +860,7 @@ function Notch() {
   useEffect(() => { if (!hover) setRolled(false); }, [hover]);
   // Thrown away with the slingshot (fling.tsx) it stays away, except for what the user waits for
   const zoom = notchZoom(look.notchScale);
-  const luna = useLuna(), fx = useMemo(() => fxOf(look, luna), [JSON.stringify(look.fx), luna]);
+  const fxN = useLuna('notch'), fxV = useLuna('voice'), fx = useMemo(() => fxOf(look, fxN, fxV), [JSON.stringify(look.fx), fxN, fxV]);
   // how fast it opens and closes goes with the speed of its animations
   const spring = useMemo(() => { const s = springOf(look); return fx.speed === 1 ? s : { ...s, stiffness: s.stiffness * fx.speed ** 2, damping: s.damping * fx.speed }; }, [look.notchSpring, fx.speed]), dress = dressVars(look, paleNotch(look));
   const row = useRef<HTMLDivElement>(null), cords = useRef<SVGPathElement>(null);

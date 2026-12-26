@@ -786,3 +786,103 @@ grant execute on function public.goods_put(text, text, text, text[], text), publ
   public.report(text, text, text, text, jsonb) to authenticated;
 grant execute on function public.goods_list(text, text, text, integer) to anon, authenticated;
 create index if not exists reports_about on private.reports (kind, about);
+
+-- Luna: who has it, and the codes that open it. A code belongs to the first account that uses it and to nobody after that; only its hash
+-- is here, so whoever could read this table could still use none. Nobody reaches these tables themselves.
+create table if not exists private.luna_members (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  until timestamptz,
+  forever boolean not null default false,
+  used integer not null default 0
+);
+-- the one account that makes codes: put here by hand, and there is room for one
+create table if not exists private.luna_owner (
+  only_one boolean primary key default true check (only_one),
+  user_id uuid not null references auth.users (id) on delete cascade
+);
+create table if not exists private.luna_codes (
+  hash bytea primary key check (octet_length(hash) = 32),
+  days integer check (days between 1 and 366),
+  forever boolean not null default false,
+  -- made for one account: no other can use it (kept when that account goes, so that its code stays spent)
+  for_user uuid,
+  use_by timestamptz not null,
+  made_at timestamptz not null default now(),
+  used_at timestamptz,
+  used_by uuid references auth.users (id) on delete set null,
+  constraint what_it_opens check (forever = (days is null)),
+  constraint forever_is_for_somebody check (not forever or for_user is not null)
+);
+-- a code without an end was made once, and never can be again
+create unique index if not exists luna_forever_once on private.luna_codes (forever) where forever;
+alter table private.luna_members enable row level security;
+alter table private.luna_owner enable row level security;
+alter table private.luna_codes enable row level security;
+revoke all on private.luna_members, private.luna_owner, private.luna_codes from public, anon, authenticated;
+
+-- `code_`: the twenty signs after "LUNA-", as the app reads them
+create or replace function private.luna_hash(code_ text) returns bytea
+  language sql immutable set search_path = '' as $$
+  select sha256(convert_to('foolmoon luna ' || code_, 'UTF8'))
+$$;
+revoke execute on function private.luna_hash(text) from public, anon, authenticated;
+
+create or replace function public.luna_mine() returns jsonb
+  language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := private.me(); m private.luna_members;
+begin
+  select * into m from private.luna_members l where l.user_id = me;
+  return jsonb_build_object('forever', coalesce(m.forever, false), 'left', greatest(0, coalesce(ceil(extract(epoch from m.until - now())), 0))::bigint,
+    'used', coalesce(m.used, 0), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
+end $$;
+
+-- 'ok', or why not: 'no' (there is no such code), 'used', 'other' (made for another account), 'late', 'often'
+create or replace function public.luna_use(code_ text) returns text
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me(); c private.luna_codes;
+begin
+  if not private.may('luna', 10, interval '1 hour') then
+    return 'often';
+  end if;
+  if code_ is null or code_ !~ '^[0-9A-HJKMNP-TV-Z]{20}$' then
+    return 'no';
+  end if;
+  -- (two at the same moment: the second waits here, and then finds it used)
+  select * into c from private.luna_codes l where l.hash = private.luna_hash(code_) for update;
+  if not found then
+    return 'no';
+  elsif c.for_user is not null and c.for_user <> me then
+    return 'other';
+  elsif c.used_at is not null then
+    return 'used';
+  elsif c.use_by < now() then
+    return 'late';
+  end if;
+  update private.luna_codes l set used_at = now(), used_by = me where l.hash = c.hash;
+  insert into private.luna_members as m (user_id, until, forever, used)
+    values (me, case when c.forever then null else now() + make_interval(days => c.days) end, c.forever, 1)
+    on conflict (user_id) do update set forever = m.forever or c.forever, used = m.used + 1,
+      until = case when c.forever then m.until else greatest(coalesce(m.until, now()), now()) + make_interval(days => c.days) end;
+  return 'ok';
+end $$;
+
+-- a new code for a week, for whoever makes FoolMoon alone; it is told once, and kept only as its hash
+create or replace function public.luna_make() returns text
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me(); r bytea; code text := ''; i integer;
+begin
+  if not exists (select 1 from private.luna_owner o where o.user_id = me) then
+    raise exception 'not allowed';
+  end if;
+  if not private.may('luna_make', 50, interval '1 day') then
+    return 'often';
+  end if;
+  r := sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()));
+  for i in 0..19 loop
+    code := code || substr('0123456789ABCDEFGHJKMNPQRSTVWXYZ', (get_byte(r, i) & 31) + 1, 1);
+  end loop;
+  insert into private.luna_codes (hash, days, use_by) values (private.luna_hash(code), 7, now() + interval '30 days');
+  return code;
+end $$;
+revoke execute on function public.luna_mine(), public.luna_use(text), public.luna_make() from public, anon;
+grant execute on function public.luna_mine(), public.luna_use(text), public.luna_make() to authenticated;

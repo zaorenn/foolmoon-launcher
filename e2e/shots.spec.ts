@@ -177,11 +177,9 @@ for (const lang of ['en', 'tr'] as const) {
     await open(page, 'onboarding', { size: [1000, 680], lang, answers: { ...RICH, settings_get: { ...SETTINGS, onboarded: false } } });
     await page.waitForTimeout(1500);
     await shot(page, `onboarding-${lang}-0`);
-    for (let i = 1; i <= 6; i++) {
-      const next = page.locator('.btn.cta, .obf .btn:not(.ghost)').last();
-      if (!(await next.count())) break;
-      await next.click();
-      await page.waitForTimeout(700);
+    for (let i = 1; i <= 9; i++) {
+      await page.locator('.obf .btn.main').click();
+      await page.waitForTimeout(1800);
       await shot(page, `onboarding-${lang}-${i}`);
     }
   });
@@ -347,8 +345,9 @@ test.describe('readme', () => {
   });
 
   test('first run', async ({ page }) => {
-    await open(page, 'onboarding', { size: [1000, 625], answers: { ...RICH, settings_get: { ...SETTINGS, onboarded: false } } });
-    await page.waitForTimeout(6000);
+    await open(page, 'onboarding', { size: [1200, 750], answers: { ...RICH, settings_get: { ...SETTINGS, onboarded: false } } });
+    await page.locator('.obf .btn.main').click();
+    await page.waitForTimeout(2500);
     await shot(page, 'readme-first-run');
   });
 });

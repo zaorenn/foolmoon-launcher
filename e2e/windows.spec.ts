@@ -165,34 +165,34 @@ test('the pet menu closes on a click elsewhere, and is not left open behind a hi
   expect((await w.calls()).some(c => c.cmd === 'pet_show')).toBe(true);
 });
 
-test('first run starts with the moon and a Begin button that leads to language and theme', async ({ page }) => {
+test('first run starts with a Begin button that leads to the looks', async ({ page }) => {
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false } } });
-  const begin = page.locator('.hero .btn.cta');
-  await expect(begin).toContainText('Begin');
+  const begin = page.locator('.obf .btn.main');
+  await expect(begin).toHaveText('Begin');
   await begin.click();
-  await expect(page.locator('h2', { hasText: 'Language and theme' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Which one is you?' })).toBeVisible();
   // nothing is finished just by looking around
   expect((await w.calls()).some(c => c.cmd === 'onboarding_done')).toBe(false);
 });
 
-test('the first run speaks Turkish all the way into its little launcher', async ({ page }) => {
+/** Goes on `n` steps of the first run. */
+const onward = async (page: import('@playwright/test').Page, n: number) => { for (let i = 0; i < n; i++) { const was = await page.locator('.topn').innerText(); await page.locator('.obf .btn.main').click(); await expect(page.locator('.topn')).not.toHaveText(was); } };
+
+test('the first run speaks Turkish, and a level of privacy is set as it is picked', async ({ page }) => {
   const w = await open(page, 'onboarding', { size: [1000, 680], lang: 'tr', answers: { settings_get: { ...SETTINGS, onboarded: false } } });
-  await page.locator('.hero .btn.cta').click();
-  await expect(page.locator('h2', { hasText: 'Dil ve tema' })).toBeVisible();
-  await page.locator('.obf .btn:not(.ghost)').click();
-  await expect(page.locator('h2', { hasText: 'Gizlilik' })).toBeVisible();
+  await onward(page, 2);
+  await expect(page.getByRole('heading', { name: 'Bu tuş artık senin.' })).toBeVisible();
+  await page.locator('.bigkey').click();
+  await expect(page.locator('.minil em').first()).toHaveText('Uygulama');
+  await onward(page, 5);
   await page.getByRole('radio', { name: /Hilal/ }).click();
   await expect(page.locator('.pvsays')).toContainText('dosya gönderemez');
   expect((await w.calls()).find(c => c.cmd === 'veil_set')?.args).toEqual({ level: 'crescent' });
-  await page.locator('.obf .btn:not(.ghost)').click();
-  await expect(page.locator('h2', { hasText: 'Windows tuşu' })).toBeVisible();
-  await expect(page.locator('.minil em').first()).toHaveText('Uygulama', { timeout: 5000 });
 });
 
 test('a model scan that fails on the first run stops spinning and offers the ways to get one', async ({ page }) => {
   await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false }, moon_detect: { __err: 'the scan broke' } } });
-  await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 3; n++) await page.locator('.obf .btn:not(.ghost)').click();
+  await onward(page, 5);
   await expect(page.locator('.getters')).toBeVisible();
   await expect(page.locator('.spin')).toHaveCount(0);
 });
@@ -201,8 +201,7 @@ test('on the first run, Start next to a model server starts only that one', asyn
   const lms = { kind: 'lmstudio', name: 'LM Studio', base: 'http://127.0.0.1:1234/v1', models: [], running: false, installed: true };
   const oll = { kind: 'ollama', name: 'Ollama', base: 'http://127.0.0.1:11434/v1', models: [], running: false, installed: true };
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false }, moon_detect: [lms, oll] } });
-  await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 3; n++) await page.locator('.obf .btn:not(.ghost)').click();
+  await onward(page, 5);
   const row = page.locator('.prov', { hasText: 'LM Studio' });
   await expect(row).toBeVisible();
   const scans = () => w.calls().then(c => c.filter(x => x.cmd === 'moon_detect').map(x => x.args as { start?: boolean; kind?: string }));
@@ -214,8 +213,7 @@ test('on the first run, Start next to a model server starts only that one', asyn
 test('the first run leads to adding a service with your own key, picks it on return and keeps it', async ({ page }) => {
   const first = { ...SETTINGS, onboarded: false, moon_provider: '', moon_model: '' };
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: first } });
-  await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 3; n++) await page.locator('.obf .btn:not(.ghost)').click();
+  await onward(page, 5);
   await page.getByRole('button', { name: 'Use your own API key' }).click();
   expect((await w.calls()).find(c => c.cmd === 'settings_open')?.args).toEqual({ page: 'moon' });
   // Settings added Anthropic and made it MoonAgent's
@@ -226,8 +224,8 @@ test('the first run leads to adding a service with your own key, picks it on ret
   await expect(page.locator('.prov', { hasText: 'Anthropic' }).locator('.model.on')).toHaveText('claude-sonnet-4-5-20250929');
   // something else is changed in Settings later, while the first run stays open
   await w.answer('settings_get', { ...first, moon_provider: 'custom:ab', moon_model: 'claude-sonnet-4-5-20250929', wake_in_games: true });
-  for (let n = 0; n < 2; n++) await page.locator('.obf .btn:not(.ghost)').click();
-  await page.locator('.obf .btn:not(.ghost)', { hasText: 'Open FoolMoon' }).click();
+  await onward(page, 4);
+  await page.locator('.obf .btn.main', { hasText: 'Open FoolMoon' }).click();
   await expect.poll(async () => (await w.calls()).some(c => c.cmd === 'onboarding_done')).toBe(true);
   const saved = (await w.calls()).filter(c => c.cmd === 'settings_set').pop()?.args as { value: typeof first };
   expect(saved.value).toMatchObject({ moon_provider: 'custom:ab', moon_model: 'claude-sonnet-4-5-20250929', wake_in_games: true });
@@ -235,9 +233,8 @@ test('the first run leads to adding a service with your own key, picks it on ret
 
 test('the first run finishes once, however quickly Open FoolMoon is pressed twice', async ({ page }) => {
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false } } });
-  await page.locator('.hero .btn.cta').click();
-  for (let n = 0; n < 5; n++) await page.locator('.obf .btn:not(.ghost)').click();
-  const open_ = page.locator('.obf .btn:not(.ghost)', { hasText: 'Open FoolMoon' });
+  await onward(page, 9);
+  const open_ = page.locator('.obf .btn.main', { hasText: 'Open FoolMoon' });
   await open_.dblclick();
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'onboarding_done').length).toBe(1);

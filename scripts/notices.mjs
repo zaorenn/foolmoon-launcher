@@ -39,6 +39,10 @@ list.push('paraphrase-multilingual-MiniLM-L12-v2, trained further and made small
 list.push('Gemma 4 E4B by Google and Qwen3.5 9B by Alibaba, which wrote and checked sentences moon-meaning.bin learned from; neither is part of FoolMoon | Apache-2.0 | https://huggingface.co/google/gemma-4-E4B-it');
 list.push('MASSIVE 1.1 by Amazon, sentences moon-meaning.bin learned from | CC-BY-4.0 | https://github.com/alexa/massive');
 
+// the headings of the first-run setup
+list.push('Bricolage Grotesque | OFL-1.1 | https://github.com/ateliertriay/bricolage');
+texts.set(flat(readFileSync('src/onboarding/fonts/OFL.txt', 'utf8')), ['Bricolage Grotesque']);
+
 const line = '-'.repeat(100);
 writeFileSync('THIRD_PARTY.txt', [
   'FoolMoon is made with the work of others. These are the parts inside the app, each with its licence;',
