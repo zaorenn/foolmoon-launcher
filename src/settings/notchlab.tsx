@@ -5,6 +5,7 @@
 // done on the stage: its sides, corner and grip are pulled, the light is carried nearer, pieces from
 // the box are thrown at it, and a good shake takes them all off again.
 
+import { usePinned } from './pinned';
 import { toLuna, useLuna } from '../ui/luna';
 import './luna.css';
 import { invoke } from '@tauri-apps/api/core';
@@ -33,13 +34,14 @@ const Y: Record<Look['place'], number> = { island: 34, top: 0, bottom: 128 };
 /** The ready looks beside windows of liquid glass: the same dresses, on a notch of glass. */
 const inGlass: NotchLook[] = NOTCH_LOOKS.map(p => (notchFits(p.look.notch, true) ? p : { ...p, look: { ...p.look, notch: 'glass' } }));
 
-/** `brief`: the parts one plays with (the first setup); every number of it is in Settings. */
-export function NotchLab({ look, upd, L, brief = false }: { look: Look; upd: (p: Partial<Look>) => void; L: 'tr' | 'en'; brief?: boolean }) {
+/** `brief`: the parts one plays with (the first setup); every number of it is in Settings. `children` is the rest of the page, which the preview stays over. */
+export function NotchLab({ look, upd, L, brief = false, children }: { look: Look; upd: (p: Partial<Look>) => void; L: 'tr' | 'en'; brief?: boolean; children?: React.ReactNode }) {
   const T: Words = TEXT[L];
   const desk = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLDivElement>(null);
   const [hint, setHint] = useState('');
   const stage = useRef<HTMLDivElement>(null);
+  usePinned(stage, desk);
   const [over, setOver] = useState(false);
   const mine = useKept<Partial<Look>>('fm.myNotch');
   const [paints, setPaints] = useState<string[]>([]);
@@ -167,7 +169,7 @@ export function NotchLab({ look, upd, L, brief = false }: { look: Look; upd: (p:
   const pillW = wide || (look.idleShow === 'moon' ? 64 : look.idleShow === 'date' ? 190 : 150);
   return (
     <div className="nlab">
-      <div className="nl-desk" ref={stage} data-place={look.place}>
+      <div className="nl-desk" ref={stage} data-place={look.place} style={{ ['--pinr' as string]: '16px' }}>
         <div className="nl-air" ref={desk}>
         {/* the three places, shown while the notch is held */}
         {PLACES.map(p => <div key={p} className={'nl-slot' + (dragY !== null ? ' show' : '') + (place === p ? ' near' : '')} style={{ top: Y[p] }}><span>{T[p]}</span></div>)}
@@ -324,6 +326,7 @@ export function NotchLab({ look, upd, L, brief = false }: { look: Look; upd: (p:
         </div>
       </div>}
       {!brief && look.notch !== 'minimal' && <FxLab look={look} upd={upd} L={L} />}
+      {children && <div>{children}</div>}
     </div>
   );
 }

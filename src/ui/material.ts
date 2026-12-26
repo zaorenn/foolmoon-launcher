@@ -49,7 +49,7 @@ const RECIPES: Record<MaterialId, Recipe> = {
   crystal: { light: true, l: 0.952, c: 0.012, sunk: -0.03, raise: 0.02, canvas: -0.016, depth: 0.3, soft: 0.75, gloss: 0.9, grain: 0, clear: 0.62, blur: 22, radius: 16, refract: 0.65, angle: 315, texture: 'grain' },
   paper: { light: true, l: 0.93, c: 0.02, hue: 1.45, sunk: -0.028, raise: 0.02, canvas: -0.012, depth: 0.18, soft: 0.4, gloss: 0.1, grain: 0.6, clear: 0, blur: 20, radius: 10, angle: 315, texture: 'paper' },
   // black stone with the accent burning in one corner of it, in coarse grain like a pushed film
-  grain: { light: false, l: 0.172, c: 0.012, sunk: -0.035, raise: 0.042, canvas: -0.018, depth: 0.28, soft: 0.6, gloss: 0.2, grain: 0.7, clear: 0, blur: 24, radius: 16, angle: 315, texture: 'film', glows: true },
+  grain: { light: false, l: 0.172, c: 0.012, sunk: -0.035, raise: 0.042, canvas: -0.018, depth: 0.28, soft: 0.6, gloss: 0.2, grain: 0.7, clear: 0, blur: 54, radius: 16, angle: 315, texture: 'film', glows: true },
 };
 export const finishOf = (m: MaterialId): Finish => { const { depth, soft, gloss, grain, clear, blur, radius, angle, tint = 0.5, refract = 0.5, fringe = LIQUID.includes(m) ? 0.35 : 0, shadow = 0.5 } = RECIPES[m]; return { depth, soft, gloss, grain, clear, blur, radius, angle, tint, refract, fringe, shadow }; };
 /** How clear a material may be made: glass nearly all the way, stone only so far. */
@@ -160,7 +160,7 @@ export type Glass = { sigma: number; saturate: number; gain: number; lift: numbe
  * The accent inside the stone: an ellipse of light round `at` (0 … 1 of the surface, or a little outside it), `reach` times as wide
  * and as high as the surface, coloured by `stops` from its middle (0) outwards (1), where nothing of it is left.
  */
-export type Wash = { at: [number, number]; reach: number; /** How much of the grain it takes: a light without a colour shows every speck. */ film: number; stops: [number, string][] };
+export type Wash = { at: [number, number]; reach: number; /** How much of the grain it takes: a light without a colour shows every speck. */ film: number; /** How much of what is behind the window comes through where the light is not. */ clear: number; stops: [number, string][] };
 export type Resolved = {
   glass: Glass;
   /** Only grain has one. */
@@ -178,13 +178,13 @@ const px = (v: number) => `${Math.round(v * 10) / 10}px`;
 const blend = (a: string, b: string, k: number) => { const x = hexRgb(a)!, y = hexRgb(b)!; return hex(x.map((v, i) => v + (y[i] - v) * k) as Rgb); };
 
 /** The accent glowing in dark stone: dim enough that words can be read across it, warmer at its middle as embers are. `much` is how strong it is and how far it goes. */
-function washOf(accent: string, much: number, fall: [number, number]): Wash | null {
+function washOf(accent: string, much: number, clear: number, fall: [number, number]): Wash | null {
   if (much < 0.02) return null;
   const [, c, h] = toLch(hexRgb(accent)!), C = Math.min(0.19, c) * Math.min(1, 0.4 + much * 1.2);
   const d = Math.atan2(Math.sin(1.1 - h), Math.cos(1.1 - h)), warm = h + (Math.abs(d) < 1.2 ? Math.min(0.2, Math.max(-0.2, d)) : 0);
   const full = Math.min(1, c / 0.1), at = (L: number, k: number, hue = h) => hex(fromLch([L, C * k, hue])), dim = 0.95 * (0.8 + full * 0.2);
   const place = (v: number) => Math.round((0.5 + v * 0.68) * 1000) / 1000;
-  return { film: Math.round((0.5 + full * 0.5) * 1000) / 1000, at: [place(fall[0]), place(fall[1])], reach: Math.round((0.6 + much * 0.9) * 1000) / 1000, stops: [[0, at(0.47 * dim, 1, warm)], [0.24, at(0.41 * dim, 1, (h + warm) / 2)], [0.52, at(0.29 * dim, 0.72)], [0.78, at(0.2 * dim, 0.4)]] };
+  return { film: Math.round((0.5 + full * 0.5) * 1000) / 1000, clear: Math.round(clear * 1000) / 1000, at: [place(fall[0]), place(fall[1])], reach: Math.round((0.6 + much * 0.9) * 1000) / 1000, stops: [[0, at(0.47 * dim, 1, warm)], [0.24, at(0.41 * dim, 1, (h + warm) / 2)], [0.52, at(0.29 * dim, 0.72)], [0.78, at(0.2 * dim, 0.4)]] };
 }
 
 export function resolve(choice: Choice): Resolved {
@@ -208,7 +208,7 @@ export function resolve(choice: Choice): Resolved {
   const rad = (finish.angle * Math.PI) / 180;
   // 0° is straight up, going round like a clock; shade falls to the other side
   const fall: [number, number] = [-Math.sin(rad), Math.cos(rad)];
-  const wash = r.glows ? washOf(wanted, finish.tint, fall) : null;
+  const wash = r.glows ? washOf(wanted, finish.tint, finish.clear, fall) : null;
   const at = (dl: number, k = 1) => hex(fromLch([L + dl, C * k, h]));
   const stone = at(0), raise = at(r.raise), sunk = at(r.sunk), canvas = at(r.canvas), float = at(light ? 0.03 : r.raise + 0.012);
 
@@ -217,7 +217,7 @@ export function resolve(choice: Choice): Resolved {
   // the desktop shines through clear stone, evened out by Windows to about this grey
   const behind = blend(stone, light ? '#efefef' : '#303030', finish.clear);
   // where the accent glows words stand on its brightest place, and on what is raised there
-  const grounds = light ? [sunk, canvas, behind] : wash ? [float, raise, blend(wash.stops[0][1], '#ffffff', 0.05)] : [float, raise, behind];
+  const grounds = light ? [sunk, canvas, behind] : wash ? [float, raise, blend(wash.stops[0][1], '#ffffff', 0.05), behind] : [float, raise, behind];
   const ink = (l: number, want: number, own?: string) => readable(own && hexRgb(own) ? own : hex(fromLch([l, Math.min(0.012, C * 0.6 + 0.003), h])), grounds, want);
   const ink1 = ink(light ? 0.23 : 0.955, choice.ink?.t ? 7 : 12, choice.ink?.t), ink2 = ink(light ? 0.42 : 0.78, 6.4, choice.ink?.t2), ink3 = ink(light ? 0.53 : 0.64, 4.6, choice.ink?.t3);
 
@@ -311,7 +311,7 @@ export function cssVars(x: Resolved): Record<string, string> {
     '--pane': alpha(t.stone, solid), '--sheen': `linear-gradient(${Math.round(f.angle + 180) % 360}deg,${alpha('#ffffff', (t.light ? 0.5 : 0.085) * f.gloss)},transparent 46%)`,
     '--bump': `linear-gradient(${Math.round(f.angle + 180) % 360}deg,${blend(t.raise, '#ffffff', t.light ? 0.4 : 0.035 + f.gloss * 0.03)},${t.raise})`,
     '--r1': `${Math.max(3, Math.round(f.radius * 0.5))}px`, '--r2': `${Math.round(f.radius * 0.75)}px`, '--r3': `${Math.round(f.radius)}px`, '--r4': `${Math.round(f.radius * 1.5)}px`,
-    '--glass-blur': `${Math.round(f.blur)}px`, '--gloss': f.gloss.toFixed(2), ...(x.wash ? { '--glow': x.wash.stops[0][1], '--specks': grainUrl(x.texture, f.grain * x.wash.film * 0.3), '--wash': washCss(x.wash), '--grain-img': 'var(--specks),var(--wash)' } : { '--grain-img': grainUrl(x.texture, f.grain * (t.light ? 0.1 : 0.075)) }), '--solid': solid.toFixed(2), '--shade': (f.shadow * 2).toFixed(2),
+    '--glass-blur': `${Math.round(f.blur)}px`, '--gloss': f.gloss.toFixed(2), ...(x.wash ? { '--glow': x.wash.stops[0][1], '--specks': grainUrl(x.texture, f.grain * x.wash.film * 0.3), '--wash': washCss(x.wash), '--wash-x': String(Math.min(1, Math.max(0, x.wash.at[0]))), '--wash-y': String(Math.min(1, Math.max(0, x.wash.at[1]))), '--grain-img': 'var(--specks),var(--wash)' } : { '--grain-img': grainUrl(x.texture, f.grain * (t.light ? 0.1 : 0.075)) }), '--solid': solid.toFixed(2), '--shade': (f.shadow * 2).toFixed(2),
     // liquid glass drawn by the page (.lq in tokens.css, ui/glass.ts)
     '--lq': alpha(x.glass.tint, x.glass.density), '--lq-hi': alpha('#ffffff', Math.min(1, (t.light ? 1 : 0.85) * x.glass.reflect)), '--lq-lo': alpha('#ffffff', Math.min(1, (t.light ? 0.5 : 0.14) * x.glass.reflect)),
     '--lq-shade': `0 1px 2px ${alpha('#000000', 0.2 * x.glass.shadow)},0 8px 22px -4px ${alpha('#000000', 0.56 * x.glass.shadow)}`,

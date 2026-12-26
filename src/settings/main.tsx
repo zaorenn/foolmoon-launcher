@@ -770,29 +770,30 @@ function App() {
         {tab === 'devices' && <DevicesTab flash={flash} />}
         {tab === 'call' && s && <CallTab Field={Field} Toggle={Toggle} onSwitch={v => setS({ ...s, call: v })} flash={flash} />}
         {tab === 'notch' && <>
-          <NotchLab look={look} upd={upd} L={L} />
-          {(look.notch === 'pill' || look.notch === 'perch') && (
-            <Field title={T.notchColor} sub={T.notchColorSub}>
-              <div className="swatches">
-                <button aria-pressed={!look.notchColor} className={'swc theme nc' + (!look.notchColor ? ' on' : '')} onClick={() => upd({ notchColor: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
-                {NOTCHES.map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.notchColor === c} className={'swc' + (look.notchColor === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ notchColor: c })} />)}
-                <label className="swc pick" title={T.custom}><input type="color" value={look.notchColor || '#050405'} onChange={e => upd({ notchColor: e.target.value })} /></label>
-              </div>
-            </Field>
-          )}
-          <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
-          <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
-          <Field title={T.reach} sub={T.reachSub}><Toggle on={look.reach !== false} onChange={v => upd({ reach: v })} /></Field>
-          <Field title={T.recap} sub={T.recapSub}><Toggle on={look.recap !== false} onChange={v => upd({ recap: v })} /></Field>
-          <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
-          <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
-          <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
-          <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => { upd({ sounds: v }); invoke('set_sounds', { on: v }).catch(() => {}); }} /></Field>
-          <Field title={T.music} sub={T.musicSub}><Toggle on={look.music} onChange={v => upd({ music: v })} /></Field>
-          {look.music && <>
-            <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>
-            <Field title={T.musicTint} sub={T.musicTintSub}><Toggle on={look.musicTint} onChange={v => upd({ musicTint: v })} /></Field>
-          </>}
+          <NotchLab look={look} upd={upd} L={L}>
+            {(look.notch === 'pill' || look.notch === 'perch') && (
+              <Field title={T.notchColor} sub={T.notchColorSub}>
+                <div className="swatches">
+                  <button aria-pressed={!look.notchColor} className={'swc theme nc' + (!look.notchColor ? ' on' : '')} onClick={() => upd({ notchColor: '' })} title={T.fromTheme} aria-label={T.fromTheme} />
+                  {NOTCHES.map(c => <button key={c} title={c} aria-label={c} aria-pressed={look.notchColor === c} className={'swc' + (look.notchColor === c ? ' on' : '')} style={{ background: c }} onClick={() => upd({ notchColor: c })} />)}
+                  <label className="swc pick" title={T.custom}><input type="color" value={look.notchColor || '#050405'} onChange={e => upd({ notchColor: e.target.value })} /></label>
+                </div>
+              </Field>
+            )}
+            <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
+            <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
+            <Field title={T.reach} sub={T.reachSub}><Toggle on={look.reach !== false} onChange={v => upd({ reach: v })} /></Field>
+            <Field title={T.recap} sub={T.recapSub}><Toggle on={look.recap !== false} onChange={v => upd({ recap: v })} /></Field>
+            <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
+            <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
+            <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
+            <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => { upd({ sounds: v }); invoke('set_sounds', { on: v }).catch(() => {}); }} /></Field>
+            <Field title={T.music} sub={T.musicSub}><Toggle on={look.music} onChange={v => upd({ music: v })} /></Field>
+            {look.music && <>
+              <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>
+              <Field title={T.musicTint} sub={T.musicTintSub}><Toggle on={look.musicTint} onChange={v => upd({ musicTint: v })} /></Field>
+            </>}
+          </NotchLab>
         </>}
         {tab === 'moon' && s && <>
           <p className="lead">{T.moonLead}</p>

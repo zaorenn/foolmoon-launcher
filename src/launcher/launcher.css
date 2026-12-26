@@ -18,6 +18,10 @@ body{background:transparent}
 .sbar{height:72px;flex:none;display:flex;align-items:center;gap:12px;position:relative;padding:0 26px}
 .sbar::before{content:"";position:absolute;inset:11px;border-radius:max(6px,calc(var(--frame-r) - 11px));background:var(--sunk);box-shadow:var(--sink-2);z-index:0;transition:box-shadow var(--d2) var(--out)}
 /* on live glass the well would only hide what the glass shows */
+/* the field is a hollow in what the window is made of, not a plate laid on it: grain's light and specks, and what is behind clear stone, go on in it */
+:root[data-frosted] .sbar::before{background:color-mix(in srgb,var(--sunk) 46%,transparent)}
+:root[data-mat=grain] .sbar::before{background:linear-gradient(100deg,color-mix(in srgb,var(--canvas) 34%,transparent),color-mix(in srgb,var(--glow) 24%,transparent) 88%),color-mix(in srgb,var(--canvas) 16%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--glow) 34%,rgb(255 255 255 / .09)),inset 0 1px 6px rgb(0 0 0 / .34)}
 :root[data-liquid] .sbar::before{background:color-mix(in srgb,var(--sunk) 26%,transparent);box-shadow:none}
 .sbar>*{position:relative;z-index:1}
 .sbar input{flex:1;min-width:0;background:none;border:0;outline:0;padding:0;color:var(--ink);font:400 var(--f5)/1.2 var(--font-display);letter-spacing:-.005em;caret-color:var(--acc2)}

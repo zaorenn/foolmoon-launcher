@@ -507,7 +507,7 @@ It is careful by default:
 ### Look and feel
 
 - Every window is cut from one material: moonstone, glass, frosted glass, obsidian, ceramic, titanium,
-  paper, crystal or grain (black film with your colour burning in its folds; it moves only while something happens).
+  paper, crystal or grain (black film with your colour burning in its folds; it moves only while something happens; made clearer, it lets the blurred desktop through behind its light).
   FoolMoon's own logo is cut from the same material. Pick it, tint it, choose where the light falls and how deep it goes; whatever is
   picked, words stay readable, because FoolMoon moves the ink until they are.
 - A theme or liquid glass, never a mix: Settings ▸ Appearance begins with that choice. With a theme no

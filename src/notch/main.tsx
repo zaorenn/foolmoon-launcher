@@ -1299,7 +1299,8 @@ function Notch() {
   const petAt = (size: number) => (docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={size} pet={packPet} /></Grab> : null);
   // a notch of grain: its light blooms as it opens, follows the voice, and flows while an answer or a song is on
   const wide0 = mode !== 'idle' && mode !== 'vol';
-  useEffect(() => { if (wide0) stir(pill.current, 'open'); }, [wide0]);
+  const opened = useRef(false);
+  useEffect(() => { if (wide0 || opened.current) stir(pill.current, wide0 ? 'open' : 'close'); opened.current = wide0; }, [wide0]);
   const heard = mode === 'dict' && dict?.state === 'listening' ? 0.2 + 0.8 * Math.min(1, levels[levels.length - 1] ?? 0) : mode === 'dict' && dict?.state === 'transcribing' ? 0.5 : (mode === 'agent' || mode === 'say') && (ph === 'thinking' || ph === 'starting') ? 0.45 : mode === 'music' && playing ? 0.22 : 0;
   useEffect(() => { stir(pill.current, heard); }, [heard]);
   const sideTabs = look.tabsPlace === 'side';
@@ -1404,6 +1405,7 @@ function Notch() {
         onWheel={wheel}
         style={{ borderRadius: cornerOf(mode, look.notchRadius), ...dress, ...(tint ? { ['--mc' as string]: tint } : spaceInfo?.stone ? { ['--mc' as string]: spaceInfo.stone } : {}) }}
       >
+        <span className="silkn" aria-hidden="true"><i /></span>
         <i className={decoClass(look)} />
         <div className="pin" ref={pin}>
         {mode === 'dict' && dict && (

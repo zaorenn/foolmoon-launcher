@@ -274,8 +274,12 @@ export const choice = (l: Look, t: Theme): Choice => ({ base: t.base, material: 
 export const resolveLook = (l: Partial<Look>, base: 'blood' | 'new') => { const t = resolve(choice({ ...LOOK, ...l }, { base, colors: {} })).tokens; return { acc: t.accent, stone: t.stone }; };
 /** What the windows are made of now, worked out (the widgets are cut from the same). */
 export const worn = (): Resolved => resolve(choice(look, theme));
-/** The live glass under a notch that is of glass while the windows are; null for every other notch. */
+/** How clear stone must be before our own frost is laid behind it. */
+const THROUGH = 0.12;
+const frost = (g: Glass): Glass => ({ ...g, refract: 0, fringe: 0, reflect: 0 });
+/** The live glass under a notch that is of glass while the windows are, or of clear grain as they are; null for every other notch. */
 export function notchGlass(l: Look): Glass | null {
+  if (!calm && l.notch === 'grain' && l.material === 'grain') { const x = resolve(notchChoice(l, theme)); return x.finish.clear >= THROUGH ? frost(x.glass) : null; }
   if (calm || !LIQUID.includes(l.material) || (l.notch !== 'glass' && l.notch !== 'perch')) return null;
   // the notch is dark by day too, and its words white
   const { clear, blur, ...rest } = l.finish, night = l.material === 'glass';
@@ -292,7 +296,7 @@ export function notchChoice(of: Look, t: Theme): Choice {
   if (l.notch === 'perch') return { ...base, material: 'glass', stone: '#0e1018', finish: { ...f, clear: 0.16, gloss: 0.72, depth: 0.55 } };
   if (l.notch === 'glass' || l.notch === 'frost') return { ...base, material: l.notch, stone: l.stone || t.colors.tint, finish: { ...f, clear: l.notch === 'glass' ? 0.14 : 0.08 } };
   // the glow and the grain are those the windows have, if they are of grain too
-  if (l.notch === 'grain') return { ...base, material: 'grain', stone: own, finish: l.material === 'grain' ? { ...f, tint: l.finish.tint, grain: l.finish.grain } : f };
+  if (l.notch === 'grain') return { ...base, material: 'grain', stone: own, finish: l.material === 'grain' ? { ...f, tint: l.finish.tint, grain: l.finish.grain, clear: l.finish.clear, blur: l.finish.blur } : f };
   if (l.notch === 'paper') return { ...base, material: 'paper', stone: l.material === 'paper' ? l.stone : '', finish: f };
   // the card: a sheet of warm white paper, the way a note in MoonNotes looks
   if (l.notch === 'card') return { ...base, material: 'paper', stone: '#f6f2ef', finish: { ...f, depth: 0.35 } };
@@ -337,8 +341,8 @@ function frameLook(x: Resolved) {
   const own = b.contains('launcher'), liquid = LIQUID.includes(x.material);
   // the launcher keeps the corners of its look whatever it is made of: Windows would blur behind it only with corners of its own, so
   // what is clear enough to see through is frosted by the same engine, without the bending
-  frosted = own && !liquid && x.finish.clear >= 0.12 && !calm && !refused;
-  const f = { light: x.tokens.light, clear: x.finish.clear > 0.01 && !own, caption: x.tokens.canvas, border: x.tokens.raise, glass: frosted ? { ...x.glass, refract: 0, fringe: 0, reflect: 0 } : glass, radius: frameRadius(x) };
+  frosted = own && !liquid && x.finish.clear >= THROUGH && !calm && !refused;
+  const f = { light: x.tokens.light, clear: x.finish.clear > 0.01 && !own, caption: x.tokens.canvas, border: x.tokens.raise, glass: frosted ? frost(x.glass) : glass, radius: frameRadius(x) };
   const key = JSON.stringify([f, calm]);
   if (key === frame) return;
   frame = key;

@@ -8,7 +8,7 @@ const W = 640, H = 400;
 const VERT = '#version 300 es\nin vec2 p;out vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}';
 const FRAG = `#version 300 es
 precision highp float;in vec2 v;out vec4 o;
-uniform vec2 at;uniform float reach,sway,force,bloom;uniform vec3 ground,c0,c1,c2,c3;
+uniform vec2 at;uniform float reach,sway,force,bloom,clear;uniform vec3 ground,c0,c1,c2,c3;
 // one sheet of folds: how brightly each point of it is lit, 0…1. A fold rises slowly out of the dark and turns over at a crisp edge
 float sheet(vec2 p,float k,float n,float seed){
   p+=vec2(.22*sin(p.y*1.9+k*.9+seed),.17*cos(p.x*1.6-k*.7+seed*1.7));
@@ -28,7 +28,10 @@ void main(){
   float x=lit*(.2+1.02*a+.34*b*(1.-a));
   // a second, faint light from across keeps the far side from going flat
   x=x*(1.+.18*force)+pow(clamp(1.-length((v-(1.-at))/(reach*.75)),0.,1.),2.)*(.04+.2*b)*bloom;
-  o=vec4(ramp(clamp(x,0.,1.)),1.);
+  x=clamp(x,0.,1.);
+  // a clear look: only the light is there, the dark between the folds is left to what is behind the window
+  float a0=clear>0.?(1.-.3*clear)*smoothstep(0.,.5,x):1.;
+  o=vec4(ramp(x)*a0,a0);
 }`;
 
 type Pose = { sway: number; force: number; bloom: number };
@@ -38,7 +41,7 @@ type Brush = { draw: (w: Wash, ground: string, p: Pose) => void; canvas: HTMLCan
 function brush(w: number, h: number, keep: boolean): Brush | null {
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power', preserveDrawingBuffer: keep });
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, powerPreference: 'low-power', preserveDrawingBuffer: keep });
   if (!gl) return null;
   const make = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram()!;
@@ -48,12 +51,12 @@ function brush(w: number, h: number, keep: boolean): Brush | null {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
-  const u = (n: string) => gl.getUniformLocation(prog, n), at = u('at'), one = ['reach', 'sway', 'force', 'bloom'].map(u), cols = ['ground', 'c0', 'c1', 'c2', 'c3'].map(u);
+  const u = (n: string) => gl.getUniformLocation(prog, n), at = u('at'), one = ['reach', 'sway', 'force', 'bloom', 'clear'].map(u), cols = ['ground', 'c0', 'c1', 'c2', 'c3'].map(u);
   return {
     canvas,
     draw(x, ground, p) {
       gl.uniform2f(at, x.at[0], x.at[1]);
-      [x.reach, p.sway, p.force, p.bloom].forEach((n, i) => gl.uniform1f(one[i], n));
+      [x.reach, p.sway, p.force, p.bloom, x.clear].forEach((n, i) => gl.uniform1f(one[i], n));
       [ground, ...x.stops.map(s => s[1])].forEach((c, i) => gl.uniform3fv(cols[i], hexRgb(c)!));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
@@ -96,35 +99,33 @@ let now: { wash: Wash; ground: string; still: boolean } | null = null;
 /** What this window's grain is made of, or null when it is of something else; `still` when nothing may move. */
 export function setSilk(w: Wash | null, ground: string, still: boolean) { now = w && { wash: w, ground, still }; if (!now || still) for (const l of [...lives.values()]) l.end(); }
 
-type Live = { want: number; level: number; from: number; until: number; opening: boolean; end: () => void };
+type Live = { want: number; push: number; until: number; end: () => void };
 const lives = new Map<HTMLElement, Live>();
 
 /**
- * The light in `el` comes alive: `open` lets it bloom once, a number (0 … 1) is how hard it moves until the next call, 0 lets it
- * settle. Nothing happens in a window that is not of grain. The element needs to be a stacking context of its own (tokens.css, .silkl).
+ * The light in `el` comes alive: `open` sends one wave through it, `close` a small one back, a number (0 … 1) is how hard it moves
+ * until the next call, 0 lets it settle. Every movement starts from the picture that lies there and ends in it, whatever interrupts it.
+ * Nothing happens in a window that is not of grain. The element needs to be a stacking context of its own (tokens.css, .silkl).
  */
-export function stir(el: HTMLElement | null, how: 'open' | number) {
+export function stir(el: HTMLElement | null, how: 'open' | 'close' | number) {
   if (!el || !now || now.still || document.hidden) return;
-  const t = performance.now();
-  let l = lives.get(el);
+  const t = performance.now(), push = how === 'open' ? 1 : how === 'close' ? -0.4 : 0;
+  const l = lives.get(el);
   if (l) {
-    if (how === 'open') { l.opening = true; l.from = t; } else { l.want = how; if (how > 0) l.until = Infinity; else if (l.until === Infinity) l.until = t + 900; }
+    if (typeof how !== 'number') l.push = push;
+    else { l.want = how; if (how > 0) l.until = Infinity; else if (l.until === Infinity) l.until = t + 900; }
     return;
   }
   if (how === 0) return;
-  const box = el.getBoundingClientRect(), k = Math.min(0.5, 640 / Math.max(1, box.width));
-  const b = brush(Math.max(64, Math.round(box.width * k)), Math.max(40, Math.round(box.height * k)), false);
+  // as large as the picture is good for, not as the element is now: a notch that opens grows under it
+  const b = brush(W * 0.75, H * 0.75, false);
   if (!b) return;
-  const wrap = document.createElement('i');
-  wrap.className = 'silkl'; wrap.setAttribute('aria-hidden', 'true'); wrap.append(b.canvas);
-  // the picture covers its place without being pulled out of shape: the live one is as large as that, and cut the same way
-  const w = now.wash, fit = () => { const r = el.getBoundingClientRect(), s = Math.max(r.width / W, r.height / H); b.canvas.style.cssText = `width:${W * s}px;height:${H * s}px;left:${(r.width - W * s) * inside(w.at[0])}px;top:${(r.height - H * s) * inside(w.at[1])}px`; };
-  fit();
-  const seen = new ResizeObserver(fit); seen.observe(el);
-  let raf = 0, last = 0, force = 0, phase = 0;
-  const end = () => { cancelAnimationFrame(raf); seen.disconnect(); wrap.remove(); b.drop(); lives.delete(el); };
-  l = { want: typeof how === 'number' ? how : 0, level: 0, from: t, until: how === 'open' ? t + 1100 : Infinity, opening: how === 'open', end };
-  const me = l;
+  // the notch has a place for its light; anywhere else one is put in. The style sheet makes it as large as the picture it covers
+  const home = el.querySelector<HTMLElement>(':scope>.silkn'), wrap = home ? b.canvas : document.createElement('i');
+  if (!home) { wrap.className = 'silkl'; wrap.setAttribute('aria-hidden', 'true'); wrap.append(b.canvas); }
+  let raf = 0, last = 0, force = 0, phase = 0, wave = 0, swell = 0;
+  const end = () => { cancelAnimationFrame(raf); wrap.remove(); delete el.dataset.lit; b.drop(); lives.delete(el); };
+  const me: Live = { want: typeof how === 'number' ? how : 0, push, until: typeof how === 'number' ? Infinity : t, end };
   lives.set(el, me);
   const frame = (at: number) => {
     raf = requestAnimationFrame(frame);
@@ -134,16 +135,13 @@ export function stir(el: HTMLElement | null, how: 'open' | number) {
     if (!now || document.hidden) { end(); return; }
     force += (me.want - force) * (1 - Math.exp(-dt * (me.want > force ? 11 : 3.4)));
     phase += dt * (0.8 + force * 2.4);
-    let bloom = 1, sway = Math.sin(phase) * 0.55 * Math.min(1, force * 1.6);
-    if (me.opening) {
-      const p = Math.min(1, (at - me.from) / 1050), e = 1 - (1 - p) ** 4;
-      bloom = 0.25 + 0.75 * e; sway += (1 - e) * -1.5;
-      if (p === 1) { me.opening = false; if (me.want === 0) me.until = Math.min(me.until, at); }
-    }
-    b.draw(now.wash, now.ground, { sway, force, bloom });
-    if (!wrap.isConnected) el.prepend(wrap);
+    // the wave: a push that fades, and the light that rises after it and falls back
+    wave = (wave + me.push) * Math.exp(-dt * 5.5); me.push = 0;
+    swell += (wave - swell) * (1 - Math.exp(-dt * 9));
+    b.draw(now.wash, now.ground, { sway: Math.sin(phase) * 0.55 * Math.min(1, force * 1.6) + swell * 0.9, force, bloom: 1 + swell * 0.55 });
+    if (!wrap.isConnected) { if (home) home.append(wrap); else el.prepend(wrap); el.dataset.lit = ''; }
     // back where the picture is: it takes over unseen
-    if (!me.opening && me.want === 0 && at >= me.until && force < 0.012) end();
+    if (me.want === 0 && at >= me.until && force < 0.012 && Math.abs(wave) < 0.006 && Math.abs(swell) < 0.006) end();
   };
   raf = requestAnimationFrame(frame);
 }

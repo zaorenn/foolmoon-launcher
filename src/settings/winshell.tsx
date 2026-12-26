@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Ic, AppIcon } from '../ui/icons';
 import { family, lang, on, type FamilyApp, type FamilyPage } from '../ui/bridge';
 import { worn, type Look } from '../ui/look';
+import { usePinned } from './pinned';
 import { MENU_KEYS, MENU_STYLES, MenuStyles, START_SHAPE, StartStage } from './startlab';
 import { T as ALL_T } from '../i18n/settings/winshell';
 import { past } from './undo';
@@ -178,6 +179,7 @@ export function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSet
   const [hint, setHint] = useState('');
   const [paints, setPaints] = useState<string[]>([]);
   const [star, setStar] = useState(0);
+  usePinned(stage, air);
   const target = () => surf.current?.getBoundingClientRect();
   /** What letting go here would do. */
   const doing = (part: Part, dx: number, dy: number, ev: PointerEvent): Pull['does'] => {
@@ -607,20 +609,9 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
               !ws.moonfilesInstalled && !ws.dock.enabled,
               v => setDockEnabled(v),
             )}
-            <div className="ws-sticky">
-            <LiveDockStage d={view} glass={glass} old={old} set={patchDraft} dirty={dirty} apply={applyDraft} />
-
-            {(
-              <div className={'ws-applybar' + (dirty ? '' : ' idle')} inert={!dirty} role="region" aria-label={T.unsavedChanges}>
-                <span>{dirty && <Ic n="sparkle" size={13} sw={2} />}{dirty ? T.unsavedChanges : T.asSaved}</span>
-                <div className="ws-apply-acts">
-                  <button type="button" className="btn ghost sm" disabled={busy} onClick={discardDraft}>{T.discardChanges}</button>
-                  <button type="button" className="btn sm" disabled={busy} onClick={applyDraft}>{T.applyChanges}</button>
-                </div>
-              </div>
-            )}
-
-            </div>
+          </div>
+          <LiveDockStage d={view} glass={glass} old={old} set={patchDraft} dirty={dirty} apply={applyDraft} />
+          <div className="ws-card">
             <div className="ws-head"><div><h3>{T.looks}</h3><p>{T.looksSub(DOCK_LOOKS.length)}</p></div></div>
             {toggleRow(T.keepLogos, T.keepLogosSub, keepLogos, false, v => { setKeepLogos(v); localStorage.setItem('fm.dockKeepLogos', v ? '1' : '0'); })}
             <div className="ws-styles">
@@ -724,6 +715,16 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
             {toggleRow(T.dockOwnCc, '', view.ownControlCentre, false, v => patchDraft({ ownControlCentre: v }))}
             {toggleRow(T.dockOwnCal, '', view.ownCalendar, false, v => patchDraft({ ownCalendar: v }))}
           </div>
+          {/* it lies at the foot of the window, wherever on the page the change was made */}
+          {dirty && (
+            <div className="ws-applybar" role="region" aria-label={T.unsavedChanges}>
+              <span><Ic n="sparkle" size={13} sw={2} />{T.unsavedChanges}</span>
+              <div className="ws-apply-acts">
+                <button type="button" className="btn ghost sm" disabled={busy} onClick={discardDraft}>{T.discardChanges}</button>
+                <button type="button" className="btn sm" disabled={busy} onClick={applyDraft}>{T.applyChanges}</button>
+              </div>
+            </div>
+          )}
         </>
       )}
       {page === 'windows' && (

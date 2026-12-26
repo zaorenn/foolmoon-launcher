@@ -5,8 +5,13 @@
 - Luna understands you by itself. Its own model works out what you ask for, up to three things in one sentence, in Turkish and English, and does it in a moment: volume, music, apps, windows, timers, notes, messages, files and more. It runs on your PC, needs no graphics card, and sends nothing you say anywhere. What it is not sure of goes on to MoonAgent as before.
 - The model comes by itself when Luna is open (about 150 MB) and gets better without a new FoolMoon: a newer one is downloaded, checked and used while you work, and if anything is wrong with it the one before goes on. Settings ▸ Luna shows it, goes back a version or deletes it.
 - Sums, units and money, the weather in any city, and translation, asked the way you would ask a person: "150'nin yüzde 18'i kaç", "how many feet is 1 metre 80", "Viyana'da hafta sonu hava nasıl".
+- Grain can be see-through. Pull Settings ▸ Appearance ▸ Clearness and the desktop shows, softly blurred, behind the windows, the search window and the notch; the light and the fine grain stay over it, and the words stay easy to read. The search field and the chosen tab are part of it too, instead of dark plates on it.
+
+### Settings
+- The preview of the taskbar, the Start menu and the notch stays in sight all the way down the page, and Apply and Discard lie at the foot of the window as soon as there is something to apply.
 
 ### Fixed
+- The light in a notch of grain grows and shrinks together with the notch. It used to go dark for a moment as the notch opened, and its folds were blown up on the way.
 - A timer said as "on beş dakika" (fifteen minutes) was set to five; the same went for eleven to nineteen in Turkish.
 - "Vienna" is the one in Austria, and "the weather at the station" is the weather where you are.
 - "Tell me when the internet goes down", "when the music stops" and "when the battery hits ten" are understood.

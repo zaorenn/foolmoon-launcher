@@ -40,7 +40,7 @@ list.push('Gemma 4 E4B by Google and Qwen3.5 9B by Alibaba, which wrote and chec
 list.push('MASSIVE 1.1 by Amazon, sentences moon-meaning.bin learned from | CC-BY-4.0 | https://github.com/alexa/massive');
 
 // Luna's own model: no part of the installer, but the app downloads it for those with Luna
-list.push('mmBERT by Johns Hopkins University, trained further and made smaller by FoolMoon (Luna\'s own model, downloaded by the app for members) | MIT | https://huggingface.co/jhu-clsp/mmBERT-small');
+list.push('mmBERT by Johns Hopkins University, trained further and made smaller by FoolMoon (Luna\'s own model, downloaded by the app for members) | MIT | https://huggingface.co/jhu-clsp/mmBERT-base');
 list.push('MASSIVE 1.1 by Amazon, sentences Luna\'s own model learned from | CC-BY-4.0 | https://github.com/alexa/massive');
 
 // the headings of the first-run setup

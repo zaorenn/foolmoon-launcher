@@ -1300,12 +1300,11 @@ fn word_for(text: &str) -> Option<Plan> {
     let starts = |a: usize, b: usize, p: &[&str]| b - a > p.len() && low[a..a + p.len()].iter().zip(p).all(|(x, y)| x == y);
     let tongue = |i: usize| (low[i] != "\u{1}").then(|| language(&low[i])).flatten();
     let own = if crate::tools::tr() { ("tr", "Turkish") } else { ("en", "English") };
-    let mut means = false;
     let (mut from, mut to) = (a, b);
     let lang;
     if let Some(p) = [&["ne", "demek"][..], &["ne", "demektir"], &["ne", "demek", "oluyor"], &["nasil", "denir"], &["nasil", "soylenir"], &["nasil", "derim"], &["nasil", "deniyor"], &["ne", "denir"], &["ne", "anlama", "gelir"], &["ne", "anlama", "geliyor"]].iter().find(|p| ends(a, b, p)) {
         to = b - p.len();
-        means = p[1].starts_with("demek") || p[1] == "anlama";
+        let means = p[1].starts_with("demek") || p[1] == "anlama";
         lang = if let Some(l) = tongue(to - 1).filter(|_| to - 1 > from) {
             to -= 1;
             Some(l).filter(|_| !(means && is_tongue(&words(&raw, from, to, &held), l.0))).or(Some(own))
@@ -1343,7 +1342,6 @@ fn word_for(text: &str) -> Option<Plan> {
             (from, to) = (a + 1, b.saturating_sub(2));
         }
     } else if starts(a, b, &["what", "does"]) || starts(a, b, &["what", "do"]) {
-        means = true;
         from = a + 2;
         let l = tongue(b - 1).filter(|_| is(b - 2, &["in"]));
         to = if l.is_some() { b - 2 } else { b };

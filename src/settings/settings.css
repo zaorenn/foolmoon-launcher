@@ -520,7 +520,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 
 /* ---- Notch workshop ---- */
 .nlab{display:flex;flex-direction:column;gap:18px;margin:6px 0 10px}
-.nl-desk{position:sticky;top:-10px;z-index:5;flex:none;border-radius:16px;overflow:hidden;user-select:none;
+.nl-desk{position:sticky;top:-18px;z-index:5;flex:none;border-radius:16px;overflow:hidden;user-select:none;
   background:radial-gradient(60% 90% at 78% 100%,color-mix(in oklab,var(--acc) 82%,#140d10),transparent 62%),radial-gradient(50% 70% at 12% 100%,color-mix(in oklab,var(--acc) 34%,#140d10),transparent 60%),linear-gradient(170deg,#100c0f,color-mix(in oklab,var(--acc) 14%,#120d10) 55%,color-mix(in oklab,var(--acc) 26%,#120d10));
   box-shadow:inset 0 0 0 1px rgb(255 255 255 / .06),inset 0 20px 40px -20px #000}
 .nl-slot{position:absolute;left:50%;translate:-50% 0;width:150px;height:28px;border-radius:14px;border:1px dashed rgb(255 255 255 / .22);opacity:0;transition:opacity .2s,border-color .2s,background .2s;display:grid;place-items:center}
@@ -784,7 +784,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .ws-stage-sub{margin:-2px 0 2px;font-size:var(--f1);color:var(--ink3);line-height:1.4}
 .ws-old{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px;padding:10px 14px;border-radius:var(--r2);background:var(--sunk);font:500 var(--f2)/1.45 var(--font);color:var(--ink)}
 .ws-old>.btn{flex:none}
-.ws-applybar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:var(--r2);background:color-mix(in srgb,var(--acc) 12%,var(--sunk));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 32%,transparent);font:600 var(--f2) var(--font);color:var(--ink)}
+.ws-applybar{position:sticky;bottom:-22px;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px 10px 16px;border-radius:var(--r3);background:linear-gradient(color-mix(in srgb,var(--acc) 14%,transparent),color-mix(in srgb,var(--acc) 14%,transparent)),var(--float);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 40%,transparent),var(--raise-3);font:600 var(--f2) var(--font);color:var(--ink);animation:ws-rise .32s var(--out)}
+@keyframes ws-rise{from{opacity:0;transform:translateY(14px)}}
 .ws-applybar>span{display:inline-flex;align-items:center;gap:6px}
 .ws-applybar>span svg{color:var(--acc2)}
 .ws-apply-acts{display:flex;align-items:center;gap:6px}
@@ -823,7 +824,6 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 @keyframes slipdown{0%,100%{transform:none}25%,65%{transform:translateY(130%)}}
 @keyframes slipright{0%,100%{transform:none}25%,65%{transform:translateX(130%)}}
 .ws-stage.pos-right .ws-stage-hint{right:76px;max-width:calc(100% - 298px)}
-.ws-sticky{position:sticky;top:-18px;z-index:4;display:flex;flex-direction:column;gap:9px;margin:-6px -8px 0;padding:8px;border-radius:calc(14px + 8px);background:var(--bump)}
 .ws-st-btn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgb(255 255 255 / .12)}
 .ws-stage.is-light .ws-st-btn{background:rgb(30 24 20 / .08)}
 .ws-st-search{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px 0 8px;border-radius:999px;background:rgb(255 255 255 / .12);font:500 10.5px/1 var(--font);opacity:.88;min-width:68px}
@@ -858,6 +858,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
   .nl-help{bottom:46px}
   .ws-stcard b{white-space:normal}
   .ws-stage-hint{white-space:normal;border-radius:12px;line-height:1.35}
+  .ws-stage:has(.ws-star) .ws-stage-hint{display:none}
   .kt{white-space:normal;line-height:1.3}
 }
 
@@ -899,8 +900,6 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .ws-st-desk{width:3px;height:16px;border-radius:2px;background:currentColor;opacity:.35}
 .ws-st-badge{position:absolute;right:-3px;top:-3px;min-width:13px;height:13px;padding:0 3px;border-radius:7px;display:grid;place-items:center;background:var(--acc);color:var(--on-acc);font:700 8.5px/1 var(--font);font-style:normal}
 .ws-stage.is-lively .ws-st-ic{transition:transform .5s linear(0,.32,.82,1.18,1.21,1.06,.96,.97,1.01,1)}
-.ws-applybar.idle{background:none;box-shadow:none;color:var(--ink3);font-weight:500}
-.ws-applybar.idle .ws-apply-acts{visibility:hidden}
 
 /* the notch's stage: its air, the handles at its sides, chips for the box of pieces, looks the user kept */
 .nl-air{position:relative;height:204px;overflow:hidden}
@@ -916,10 +915,13 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .nl-mine{position:relative;display:grid}
 .nl-minex{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:18px;height:18px;border:0;border-radius:6px;background:rgb(0 0 0 / .55);color:#fff;opacity:0;cursor:pointer}
 .nl-mine:hover .nl-minex,.nl-minex:focus-visible{opacity:1}
-@media (max-height:640px){.nl-desk,.ws-sticky{position:relative;top:auto}}
+@media (max-height:640px){.ws-stage{height:160px}.nl-air{height:176px}}
 
 /* the dock's stage as a place to play: the whole of it, the edge it can go to, its grip, corner and star */
-.ws-play{position:relative;border-radius:14px;overflow:hidden;user-select:none}
+/* it stays while the page goes by (pinned.ts); the Start menu's own preview lies over it while its part of the page is there */
+.ws-play{position:sticky;top:-18px;z-index:4;flex:none;border-radius:14px;overflow:hidden;user-select:none}
+.ob .ws-play{position:relative;top:auto}
+@media (min-height:600px){.ws-card .sl{display:contents}.ws-card .sl-desk{position:sticky;top:-18px;z-index:5;flex:none;margin-inline:-18px}}
 .ws-stage :is(.ws-st-isl,.ws-st-grp){cursor:grab;touch-action:none}
 .ws-stage.held :is(.ws-st-isl,.ws-st-grp){cursor:grabbing}
 .ws-stage.over :is(.ws-st-isl,.ws-st-bar){outline:2px solid var(--acc);outline-offset:3px}

@@ -189,7 +189,8 @@ fn look(asked: bool) -> Result<Option<u32>, Why> {
     show();
     let got = Shelf { root: &root, key: &store::key(), app: crate::updater::CURRENT, from: &*store::source(if luna::maker() { "deneme" } else { "herkes" }), open: &pack::open, free: &|| crate::engine::free_bytes(&root), may: &may, tell: &tell }.renew(asked);
     BUSY.store(false, Relaxed);
-    (DONE.store(0, Relaxed), OF.store(0, Relaxed));
+    DONE.store(0, Relaxed);
+    OF.store(0, Relaxed);
     if let Ok(Some(v)) = got {
         // the next sentence goes to the new one; a question being answered ends with the old
         drop_held();
@@ -318,7 +319,8 @@ pub async fn mind_bring(window: WebviewWindow) -> Result<Option<u32>, String> {
         BUSY.store(true, Relaxed);
         let r = store::bring(&dir, &|n, of| { DONE.store(n, Relaxed); OF.store(of, Relaxed); show(); });
         BUSY.store(false, Relaxed);
-        (DONE.store(0, Relaxed), OF.store(0, Relaxed));
+        DONE.store(0, Relaxed);
+        OF.store(0, Relaxed);
         show();
         r.map(Some)
     })

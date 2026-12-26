@@ -159,7 +159,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
       <div className="st-tune">
         <Light value={Math.round(f.angle)} label={T.light} hint={T.lightSub} onChange={angle => set({ angle })} />
         <div className="st-slides">
-          {SLIDES.filter(s => s.k !== (look.material === 'grain' ? 'clear' : 'tint')).map(({ k, t, min, max: most, show }) => {
+          {SLIDES.filter(s => s.k !== 'tint' || look.material === 'grain').map(({ k, t, min, max: most, show }) => {
             const max = k === 'clear' ? clearest(look.material) * 100 : most;
             const unit = k === 'radius', v = Math.round(unit ? f[k] : f[k] * 100);
             return (

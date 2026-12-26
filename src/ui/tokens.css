@@ -93,10 +93,22 @@ button{font:inherit;color:inherit}
 :root[data-frosted] .slab{background:var(--sheen),var(--grain-img)}
 /* nothing is behind the page that could blur what shows through: then nothing does */
 :root[data-solid="1"] .slab{background:var(--sheen),var(--grain-img),var(--stone)}
-/* the live light of grain (ember.ts): over the picture it stands in for, under the specks and everything else */
-.silkl{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;contain:strict}
-.silkl canvas{position:absolute;display:block}
-.silkl::after{content:"";position:absolute;inset:0;background:var(--sheen),var(--specks)}
+/* the live light of grain (ember.ts) stands in for the picture of it, under the specks and everything else */
+.slab[data-lit],:root[data-tbar] body[data-lit]{background:var(--pane)}
+:root[data-frosted] .slab[data-lit]{background:none}
+:root[data-solid="1"] .slab[data-lit]{background:var(--stone)}
+[data-lit]>.silkn>i{visibility:hidden}
+.silkl,.silkn{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;contain:strict;container-type:size}
+.silkl{--sw:max(100cqw,160cqh)}
+/* the notch's own light. It grows with the notch, but much less than the notch does, from the corner the light comes from: the folds go
+   along while it opens instead of being blown up; and the specks stay where they are on the screen */
+.silkn{display:none}
+.silkn>*{--sw:max(100cqw,160cqh,230px + 46cqw)}
+.silkl>*,.silkn>*{position:absolute;display:block;width:var(--sw);aspect-ratio:1.6;left:calc((100cqw - var(--sw))*var(--wash-x));top:calc((100cqh - var(--sw)/1.6)*var(--wash-y))}
+.silkn>i{background:var(--wash)}
+.silkl::after,.silkn::after{content:"";position:absolute;inset:0;background:var(--sheen),var(--specks) 50% 0}
+.stage.low .silkn::after{background-position:0 0,50% 100%}
+:root[data-mat=grain] .silkn{display:block}
 :root[data-mat=grain]:not([data-tbar]) .slab{isolation:isolate}
 :root[data-mat=grain][data-tbar] body{position:relative;isolation:isolate}
 /* Grain: the glow is in the window's stone, so what lies on it lets it through; a card is a lighter place in it, a field a darker one. */
@@ -107,7 +119,7 @@ button{font:inherit;color:inherit}
 /* a knob is what the hand holds: nothing shows through it */
 :root[data-liquid] body:not(.notch) input[type=range]::-webkit-slider-thumb{background:color-mix(in srgb,#fff 94%,var(--stone));box-shadow:0 1px 4px rgb(0 0 0 / .35)}
 /* what stays in place while the page goes by under it blurs what goes by */
-:root[data-liquid] body:not(.notch) :is(.ws-sticky,.wp-top.edit){background:none;backdrop-filter:blur(24px)}
+:root[data-liquid] body:not(.notch) :is(.ws-play,.wp-top.edit){background:none;backdrop-filter:blur(24px)}
 /* What lies in such a window is of the same glass: a card is a thinner place that lets more light through with a lit edge, a field or a
    well a thicker, darker one. Neither has a colour of its own, so what is behind the window goes on under them. */
 :root[data-liquid] body:not(.notch){
