@@ -78,6 +78,8 @@ test('the taskbar and the Start menu that were made are kept, without turning an
 test('the four things of the practice desktop are done by hand', async ({ page }) => {
   await open(page, 'onboarding', first());
   await to(page, 'Practice');
+  // (the little desktop comes up into its place first)
+  await page.locator('.ob-play').evaluate(e => Promise.all(e.getAnimations().map(a => a.finished)));
   const desk = (await page.locator('.desk').boundingBox())!, box = async (s: string) => (await page.locator(s).boundingBox())!;
   const drag = async (s: string, dx: number, dy: number, x: number, y: number) => { const b = await box(s); await page.mouse.move(b.x + dx, b.y + dy); await page.mouse.down(); await page.mouse.move(x, y, { steps: 6 }); };
   await page.waitForTimeout(700);

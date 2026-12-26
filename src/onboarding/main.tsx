@@ -24,7 +24,8 @@ import { TEXT, type Part } from '../i18n/onboarding/main';
 import { TEXT as STUDIO_T, wordOf } from '../i18n/settings/studio';
 import { TEXT as LUNA_T } from '../i18n/settings/luna';
 import { T as PRIVACY_T } from '../i18n/settings/privacy';
-import { ballPic, paintOf, startForge, type Forge, type Pose } from './forge';
+import { ballPic, paintOf, startForge, type Forge } from './forge';
+import { OPENING, STEPS, WIDE, filmTo, leaving as goodbye, opening, sceneOf, type Step } from './film';
 import { Rise, Switch, TopNotch, type L2 } from './parts';
 
 const load = () => import('./steps');
@@ -33,30 +34,8 @@ const BarStep = lazy(() => load().then(m => ({ default: m.BarStep })));
 const NotchStep = lazy(() => load().then(m => ({ default: m.NotchStep })));
 const Tricks = lazy(() => load().then(m => ({ default: m.Tricks })));
 
-const STEPS = ['hello', 'look', 'win', 'bar', 'notch', 'agent', 'voice', 'private', 'tricks', 'done'] as const;
-type Step = (typeof STEPS)[number];
-/** Steps that need the whole width; the mark waits small in the corner meanwhile. */
-const WIDE: readonly Step[] = ['bar', 'notch', 'tricks'];
-const EASE = [0.2, 0.9, 0.25, 1] as const;
 const DICT_KEYS = ['RightAlt', 'RightCtrl', 'CapsLock', 'F13', 'Off'];
 const PREF_MODELS = ['qwen3.5-9b', 'qwen3.5', 'qwen3-8b', 'qwen3', 'qwen2.5', 'llama3.1', 'llama3.2', 'gemma', 'mistral'];
-/** How far the eyes are open at each level of privacy. */
-const EYES: Record<string, number> = { '': 1, half: 0.62, crescent: 0.32, new: 0.09 };
-
-/** The picture at a step: every part of the mark that has been made is there from then on. */
-function poseOf(step: Step, veil: string, star: number): Partial<Pose> {
-  const n = STEPS.indexOf(step), h = innerHeight, w = innerWidth, wide = WIDE.includes(step);
-  // (with its orbit and its star it is much wider: it steps back, so nothing of it is behind the words)
-  const big = Math.min(h * 0.235, w * 0.155) * (step === 'done' ? 0.7 : n >= STEPS.indexOf('voice') ? 0.76 : 1), from = (s: Step) => (n >= STEPS.indexOf(s) ? 1 : 0);
-  return {
-    body: 1, ring: from('look'), face: from('win'), key: step === 'win' ? 1 : 0, glyph: step === 'win' ? 1 : 0, press: 0,
-    bar: from('bar'), line: from('notch'), eyes: from('agent'), open: step === 'private' ? EYES[veil] ?? 1 : 1, orbit: from('voice'), star: n > STEPS.indexOf('tricks') ? 1 : step === 'tricks' ? star : 0, wave: 0,
-    yaw: { hello: 0, look: -0.42, win: -0.42, agent: -0.2, voice: -0.28, private: 0.12, done: -0.12 }[step as string] ?? -0.25, pitch: step === 'win' ? 0.22 : step === 'look' ? 0.12 : 0.04, roll: 0,
-    x: wide ? 1 - 104 / w : step === 'hello' ? 0.735 : step === 'done' ? 0.775 : n >= STEPS.indexOf('voice') ? 0.785 : 0.765, y: wide ? 1 - 84 / h : step === 'win' ? 0.6 : 0.52, s: wide ? 36 : step === 'hello' ? big * 1.2 : step === 'win' ? big * 0.86 : big,
-    flood: wide ? 0.12 : step === 'hello' ? 0.5 : step === 'look' ? 0.42 : step === 'done' ? 0.55 : 0.32, fx: wide ? 1 : 0.94, fy: step === 'done' ? 0.1 : 0,
-  };
-}
-
 /** A small ball of each look, drawn once. */
 const pics = new Map<string, string>();
 const ball = (key: string, make: () => ReturnType<typeof resolve>) => { let p = pics.get(key); if (p === undefined) { p = ballPic(paintOf(make())); pics.set(key, p); } return p; };
@@ -102,29 +81,57 @@ function Setup() {
   /* ---- the picture ---- */
   const canvas = useRef<HTMLCanvasElement>(null), forge = useRef<Forge | null>(null), pressed = useRef({ x: 0, y: 0, at: -1e9 });
   const [flat, setFlat] = useState(false);
+  const began = useRef(false);
+  /** The first film runs, and the words wait for it. */
+  const [dawn, setDawn] = useState(() => i === 0 && !still);
+  const here = () => ({ veil, star, w: innerWidth, h: innerHeight });
   useEffect(() => {
     applyTheme(theme); applyLook(getLook()); watchLuna();
-    const f = startForge(canvas.current!, paintOf(worn()), () => stillNow.current);
+    const f = startForge(canvas.current!, paintOf(worn()), () => stillNow.current, () => setFlat(true));
     forge.current = f;
-    if (!f) setFlat(true);
-    f?.pose(poseOf(STEPS[i], veil, star));
+    if (dawn) f.film(opening(here()), sceneOf('hello', here())); else f.pose(sceneOf(STEPS[i], here()));
     const press = (e: PointerEvent) => { pressed.current = { x: e.clientX, y: e.clientY, at: performance.now() }; };
-    const move = (e: PointerEvent) => { if (eyes.current) f?.look((e.clientX / innerWidth - 0.72) * 2, (0.48 - e.clientY / innerHeight) * 2); };
+    const move = (e: PointerEvent) => { f.look((e.clientX / innerWidth - 0.72) * 2, (0.48 - e.clientY / innerHeight) * 2); };
     // (a ball changes the theme and the look one after the other: only what comes out of both is painted)
     let due = 0;
-    const dressed = onWorn(() => { cancelAnimationFrame(due); due = requestAnimationFrame(() => { const p = pressed.current, near = performance.now() - p.at < 900; f?.paint(paintOf(worn()), near ? { x: p.x, y: p.y } : { x: innerWidth, y: innerHeight }); }); });
+    const dressed = onWorn(() => { cancelAnimationFrame(due); due = requestAnimationFrame(() => { const p = pressed.current, near = performance.now() - p.at < 900; f.paint(paintOf(worn()), near ? { x: p.x, y: p.y } : { x: innerWidth, y: innerHeight }); }); });
     const seen = on<{ k: string; v: string }>('fm-pref', p => { if (p.k === 'theme') { applyTheme(p.v); setTheme(p.v); } if (p.k === 'look') { applyLook(getLook()); setLk(getLook()); } });
     addEventListener('pointerdown', press, true); addEventListener('pointermove', move);
-    return () => { f?.stop(); dressed(); seen.then(u => u()); removeEventListener('pointerdown', press, true); removeEventListener('pointermove', move); };
+    return () => { f.stop(); dressed(); seen.then(u => u()); removeEventListener('pointerdown', press, true); removeEventListener('pointermove', move); };
   }, []);
   const eyes = useRef(false);
   eyes.current = i >= STEPS.indexOf('agent');
+  const were = useRef<Step>(step);
   useEffect(() => {
-    const set = () => forge.current?.pose(poseOf(step, veil, star));
-    set();
+    // another step is a film; anything else about this one (a level, the window's size) just goes to its place
+    if (were.current !== step) { const was = were.current; were.current = step; forge.current?.film(filmTo(step, was, here()), sceneOf(step, here())); return; }
+    const set = () => forge.current?.pose(sceneOf(step, here()));
+    if (began.current) set(); else began.current = true;
     addEventListener('resize', set);
     return () => removeEventListener('resize', set);
   }, [i, veil, star]);
+  useEffect(() => { forge.current?.calm(); }, [still]);
+  // the workshop's window looks out on the picture: the picture is told where it is
+  useEffect(() => {
+    if (!WIDE.includes(step)) return;
+    let was = '', raf = 0;
+    const look = () => { const r = document.querySelector('.ob :is(.ws-stage,.nl-desk,.sl-desk,.desk)')?.getBoundingClientRect(), k = r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : ''; if (r && k !== was) { was = k; forge.current?.view({ x: r.x, y: r.y, w: r.width, h: r.height }); } };
+    const soon = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(look); };
+    const mo = new MutationObserver(soon), el = document.querySelector('.ob');
+    if (el) mo.observe(el, { childList: true, subtree: true });
+    addEventListener('scroll', soon, true); addEventListener('resize', soon);
+    // (it comes up into its place first: it is followed until it is there)
+    soon(); const late = setInterval(look, 60), enough = setTimeout(() => clearInterval(late), 1900);
+    return () => { mo.disconnect(); clearInterval(late); clearTimeout(enough); cancelAnimationFrame(raf); removeEventListener('scroll', soon, true); removeEventListener('resize', soon); };
+  }, [step]);
+  // the first film: a press of anything goes straight to its end
+  useEffect(() => {
+    if (!dawn) return;
+    const done = () => { setDawn(false); forge.current?.hurry(); };
+    const id = setTimeout(() => setDawn(false), OPENING * 1000);
+    addEventListener('pointerdown', done, true); addEventListener('keydown', done, true);
+    return () => { clearTimeout(id); removeEventListener('pointerdown', done, true); removeEventListener('keydown', done, true); };
+  }, [dawn]);
   useEffect(() => { if (!eyes.current || still || WIDE.includes(step)) return; const id = setInterval(() => { if (!document.hidden) forge.current?.blink(); }, 5200); return () => clearInterval(id); }, [step, still]);
 
   /* ---- what is known, and what comes in ---- */
@@ -219,7 +226,7 @@ function Setup() {
     if (cur) await S.set({ ...cur, ...(mine('key') ? { dict_key: dictKey } : {}), ...(mine('model') && model ? { moon_provider: model.kind, moon_model: model.name } : {}), ...(again.current ? {} : { lang: langPick }), ...(mine('start') ? { autostart } : {}) }).catch(e => uiLog('first run settings: ' + String(e)));
     if (!again.current) pref.set('agent', 'moon');
     // the mark goes up into the notch, where it lives from now on
-    if (!still) { setLeaving(true); forge.current?.pose({ x: 0.5, y: 0.985, s: 7, yaw: 0, flood: 0 }); await new Promise(r => setTimeout(r, 620)); }
+    if (!still) { setLeaving(true); forge.current?.film(goodbye(), { x: 0.5, y: 0.985, s: 7, flood: 0, silk: 0, rays: 0, floor: 0, stars: 0 }); await new Promise(r => setTimeout(r, 760)); }
     await S.finishOnboarding();
   };
 
@@ -272,7 +279,7 @@ function Setup() {
           </div></div>
         </>
       );
-      case 'win': return <WinStep {...common} on={winkey} set={chooseWin} press={d => forge.current?.pose({ press: d ? 1 : 0 })} tried={winTried} done={k => setWinTried(t => ({ ...t, [k]: true }))} />;
+      case 'win': return <WinStep {...common} on={winkey} set={chooseWin} press={d => { forge.current?.pose({ press: d ? 1 : 0 }); if (!d) forge.current?.pulse(0.765, 0.5, 0.42); }} tried={winTried} done={k => setWinTried(t => ({ ...t, [k]: true }))} />;
       case 'bar': return <BarStep {...common} look={look} fresh={!knows} />;
       case 'notch': return <NotchStep {...common} look={look} upd={upd} />;
       case 'tricks': return <Tricks {...common} look={look} grew={setStar} />;
@@ -355,7 +362,7 @@ function Setup() {
   const wide = WIDE.includes(step);
   return (
     <MotionConfig reducedMotion={still ? 'always' : 'user'}>
-      <div className={'ob ' + step + (wide ? ' wide' : '') + (still ? ' still' : '') + (leaving ? ' leaving' : '') + (isGlass(look) ? ' clear' : '')}>
+      <div className={'ob ' + step + (wide ? ' wide' : '') + (still ? ' still' : '') + (leaving ? ' leaving' : '') + (dawn ? ' dawn' : '') + (isGlass(look) ? ' clear' : '')}>
         <canvas className="scene" ref={canvas} aria-hidden="true" />
         {flat && <div className={'flat' + (wide ? ' small' : '')} aria-hidden="true"><Logo size={wide ? 80 : 300} /></div>}
         <div className="obdrag" data-tauri-drag-region />
@@ -364,7 +371,7 @@ function Setup() {
 
         <AnimatePresence mode="wait" custom={dir} initial={true}>
           <motion.section key={step} className="pane" custom={dir}
-            variants={{ in: (d: number) => ({ opacity: 0, y: 26 * d }), at: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } }, out: (d: number) => ({ opacity: 0, y: -18 * d, transition: { duration: 0.18, ease: [0.5, 0, 0.75, 0] } }) }}
+            variants={{ in: { opacity: 1 }, at: { opacity: 1 }, out: (d: number) => ({ opacity: 0, x: -34 * d, scale: 1 + 0.03 * d, transition: { duration: 0.24, ease: [0.5, 0, 0.75, 0] } }) }}
             initial="in" animate="at" exit="out">
             <div className="pane-in"><Suspense fallback={null}>{pane}</Suspense></div>
           </motion.section>

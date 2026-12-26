@@ -488,7 +488,7 @@ fn join_the_family(app: AppHandle) {
     });
 }
 
-/// `FOOLMOON_STAGE=settings,launcher,notch,widgets,lyrics`: only these windows, for looking at them. No keyboard hook, no shortcut, nothing
+/// `FOOLMOON_STAGE=settings,launcher,notch,widgets,lyrics,setup`: only these windows, for looking at them. No keyboard hook, no shortcut, nothing
 /// that listens or watches, so it can stand beside the FoolMoon someone works with.
 #[cfg(debug_assertions)]
 fn stage(app: &AppHandle, what: &str) {
@@ -510,6 +510,7 @@ fn stage(app: &AppHandle, what: &str) {
                 liquid::shown(&w);
             }
             "widgets" => widgets::open(app),
+            "setup" => open_onboarding(app),
             "lyrics" => {
                 media::pretend();
                 lyricbox::song(app, true);

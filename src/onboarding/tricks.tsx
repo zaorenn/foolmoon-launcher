@@ -55,7 +55,6 @@ export function Tricks({ T, L, say, look, grew }: { T: (typeof TEXT)['tr']; L: L
       <Rise text={T.tricksT} /><p className="sub">{T.tricksS}</p>
       <div className="ob-play">
         <div className="desk" ref={desk} role="group" aria-label={T.deskName}>
-          <i className="desk-sun" />
           {near && <i className={'desk-snap ' + near} />}
           <motion.div className={'nl-pill dn m-' + kind} initial={false} animate={{ width: shelf ? 320 : 210, height: shelf ? 104 : 30, borderRadius: `0 0 ${r}px ${r}px` }} transition={springOf(look)}
             style={{ ...dressVars(look, paleNotch(look)), ...(kind === 'pill' && look.notchColor ? { background: look.notchColor } : {}) }}>

@@ -49,7 +49,7 @@ export const TEXT = {
     helloT: 'Build your own PC.', helloS: 'You make its color, its key, its taskbar and its notch right here, by trying them. Nothing is final: all of it can be changed later in Settings.',
     thisLang: 'English', langName: 'Language', langSys: 'System', begin: 'Begin', quick: 'Set it up as it is', quickKeep: 'Keep everything as it is',
     newT: 'FoolMoon is new again.', newS: 'Try what it can do now. Your settings and your data are all still here; only what you change here changes.',
-    lookT: 'Which one is you?', lookS: 'Press a ball: the windows, the notch, the taskbar and the logo take it on.',
+    lookT: 'Which one is you?', lookS: 'Press a ball: windows, notch, taskbar and logo wear it.',
     balls: 'Ready looks', madeOf: 'Made of', colour: 'Its color', custom: 'Your own color', saidLook: (n: string) => `Wearing ${n}`, lunaNeeds: 'Film grain is part of Luna. A code opens it here and is tied to your account.',
     winT: 'This key is yours now.', winS: 'A short press opens search, a longer one the Start menu. Try it on your keyboard, or press the key on the right.',
     winTap: 'Short press: search', winHold: 'Long press: Start menu', saidTap: 'That is how search opens', saidHold: 'That is how Start opens', winPress: 'Try the Windows key',

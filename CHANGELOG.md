@@ -2,7 +2,8 @@
 
 ## Next
 ### A new setup, for everybody
-- FoolMoon's setup is new, and this version shows it once to everybody. It begins black and red, and turns into the colour and the material you pick; meanwhile the FoolMoon mark puts itself together, one piece at each step.
+- FoolMoon's setup is new, and this version shows it once to everybody. It begins black and red, and turns into the colour and the material you pick; meanwhile the FoolMoon mark puts itself together, one piece at each step. It opens like a film, with the sun coming up behind a dark moon, and the sky behind it lives and changes at every step.
+- The taskbar and the notch are made in front of that sky, so you see them in the colours and the material you picked.
 - All the ready looks and materials are there, liquid glass too. You build your own taskbar, Start menu and notch by dragging, press the Windows key short and long, and try the shelf, windows and lyrics on a small desktop.
 - Coming from an earlier version you lose nothing: your settings and data stay, and only what you change in the setup changes. "Keep everything as it is" leaves it at once.
 
