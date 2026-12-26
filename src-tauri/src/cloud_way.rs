@@ -145,6 +145,13 @@ impl Door {
     }
 }
 
+/// A new door ends the wait at the one before, so the tests that open one take turns.
+#[cfg(test)]
+pub fn turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Stops waiting for the browser.
 pub fn give_up() {
     ROUND.fetch_add(1, Ordering::SeqCst);
@@ -165,6 +172,7 @@ mod tests {
     /// One test, because a new door ends the wait at the one before.
     #[test]
     fn the_browser_comes_back_to_a_door_of_its_own() {
+        let _turn = turn();
         // the example of the standard itself (RFC 7636, appendix B)
         assert_eq!(challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
 

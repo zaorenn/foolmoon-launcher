@@ -538,6 +538,7 @@ mod tests {
 
     #[test]
     fn the_first_sign_in_asks_for_a_name_and_a_later_one_brings_it() {
+        let _turn = crate::cloud_way::turn();
         let door = Door::at("/auth/callback").unwrap();
         let mut k = Kept { host: uuid(), ..Default::default() };
         assert!(k.host.starts_with("urn:uuid:") && k.host.len() == 45 && k.host.as_bytes()[23] == b'4', "{}", k.host);

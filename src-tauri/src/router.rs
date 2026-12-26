@@ -119,6 +119,7 @@ mod tests {
 
     #[test]
     fn the_code_becomes_a_key_and_the_secret_goes_only_with_it() {
+        let _turn = crate::cloud_way::turn();
         let door = Door::open().unwrap();
         let p = page(&door);
         assert!(p.starts_with("https://openrouter.ai/auth?callback_url=http%3A%2F%2Flocalhost%3A") && p.contains("code_challenge_method=S256") && !p.contains(&door.secret), "{p}");
