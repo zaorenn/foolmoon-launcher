@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-/// The store's address, given when the app is built; without it there is no store and Luna's page says nothing of one.
+/// The store's address; a build can be given another, or an empty one: then there is no store and Luna's page says nothing of one.
 const STORE: &str = match option_env!("FOOLMOON_LUNA_URL") {
     Some(u) => u,
-    None => "",
+    None => "https://luna-models.foolmoon.workers.dev",
 };
 /// The public half of the key models are signed with. It is not the key of the installers; the private half is with whoever makes FoolMoon.
 const KEY: &str = match option_env!("FOOLMOON_LUNA_KEY") {
