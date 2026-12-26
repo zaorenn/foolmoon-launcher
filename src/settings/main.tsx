@@ -57,6 +57,9 @@ import { T as RES_T } from '../i18n/settings/res';
 import { TEXT as VC_T } from '../i18n/settings/voicecmds';
 import { VoiceCmdsTab } from './voicecmds';
 import { AccountTab } from './account';
+import { LunaTab } from './luna';
+import { TEXT as LUNA_T } from '../i18n/settings/luna';
+import { TEXT as FX_T } from '../i18n/settings/fxlab';
 import { PrivacyTab } from './privacy';
 import { TrophiesTab } from './trophies';
 import { GuideTab } from './guide';
@@ -84,7 +87,7 @@ import { T as TOUR_T } from '../i18n/ui/tour';
 const L = lang();
 const T = i18n.T[L];
 
-type Tab = 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'privacy' | 'account' | 'trophies' | 'guide' | 'about' | AppId;
+type Tab = 'luna' | 'general' | 'market' | 'notch' | 'dock' | 'widgets' | 'notices' | 'call' | 'devices' | 'look' | 'moon' | 'links' | 'speech' | 'voice' | 'cmds' | 'comps' | 'keys' | 'windows' | 'search' | 'privacy' | 'account' | 'trophies' | 'guide' | 'about' | AppId;
 // Four of the eight lines on the left are groups. The one the open page belongs to stands open; the others are a line each,
 // so what is on the left can be read at a glance.
 type Group = 'desk' | 'moonset' | 'near' | 'pc' | 'apps';
@@ -97,7 +100,7 @@ const PAGES: { id: Tab; icon: string; group?: Group; part?: boolean }[] = [
   { id: 'windows', icon: 'win', group: 'pc' }, { id: 'keys', icon: 'keyb', group: 'pc' }, { id: 'search', icon: 'search', group: 'pc' }, { id: 'comps', icon: 'box', group: 'pc' },
   ...APP_IDS.map(id => ({ id, icon: APP_ICONS[id], group: 'apps' as const })),
   // `part`: a little room above it, where another kind of page begins
-  { id: 'privacy', icon: 'shield', part: true }, { id: 'account', icon: 'smile' }, { id: 'trophies', icon: 'star' }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
+  { id: 'privacy', icon: 'shield', part: true }, { id: 'account', icon: 'smile' }, { id: 'trophies', icon: 'star' }, { id: 'luna', icon: 'moon' }, { id: 'guide', icon: 'bulb' }, { id: 'about', icon: 'sparkle' },
 ];
 const groupOf = (t: Tab) => PAGES.find(p => p.id === t)?.group;
 // Accounts open in a later version: until a build has the service behind it, or somebody is signed in, there is
@@ -232,7 +235,7 @@ const CARDS: [Tab, Record<string, unknown>, string[]][] = [
   ['windows', DESKS_T[L], ['title', 'start', 'others']], ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
   ['notices', NOTICES_T[L], ['chats', 'all', 'phone', 'closeTitle', 'quietTitle', 'laterTitle']],
   ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'mMusic', 'mPlay', 'mFocus', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
-  ['trophies', TROPHY_T[L], ['count', 'tell', 'opens']], ['guide', TOUR_T[L], ['title', 'first']], ['privacy', PRIV_T[L], ['group', 'full', 'half', 'crescent', 'new']], ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'draw', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['looks', 'keepLogos', 'gatherTitle', 'dockGap', 'dockFloat', 'dockRim', 'iconTitle', 'markTitle', 'startLogo', 'statusTitle', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
+  ['trophies', TROPHY_T[L], ['count', 'tell', 'opens']], ['guide', TOUR_T[L], ['title', 'first']], ['luna', LUNA_T[L], ['title', 'grain', 'notch', 'voice', 'code']], ['notch', FX_T[L], ['title', 'musicT', 'beatT', 'chargeT', 'openT', 'turnT', 'voiceT', 'aroundT', 'waitT']], ['privacy', PRIV_T[L], ['group', 'full', 'half', 'crescent', 'new']], ['voice', WAKE_T[L], ['words', 'test']], ['cmds', VC_T[L], ['mine', 'builtIn', 'tryTitle']], ['keys', HOOK_T[L], ['games']], ['keys', { ...WIN_T[L].what, ...WIN_T[L] }, ['title', 'snap', 'full', 'words', 'color', 'film', 'draw', 'card', 'keep']], ['dock', Object.fromEntries(Object.entries(WS_T[L].sw).map(([k, v]) => [k, v[0]])), Object.keys(WS_T[L].sw)], ['dock', WS_T[L], ['startTitle', 'menuStyles', 'plateTitle', 'startCols', 'startIcons', 'startHeight', 'looks', 'keepLogos', 'gatherTitle', 'dockGap', 'dockFloat', 'dockRim', 'iconTitle', 'markTitle', 'startLogo', 'statusTitle', 'dockTint', 'dockShadow', 'dockLively', 'dockBand', 'itemsTitle', 'useTitle', 'dockEnabled', 'dockPos', 'dockStyle', 'dockSize', 'dockSurface', 'dockOpacity', 'dockRadius', 'dockMagnify', 'dockAlign', 'dockSearch', 'dockAutohide', 'slideHide', 'dockHyper', 'dockLabels', 'dockTitles', 'dockDivider', 'dockTrayCompact', 'dockAdaptive', 'dockOwnStart', 'dockOwnCc', 'dockOwnCal']], ['windows', WS_T[L], ['appsTitle', 'shellGuard', 'taskReplace', 'quiet', 'classicMenu', 'noBing', 'cleanBar', 'showExt', 'fastAnim', 'taskbarLeft', 'clockSeconds', 'endTask', 'noAds', 'noRecent', 'noTransparency', 'fastMenus', 'fastStartup', 'noShake', 'noSnapBar', 'openThisPc', 'compactExplorer', 'showHidden']], ['about', UPDATE_T[L], ['family', 'auto', 'beta']], ['about', RES_T[L], ['idle']], ['account', ACCT_T[L], ['title', 'urlTitle']], ['guide', GUIDE_T[L], ['title', 'notchShapeTitle', 'notchTabsTitle', 'mbGlanceTitle', 'mbVpnTitle']],
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
@@ -292,6 +295,13 @@ function App() {
       setAccount(true);
       if (location.hash === '#account') setTab('account');
     }, () => {});
+  }, []);
+  // a lock on something of Luna's leads to what opens it
+  useEffect(() => {
+    if (location.hash === '#luna') setTab('luna');
+    const go = () => setTab('luna');
+    window.addEventListener('luna-page', go);
+    return () => window.removeEventListener('luna-page', go);
   }, []);
   const nav = useRef<HTMLElement>(null);
   const [q, setQ] = useState('');
@@ -1006,6 +1016,7 @@ function App() {
         </>}
         {tab === 'privacy' && <PrivacyTab />}
         {tab === 'account' && <AccountTab onRestored={() => S.get().then(got)} />}
+        {tab === 'luna' && <LunaTab L={L} go={setTab} />}
         {tab === 'trophies' && <TrophiesTab goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
         {tab === 'guide' && <GuideTab account={account} goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
         {tab === 'about' && <>

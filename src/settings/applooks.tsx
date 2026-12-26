@@ -1,3 +1,4 @@
+import { useLuna } from '../ui/luna';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getLook, themePayload } from '../ui/look';
@@ -6,7 +7,7 @@ import { TEXT as STUDIO_T, wordOf } from '../i18n/settings/studio';
 import * as i18n from '../i18n/settings/applooks';
 
 type Own = { id: string; name: string; own: string | null; material: MaterialId | null };
-const MATERIALS: MaterialId[] = ['moonstone', 'obsidian', 'ceramic', 'paper', 'glass', 'frost', 'crystal', 'titanium', 'grain'];
+const EVERY: MaterialId[] = ['moonstone', 'obsidian', 'ceramic', 'paper', 'glass', 'frost', 'crystal', 'titanium', 'grain'];
 
 /**
  * Each FoolMoon app follows the shared look, or wears one of its own (`theme.<app>.json`, crates/foolmoon-core): pick a
@@ -14,7 +15,7 @@ const MATERIALS: MaterialId[] = ['moonstone', 'obsidian', 'ceramic', 'paper', 'g
  */
 export function AppLooks({ L, flash }: { L: 'tr' | 'en'; flash: (s: string) => void }) {
   const T = i18n.TEXT[L];
-  const ST = STUDIO_T[L];
+  const ST = STUDIO_T[L], luna = useLuna(), MATERIALS = EVERY.filter(m => luna || m !== 'grain');
   const [apps, setApps] = useState<Own[] | null>(null);
   const load = () => invoke<Own[]>('theme_app_list').then(setApps, () => setApps([]));
   useEffect(() => { load(); }, []);

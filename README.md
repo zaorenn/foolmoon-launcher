@@ -637,6 +637,14 @@ It is careful by default:
 - Drop it on the notch to dock it there, pull it out to send it back. On the taskbar MoonAgent's
   answers can run above it as subtitles, in time with the voice.
 
+### Luna
+
+- Luna is a membership that is still being made; it is not on sale and nothing that is free today moves into it. Grain, and the notch's
+  and the dictation's new animations, are the first things in it. All of them can be watched in Settings.
+- A trial code opens it for a week. The maker signs each code, and your PC checks the signature itself: the server is only asked
+  who the maker is, never told which code you use.
+- Whatever is drawn to music reads one number from Windows, how loud the PC is. No sound is listened to or recorded.
+
 ### Look and feel
 
 - Every window is cut from one material: moonstone, glass, frosted glass, obsidian, ceramic, titanium,

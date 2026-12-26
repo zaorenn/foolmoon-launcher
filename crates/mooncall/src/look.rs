@@ -189,6 +189,11 @@ impl Engine {
     pub fn claims_maker(&self) -> bool {
         self.st().looks.friends.values().any(|l| l.tags.iter().any(|t| t == MAKER))
     }
+    /// Signed with this PC's own key, and that key: for a code whoever made FoolMoon gives away (src-tauri/src/luna.rs). What is
+    /// signed begins with words no message of MoonCall begins with.
+    pub fn vouch(&self, what: &[u8]) -> ([u8; 32], [u8; 64]) {
+        (*self.key.public().as_bytes(), self.key.sign(what).to_bytes())
+    }
     /// The print of this PC's own id, for the server to give the tag to.
     pub fn my_print(&self) -> String {
         print_of(&self.me)

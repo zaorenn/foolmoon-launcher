@@ -1,3 +1,4 @@
+import type { Fx } from './fx';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, on, settings } from './bridge';
 import type { Edge, Face, Pattern, SpringId } from './ndress';
@@ -115,6 +116,8 @@ export type Look = {
   tabNames?: 'all' | 'on' | 'none';
   tabSize?: 's' | 'm' | 'l';
   tabTint?: Partial<Record<TabId, string>>;
+  /** The notch's animations (fx.ts), as set; they are used with Luna. */
+  fx?: Partial<Fx>;
   /** Pulled away from its edge and let go, the notch flies off the screen until it is pulled back. */
   fling?: boolean;
   /** The shelf opens as soon as something is picked up anywhere on the screen. */
@@ -201,7 +204,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'fx', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -360,8 +363,22 @@ let calm = false;
 let game = false;
 export function setCalm(on: boolean) { if (on !== calm) { calm = on; paint(); } }
 
+/** What belongs to Luna can be used here; remembered, so that a window is drawn right before the answer has come (luna.rs). */
+let luna = typeof localStorage !== 'undefined' && localStorage.getItem('fm.luna') === '1';
+export const lunaOpen = () => luna;
+function setLuna(has: boolean) {
+  if (has === luna) return;
+  luna = has;
+  try { localStorage.setItem('fm.luna', has ? '1' : ''); } catch { /* full */ }
+  applyLook(getLook());
+  syncSharedTheme();
+}
+/** The look as it can be worn: grain belongs to Luna. What was chosen stays chosen, and is back when Luna is. */
+export const wearable = (l: Look, has = luna): Look => (has || (l.material !== 'grain' && l.notch !== 'grain') ? l
+  : { ...l, ...(l.material === 'grain' ? { material: 'moonstone' as const, finish: l.finish.angle === undefined ? {} : { angle: l.finish.angle } } : {}), ...(l.notch === 'grain' ? { notch: 'pill' as const } : {}) });
+
 export const applyTheme = (t: string | null) => { theme = readTheme(t); paint(); };
-export function applyLook(l: Look) { look = oneKind(l); paint(); }
+export function applyLook(l: Look) { look = wearable(oneKind(l)); paint(); }
 
 let syncTimer = 0;
 /**
@@ -376,7 +393,7 @@ export function syncSharedTheme(l: Look = getLook()) {
 /** The look as the other apps read it: what was chosen, with the theme it was chosen on. */
 export function themePayload(l: Look = getLook()) {
   const t = pref.get('theme', 'blood'), th = readTheme(t), tp = t.startsWith('pack:') ? themePack() : null;
-  return { name: tp?.name || (th.base === 'new' ? 'New Moon' : 'Blood Moon'), choice: choice(l, th), font: l.font, motion: l.anim };
+  return { name: tp?.name || (th.base === 'new' ? 'New Moon' : 'Blood Moon'), choice: choice(wearable(l), th), font: l.font, motion: l.anim };
 }
 
 export function setLook(to: Look) {
@@ -392,6 +409,8 @@ export function setLook(to: Look) {
 export function watchLook(onChange?: (l: Look) => void) {
   theme = readTheme(pref.get('theme', 'blood'));
   applyLook(getLook());
+  on<{ has: boolean }>('luna', s => setLuna(s?.has === true));
+  invoke<{ has: boolean }>('luna_state').then(s => { if (s) setLuna(s.has === true); }).catch(() => {});
   on<{ saver: boolean }>('power', p => setCalm(!!p?.saver));
   on<boolean>('game', v => { if ((v === true) !== game) { game = v === true; paint(); } });
   invoke<boolean>('battery_saver').then(on => setCalm(on === true)).catch(() => {});

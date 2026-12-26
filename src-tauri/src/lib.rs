@@ -79,6 +79,8 @@ mod packs;
 mod page;
 mod pet;
 mod procs;
+mod pulse;
+mod luna;
 mod servers;
 mod settings;
 mod shelf;
@@ -700,6 +702,7 @@ pub fn run() {
             call::init(handle.clone());
             play::start(handle.clone());
             cloud::start();
+            luna::watch(app.handle().clone());
             cloud::people::start(app.handle().clone());
             cloud::letters::start();
             // On the first run the setup window gets the machine to itself; the pet comes after it.
@@ -717,7 +720,7 @@ pub fn run() {
         })
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
-            trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
+            pulse::sound_watch, luna::luna_state, luna::luna_code, luna::luna_use, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,

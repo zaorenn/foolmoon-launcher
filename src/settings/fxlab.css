@@ -1,0 +1,45 @@
+/* The notch's animations in Settings (fxlab.tsx) */
+.fxlab{--fxpill:#0c090a;--fxink:#f7f1ef}
+.fxluna{display:inline-flex;align-items:center;gap:4px;margin-left:8px;height:19px;padding:0 8px 0 6px;border-radius:10px;background:var(--acc-soft,var(--bump));color:var(--acc2);font:600 var(--f1) var(--font);vertical-align:1px}
+.fxlock{display:flex;gap:8px;align-items:flex-start;margin:0 0 14px;padding:10px 12px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink2);font-size:var(--f3);line-height:1.45}
+.fxlock svg{flex:none;margin-top:2px}
+.fxset{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px;margin-bottom:6px}
+.fxnum{display:flex;flex-direction:column;gap:7px;font-size:var(--f3);color:var(--ink)}
+.fxnum small{margin-left:7px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.fxdots{display:flex;flex-wrap:wrap;gap:6px}
+.fxd{position:relative;width:20px;height:20px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .16);display:grid;place-items:center;transition:transform var(--d2) var(--out)}
+.fxd:hover{transform:scale(1.12)}
+.fxd.own{background:conic-gradient(from 210deg,var(--acc),var(--acc2),var(--ink2),var(--acc))}
+.fxd.any{background:var(--bump);color:var(--ink2);overflow:hidden}
+.fxd.any input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.fxd.on{box-shadow:0 0 0 2px var(--stone),0 0 0 3.5px var(--ink)}
+.fxrow{margin-top:20px}
+.fxrow h4{margin-bottom:9px}
+.fxtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.fxt{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:4px 4px 7px;border:0;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:500 var(--f2) var(--font);transition:transform var(--d2) var(--out),color var(--d1)}
+.fxt b{font-weight:500}
+.fxt:hover{color:var(--ink);transform:translateY(-1px)}
+.fxt.on{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--acc2)}
+/* what is behind each is a quiet dark desk, so the light of it is seen in a light theme as well */
+.fxp,.fxm{display:block;width:100%;height:62px;border-radius:calc(var(--r2) - 3px);background:linear-gradient(160deg,#302a33,#1d1a22);margin-bottom:7px}
+.fxm{position:relative;overflow:hidden}
+.fxm>span{position:absolute;left:50%;top:9px;width:82px;height:42px;margin-left:-41px;border-radius:11px;background:var(--fxpill);display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:9px;box-sizing:border-box;overflow:hidden;animation:calc(1.8s*var(--fxs,1)) cubic-bezier(.2,.9,.25,1) infinite both;transform-origin:50% 0}
+.fxm i{border-radius:4px;background:var(--acc2)}
+.fxm i:nth-child(2){background:color-mix(in srgb,var(--acc2) 55%,#fff)}
+.fxm i:nth-child(3){background:rgb(255 255 255 / .28)}
+.o-today>span{animation-name:lab-today}.o-drop>span{animation-name:lab-drop}.o-bloom>span{animation-name:lab-bloom}.o-unroll>span{animation-name:lab-unroll}.o-focus>span{animation-name:lab-focus}.o-swing>span{animation-name:lab-swing}
+.t-today>span{animation-name:lab-pan}.t-lift>span{animation-name:lab-lift}.t-flip>span{animation-name:lab-flip}.t-zoom>span{animation-name:lab-zoom}.t-melt>span{animation-name:lab-melt}
+@keyframes lab-today{0%{transform:translateY(-8px);opacity:0}16%,92%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-drop{0%{transform:translateY(-30px) scaleY(1.2);opacity:0}18%{transform:translateY(4px) scaleY(.92);opacity:1}28%{transform:translateY(-2px) scaleY(1.03)}36%,92%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-bloom{0%{transform:scale(.6);opacity:0;clip-path:circle(6% at 50% 0)}28%,92%{transform:none;opacity:1;clip-path:circle(140% at 50% 0)}100%{opacity:0;clip-path:circle(140% at 50% 0)}}
+@keyframes lab-unroll{0%{clip-path:inset(0 0 100% 0)}30%,92%{clip-path:inset(0);opacity:1}100%{clip-path:inset(0);opacity:0}}
+@keyframes lab-focus{0%{filter:blur(8px);transform:scale(1.12);opacity:0}25%,92%{filter:blur(0);transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-swing{0%{transform:perspective(200px) rotateX(-68deg);opacity:0}17%{transform:perspective(200px) rotateX(18deg);opacity:1}28%{transform:perspective(200px) rotateX(-7deg)}40%,92%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-pan{0%{transform:translateX(22px);opacity:0}16%,92%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-lift{0%{transform:translateY(14px) scale(.95);opacity:0}22%,92%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-flip{0%{transform:perspective(260px) rotateY(52deg) translateX(22px);opacity:0}28%,92%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-zoom{0%{transform:scale(.78);opacity:0}20%,92%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes lab-melt{0%{filter:blur(9px);opacity:0}28%,92%{filter:blur(0);opacity:1}100%{opacity:0}}
+:root:not([data-anim=full]) .fxm>span{animation:none}
+.fxmix{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:var(--f3);color:var(--ink2)}
+.fxlab>.btn{margin-top:18px}

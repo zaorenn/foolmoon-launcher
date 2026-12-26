@@ -1,0 +1,26 @@
+/* The notch's animations that belong to Luna: the layers they are drawn on (fxlayer.tsx), and how what is in it comes in (data-fxo,
+   when it opens) and changes over (data-fxt, from one tab to the next). --fxs is how long they take. */
+.fxl{position:absolute;pointer-events:none;width:1px;height:1px}
+.fxl.top{z-index:2}
+.pill[data-fxo]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.bar,.msg,.dict),.pill[data-fxt]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.bar){animation-duration:calc(var(--fxd,.42s)*var(--fxs,1));animation-timing-function:cubic-bezier(.2,.9,.25,1);animation-fill-mode:backwards}
+.pill[data-slide="0"][data-fxo=drop]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.msg,.dict){--fxd:.6s;animation-name:fxo-drop;transform-origin:50% 0}
+.pill[data-slide="0"][data-fxo=bloom]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.msg,.dict){--fxd:.5s;animation-name:fxo-bloom}
+.pill[data-slide="0"][data-fxo=unroll]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.msg,.dict){--fxd:.55s;animation-name:fxo-unroll}
+.pill[data-slide="0"][data-fxo=focus]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.msg,.dict){--fxd:.45s;animation-name:fxo-focus}
+.pill[data-slide="0"][data-fxo=swing]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.msg,.dict){--fxd:.7s;animation-name:fxo-swing;transform-origin:50% 0}
+.pill:is([data-slide="1"],[data-slide="-1"])[data-fxt=lift]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.bar){--fxd:.4s;animation-name:fxt-lift}
+.pill:is([data-slide="1"],[data-slide="-1"])[data-fxt=zoom]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.bar){--fxd:.38s;animation-name:fxt-zoom}
+.pill:is([data-slide="1"],[data-slide="-1"])[data-fxt=melt]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.bar){--fxd:.5s;animation-name:fxt-melt}
+.pill[data-slide="1"][data-fxt=flip]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.bar){--fxd:.5s;animation-name:fxt-flip-r}
+.pill[data-slide="-1"][data-fxt=flip]>.pin>:is(.music,.shelf,.weather,.sys,.agent,.clipp,.focus,.inb,.pals,.bar){--fxd:.5s;animation-name:fxt-flip-l}
+@keyframes fxo-drop{0%{transform:translateY(-46px) scaleY(1.2);opacity:0}48%{transform:translateY(5px) scaleY(.95);opacity:1}74%{transform:translateY(-2px) scaleY(1.015)}}
+@keyframes fxo-bloom{from{transform:scale(.72);opacity:0;clip-path:circle(6% at 50% 0)}60%{opacity:1}to{clip-path:circle(140% at 50% 0)}}
+@keyframes fxo-unroll{from{clip-path:inset(0 0 100% 0);transform:translateY(-6px)}to{clip-path:inset(0 0 -20% 0)}}
+@keyframes fxo-focus{from{filter:blur(12px);transform:scale(1.07);opacity:0}}
+@keyframes fxo-swing{0%{transform:perspective(500px) rotateX(-68deg);opacity:0}45%{transform:perspective(500px) rotateX(16deg);opacity:1}72%{transform:perspective(500px) rotateX(-6deg)}}
+@keyframes fxt-lift{from{transform:translateY(16px) scale(.97);opacity:0}}
+@keyframes fxt-zoom{from{transform:scale(.86);opacity:0}}
+@keyframes fxt-melt{from{filter:blur(9px);opacity:0}}
+@keyframes fxt-flip-r{from{transform:perspective(700px) rotateY(48deg) translateX(40px);opacity:0}}
+@keyframes fxt-flip-l{from{transform:perspective(700px) rotateY(-48deg) translateX(-40px);opacity:0}}
+:root:not([data-anim=full]) .pill[data-fxo]>.pin>*,:root:not([data-anim=full]) .pill[data-fxt]>.pin>*{animation:none}

@@ -1,3 +1,6 @@
+import { toLuna, useLuna } from '../ui/luna';
+import { TEXT as LUNA_T } from '../i18n/settings/luna';
+import './luna.css';
 import { useRef, useState, type CSSProperties } from 'react';
 import { packs, store, type Pack } from '../ui/bridge';
 import { choice, isGlass, notchChoice, readTheme, themePack, type Look } from '../ui/look';
@@ -111,7 +114,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
   pickTheme: (v: string) => Promise<void>;
   flash: (t: string, bad?: boolean) => void;
 }) {
-  const T = TEXT[L];
+  const T = TEXT[L], LT = LUNA_T[L], luna = useLuna();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
@@ -122,7 +125,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
   // a colour that was picked for pale stone is not carried onto dark stone, and the other way round
   const pick = (m: MaterialId) => onLook({ material: m, finish: look.finish.angle === undefined ? {} : { angle: look.finish.angle }, ...(finishOf(m) && resolve({ ...now, material: m, stone: '' }).tokens.light !== resolve(now).tokens.light ? { stone: '' } : {}) });
 
-  const use = async (p: Preset) => { setErr(''); await pickTheme(p.base); onLook(p.look); setName(p.name); flash(T.imported(p.name)); };
+  const use = async (p: Preset) => { if (p.look.material === 'grain' && !luna) { toLuna(); return; } setErr(''); await pickTheme(p.base); onLook(p.look); setName(p.name); flash(T.imported(p.name)); };
   const title = () => name.trim() || themePackName(theme);
   const doing = (fn: () => Promise<void>) => async () => { setErr(''); try { await fn(); } catch (e) { setErr(String(e)); } };
   const copyCode = doing(async () => { await store.copy(await packs.encodeShare(buildMoonpackV2(name, theme, look))); flash(T.copied); });
@@ -143,14 +146,16 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
       <div className="st-mats" role="radiogroup" aria-label={T.title}>
         {MATERIALS.filter(m => LIQUID.includes(m) === isGlass(look)).map(m => {
           const x = resolve({ ...now, material: m, finish: { angle: look.finish.angle }, stone: m === look.material ? now.stone : '' });
+          const shut = m === 'grain' && !luna;
           return (
-            <button key={m} role="radio" aria-checked={look.material === m} className={'st-mat' + (look.material === m ? ' on' : '')} onClick={() => pick(m)}>
-              <span className="st-chip" style={vars(x)}><i /></span>{T[wordOf(m)]}
+            <button key={m} role="radio" aria-checked={look.material === m} className={'st-mat' + (look.material === m ? ' on' : '')} title={shut ? LT.locked : undefined} onClick={() => (shut ? toLuna() : pick(m))}>
+              <span className="st-chip" style={vars(x)}><i /></span><span>{T[wordOf(m)]}{shut && <i className="lunamark"><Ic n="moon" sw={2.4} size={9} /></i>}</span>
             </button>
           );
         })}
       </div>
 
+      {look.material === 'grain' && !luna && <p className="muted">{LT.ended}</p>}
       <div className="st-tune">
         <Light value={Math.round(f.angle)} label={T.light} hint={T.lightSub} onChange={angle => set({ angle })} />
         <div className="st-slides">

@@ -5,6 +5,8 @@
 // done on the stage: its sides, corner and grip are pulled, the light is carried nearer, pieces from
 // the box are thrown at it, and a good shake takes them all off again.
 
+import { toLuna, useLuna } from '../ui/luna';
+import './luna.css';
 import { invoke } from '@tauri-apps/api/core';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
@@ -13,6 +15,7 @@ import { Moon } from '../ui/moon';
 import { TAB_IDS, withFriends, withInbox, withLoads, type Look, type TabId } from '../ui/look';
 import { DRESS_KEYS, EDGES, FACE, FACES, NOTCH_LOOKS, PATTERNS, SPRINGS, decoClass, dressVars, glowOf, paleNotch, springOf, widthOf, worn, type NotchLook } from '../ui/ndress';
 import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
+import { FxLab } from './fxlab';
 import { LOCKED_TABS, NOTCHES, isGlass, notchFits, tabsOf, tabsPatch } from '../ui/look';
 import { TEXT } from '../i18n/settings/notchlab';
 
@@ -47,6 +50,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   const glass = isGlass(look), mats = MATS.filter(m => notchFits(m, glass));
   const ready = glass ? inGlass : NOTCH_LOOKS.filter(p => notchFits(p.look.notch, false));
   const off = TAB_IDS.filter(p => !tabs.includes(p));
+  const luna = useLuna(), wearMat = (m: Mat) => (m === 'grain' && !luna ? toLuna() : upd({ notch: m }));
   const now = new Date();
   const time = now.toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: '2-digit', minute: '2-digit' });
 
@@ -142,7 +146,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   // paint shows only on the solid notch and the liquid one, so it brings the first with it
   const paint = (c: string) => upd({ notchColor: c, ...(look.notch === 'pill' || look.notch === 'perch' ? {} : { notch: 'pill' as const }) });
   const shelves: Shelf[] = [
-    { id: 'mat', name: T.matTitle, icon: 'square', toys: mats.map(m => toy(m, T[m], look.notch === m, <span className={'nl-mat m-' + m + ' tiny'}><span className="nl-sw" /></span>, () => upd({ notch: m }))) },
+    { id: 'mat', name: T.matTitle, icon: 'square', toys: mats.map(m => toy(m, T[m], look.notch === m, <span className={'nl-mat m-' + m + ' tiny'}><span className="nl-sw" /></span>, () => wearMat(m))) },
     { id: 'paint', name: T.paint, icon: 'drop', paint: true, mix: (a, b) => { const c = mixed(a, b); setPaints(l => (l.includes(c) ? l : [c, ...l].slice(0, 12))); setHint(T.mixed); setTimeout(() => setHint(''), 1200); },
       toys: [...paints, ...NOTCHES, ...PAINTS.filter(c => !NOTCHES.includes(c))].map(c => toy(c, c, look.notchColor === c, null, () => paint(c), c)) },
     { id: 'pattern', name: T.patternTitle, icon: 'sparkle', toys: PATTERNS.map(v => toy('p-' + v, T.patterns[v], (look.notchPattern ?? 'none') === v, <span className="nl-chip" style={dressVars({ ...look, notchGlow: 0 }, false)}><i className={`ndeco p-${v} e-line`} /></span>, () => upd({ notchPattern: v }))) },
@@ -285,10 +289,10 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
             <button
               key={m}
               className={'nl-mat m-' + m + (look.notch === m ? ' on' : '')}
-              onClick={() => upd({ notch: m })}
+              onClick={() => wearMat(m)}
               aria-pressed={look.notch === m}
             >
-              <span className="nl-sw" /><b>{T[m]}</b>
+              <span className="nl-sw" /><b>{T[m]}{m === 'grain' && !luna && <i className="lunamark"><Ic n="moon" sw={2.4} size={9} /></i>}</b>
             </button>
           ))}
         </div>
@@ -317,6 +321,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
           ))}
         </div>
       </div>
+      {look.notch !== 'minimal' && <FxLab look={look} upd={upd} L={L} />}
     </div>
   );
 }

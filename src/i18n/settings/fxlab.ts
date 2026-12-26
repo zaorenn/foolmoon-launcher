@@ -1,0 +1,33 @@
+// The words of src/settings/fxlab.tsx, in Turkish and English. Both languages need the same keys (tests/i18n.test.ts).
+export const TEXT = {
+  tr: {
+    title: 'Animasyonlar', luna: 'Luna', sub: 'Her kutu canlı. Beğendiğine tıkla, çentik hemen öyle olsun.',
+    lock: 'Bu animasyonlar Luna üyeliğiyle gelecek. Luna daha satışta değil; hepsini buradan izleyebilirsin. Çentiğin bugünkü hâli herkeste aynen kalır.',
+    more: 'Deneme kodum var',
+    musicT: 'Müzik çalarken', music: { off: 'Yok', crown: 'Taç', tide: 'Gelgit', orbit: 'Yörünge', sparks: 'Kıvılcım', echo: 'Yankı', strings: 'Teller' },
+    mix: 'Her şarkıda başka biri çıksın',
+    beatT: 'Güçlü vuruşta', beat: { off: 'Yok', ring: 'Halka', sweep: 'Işık geçişi', skyline: 'Şehir', burst: 'Patlama' },
+    chargeT: 'Şarj takılınca', charge: { off: 'Yok', fill: 'Dolum', stream: 'Akış', comet: 'Kuyruklu yıldız', moon: 'Ay evresi', pulse: 'Nabız' }, chargeSub: 'Pili olan bilgisayarlarda, çentik kapalıyken',
+    openT: 'Açılırken', open: { today: 'Bugünkü', drop: 'Damla', bloom: 'Açılan', unroll: 'Rulo', focus: 'Netleşen', swing: 'Sallanan' },
+    turnT: 'Sekme değişirken', turn: { today: 'Bugünkü', lift: 'Yükselen', flip: 'Dönen', zoom: 'Yaklaşan', melt: 'Eriyen' },
+    voiceT: 'Dikte ederken sesin', voice: { wave: 'Dalga', bars: 'Çubuklar', silk: 'İpek', beads: 'Boncuk', needle: 'İğne', orbit: 'Yörünge' },
+    aroundT: 'Dikte ederken çentiğin çevresi',
+    waitT: 'Yazıya dökülürken', wait: { scan: 'Tarama', dots: 'Noktalar', weave: 'Örgü', moon: 'Ay evreleri' },
+    power: 'Güç', speed: 'Hız', ink: 'Renk', auto: 'Şarkının ya da temanın rengi', ink2: 'İkinci renk', auto2: 'Birincinin aynısı', reset: 'Hepsini bugünkü hâline döndür',
+  },
+  en: {
+    title: 'Animations', luna: 'Luna', sub: 'Every box is live. Click the one you like and the notch does it at once.',
+    lock: 'These animations will come with Luna. Luna is not on sale yet; you can watch all of them here. The notch as it is today stays the same for everyone.',
+    more: 'I have a trial code',
+    musicT: 'While music plays', music: { off: 'None', crown: 'Crown', tide: 'Tide', orbit: 'Orbit', sparks: 'Sparks', echo: 'Echo', strings: 'Strings' },
+    mix: 'Another one with every song',
+    beatT: 'On a strong beat', beat: { off: 'None', ring: 'Ring', sweep: 'Sweep', skyline: 'Skyline', burst: 'Burst' },
+    chargeT: 'When the charger goes in', charge: { off: 'None', fill: 'Fill', stream: 'Stream', comet: 'Comet', moon: 'Moon phase', pulse: 'Pulse' }, chargeSub: 'On a PC with a battery, while the notch is closed',
+    openT: 'Opening', open: { today: 'As today', drop: 'Drop', bloom: 'Bloom', unroll: 'Unroll', focus: 'Focus', swing: 'Swing' },
+    turnT: 'From tab to tab', turn: { today: 'As today', lift: 'Lift', flip: 'Flip', zoom: 'Zoom', melt: 'Melt' },
+    voiceT: 'Your voice while dictating', voice: { wave: 'Wave', bars: 'Bars', silk: 'Silk', beads: 'Beads', needle: 'Needle', orbit: 'Orbit' },
+    aroundT: 'Round the notch while dictating',
+    waitT: 'While it is written down', wait: { scan: 'Scan', dots: 'Dots', weave: 'Weave', moon: 'Moon phases' },
+    power: 'Strength', speed: 'Speed', ink: 'Colour', auto: 'The song’s or the theme’s colour', ink2: 'Second colour', auto2: 'The same as the first', reset: 'Everything back to how it is today',
+  },
+};

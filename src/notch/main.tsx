@@ -13,6 +13,10 @@ import { Speaker, type Line } from './speech';
 import { onWorn, watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
 import { stir } from '../ui/ember';
 import { Pager, TabBoard } from './tabs';
+import { FxLayer, FxLine } from './fxlayer';
+import { fxOf } from '../ui/fx';
+import { useLuna } from '../ui/luna';
+import './fx.css';
 import { keepPrefs } from '../ui/prefs';
 import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
@@ -856,7 +860,9 @@ function Notch() {
   useEffect(() => { if (!hover) setRolled(false); }, [hover]);
   // Thrown away with the slingshot (fling.tsx) it stays away, except for what the user waits for
   const zoom = notchZoom(look.notchScale);
-  const spring = springOf(look), dress = dressVars(look, paleNotch(look));
+  const luna = useLuna(), fx = useMemo(() => fxOf(look, luna), [JSON.stringify(look.fx), luna]);
+  // how fast it opens and closes goes with the speed of its animations
+  const spring = useMemo(() => { const s = springOf(look); return fx.speed === 1 ? s : { ...s, stiffness: s.stiffness * fx.speed ** 2, damping: s.damping * fx.speed }; }, [look.notchSpring, fx.speed]), dress = dressVars(look, paleNotch(look));
   const row = useRef<HTMLDivElement>(null), cords = useRef<SVGPathElement>(null);
   const waits = useWaits(), due = useDue();
   const fling = useFling({ on: look.fling !== false, low: look.place === 'bottom', zoom, row, pill, cords, needed: !!perm || !!dict || !!calls.ring || !!due.d || live || kb || !!rang, pulled: () => { pulled.current = Date.now(); }, hover });
@@ -1389,10 +1395,13 @@ function Notch() {
       </svg>
       <svg className="cords" aria-hidden="true"><path ref={cords} /></svg>
       {fling.grip && <button className="fgrip" onPointerDown={fling.gripDown} onClick={e => { if (e.detail === 0) fling.back(); }} title={T.flingBack} aria-label={T.flingBack}><i /></button>}
-      <div className="notch-row" ref={row}>
+      <div className="notch-row" ref={row} style={fx.speed === 1 ? undefined : { ['--fxs' as string]: 1 / fx.speed }}>
+      <FxLayer fx={fx} pill={pill} song={music.track?.title ?? ''} playing={look.music && !!music.track?.playing && (mode === 'idle' || mode === 'peek' || mode === 'music')} voice={levels[levels.length - 1] ?? 0} listening={mode === 'dict' && dict?.state === 'listening'} idle={mode === 'idle'} away={away} place={look.place} tint={tint} />
       <div
         ref={pill}
         data-slide={slideDir.current}
+        data-fxo={fx.open === 'today' ? undefined : fx.open}
+        data-fxt={fx.turn === 'today' ? undefined : fx.turn}
         className={'pill ' + mode + (mode === 'agent' && ph !== 'idle' ? ' ' + ph : '') + (playing ? ' playing' : '') + (bare ? ' bare' : '') + (tint && (playing || mode === 'music') ? ' tinted' : '') + (mode === 'agent' && wide ? ' wide' : '') + (live ? ' seeing' : '') + (mode === 'music' && lyrBig && lyrFull ? ' lbig' : '') + (petNear ? ' petnear' : '')}
         onPointerDown={fling.down}
         onClick={() => { if ((mode === 'idle' || mode === 'peek') && Date.now() - pulled.current > 600) openInput(); }}
@@ -1406,7 +1415,7 @@ function Notch() {
             <div className="drow">
               {petAt(20)}
               <span className="rec">{dict.state === 'done' ? <Ic n="check" sw={2.6} /> : dict.state === 'error' ? '!' : dict.agent ? <Ic n="sparkle" sw={2.2} /> : <i />}</span>
-              {dict.state === 'listening' ? <Wave levels={levels} /> : dict.state === 'transcribing' ? <span className="scan" /> : <span className="st">{dict.state === 'done' ? (dict.agent ? T.toAgent : T.typed) : T.failed}</span>}
+              {dict.state === 'listening' ? (fx.voice === 'wave' ? <Wave levels={levels} /> : <FxLine fx={fx} level={levels[levels.length - 1] ?? 0} wait={false} />) : dict.state === 'transcribing' ? (fx.wait === 'scan' ? <span className="scan" /> : <FxLine fx={fx} level={0} wait />) : <span className="st">{dict.state === 'done' ? (dict.agent ? T.toAgent : T.typed) : T.failed}</span>}
               {dict.state === 'transcribing' && <span className="dtime">{T.transcribing}</span>}
               {dict.state === 'listening' && <span className="dtime">{dict.agent && !dictText ? T.hey : left(now.getTime() - dictT0)}</span>}
             </div>

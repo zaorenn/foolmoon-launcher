@@ -1,5 +1,22 @@
 # Changelog
 
+## Next
+### The notch
+- Every tab is in sight with its name under it, large enough to hit without aiming. Press and hold a tab, or click the sliders at the end of the row, and arrange them right there: drag them into order, hide them, give one a colour, make them larger, or move the row to the top or to the side.
+- The shelf opens as soon as you start dragging a file, anywhere on the screen.
+
+### Start and the panels
+- A short press of Win opens the search window, a longer one the Start menu. (With MoonFiles 1.4.0-beta.10.)
+- The Start menu, the notification centre, the clock and the tray can be laid out and shaped in many more ways.
+
+### The logo
+- FoolMoon's logo, and the pet, are cut from the material you chose: porcelain, glass, titanium, paper, in your own colour.
+
+### Luna
+- A page for Luna in Settings. Luna is not on sale yet; a trial code opens it for a week. Everything that was free stays free.
+- Grain, a new material: black film with your colour burning in its folds. The light moves when a window opens and when you speak, and stands still otherwise.
+- New animations for the notch, each with its strength, speed and colours: round it to music, on a strong beat, when a charger goes in, how it opens and goes from tab to tab, and how your voice looks while you dictate.
+
 ## 0.9.0-beta.25
 ### Lyrics outside the notch
 - Drag the lyrics out of the notch, or press the button at the corner of the player: they become a window of their own. Put it anywhere and pull its corner; the words grow with it, down to a single line in a thin strip.

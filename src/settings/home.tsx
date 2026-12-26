@@ -1,5 +1,7 @@
 // Settings' first page: the desktop as it is now, ready looks one press away, how much FoolMoon may
 // take of this PC, and the ten switches most people come here for. Everything else is one page further.
+import { toLuna } from '../ui/luna';
+import { lunaOpen } from '../ui/look';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, type DockLook, type PhoneState, type Settings } from '../ui/bridge';
@@ -50,7 +52,7 @@ export function Home({ L, s, setS, save, look, upd, theme, pickTheme, winkey, se
     if (!!s.widgets !== w.widgets) invoke('widgets_show', { on: w.widgets }).catch(() => {});
     save({ ...s, pet_off: !w.pet, widgets: w.widgets, engines_idle: w.idle, ...(w.wake === null ? {} : { wake_word: w.wake }) });
   };
-  const wear = async (p: Preset) => { await pickTheme(p.base); upd(p.look); };
+  const wear = async (p: Preset) => { if (p.look.material === 'grain' && !lunaOpen()) { toLuna(); return; } await pickTheme(p.base); upd(p.look); };
   const worn = (p: Preset) => theme === p.base && look.material === p.look.material && (look.accent || '') === (p.look.accent || '') && (look.stone || '') === (p.look.stone || '');
   const dock = (on: boolean) => { if (ws) setWs({ ...ws, dock: { ...ws.dock, enabled: on } }); invoke<Ws>('winshell_set_dock', { patch: { enabled: on } }).then(setWs, e => { flash(String(e), true); invoke<Ws>('winshell_status').then(setWs, () => {}); }); };
   const call = (on: boolean) => { setS({ ...s, call: on }); invoke('call_switch', { on }).catch(() => { setS({ ...s, call: !on }); flash(T.callFail, true); }); };

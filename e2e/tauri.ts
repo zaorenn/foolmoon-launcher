@@ -46,7 +46,7 @@ export const ANSWERS: Record<string, unknown> = {
     { id: 'words', keys: [['Win', 'Shift', 'T']], on: true }, { id: 'color', keys: [['Win', 'Shift', 'C']], on: true },
     { id: 'clip', keys: [['Win', 'V']], on: true }, { id: 'emoji', keys: [['Win', '.'], ['Win', ';']], on: true },
   ],
-  update_check: null, veil_get: '', trophies_get: null,
+  update_check: null, veil_get: '', trophies_get: null, luna_state: { has: true, maker: false, left: 500_000, tried: true }, luna_code: 'LUNA-abc',
   // lists whose command does not end in _list
   hotkeys_check: [], tts_voices: [], moon_detect: [], voice_clips: [], files_search: [], files_inside: [], agent_tool_groups: [],
   moon_history: [], shelf_note: [], shelf_add: [], shelf_clear: [], shelf_remove: [],

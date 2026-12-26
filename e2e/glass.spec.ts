@@ -77,7 +77,7 @@ test('a theme or liquid glass: one leaves nothing of the other, and each comes b
   await toPage(page, 'Appearance');
   const mats = page.locator('.st-mat'), kind = (n: RegExp) => page.getByRole('radio', { name: n });
   await expect(kind(/^Themes/)).toHaveAttribute('aria-checked', 'true');
-  await expect(mats).toHaveCount(6);
+  await expect(mats).toHaveCount(7);
   await shot(page, 'kind-theme', '.gk');
 
   await kind(/^Liquid glass/).click();
