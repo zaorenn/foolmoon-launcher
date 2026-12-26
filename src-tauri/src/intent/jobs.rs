@@ -75,13 +75,24 @@ pub(super) fn whole(text: &str) -> bool {
 }
 
 pub(super) fn doable(text: &str) -> bool {
-    waiting(text) || plans(text).is_some()
+    waiting(text) || (crate::luna::has() && (so_much(text).is_some() || word_for(text).is_some())) || plans(text).is_some()
 }
 
 /// `text` done by Luna's model; None when it is not for it.
 pub(super) fn done(text: &str) -> Option<Said> {
     let (jobs, p) = plans(text)?;
     Some(run(jobs, p, text))
+}
+
+/// What is said in so many words that no model is needed to know it: an amount in another unit, words in another language.
+pub(super) fn plain(text: &str) -> Option<Said> {
+    if !crate::luna::has() {
+        return None;
+    }
+    match so_much(text).or_else(|| word_for(text))? {
+        Ok(Do::Fn(f)) => Some(f()),
+        _ => None,
+    }
 }
 
 pub(super) fn took_back(text: &str) -> Option<String> {
@@ -402,7 +413,7 @@ fn plan(job: &Job, whole: &str, one: bool) -> Plan {
                 Some(d) => days::span(d, today()).ok_or(Not::Mine)?,
             };
             Ok(Do::Fn(Box::new(move || {
-                let title = crate::tools::describe("weather", &json!({ "place": place })).0;
+                let title = t("Hava durumu", "Weather");
                 if crate::perms::refused("weather").is_some() {
                     return (title, Err(off_note()));
                 }
@@ -1158,6 +1169,51 @@ fn asked_in(whole: &str, from: crate::convert::Thing) -> Option<crate::convert::
     })
 }
 
+/// "3 su bardağı kaç mililitre", "how many feet are in two metres", "250 grams in ounces": said in so many words, an amount and a unit
+/// with nothing beside them, so there is nothing to be unsure of.
+fn so_much(text: &str) -> Option<Plan> {
+    let raw: Vec<&str> = text.split_whitespace().map(|w| w.trim_matches(['?', '!', ',', '"', '“', '”']).trim_end_matches('.')).filter(|w| !w.is_empty()).collect();
+    let low: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let (mut a, mut b) = (0, low.len());
+    let starts = |a: usize, b: usize, p: &[&str]| b - a > p.len() && low[a..a + p.len()].iter().zip(p).all(|(x, y)| x == y);
+    while a < b && ["peki", "acaba", "ya", "bana", "soyle", "please", "convert", "so"].contains(&low[a].as_str()) {
+        a += 1;
+    }
+    while b > a && ["eder", "yapar", "ediyor", "yapiyor", "acaba", "please", "lutfen", "var", "soyle", "olur"].contains(&low[b - 1].as_str()) {
+        b -= 1;
+    }
+    let (from, to) = if let Some(i) = (a..b).find(|&i| low[i] == "kac") {
+        ((a, i), (i + 1, b))
+    } else if starts(a, b, &["how", "many"]) {
+        let i = (a + 2..b).find(|&i| matches!(low[i].as_str(), "is" | "are" | "in" | "do"))?;
+        let mut j = i;
+        while j < b && ["is", "are", "in", "there", "do", "i", "get", "from"].contains(&low[j].as_str()) {
+            j += 1;
+        }
+        ((j, b), (a + 2, i))
+    } else {
+        for p in [&["how", "much", "is"][..], &["how", "much", "are"], &["what", "is"], &["what", "are"], &["what's"], &["whats"]] {
+            if starts(a, b, p) {
+                a += p.len();
+                break;
+            }
+        }
+        let i = (a..b).rfind(|&i| matches!(low[i].as_str(), "in" | "to" | "into"))?;
+        ((a, i), (i + 1, b))
+    };
+    // the number first, then the unit in a word or three; the unit asked for in no more
+    let number = |w: &str| w.starts_with(|c: char| c.is_ascii_digit()) || super::num_word(w).is_some() || matches!(w, "bucuk" | "yarim" | "half" | "ceyrek" | "quarter" | "and" | "a" | "an" | "point" | "virgul");
+    let units = |r: (usize, usize)| (r.0..r.1).filter(|&i| !number(&low[i])).count();
+    if from.1 <= from.0 || to.1 <= to.0 || !number(&low[from.0]) || !(1..=3).contains(&units(from)) || !(1..=3).contains(&units(to)) || units(to) != to.1 - to.0 {
+        return None;
+    }
+    let (x, y) = (raw[from.0..from.1].join(" "), raw[to.0..to.1].join(" "));
+    let tr = turkish_words(text);
+    let all = crate::convert::said(&y);
+    let known = crate::convert::amounts(&x, tr).iter().any(|p| all.iter().any(|q| crate::convert::convertible(p.thing, *q)));
+    known.then(|| convert(&x, Some(&y), text, tr))
+}
+
 fn convert(amount: &str, to: Option<&str>, whole: &str, tr_text: bool) -> Plan {
     use crate::convert::{amounts, convertible, name, said, usual};
     let from = amounts(amount, tr_text);
@@ -1215,12 +1271,147 @@ fn language(said: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// "“good morning” cümlesini Türkçeye çevir", "teşekkür ederim Almanca ne demek", "how do you say good night in Italian": the words and
+/// the language, with nothing else asked for.
+fn word_for(text: &str) -> Option<Plan> {
+    // what stands in quotes is one word here, whatever is in it
+    let (mut body, mut held) = (text.replace('\n', " "), None);
+    if let Some((a, b)) = [('"', '"'), ('“', '”'), ('«', '»'), ('‘', '’')].iter().find_map(|(x, y)| {
+        let a = text.find(*x)?;
+        let from = a + x.len_utf8();
+        Some((from, from + text[from..].rfind(*y)?)).filter(|(a, b)| b > a)
+    }) {
+        held = Some(text[a..b].trim().to_string());
+        let (left, right) = (text[..a].trim_end_matches(['"', '“', '«', '‘']), text[b..].trim_start_matches(['"', '”', '»', '’']));
+        body = format!("{left} \u{1} {right}");
+    }
+    let raw: Vec<&str> = body.split_whitespace().collect();
+    // ("\u{1}'i": an ending on the quotes)
+    let low: Vec<String> = raw.iter().map(|w| norm(w).trim_matches(['.', ',', '?', '!', ':', ';']).replace('’', "'")).collect();
+    let (mut a, mut b) = (0, low.len());
+    let is = |i: usize, l: &[&str]| l.contains(&low[i].as_str());
+    while a < b && is(a, &["peki", "acaba", "bana", "lutfen", "please", "hey", "ok", "okay", "so", "and", "can", "could", "you", "sey", "hadi"]) {
+        a += 1;
+    }
+    while b > a && is(b - 1, &["lutfen", "please", "acaba", "misin", "misiniz", "ki", "bakalim", "thanks", ""]) {
+        b -= 1;
+    }
+    let ends = |a: usize, b: usize, p: &[&str]| b - a > p.len() && low[b - p.len()..b].iter().zip(p).all(|(x, y)| x == y);
+    let starts = |a: usize, b: usize, p: &[&str]| b - a > p.len() && low[a..a + p.len()].iter().zip(p).all(|(x, y)| x == y);
+    let tongue = |i: usize| (low[i] != "\u{1}").then(|| language(&low[i])).flatten();
+    let own = if crate::tools::tr() { ("tr", "Turkish") } else { ("en", "English") };
+    let mut means = false;
+    let (mut from, mut to) = (a, b);
+    let lang;
+    if let Some(p) = [&["ne", "demek"][..], &["ne", "demektir"], &["ne", "demek", "oluyor"], &["nasil", "denir"], &["nasil", "soylenir"], &["nasil", "derim"], &["nasil", "deniyor"], &["ne", "denir"], &["ne", "anlama", "gelir"], &["ne", "anlama", "geliyor"]].iter().find(|p| ends(a, b, p)) {
+        to = b - p.len();
+        means = p[1].starts_with("demek") || p[1] == "anlama";
+        lang = if let Some(l) = tongue(to - 1).filter(|_| to - 1 > from) {
+            to -= 1;
+            Some(l).filter(|_| !(means && is_tongue(&words(&raw, from, to, &held), l.0))).or(Some(own))
+        } else if let Some(l) = tongue(from).filter(|_| to - 1 > from) {
+            from += 1;
+            // "İngilizce apple ne demek" wants its meaning, "İngilizce teşekkürler ne demek" the English of it
+            Some(if means && !is_tongue(&words(&raw, from, to, &held), own.0) { own } else { l })
+        } else {
+            // a word of one's own language is something to look up, not to translate
+            let x = words(&raw, from, to, &held);
+            let l = crate::tts::lang_of(&x, "");
+            if !means || l.is_empty() || l == own.0 {
+                return None;
+            }
+            Some(own)
+        };
+    } else if ["cevir", "cevirir", "cevirsene", "cevirebilir", "cevirin", "cevirelim"].contains(&low[b.checked_sub(1)?].as_str()) || (b > a + 1 && is(b - 1, &["et", "eder", "etsene"]) && is(b - 2, &["tercume"])) {
+        to = b - if low[b - 1].starts_with("cevir") { 1 } else { 2 };
+        let l = tongue(to.checked_sub(1)?)?;
+        to -= 1;
+        // ("Türkçeden İngilizceye")
+        if to > from && low[to - 1].ends_with("den") && tongue(to - 1).is_some() || to > from && low[to - 1].ends_with("dan") && tongue(to - 1).is_some() {
+            to -= 1;
+        }
+        lang = Some(l);
+    } else if b > a + 2 && tongue(a).is_some() && is(a + 1, &["cevir"]) {
+        lang = tongue(a);
+        from = a + 2;
+    } else if starts(a, b, &["translate"]) {
+        if is(a + 1, &["to", "into"]) && b > a + 3 && raw[a + 2].ends_with(':') {
+            lang = tongue(a + 2);
+            from = a + 3;
+        } else {
+            lang = tongue(b - 1).filter(|_| b > a + 3 && is(b - 2, &["to", "into", "in"]));
+            (from, to) = (a + 1, b.saturating_sub(2));
+        }
+    } else if starts(a, b, &["what", "does"]) || starts(a, b, &["what", "do"]) {
+        means = true;
+        from = a + 2;
+        let l = tongue(b - 1).filter(|_| is(b - 2, &["in"]));
+        to = if l.is_some() { b - 2 } else { b };
+        if to <= from + 1 || !is(to - 1, &["mean"]) {
+            return None;
+        }
+        to -= 1;
+        let x = crate::tts::lang_of(&words(&raw, from, to, &held), "");
+        lang = l.or(if x.is_empty() || x == own.0 { None } else { Some(own) });
+    } else {
+        // "… in Italian"
+        const ASKS: &[&[&str]] = &[&["how", "do", "you", "say"], &["how", "do", "i", "say"], &["how", "would", "you", "say"], &["how", "to", "say"], &["what", "is"], &["what's"], &["whats"], &["say"]];
+        let p = ASKS.iter().find(|p| starts(a, b, p))?;
+        lang = tongue(b - 1).filter(|_| b > a + p.len() + 2 && is(b - 2, &["in"]));
+        (from, to) = (a + p.len(), b - 2);
+        // ("what is the time in Turkish" and "what is the best film in Italian" are questions of their own)
+        if p[0] != "how" && held.is_none() && to.saturating_sub(from) > 3 {
+            return None;
+        }
+    }
+    let (code, _) = lang?;
+    if to <= from {
+        return None;
+    }
+    let x = words(&raw, from, to, &held);
+    if x.is_empty() || held.is_none() && pointed(&x) || held.is_some() && !(from..to).any(|i| raw[i].starts_with('\u{1}')) {
+        return None;
+    }
+    let name = LANGUAGES.iter().find(|l| l.0 == code)?.2;
+    let code = LANGUAGES.iter().find(|l| l.0 == code)?.0;
+    Some(Ok(Do::Fn(Box::new(move || (t("Çeviri", "Translation"), translated(Some(x), Some((code, name)), false))))))
+}
+fn is_tongue(x: &str, code: &str) -> bool {
+    crate::tts::lang_of(x, "") == code
+}
+/// The words themselves: what stands in the quotes, or all of them without what they are called.
+fn words(raw: &[&str], from: usize, to: usize, held: &Option<String>) -> String {
+    match held {
+        Some(h) if (from..to).any(|i| raw[i].starts_with('\u{1}')) => h.clone(),
+        _ => only_words(&raw[from.min(to)..to].join(" ")),
+    }
+}
+/// "good morning cümlesini" is about "good morning", and "good morning'i" too.
+fn only_words(x: &str) -> String {
+    const CALLED: &[&str] = &["cumlesini", "cumlesi", "cumlesinin", "kelimesini", "kelimesi", "kelimesinin", "sozunu", "sozcugunu", "sozcugu", "ifadesini", "ifadesi", "lafini", "lafi", "yazisini", "metnini", "deyimini", "deyimi", "bunu", "sunu", "diye", "demeyi", "the word", "the phrase", "the sentence"];
+    let mut x = x.trim().trim_matches(['"', '“', '”', '‘', '’', '«', '»', ' ', ',', ':']);
+    loop {
+        let low = norm(x);
+        if let Some((n, _)) = low.rsplit_once(' ').filter(|(_, l)| CALLED.contains(l)) {
+            x = x.char_indices().nth(n.chars().count()).map_or(x, |(i, _)| &x[..i]).trim_end_matches(['"', '“', '”', '’', ' ', ',']);
+        } else if let Some(p) = CALLED.iter().find(|p| p.starts_with("the ") && low.starts_with(**p) && low[p.len()..].starts_with(' ')) {
+            x = x[p.len()..].trim_start_matches(['"', '“', '‘', ' ']);
+        } else {
+            break;
+        }
+    }
+    match x.rsplit_once(['\'', '’']) {
+        Some((a, e)) if !a.is_empty() && ["i", "ı", "u", "ü", "yi", "yı", "yu", "yü", "ni", "nı", "nu", "nü"].contains(&e) => a.to_string(),
+        _ => x.to_string(),
+    }
+}
+
 fn translate(text: Option<&str>, to: Option<&str>, whole: &str) -> Plan {
     let to = match to {
         Some(t) => Some(language(t).ok_or(Not::Mine)?),
         None => language(whole),
     };
-    let said = text.filter(|x| !points(x, whole)).map(|x| x.trim_matches(['"', '“', '”', '‘', '’', '«', '»', ' ']).to_string()).filter(|x| !x.is_empty());
+    let said = text.filter(|x| !points(x, whole)).map(only_words).filter(|x| !x.is_empty());
     let low = norm(whole);
     let there = ["yerine yaz", "ustune yaz", "yerine koy", "yerine yapistir", "replace it", "in its place", "in place", "replace the"].iter().any(|w| low.contains(w));
     Ok(Do::Fn(Box::new(move || (t("Çeviri", "Translation"), translated(said, to, there)))))

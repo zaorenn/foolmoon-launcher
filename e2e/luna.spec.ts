@@ -64,3 +64,47 @@ test('with Luna an animation is picked by its picture, and the notch draws it on
   await w.emit('media', { ...track, playing: false });
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'sound_watch').at(-1)?.args).toMatchObject({ on: false });
 });
+
+const MODEL = { there: true, version: 3, before: 2, notes: { tr: 'Daha iyi.', en: 'Better with everyday jobs.' }, size: 154_000_000, off: false, busy: false, done: 0, of: 0, checked: 1, err: '', maker: false };
+
+test('Luna’s own model: which one is in use, a newer one coming in, and the way back', async ({ page }) => {
+  const w = await open(page, 'settings', { size: [1000, 900], answers: { mind_state: MODEL, mind_look: false, mind_back: null, mind_delete: null } });
+  await toPage(page, 'Luna');
+  const box = page.getByRole('region', { name: 'Luna’s own model' });
+  await expect(box).toContainText('Version 3 · 154 MB');
+  await expect(box).toContainText('Better with everyday jobs.');
+  await expect(box.getByRole('button', { name: 'Bring a new model' })).toHaveCount(0);
+  await box.getByRole('button', { name: 'Look now' }).click();
+  await expect(box.getByRole('status')).toHaveText('You have the newest one.');
+  await w.emit('luna-model', { ...MODEL, busy: true, done: 77_000_000, of: 154_000_000 });
+  await expect(box.getByRole('status').first()).toHaveText('Downloading: 77 MB of 154 MB');
+  await expect(box.getByRole('button', { name: 'Look now' })).toBeDisabled();
+  // what stood in the way is said, and the one before goes on
+  await w.emit('luna-model', { ...MODEL, err: 'The new model did not pass its check.' });
+  await expect(box.getByRole('alert')).toHaveText('The new model did not pass its check.');
+  await w.emit('luna-model', MODEL);
+  await box.getByRole('button', { name: 'Go back to version 2' }).click();
+  await box.getByRole('button', { name: 'Delete the model' }).click();
+  expect((await w.calls()).map(c => c.cmd).filter(c => c.startsWith('mind_'))).toEqual(expect.arrayContaining(['mind_look', 'mind_back', 'mind_delete']));
+  await w.emit('luna-model', { ...MODEL, version: 0, before: 0, size: 0, off: true });
+  await expect(box.getByRole('button', { name: 'Download again' })).toBeVisible();
+});
+
+test('without Luna or a store nothing is said of a model', async ({ page }) => {
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: NO, mind_state: MODEL } });
+  await toPage(page, 'Luna');
+  await expect(page.getByLabel('Your Luna code')).toBeVisible();
+  await expect(page.locator('.luna-model')).toHaveCount(0);
+});
+
+test('the maker brings a model, and gives it to everybody only when asked twice', async ({ page }) => {
+  const w = await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, has: true, maker: true, forever: true }, mind_state: { ...MODEL, maker: true }, mind_bring: 4, mind_share: 3 } });
+  await toPage(page, 'Luna');
+  const box = page.getByRole('region', { name: 'Luna’s own model' });
+  await box.getByRole('button', { name: 'Bring a new model' }).click();
+  await expect(box.getByRole('status')).toContainText('Version 4 is in the store, for you alone.');
+  await box.getByRole('button', { name: 'Open to everybody' }).click();
+  expect((await w.calls()).some(c => c.cmd === 'mind_share')).toBe(false);
+  await box.getByRole('button', { name: 'Give version 3 to everybody? Press again' }).click();
+  await expect(box.getByRole('status')).toHaveText('Version 3 is open to everybody with Luna.');
+});

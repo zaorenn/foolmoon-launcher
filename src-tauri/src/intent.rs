@@ -1850,6 +1850,10 @@ fn places_intent(text: &str, t: &[String], orig: &[String]) -> Option<Intent> {
     let words: Vec<&str> = w.iter().map(|(_, x)| *x).collect();
     let n = words.len();
     let said = |from: usize, to: usize| w[from..to].iter().map(|(j, _)| as_written(text, &orig[*j])).collect::<Vec<_>>().join(" ");
+    // ("where is the nearest pharmacy" ne demek: about the words, not the place)
+    if words.ends_with(&["ne", "demek"]) || words.iter().any(|x| x.starts_with("cevir") || *x == "translate") {
+        return None;
+    }
     // Turkish: the place first, with "to" on its end
     // the longer ones first: "Kadıköy için yol tarifi" is not a place called "Kadıköy için"
     const TR_WAY: &[&[&str]] = &[
@@ -2648,7 +2652,7 @@ fn desk_intent(t: &[String], orig: &[String]) -> Option<Intent> {
 }
 
 /// The first letter large, as a name is written: "iş" → "İş".
-fn capital(s: &str) -> String {
+pub(crate) fn capital(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
         Some('i') if crate::tools::tr() => format!("İ{}", c.as_str()),
@@ -3061,6 +3065,9 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         if let Some(r) = jobs::answered(text) {
             return Some(r);
         }
+    }
+    if let Some(r) = jobs::plain(text) {
+        return Some(r);
     }
     parse(text).and_then(|i| act(i, text, depth)).or_else(|| jobs::done(text)).or_else(|| act(free::understood(text)?, text, depth))
 }

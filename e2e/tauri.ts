@@ -47,7 +47,7 @@ export const ANSWERS: Record<string, unknown> = {
     { id: 'clip', keys: [['Win', 'V']], on: true }, { id: 'emoji', keys: [['Win', '.'], ['Win', ';']], on: true },
   ],
   router_state: null, account_stop: null, chatgpt_state: { on: false, email: '', model: '' }, chatgpt_models: [],
-  update_check: null, veil_get: '', trophies_get: null, luna_state: { has: true, maker: false, forever: false, left: 500_000, tried: true, account: true }, luna_code: 'LUNA-abc',
+  update_check: null, veil_get: '', trophies_get: null, luna_state: { has: true, maker: false, forever: false, left: 500_000, tried: true, account: true }, luna_code: 'LUNA-abc', mind_state: { there: false, version: 0, before: 0, notes: null, size: 0, off: false, busy: false, done: 0, of: 0, checked: 0, err: '', maker: false },
   // lists whose command does not end in _list
   hotkeys_check: [], tts_voices: [], moon_detect: [], voice_clips: [], files_search: [], files_inside: [], agent_tool_groups: [],
   moon_history: [], shelf_note: [], shelf_add: [], shelf_clear: [], shelf_remove: [],

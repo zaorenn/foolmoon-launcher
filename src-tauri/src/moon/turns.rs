@@ -722,8 +722,17 @@ pub fn rewrite(task: &str, text: &str, own: Option<&str>) -> Result<String, Stri
     rework(&system, text)
 }
 
+/// Tests: what was to be reworked last, and what was said to be done with it.
+#[cfg(test)]
+pub(crate) static REWORKED: Mutex<Option<(String, String)>> = Mutex::new(None);
+
 /// What the chosen model makes of `text` when told `system` and nothing else.
 pub fn rework(system: &str, text: &str) -> Result<String, String> {
+    #[cfg(test)]
+    if std::thread::current().name().is_some_and(|n| n.contains("words_in_another_language")) {
+        *REWORKED.guard() = Some((text.into(), system.into()));
+        return Ok("…".into());
+    }
     let providers = detect();
     let Some((base, model)) = pick(&providers) else {
         return Err(none_reason(&providers));

@@ -5,6 +5,7 @@ import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
 import type { LunaState } from '../ui/luna';
+import { LunaModel } from './lunamodel';
 import { TEXT } from '../i18n/settings/luna';
 import './luna.css';
 
@@ -26,6 +27,7 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
         {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : T.soon}</p>}</div></div>
       <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => { go(page); if (page === 'moon') setTimeout(() => document.querySelector('.acct')?.scrollIntoView({ block: 'center' }), 300); }}>{T.see}</button></li>)}</ul>
+      {s && <LunaModel L={L} has={s.has} />}
       {s && !s.forever && (
         <form className="luna-code" onSubmit={use}>
           <label htmlFor="luna-code">{T.code}</label>

@@ -87,7 +87,7 @@ fn meanings(word: &str) -> Vec<Thing> {
 /// What is said in more than one word, or means more than the tables have for it, and the table's name for it.
 const SAID: &[(&str, &str)] = &[
     ("deniz mili", "nmi"), ("nautical mile", "nmi"), ("sivi ons", "floz"), ("fluid ounce", "floz"), ("fl oz", "floz"), ("ounce", "floz"), ("oz", "floz"), ("ons", "floz"), ("yemek kasigi", "tbsp"), ("cay kasigi", "tsp"),
-    ("mili", "mi"), ("mili", "ml"), ("mili", "mm"), ("su bardagi", "cup"), ("kilometre saat", "km/h"), ("saatte kilometre", "km/h"), ("kilometer per hour", "km/h"), ("kilometre per hour", "km/h"), ("kilometer an hour", "km/h"), ("mil saat", "mph"), ("saatte mil", "mph"),
+    ("mili", "mi"), ("mili", "ml"), ("mili", "mm"), ("su bardagi", "cup"), ("bardagi", "cup"), ("kilometre saat", "km/h"), ("saatte kilometre", "km/h"), ("kilometer per hour", "km/h"), ("kilometre per hour", "km/h"), ("kilometer an hour", "km/h"), ("mil saat", "mph"), ("saatte mil", "mph"),
     ("mile per hour", "mph"), ("mile an hour", "mph"), ("metre saniye", "m/s"), ("saniyede metre", "m/s"), ("meter per second", "m/s"), ("metre per second", "m/s"), ("foot per second", "ft/s"),
     ("metre kare", "m2"), ("square meter", "m2"), ("square metre", "m2"), ("kilometre kare", "km2"), ("square kilometer", "km2"), ("square kilometre", "km2"), ("santimetre kare", "cm2"), ("santim kare", "cm2"),
     ("square centimeter", "cm2"), ("square centimetre", "cm2"), ("square foot", "ft2"), ("fit kare", "ft2"), ("square inch", "in2"), ("inc kare", "in2"), ("square yard", "yd2"), ("yarda kare", "yd2"), ("square mile", "mi2"), ("mil kare", "mi2"),
@@ -117,7 +117,8 @@ pub fn said(words: &str) -> Vec<Thing> {
     let w: Vec<&str> = clean.split(|c: char| c.is_whitespace() || c == ',' || c == '-').map(|w| w.trim_matches(['.', '!', '?', ':', ';', '(', ')', '"'])).filter(|w| !w.is_empty()).collect();
     let mut w = w.as_slice();
     // (never down to nothing: "in" alone is the inch)
-    while w.len() > 1 && AROUND.contains(&w[0]) {
+    // ("su bardağı" is a glass of water, "şu bardak" that glass: folded they look the same)
+    while w.len() > 1 && AROUND.contains(&w[0]) && !(w[0] == "su" && w[1].starts_with("bardag")) {
         w = &w[1..];
     }
     while w.len() > 1 && AROUND.contains(&w[w.len() - 1]) {

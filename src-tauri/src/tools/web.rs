@@ -458,7 +458,8 @@ fn days_text(name: &str, d: &Value, from: usize, to: usize, tr: bool) -> String 
         let what = weather_text(sky(i));
         if tr { format!("{}: {what}, {lo:.0} ile {hi:.0} derece arası{rain}.", label(i)) } else { format!("{}: {what}, {lo:.0} to {hi:.0}°C{rain}.", label(i)) }
     };
-    format!("{name}, {}", days.iter().map(|&i| one(i)).collect::<Vec<_>>().join(" "))
+    // (each after the first begins a sentence)
+    format!("{name}, {}", days.iter().enumerate().map(|(n, &i)| if n == 0 { one(i) } else { crate::intent::capital(&one(i)) }).collect::<Vec<_>>().join(" "))
 }
 
 /// The forecast as the notch's weather panel shows it.

@@ -492,8 +492,16 @@ It is careful by default:
   and the dictation's new animations, are the first things in it. All of them can be watched in Settings.
 - New things come to Luna first, and to everybody later (`EARLY` in `src/ui/look.ts` has the days).
 - A code opens it for the FoolMoon account that uses it, and after that for nobody else. The server keeps only a hash of each code and
-  decides alone (`cloud/schema.sql`); your PC remembers its answer for up to 30 days, so Luna stays open offline. FoolMoon's code is open:
-  this protects codes and accounts, not a copy somebody changed for themselves.
+  decides alone (`cloud/schema.sql`); your PC remembers its answer for up to 30 days, so Luna stays open offline.
+- Luna has a model of its own that understands what you say, up to three things in one sentence, in Turkish and English: "turn it down
+  to 40, open Spotify and remind me in ten minutes". It runs on the processor of your PC in a few hundredths of a second, takes no
+  graphics card and sends nothing anywhere. What it is not sure of goes on to MoonAgent's model as before, and what needs your
+  permission still asks for it.
+- It is not in the installer. With Luna open it comes by itself (about 150 MB) and is replaced by a better one while FoolMoon runs, with
+  nothing to install. Each one is signed and tries itself on sentences of its own before it is used; one that is damaged or fails makes
+  way for the one before it. Settings ▸ Luna shows which one you have, goes back to the one before, and deletes it. It waits while a
+  game fills the screen and on a metered connection.
+- In Turkish and English it works out sums, converts units and money, tells the weather and the time in any city, and translates.
 - Whatever is drawn to music reads one number from Windows, how loud the PC is. No sound is listened to or recorded.
 
 ### Look and feel

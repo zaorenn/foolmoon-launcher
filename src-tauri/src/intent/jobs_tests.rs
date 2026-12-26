@@ -177,6 +177,51 @@ fn a_date_is_worked_out() {
 }
 
 #[test]
+fn an_amount_in_so_many_words_needs_no_model() {
+    let said = |s: &str| match so_much(s) {
+        Some(Ok(Do::Fn(f))) => f().1.unwrap_or_else(|e| e),
+        _ => String::new(),
+    };
+    for (s, a) in [
+        ("3 su bardağı kaç mililitre", "709,8"), ("iki buçuk saat kaç dakika", "150 dakika"), ("bir gün kaç saat", "24 saat"), ("yarım su bardağı kaç yemek kaşığı", "8 yemek"), ("how many feet are in two metres", "6,56"), ("how many minutes are there in an hour and a half", "90 dakika"),
+        ("250 grams in ounces?", "8,82"), ("1 metre 80 kaç feet", "5,91"), ("yarım litre kaç bardak eder", "2,11"), ("what's 100 miles to kilometres", "160,9"),
+    ] {
+        assert!(said(s).contains(a), "{s}: {}", said(s));
+    }
+    for s in ["saat kaç", "saat kaç oldu", "iki saat sonra saat kaç olur", "kaç dakika kaldı", "3 kişi kaç bilet aldı", "how many people are in the room", "remind me in two hours", "5 elma kaç lira", "what is the time in tokyo"] {
+        assert!(so_much(s).is_none(), "{s}");
+    }
+}
+
+#[test]
+fn words_in_another_language_are_found_without_a_model() {
+    // what goes to be translated, and into what
+    let of = |s: &str| {
+        let i = &crate::moon::REWORKED;
+        match word_for(s) {
+            Some(Ok(Do::Fn(f))) => {
+                let _ = f();
+                i.lock().unwrap().take().unwrap_or_default()
+            }
+            _ => Default::default(),
+        }
+    };
+    for (s, x, l) in [
+        ("good morning cümlesini türkçeye çevir", "good morning", "Turkish"), ("“yarın geç kalacağım” bunu İngilizceye çevirir misin?", "yarın geç kalacağım", "English"), ("teşekkür ederim Almanca ne demek", "teşekkür ederim", "German"),
+        ("seni seviyorum ispanyolca ne demek", "seni seviyorum", "Spanish"), ("\"where is the nearest pharmacy\" ne demek", "where is the nearest pharmacy", "Turkish"), ("how do you say good night in Italian?", "good night", "Italian"),
+        ("translate \"the meeting is moved to friday\" into turkish", "the meeting is moved to friday", "Turkish"), ("İngilizce apple ne demek", "apple", "Turkish"), ("İngilizce teşekkür ederim nasıl denir", "teşekkür ederim", "English"),
+        ("İngilizceye çevir: yarın akşam geliyorum", "yarın akşam geliyorum", "English"), ("good night'ı Türkçeye çevir", "good night", "Turkish"), ("what does \"guten Morgen\" mean in English", "guten Morgen", "English"),
+        ("nasılsın Fransızcada nasıl denir", "nasılsın", "French"), ("elma İngilizce ne demek", "elma", "English"), ("what is hello in japanese", "hello", "Japanese"),
+    ] {
+        let got = of(s);
+        assert!(got.0 == x && got.1.contains(l), "{s}: {got:?}");
+    }
+    for s in ["bunu İngilizceye çevir", "seçili yazıyı türkçeye çevir", "translate this into turkish", "müstesna ne demek", "sesi aç ne demek istiyorsun", "what is the best film in italian cinema", "what does this mean", "100 doları liraya çevir", "translate", "ingilizce", "çevir"] {
+        assert!(word_for(s).is_none(), "{s}");
+    }
+}
+
+#[test]
 fn small_things_are_read_right() {
     assert_eq!(keys_of("kontrol c").as_deref(), Some("ctrl+c"));
     assert_eq!(keys_of("Alt+Tab").as_deref(), Some("alt+tab"));

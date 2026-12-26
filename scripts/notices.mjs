@@ -39,6 +39,10 @@ list.push('paraphrase-multilingual-MiniLM-L12-v2, trained further and made small
 list.push('Gemma 4 E4B by Google and Qwen3.5 9B by Alibaba, which wrote and checked sentences moon-meaning.bin learned from; neither is part of FoolMoon | Apache-2.0 | https://huggingface.co/google/gemma-4-E4B-it');
 list.push('MASSIVE 1.1 by Amazon, sentences moon-meaning.bin learned from | CC-BY-4.0 | https://github.com/alexa/massive');
 
+// Luna's own model: no part of the installer, but the app downloads it for those with Luna
+list.push('mmBERT by Johns Hopkins University, trained further and made smaller by FoolMoon (Luna\'s own model, downloaded by the app for members) | MIT | https://huggingface.co/jhu-clsp/mmBERT-small');
+list.push('MASSIVE 1.1 by Amazon, sentences Luna\'s own model learned from | CC-BY-4.0 | https://github.com/alexa/massive');
+
 // the headings of the first-run setup
 list.push('Bricolage Grotesque | OFL-1.1 | https://github.com/ateliertriay/bricolage');
 texts.set(flat(readFileSync('src/onboarding/fonts/OFL.txt', 'utf8')), ['Bricolage Grotesque']);

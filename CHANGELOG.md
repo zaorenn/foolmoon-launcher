@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0-beta.27
+### Luna
+- Luna understands you by itself. Its own model works out what you ask for, up to three things in one sentence, in Turkish and English, and does it in a moment: volume, music, apps, windows, timers, notes, messages, files and more. It runs on your PC, needs no graphics card, and sends nothing you say anywhere. What it is not sure of goes on to MoonAgent as before.
+- The model comes by itself when Luna is open (about 150 MB) and gets better without a new FoolMoon: a newer one is downloaded, checked and used while you work, and if anything is wrong with it the one before goes on. Settings ▸ Luna shows it, goes back a version or deletes it.
+- Sums, units and money, the weather in any city, and translation, asked the way you would ask a person: "150'nin yüzde 18'i kaç", "how many feet is 1 metre 80", "Viyana'da hafta sonu hava nasıl".
+
+### Fixed
+- A timer said as "on beş dakika" (fifteen minutes) was set to five; the same went for eleven to nineteen in Turkish.
+- "Vienna" is the one in Austria, and "the weather at the station" is the weather where you are.
+- "Tell me when the internet goes down", "when the music stops" and "when the battery hits ten" are understood.
+- "Cancel the first timer" and "cancel the half-hour one" cancel that timer, not all of them.
+- FoolMoon closes at once when you quit it.
+
 ## 0.9.0-beta.26
 ### A new setup, for everybody
 - FoolMoon's setup is new, and this version shows it once to everybody. It begins black and red, and turns into the colour and the material you pick; meanwhile the FoolMoon mark puts itself together, one piece at each step. It opens like a film, with the sun coming up behind a dark moon, and the sky behind it lives and changes at every step.
