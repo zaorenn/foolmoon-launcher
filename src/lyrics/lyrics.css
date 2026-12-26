@@ -1,0 +1,48 @@
+/* The lyrics taken out of the notch. The window is measured by its page (container queries), so the
+   words are as large as there is room for and the rest leaves when there is none. */
+body.lyrics{margin:0;background:transparent!important;overflow:hidden;user-select:none;font-family:var(--font)}
+body.lyrics,body.lyrics #root{height:100vh}
+.lb{position:relative;box-sizing:border-box;height:100%;container:lb/size;display:flex;flex-direction:column;overflow:hidden;border-radius:18px;color:var(--ink);background:color-mix(in srgb,var(--canvas) 86%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mc,var(--ink)) 16%,transparent),inset 0 1px 0 rgb(255 255 255 / .09);cursor:grab}
+.lb:active{cursor:grabbing}
+.lb.still,.lb.still:active{cursor:default}
+/* the song's own colours, out of its cover: one still picture, so it costs nothing while it stands */
+.lb-back{position:absolute;inset:-60px;z-index:0;background-size:cover;background-position:center;filter:blur(46px) saturate(1.35) brightness(.5);opacity:.62;pointer-events:none}
+.lb>:not(.lb-back){position:relative;z-index:1}
+.lb-top{display:flex;align-items:center;gap:11px;padding:14px 16px 4px;min-width:0;flex:none}
+.lb-art{width:38px;height:38px;flex:none;border-radius:9px;object-fit:cover;box-shadow:0 2px 10px rgb(0 0 0 / .35)}
+.lb-art.none{display:grid;place-items:center;background:rgb(var(--fill) / .08);color:var(--ink2)}
+.lb-who{display:flex;flex-direction:column;gap:1px;min-width:0}
+.lb-who b,.lb-who small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-who b{font-size:var(--f4);font-weight:650;letter-spacing:-.01em}
+.lb-who small{font-size:var(--f2);color:var(--ink2)}
+.lb-words{flex:1;min-height:0;display:flex;align-items:center;--lb-f:clamp(14px,min(6.4cqw,15cqh),54px)}
+.lb .mlyr.all{position:relative;box-sizing:border-box;width:100%;height:100%;overflow:hidden auto;overscroll-behavior:contain;padding:34cqh 18px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent)}
+.lb .mlyr.all::-webkit-scrollbar{display:none}
+.lb .ml{margin:0;padding:.24em 0;font-size:var(--lb-f);line-height:1.24;font-weight:650;letter-spacing:-.018em;text-wrap:balance;cursor:pointer;opacity:.4;transform-origin:0 50%;transform:scale(.94);transition:opacity var(--d4) var(--out),transform var(--d4) var(--out)}
+.lb .ml.past{opacity:.24}
+.lb .ml:hover{opacity:.75}
+.lb .ml.now{opacity:1;transform:none}
+.lb .mlyr.all.plain{white-space:pre-wrap;padding-block:20px;font-size:calc(var(--lb-f) * .74);line-height:1.5;outline:0}
+.lb-said{margin:0;padding:0 18px;width:100%;box-sizing:border-box;font-size:var(--f4);color:var(--ink2);text-align:center}
+.lb-said.sung{font-size:var(--lb-f);font-weight:650;line-height:1.24;color:var(--ink);text-align:start}
+.lb-foot{flex:none;padding:2px 16px 10px}
+.lb .mprog{display:flex;align-items:center;gap:9px;font-size:var(--f1);color:var(--ink2);font-variant-numeric:tabular-nums}
+.lb .mtrack{position:relative;flex:1;height:14px;cursor:pointer;display:flex;align-items:center}
+.lb .mtrack::before{content:"";position:absolute;left:0;right:0;height:3px;border-radius:2px;background:rgb(255 255 255 / .16)}
+.lb .mtrack i{position:relative;display:block;height:3px;border-radius:2px;background:var(--mc,var(--acc2))}
+.lb.paused .lb-words{opacity:.72}
+/* the buttons come with the pointer and lie over the words, so nothing moves aside for them */
+.lb>.lb-keys{position:absolute;right:10px;top:10px;z-index:2;display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--canvas) 88%,transparent);box-shadow:0 4px 16px rgb(0 0 0 / .32),inset 0 0 0 1px rgb(255 255 255 / .07);opacity:0;pointer-events:none;transition:opacity var(--d2) var(--out)}
+.lb:hover>.lb-keys,.lb:focus-within>.lb-keys{opacity:1;pointer-events:auto}
+.lb-keys i{width:1px;height:14px;margin:0 3px;background:rgb(255 255 255 / .14)}
+.lb-keys .ib{width:26px;height:26px;padding:0;border:0;border-radius:9px;display:grid;place-items:center;background:none;box-shadow:none;color:var(--ink2);cursor:pointer}
+.lb-keys .ib:hover{background:rgb(255 255 255 / .09);color:var(--ink)}
+.lb-keys .ib.on{color:var(--mc,var(--acc2))}
+.lb-keys .ib svg{width:14px;height:14px}
+.lb>.lb-size{position:absolute;right:0;bottom:0;z-index:2;width:22px;height:22px;cursor:nwse-resize;opacity:0;transition:opacity var(--d2) var(--out)}
+.lb:hover>.lb-size{opacity:.6}
+.lb-size::after{content:"";position:absolute;right:6px;bottom:6px;width:8px;height:8px;border:solid var(--ink2);border-width:0 2px 2px 0;border-radius:0 0 6px 0}
+@container lb (max-height:230px){.lb-top{display:none}.lb .mlyr.all{padding-block:38cqh}}
+@container lb (max-height:130px){.lb-foot{display:none}.lb-words{--lb-f:clamp(14px,min(5.4cqw,34cqh),54px)}.lb .ml{text-align:center;transform-origin:50% 50%}}
+@container lb (max-width:300px){.lb-keys .ib:nth-child(-n+3),.lb-keys i{display:none}}
+:root[data-anim=off] .lb .ml{transition:none}

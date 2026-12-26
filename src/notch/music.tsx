@@ -105,6 +105,20 @@ export function usePos(track: Track | null) {
   return track ? posOf(track, now) : 0;
 }
 
+/** The lyrics as a window of their own (src-tauri/src/lyricbox.rs): whether they were taken out of the notch, and how they stand. */
+export type LyricBox = { on: boolean; still: boolean; through: boolean; under: boolean };
+export function useLyricBox() {
+  const [box, setBox] = useState<LyricBox>({ on: false, still: false, through: false, under: false });
+  useEffect(() => {
+    const got = (b: LyricBox | null) => { if (b) setBox(b); };
+    invoke<LyricBox | null>('lyricbox_state').then(got, () => {});
+    const un = on<LyricBox>('lyricbox', got);
+    return () => { un.then(f => f()); };
+  }, []);
+  return box;
+}
+const takeOut = (held: boolean) => { invoke('lyricbox_show', { on: true, held }).catch(() => {}); };
+
 /**
  * The lyric line being sung, shown a moment early (the eye is slower to read than the ear is to
  * hear). It wakes up when the next line is due rather than several times a second, so the notch
@@ -127,7 +141,7 @@ export function useLine(lines: LyricLine[], track: Track | null, on = true) {
  * The progress bar and the times beside it. It ticks on its own, so only this row is drawn again
  * while the song plays. Click anywhere to jump there, or drag along it and let go.
  */
-function Progress({ track }: { track: Track }) {
+export function Progress({ track }: { track: Track }) {
   const pos = usePos(track);
   const bar = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
@@ -297,17 +311,27 @@ export function MiniPlayer({ track, cover, T }: { track: Track; cover: string | 
  * goes on. Scrolling by hand holds the place for a few seconds before it follows the song again;
  * a line is clicked to go there. Lyrics without timing are shown whole, to scroll through.
  */
-function AllLyrics({ lines, idx, plain }: { lines: LyricLine[]; idx: number; plain: string }) {
+export function AllLyrics({ lines, idx, plain }: { lines: LyricLine[]; idx: number; plain: string }) {
   const box = useRef<HTMLDivElement>(null);
   const held = useRef(0);
   const first = useRef(true);
-  useLayoutEffect(() => {
+  const centre = (still: boolean) => {
     const b = box.current, p = b?.querySelector<HTMLElement>('.ml.now');
     if (!b || !p || Date.now() < held.current) return;
-    const still = first.current || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    first.current = false;
     b.scrollTo({ top: p.offsetTop - (b.clientHeight - p.offsetHeight) / 2, behavior: still ? 'auto' : 'smooth' });
-  }, [idx]);
+  };
+  useLayoutEffect(() => {
+    centre(first.current || matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (box.current?.querySelector('.ml.now')) first.current = false;
+  }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
+  // made larger or smaller, the line stays in the middle
+  useEffect(() => {
+    const b = box.current;
+    if (!b) return;
+    const o = new ResizeObserver(() => centre(true));
+    o.observe(b);
+    return () => o.disconnect();
+  }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
   const hold = () => { held.current = Date.now() + 4000; };
   if (!lines.length) return <div className="mlyr all plain" ref={box} tabIndex={0}>{plain}</div>;
   return (
@@ -320,16 +344,28 @@ function AllLyrics({ lines, idx, plain }: { lines: LyricLine[]; idx: number; pla
 }
 
 /** The player the notch opens into on hover: cover, title, progress, controls and lyrics. */
-export function MusicCard({ track, cover, lines, plain, cap, lyricsOn, big, onBig, vol, volCtl, T, pet, foot }: {
+export function MusicCard({ track, cover, lines, plain, cap, lyricsOn: wanted, box, big, onBig, vol, volCtl, T, pet, foot }: {
   track: Track; cover: string | null; lines: LyricLine[]; plain: string; cap?: string; lyricsOn: boolean; vol: Vol | null; volCtl: VolCtl;
+  /** Taken out, the lyrics are in their own window and not here as well. */
+  box: LyricBox;
   /** All the lyrics, larger, instead of the line being sung and the two around it. */
   big: boolean; onBig: (big: boolean) => void;
-  T: { play: string; pause: string; next: string; prev: string; noLyrics: string; showPlayer: string; closePlayer: string; lyrAll: string; lyrLess: string };
+  T: { play: string; pause: string; next: string; prev: string; noLyrics: string; showPlayer: string; closePlayer: string; lyrAll: string; lyrLess: string; lyrOut: string; lyrBack: string; lyrBackS: string; lyrFree: string; lyrFreeS: string };
   /** The docked pet, sitting on the cover and bobbing to the music. */
   pet?: ReactNode;
   /** Who listens along. */
   foot?: ReactNode;
 }) {
+  const lyricsOn = wanted && !box.on;
+  // the words are pulled out of the notch like the pet: a short drag, and the window hangs from the cursor
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const pull = {
+    // (the notch itself is carried and flung by its other parts)
+    onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); if (e.button === 0) from.current = { x: e.clientX, y: e.clientY }; },
+    onPointerMove: (e: React.PointerEvent) => { const s = from.current; if (!s || Math.hypot(e.clientX - s.x, e.clientY - s.y) < 12) return; from.current = null; takeOut(true); },
+    onPointerUp: () => { from.current = null; },
+    onPointerLeave: () => { from.current = null; },
+  };
   const full = lyricsOn && (lines.length > 0 || !!plain);
   const wide = big && full;
   const show = lyricsOn && lines.length > 0 && !wide;
@@ -384,7 +420,7 @@ export function MusicCard({ track, cover, lines, plain, cap, lyricsOn, big, onBi
         </div>
       )}
       {show && (
-        <div className="mlyr">
+        <div className="mlyr" {...pull}>
           {/* A line is clicked: the song goes to where it is sung. */}
           {view.map(({ d, l }) => (
             <motion.p key={(l?.t ?? 'x' + d) + ':' + d} layout className={'ml' + (d === 0 ? ' now' : '') + (l ? ' tap' : '')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: d === 0 ? 1 : 0.42, y: 0, filter: d === 0 ? 'blur(0px)' : 'blur(0.45px)' }} whileHover={l && d !== 0 ? { opacity: 0.8 } : undefined} transition={{ duration: 0.3, ease: [0.2, 0.7, 0.2, 1] }} onClick={l ? () => control('seek', l.t) : undefined}>
@@ -402,8 +438,14 @@ export function MusicCard({ track, cover, lines, plain, cap, lyricsOn, big, onBi
         </div>
       )}
       {lyricsOn && !show && !wide && !cap && plain && <p className="mplain">{plain.split('\n').slice(0, 2).join(' / ')}</p>}
-      {wide && <AllLyrics lines={lines} idx={idx} plain={plain} />}
+      {wide && <div {...pull}><AllLyrics lines={lines} idx={idx} plain={plain} /></div>}
       {foot}
+      {wanted && (full || box.on) && (
+        <span className={'lyrout' + (box.on ? ' on' : '')}>
+          {box.on && box.through && <button className="ib" onClick={() => { invoke('lyricbox_set', { still: false, through: false }).catch(() => {}); }} title={T.lyrFree} aria-label={T.lyrFree}><Ic n="hand" sw={2} />{T.lyrFreeS}</button>}
+          <button className="ib" onClick={() => { if (box.on) invoke('lyricbox_show', { on: false, held: false }).catch(() => {}); else takeOut(false); }} title={box.on ? T.lyrBack : T.lyrOut} aria-label={box.on ? T.lyrBack : T.lyrOut} aria-pressed={box.on}><Ic n={box.on ? 'notch' : 'ext'} sw={2} />{box.on && T.lyrBackS}</button>
+        </span>
+      )}
       {full && <button className="ib lyrbtn" onClick={() => onBig(!wide)} title={wide ? T.lyrLess : T.lyrAll} aria-pressed={wide}><Ic n={wide ? 'shrink' : 'grow'} sw={2} /></button>}
     </motion.div>
   );

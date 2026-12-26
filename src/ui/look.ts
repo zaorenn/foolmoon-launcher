@@ -300,7 +300,7 @@ function paint() {
 /** The window's own frame and what Windows puts behind it follow the material too. */
 function frameLook(x: Resolved) {
   const b = document.body?.classList;
-  if (!b || b.contains('notch') || b.contains('pet') || b.contains('lens') || b.contains('widgets')) return;
+  if (!b || b.contains('notch') || b.contains('pet') || b.contains('lens') || b.contains('widgets') || b.contains('lyrics')) return;
   // liquid glass is drawn by the PC behind the page (src-tauri/src/liquid.rs); on a battery that is being saved the plain pane stays
   const glass = LIQUID.includes(x.material) && x.finish.clear > 0.01 && !calm && !refused ? x.glass : null;
   const own = b.contains('launcher'), liquid = LIQUID.includes(x.material);

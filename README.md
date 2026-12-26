@@ -114,6 +114,10 @@ there. Closing apps, deleting files and sending messages always wait for your OK
 The song that is playing opens into a player with synced lyrics. Turn the wheel to move on to
 MoonAgent, the file shelf and the weather. A download MoonGet runs shows as a ring.
 
+Drag the lyrics out of the notch and they become a window of their own: put it anywhere, pull its
+corner and the words grow with it. Pin it, lay it on the desktop under your windows, or let clicks
+go through it.
+
 ### Talk instead of typing
 
 Hold Right Alt and speak. The words appear in the notch as you go and are typed wherever the

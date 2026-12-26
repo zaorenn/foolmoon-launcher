@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 use windows::Media::Control::{GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status};
@@ -81,13 +81,32 @@ fn unix_ms(ticks: i64) -> u64 {
 /// Asked for once: asking Windows again on every button press made the controls feel slow.
 static MGR: OnceLock<Manager> = OnceLock::new();
 /// A button was pressed or a player changed: the watcher reads the player again now instead of
-/// at its next round.
-static POKE: AtomicBool = AtomicBool::new(false);
+/// at its next round. It sleeps on this until then: looking at a flag every few milliseconds kept
+/// the processor from resting for as long as FoolMoon ran, with or without music.
+static POKE: Poke = Poke { due: Mutex::new(false), bell: Condvar::new() };
+
+struct Poke {
+    due: Mutex<bool>,
+    bell: Condvar,
+}
+
+impl Poke {
+    fn ring(&self) {
+        *self.due.guard() = true;
+        self.bell.notify_one();
+    }
+    /// Sleeps until rung or `wait` has passed; one ring wakes once.
+    fn sleep(&self, wait: Duration) {
+        let g = self.due.guard();
+        let (mut g, _) = self.bell.wait_timeout_while(g, wait, |due| !*due).unwrap_or_else(|e| e.into_inner());
+        *g = false;
+    }
+}
 /// A player came or went: the watcher follows the new list of players.
 static RESUB: AtomicBool = AtomicBool::new(true);
 
 fn poke() -> windows::core::Result<()> {
-    POKE.store(true, Ordering::Release);
+    POKE.ring();
     Ok(())
 }
 
@@ -177,7 +196,7 @@ pub fn poke_soon() {
     std::thread::spawn(|| {
         for ms in [60, 250, 600] {
             std::thread::sleep(Duration::from_millis(ms));
-            POKE.store(true, Ordering::Release);
+            POKE.ring();
         }
     });
 }
@@ -712,6 +731,16 @@ pub fn snapshot() -> Value {
     json!({"track": now(), "cover": COVER.guard().clone()})
 }
 
+/// A made-up song with made-up words, for looking at what shows them (`stage` in lib.rs): nothing is played, read or looked up.
+#[cfg(debug_assertions)]
+pub(crate) fn pretend() {
+    let t = Track { app: "Trial".into(), title: "Night Drive".into(), artist: "The Band".into(), playing: true, dur: 180_000, at: now_ms(), ..Default::default() };
+    let words = ["The street is quiet now", "And every light is green", "I keep the window down", "The river runs between", "We never said the word", "We only turned around"];
+    let lines: Vec<Line> = words.iter().cycle().take(60).enumerate().map(|(i, w)| Line { t: i as u64 * 3000, text: (*w).into() }).collect();
+    *LYRICS.guard() = Some((t.key(), json!({"synced": lines, "plain": "", "instrumental": false, "found": true, "duration": 180_000})));
+    *NOW.guard() = Some(t);
+}
+
 /// Lyrics of the track playing now, looked up once per song. The notch asks only while lyrics are
 /// switched on, so nothing goes to LRCLIB otherwise.
 pub fn lyrics() -> Value {
@@ -966,10 +995,8 @@ pub fn start(app: AppHandle) {
                 }
             }
             let wait = Duration::from_millis(if last.as_ref().is_some_and(|t| t.playing) { 800 } else { 2000 });
-            let t0 = Instant::now();
-            while t0.elapsed() < wait && !POKE.swap(false, Ordering::AcqRel) {
-                std::thread::sleep(Duration::from_millis(30));
-            }
+            crate::lyricbox::song(&app, last.is_some());
+            POKE.sleep(wait);
         }
     });
 }
@@ -977,6 +1004,27 @@ pub fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ring_wakes_the_watcher_at_once_and_only_once() {
+        let p = Poke { due: Mutex::new(false), bell: Condvar::new() };
+        p.ring();
+        let t = Instant::now();
+        p.sleep(Duration::from_secs(5));
+        assert!(t.elapsed() < Duration::from_secs(1), "rung before it slept");
+        let t = Instant::now();
+        p.sleep(Duration::from_millis(60));
+        assert!(t.elapsed() >= Duration::from_millis(55), "the ring was used up");
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(40));
+                p.ring();
+            });
+            let t = Instant::now();
+            p.sleep(Duration::from_secs(5));
+            assert!(t.elapsed() < Duration::from_secs(1), "rung while it slept");
+        });
+    }
 
     #[test]
     fn cleans_video_titles() {

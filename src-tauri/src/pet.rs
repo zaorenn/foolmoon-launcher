@@ -56,10 +56,10 @@ fn work_area() -> RECT {
     r
 }
 
-/// No part of the square at (x, y) is on any screen.
-fn on_no_screen(x: f64, y: f64, size: f64) -> bool {
+/// No part of the rectangle at (x, y) is on any screen.
+pub(crate) fn on_no_screen(x: f64, y: f64, w: f64, h: f64) -> bool {
     use windows::Win32::Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL};
-    let r = RECT { left: x as i32, top: y as i32, right: (x + size) as i32, bottom: (y + size) as i32 };
+    let r = RECT { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 };
     unsafe { MonitorFromRect(&r, MONITOR_DEFAULTTONULL) }.is_invalid()
 }
 
@@ -84,7 +84,7 @@ pub fn open(app: &AppHandle) {
         .skip_taskbar(true)
         .focused(false)
         .focusable(false)
-        .visible(false)
+        .position(crate::glass::OFF_SCREEN, crate::glass::OFF_SCREEN)
         .build();
     if let Ok(w) = built {
         crate::glass::no_window_to_switch_to(&w);
@@ -93,7 +93,6 @@ pub fn open(app: &AppHandle) {
         let x = wa.right as f64 - (SIZE + 140.0) * scale;
         let _ = w.set_position(PhysicalPosition::new(x as i32, ground(&w) as i32));
         let _ = w.set_ignore_cursor_events(true);
-        let _ = w.show();
     }
 }
 
@@ -302,7 +301,7 @@ pub fn start(app: AppHandle) {
             // On no screen at all (the one it was carried to taken away, or the resolution made
             // smaller), resting where nobody can see it: it comes back to the main one's taskbar. One
             // put on another screen on purpose stays there.
-            if !mouse_down && !falling && with(|s| s.target.is_none()) && on_no_screen(x, y, SIZE * scale) {
+            if !mouse_down && !falling && with(|s| s.target.is_none()) && on_no_screen(x, y, SIZE * scale, SIZE * scale) {
                 let wa = work_area();
                 x = x.clamp(wa.left as f64, (wa.right as f64 - SIZE * scale).max(wa.left as f64));
             }
@@ -373,7 +372,7 @@ pub fn start(app: AppHandle) {
                 }
                 let away = crate::notch::fills_a_screen(false);
                 if with(|s| std::mem::replace(&mut s.away, away)) != away {
-                    let _ = if away { win.hide() } else { win.show() };
+                    crate::glass::seen(&win, !away);
                 }
             }
         }

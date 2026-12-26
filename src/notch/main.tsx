@@ -17,7 +17,7 @@ import { cue } from '../ui/sound';
 import { BesideChip, FilmChip, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
 import { CallIsle, useDesk } from './callisle';
-import { useMusic, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
+import { useMusic, useLyricBox, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
 import { LiveWords } from './words';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
@@ -859,6 +859,8 @@ function Notch() {
   const opens = (hover && !fling.flung && (look.hoverOpen || rolled)) || kb;
   const card = opens && musicSeen && look.music;
   const music = useMusic(look.music && look.lyrics);
+  // taken out of the notch, the lyrics are in their own window and the notch shows the song's name again
+  const lyrBox = useLyricBox(), lyrHere = look.lyrics && !lyrBox.on;
   // The open notch has panels for MoonAgent, the shelf and the weather, reached with the wheel; it
   // opens on the clock or the player again after a moment closed (on MoonAgent while it works).
   // Files dragged over it open the shelf.
@@ -921,7 +923,7 @@ function Notch() {
   const stats = useStats(mode === 'sys');
   const petMood: Mood = rang ? 'alarm' : dict?.state === 'listening' || dict?.state === 'transcribing' ? 'listen' : ph === 'speaking' ? 'talk' : ph === 'thinking' || ph === 'working' || ph === 'starting' ? 'think' : hover ? 'happy' : 'idle';
   // the line being sung, for the resting pill; it wakes the notch only when a new line is due
-  const idx = useLine(music.lines, music.track, look.music && look.lyrics && mode === 'idle');
+  const idx = useLine(music.lines, music.track, look.music && lyrHere && mode === 'idle');
   const tint = useCoverTint(look.music ? music.cover : null, look.musicTint);
   // Step aside for a fullscreen game or video, unless something needs to be seen.
   // While a fullscreen game/video is in front (and fsHide is on), edge-peek never brings the
@@ -1075,8 +1077,8 @@ function Notch() {
   }, [hist, prompt, idle]);
   const pullOut = () => { pulled.current = Date.now(); invoke('pet_undock').catch(() => {}); };
   const playing = look.music && !!music.track?.playing && mode === 'idle';
-  const lyrFull = look.lyrics && (music.lines.length > 0 || !!music.lyr?.plain);
-  const sung = look.lyrics && idx >= 0 ? music.lines[idx].text || '♪' : look.lyrics && music.cap ? music.cap : null;
+  const lyrFull = lyrHere && (music.lines.length > 0 || !!music.lyr?.plain);
+  const sung = lyrHere && idx >= 0 ? music.lines[idx].text || '♪' : lyrHere && music.cap ? music.cap : null;
   const holdUpd = (on: boolean) => { clearTimeout(updTimer.current); if (!on && updProg == null) updTimer.current = window.setTimeout(() => setUpd(null), 6000); };
   const updLaterNow = () => { if (upd) updLater.current = upd.version; clearTimeout(updTimer.current); setUpd(null); };
   const updNow = () => { clearTimeout(updTimer.current); setUpdErr(''); invoke('update_install').catch(e => setUpdErr(String(e))); };
@@ -1475,7 +1477,7 @@ function Notch() {
           </motion.div>
         )}
 
-        {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} foot={<HearRow h={hearing} />} />}
+        {mode === 'music' && music.track && <MusicCard track={music.track} cover={music.cover} lines={music.lines} plain={music.lyr?.plain ?? ''} cap={music.cap} lyricsOn={look.lyrics} box={lyrBox} big={lyrBig} onBig={setLyrBig} vol={vol} volCtl={volCtl} T={T} pet={petAt(22)} foot={<HearRow h={hearing} />} />}
         {mode === 'shelf' && <Shelf {...shelf} phone={phone} pals={pals} give={toPal} pet={petAt(18)} onAskFiles={paths => { setDraft(T.askFiles(paths.slice(0, 4).join(', '))); openInput(); }} />}
         {mode === 'weather' && <Weather w={weather} pet={petAt(30)} />}
         {mode === 'sys' && <SysPanel s={stats} hog={hogs?.hog && nowMs - hogs.at < 90000 ? hogs.hog : null} />}

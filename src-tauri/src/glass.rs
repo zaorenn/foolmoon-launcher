@@ -5,7 +5,7 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, STYLESTRUCT, WM_NCDESTROY, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, ShowWindow, STYLESTRUCT, SW_HIDE, SW_SHOWNOACTIVATE, WM_NCDESTROY, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW};
 
 const ID: usize = 0x464D;
 
@@ -42,11 +42,48 @@ pub fn no_window_to_switch_to(w: &tauri::WebviewWindow) {
     let _ = w.run_on_main_thread(move || make(HWND(h as _)));
 }
 
+/// Where a window is built that must be visible to the toolkit from the start (`seen`), before it is put in its place.
+pub(crate) const OFF_SCREEN: f64 = -32000.0;
+
+fn see(h: HWND, on: bool) {
+    let _ = unsafe { ShowWindow(h, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+}
+
+/// Shows or hides a window without giving it the keyboard. The toolkit's own `show` brings a window to the front even when a click on it
+/// would not, so a game or a document lost the keyboard to the pet coming back or to the lyrics of a new song. Only for windows built
+/// visible: one the toolkit believes to be hidden is hidden again with the next thing changed about it.
+pub fn seen(w: &tauri::WebviewWindow, on: bool) {
+    let Ok(h) = w.hwnd() else { return };
+    let h = h.0 as isize;
+    let _ = w.run_on_main_thread(move || see(HWND(h as _), on));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use windows::core::w;
     use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP};
+
+    #[test]
+    fn a_window_shown_as_seen_does_not_take_the_keyboard() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+        use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SW_SHOW, WS_EX_NOACTIVATE};
+        unsafe {
+            let new = |ex| CreateWindowExW(ex, w!("STATIC"), w!("FoolMoon show test"), WS_POPUP, 0, 0, 10, 10, None, None, None, None).unwrap();
+            let (other, h) = (new(WS_EX_TOOLWINDOW), new(WS_EX_NOACTIVATE));
+            let _ = ShowWindow(other, SW_SHOW);
+            make(h);
+            for _ in 0..2 {
+                see(h, true);
+                assert!(IsWindowVisible(h).as_bool());
+                assert_ne!(GetActiveWindow(), h, "shown, and it took the keyboard");
+                see(h, false);
+                assert!(!IsWindowVisible(h).as_bool());
+            }
+            let _ = DestroyWindow(h);
+            let _ = DestroyWindow(other);
+        }
+    }
 
     #[test]
     fn a_glass_window_stays_out_of_alt_tab_whatever_is_changed_about_it() {

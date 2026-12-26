@@ -276,6 +276,12 @@
 .lyrbtn{position:absolute;right:-6px;bottom:-6px;opacity:0;transition:opacity var(--d2) var(--out)}
 .music:hover .lyrbtn,.lyrbtn:focus-visible,.lbig .lyrbtn{opacity:.7}
 .music .lyrbtn:hover{opacity:1}
+/* taking the lyrics out of the notch, at the other corner; while they are out it stays in sight, as the way back */
+.lyrout{position:absolute;left:-6px;bottom:-6px;display:flex;opacity:0;transition:opacity var(--d2) var(--out)}
+.music:hover .lyrout,.lyrout:focus-within,.lbig .lyrout{opacity:.7}
+.music .lyrout:hover{opacity:1}
+.lyrout.on{position:static;align-self:center;gap:6px;margin:-2px 0;opacity:.85}
+.lyrout.on .ib{width:auto;display:inline-flex;align-items:center;gap:6px;padding:0 10px;font:500 var(--f2) var(--font)}
 .mlyr.all{position:relative;display:block;max-height:300px;overflow:hidden auto;overscroll-behavior:contain;padding:44px 22px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 15%,#000 85%,transparent)}
 .mlyr.all::-webkit-scrollbar{display:none}
 .mlyr.all .ml{white-space:normal;overflow:visible;font-size:var(--f4);line-height:1.38;padding:5px 0;opacity:.5;font-weight:500;text-shadow:none;transition:opacity var(--d4) var(--out),transform var(--d4) var(--out),color var(--d4)}
@@ -425,6 +431,9 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .sky .flake{fill:#fff;animation:drift 2.2s steps(40) infinite}
 .sky .bolt{fill:#ffd23f;stroke:none;animation:flash 3s steps(30) infinite}
 .sky .fogl{stroke:#b9c0cd;stroke-width:1.4;animation:fogs 6.4s var(--beat-slow) infinite}
+/* The small one in the closed notch is there all day and is not looked at: five drops kept the whole window being drawn anew, fifteen
+   times a second, on a PC nobody was at. It stands still; the ones in the open notch move. */
+.wchip .sky *{animation:none}
 @keyframes fall{0%{transform:translateY(-2px);opacity:0}25%{opacity:1}100%{transform:translateY(4px);opacity:0}}
 @keyframes drift{0%{transform:translate(0,-2px);opacity:0}30%{opacity:1}100%{transform:translate(1.5px,4px);opacity:0}}
 @keyframes flash{0%,86%,100%{opacity:1}90%{opacity:.25}94%{opacity:1}}

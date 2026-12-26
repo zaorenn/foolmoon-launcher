@@ -1,6 +1,15 @@
 # Changelog
 
 ## 0.9.0-beta.25
+### Lyrics outside the notch
+- Drag the lyrics out of the notch, or press the button at the corner of the player: they become a window of their own. Put it anywhere and pull its corner; the words grow with it, down to a single line in a thin strip.
+- Pin it so that it keeps its place, put it on the desktop under your windows, or let clicks go through it. It leaves with the music and comes back where it was.
+
+### Lighter
+- FoolMoon no longer looks 33 times a second whether the music changed; it sleeps until Windows says so.
+- The small weather sign in the closed notch stands still. It was drawn anew fifteen times a second all day; it still rains and shines when the notch is open.
+- The pet coming back to the taskbar no longer takes the keyboard from the window you type in.
+
 ### MoonCall
 - A message written to a group in the very moment somebody else came in reaches them too, also in a channel.
 

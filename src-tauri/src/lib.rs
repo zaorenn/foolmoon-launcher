@@ -106,6 +106,7 @@ mod hear;
 mod drops;
 mod giving;
 mod loads;
+mod lyricbox;
 mod pals;
 mod habits;
 mod jobs;
@@ -485,7 +486,7 @@ fn join_the_family(app: AppHandle) {
     });
 }
 
-/// `FOOLMOON_STAGE=settings,launcher,notch,widgets`: only these windows, for looking at them. No keyboard hook, no shortcut, nothing
+/// `FOOLMOON_STAGE=settings,launcher,notch,widgets,lyrics`: only these windows, for looking at them. No keyboard hook, no shortcut, nothing
 /// that listens or watches, so it can stand beside the FoolMoon someone works with.
 #[cfg(debug_assertions)]
 fn stage(app: &AppHandle, what: &str) {
@@ -507,6 +508,10 @@ fn stage(app: &AppHandle, what: &str) {
                 liquid::shown(&w);
             }
             "widgets" => widgets::open(app),
+            "lyrics" => {
+                media::pretend();
+                lyricbox::song(app, true);
+            }
             // over the other windows, to look at them without moving any
             "widgets-front" => {
                 widgets::open(app);
@@ -750,7 +755,7 @@ pub fn run() {
             cmd::speech::tts_test, cmd::speech::tts_prepare, cmd::speech::tts_check, cmd::speech::wake_status, cmd::speech::wake_test,
             cmd::speech::wake_toggle, cmd::speech::voice_catalog, cmd::speech::voice_explain, cmd::speech::talk_listen, cmd::speech::talk_stop, cmd::speech::barge_watch, cmd::speech::voices_list,
             cmd::speech::voice_clips, cmd::speech::voice_clip_add, cmd::speech::voice_clip_remove, cmd::speech::voice_piper_add, cmd::speech::voice_piper_remove, cmd::speech::voice_hardware,
-            cmd::playback::media_now, cmd::playback::media_lyrics, cmd::playback::media_control, cmd::playback::player_show,
+            lyricbox::lyricbox_state, lyricbox::lyricbox_show, lyricbox::lyricbox_set, lyricbox::lyricbox_ready, cmd::playback::media_now, cmd::playback::media_lyrics, cmd::playback::media_control, cmd::playback::player_show,
             cmd::playback::player_sign_in, cmd::playback::player_captions, cmd::playback::player_close,
             cmd::playback::youtube_search, cmd::playback::youtube_thumb, cmd::playback::youtube_play_now,
             cmd::notch_pet::pet_undock, cmd::notch_pet::notch_place, cmd::notch_pet::pet_hit, cmd::notch_pet::pet_walk, cmd::notch_pet::pet_stop,
