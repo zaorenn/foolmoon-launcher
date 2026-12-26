@@ -12,10 +12,6 @@
 .pill.peek{min-width:330px;height:44px}
 .pill.peek:has(.pager){height:auto;padding-bottom:7px}
 .pill.peek:has(.pager) .bar{height:44px}
-.pill.peek:has(.pager.top){width:440px;padding:12px 14px 4px}
-.pill.peek .pager.top{margin-bottom:2px}
-.pill.peek .pager.top+.bar{padding:0 2px}
-:root[data-notch=card] .pill.peek:has(.pager.top){padding:12px 14px 6px}
 .pill.dict{width:300px;padding:9px 14px 9px 10px}
 .pill.dict:has(.has-text){width:440px}
 .pill.msg,.pill.upd{width:420px;padding:12px 14px}
@@ -292,12 +288,6 @@
 :root[data-anim=off] .mlyr.all .ml{transition:none}
 
 /* Where the open notch is among its panels; the wheel turns from one to the next */
-.pager{display:flex;justify-content:center;align-items:center;gap:2px;padding-top:8px;user-select:none}
-.pager.top{justify-content:space-between;padding:3px 4px;margin-bottom:8px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);gap:2px;overflow:hidden}
-.pager.top .pg,.pager.top .pg.on{padding:0 4px;height:24px;gap:3px;font-size:10.2px;letter-spacing:-.01em;flex:1 1 auto;min-width:0}
-.pager.top .pg svg{width:11px;height:11px}
-:root[data-notch=card] .pager.top{border-top:0;margin-top:0;padding:3px 4px;margin-bottom:8px;gap:2px}
-:root[data-notch=card] .pager.top .pg .hi{inset:0;height:auto;border-radius:var(--r1);background:var(--bump);box-shadow:none}
 .qctrl{display:flex;flex-direction:column;gap:7px;padding:8px 10px;margin:6px 0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1)}
 .qctrl-h{font:600 var(--f1) var(--font);color:var(--ink3);letter-spacing:.03em}
 .qvol{display:flex;align-items:center;gap:7px}
@@ -315,24 +305,6 @@
 .qrem input::placeholder{color:var(--ink3)}
 .qrem-err{width:100%;font-size:var(--f1);color:var(--bad)}
 .side-pager{position:absolute;left:calc(100% + 6px);top:0;bottom:0;display:flex;align-items:center;pointer-events:auto;width:max-content;padding:5px;background:var(--sheen),var(--grain-img),var(--pane);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi);overflow:hidden}
-.side-pager.s-row{padding:0 7px}
-.side-pager.s-grid{padding:4px 5px}
-.pager.side{padding-top:0;gap:2px}
-.pager.side-row{flex-direction:row;align-items:center}
-.pager.side-col{flex-direction:column;align-items:stretch;min-width:88px;gap:1px}
-.pager.side-grid{display:grid;grid-template-columns:repeat(2,max-content);align-content:center;gap:1px 4px}
-.pager.side-col .pg,.pager.side-grid .pg{justify-content:flex-start;padding:0 7px;height:22px;font-size:11px;white-space:nowrap}
-.pager.side-col .pg.on,.pager.side-grid .pg.on{padding:0 7px}
-:root[data-notch=card] .side-pager .pager.side{border-top:0;margin-top:0;padding-top:0;gap:2px}
-:root[data-notch=card] .side-pager .pg .hi{inset:0;height:auto;border-radius:var(--r1);background:var(--bump);box-shadow:none}
-.pg{position:relative;isolation:isolate;height:22px;min-width:22px;padding:0 5px;border-radius:var(--r2);color:var(--ink3);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:500 var(--f2) var(--font);transition:color var(--d2),padding var(--d2) var(--out)}
-.pg.on{color:var(--ink);padding:0 10px}
-button.pg{border:0;background:none;cursor:default}
-button.pg:not(.on):hover{color:var(--ink2)}
-.pg svg{width:12px;height:12px;flex:none}
-.pg span{overflow:hidden;white-space:nowrap}
-.pg em{font-style:normal;font-size:var(--f1);font-weight:600;color:var(--acc2)}
-.pg .hi{position:absolute;inset:0;z-index:-1;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1)}
 
 /* Shelf */
 .pill.shelf,.pill.weather,.pill.sys,.pill.clip,.pill.focus{width:440px;padding:12px 14px 9px}
@@ -536,7 +508,6 @@ button.pg:not(.on):hover{color:var(--ink2)}
 /* the tabs are under the conversation, never in it: they stay the same row on every panel */
 .pill.agent.wide:has(.pin>.pager:not(.top)) .agent{max-height:412px}
 .pill.agent:not(.wide):has(.rcs):has(.pin>.pager:not(.top)) .agent{max-height:420px}
-.pg .busy{width:6px;height:6px;border-radius:50%;background:var(--acc2);animation:talkp 1.4s var(--beat) infinite;will-change:transform,opacity}
 .turn>.bub.last{max-width:92%;padding:6px 11px;font-size:var(--f3);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;animation:none}
 .turn>.bub.last.user{opacity:.75}
 .turn>.empty{margin:2px 0;color:var(--ink3);font-size:var(--f3)}
@@ -552,7 +523,6 @@ button.pg:not(.on):hover{color:var(--ink2)}
 .shead .grab,.drow .grab,.mhead .grab,.vbar .grab{display:inline-flex;flex:none}
 :root[data-anim=off] .mpet.bob .npet{animation:none}
 /* The notch has the keyboard: ← → on either side of the pager, a tile's buttons while it has the focus */
-.pager .pk{height:17px;min-width:17px;padding:0 4px;font-size:var(--f1);margin:0 5px;color:var(--ink3)}
 .tile:focus-within .tact{opacity:1;transform:none}
 .tile:focus-visible{background:rgb(var(--fill) / .08)}
 
@@ -696,10 +666,6 @@ button.pg:not(.on):hover{color:var(--ink2)}
 :root[data-notch=card] .bar>.peek .kb{grid-row:1/3;grid-column:3;align-self:center}
 :root[data-notch=card] .bar>.peek .wchip{grid-row:2;grid-column:2;align-self:center}
 /* tabs as words with a line under the one in front */
-:root[data-notch=card] .pager{gap:6px;padding-top:10px;border-top:1px solid var(--line);margin-top:4px}
-:root[data-notch=card] .pg{height:24px;padding:0 4px;font-weight:600;font-size:11.5px}
-:root[data-notch=card] .pg.on{padding:0 6px}
-:root[data-notch=card] .pg .hi{inset:auto 4px -1px;height:2px;border-radius:1px;background:var(--ink);box-shadow:none}
 :root[data-notch=card] .shead b,:root[data-notch=card] .agent header b{font-weight:650;letter-spacing:-.01em}
 :root[data-notch=card] .szone{background:rgb(60 40 45 / .04);box-shadow:inset 0 0 0 1px var(--line)}
 

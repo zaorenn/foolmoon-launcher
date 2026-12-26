@@ -419,7 +419,7 @@ export type ThemePack = {
   base: string;
   colors: Record<string, string>;
   look: {
-    notch?: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal' | 'perch';
+    notch?: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal' | 'perch' | 'grain';
     grain?: boolean;
     blur?: boolean;
     opacity?: number;

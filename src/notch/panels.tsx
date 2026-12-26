@@ -38,34 +38,6 @@ export function panelsOf(l: { tabs?: TabId[]; shelf: boolean; weather: boolean; 
   return withLoads(withFriends(withInbox(order, on('inbox')), on('friends')), on('loads'));
 }
 
-/**
- * Where the open notch is among its panels: the one showing has its name, the others a small
- * icon. Not buttons: the wheel turns from one to the next, and files dragged in open the shelf.
- * A dot on Moon says MoonAgent is still at work while another panel is in front.
- */
-export function Pager({ panel, list, music, count, fresh = 0, waves = 0, busy, keys, side, top, pick }: { panel: Panel; list: Panel[]; music: boolean; count: number; fresh?: number; waves?: number; busy?: boolean; keys?: boolean; side?: false | 'row' | 'grid' | 'col'; top?: boolean; pick?: (p: Panel) => void }) {
-  const icon = { now: music ? 'note' : 'moon', agent: 'sparkle', inbox: 'chats', friends: 'people', loads: 'down', shelf: 'box', weather: 'sun', sys: 'chip', clip: 'clip', focus: 'timer' };
-  const label = { now: T.now, agent: T.agent, inbox: T.inbox, friends: T.friends, loads: T.loads, shelf: T.shelf, weather: T.weather, sys: T.sys, clip: T.clip, focus: T.focus };
-  const showAllLabels = side === 'grid' || side === 'col' || !!top;
-  return (
-    <div className={'pager' + (side ? ' side side-' + side : top ? ' top' : '')} title={T.wheel}>
-      {keys && !side && !top && <span className="kb pk">←</span>}
-      {list.map(id => (
-        <button key={id} type="button" tabIndex={-1} className={'pg' + (panel === id ? ' on' : '')} title={label[id]} aria-label={label[id]} aria-pressed={panel === id} onClick={e => { e.stopPropagation(); pick?.(id); }}>
-          {panel === id && <motion.i className="hi" layoutId="pg-hi" transition={{ type: 'spring', stiffness: 600, damping: 40 }} />}
-          <Ic n={icon[id]} sw={2} />
-          {showAllLabels ? <span>{label[id]}</span> : panel === id && <motion.span initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }} transition={{ duration: 0.18 }}>{label[id]}</motion.span>}
-          {id === 'shelf' && count > 0 && <em>{count}</em>}
-          {id === 'inbox' && fresh > 0 && <em className="new">{fresh}</em>}
-          {id === 'friends' && waves > 0 && <em className="new">{waves}</em>}
-          {id === 'agent' && busy && panel !== 'agent' && <i className="busy" />}
-        </button>
-      ))}
-      {keys && !side && !top && <span className="kb pk">→</span>}
-    </div>
-  );
-}
-
 // ---- What a tab knew last ----
 
 const kept = new Map<string, unknown>();

@@ -4,7 +4,7 @@ import { choice, isGlass, notchChoice, readTheme, themePack, type Look } from '.
 import { LIQUID, MATERIALS, clearest, cssVars, finishOf, resolve, type Finish, type MaterialId, type Resolved } from '../ui/material';
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
-import { TEXT } from '../i18n/settings/studio';
+import { TEXT, wordOf } from '../i18n/settings/studio';
 import { buildMoonpackV2 } from './entry';
 import './studio.css';
 
@@ -20,6 +20,8 @@ export const PRESETS: Preset[] = [
   { id: 'harbour', name: 'Harbour', base: 'new', look: { accent: '#D9653B', material: 'titanium', stone: '', finish: { grain: 0.7 }, notch: 'pill', notchColor: '#1b1c22', notchRadius: 10 } },
   { id: 'letter', name: 'Old Letter', base: 'blood', look: { accent: '#A8412E', material: 'paper', stone: '#efe8da', finish: {}, notch: 'paper', notchColor: '', notchRadius: 14 } },
   { id: 'harvest', name: 'Harvest Moon', base: 'blood', look: { accent: '#D98A3A', material: 'frost', stone: '#2a1d12', finish: { gloss: 0.55 }, notch: 'frost', notchColor: '', notchRadius: 18 } },
+  { id: 'embers', name: 'Embers', base: 'blood', look: { accent: '', material: 'grain', stone: '', finish: {}, notch: 'pill', notchColor: '', notchRadius: 20 } },
+  { id: 'northern', name: 'Northern Light', base: 'new', look: { accent: '#3E8E9C', material: 'grain', stone: '', finish: { angle: 45 }, notch: 'pill', notchColor: '', notchRadius: 20 } },
 ];
 
 const vars = (x: Resolved) => cssVars(x) as CSSProperties;
@@ -52,10 +54,10 @@ function Light({ value, label, hint, onChange }: { value: number; label: string;
   );
 }
 
-const SLIDES: { k: Exclude<keyof Finish, 'angle'>; t: 'depth' | 'soft' | 'gloss' | 'grain' | 'clear' | 'blur' | 'corner'; min: number; max: number; show: (v: number) => string }[] = [
+const SLIDES: { k: Exclude<keyof Finish, 'angle'>; t: 'depth' | 'soft' | 'gloss' | 'grain' | 'clear' | 'blur' | 'corner' | 'glow'; min: number; max: number; show: (v: number) => string }[] = [
   { k: 'depth', t: 'depth', min: 0, max: 100, show: v => String(v) }, { k: 'soft', t: 'soft', min: 0, max: 100, show: v => String(v) },
   { k: 'gloss', t: 'gloss', min: 0, max: 100, show: v => String(v) }, { k: 'grain', t: 'grain', min: 0, max: 100, show: v => String(v) },
-  { k: 'clear', t: 'clear', min: 0, max: 60, show: v => String(v) }, { k: 'radius', t: 'corner', min: 4, max: 22, show: v => v + ' px' },
+  { k: 'tint', t: 'glow', min: 0, max: 100, show: v => String(v) }, { k: 'clear', t: 'clear', min: 0, max: 60, show: v => String(v) }, { k: 'radius', t: 'corner', min: 4, max: 22, show: v => v + ' px' },
 ];
 
 /** The picture that goes with a shared look: the same window and notch, drawn as they are. */
@@ -143,7 +145,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
           const x = resolve({ ...now, material: m, finish: { angle: look.finish.angle }, stone: m === look.material ? now.stone : '' });
           return (
             <button key={m} role="radio" aria-checked={look.material === m} className={'st-mat' + (look.material === m ? ' on' : '')} onClick={() => pick(m)}>
-              <span className="st-chip" style={vars(x)}><i /></span>{T[m]}
+              <span className="st-chip" style={vars(x)}><i /></span>{T[wordOf(m)]}
             </button>
           );
         })}
@@ -152,7 +154,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
       <div className="st-tune">
         <Light value={Math.round(f.angle)} label={T.light} hint={T.lightSub} onChange={angle => set({ angle })} />
         <div className="st-slides">
-          {SLIDES.map(({ k, t, min, max: most, show }) => {
+          {SLIDES.filter(s => s.k !== (look.material === 'grain' ? 'clear' : 'tint')).map(({ k, t, min, max: most, show }) => {
             const max = k === 'clear' ? clearest(look.material) * 100 : most;
             const unit = k === 'radius', v = Math.round(unit ? f[k] : f[k] * 100);
             return (

@@ -10,7 +10,9 @@ import { Moon, phase, phaseName } from '../ui/moon';
 import { Ic } from '../ui/icons';
 import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
-import { watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
+import { onWorn, watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
+import { stir } from '../ui/ember';
+import { Pager, TabBoard } from './tabs';
 import { keepPrefs } from '../ui/prefs';
 import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
@@ -29,7 +31,7 @@ import { say as palSay } from '../call/parts';
 import { LoadsPanel } from './loads';
 import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
-import { ClipPanel, FocusPanel, type DaySum, Pager, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useAwake, useStats, useWeather, type Panel } from './panels';
+import { ClipPanel, FocusPanel, type DaySum, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useAwake, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
@@ -47,6 +49,9 @@ import { Cards, addBlock, type Block } from '../ui/cards';
 let setMotion: (m: 'user' | 'always') => void = () => {};
 let setLookNow: (l: Look) => void = () => {};
 watchLook(l => { setMotion(motionMode(l)); setLookNow(l); });
+// what is set in the notch itself (the board of its tabs) shows at once, before the word of it has gone round the windows
+let setHere = localStorage.getItem('fm.look');
+onWorn(() => { const v = localStorage.getItem('fm.look'); if (v !== setHere) { setHere = v; setLookNow(getLook()); } });
 
 const L = lang();
 const T = i18n.T[L], PN = PALS[L];
@@ -1292,12 +1297,21 @@ function Notch() {
   const openInput = () => { setTyping(true); setPanel('agent'); api.notchFocus(); if (agent === 'moon') invoke('moon_warm').catch(() => {}); requestAnimationFrame(() => inputRef.current?.focus()); };
   /** The docked pet, for whichever card the notch shows. */
   const petAt = (size: number) => (docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={size} pet={packPet} /></Grab> : null);
+  // a notch of grain: its light blooms as it opens, follows the voice, and flows while an answer or a song is on
+  const wide0 = mode !== 'idle' && mode !== 'vol';
+  useEffect(() => { if (wide0) stir(pill.current, 'open'); }, [wide0]);
+  const heard = mode === 'dict' && dict?.state === 'listening' ? 0.2 + 0.8 * Math.min(1, levels[levels.length - 1] ?? 0) : mode === 'dict' && dict?.state === 'transcribing' ? 0.5 : mode === 'agent' && (ph === 'thinking' || ph === 'starting') ? 0.45 : mode === 'music' && playing ? 0.22 : 0;
+  useEffect(() => { stir(pill.current, heard); }, [heard]);
   const sideTabs = look.tabsPlace === 'side';
   const topTabs = look.tabsPlace === 'top';
-  const sideShape: 'row' | 'grid' | 'col' = pillH < 96 ? 'row' : pillH < list.length * 23 + 12 ? 'grid' : 'col';
+  const sideShape: 'icons' | 'col' = pillH < list.length * 28 + 32 ? 'icons' : 'col';
+  // the board the tabs are arranged on; it goes with the notch
+  const [board, setBoard] = useState<{ at?: Panel } | null>(null);
+  useEffect(() => { if (mode === 'idle') setBoard(null); }, [mode]);
   const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'loads' || (mode === 'agent' && opens));
   const [awake, setAwake] = useAwake();
-  const pager = pagerOn && <Pager panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} waves={pals.reduce((n, p) => n + p.unread + p.fresh, 0)} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
+  const boardOn = pagerOn && board && <TabBoard key={board.at ?? ''} look={look} at={board.at} close={() => setBoard(null)} />;
+  const pager = pagerOn && <Pager look={look} arrange={at => setBoard(b => (b && !at ? null : { at }))} panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} waves={pals.reduce((n, p) => n + p.unread + p.fresh, 0)} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
   const name = agents.find(a => a.id === agent)?.name ?? agent;
   const label = { idle: '', starting: startNote || T.starting, thinking: T.thinking, working: T.working, speaking: T.speaking, done: T.done, failed: T.failed }[ph];
@@ -1426,7 +1440,7 @@ function Notch() {
           </motion.div>
         )}
         {/* over the panel on every tab, the clock's too: the row is always the same one */}
-        {topTabs && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'due' && mode !== 'callin' && mode !== 'nudge' && mode !== 'upd' && pager}
+        {topTabs && !boardOn && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'due' && mode !== 'callin' && mode !== 'nudge' && mode !== 'upd' && pager}
         {(mode === 'idle' || mode === 'peek') && (
       <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
@@ -1604,7 +1618,7 @@ function Notch() {
             )}
           </motion.div>
         )}
-        {!sideTabs && !topTabs && pager}
+        {boardOn || (!sideTabs && !topTabs && pager)}
         </div>
       </div>
       {calls.call && desk && <CallIsle c={calls.call} d={desk} box={isleRef} radius={look.place === 'top' ? 0 : Math.min(16, cornerOf('idle', look.notchRadius))} />}

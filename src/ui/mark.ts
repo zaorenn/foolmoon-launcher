@@ -1,10 +1,16 @@
 // The FoolMoon mark in pieces, cut from the one drawing the icons are made of (kit/icons/launcher.svg), so the
 // pet, the first run and the logo are the same character. The eyes and the line in the bar stay out: they are live.
 import big from '../../crates/foolmoon-core/kit/icons/launcher.svg?raw';
+import { coatOf, wearMark } from './logowear';
+import type { Resolved } from './material';
 import small from '../../crates/foolmoon-core/kit/icons/launcher-small.svg?raw';
 
+/** The eyes and the line in the bar, which are live, in the same material. */
+export const markInks = (x: Pick<Resolved, 'material' | 'tokens'>) => { const c = coatOf(x); return { eyes: c?.eyes ?? EYE.fill, line: c?.line ?? LINE.fill, halo: x.tokens.accent }; };
+
 const uri = (svg: string) => 'data:image/svg+xml,' + encodeURIComponent(svg.replace('width="512" height="512"', 'width="1024" height="1024"'));
-export const MARK = { big: uri(big), small: uri(small) };
+/** The mark as a picture `size` pixels large, in the material the windows wear. */
+export const markFor = (x: Pick<Resolved, 'material' | 'tokens'>, size: number) => uri(wearMark(size <= 36 ? small : big, coatOf(x), size));
 
 export type Pieces = { back: string; moon: string; front: string; bar: string; star: string };
 /** The moon's centre in the drawing's 128-unit box. */
@@ -12,12 +18,12 @@ export const MX = 64, MY = 60;
 export const EYE = { x: [54.5, 73.5], y: 52.5, w: 6, h: 13, fill: '#FFF6F2' };
 export const LINE = { x: 64, y: 92.5, w: 34, h: 5.5, fill: '#F0444A' };
 
-const cut = new Map<boolean, Pieces>();
+const cut = new Map<string, Pieces>();
 /** `bare`: without the bar, for a pet that already sits in the notch. */
-export function pieces(bare = false): Pieces {
-  const hit = cut.get(bare);
+export function pieces(bare = false, x?: Pick<Resolved, 'material' | 'tokens'>): Pieces {
+  const key = `${bare}${x?.material}${x?.tokens.accent}${x?.tokens.ink1}`, hit = cut.get(key);
   if (hit) return hit;
-  const doc = new DOMParser().parseFromString(bare ? small : big, 'image/svg+xml');
+  const doc = new DOMParser().parseFromString(wearMark(bare ? small : big, x ? coatOf(x) : null, 0), 'image/svg+xml');
   const root = doc.documentElement;
   root.setAttribute('viewBox', '0 0 128 128');
   if (bare) {
@@ -37,7 +43,8 @@ export function pieces(bare = false): Pieces {
     return s;
   };
   const out = { back: only('back'), moon: only('moon'), front: only('front'), bar: only('bar'), star: only('star') };
-  cut.set(bare, out);
+  if (cut.size > 6) cut.clear();
+  cut.set(key, out);
   return out;
 }
 

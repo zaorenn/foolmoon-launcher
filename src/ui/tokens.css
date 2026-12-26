@@ -93,6 +93,17 @@ button{font:inherit;color:inherit}
 :root[data-frosted] .slab{background:var(--sheen),var(--grain-img)}
 /* nothing is behind the page that could blur what shows through: then nothing does */
 :root[data-solid="1"] .slab{background:var(--sheen),var(--grain-img),var(--stone)}
+/* the live light of grain (ember.ts): over the picture it stands in for, under the specks and everything else */
+.silkl{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;contain:strict}
+.silkl canvas{position:absolute;display:block}
+.silkl::after{content:"";position:absolute;inset:0;background:var(--sheen),var(--specks)}
+:root[data-mat=grain]:not([data-tbar]) .slab{isolation:isolate}
+:root[data-mat=grain][data-tbar] body{position:relative;isolation:isolate}
+/* Grain: the glow is in the window's stone, so what lies on it lets it through; a card is a lighter place in it, a field a darker one. */
+:root[data-mat=grain] body:not(.notch){
+  --bump:linear-gradient(135deg,color-mix(in srgb,var(--stone) 74%,rgb(255 255 255 / .34)),color-mix(in srgb,var(--stone) 78%,rgb(255 255 255 / .16)));--sunk:color-mix(in srgb,var(--canvas) 74%,transparent);--raise:color-mix(in srgb,var(--stone) 72%,rgb(255 255 255 / .16));
+  --raise-1:inset 0 0 0 1px rgb(255 255 255 / .035),inset -.5px 1px 0 rgb(255 255 255 / .07);
+  --raise-2:inset 0 0 0 1px rgb(255 255 255 / .045),inset -.5px 1px 0 rgb(255 255 255 / .09)}
 /* a knob is what the hand holds: nothing shows through it */
 :root[data-liquid] body:not(.notch) input[type=range]::-webkit-slider-thumb{background:color-mix(in srgb,#fff 94%,var(--stone));box-shadow:0 1px 4px rgb(0 0 0 / .35)}
 /* what stays in place while the page goes by under it blurs what goes by */

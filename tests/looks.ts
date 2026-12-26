@@ -9,5 +9,5 @@ const OWN: Partial<Choice>[] = [
 ];
 export const looks = () => (['blood', 'new'] as const).flatMap(base => MATERIALS.flatMap(material => OWN.map(o => {
   const choice: Choice = { base, material, finish: {}, ...o }, x = resolve(choice);
-  return { choice, look: { material: x.material, tokens: x.tokens, relief: x.relief, glass: x.glass } };
+  return { choice, look: { material: x.material, tokens: x.tokens, relief: x.relief, glass: x.glass, ...(x.wash && { wash: x.wash }) } };
 })));

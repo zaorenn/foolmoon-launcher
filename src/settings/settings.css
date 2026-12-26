@@ -536,6 +536,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .nl-pill.m-frost{background:rgb(240 235 240 / .32);backdrop-filter:blur(20px);box-shadow:var(--n-glow,0 0 #0000),inset 0 0 0 1px rgb(255 255 255 / .25),0 10px 24px -10px #000}
 .nl-pill.m-paper{color:#3a2c1e;background:#efe6d6;box-shadow:var(--n-glow,0 0 #0000),0 10px 22px -10px #000a}
 .nl-pill.m-minimal{height:6px;width:64px;margin-left:-32px;margin-top:6px;background:rgb(255 255 255 / .3);box-shadow:var(--n-glow,none)}
+.nl-pill,.nl-mat{--nl-ember:radial-gradient(130% 130% at 96% 100%,color-mix(in oklab,var(--acc) 78%,#000),color-mix(in oklab,var(--acc) 34%,#000) 45%,transparent 78%),#0d0808}
+.nl-pill.m-grain{color:#f6ecea;background:var(--nl-ember);box-shadow:var(--n-glow,0 0 #0000),0 10px 24px -10px #000}
 .nl-pill.m-perch{color:#f4f6fb;background:linear-gradient(180deg,rgb(255 255 255 / .14),rgb(8 10 16 / .25)),rgb(14 16 24 / .86);backdrop-filter:blur(22px) saturate(1.65);box-shadow:var(--n-glow,0 0 #0000),inset 0 1px 0 rgb(255 255 255 / .3),inset 0 0 0 1px rgb(255 255 255 / .14),0 14px 28px -10px rgb(0 0 0 / .85)}
 .nl-pill.over{outline:2px solid var(--acc);outline-offset:3px}
 .nl-in{display:flex;align-items:center;gap:7px;font-family:inherit;font-weight:600;font-size:12px;line-height:1;font-variant-numeric:tabular-nums;pointer-events:none}
@@ -559,6 +561,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .nl-mat.m-frost .nl-sw{background:linear-gradient(135deg,#e9e4ec,#cfc8d6);filter:saturate(.6)}
 .nl-mat.m-paper .nl-sw{background:#efe6d6;box-shadow:inset 0 0 0 1px rgb(60 40 20 / .15)}
 .nl-mat.m-minimal .nl-sw{height:4px;margin:6px 0;background:var(--ink3)}
+.nl-mat.m-grain .nl-sw{background:var(--nl-ember)}
 .nl-mat.m-perch .nl-sw{background:linear-gradient(180deg,rgb(255 255 255 / .22),rgb(14 16 24 / .92));box-shadow:inset 0 1px 0 rgb(255 255 255 / .42),inset 0 0 0 1px rgb(255 255 255 / .16)}
 .nl-tabs{display:flex;gap:6px;flex-wrap:wrap;list-style:none;padding:0;margin:0}
 .nl-tab{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 8px;border:0;border-radius:10px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:500 var(--f2) var(--font);cursor:grab;user-select:none;touch-action:none}

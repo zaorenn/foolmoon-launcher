@@ -73,3 +73,32 @@ test('the size setting draws the notch larger and the area that takes clicks gro
   expect(Math.abs(last.w - pill.width)).toBeLessThan(2);
   expect(Math.abs(last.x - pill.x)).toBeLessThan(2);
 });
+
+test('every tab says its name, and the board in the notch arranges them', async ({ page }) => {
+  const w = await opened(page, { notch: 'pill', tabs: ['now', 'agent', 'weather', 'clip', 'focus'], weather: true, shelf: false });
+  const row = page.locator('.pager .pg');
+  await expect(row.locator('.pn').first()).toBeVisible();
+  // each is wide and high enough to hit without aiming, and no name is cut
+  for (const b of await row.all()) { const r = (await b.boundingBox())!; expect(r.width).toBeGreaterThan(30); expect(r.height).toBeGreaterThan(38); }
+  expect(await row.locator('.pn').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent))).toEqual([]);
+  await page.locator('.pager').getByRole('button', { name: 'Weather' }).click({ button: 'right' });
+  const board = page.locator('.tboard');
+  await expect(board).toBeVisible();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('fm.look')!));
+  // a colour of its own, one step to the left, then off
+  await board.locator('.tbdot').nth(3).click();
+  expect(Object.keys((await saved()).tabTint)).toEqual(['weather']);
+  await board.getByRole('button', { name: 'Weather', exact: true }).focus();
+  const at = await board.locator('.tbtab').evaluateAll(els => els.findIndex(e => e.getAttribute('aria-label') === 'Weather'));
+  await page.keyboard.press('ArrowLeft');
+  expect((await saved()).tabs.indexOf('weather')).toBe(at - 1);
+  await board.getByRole('button', { name: 'Hide' }).click();
+  expect((await saved()).weather).toBe(false);
+  await board.getByRole('button', { name: 'Show the Weather tab' }).click();
+  expect((await saved()).weather).toBe(true);
+  await board.getByRole('button', { name: 'Large' }).click();
+  await board.getByRole('button', { name: 'Current' }).click();
+  await board.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.pager.n-on.z-l .pn')).toHaveCount(1);
+  void w;
+});

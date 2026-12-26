@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { lang } from './bridge';
+import { stir } from './ember';
 import './titlebar.css';
 
 /**
@@ -34,4 +35,8 @@ export function titleBar(name = '') {
   addEventListener('blur', front);
   document.documentElement.dataset.tbar = '1';
   document.body.prepend(bar);
+  // a window of grain lights up as it opens (nothing in any other)
+  const lights = () => { if (!document.hidden) setTimeout(() => stir(document.body, 'open'), 40); };
+  document.addEventListener('visibilitychange', lights);
+  lights();
 }

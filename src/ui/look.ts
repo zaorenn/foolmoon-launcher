@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, on, settings } from './bridge';
 import type { Edge, Face, Pattern, SpringId } from './ndress';
 import { setPane } from './glass';
+import { setSilk, silk } from './ember';
 import { LIQUID, MATERIALS, cssVars, finishOf, hexRgb, resolve, type Choice, type Glass, type Finish, type MaterialId, type Resolved } from './material';
 
 /**
@@ -54,7 +55,7 @@ export type Look = {
   font: number; // percent
   compact: boolean;
   width: number; // launcher width in px
-  notch: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal' | 'perch';
+  notch: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal' | 'perch' | 'grain';
   /** The solid notch's colour; '' is the theme's own near-black. */
   notchColor: string;
   /** Custom corner radius for the resting notch pill in px (10–32, default 18). */
@@ -110,6 +111,10 @@ export type Look = {
   tabs: TabId[];
   /** Where the open notch shows its category tabs: inside as a bottom row, a top segmented bar, or beside the notch as a labeled column. */
   tabsPlace?: 'inside' | 'top' | 'side';
+  /** Which tabs say their name: all of them, the open one, or none; how large they are; and a colour of its own for one. */
+  tabNames?: 'all' | 'on' | 'none';
+  tabSize?: 's' | 'm' | 'l';
+  tabTint?: Partial<Record<TabId, string>>;
   /** Pulled away from its edge and let go, the notch flies off the screen until it is pulled back. */
   fling?: boolean;
   /** The shelf opens as soon as something is picked up anywhere on the screen. */
@@ -142,6 +147,19 @@ export const withLoads = (order: TabId[], on: boolean): TabId[] => {
   const i = order.indexOf('shelf') + 1 || order.indexOf('agent') + 1 || order.length;
   return [...order.slice(0, i), 'loads', ...order.slice(i)];
 };
+
+/** Always there. */
+export const LOCKED_TABS: TabId[] = ['now', 'agent'];
+/** The tabs that are on, in order, as the look says them (the old switches included). */
+export function tabsOf(l: Look): TabId[] {
+  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : p === 'inbox' ? l.inbox !== false : p === 'friends' ? l.friends !== false : p === 'loads' ? l.loads !== false : true);
+  const base = l.tabs?.length ? l.tabs : (['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]);
+  const out = base.filter((p, i) => base.indexOf(p) === i && on(p));
+  for (const p of LOCKED_TABS) if (!out.includes(p)) out.unshift(p);
+  return withLoads(withFriends(withInbox(out, on('inbox')), on('friends')), on('loads'));
+}
+/** These tabs, in this order, and no others. */
+export const tabsPatch = (t: TabId[]): Partial<Look> => ({ tabs: t, shelf: t.includes('shelf'), weather: t.includes('weather'), sys: t.includes('sys'), inbox: t.includes('inbox'), friends: t.includes('friends'), loads: t.includes('loads') });
 
 export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: true, inbox: true, friends: true, loads: true, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'inbox', 'shelf', 'weather', 'clip', 'focus', 'sys'], tabsPlace: 'inside', tabOpen: 'smart' };
 
@@ -183,14 +201,14 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
   const o = raw as Old, out: Old = {};
   for (const k of KEPT) if (k in o && o[k] !== null && o[k] !== undefined) out[k] = o[k];
   if (Array.isArray(o.tabs) && !('sys' in o)) out.sys = (o.tabs as unknown[]).includes('sys');
-  if (o.v === 2 || (o.finish && typeof o.finish === 'object') || ['moonstone', 'obsidian', 'ceramic', 'titanium', 'crystal'].includes(str(o.material))) {
+  if (o.v === 2 || (o.finish && typeof o.finish === 'object') || ['moonstone', 'obsidian', 'ceramic', 'titanium', 'crystal', 'grain'].includes(str(o.material))) {
     if (MATERIALS.includes(o.material as MaterialId)) out.material = o.material;
     if (typeof o.stone === 'string') out.stone = o.stone;
     if (o.finish && typeof o.finish === 'object') out.finish = o.finish;
@@ -268,6 +286,8 @@ export function notchChoice(of: Look, t: Theme): Choice {
   const f: Partial<Finish> = { angle: l.finish.angle };
   if (l.notch === 'perch') return { ...base, material: 'glass', stone: '#0e1018', finish: { ...f, clear: 0.16, gloss: 0.72, depth: 0.55 } };
   if (l.notch === 'glass' || l.notch === 'frost') return { ...base, material: l.notch, stone: l.stone || t.colors.tint, finish: { ...f, clear: l.notch === 'glass' ? 0.14 : 0.08 } };
+  // the glow and the grain are those the windows have, if they are of grain too
+  if (l.notch === 'grain') return { ...base, material: 'grain', stone: own, finish: l.material === 'grain' ? { ...f, tint: l.finish.tint, grain: l.finish.grain } : f };
   if (l.notch === 'paper') return { ...base, material: 'paper', stone: l.material === 'paper' ? l.stone : '', finish: f };
   // the card: a sheet of warm white paper, the way a note in MoonNotes looks
   if (l.notch === 'card') return { ...base, material: 'paper', stone: '#f6f2ef', finish: { ...f, depth: 0.35 } };
@@ -287,6 +307,8 @@ function paint() {
   const vars = cssVars(x);
   vars['--fz'] = String(Math.min(1.25, Math.max(0.85, l.font / 100)));
   vars['--notch-r'] = `${Math.min(32, Math.max(10, Math.round(l.notchRadius || 18)))}px`;
+  if (x.wash) vars['--wash'] = silk(x.wash, x.tokens.canvas) || vars['--wash'];
+  setSilk(x.wash, x.tokens.canvas, calm || game || l.anim !== 'full');
   // only what changed: setting a variable on the root makes the whole page look its styles up again
   for (const [k, v] of Object.entries(vars)) if (painted[k] !== v) r.style.setProperty(k, v);
   painted = vars;
@@ -295,7 +317,11 @@ function paint() {
   r.style.colorScheme = x.tokens.light ? 'light' : 'dark';
   setPane(LIQUID.includes(x.material) && x.finish.clear > 0.01 ? x.glass : null);
   frameLook(x);
+  for (const f of [...dressed]) f();
 }
+const dressed = new Set<() => void>();
+/** `f` runs whenever the windows' material or colours may have changed. */
+export const onWorn = (f: () => void) => { dressed.add(f); return () => { dressed.delete(f); }; };
 
 /** The window's own frame and what Windows puts behind it follow the material too. */
 function frameLook(x: Resolved) {

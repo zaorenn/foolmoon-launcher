@@ -5,7 +5,7 @@ import { PLAY } from './plays';
 import { DO, SNAP } from './callers';
 import type { Page } from '@playwright/test';
 
-const MATERIALS = ['moonstone', 'glass', 'frost', 'obsidian', 'ceramic', 'titanium', 'paper', 'crystal'];
+const MATERIALS = ['moonstone', 'glass', 'frost', 'obsidian', 'ceramic', 'titanium', 'paper', 'crystal', 'grain'];
 
 /** What is wrong on the page as it stands, in short lines. */
 const look = (page: Page) => page.evaluate(() => {
@@ -29,6 +29,9 @@ const look = (page: Page) => page.evaluate(() => {
     for (let e: Element | null = el; e; e = e.parentElement) {
       const s = getComputedStyle(e), b = parse(s.backgroundColor), img = s.backgroundImage;
       if (img !== 'none') {
+        // the light in grain is a picture, and never brighter than --glow
+        const lit = img.includes('data:image/webp') && parse(getComputedStyle(document.documentElement).getPropertyValue('--glow').trim());
+        if (lit) { const b = parse(s.backgroundColor)!; return c.flatMap(x => [over(x, lit), over(x, b)]); }
         if (/url\(/.test(img.replace(/url\("data:image\/(svg|png)[^)]*\)/g, ''))) return [];
         // one more layer of a gradient at a time: the ink has to stand on each of its colours
         for (const layer of img.split(/,\s*(?=(?:repeating-)?(?:linear|radial|conic)-gradient)/)) {

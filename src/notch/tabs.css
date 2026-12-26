@@ -1,0 +1,67 @@
+/* The open notch's tabs (tabs.tsx): a sign with its name under it, each as wide as the next, so all of them are in sight and easy to hit */
+.pager{--pi:15px;--ph:42px;display:flex;align-items:center;justify-content:center;gap:1px;padding-top:7px;user-select:none}
+.pager.z-s{--pi:13px;--ph:36px}.pager.z-l{--pi:18px;--ph:50px}
+.pager.n-none{--ph:30px}.pager.n-on{--ph:30px}.pager.z-l:is(.n-none,.n-on){--ph:36px}.pager.z-s:is(.n-none,.n-on){--ph:26px}
+.pg{position:relative;isolation:isolate;flex:1 1 0;min-width:0;height:var(--ph);padding:0;border:0;background:none;border-radius:var(--r2);color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:default;font:500 10px/1.15 var(--font);transition:color var(--d1),transform var(--d2) var(--out)}
+.n-on .pg{flex-direction:row;gap:6px;flex-basis:auto;font-size:11.5px}
+.n-on .pg.on{flex:0 0 auto;padding:0 11px}
+.pg::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--ink);opacity:0;transition:opacity var(--d1)}
+.pg:not(.on):hover::before{opacity:.07}
+.pg:not(.on):hover{color:var(--ink)}
+.pg:active .pi{transform:scale(.88)}
+.pg.on{color:var(--ink)}
+.pi{position:relative;display:grid;place-items:center;transition:transform var(--d2) var(--out);color:var(--tab,inherit)}
+.pg[style*="--tab"] .pi{color:color-mix(in oklab,var(--tab) 74%,var(--ink))}
+.pi svg{width:var(--pi);height:var(--pi);display:block}
+.pn{max-width:100%;overflow:hidden;text-overflow:clip;white-space:nowrap;letter-spacing:-.012em}
+.z-s .pg{font-size:9.5px}.z-l .pg{font-size:11px}
+.pg .hi{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--bump);box-shadow:var(--raise-1)}
+.pg em{position:absolute;left:calc(100% - 5px);top:-5px;min-width:14px;height:14px;padding:0 3.5px;box-sizing:border-box;border-radius:7px;background:var(--float,var(--raise));box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink);font:600 9.5px/14px var(--font);text-align:center;font-variant-numeric:tabular-nums}
+.pg em.new{background:var(--acc);box-shadow:none;color:var(--on-acc)}
+.pg .busy{position:absolute;right:-5px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--acc2);animation:talkp 1.4s var(--beat) infinite;will-change:transform,opacity}
+.pg-edit{flex:none;width:24px;height:var(--ph);margin-left:3px;padding:0;border:0;border-radius:var(--r2);background:none;color:var(--ink3);display:grid;place-items:center;transition:color var(--d1)}
+.pg-edit:hover{color:var(--ink)}
+.pg-edit svg{width:13px;height:13px}
+.pager .pk{flex:none;height:17px;min-width:17px;padding:0 4px;margin:0 3px;font-size:var(--f1);color:var(--ink3)}
+.pager.top{padding:0 0 7px;margin-bottom:7px;border-bottom:1px solid var(--line)}
+/* beside the notch */
+.pager.side{padding:0}
+.pager.side-icons{display:grid;grid-template-columns:repeat(4,31px);gap:1px}
+.pager.side-icons :is(.pg,.pg-edit){width:31px;height:28px;margin:0}
+.pager.side-col{flex-direction:column;align-items:stretch;width:112px}
+.pager.side-col .pg{flex:none;flex-direction:row;justify-content:flex-start;gap:8px;height:27px;padding:0 9px;font-size:11.5px}
+.pager.side-col .pg-edit{width:100%;height:20px;margin:0}
+/* the card wears its row as before: a line above it, and one under the tab that is open */
+:root[data-notch=card] .pager:not(.top,.side){margin-top:5px;padding-top:6px;border-top:1px solid var(--line)}
+:root[data-notch=card] .pg{font-weight:600}
+:root[data-notch=card] .pager:not(.side) .pg .hi{inset:auto 26% 0;height:2px;border-radius:1px;background:var(--tab,var(--ink));box-shadow:none}
+:root[data-notch=card] .side-pager .pg .hi{box-shadow:none}
+
+/* ---- the board ---- */
+.pager.tboard{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:412px}
+.tbrow{display:flex;gap:2px}
+.tbtab{position:relative;flex:1 1 0;min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:500 10px/1.15 var(--font);letter-spacing:-.012em;cursor:grab;touch-action:none}
+.tbtab:active{cursor:grabbing}
+.tbtab span{max-width:100%;overflow:hidden;white-space:nowrap}
+.tbtab svg{width:15px;height:15px;color:color-mix(in oklab,var(--tab,var(--ink)) 74%,var(--ink))}
+.tbtab.on{box-shadow:inset 0 0 0 1.5px var(--acc2)}
+.tbline{display:flex;align-items:center;gap:5px;min-height:24px}
+.tbline small{font:500 var(--f1) var(--font);color:var(--ink2);margin-right:3px;white-space:nowrap}
+.tbline .sp{flex:1}
+.tbdot{flex:none;width:18px;height:18px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .16);transition:transform var(--d2) var(--out)}
+.tbdot:hover{transform:scale(1.14)}
+.tbdot.own{background:linear-gradient(135deg,var(--ink) 50%,var(--sunk) 50%)}
+.tbdot.on{box-shadow:0 0 0 2px var(--stone),0 0 0 3.5px var(--ink)}
+.tbbtn{flex:none;height:24px;padding:0 9px;border:0;border-radius:var(--r1);display:inline-flex;align-items:center;gap:5px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:500 var(--f1) var(--font)}
+.tbbtn.go{margin-left:auto;background:var(--acc);box-shadow:none;color:var(--on-acc);font-weight:600}
+.tbline.segs{flex-wrap:wrap;row-gap:6px;column-gap:10px}
+.tbseg{display:inline-flex;align-items:center}
+.tbseg button{height:22px;padding:0 7px;border:0;background:var(--sunk);color:var(--ink2);font:500 var(--f1) var(--font)}
+.tbseg button:first-of-type{border-radius:var(--r1) 0 0 var(--r1)}.tbseg button:last-of-type{border-radius:0 var(--r1) var(--r1) 0}
+.tbseg button.on{background:var(--ink);color:var(--stone)}
+.pill.peek:has(.pager:not(.side)){width:440px;padding:0 14px 8px}
+.pill.peek:has(.pager.top){padding:9px 14px 4px}
+.pill.peek:has(.pager:not(.side))>.pin>.bar{padding-inline:0}
+/* the signs beside a low notch keep their own height, and hang from the edge the notch hangs from */
+.side-pager.s-icons{bottom:auto}
+.stage.low .side-pager.s-icons{top:auto;bottom:0}

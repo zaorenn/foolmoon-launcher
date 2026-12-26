@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getLook, themePayload } from '../ui/look';
 import type { MaterialId } from '../ui/material';
-import { TEXT as STUDIO_T } from '../i18n/settings/studio';
+import { TEXT as STUDIO_T, wordOf } from '../i18n/settings/studio';
 import * as i18n from '../i18n/settings/applooks';
 
 type Own = { id: string; name: string; own: string | null; material: MaterialId | null };
-const MATERIALS: MaterialId[] = ['moonstone', 'obsidian', 'ceramic', 'paper', 'glass', 'frost', 'crystal', 'titanium'];
+const MATERIALS: MaterialId[] = ['moonstone', 'obsidian', 'ceramic', 'paper', 'glass', 'frost', 'crystal', 'titanium', 'grain'];
 
 /**
  * Each FoolMoon app follows the shared look, or wears one of its own (`theme.<app>.json`, crates/foolmoon-core): pick a
@@ -34,7 +34,7 @@ export function AppLooks({ L, flash }: { L: 'tr' | 'en'; flash: (s: string) => v
         {apps?.map(a => (
           <div key={a.id} className="al-row" data-app={a.id}>
             <span className="al-dot" style={a.own ? { background: a.own } : undefined} aria-hidden="true" />
-            <span className="al-name">{a.name}<small>{a.material ? ST[a.material] : a.own ? T.own : T.shared}</small></span>
+            <span className="al-name">{a.name}<small>{a.material ? ST[wordOf(a.material)] : a.own ? T.own : T.shared}</small></span>
             <select
               className="sel al-mat"
               aria-label={`${a.name} ${T.material}`}
@@ -42,7 +42,7 @@ export function AppLooks({ L, flash }: { L: 'tr' | 'en'; flash: (s: string) => v
               onChange={e => e.target.value ? give(a, { material: e.target.value as MaterialId }) : back(a)}
             >
               <option value="">{T.shared}</option>
-              {MATERIALS.map(m => <option key={m} value={m}>{ST[m]}</option>)}
+              {MATERIALS.map(m => <option key={m} value={m}>{ST[wordOf(m)]}</option>)}
             </select>
             <label className="swc pick" title={T.colour} aria-label={T.colour}><input type="color" value={a.own || getLook().accent || '#e5383b'} onChange={e => give(a, { accent: e.target.value })} /></label>
             <button className="btn" onClick={() => give(a, { material: getLook().material, accent: getLook().accent })}>{T.give}</button>

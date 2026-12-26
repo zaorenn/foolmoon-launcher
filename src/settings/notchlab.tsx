@@ -13,29 +13,19 @@ import { Moon } from '../ui/moon';
 import { TAB_IDS, withFriends, withInbox, withLoads, type Look, type TabId } from '../ui/look';
 import { DRESS_KEYS, EDGES, FACE, FACES, NOTCH_LOOKS, PATTERNS, SPRINGS, decoClass, dressVars, glowOf, paleNotch, springOf, widthOf, worn, type NotchLook } from '../ui/ndress';
 import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
-import { NOTCHES, isGlass, notchFits } from '../ui/look';
+import { LOCKED_TABS, NOTCHES, isGlass, notchFits, tabsOf, tabsPatch } from '../ui/look';
 import { TEXT } from '../i18n/settings/notchlab';
 
 type Words = (typeof TEXT)['tr'];
 type Mat = Look['notch'];
-const MATS: Mat[] = ['card', 'pill', 'glass', 'frost', 'paper', 'minimal', 'perch'];
+const MATS: Mat[] = ['card', 'pill', 'glass', 'frost', 'paper', 'minimal', 'perch', 'grain'];
 const PLACES: Look['place'][] = ['island', 'top', 'bottom'];
 const IDLE: Look['idleShow'][] = ['clock', 'date', 'moon'];
 /** Paints beside the notch's own colours; one dropped on another mixes a new one. */
 const PAINTS = ['#a81f2b', '#d9632f', '#e0b23c', '#3f7d4e', '#1d6f78', '#2f55b0', '#6a3fa0', '#b8487a', '#f1efec', '#8a8f98'];
-const LOCKED: TabId[] = ['now', 'agent'];
 const ICON: Record<TabId, string> = { now: 'moon', agent: 'sparkle', inbox: 'chats', friends: 'people', loads: 'down', shelf: 'box', weather: 'sun', clip: 'clip', focus: 'timer', sys: 'chip' };
 /** Where each place puts the small notch on the small desk, from its top (px). */
 const Y: Record<Look['place'], number> = { island: 34, top: 0, bottom: 128 };
-
-/** The tabs that are on, in order, as the look says them (the old switches included). */
-export function tabsOf(l: Look): TabId[] {
-  const on = (p: TabId) => (p === 'shelf' ? l.shelf : p === 'weather' ? l.weather : p === 'sys' ? l.sys : p === 'inbox' ? l.inbox !== false : p === 'friends' ? l.friends !== false : p === 'loads' ? l.loads !== false : true);
-  const base = l.tabs?.length ? l.tabs : (['now', 'agent', 'shelf', 'weather', 'sys'] as TabId[]);
-  const out = base.filter((p, i) => base.indexOf(p) === i && on(p));
-  for (const p of LOCKED) if (!out.includes(p)) out.unshift(p);
-  return withLoads(withFriends(withInbox(out, on('inbox')), on('friends')), on('loads'));
-}
 
 /** The ready looks beside windows of liquid glass: the same dresses, on a notch of glass. */
 const inGlass: NotchLook[] = NOTCH_LOOKS.map(p => (notchFits(p.look.notch, true) ? p : { ...p, look: { ...p.look, notch: 'glass' } }));
@@ -62,8 +52,8 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
 
   // where a drop of the notch lands: the nearest of the three places
   const nearest = (y: number) => PLACES.reduce((a, b) => (Math.abs(Y[b] - y) < Math.abs(Y[a] - y) ? b : a));
-  const setTabs = (t: TabId[]) => upd({ tabs: t, shelf: t.includes('shelf'), weather: t.includes('weather'), sys: t.includes('sys'), inbox: t.includes('inbox'), friends: t.includes('friends'), loads: t.includes('loads') });
-  const toggle = (p: TabId) => { if (!LOCKED.includes(p)) setTabs(tabs.includes(p) ? tabs.filter(x => x !== p) : [...tabs, p]); };
+  const setTabs = (t: TabId[]) => upd(tabsPatch(t));
+  const toggle = (p: TabId) => { if (!LOCKED_TABS.includes(p)) setTabs(tabs.includes(p) ? tabs.filter(x => x !== p) : [...tabs, p]); };
 
   // the corner: dragged sideways, it rounds the notch from 10 to 32 px
   // the grip under the notch: pulled down it grows, pushed up it shrinks (85–120 %)
@@ -160,7 +150,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
     { id: 'face', name: T.faceTitle, icon: 'type', toys: FACES.map(v => toy('f-' + v, T.faces[v], (look.notchFace ?? '') === v, <b style={FACE[v] ? { fontFamily: FACE[v] } : undefined}>Aa</b>, () => upd({ notchFace: v }))) },
     { id: 'spring', name: T.springTitle, icon: 'pulse', toys: SPRINGS.map(v => toy('s-' + v, T.springs[v], (look.notchSpring ?? 'normal') === v, ic({ normal: 'move', calm: 'moon', springy: 'pulse', snap: 'arrow' }[v]), () => upd({ notchSpring: v }))) },
     { id: 'idle', name: T.idleTitle, icon: 'eye', toys: IDLE.map(v => toy('i-' + v, T[v], look.idleShow === v, ic(v === 'clock' ? 'timer' : v === 'date' ? 'list' : 'moon'), () => upd({ idleShow: v }))) },
-    { id: 'tabs', name: T.tabsTitle, icon: 'app', toys: [...TAB_IDS.filter(p => !LOCKED.includes(p)).map(p => toy('t-' + p, T[p], tabs.includes(p), ic(ICON[p]), () => toggle(p))),
+    { id: 'tabs', name: T.tabsTitle, icon: 'app', toys: [...TAB_IDS.filter(p => !LOCKED_TABS.includes(p)).map(p => toy('t-' + p, T[p], tabs.includes(p), ic(ICON[p]), () => toggle(p))),
       ...(['inside', 'top', 'side'] as const).map(v => toy('tp-' + v, v === 'inside' ? T.tabsInside : v === 'top' ? T.tabsTop : T.tabsSide, (look.tabsPlace ?? 'inside') === v, ic(v === 'inside' ? 'notch' : v === 'top' ? 'up' : 'next'), () => upd({ tabsPlace: v }))),
       ...(['smart', 'last', 'first'] as const).map(v => toy('o-' + v, T[v], look.tabOpen === v, ic(v === 'smart' ? 'bulb' : v === 'last' ? 'back' : 'star'), () => upd({ tabOpen: v })))] },
     { id: 'does', name: T.doesTitle, icon: 'tune', toys: [flip('hoverOpen', 'move'), flip('fling', 'arrow'), flip('reach', 'box'), flip('wheel', 'refresh'), flip('fsHide', 'full'), flip('hideApps', 'hide'),
@@ -249,6 +239,14 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
           </div>
         </div>
         <div className="nl-field">
+          <h4>{T.tabNamesTitle}</h4>
+          <div className="seg">{(['all', 'on', 'none'] as const).map(v => <button key={v} aria-pressed={(look.tabNames ?? 'all') === v} className={(look.tabNames ?? 'all') === v ? 'on' : ''} onClick={() => upd({ tabNames: v })}>{T.tabNames[v]}</button>)}</div>
+        </div>
+        <div className="nl-field">
+          <h4>{T.tabSizeTitle}</h4>
+          <div className="seg">{(['s', 'm', 'l'] as const).map(v => <button key={v} aria-pressed={(look.tabSize ?? 'm') === v} className={(look.tabSize ?? 'm') === v ? 'on' : ''} onClick={() => upd({ tabSize: v })}>{T.tabSizes[v]}</button>)}</div>
+        </div>
+        <div className="nl-field">
           <h4>{T.sizeTitle}<small>{Math.round(scale * 100)}%</small></h4>
           <div className="nl-slider">
             <input type="range" min={0.85} max={1.2} step={0.05} value={scale} style={{ '--v': (scale - 0.85) / (1.2 - 0.85) } as React.CSSProperties} aria-label={T.sizeTitle} onChange={e => upd({ notchScale: +e.target.value })} />
@@ -299,7 +297,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
       <div className="nl-row">
         <h4>{T.tabsTitle}<small>{T.tabsSub}</small></h4>
         <Reorder.Group axis="x" values={tabs} onReorder={setTabs} className="nl-tabs">
-          {tabs.map((p, i) => <Tab key={p} p={p} n={i + 1} T={T} locked={LOCKED.includes(p)} onTap={() => toggle(p)} />)}
+          {tabs.map((p, i) => <Tab key={p} p={p} n={i + 1} T={T} locked={LOCKED_TABS.includes(p)} onTap={() => toggle(p)} />)}
         </Reorder.Group>
         {off.length > 0 && (
           <div className="nl-off"><small>{T.hidden}</small>

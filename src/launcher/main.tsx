@@ -17,6 +17,7 @@ import { AppsView } from './views/apps';
 import { ShotsView } from './views/shots';
 import { textTask, customTask, replaces, type TextTask } from './textacts';
 import type { AiCmd } from '../ui/look';
+import { stir } from '../ui/ember';
 import { NotesView } from './views/notes';
 import { HelpView } from './views/help';
 import { toPal } from './topal';
@@ -228,7 +229,7 @@ function Launcher() {
     });
     const unDictState = on<{ state: string; agent: boolean }>('dict-state', p => setDict(d => (!p.agent && (p.state === 'listening' || p.state === 'transcribing') ? { state: p.state, heard: d?.heard ?? '' } : null)));
     const unDictText = on<{ text: string }>('dict-text', p => setDict(d => (d ? { ...d, heard: p.text } : d)));
-    const un = on('launcher-show', () => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { input.current?.focus(); invoke<string>('launcher_typed').then(t => { if (t) setQ(q => t + q); }, () => {}); }); });
+    const un = on('launcher-show', () => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { stir(document.querySelector<HTMLElement>('.lch'), 'open'); input.current?.focus(); invoke<string>('launcher_typed').then(t => { if (t) setQ(q => t + q); }, () => {}); }); });
     return () => { clearInterval(retry); removeEventListener('mousedown', beside); [un, unType, unDict, unDictState, unDictText, unHide, unOpen, unPref, unLook, unTm].forEach(p => p.then(f => f())); };
   }, []);
 
