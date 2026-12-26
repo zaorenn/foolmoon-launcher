@@ -220,7 +220,7 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Partial<Record<Tab, Key[]>> = {
   general: ['language', 'theme', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
-  market: [], dock: [], widgets: [], notices: [], call: [], devices: [], notch: ['notchColor', 'hoverOpen', 'fling', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
+  market: [], dock: [], widgets: [], notices: [], call: [], devices: [], notch: ['notchColor', 'hoverOpen', 'fling', 'reach', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
@@ -236,7 +236,7 @@ const CARDS: [Tab, Record<string, unknown>, string[]][] = [
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
-  fling: 'hide gizle sapan click through tıklama', recap: 'away yokken özet summary missed kaçırdıklarım', dockTint: 'colour color renk', startLogo: 'start button icon moon squares başlat düğmesi simge ay kare', looksTitle: 'preset hazır', looks: 'preset hazır', keepLogos: 'icons simge logo start başlat keep koru',
+  fling: 'hide gizle sapan click through tıklama', reach: 'drag drop file shelf sürükle dosya raf aç', recap: 'away yokken özet summary missed kaçırdıklarım', dockTint: 'colour color renk', startLogo: 'start button icon moon squares başlat düğmesi simge ay kare', looksTitle: 'preset hazır', looks: 'preset hazır', keepLogos: 'icons simge logo start başlat keep koru',
   devices: 'phone telefon android bridge köprü pair eşleştir qr karekod kumanda touchpad pc bilgisayar bağla connect ferry', call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
   notices: 'notification mesaj message whatsapp telegram discord sustur mute snooze ertele remind', closeTitle: 'vip focus odak öncelikli priority favori', laterTitle: 'snooze ertele hatırlat remind',
   trophies: 'etiket tag rozet badge başarım achievement ödül reward trophy kupa seviye level puan points kozmetik cosmetic', privacy: 'gizli hidden offline çevrimdışı görünmez invisible local yerel güvenlik security private', group: 'gizlilik privacy security güvenlik',
@@ -771,6 +771,7 @@ function App() {
           )}
           <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
           <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
+          <Field title={T.reach} sub={T.reachSub}><Toggle on={look.reach !== false} onChange={v => upd({ reach: v })} /></Field>
           <Field title={T.recap} sub={T.recapSub}><Toggle on={look.recap !== false} onChange={v => upd({ recap: v })} /></Field>
           <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
           <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>

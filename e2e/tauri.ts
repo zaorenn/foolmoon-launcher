@@ -41,6 +41,7 @@ export const ANSWERS: Record<string, unknown> = {
   shots_wish: null,
   mark_path: null, wallpaper_thumb: null, store_list: [], own_apps: ['mooncall'],
   win_keys: [
+    { id: 'hold', keys: [['Win']], on: true },
     { id: 'snap', keys: [['Win', 'Shift', 'S']], on: true }, { id: 'print', keys: [['PrtSc']], on: true }, { id: 'full', keys: [['Win', 'PrtSc']], on: true },
     { id: 'words', keys: [['Win', 'Shift', 'T']], on: true }, { id: 'color', keys: [['Win', 'Shift', 'C']], on: true },
     { id: 'clip', keys: [['Win', 'V']], on: true }, { id: 'emoji', keys: [['Win', '.'], ['Win', ';']], on: true },
@@ -68,6 +69,7 @@ export const ANSWERS: Record<string, unknown> = {
       runningDivider: true, ownStart: true, ownControlCentre: true, ownCalendar: true, activeStyle: '', configExists: false, sizePct: 85, tint: '',
       leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false, startIcon: '', statusHidden: [],
       hoverPreviews: true, scrollVolume: true, allMonitors: true, thinWhenMaximized: true, startGrow: true,
+      wearTheme: false, media: true, startCols: 6, startIcons: 100, startHeight: 100, startNames: true, startBand: true, startPlates: false, startRecommended: true, startHeadings: true, startLayout: 0, startPlaces: 0, panelCorner: 255, panelForm: 0, panelCards: false, panelEdge: false, sliderThick: false, mediaCover: false, calDense: false, calBar: false, trayCols: 6, iconPlate: 0, clockLine: false, clockPlate: false,
     },
     tweaks: { classicContextMenu: false, disableBingSearch: false, cleanTaskbarBloat: false, showFileExtensions: false, fastAnimations: false },
   },

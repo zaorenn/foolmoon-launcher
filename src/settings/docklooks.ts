@@ -6,17 +6,18 @@ export type DockLooksOf = {
   labels: boolean; windowTitles: boolean; appsLeft: boolean; search: string; trayCompact: boolean; iconShadow: boolean; lively: boolean;
   runningDivider: boolean; sideTall: boolean; clockSeconds: boolean;
   leftCentre: boolean; rightCentre: boolean; gap: number; float: number; rim: number; iconStyle: string; runningMark: string; handle: boolean; startIcon?: string;
+  iconPlate: number; clockLine: boolean; clockPlate: boolean;
 } & Overrides;
 /** Settings that would draw over a look: with any of them otherwise, the dock is not as its look is shown. */
-type Overrides = { performance: boolean; barAppTheme: boolean; backdropHideMaximized: boolean; thinWhenMaximized: boolean; sideSame: boolean; reserve?: boolean };
+type Overrides = { wearTheme: boolean; performance: boolean; barAppTheme: boolean; backdropHideMaximized: boolean; thinWhenMaximized: boolean; sideSame: boolean; reserve?: boolean };
 /** The dock in full: its glass and motion on, its own colours, the sides as large as the middle, and islands that stay islands over a maximised window. */
-const IN_FULL: Overrides = { performance: false, barAppTheme: false, backdropHideMaximized: false, thinWhenMaximized: false, sideSame: true };
+const IN_FULL: Overrides = { wearTheme: false, performance: false, barAppTheme: false, backdropHideMaximized: false, thinWhenMaximized: false, sideSame: true };
 const BASE: DockLooksOf = {
   position: 'bottom', sizePct: 85, autohide: false, autohideSlide: false, backdropAlways: false, maximizedBackdrop: 'off',
   cornerRadius: 18, opaque: false, opacity: 60, tint: '', adaptiveTone: true, magnify: 'subtle', hyperisland: true,
   labels: false, windowTitles: false, appsLeft: false, search: 'icon', trayCompact: false, iconShadow: true, lively: false,
   runningDivider: false, sideTall: false, clockSeconds: false,
-  leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false, ...IN_FULL,
+  leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false, iconPlate: 0, clockLine: false, clockPlate: false, ...IN_FULL,
 };
 const of = (id: string, name: string, look: Partial<DockLooksOf>) => ({ id, name, look: { ...BASE, ...look } });
 /** One bar from edge to edge. MoonFiles draws it only in room that is kept for it. */
@@ -26,6 +27,7 @@ const bar = { ...ONE_BAR, hyperisland: false };
 const capsules = { leftCentre: true, rightCentre: true, sideTall: true, magnify: 'highlight', search: 'hidden', cornerRadius: 22, gap: 12, float: 12 };
 export const DOCK_LOOKS = [
   of('foolmoon', 'FoolMoon', { ...capsules, startIcon: 'moon', tint: '#0b0a0c', opacity: 92, rim: 40, iconStyle: 'line', runningMark: 'bar', handle: true }),
+  of('theme', 'In Your Theme', { ...capsules, startIcon: 'moon', wearTheme: true, opacity: 88, rim: 30, iconStyle: 'line', runningMark: 'bar', handle: true }),
   of('liquid', 'Liquid Capsules', { ...capsules, startIcon: 'moon', cornerRadius: 28, opacity: 30, rim: 60, runningMark: 'dot' }),
   of('liquid_bar', 'Liquid Shelf', { ...capsules, startIcon: 'moon', gap: 8, cornerRadius: 24, opacity: 45, rim: 30, iconStyle: 'mono', runningMark: 'bar', magnify: 'subtle' }),
   of('floating_glass', 'Floating Glass', { cornerRadius: 22, opacity: 58 }),
@@ -51,6 +53,10 @@ export const DOCK_LOOKS = [
   of('task_bench', 'Task Bench', { ...bar, sizePct: 75, cornerRadius: 6, opacity: 80, labels: true, windowTitles: true, appsLeft: true, magnify: 'highlight', search: 'icon', clockSeconds: true }),
   of('showcase', 'Showcase', { sizePct: 125, cornerRadius: 28, opacity: 42, magnify: 'full', lively: true, search: 'hidden' }),
   of('crumb', 'Crumb', { sizePct: 60, cornerRadius: 14, opacity: 64, magnify: 'full', trayCompact: true }),
+  of('coins', 'Coins', { ...capsules, iconPlate: 2, clockPlate: true, cornerRadius: 26, opacity: 70, search: 'icon' }),
+  of('type_case', 'Type Case', { iconPlate: 3, cornerRadius: 6, float: 8, opacity: 84, runningMark: 'bar', clockLine: true, tint: '#1b1a1e' }),
+  of('keycaps', 'Keycaps', { iconPlate: 1, cornerRadius: 18, gap: 20, leftCentre: true, rightCentre: true, opacity: 62, sizePct: 100, magnify: 'highlight' }),
+  of('status_line', 'Status Line', { ...bar, maximizedBackdrop: 'solid', sizePct: 60, cornerRadius: 0, opaque: true, opacity: 100, tint: '#0b0a0c', iconStyle: 'mono', runningMark: 'none', clockLine: true, clockPlate: true, search: 'hidden', magnify: 'off' }),
   of('tower', 'Tower', { position: 'right', sideTall: true, tint: '#16151d', opacity: 84, cornerRadius: 22, magnify: 'full', search: 'hidden' }),
 ];
 export type DockLookId = (typeof DOCK_LOOKS)[number]['id'];
@@ -74,13 +80,13 @@ export const OVERRIDE_KEYS = [...Object.keys(IN_FULL), 'maximizedBackdrop', 'res
 /** Whether light text belongs on a colour, as the dock itself decides it. */
 export const lightText = (hex: string) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) < 150; };
 /** What the glass is made of on this PC (src-tauri/src/winshell.rs `Glass`): its tone, and the stone of FoolMoon's own glass while MoonFiles wears it. */
-export type DockGlass = { dark: boolean; stone: string };
-type Filled = { tint: string; opaque: boolean; opacity: number } & Barred & { performance?: boolean; barAppTheme?: boolean };
+export type DockGlass = { dark: boolean; stone: string; /** The theme's own ground, for a dock that wears it (`wearTheme`). */ theme?: string };
+type Filled = { tint: string; opaque: boolean; opacity: number } & Barred & { performance?: boolean; barAppTheme?: boolean; wearTheme?: boolean };
 const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 /** The island's fill, the same in the big preview and the small ones, worked out as MoonFiles does (crates/rf-glass engine.rs, dock/look.rs):
  *  what is behind is dimmed to `lum` and the colour laid over it. */
 export function dockFill(d: Filled, glass: DockGlass = { dark: true, stone: '' }): { background: string; color: string } {
-  const t = Math.min(1, Math.max(0, d.opacity / 100)), oneBar = isOneBar(d), own = d.tint && !(oneBar && d.barAppTheme) ? d.tint : '';
+  const t = Math.min(1, Math.max(0, d.opacity / 100)), oneBar = isOneBar(d), own = d.tint && !(oneBar && d.barAppTheme) ? d.tint : (d.wearTheme && glass.theme) || '';
   const dark = own ? lightText(own) : glass.dark, color = dark ? '#f4f6fb' : '#1f1b1d';
   if (oneBar && d.maximizedBackdrop === 'solid') return { background: own || (dark ? '#101116' : '#f0f1f5'), color };
   if (d.opaque || d.performance) return { background: `rgb(${rgb(own || (dark ? '#1c1c1e' : '#f5f5f7')).join(' ')} / ${t})`, color };
@@ -92,5 +98,10 @@ export function dockFill(d: Filled, glass: DockGlass = { dark: true, stone: '' }
   const all = 1 - lum * (1 - a);
   c = c.map(v => Math.round(all ? v * a / all : v));
   return { background: `rgb(${c.join(' ')} / ${all.toFixed(2)})`, color };
+}
+/** The panels that open from the dock (Start, the tray's, the notifications): the dock's colour, else the theme's while it has the glass's tone, else grey, as MoonFiles' `panel_ground`. */
+export function panelFill(d: { tint: string }, glass: DockGlass = { dark: true, stone: '' }): { background: string; color: string } {
+  const own = d.tint || (glass.theme && lightText(glass.theme) === glass.dark ? glass.theme : '') || (glass.dark ? '#1c1c1e' : '#f5f5f7');
+  return { background: own, color: lightText(own) ? '#f4f6fb' : '#1f1b1d' };
 }
 export const TINTS = ['#0f1a33', '#24402f', '#3b2045', '#0f4347', '#7d4225', '#a81f2b', '#22262d', '#f1efec', '#f7e3a1', '#f0c9cf', '#bcd9ee'];

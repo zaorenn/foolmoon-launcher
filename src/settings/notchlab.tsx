@@ -148,7 +148,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
   };
   const toy = (id: string, name: string, on: boolean, face: React.ReactNode, use: () => void, color?: string): Toy => ({ id, name, on, face, use, color });
   const ic = (n: string) => <Ic n={n} size={15} sw={1.9} />;
-  const flip = (k: 'hoverOpen' | 'wheel' | 'fsHide' | 'hideApps' | 'music' | 'lyrics' | 'musicTint' | 'fling', n: string) => toy(k, T.does[k], look[k] !== false, ic(n), () => upd({ [k]: look[k] === false }));
+  const flip = (k: 'hoverOpen' | 'wheel' | 'fsHide' | 'hideApps' | 'music' | 'lyrics' | 'musicTint' | 'fling' | 'reach', n: string) => toy(k, T.does[k], look[k] !== false, ic(n), () => upd({ [k]: look[k] === false }));
   // paint shows only on the solid notch and the liquid one, so it brings the first with it
   const paint = (c: string) => upd({ notchColor: c, ...(look.notch === 'pill' || look.notch === 'perch' ? {} : { notch: 'pill' as const }) });
   const shelves: Shelf[] = [
@@ -163,7 +163,7 @@ export function NotchLab({ look, upd, L }: { look: Look; upd: (p: Partial<Look>)
     { id: 'tabs', name: T.tabsTitle, icon: 'app', toys: [...TAB_IDS.filter(p => !LOCKED.includes(p)).map(p => toy('t-' + p, T[p], tabs.includes(p), ic(ICON[p]), () => toggle(p))),
       ...(['inside', 'top', 'side'] as const).map(v => toy('tp-' + v, v === 'inside' ? T.tabsInside : v === 'top' ? T.tabsTop : T.tabsSide, (look.tabsPlace ?? 'inside') === v, ic(v === 'inside' ? 'notch' : v === 'top' ? 'up' : 'next'), () => upd({ tabsPlace: v }))),
       ...(['smart', 'last', 'first'] as const).map(v => toy('o-' + v, T[v], look.tabOpen === v, ic(v === 'smart' ? 'bulb' : v === 'last' ? 'back' : 'star'), () => upd({ tabOpen: v })))] },
-    { id: 'does', name: T.doesTitle, icon: 'tune', toys: [flip('hoverOpen', 'move'), flip('fling', 'arrow'), flip('wheel', 'refresh'), flip('fsHide', 'full'), flip('hideApps', 'hide'),
+    { id: 'does', name: T.doesTitle, icon: 'tune', toys: [flip('hoverOpen', 'move'), flip('fling', 'arrow'), flip('reach', 'box'), flip('wheel', 'refresh'), flip('fsHide', 'full'), flip('hideApps', 'hide'),
       toy('sounds', T.does.sounds, look.sounds, ic('vol'), () => { upd({ sounds: !look.sounds }); invoke('set_sounds', { on: !look.sounds }).catch(() => {}); }), flip('music', 'note'), flip('lyrics', 'talk'), flip('musicTint', 'palette')] },
     { id: 'luck', name: T.luckTitle, icon: 'star', toys: [toy('luck', T.luck, false, <b>?</b>, luck), ...(tried ? [toy('back', T.lookBack, false, ic('undo'), goBack)] : [])] },
   ];

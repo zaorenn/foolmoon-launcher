@@ -2,10 +2,11 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic, AppIcon } from '../ui/icons';
 import { family, lang, on, type FamilyApp, type FamilyPage } from '../ui/bridge';
-import type { Look } from '../ui/look';
+import { worn, type Look } from '../ui/look';
+import { MENU_KEYS, MENU_STYLES, MenuStyles, START_SHAPE, StartStage } from './startlab';
 import { T as ALL_T } from '../i18n/settings/winshell';
 import { past } from './undo';
-import { DOCK_LOOKS, DOCK_LOOK_KEYS, TINTS, dockFill, dockWearing, inFull, isOneBar, settled, withoutLogos, type DockGlass, type DockLooksOf } from './docklooks';
+import { DOCK_LOOKS, DOCK_LOOK_KEYS, TINTS, dockFill, dockWearing, inFull, isOneBar, panelFill, settled, withoutLogos, type DockGlass, type DockLooksOf } from './docklooks';
 import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
 
 const L = lang();
@@ -13,15 +14,18 @@ const T = ALL_T[L];
 
 /** The dock's plain switches (src-tauri/src/winshell.rs `DOCK_SWITCHES`). */
 const SWITCHES = {
-  look: ['showDesktop', 'clockSeconds', 'batteryLevel', 'appBadges', 'sideTall', 'handle', 'thinWhenMaximized', 'minimizeFlight'],
-  items: ['hidePlaces', 'hideDownloads', 'hideRecycleBin', 'pinsLeft', 'lockIcons', 'trayAllIcons', 'trayTwoRows'],
-  use: ['hoverPreviews', 'scrollVolume', 'startGrow', 'allMonitors', 'performance'],
-  more: ['reserve', 'autohideWindows', 'thinOnHover', 'compactWhenThin', 'backdropHideMaximized', 'barAppTheme', 'gapMenu', 'appMenu', 'previewMiddleClose', 'showTaskManager', 'moontask', 'startMainOnly', 'startRecommended', 'startAppOverview', 'searchHypersearch', 'winSearch', 'switcherGlass', 'switcherHoverSelects', 'volumeMixer', 'volumePreviewSound', 'ownNotifications', 'languageHint'],
+  look: ['wearTheme', 'showDesktop', 'clockSeconds', 'clockLine', 'clockPlate', 'batteryLevel', 'appBadges', 'sideTall', 'handle', 'thinWhenMaximized', 'minimizeFlight'],
+  items: ['media', 'hidePlaces', 'hideDownloads', 'hideRecycleBin', 'pinsLeft', 'lockIcons', 'trayAllIcons', 'trayTwoRows'],
+  use: ['hoverPreviews', 'scrollVolume', 'allMonitors', 'performance'],
+  start: ['startBand', 'startNames', 'startPlates', 'startRecommended', 'startAppOverview', 'startGrow', 'startMainOnly'],
+  /** (set in the workshop, not in a row of their own) */
+  menus: ['startHeadings', 'panelCards', 'panelEdge', 'sliderThick', 'mediaCover', 'calDense', 'calBar'],
+  more: ['reserve', 'autohideWindows', 'thinOnHover', 'compactWhenThin', 'backdropHideMaximized', 'barAppTheme', 'gapMenu', 'appMenu', 'previewMiddleClose', 'showTaskManager', 'moontask', 'searchHypersearch', 'winSearch', 'switcherGlass', 'switcherHoverSelects', 'volumeMixer', 'volumePreviewSound', 'ownNotifications', 'languageHint'],
 } as const;
 type SwitchId = (typeof SWITCHES)[keyof typeof SWITCHES][number];
 const SWITCH_IDS = Object.values(SWITCHES).flat() as SwitchId[];
 
-type DockSettings = {
+export type DockSettings = {
   enabled: boolean;
   position: string;
   size: string;
@@ -55,6 +59,16 @@ type DockSettings = {
   gap: number;
   float: number;
   rim: number;
+  startCols: number;
+  startIcons: number;
+  startHeight: number;
+  startLayout: number;
+  startPlaces: number;
+  panelCorner: number;
+  panelForm: number;
+  trayCols: number;
+  /** What stands behind an app's picture: 0 nothing, 1 soft, 2 round, 3 a slot. */
+  iconPlate: number;
   iconStyle: string;
   runningMark: string;
   /** What Start wears: '' the four squares, 'moon', or a picture's path. */
@@ -64,20 +78,25 @@ type DockSettings = {
   sideSame: boolean;
 } & Record<SwitchId, boolean>;
 
-/** What a dock from before the capsules does not draw (src-tauri/src/winshell.rs `DOCK_NEWER`), as it looks there. */
-const NEWER = { rightCentre: false, handle: false, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot' } as const;
+/** What an older dock does not draw (src-tauri/src/winshell.rs `DOCK_NEWER`), as it looks there. */
+const NEWER: Record<string, unknown> = {
+  rightCentre: false, handle: false, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot',
+  wearTheme: false, media: false, startNames: true, startBand: false, startPlates: false, startCols: 6, startIcons: 100, startHeight: 100,
+  startHeadings: true, panelCards: false, panelEdge: false, sliderThick: false, mediaCover: false, calDense: false, calBar: false, clockLine: false, clockPlate: false,
+  startLayout: 0, startPlaces: 0, panelCorner: 255, panelForm: 0, trayCols: 6, iconPlate: 0,
+};
 /** A look, or a change of one, as the dock on this PC will draw it. */
-const drawable = <P extends object>(p: P, old?: boolean): P =>
-  (old ? { ...p, ...Object.fromEntries(Object.entries(NEWER).filter(([k]) => k in p)), ...((p as { startIcon?: string }).startIcon === 'moon' ? { startIcon: '' } : {}) } : p);
+const drawable = <P extends object>(p: P, lacks: readonly string[] = []): P =>
+  (lacks.length ? { ...p, ...Object.fromEntries(Object.entries(NEWER).filter(([k]) => k in p && lacks.includes(k))), ...(lacks.includes('startMoon') && (p as { startIcon?: string }).startIcon === 'moon' ? { startIcon: '' } : {}) } : p);
 /** The pieces of the box that would do nothing on an older dock. */
-const NEWER_TOYS = /^(iconStyle|runningMark)-|^(rim|handle|together|start-moon)$/;
+const NEWER_TOYS = /^(iconStyle|runningMark|plate)-|^(rim|handle|together|start-moon|clockLine|clockPlate)$/;
 
 const EDIT_KEYS = [
   'position', 'sizePct', 'tint', 'autohide', 'autohideSlide', 'backdropAlways', 'maximizedBackdrop',
   'cornerRadius', 'opaque', 'opacity', 'adaptiveTone', 'magnify', 'hyperisland',
   'labels', 'windowTitles', 'appsLeft', 'search', 'trayCompact', 'iconShadow', 'lively',
   'runningDivider', 'ownStart', 'ownControlCentre', 'ownCalendar',
-  'leftCentre', 'rightCentre', 'gap', 'float', 'rim', 'iconStyle', 'runningMark', 'startIcon', 'statusHidden', 'sideSame', ...SWITCH_IDS,
+  'leftCentre', 'rightCentre', 'gap', 'float', 'rim', 'startCols', 'startIcons', 'startHeight', 'startLayout', 'startPlaces', 'panelCorner', 'panelForm', 'trayCols', 'iconPlate', 'iconStyle', 'runningMark', 'startIcon', 'statusHidden', 'sideSame', ...SWITCH_IDS,
 ] as const;
 /** Two values of a setting are the same (a list is compared by what is in it). */
 const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every(x => b.includes(x)) : a === b);
@@ -86,10 +105,10 @@ const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ?
 const STATUS = ['network', 'volume', 'battery', 'language', 'security', 'eject'] as const;
 const STATUS_ICON: Partial<Record<string, string>> = { network: 'wifi', volume: 'vol' };
 
-type WinShellStatus = {
+export type WinShellStatus = {
   moonfilesInstalled: boolean;
-  /** The MoonFiles on this PC does not draw what `NEWER` names. */
-  dockOld?: boolean;
+  /** What of `NEWER` the MoonFiles on this PC does not draw. */
+  dockLacks?: string[];
   /** What the dock's glass is made of here. */
   dockGlass?: DockGlass;
   moontaskInstalled: boolean;
@@ -152,7 +171,7 @@ type Pull = { part: Part; x: number; y: number; does: keyof typeof T.pulls | '' 
  * The dock on a small desk, set by hand: carried to an edge, its islands pushed together or pulled apart, pushed
  * under the edge to hide, its grip and corner pulled, pieces thrown on it. The star sends what was made to the real one.
  */
-function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSettings; glass?: DockGlass; old?: boolean; set: (p: Partial<DockSettings>) => void; dirty: boolean; apply: () => void }) {
+export function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSettings; glass?: DockGlass; old?: boolean; set: (p: Partial<DockSettings>) => void; dirty: boolean; apply: () => void }) {
   const stage = useRef<HTMLDivElement>(null), air = useRef<HTMLDivElement>(null), surf = useRef<HTMLDivElement>(null);
   const [pull, setPull] = useState<Pull | null>(null);
   const [over, setOver] = useState(false);
@@ -222,10 +241,11 @@ function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSettings; 
       flip('lively', T.dockLively, 'pulse'), flip('iconShadow', T.dockShadow, 'moon'), flip('hyperisland', T.dockHyper, 'sparkle'), sw('minimizeFlight', 'send'), sw('thinWhenMaximized', 'shrink'), flip('autohideSlide', T.slideHide, 'down')] },
     { id: 'capsules', name: T.capsules, icon: 'dock', toys: [toy('together', T.gather.both, d.leftCentre && d.rightCentre, ic('shrink'), { leftCentre: true, rightCentre: true, backdropAlways: false }), toy('spread', T.gather.spread, !d.leftCentre && !d.rightCentre, ic('grow'), { leftCentre: false, rightCentre: false, backdropAlways: false }),
       one('iconStyle', 'own', T.iconOwn, 'app'), one('iconStyle', 'line', T.iconLine, 'pen'), one('iconStyle', 'mono', T.iconMono, 'moon'), one('runningMark', 'dot', T.markDot, 'dot'), one('runningMark', 'bar', T.markBar, 'dock'), one('runningMark', 'none', T.markNone, 'hide'),
+      ...T.plates.map((name, i) => toy(`plate-${i}`, `${T.plateTitle}: ${name}`, (d.iconPlate ?? 0) === i, ic(['x', 'app', 'dot', 'square'][i]), { iconPlate: i })),
       toy('rim', T.dockRim, d.rim > 0, ic('square'), { rim: d.rim ? 0 : 40 }), sw('handle', 'up')] },
     { id: 'items', name: T.itemsTitle, icon: 'app', toys: [one('search', 'field', `${T.dockSearch}: ${T.searchField}`, 'search'), one('search', 'icon', `${T.dockSearch}: ${T.searchIcon}`, 'search'), one('search', 'hidden', `${T.dockSearch}: ${T.searchHidden}`, 'hide'),
       flip('labels', T.dockLabels, 'type'), flip('windowTitles', T.dockTitles, 'list'), flip('runningDivider', T.dockDivider, 'pause'), sw('appBadges', 'dot'), sw('hidePlaces', 'folder'), sw('hideDownloads', 'down'), sw('hideRecycleBin', 'trash'), sw('pinsLeft', 'pin'), sw('lockIcons', 'lock')] },
-    { id: 'tray', name: T.trayTitle, icon: 'timer', toys: [flip('trayCompact', T.dockTrayCompact, 'shrink'), sw('clockSeconds', 'timer'), sw('batteryLevel', 'power'), sw('showDesktop', 'win'), sw('trayAllIcons', 'box'), sw('trayTwoRows', 'list'), sw('sideTall', 'up')] },
+    { id: 'tray', name: T.trayTitle, icon: 'timer', toys: [flip('trayCompact', T.dockTrayCompact, 'shrink'), sw('clockSeconds', 'timer'), sw('clockLine', 'list'), sw('clockPlate', 'square'), sw('batteryLevel', 'power'), sw('showDesktop', 'win'), sw('trayAllIcons', 'box'), sw('trayTwoRows', 'list'), sw('sideTall', 'up')] },
     { id: 'use', name: T.useTitle, icon: 'tune', toys: [toy('start-squares', `${T.startLogo}: ${T.startSquares}`, !d.startIcon, ic('win'), { startIcon: '' }), toy('start-moon', `${T.startLogo}: ${T.startMoon}`, d.startIcon === 'moon', ic('moon'), { startIcon: 'moon' }), sw('hoverPreviews', 'image'), sw('scrollVolume', 'vol'), sw('startGrow', 'grow'), sw('allMonitors', 'copy'), sw('performance', 'chip'), flip('ownStart', T.dockOwnStart, 'moon'), flip('ownControlCentre', T.dockOwnCc, 'tune'), flip('ownCalendar', T.dockOwnCal, 'timer')] },
     { id: 'luck', name: T.luck, icon: 'star', toys: [{ id: 'luck', name: T.luckAny, face: <b>?</b>, use: () => {
       const any = <V,>(l: readonly V[]) => l[Math.floor(Math.random() * l.length)];
@@ -280,12 +300,18 @@ function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSettings; 
     </span>
   ) : null;
 
+  const songEl = d.media && (
+    <span className="ws-st-song" title={T.sw.media[0]}>
+      <i /><span><b>{T.previewSong}</b>{!isRight && <small>{T.previewArtist}</small>}</span><Ic n="pause" size={11} sw={2.4} />
+    </span>
+  );
+
   const trayEl = (
     <span className={'ws-st-tray' + (d.trayCompact ? ' compact' : '')}>
       {d.ownControlCentre && <Ic n="tune" size={12} sw={2} />}
       {!d.trayCompact && STATUS.map(s => STATUS_ICON[s] && !(d.statusHidden ?? []).includes(s) && <Ic key={s} n={STATUS_ICON[s]} size={12} sw={2} />)}
       {d.batteryLevel && <span>84%</span>}
-      {d.ownCalendar && <span className="ws-st-clock"><b>{clock}</b>{!d.trayCompact && !isRight && <small>{day}</small>}</span>}
+      {d.ownCalendar && <span className={'ws-st-clock' + (d.clockLine && !isRight ? ' line' : '') + (d.clockPlate ? ' plate' : '')}><b>{clock}</b>{!d.trayCompact && !isRight && <small>{day}</small>}</span>}
       {d.showDesktop && <i className="ws-st-desk" />}
     </span>
   );
@@ -308,6 +334,7 @@ function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSettings; 
         d.lively && !d.performance ? 'is-lively' : '',
         isBar ? '' : gathered(d).trim(),
         d.sideTall ? 'tall' : '',
+        d.iconPlate ? `ic-plate p${d.iconPlate}` : '',
         d.iconStyle === 'line' ? 'ic-line' : d.iconStyle === 'mono' ? 'ic-mono' : '',
         pale ? 'is-light' : '',
       ].filter(Boolean).join(' ')}
@@ -324,7 +351,7 @@ function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSettings; 
       {isBar ? (
         <div className="ws-st-bar" ref={surf} style={{ ...surfStyle, ...pulled('apps') }}>
           {grips}
-          <div className="ws-st-grp start" onPointerDown={grab('start')}>{startEl}{searchEl}</div>
+          <div className="ws-st-grp start" onPointerDown={grab('start')}>{startEl}{searchEl}{songEl}</div>
           <div className="ws-st-grp apps" onPointerDown={grab('apps')}>
             {appItems.slice(0, 2)}
             {d.runningDivider && <span className="ws-st-div" />}
@@ -334,7 +361,7 @@ function LiveDockStage({ d, glass, old, set, dirty, apply }: { d: DockSettings; 
         </div>
       ) : (
         <div className="ws-st-islands" ref={surf} style={{ ['--gap' as string]: `${Math.max(3, (d.gap ?? 48) * 0.62)}px`, ['--float' as string]: `${(d.float ?? 4) * 0.8}px` }}>
-          <div className="ws-st-isl" style={{ ...surfStyle, ...pulled('start') }} onPointerDown={grab('start')}>{startEl}{searchEl}</div>
+          <div className="ws-st-isl" style={{ ...surfStyle, ...pulled('start') }} onPointerDown={grab('start')}>{startEl}{searchEl}{songEl}</div>
           <div className="ws-st-isl apps" style={{ ...surfStyle, ...pulled('apps') }} onPointerDown={grab('apps')}>
             {grips}{(d.leftCentre || d.rightCentre) && gapGrip}{floatGrip}
             {d.handle && <i className="ws-st-handle" />}
@@ -434,7 +461,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
   }, []);
 
   const patchDraft = (patch: Partial<DockSettings>) => {
-    setDraft(prev => prev && { ...prev, ...settled(prev, drawable(patch, ws?.dockOld)) });
+    setDraft(prev => prev && { ...prev, ...settled(prev, drawable(patch, ws?.dockLacks)) });
   };
 
   const applyDraft = () => {
@@ -538,15 +565,16 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
   );
 
   const view = draft ?? ws?.dock ?? null;
-  const old = ws?.dockOld;
+  const lacks = ws?.dockLacks ?? [], old = lacks.includes('rim');
+  const theme = worn(), glass = ws?.dockGlass && { ...ws.dockGlass, theme: theme.tokens.float };
   const ownLogo = !!view?.startIcon && view.startIcon !== 'moon';
   const files = fp?.apps.find(a => a.id === 'moonfiles');
   // on an older dock two looks may come out the same: only a look it draws in full is said to be worn
   const wearing = view ? dockWearing(view, keepLogos) : '';
   /** A look as it goes on here: without its pictures when the ones there are stay. */
   const goesOn = <P extends Partial<DockLooksOf>>(p: P) => (keepLogos ? withoutLogos(p) : p);
-  const small = (p: DockLooksOf): DockLooksOf => drawable(keepLogos && view ? { ...p, iconStyle: view.iconStyle } : p, old);
-  const switches = (ids: readonly SwitchId[]) => ids.map(k => <Fragment key={k}>{toggleRow(T.sw[k][0], T.sw[k][1], !!view?.[k], false, v => patchDraft({ [k]: v }))}</Fragment>);
+  const small = (p: DockLooksOf): DockLooksOf => drawable(keepLogos && view ? { ...p, iconStyle: view.iconStyle } : p, lacks);
+  const switches = (ids: readonly SwitchId[]) => ids.filter(k => !lacks.includes(k)).map(k => <Fragment key={k}>{toggleRow(T.sw[k][0], T.sw[k][1], !!view?.[k], false, v => patchDraft({ [k]: v }))}</Fragment>);
   const slide = (title: string, min: number, max: number, step: number, value: number, words: string, set: (v: number) => void) => (
     <div className="field ws-row">
       <div className="ft"><span className="fth"><b>{title}</b></span></div>
@@ -563,9 +591,9 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
         <>
           <p className="lead">{T.lead}</p>
           {!ws.moonfilesInstalled && <p className="muted">{T.noDock}</p>}
-          {old && (
+          {lacks.length > 0 && (
             <div className="ws-old" role="status">
-              <span>{T.oldDock}{files?.error ? <small className="ws-app-err">{files.error}</small> : null}</span>
+              <span>{old ? T.oldDock : T.olderStart}{files?.error ? <small className="ws-app-err">{files.error}</small> : null}</span>
               {files?.newer
                 ? <button type="button" className="btn sm" disabled={busy} onClick={() => appAction(() => family.install('moonfiles'))}>{T.oldDockUpdate}</button>
                 : <button type="button" className="btn ghost sm" disabled={busy || fp?.checking} onClick={() => appAction(() => family.check())}>{T.checkUpdates}</button>}
@@ -580,7 +608,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
               v => setDockEnabled(v),
             )}
             <div className="ws-sticky">
-            <LiveDockStage d={view} glass={ws.dockGlass} old={old} set={patchDraft} dirty={dirty} apply={applyDraft} />
+            <LiveDockStage d={view} glass={glass} old={old} set={patchDraft} dirty={dirty} apply={applyDraft} />
 
             {(
               <div className={'ws-applybar' + (dirty ? '' : ' idle')} inert={!dirty} role="region" aria-label={T.unsavedChanges}>
@@ -599,7 +627,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
               {mine.list.map(({ look, ...p }) => ({ ...p, look: inFull(look) })).map(p => (
                 <span key={p.id} className="nl-mine">
                   <button type="button" className={'ws-stcard' + (Object.entries(goesOn(p.look)).every(([k, v]) => view[k as keyof DockSettings] === v) ? ' on' : '')} disabled={busy} onClick={() => patchDraft(goesOn(p.look))}>
-                    <DockPreview d={small({ ...DOCK_LOOKS[0].look, ...p.look } as DockLooksOf)} glass={ws.dockGlass} />
+                    <DockPreview d={small({ ...DOCK_LOOKS[0].look, ...p.look } as DockLooksOf)} glass={glass} />
                     <b>{p.name}</b>
                   </button>
                   <button type="button" className="nl-minex" title={T.dropMine} aria-label={`${T.dropMine}: ${p.name}`} onClick={() => mine.drop(p.id)}><Ic n="x" sw={2.4} size={10} /></button>
@@ -607,7 +635,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
               ))}
               {DOCK_LOOKS.map(p => (
                 <button key={p.id} type="button" className={'ws-stcard' + (wearing === p.id ? ' on' : '')} aria-pressed={wearing === p.id} title={T.styles[p.id]?.desc} disabled={busy} onClick={() => patchDraft(goesOn(p.look))}>
-                  <DockPreview d={small(p.look)} glass={ws.dockGlass} />
+                  <DockPreview d={small(p.look)} glass={glass} />
                   <b>{T.styles[p.id]?.name ?? p.name}</b>
                 </button>
               ))}
@@ -632,6 +660,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
               </div></div>
             </div>
             {!old && segRow(T.iconTitle, [['own', T.iconOwn], ['line', T.iconLine], ['mono', T.iconMono]], view.iconStyle || 'own', v => patchDraft({ iconStyle: v }))}
+            {!old && segRow(T.plateTitle, T.plates.map((n, i) => [String(i), n] as [string, string]), String(view.iconPlate ?? 0), v => patchDraft({ iconPlate: +v }))}
             {!old && segRow(T.markTitle, [['dot', T.markDot], ['bar', T.markBar], ['none', T.markNone]], view.runningMark || 'dot', v => patchDraft({ runningMark: v }))}
             {segRow(T.dockSurface, [['glass', T.surfGlass], ['opaque', T.surfOpaque]], view.opaque ? 'opaque' : 'glass', v => patchDraft({ opaque: v === 'opaque' }))}
             <div className="field ws-row">
@@ -658,7 +687,7 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
             {toggleRow(T.dockShadow, '', view.iconShadow, false, v => patchDraft({ iconShadow: v }))}
             {toggleRow(T.dockLively, T.dockLivelySub, view.lively, false, v => patchDraft({ lively: v }))}
             {segRow(T.dockBand, [['off', T.bandOff], ['merge_bar', T.bandGlass], ['blur', T.bandBlur], ['solid', T.bandSolid]], view.maximizedBackdrop, v => patchDraft({ maximizedBackdrop: v }))}
-            {switches(SWITCHES.look.filter(k => !old || !(k in NEWER)))}
+            {switches(SWITCHES.look)}
           </div>
           <div className="ws-card">
             <div className="ws-head"><h3>{T.itemsTitle}</h3></div>
@@ -672,6 +701,19 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
             {switches(SWITCHES.items)}
           </div>
           <div className="ws-card">
+            <div className="ws-head"><div><h3>{T.startTitle}</h3>{view.ownStart && !lacks.includes('startCols') && <p>{T.startSub}</p>}</div></div>
+            {toggleRow(T.dockOwnStart, '', view.ownStart, false, v => patchDraft({ ownStart: v }))}
+            {view.ownStart && !lacks.includes('startCols') && <>
+              <StartStage d={{ ...START_SHAPE, ...view }} set={patchDraft} fill={panelFill(view, glass)} accent={theme.tokens.accent} bar={view.cornerRadius} />
+              <div className="ws-head"><div><h3>{T.menuStyles}</h3><p>{T.menuStylesSub(MENU_STYLES.length)}</p></div></div>
+              <MenuStyles d={{ ...START_SHAPE, ...view }} set={patchDraft} fill={panelFill(view, glass)} accent={theme.tokens.accent} bar={view.cornerRadius} />
+              {slide(T.startCols, 4, 8, 1, view.startCols ?? 6, String(view.startCols ?? 6), v => patchDraft({ startCols: v }))}
+              {slide(T.startIcons, 75, 150, 5, view.startIcons ?? 100, T.pct(view.startIcons ?? 100), v => patchDraft({ startIcons: v }))}
+              {slide(T.startHeight, 60, 160, 5, view.startHeight ?? 100, T.pct(view.startHeight ?? 100), v => patchDraft({ startHeight: v }))}
+            </>}
+            {view.ownStart && switches(SWITCHES.start)}
+          </div>
+          <div className="ws-card">
             <div className="ws-head"><h3>{T.useTitle}</h3></div>
             {switches(SWITCHES.use)}
             <div className="ws-head"><div><h3>{T.moreTitle}</h3><p>{T.moreSub}</p></div></div>
@@ -679,7 +721,6 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
           </div>
           <div className="ws-card">
             <div className="ws-head"><h3>{T.parts}</h3></div>
-            {toggleRow(T.dockOwnStart, '', view.ownStart, false, v => patchDraft({ ownStart: v }))}
             {toggleRow(T.dockOwnCc, '', view.ownControlCentre, false, v => patchDraft({ ownControlCentre: v }))}
             {toggleRow(T.dockOwnCal, '', view.ownCalendar, false, v => patchDraft({ ownCalendar: v }))}
           </div>

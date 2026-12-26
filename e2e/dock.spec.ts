@@ -93,7 +93,7 @@ test('what is changed on MoonFiles\' own page shows here at once, and what was c
 test('with an older MoonFiles the preview keeps to what it draws, and says why', async ({ page }) => {
   const ws = structuredClone(ANSWERS.winshell_status) as Record<string, unknown>;
   const app = { id: 'moonfiles', name: 'MoonFiles', installed: true, newer: true, version: '1.4.0-beta.4', running: true, memory: 0, latest: { version: '1.4.0-beta.5' }, why: '', error: '', retired: false };
-  const w = await page0(page, { winshell_status: { ...ws, moonfilesInstalled: true, dockOld: true }, family_page: { apps: [app], checking: false, checked: Date.now(), key: false, task: false } });
+  const w = await page0(page, { winshell_status: { ...ws, moonfilesInstalled: true, dockLacks: ['startMoon', 'rightCentre', 'handle', 'float', 'rim', 'iconStyle', 'runningMark', 'wearTheme', 'media', 'startNames', 'startBand', 'startPlates', 'startCols', 'startIcons', 'startHeight', 'startHeadings', 'panelCards', 'panelEdge', 'sliderThick', 'mediaCover', 'calDense', 'calBar', 'clockLine', 'clockPlate', 'startLayout', 'startPlaces', 'panelCorner', 'panelForm', 'iconPlate', 'trayCols'] }, family_page: { apps: [app], checking: false, checked: Date.now(), key: false, task: false } });
   await expect(page.locator('.ws-old')).toBeVisible();
   await page.locator('.ws-stcard', { hasText: 'Liquid Shelf' }).click();
   await expect(page.locator('.ws-stage')).not.toHaveClass(/ rc|ic-mono/);
@@ -161,4 +161,41 @@ test('a look leaves the logos alone when that was chosen', async ({ page }) => {
   expect(p).toMatchObject({ tint: '#0b0a0c', handle: true });
   // kept for the next time
   expect(await page.evaluate(() => localStorage.getItem('fm.dockKeepLogos'))).toBe('1');
+});
+
+test('the Start menu is shaped by hand: pulled wider, its parts pressed off, and only that is sent', async ({ page }) => {
+  const status = { ...structuredClone(ANSWERS.winshell_status) as object, moonfilesInstalled: true };
+  const w = await page0(page, { winshell_status: status });
+  const panel = page.locator('.sl-panel');
+  await panel.scrollIntoViewIfNeeded();
+  const was = (await panel.boundingBox())!, side = (await page.locator('.sl-panel .sl-grip.side').boundingBox())!;
+  await page.mouse.move(side.x + side.width / 2, side.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(side.x + 62, side.y + 40, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('.sl-panel .sl-grip.side')).toHaveAttribute('aria-valuenow', '8');
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBeGreaterThan(was.width + 30);
+  await page.getByRole('slider', { name: 'Icon size' }).first().focus();
+  await page.keyboard.press('ArrowRight');
+  await page.locator('.sl-flip', { hasText: 'Apps on cards' }).click();
+  if (process.env.FM_SHOTS) await page.locator('.sl').screenshot({ path: `${process.env.FM_SHOTS}/dock-start.png` });
+  await page.locator('.ws-applybar .btn:not(.ghost)').click();
+  expect(await sentLast(w)).toEqual({ startCols: 8, startIcons: 105, startPlates: true });
+});
+
+test('a ready menu changes the layout only, and the parts of the panels are pressed in the drawing', async ({ page }) => {
+  const status = { ...structuredClone(ANSWERS.winshell_status) as object, moonfilesInstalled: true };
+  const w = await page0(page, { winshell_status: status });
+  await page.locator('.sl').scrollIntoViewIfNeeded();
+  await page.locator('.sl-part[data-part=mediaCover]').click();
+  await page.locator('.sl-part[data-part=sliderThick]').first().click();
+  await expect(page.locator('.sl-media.cover')).toHaveCount(1);
+  if (process.env.FM_SHOTS) await page.locator('.sl').screenshot({ path: `${process.env.FM_SHOTS}/dock-panels.png` });
+  await page.locator('.sl-style', { hasText: 'Side List' }).click();
+  await expect(page.locator('.sl-list')).toHaveCount(1);
+  await expect(page.locator('.sl-style.on')).toHaveText('Side List');
+  if (process.env.FM_SHOTS) await page.locator('.sl-styles').screenshot({ path: `${process.env.FM_SHOTS}/dock-menus.png` });
+  await page.locator('.ws-applybar .btn:not(.ghost)').click();
+  // (the style puts the two parts pressed before it back, and says nothing of the bar)
+  expect(await sentLast(w)).toEqual({ startLayout: 1, startBand: false });
 });

@@ -112,6 +112,8 @@ export type Look = {
   tabsPlace?: 'inside' | 'top' | 'side';
   /** Pulled away from its edge and let go, the notch flies off the screen until it is pulled back. */
   fling?: boolean;
+  /** The shelf opens as soon as something is picked up anywhere on the screen. */
+  reach?: boolean;
   /** Somebody back at the PC is told what happened meanwhile (notch/recap.tsx). */
   recap?: boolean;
   /** Which tab the notch opens on: the one that fits what is going on, the last one seen, or the first. */
@@ -181,7 +183,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -281,9 +283,7 @@ function paint() {
   if (typeof document === 'undefined') return;
   const r = document.documentElement, l = look;
   const notch = document.body?.classList.contains('notch');
-  let x = resolve(notch ? notchChoice(l, theme) : choice(l, theme));
-  // the welcome plays at night, over stars and a dark sea, whatever the other windows are made of
-  if (x.tokens.light && document.body?.classList.contains('onboarding')) x = resolve({ ...choice(l, theme), material: 'moonstone', stone: '' });
+  const x = resolve(notch ? notchChoice(l, theme) : choice(l, theme));
   const vars = cssVars(x);
   vars['--fz'] = String(Math.min(1.25, Math.max(0.85, l.font / 100)));
   vars['--notch-r'] = `${Math.min(32, Math.max(10, Math.round(l.notchRadius || 18)))}px`;

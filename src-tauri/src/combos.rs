@@ -3,7 +3,7 @@
 //! them to anyone who asks; with the hook off, or the switch off, Windows has them back.
 
 use serde::Serialize;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 pub const WIN: u8 = 1;
 pub const SHIFT: u8 = 2;
@@ -39,6 +39,16 @@ pub const ALL: [Combo; 11] = [
     c("files", WIN, b'E' as u16, "app:moonfiles", false, &["Win", "E"]),
 ];
 
+/// Win kept down on its own opens Start (winkey.rs); its switch stands with the others'.
+pub const HOLD: &str = "hold";
+static HOLD_ON: AtomicBool = AtomicBool::new(true);
+pub fn hold_on() -> bool {
+    HOLD_ON.load(Ordering::Relaxed)
+}
+fn hold_wanted(s: &crate::settings::Settings) -> bool {
+    s.win_keys.get(HOLD).copied().unwrap_or(true)
+}
+
 /// Which of them are on, a bit each: the hook has no time to look anything up.
 static ON: AtomicU32 = AtomicU32::new(0);
 
@@ -55,7 +65,9 @@ fn bits(m: u32) -> u8 {
 
 pub fn refresh() {
     let files = foolmoon_core::apps::find("moonfiles").is_some();
-    ON.store(on(&crate::settings::stored(), files), Ordering::Relaxed);
+    let s = crate::settings::stored();
+    HOLD_ON.store(hold_wanted(&s), Ordering::Relaxed);
+    ON.store(on(&s, files), Ordering::Relaxed);
 }
 
 /// What this key does with these modifiers, if it is one of ours now.
@@ -77,7 +89,7 @@ pub struct Switch {
 pub fn win_keys() -> Vec<Switch> {
     let s = crate::settings::stored();
     let files = foolmoon_core::apps::find("moonfiles").is_some();
-    let mut out: Vec<Switch> = Vec::new();
+    let mut out = vec![Switch { id: HOLD, keys: vec![&["Win"]], on: hold_wanted(&s) }];
     for c in ALL.iter().filter(|c| c.id != "files" || files) {
         match out.iter_mut().find(|o| o.id == c.id) {
             Some(o) => o.keys.push(c.keys),

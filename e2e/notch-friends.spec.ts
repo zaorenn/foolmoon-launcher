@@ -121,6 +121,23 @@ test('a file dragged over the notch goes to the friend whose moon it is let go o
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'shelf_note').map(c => c.args)).toEqual([{ text: 'https://a.example' }]);
 });
 
+test('the shelf opens when something is picked up anywhere, and closes when it is let go elsewhere', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: DO } });
+  await page.waitForTimeout(400);
+  await expect(page.locator('.shelf')).toHaveCount(0);
+  await w.emit('notch-carry', true);
+  await expect(page.locator('.shelf.over')).toBeVisible();
+  await expect(page.locator('.paldrop [data-pal]').first()).toBeVisible();
+  await shot(page, 'n2c-carry');
+  // over it and away again it waits, as the file is still held
+  await w.emit('notch-drop', { type: 'enter', paths: ['C:\\a.pdf', 'C:\\b.pdf'], position: { x: 2, y: 2 } });
+  await expect(page.locator('.szone b')).toContainText('2');
+  await w.emit('notch-drop', { type: 'leave', paths: [], position: { x: 0, y: 0 } });
+  await expect(page.locator('.shelf.over')).toBeVisible();
+  await w.emit('notch-carry', false);
+  await expect(page.locator('.shelf')).toHaveCount(0);
+});
+
 test('a push comes down as a card, and is given back with one press', async ({ page }) => {
   const w = await open(page, 'notch', { size: [680, 460], answers: { call_state: SNAPS, call_do: DO } });
   await expect.poll(async () => (await w.calls()).some(c => c.cmd === 'call_state')).toBe(true);

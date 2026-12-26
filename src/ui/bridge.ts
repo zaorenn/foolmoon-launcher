@@ -42,6 +42,8 @@ export const api = {
   /** Ends FoolMoon. Not `sure`: it says what is going on instead, when something is. */
   quit: (sure = false) => invoke<string>('app_quit', { sure }),
   winkey: (on: boolean) => invoke<void>('winkey_enable', { on }),
+  /** The setup's page about this key is in front: a press is told to it ("win-lesson") and opens nothing. */
+  winkeyLesson: (on: boolean) => invoke<void>('winkey_lesson', { on }),
   reveal: (path: string) => invoke<void>('file_reveal', { path }),
   peek: (path: string) => invoke<void>('file_peek', { path }),
   findApp: (name: string) => invoke<App | null>('app_find', { name }),

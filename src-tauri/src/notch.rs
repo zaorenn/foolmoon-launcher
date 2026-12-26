@@ -337,6 +337,48 @@ fn button_down() -> bool {
     [VK_LBUTTON, VK_RBUTTON].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
+/// Something is carried across the screen: while it is, Windows draws its picture at the pointer in a window of its own, whatever
+/// program it comes from. A window that is moved or words being selected have none.
+fn carrying() -> bool {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    let mut at = None;
+    // (a program may keep an old one, hidden: any that is shown counts, and there are never many)
+    for _ in 0..32 {
+        let Ok(h) = (unsafe { FindWindowExW(None, at, w!("SysDragImage"), None) }) else { return false };
+        if unsafe { IsWindowVisible(h) }.as_bool() {
+            return true;
+        }
+        at = Some(h);
+    }
+    false
+}
+
+/// What the notch hears of a thing carried anywhere on the screen: that it was picked up, and that it was let go.
+#[derive(Default)]
+struct Carry {
+    /// The button went down on the notch itself: what is taken out of it does not open it.
+    own: bool,
+    down: bool,
+    on: bool,
+}
+
+impl Carry {
+    /// One look: is the button down, is the pointer on the notch, and is something carried (asked for only when it matters).
+    /// Answers what to say, if anything. Pure but for the question.
+    fn look(&mut self, down: bool, inside: bool, carried: impl FnOnce() -> bool) -> Option<bool> {
+        if down && !self.down {
+            self.own = inside;
+        }
+        self.down = down;
+        let on = down && !self.own && (self.on || carried());
+        (on != self.on).then(|| {
+            self.on = on;
+            on
+        })
+    }
+}
+
 /// Lets the mouse through the window, or not, at once.
 fn pass(h: HWND, on: bool) {
     use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT};
@@ -378,6 +420,7 @@ pub fn start(app: AppHandle) {
         let mut out: Option<Instant> = None;
         let mut corners = crate::corners::Watch::default();
         let mut held = false;
+        let mut carry = Carry::default();
         let mut wait = Duration::from_millis(33);
         loop {
             std::thread::sleep(wait);
@@ -495,6 +538,13 @@ pub fn start(app: AppHandle) {
             if beside {
                 wait = Duration::from_millis(12);
             }
+            // a file picked up anywhere: the notch opens its shelf for it before it is on its way
+            if let Some(on) = carry.look(!is_fs && button_down(), inside, carrying) {
+                if on {
+                    crate::drops::arm(&app);
+                }
+                let _ = app.emit_to("notch", "notch-carry", on);
+            }
             // something may be on its way here with the button held down: the windows that take it are looked at first
             let press = near && button_down();
             if press && !held {
@@ -522,6 +572,26 @@ pub fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_picked_up_anywhere_is_told_once_and_so_is_letting_go() {
+        let mut c = Carry::default();
+        assert_eq!(c.look(false, false, || panic!("not asked while no button is down")), None);
+        assert_eq!(c.look(true, false, || false), None); // only pressed
+        assert_eq!(c.look(true, false, || true), Some(true));
+        assert_eq!(c.look(true, true, || false), None); // over the notch the picture may be gone: it is still carried
+        assert_eq!(c.look(false, true, || true), Some(false));
+        assert_eq!(c.look(false, false, || true), None);
+    }
+
+    #[test]
+    fn what_is_taken_out_of_the_notch_does_not_open_it() {
+        let mut c = Carry::default();
+        assert_eq!(c.look(true, true, || true), None);
+        assert_eq!(c.look(true, false, || true), None);
+        assert_eq!(c.look(false, false, || true), None);
+        assert_eq!(c.look(true, false, || true), Some(true)); // the next one is somebody else's
+    }
 
     #[test]
     fn a_moving_pointer_is_looked_at_on_every_frame_and_a_still_one_now_and_then() {

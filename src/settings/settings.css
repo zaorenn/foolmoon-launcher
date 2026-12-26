@@ -829,6 +829,11 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .ws-st-app.labeled{padding:2px 7px 2px 3px}
 .ws-st-app.active{background:rgb(255 255 255 / .13)}
 .ws-stage.is-light .ws-st-app.active{background:rgb(30 24 20 / .09)}
+.ws-st-clock.line b,.ws-st-clock.line small{display:inline;margin-right:5px}
+.ws-st-clock.plate{padding:3px 8px;border-radius:7px;background:var(--acc);color:var(--on-acc)}
+.ws-stage.ic-plate .ws-st-ic{border-radius:9px;background:color-mix(in srgb,currentColor 13%,transparent);box-shadow:none}
+.ws-stage.ic-plate.p2 .ws-st-ic{border-radius:50%}
+.ws-stage.ic-plate.p3 .ws-st-ic{border-radius:2px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 26%,transparent)}
 .ws-st-ic{display:inline-grid;place-items:center;border-radius:7px;background:rgb(255 255 255 / .1);transition:transform .16s var(--out)}
 .ws-stage.is-shadow .ws-st-ic{box-shadow:0 3px 8px -3px rgb(0 0 0 / .6)}
 .ws-stage.is-light .ws-st-ic{background:rgb(30 24 20 / .08)}
@@ -936,3 +941,10 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .ws-star{position:absolute;left:50%;top:32px;z-index:6;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;color:var(--acc2);cursor:grab;touch-action:none;transition:transform .5s linear(0,.32,.82,1.18,1.21,1.06,.96,.97,1.01,1)}
 .ws-star i{position:absolute;left:50%;bottom:calc(100% - 4px);width:1.5px;height:calc(var(--sy) + 32px);background:currentColor;opacity:.5}
 .ws-star small{padding:3px 8px;border-radius:7px;background:rgb(0 0 0 / .5);color:#fff;font:500 10.5px/1.2 var(--font);white-space:nowrap}
+/* What is playing, on the dock's preview. */
+.ws-st-song{display:inline-flex;align-items:center;gap:6px;margin-left:4px;max-width:104px}
+.ws-st-song>i{flex:none;width:20px;height:20px;border-radius:5px;background:radial-gradient(circle at 72% 80%,var(--acc),#140b0c 78%)}
+.ws-st-song span{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+.ws-st-song b{overflow:hidden;font-size:9.5px;font-weight:600;white-space:nowrap}
+.ws-st-song small{overflow:hidden;font-size:8.5px;opacity:.7;white-space:nowrap}
+.ws-stage.pos-right .ws-st-song span,.ws-stage.pos-right .ws-st-song svg{display:none}

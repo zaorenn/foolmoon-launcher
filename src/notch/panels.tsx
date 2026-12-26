@@ -521,16 +521,16 @@ export type ShelfItem = { kind: 'file' | 'text' | 'link'; path: string; name: st
 const copyText = (s: string) => navigator.clipboard.writeText(s).catch(() => {});
 
 /**
- * The shelf's items, and files being dragged over the notch right now (how many, or null). The
- * window only takes a drop while the pointer is over the pill, so a drag elsewhere on the screen
- * never reaches it.
+ * The shelf's items, and files being dragged over the notch right now (how many, or null). A thing
+ * picked up anywhere else on the screen opens it too (`reach`): 0, as what it is is only told once it is here.
  */
-export function useShelf(on: boolean, dropped: () => void, toPal?: (pal: string, paths: string[], words?: string[]) => void) {
+export function useShelf(on: boolean, reach: boolean, dropped: () => void, toPal?: (pal: string, paths: string[], words?: string[]) => void) {
   const [aim, setAim] = useState('');
   const palRef = useRef(toPal);
   palRef.current = toPal;
   const [items, setItems] = useState<ShelfItem[]>([]);
   const [over, setOver] = useState<number | null>(null);
+  const [carried, setCarried] = useState(false);
   const onRef = useRef(on);
   onRef.current = on;
   const droppedRef = useRef(dropped);
@@ -556,11 +556,14 @@ export function useShelf(on: boolean, dropped: () => void, toPal?: (pal: string,
         droppedRef.current();
       }
     };
-    return () => { un.then(f => f()); own.then(f => f()); off.then(f => f()); };
+    // let go on the notch the drop is heard a moment after the button: it stays open until then
+    let later = 0;
+    const far = onEvent<boolean>('notch-carry', c => { clearTimeout(later); if (c) setCarried(true); else later = window.setTimeout(() => setCarried(false), 260); });
+    return () => { clearTimeout(later); un.then(f => f()); own.then(f => f()); off.then(f => f()); far.then(f => f()); };
   }, []);
   return {
     items,
-    over,
+    over: over ?? (on && reach && carried ? 0 : null),
     aim,
     remove: (paths: string[]) => invoke<ShelfItem[]>('shelf_remove', { paths }).then(setItems, () => {}),
     clear: () => invoke<ShelfItem[]>('shelf_clear').then(setItems, () => {}),
@@ -679,7 +682,7 @@ export function Shelf({ items, over, aim, remove, clear, pet, onAskFiles, phone,
       {items.length === 0 || over !== null ? (
         <div className={'szone' + (aim ? ' dim' : '')}>
           <Ic n={over !== null ? 'down' : 'box'} sw={1.8} size={20} />
-          <b>{over !== null ? T.release(over) : T.drop}</b>
+          <b>{over ? T.release(over) : T.drop}</b>
           {over === null && <small>{T.dropHint}</small>}
         </div>
       ) : (

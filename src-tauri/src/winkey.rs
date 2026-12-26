@@ -3,7 +3,8 @@
 //! The Win key press is held back from Windows. If another key follows while Win is down, we
 //! replay "Win down + that key" so every Win combination (Win+E, Win+Shift+S, Win+V, ...) still
 //! works. If Win is released on its own, Windows never saw it at all, so the Start menu cannot
-//! open, and we toggle the launcher instead. Ctrl+Esc still opens Start.
+//! open, and we toggle the launcher instead. Kept down for a moment it opens Start: MoonFiles' where
+//! its dock is there, else Windows' own. Ctrl+Esc still opens Start too.
 //!
 //! Some of Windows' combinations are FoolMoon's while their switch is on (combos.rs): Win+Shift+S
 //! and Print Screen open the capture, Win+V the clipboard history. Windows never sees their last
@@ -60,6 +61,57 @@ static FULLSCREEN_FRONT: AtomicBool = AtomicBool::new(false);
 static LAST_SYS_WIN: AtomicU32 = AtomicU32::new(0); // 0 = unset, 1 = false, 2 = true
 const WIN_STALE_MS: u32 = 2000;
 const WIN_TAP_MAX_MS: u32 = 650;
+/// Win kept down alone this long opens Start, while it is still down; let go before it, it opens the launcher.
+const WIN_HOLD_MS: u32 = 420;
+/// The press of Win that is being waited for: a later one, or its release, ends the wait.
+static WIN_PRESS: AtomicU32 = AtomicU32::new(0);
+
+/// Whether the press `mine` has become a hold: Win is still down and still kept from Windows (`held`), nothing was pressed with it
+/// (`used`), no mouse button went down (Win and a drag moves windows) and no game is in front.
+fn is_hold(mine: u32, now: u32, held: bool, used: bool, mouse: bool, fullscreen: bool) -> bool {
+    mine == now && held && !used && !mouse && !fullscreen
+}
+
+/// Win went down: a moment later, if it is still down on its own, Start opens. Its release then does nothing more.
+fn arm_hold() {
+    let mine = WIN_PRESS.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+    if !taught("down") && !crate::combos::hold_on() {
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(WIN_HOLD_MS as u64));
+        let mouse = WIN_MOUSE.load(Ordering::Relaxed) || mouse_buttons_down();
+        if is_hold(mine, WIN_PRESS.load(Ordering::Acquire), HELD.load(Ordering::Relaxed), WIN_USED.load(Ordering::Relaxed), mouse, FULLSCREEN_FRONT.load(Ordering::Relaxed))
+            && !WIN_USED.swap(true, Ordering::AcqRel)
+            && !taught("hold")
+        {
+            crate::winshell::open_start();
+        }
+    });
+}
+
+/// The first-run setup teaches this key: while it is in front, a press goes to its page instead of opening anything.
+static LESSON: AtomicBool = AtomicBool::new(false);
+
+pub fn lesson(on: bool) {
+    LESSON.store(on, Ordering::Release);
+}
+
+/// Tells the setup what was done with Win ("down", "tap", "hold"). False when it is not listening: then the key does its work.
+fn taught(what: &'static str) -> bool {
+    use tauri::{Emitter, Manager};
+    if !LESSON.load(Ordering::Acquire) {
+        return false;
+    }
+    let Some(app) = APP.get().filter(|a| a.get_webview_window("onboarding").is_some()) else {
+        LESSON.store(false, Ordering::Release);
+        return false;
+    };
+    let app = app.clone();
+    // (the hook that calls this has no time to wait for a page)
+    std::thread::spawn(move || drop(app.emit_to("onboarding", "win-lesson", what)));
+    true
+}
 
 fn mouse_buttons_down() -> bool {
     unsafe {
@@ -317,6 +369,11 @@ fn send(v: &[INPUT]) {
     unsafe { SendInput(v, std::mem::size_of::<INPUT>() as i32) };
 }
 
+/// A tap of Win that Windows sees: Windows' own Start (or MoonFiles', where that has the key).
+pub fn tap_win() {
+    send(&[key(VK_LWIN.0, 0, KEYEVENTF_EXTENDEDKEY), key(VK_LWIN.0, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)]);
+}
+
 /// Presses a shortcut the way a person would (modifiers, key, then let go), for Settings to check
 /// that Windows really delivers it. A key nothing uses goes in before Alt or Win is let go, so a
 /// lone tap of them cannot open a menu or Start.
@@ -354,6 +411,9 @@ pub fn press_combo(mods: u32, vk: u16) {
 static TOGGLE_PENDING: AtomicBool = AtomicBool::new(false);
 
 fn toggle() {
+    if taught("tap") {
+        return;
+    }
     if TOGGLE_PENDING.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -991,6 +1051,8 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
                     WIN_USED.store(false, Ordering::Relaxed);
                     WIN_DOWN_AT.store(kb.time, Ordering::Relaxed);
                     WIN_MOUSE.store(mouse_buttons_down(), Ordering::Relaxed);
+                    #[cfg(not(test))]
+                    arm_hold();
                 } else if mouse_buttons_down() {
                     WIN_MOUSE.store(true, Ordering::Relaxed);
                 }
@@ -999,6 +1061,7 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
                 return LRESULT(1); // hold it back (auto-repeat is swallowed too)
             }
             if is_win && up {
+                WIN_PRESS.fetch_add(1, Ordering::AcqRel);
                 if HELD.swap(false, Ordering::Relaxed) {
                     let held_ms = kb.time.wrapping_sub(WIN_DOWN_AT.load(Ordering::Relaxed));
                     let mouse_used = WIN_MOUSE.swap(false, Ordering::Relaxed) || mouse_buttons_down();
@@ -1377,6 +1440,17 @@ mod tests {
         assert!(!is_pure_win_tap(120, true, false, false), "Win+mouse drag");
         assert!(!is_pure_win_tap(100, false, true, false), "fullscreen game");
         assert!(is_pure_win_tap(100, false, true, true), "explicitly allowed in games");
+    }
+
+    #[test]
+    fn only_a_press_of_win_kept_down_alone_is_a_hold() {
+        assert!(is_hold(3, 3, true, false, false, false));
+        assert!(!is_hold(3, 4, true, false, false, false), "let go, or pressed again");
+        assert!(!is_hold(3, 3, false, false, false, false), "it became a combination");
+        assert!(!is_hold(3, 3, true, true, false, false), "a combination of ours was pressed");
+        assert!(!is_hold(3, 3, true, false, true, false), "Win and a drag");
+        assert!(!is_hold(3, 3, true, false, false, true), "a game is in front");
+        assert!(WIN_HOLD_MS < WIN_TAP_MAX_MS, "there is no length that does neither");
     }
 
     /// On the real desktop: `cargo test --lib win_never_reaches_start -- --ignored --nocapture`.

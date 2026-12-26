@@ -76,11 +76,27 @@ const DOCK_SWITCHES: &[(&str, &str, bool)] = &[
     ("languageHint", "dock_language_hint", false),
     // (not a switch on the page: every look says it)
     ("sideSame", "dock_side_same", true),
+    ("wearTheme", "dock_wear_theme", false),
+    ("media", "dock_media", true),
+    ("startNames", "dock_start_names", true),
+    ("startBand", "dock_start_band", true),
+    ("startPlates", "dock_start_plates", false),
+    ("startHeadings", "dock_start_headings", true),
+    ("panelCards", "dock_panel_cards", false),
+    ("panelEdge", "dock_panel_edge", false),
+    ("sliderThick", "dock_slider_thick", false),
+    ("mediaCover", "dock_media_cover", false),
+    ("calDense", "dock_cal_dense", false),
+    ("calBar", "dock_cal_bar", false),
+    ("clockLine", "dock_clock_line", false),
+    ("clockPlate", "dock_clock_plate", false),
 ];
 
 /// The dock's plain numbers: the name Settings calls them, MoonFiles' key, what it is unless chosen, the least and the most.
 const DOCK_NUMBERS: &[(&str, &str, u32, u32, u32)] =
-    &[("gap", "dock_left_centre_space", 48, 8, 64), ("float", "dock_float", 4, 0, 32), ("rim", "dock_rim", 0, 0, 100)];
+    &[("gap", "dock_left_centre_space", 48, 8, 64), ("float", "dock_float", 4, 0, 32), ("rim", "dock_rim", 0, 0, 100), ("startCols", "dock_start_cols", 6, 4, 8), ("startIcons", "dock_start_icons", 100, 75, 150), ("startHeight", "dock_start_height", 100, 60, 160),
+      // (how the panels are made up and cut, a number for each choice; a corner of 255 is the dock's own)
+      ("startLayout", "dock_start_layout", 0, 0, 4), ("startPlaces", "dock_start_places", 0, 0, 2), ("panelCorner", "dock_panel_corner", 255, 0, 255), ("panelForm", "dock_panel_form", 0, 0, 2), ("iconPlate", "dock_icon_plate", 0, 0, 3), ("trayCols", "dock_tray_cols", 6, 3, 8)];
 
 /// ...and what is chosen out of a few words, the first unless chosen.
 const DOCK_WORDS: &[(&str, &str, &[&str])] =
@@ -88,8 +104,13 @@ const DOCK_WORDS: &[(&str, &str, &[&str])] =
 
 /// The MoonFiles that first drew the capsules, the rim, the icons of one kind, the running mark and the handle...
 const DOCK_SINCE: &str = "1.4.0-beta.5";
-/// ...and what of the above that is. An older one leaves these lines of the file alone, so they are shown as it draws them: not at all.
-const DOCK_NEWER: &[&str] = &["rightCentre", "handle", "float", "rim", "iconStyle", "runningMark"];
+/// ...the one that first wore the theme, showed the playing song, let its Start panel be shaped and opened it when asked...
+const DOCK_START_SINCE: &str = "1.4.0-beta.10";
+/// ...and what of the above came with each. An older one leaves these lines of the file alone, so they are shown as it draws them: not at all.
+const DOCK_NEWER: &[(&str, &[&str])] = &[
+    (DOCK_SINCE, &["startMoon", "rightCentre", "handle", "float", "rim", "iconStyle", "runningMark"]),
+    (DOCK_START_SINCE, &["wearTheme", "media", "startNames", "startBand", "startPlates", "startCols", "startIcons", "startHeight", "startHeadings", "panelCards", "panelEdge", "sliderThick", "mediaCover", "calDense", "calBar", "clockLine", "clockPlate", "startLayout", "startPlaces", "panelCorner", "panelForm", "iconPlate", "trayCols"]),
+];
 
 /// The crescent, for `dock_start_icon`.
 const START_MOON: &str = "moon";
@@ -107,20 +128,23 @@ fn start_icon_value(v: &str) -> Option<String> {
 }
 
 /// Whether the dock on this PC draws less than Settings knows. A MoonFiles that does not say its version is taken for a new one.
-fn dock_old() -> bool {
-    let v = family::version_of("moonfiles");
-    !v.is_empty() && crate::updater::newer(DOCK_SINCE, &v)
+fn dock_lacks() -> Vec<&'static str> {
+    lacks(&family::version_of("moonfiles"))
+}
+fn lacks(version: &str) -> Vec<&'static str> {
+    DOCK_NEWER.iter().filter(|(since, _)| !version.is_empty() && crate::updater::newer(since, version)).flat_map(|(_, names)| names.iter().copied()).collect()
 }
 
 /// What an older dock does not draw, as it stands in a file that says nothing about it.
-fn without_newer(plain: &mut std::collections::BTreeMap<String, serde_json::Value>) {
-    for &(name, _, default) in DOCK_SWITCHES.iter().filter(|s| DOCK_NEWER.contains(&s.0)) {
+fn without_newer(plain: &mut std::collections::BTreeMap<String, serde_json::Value>, lacks: &[&str]) {
+    for &(name, _, default) in DOCK_SWITCHES.iter().filter(|s| lacks.contains(&s.0)) {
+        // (the song and the greeting are there unless switched off, but not on a dock that has none)
+        plain.insert(name.into(), (default && !matches!(name, "media" | "startBand")).into());
+    }
+    for &(name, _, default, ..) in DOCK_NUMBERS.iter().filter(|s| lacks.contains(&s.0)) {
         plain.insert(name.into(), default.into());
     }
-    for &(name, _, default, ..) in DOCK_NUMBERS.iter().filter(|s| DOCK_NEWER.contains(&s.0)) {
-        plain.insert(name.into(), default.into());
-    }
-    for &(name, _, words) in DOCK_WORDS.iter().filter(|s| DOCK_NEWER.contains(&s.0)) {
+    for &(name, _, words) in DOCK_WORDS.iter().filter(|s| lacks.contains(&s.0)) {
         plain.insert(name.into(), words[0].into());
     }
 }
@@ -232,8 +256,8 @@ fn dock_glass() -> DockGlass {
 #[serde(rename_all = "camelCase")]
 pub struct WinShellStatus {
     pub moonfiles_installed: bool,
-    /// The MoonFiles on this PC is older than `DOCK_SINCE`: it draws none of what `since_the_capsules` names.
-    pub dock_old: bool,
+    /// What the MoonFiles on this PC is too old to draw (`DOCK_NEWER`).
+    pub dock_lacks: Vec<&'static str>,
     pub dock_glass: DockGlass,
     pub moontask_installed: bool,
     pub shell_guard_available: bool,
@@ -257,6 +281,14 @@ fn moonfiles_dir() -> PathBuf {
 pub fn dock_pipe_name() -> String {
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
     format!(r"\\.\pipe\moonfiles-dock-{user}")
+}
+
+/// Opens Start, or closes it when it is open: the dock's own where it runs and answers to this, else Windows'.
+pub fn open_start() {
+    if !dock_lacks().contains(&"startCols") && send_dock_pipe("start") {
+        return;
+    }
+    crate::winkey::tap_win();
 }
 
 fn send_dock_pipe(cmd: &str) -> bool {
@@ -857,9 +889,10 @@ fn read_dock() -> DockSettings {
             }))
             .collect(),
     };
-    if dock_old() {
-        without_newer(&mut d.plain);
-        if d.start_icon == START_MOON {
+    let lacks = dock_lacks();
+    if !lacks.is_empty() {
+        without_newer(&mut d.plain, &lacks);
+        if d.start_icon == START_MOON && lacks.contains(&"startMoon") {
             d.start_icon.clear();
         }
     }
@@ -951,7 +984,7 @@ pub fn status() -> WinShellStatus {
     let shell_val = read_reg_string(WINLOGON_KEY, "Shell").unwrap_or_default();
     WinShellStatus {
         moonfiles_installed: moonfiles_dir().join("moonfiles.exe").is_file() || foolmoon_core::apps::find("moonfiles").is_some(),
-        dock_old: dock_old(),
+        dock_lacks: dock_lacks(),
         dock_glass: dock_glass(),
         moontask_installed: family::has_app("moontask"),
         shell_guard_available: guard_path().is_some(),
@@ -1314,9 +1347,12 @@ mod tests {
     #[test]
     fn what_an_older_dock_does_not_draw_is_not_shown() {
         let names: Vec<&str> = DOCK_SWITCHES.iter().map(|s| s.0).chain(DOCK_NUMBERS.iter().map(|s| s.0)).chain(DOCK_WORDS.iter().map(|s| s.0)).collect();
-        assert!(DOCK_NEWER.iter().all(|n| names.contains(n)));
+        assert!(DOCK_NEWER.iter().flat_map(|n| n.1).all(|n| *n == "startMoon" || names.contains(n)));
+        assert_eq!((lacks(""), lacks("1.4.0-beta.10"), lacks("1.4.0")), (vec![], vec![], vec![]));
+        assert!(lacks("1.4.0-beta.9").contains(&"startCols") && !lacks("1.4.0-beta.9").contains(&"rim"));
+        assert!(lacks("1.4.0-beta.4").contains(&"rim"));
         let mut p = std::collections::BTreeMap::from([("rim".to_string(), 30.into()), ("iconStyle".to_string(), "mono".into()), ("rightCentre".to_string(), true.into()), ("gap".to_string(), 8.into())]);
-        without_newer(&mut p);
+        without_newer(&mut p, &lacks("1.4.0-beta.4"));
         assert_eq!((&p["rim"], &p["iconStyle"], &p["rightCentre"], &p["runningMark"]), (&0.into(), &"own".into(), &false.into(), &"dot".into()));
         assert_eq!(p["gap"], 8, "the older one knows this one");
         assert!(crate::updater::newer(DOCK_SINCE, "1.4.0-beta.4") && !crate::updater::newer(DOCK_SINCE, DOCK_SINCE) && !crate::updater::newer(DOCK_SINCE, "1.4.0"));

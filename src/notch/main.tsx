@@ -878,7 +878,7 @@ function Notch() {
     setPanel('friends');
     sendTo(pal, paths, words).then(() => { cue('drop'); setPalNote(to?.on ? PN.gave(n) : paths.length ? PN.kept(n) : PN.later); }, e => setPalNote(palSay(e))).finally(() => window.setTimeout(() => setPalNote(''), 3200));
   };
-  const shelf = useShelf(look.shelf, () => setPanel('shelf'), toPal);
+  const shelf = useShelf(look.shelf, look.reach !== false, () => setPanel('shelf'), toPal);
   // Which tab the notch opens on next time: MoonAgent while it works; otherwise the last one seen,
   // the first one, or (the default) the one that fits: the player while a song plays, focus while
   // a focus session runs, else the first.

@@ -766,7 +766,7 @@ pub fn run() {
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
-            cmd::app::winkey_enable,
+            cmd::app::winkey_enable, cmd::app::winkey_lesson,
             call::call_do, holdkey::call_hold, board::board_list, slow::slow_why, movein::movein_widgets, slow::slow_close, slow::family_health, board::board_add, board::board_sound, board::board_remove, call::call_back_start, call::call_back_state, call::call_back_code, call::call_back_take, call::call_back_stop, call::call_gif, call::call_state, call::call_small, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             appsets::appsets, appsets::appset, appsets::appset_wish, appsets::appset_open,
@@ -956,9 +956,14 @@ fn open_onboarding(app: &AppHandle) {
         let _ = w.set_focus();
         return;
     }
+    // as large as its workshops like, and never larger than the screen has room for
+    let room = app.primary_monitor().ok().flatten().map_or((1200.0, 780.0), |m| {
+        let s = m.size().to_logical::<f64>(m.scale_factor());
+        (s.width - 48.0, s.height - 96.0)
+    });
     let built = tauri::WebviewWindowBuilder::new(app, "onboarding", tauri::WebviewUrl::App("onboarding.html".into()))
         .title("FoolMoon")
-        .inner_size(1040.0, 660.0)
+        .inner_size(room.0.clamp(900.0, 1200.0), room.1.clamp(600.0, 780.0))
         .center()
         .resizable(false)
         .decorations(false)

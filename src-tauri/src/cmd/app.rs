@@ -79,6 +79,12 @@ pub fn winkey_enable(on: bool) {
     winkey::ENABLED.store(on, Ordering::Relaxed);
 }
 
+/// The setup's page about the Windows key is in front (or no longer is): its presses are shown there and open nothing.
+#[tauri::command]
+pub fn winkey_lesson(on: bool) {
+    winkey::lesson(on);
+}
+
 /// Settings ▸ Shortcuts: where each shortcut stands; with `press`, each one is really pressed.
 #[tauri::command]
 pub async fn hotkeys_check(press: bool) -> Vec<settings::KeyCheck> {
