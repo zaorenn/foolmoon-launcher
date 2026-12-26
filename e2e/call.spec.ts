@@ -6,6 +6,7 @@ import { networkInterfaces } from 'node:os';
 import { expect, open, test, toPage } from './tauri';
 import { clear } from './clear';
 import { CAN, DO, ELIF, friend, GOING, ME, ROOM, SNAP, t0 } from './callers';
+import { QUIET } from './edge';
 
 const did = async (o: { calls: () => Promise<{ cmd: string; args: unknown }[]> }, what: string) => (await o.calls()).filter(c => c.cmd === 'call_do' && (c.args as { what: { do: string } }).what.do === what).map(c => (c.args as { what: Record<string, unknown> }).what);
 
@@ -265,7 +266,7 @@ test('two windows in a call hear and see each other, and find each other again',
   test.setTimeout(100_000);
   const ip = lan();
   test.skip(!ip, 'no network here');
-  const browser = await chromium.launch({ channel: 'msedge', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen'] });
+  const browser = await chromium.launch({ channel: 'msedge', args: [QUIET, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen'] });
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const socks: ReturnType<typeof createSocket>[] = [];
   const who = [{ me: ME, other: ELIF }, { me: ELIF, other: ME }].map(w => ({ ...w, page: null as unknown as Page, sock: null as ReturnType<typeof createSocket> | null, at: null as RemoteInfo | null }));

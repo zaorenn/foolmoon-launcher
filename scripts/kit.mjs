@@ -45,7 +45,7 @@ function icns(pics) {
   return Buffer.concat([head, ...body]);
 }
 
-const browser = await chromium.launch({ channel: 'msedge' }), page = await browser.newPage();
+const browser = await chromium.launch({ channel: 'msedge', args: ['--disable-features=msWindowTabManagerPublic'] }), page = await browser.newPage();
 /** The drawing at w × h, as RGBA. */
 const paint = async (svg, w, h = w) => Buffer.from(await page.evaluate(async ([src, w, h]) => {
   const i = new Image(w, h); i.src = src; await i.decode();

@@ -1,6 +1,7 @@
 // The windows' pages, opened in Edge against the Vite dev server with a stand-in for the app's
 // Rust side (e2e/tauri.ts). Run with `npm run test:ui`.
 import { defineConfig } from '@playwright/test';
+import { QUIET } from './e2e/edge';
 
 // another copy of the repository may have its own tests running
 const PORT = Number(process.env.FM_PORT) || 4317;
@@ -18,6 +19,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     channel: 'msedge',
+    launchOptions: { args: [QUIET] },
     colorScheme: 'dark',
     // the weather's place is guessed from it, and a build machine's is UTC
     timezoneId: 'Europe/Istanbul',
