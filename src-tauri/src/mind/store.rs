@@ -17,7 +17,7 @@ const STORE: &str = match option_env!("FOOLMOON_LUNA_URL") {
 /// The public half of the key models are signed with. It is not the key of the installers; the private half is with whoever makes FoolMoon.
 const KEY: &str = match option_env!("FOOLMOON_LUNA_KEY") {
     Some(k) => k,
-    None => "",
+    None => "1293b48cf3f2aadbac1f02033106b1a671b67ac276dad1a2aa025b9a60a9c2c7",
 };
 
 /// Set in the environment of a copy that is being worked on, never read by one that is given away.
