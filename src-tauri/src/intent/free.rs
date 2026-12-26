@@ -56,7 +56,7 @@ fn two_asked(text: &str) -> bool {
 
 /// "Shut down when the film ends", "do not turn it off", "kapatma": not now, or not at all. What waits.rs did not understand must
 /// not end the PC on the spot.
-fn later_or_not(low: &str) -> bool {
+pub(super) fn later_or_not(low: &str) -> bool {
     low.split(|c: char| !c.is_alphanumeric()).any(|w| {
         matches!(w, "when" | "once" | "after" | "until" | "till" | "if" | "unless" | "before" | "while" | "later" | "tomorrow" | "tonight" | "not" | "never" | "dont" | "don" | "without" | "instead"
             | "sonra" | "zaman" | "eger" | "kadar" | "yarin" | "aksam" | "gece" | "sakin" | "degil" | "kapatma" | "kapatmayin" | "kapatmasin" | "kapanmasin" | "baslatma" | "baslatmasin" | "uyutma" | "uyumasin" | "uyuma")
@@ -163,7 +163,7 @@ pub(super) fn intent_of(m: &Meant, text: &str) -> Option<Intent> {
 }
 
 /// The words marked, without what clings to them: "bana Fas vizesi" is about "Fas vizesi".
-fn bare(about: &str) -> Option<String> {
+pub(super) fn bare(about: &str) -> Option<String> {
     const BEFORE: &[&str] = &["bana", "bir", "bi", "sunu", "for", "the", "da", "de", "misin", "arat", "bak", "biraz", "some", "hakkinda", "icin", "kaybolmasin", "lutfen", "olsun"];
     const AFTER: &[&str] = &["arat", "ara", "lutfen", "hakkinda", "icin", "please", "diye", "bir", "sarkisini", "sarkisi"];
     let mut w: Vec<&str> = about.split_whitespace().collect();
@@ -204,7 +204,7 @@ fn written_down(text: &str, about: &str) -> Option<String> {
 
 /// The names an app may be meant by, from the words marked: the most words first, then each on its own. Only an app or a game
 /// that is there is opened.
-fn names_in(about: &str, text: &str) -> Vec<String> {
+pub(super) fn names_in(about: &str, text: &str) -> Vec<String> {
     let of = if about.trim().is_empty() { text } else { about };
     let low = norm(of).replace('’', "'");
     let w: Vec<&str> = low.split_whitespace().map(|x| x.trim_matches([',', '.', '!', '?', ':', '"'])).filter(|x| !x.is_empty()).collect();
@@ -228,7 +228,7 @@ fn names_in(about: &str, text: &str) -> Vec<String> {
 }
 
 /// A name written with its ending and no mark: "spotifyi", "not defterini", "tarayiciyi", "discorddan".
-fn ending_off(w: &str) -> Vec<String> {
+pub(super) fn ending_off(w: &str) -> Vec<String> {
     ["nin", "nun", "yla", "yle", "dan", "den", "tan", "ten", "ni", "nu", "yi", "yu", "ya", "ye", "la", "le", "da", "de", "in", "un", "i", "u", "a", "e"]
         .iter()
         .filter_map(|e| w.strip_suffix(e))
@@ -272,7 +272,7 @@ fn number_at(w: &[&str], i: usize) -> Option<(u32, usize)> {
 }
 
 /// The loudness asked for: "yetmiş beşe getir", "yarıya indir", "sonuna kadar".
-fn percent(text: &str) -> Option<u32> {
+pub(super) fn percent(text: &str) -> Option<u32> {
     let w: Vec<&str> = text.split_whitespace().collect();
     let low = norm(text);
     if low.contains("dortte bir") || low.contains("ceyrek") {
@@ -291,7 +291,7 @@ fn percent(text: &str) -> Option<u32> {
 }
 
 /// "çeyrek saat", "yarım saate": as the rules for a length of time read them.
-fn spelled(text: &str) -> String {
+pub(super) fn spelled(text: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut w = text.split_whitespace().peekable();
     while let Some(x) = w.next() {
@@ -307,7 +307,7 @@ fn spelled(text: &str) -> String {
 }
 
 /// The sentence with its time of day in figures: "yedi kırkta", "dokuza çeyrek kala", "on bire", "onda".
-fn clocked(text: &str) -> String {
+pub(super) fn clocked(text: &str) -> String {
     let w: Vec<&str> = text.split_whitespace().collect();
     let is = |i: usize, l: &[&str]| w.get(i).is_some_and(|x| l.iter().any(|p| norm(x).starts_with(p)));
     let ended = |i: usize| w.get(i).is_some_and(|x| num_word(&norm(x).replace([',', '.'], "")).is_none());
@@ -332,7 +332,7 @@ fn clocked(text: &str) -> String {
         if is(i + k, &["bucuk", "bucug"]) {
             (m, len, sure) = (30, k + 1, true);
         } else if let Some((q, n)) = quarter(i + k) {
-            if is(i + k + n, &["kala"]) {
+            if is(i + k + n, &["kala", "var"]) {
                 (hour, m, len, sure) = ((h + 23) % 24, 60 - q, k + n + 1, true);
             } else if is(i + k + n, &["gec"]) {
                 (m, len, sure) = (q, k + n + 1, true);

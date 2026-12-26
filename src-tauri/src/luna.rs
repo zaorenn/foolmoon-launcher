@@ -103,6 +103,15 @@ fn state() -> Value {
     })
 }
 
+/// Luna is open here, for the account that is signed in.
+pub fn has() -> bool {
+    state()["has"] == true
+}
+/// This is the account of whoever makes FoolMoon.
+pub fn maker() -> bool {
+    state()["maker"] == true
+}
+
 #[tauri::command]
 pub fn luna_state() -> Value {
     state()
@@ -147,6 +156,7 @@ pub async fn luna_use(app: AppHandle, code: String) -> Result<Value, String> {
     .await
     .map_err(|e| e.to_string())??;
     let _ = app.emit("luna", &got);
+    crate::mind::luna_changed();
     Ok(got)
 }
 
@@ -177,6 +187,7 @@ pub fn watch(app: AppHandle) {
             if ["has", "maker", "forever", "account"].iter().any(|k| s[*k] != was[*k]) {
                 was = s.clone();
                 let _ = app.emit("luna", &s);
+                crate::mind::luna_changed();
             }
             let left = s["left"].as_u64().unwrap_or(0);
             std::thread::park_timeout(Duration::from_secs(if left > 0 { left.min(1800) + 1 } else { 1800 }));

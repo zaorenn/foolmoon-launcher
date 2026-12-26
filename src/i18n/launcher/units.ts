@@ -10,6 +10,9 @@ export const UNIT_NAMES = {
     ms: 'Milisaniye', s: 'Saniye', min: 'Dakika', h: 'Saat', d: 'Gün', wk: 'Hafta', yr: 'Yıl',
     'm/s': 'Metre/saniye', 'km/h': 'Kilometre/saat', mph: 'Mil/saat', kn: 'Knot',
     'm²': 'Metrekare', 'km²': 'Kilometrekare', ha: 'Hektar', dönüm: 'Dönüm', ac: 'Akre', 'ft²': 'Fit kare',
+    'cm²': 'Santimetrekare', 'in²': 'İnç kare', 'yd²': 'Yarda kare', 'mi²': 'Mil kare', dl: 'Desilitre', 'm³': 'Metreküp',
+    bit: 'Bit', Mbit: 'Megabit', Gbit: 'Gigabit', PB: 'Petabayt', mo: 'Ay', century: 'Yüzyıl', 'ft/s': 'Fit/saniye',
+    J: 'Jul', kJ: 'Kilojul', kcal: 'Kalori', kWh: 'Kilovatsaat', W: 'Vat', kW: 'Kilovat', hp: 'Beygir gücü', Pa: 'Paskal', bar: 'Bar', psi: 'Psi', atm: 'Atmosfer',
     '°C': 'Santigrat', '°F': 'Fahrenhayt', K: 'Kelvin',
   },
   en: {
@@ -20,6 +23,9 @@ export const UNIT_NAMES = {
     ms: 'Milliseconds', s: 'Seconds', min: 'Minutes', h: 'Hours', d: 'Days', wk: 'Weeks', yr: 'Years',
     'm/s': 'Metres per second', 'km/h': 'Kilometres per hour', mph: 'Miles per hour', kn: 'Knots',
     'm²': 'Square metres', 'km²': 'Square kilometres', ha: 'Hectares', dönüm: 'Dönüm', ac: 'Acres', 'ft²': 'Square feet',
+    'cm²': 'Square centimetres', 'in²': 'Square inches', 'yd²': 'Square yards', 'mi²': 'Square miles', dl: 'Decilitres', 'm³': 'Cubic metres',
+    bit: 'Bits', Mbit: 'Megabits', Gbit: 'Gigabits', PB: 'Petabytes', mo: 'Months', century: 'Centuries', 'ft/s': 'Feet per second',
+    J: 'Joules', kJ: 'Kilojoules', kcal: 'Calories', kWh: 'Kilowatt hours', W: 'Watts', kW: 'Kilowatts', hp: 'Horsepower', Pa: 'Pascals', bar: 'Bars', psi: 'Psi', atm: 'Atmospheres',
     '°C': 'Celsius', '°F': 'Fahrenheit', K: 'Kelvin',
   },
 };

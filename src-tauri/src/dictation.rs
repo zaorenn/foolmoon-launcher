@@ -847,6 +847,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
         if to_agent {
             // what is said next may need no model: what understands it is read in while it is spoken
             crate::meaning::wake();
+            crate::mind::wake();
         }
         TAKE.store(true, Ordering::Release);
         if !hands {

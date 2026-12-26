@@ -250,29 +250,119 @@ pub(super) fn weather_text(code: i64) -> &'static str {
     }
 }
 
-/// The place's name and Open-Meteo's forecast for it (current conditions and four days). Kept
+/// The ways a place's name may be meant, as it was said: "Rize'deki" is Rize, "ankarada" may be Ankara. The first is the likeliest.
+pub(crate) fn places(said: &str) -> Vec<String> {
+    let said = said.trim().trim_matches(['.', ',', '?', '!', '"', ' ']).replace(['’', '‘'], "'");
+    let mut out: Vec<String> = vec![];
+    let mut add = |s: &str| if !s.trim().is_empty() && !out.iter().any(|o| o == s.trim()) { out.push(s.trim().to_string()) };
+    // an ending after an apostrophe is one; in "Xi'an" and "L'Aquila" it is the name
+    if let Some((stem, end)) = said.split_once('\'') {
+        let end = end.fold();
+        let end = end.split(' ').next().unwrap_or_default();
+        if ["da", "de", "ta", "te", "daki", "deki", "taki", "teki", "dayim", "deyim", "tayim", "teyim", "dayım", "tayım", "nin", "nun", "in", "un", "s", "ya", "ye", "a", "e", "yi", "yu", "i", "u", "dan", "den", "tan", "ten", "si"].contains(&end) {
+            add(stem);
+        }
+    }
+    add(&said);
+    let low = said.fold();
+    for e in ["daki", "deki", "taki", "teki", "nin", "nun", "da", "de", "ta", "te", "in", "un", "ya", "ye", "a", "e"] {
+        if !said.contains('\'') && low.ends_with(e) && low.chars().count() >= e.len() + 3 {
+            let stem: String = said.chars().take(said.chars().count() - e.len()).collect();
+            // "Zonguldağın": the k is back
+            add(&match stem.strip_suffix('ğ') {
+                Some(s) => format!("{s}k"),
+                None => stem,
+            });
+        }
+    }
+    out.truncate(4);
+    out
+}
+
+fn people(r: &Value) -> f64 {
+    r["population"].as_f64().unwrap_or(1.0).max(1.0)
+}
+
+/// The one of the places found that is meant by `p`: "Vienna" is the capital, which the service calls "Viyana" when asked in Turkish, and
+/// not one of the towns called after it; "otogar" is no mountain on Sakhalin whose name only sounds like it.
+fn likeliest<'a>(all: &'a [Value], p: &str) -> Option<&'a Value> {
+    let same = |r: &Value| r["name"].as_str().is_some_and(|n| n.fold() == p.fold());
+    let lived_in = |r: &Value| r["feature_code"].as_str().is_none_or(|c| ["PPL", "ADM", "PCL", "ISL"].iter().any(|k| c.starts_with(k)));
+    let most = |a: Option<&'a Value>, b: &'a Value| if a.is_none_or(|a| people(b) > people(a)) { Some(b) } else { a };
+    let exact = all.iter().filter(|r| same(r)).fold(None, most);
+    // known by another name: only somewhere many people live, or anything the service hears alike would do
+    let other = all.iter().filter(|r| !same(r) && lived_in(r) && people(r) >= 20_000.0).fold(None, most);
+    match (exact, other) {
+        (Some(e), Some(o)) if people(o) > people(e) * 20.0 => Some(o),
+        (Some(e), _) => Some(e),
+        (None, o) => o,
+    }
+}
+
+/// A country as it is called every day.
+fn country(r: &Value) -> Option<String> {
+    Some(match r["country"].as_str().filter(|c| !c.is_empty())? {
+        "Türkiye Cumhuriyeti" => "Türkiye",
+        "Amerika Birleşik Devletleri" => "ABD",
+        c => c,
+    }.to_string())
+}
+
+/// The place that is meant, as the forecast's own service knows it.
+fn find_place(said: &str) -> Result<Value, String> {
+    let lang = if tr() { "tr" } else { "en" };
+    let mut best: Option<(f64, Value)> = None;
+    for (i, p) in places(said).iter().enumerate() {
+        let g = get_json(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=10&language={lang}&format=json", enc(p)))?;
+        let Some(r) = likeliest(g["results"].as_array().map(Vec::as_slice).unwrap_or_default(), p) else { continue };
+        let same = |r: &Value| r["name"].as_str().is_some_and(|n| n.fold() == p.fold());
+        let people = people(r);
+        // a name that is there just as it was said needs no guessing, unless its end may be an ending ("Vanda", "Granada")
+        let sure = same(r) && !["da", "de", "ta", "te"].iter().any(|e| p.fold().ends_with(e));
+        // (one that only begins alike is worth less, and so is a guess)
+        let worth = people * if same(r) { 1.0 } else { 0.1 } * if i == 0 { 10.0 } else { 1.0 };
+        if best.as_ref().is_none_or(|b| worth > b.0) {
+            best = Some((worth, r.clone()));
+        }
+        if sure {
+            break;
+        }
+    }
+    best.map(|b| b.1).ok_or_else(|| t(&format!("\"{said}\" bulunamadı."), &format!("\"{said}\" was not found.")))
+}
+
+/// How many days the notch's panel shows, and how many there are at most.
+const PANEL_DAYS: usize = 4;
+pub const ALL_DAYS: usize = 16;
+
+/// The place's name and Open-Meteo's forecast for it (current conditions and the days). Kept
 /// for ten minutes, so the notch and the agent asking again don't fetch it again.
-pub(super) fn forecast(place: &str) -> Result<(String, Value), String> {
+pub(super) fn forecast(place: &str, days: usize) -> Result<(String, Value), String> {
     static CACHE: Mutex<Option<(String, std::time::Instant, String, Value)>> = Mutex::new(None);
     if place.is_empty() {
         return Err(t("Hangi şehir?", "Which city?"));
     }
     let key = place.fold();
     if let Some((k, at, name, w)) = CACHE.guard().as_ref() {
-        if *k == key && at.elapsed() < std::time::Duration::from_secs(600) {
+        if *k == key && at.elapsed() < std::time::Duration::from_secs(600) && w["daily"]["time"].as_array().is_some_and(|d| d.len() >= days) {
             return Ok((name.clone(), w.clone()));
         }
     }
-    let lang = if tr() { "tr" } else { "en" };
-    let g = get_json(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language={lang}&format=json", enc(place)))?;
-    let r = g["results"].get(0).ok_or_else(|| t(&format!("\"{place}\" bulunamadı."), &format!("\"{place}\" was not found.")))?;
+    let r = find_place(place)?;
     let (lat, lon) = (r["latitude"].as_f64().unwrap_or(0.0), r["longitude"].as_f64().unwrap_or(0.0));
-    let name = format!("{}{}", r["name"].as_str().unwrap_or(place), r["country"].as_str().map(|c| format!(", {c}")).unwrap_or_default());
+    let name = format!("{}{}", r["name"].as_str().unwrap_or(place), country(&r).map(|c| format!(", {c}")).unwrap_or_default());
     let w = get_json(&format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=4"
+        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days={days}"
     ))?;
     *CACHE.guard() = Some((key, std::time::Instant::now(), name.clone(), w.clone()));
     Ok((name, w))
+}
+
+/// A place's name and how many seconds its clock is from the world's, wherever it is.
+pub fn clock_at(place: &str) -> Result<(String, i64), String> {
+    let (name, w) = forecast(place, PANEL_DAYS)?;
+    let off = w["utc_offset_seconds"].as_i64().ok_or_else(|| t("O şehrin saati bulunamadı.", "Couldn't find the time there."))?;
+    Ok((name.split(',').next().unwrap_or(&name).to_string(), off))
 }
 
 /// The city "hava nasıl" is about: the one the notch's weather panel last showed, else a guess
@@ -308,10 +398,11 @@ pub fn remember_place(place: &str) {
 /// place is the user's own city (home_place).
 pub fn weather_said(place: &str, tomorrow: bool) -> Result<String, String> {
     let home = if place.trim().is_empty() { home_place() } else { place.trim().to_string() };
-    let (name, w) = forecast(&home)?;
+    let (name, w) = forecast(&home, PANEL_DAYS)?;
     let d = &w["daily"];
     let i = usize::from(tomorrow);
-    let num = |v: &Value| v.as_f64().map(|x| format!("{x:.0}")).unwrap_or_else(|| "?".into());
+    // (never "-0")
+    let num = |v: &Value| v.as_f64().map(|x| format!("{:.0}", x.round() + 0.0)).unwrap_or_else(|| "?".into());
     let (lo, hi, rain) = (num(&d["temperature_2m_min"][i]), num(&d["temperature_2m_max"][i]), num(&d["precipitation_probability_max"][i]));
     let sky = weather_text(d["weather_code"][i].as_i64().unwrap_or(-1));
     let c = &w["current"];
@@ -323,12 +414,59 @@ pub fn weather_said(place: &str, tomorrow: bool) -> Result<String, String> {
     })
 }
 
+/// The weather of some days ahead, from the `from`th to the `to`th (0 is today), as it is said.
+pub fn weather_days(place: &str, from: i64, to: i64) -> Result<String, String> {
+    let to = to.min(ALL_DAYS as i64 - 1);
+    if from < 0 {
+        return Err(t("Geçmiş günlerin havasını bilmiyorum; bugünü ve sonrasını söyleyebilirim.", "I can't look at days that are over; I know today's weather and what comes after."));
+    }
+    if from > to {
+        return Err(t(&format!("O kadar ilerisi henüz bilinmiyor; en çok {ALL_DAYS} gün sonrasına bakabiliyorum."), &format!("Nobody knows that far ahead yet; I can look {ALL_DAYS} days ahead at most.")));
+    }
+    if (from, to) == (0, 0) {
+        return weather_said(place, false);
+    }
+    let home = if place.trim().is_empty() { home_place() } else { place.trim().to_string() };
+    let (name, w) = forecast(&home, if (to as usize) < PANEL_DAYS { PANEL_DAYS } else { ALL_DAYS })?;
+    Ok(days_text(&name, &w["daily"], from as usize, to as usize, tr()))
+}
+
+fn days_text(name: &str, d: &Value, from: usize, to: usize, tr: bool) -> String {
+    let num = |k: &str, i: usize| d[k][i].as_f64();
+    let sky = |i: usize| d["weather_code"][i].as_i64().unwrap_or(-1);
+    let wet = |i: usize| matches!(sky(i), 51..=99) || num("precipitation_probability_max", i).is_some_and(|p| p >= 60.0);
+    let label = |i: usize| crate::intent::day_label(d["time"][i].as_str().unwrap_or_default(), i as i64, tr);
+    let days: Vec<usize> = (from..=to).filter(|&i| num("temperature_2m_max", i).is_some()).collect();
+    if days.len() > 3 {
+        let lo = days.iter().filter_map(|&i| num("temperature_2m_min", i)).fold(f64::MAX, f64::min);
+        let hi = days.iter().filter_map(|&i| num("temperature_2m_max", i)).fold(f64::MIN, f64::max);
+        let rain: Vec<String> = days.iter().filter(|&&i| wet(i)).map(|&i| label(i)).collect();
+        let (a, b) = (label(days[0]), label(days[days.len() - 1]));
+        let rest = match (rain.len(), tr) {
+            (0, true) => "Yağış beklenmiyor.".to_string(),
+            (0, false) => "No rain or snow is expected.".into(),
+            (n, true) if n == days.len() => "Her gün yağış olabilir.".into(),
+            (n, false) if n == days.len() => "Rain or snow may come every day.".into(),
+            (_, true) => format!("Yağış beklenen günler: {}.", rain.join(", ")),
+            (_, false) => format!("Rain or snow is expected on {}.", rain.join(", ")),
+        };
+        return if tr { format!("{name}, {a} ile {b} arası: en düşük {lo:.0}, en yüksek {hi:.0} derece. {rest}") } else { format!("{name}, {a} to {b}: between {lo:.0} and {hi:.0}°C. {rest}") };
+    }
+    let one = |i: usize| {
+        let (lo, hi) = (num("temperature_2m_min", i).unwrap_or_default(), num("temperature_2m_max", i).unwrap_or_default());
+        let rain = num("precipitation_probability_max", i).map(|p| if tr { format!(", yağış ihtimali %{p:.0}") } else { format!(", {p:.0}% chance of rain") }).unwrap_or_default();
+        let what = weather_text(sky(i));
+        if tr { format!("{}: {what}, {lo:.0} ile {hi:.0} derece arası{rain}.", label(i)) } else { format!("{}: {what}, {lo:.0} to {hi:.0}°C{rain}.", label(i)) }
+    };
+    format!("{name}, {}", days.iter().map(|&i| one(i)).collect::<Vec<_>>().join(" "))
+}
+
 /// The forecast as the notch's weather panel shows it.
 pub fn weather_card(place: &str) -> Result<Value, String> {
-    let (name, w) = forecast(place.trim())?;
+    let (name, w) = forecast(place.trim(), PANEL_DAYS)?;
     let c = &w["current"];
     let d = &w["daily"];
-    let days: Vec<Value> = (0..d["time"].as_array().map(|a| a.len()).unwrap_or(0))
+    let days: Vec<Value> = (0..d["time"].as_array().map(|a| a.len().min(PANEL_DAYS)).unwrap_or(0))
         .map(|i| {
             let code = d["weather_code"][i].as_i64().unwrap_or(-1);
             json!({
@@ -358,7 +496,7 @@ pub fn weather_card(place: &str) -> Result<Value, String> {
 }
 
 pub(super) fn weather(place: &str) -> Result<String, String> {
-    let (name, w) = forecast(place)?;
+    let (name, w) = forecast(place, PANEL_DAYS)?;
     let c = &w["current"];
     let mut out = if tr() {
         format!(
@@ -424,5 +562,20 @@ mod charset_tests {
         assert_eq!(charset_of("text/html", b"<html><head><meta charset=\"windows-1254\"><title>").as_deref(), Some("windows-1254"));
         assert_eq!(charset_of("", b"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-9\">").as_deref(), Some("iso-8859-9"));
         assert_eq!(charset_of("text/html", b"<html><body>no charset</body>"), None);
+    }
+
+    #[test]
+    fn the_city_that_is_meant_is_found() {
+        let r = |name: &str, people: u64, code: &str| serde_json::json!({"name": name, "population": people, "feature_code": code});
+        let vienna = [r("Viyana", 1_691_468, "PPLC"), r("Vienna", 3777, "PPLA2"), r("Vienna", 16_522, "PPL")];
+        assert_eq!(likeliest(&vienna, "Vienna").unwrap()["name"], "Viyana");
+        // the bigger of two of one name
+        let two = [r("Konya", 500, "PPL"), r("Konya", 1_390_051, "PPLA")];
+        assert_eq!(likeliest(&two, "Konya").unwrap()["population"], 1_390_051);
+        // a small place that is called just so
+        assert!(likeliest(&[r("Akyaka", 2000, "PPL")], "Akyaka").is_some());
+        // only something that sounds like it
+        assert!(likeliest(&[r("Gora Leninskaya", 0, "MT")], "otogar").is_none());
+        assert!(likeliest(&[], "x").is_none());
     }
 }

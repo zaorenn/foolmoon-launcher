@@ -43,6 +43,8 @@ pub enum When {
     Battery { at: u8, up: bool },
     /// The internet is back.
     Net,
+    /// The internet is gone.
+    Offline,
     /// The paired phone is near again.
     Phone,
 }
@@ -82,6 +84,7 @@ pub enum What {
     Message(String),
     Battery { at: u8, up: Option<bool> },
     Net,
+    Offline,
     Phone,
 }
 
@@ -92,9 +95,10 @@ const TELL_EN: &[&str] = &["tell me", "let me know", "notify me", "remind me", "
 /// The word a Turkish event ends with, and what it says of the thing before it.
 const ENDS: &[(&str, &[&str])] = &[
     ("closed", &["kapaninca", "kapandiginda", "kapandigi zaman", "kapatilinca", "cikinca"]),
-    ("done", &["bitince", "bittiginde", "bittigi zaman", "tamamlaninca", "tamamlandiginda", "bitirince", "bitirdiginde", "sonlaninca"]),
+    ("done", &["bitince", "bittiginde", "bittigi zaman", "tamamlaninca", "tamamlandiginda", "bitirince", "bitirdiginde", "sonlaninca", "durunca", "durdugunda", "sona erince"]),
+    ("gone", &["gidince", "gittiginde", "kesilince", "kesildiginde", "kopunca", "koptugunda"]),
     ("down", &["inince", "indiginde", "indirilince", "indirildiginde"]),
-    ("come", &["gelince", "geldiginde", "geldigi zaman", "cevrimici olunca", "cevrimici oldugunda", "baglaninca", "baglandiginda", "girince"]),
+    ("come", &["gelince", "geldiginde", "geldigi zaman", "cevrimici olunca", "cevrimici oldugunda", "aktif olunca", "aktif oldugunda", "baglaninca", "baglandiginda", "girince"]),
     ("write", &["yazinca", "yazdiginda", "yazdigi zaman", "mesaj atinca", "mesaj attiginda", "mesaj gonderince", "mesaj yazinca", "cevap verince", "cevap yazinca"]),
     ("at", &["olunca", "oldugunda", "dusunce", "dustugunde", "ulasinca", "ulastiginda", "gelince", "geldiginde"]),
     ("full", &["dolunca", "doldugunda"]),
@@ -161,7 +165,9 @@ fn turkish(low: &str) -> Option<(What, Option<Then>, String)> {
 
 const ENDS_EN: &[(&str, &[&str])] = &[
     ("closed", &[" closes", " is closed", " quits", " exits", " has closed", " shuts"]),
-    ("done", &[" finish", " finishes", " finishes working", " is done working", " stops working", " is finished", " are finished", " is done", " are done", " ends", " is over", " completes", " is complete", " are complete", " complete", " have finished", " has finished", " stops"]),
+    ("done", &[" finish", " finishes", " finishes working", " is done working", " stops working", " is finished", " are finished", " is done", " are done", " ends", " is over", " completes", " is complete", " are complete", " complete", " have finished", " has finished", " stops", " is all done", " are all done", " is completed", " are completed", " cuts out"]),
+    ("down", &[" is downloaded", " has downloaded", " finishes downloading", " is done downloading"]),
+    ("gone", &[" goes down", " is down", " goes out", " is gone", " drops", " goes offline"]),
     ("come", &[" comes online", " is online", " is back", " comes back", " is here", " connects", " gets online", " is back online", " comes on"]),
     ("write", &[" writes", " messages", " texts", " replies", " answers", " writes to"]),
     ("full", &[" is full", " is charged", " is fully charged"]),
@@ -204,6 +210,13 @@ fn english(low: &str) -> Option<(What, Option<Then>, String)> {
 
 /// "80", "yuzde 80", "%80", "80%", "80 percent", "80'e".
 fn percent(s: &str) -> Option<u8> {
+    // "ten percent", "yuzde ona", "on bese"
+    if !s.chars().any(|c| c.is_ascii_digit()) {
+        let w: Vec<&str> = s.split_whitespace().filter(|w| !matches!(*w, "yuzde" | "percent" | "the")).collect();
+        let last = w.last()?;
+        let stem = ["ye", "ya", "e", "a"].iter().filter_map(|e| last.strip_suffix(e)).chain([*last]).find_map(|l| crate::convert::count(&[&w[..w.len() - 1], &[l]].concat().join(" "), true));
+        return stem.filter(|n| n.fract() == 0.0 && (1.0..=100.0).contains(n)).map(|n| n as u8);
+    }
     let digits: String = s.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
     let rest = s.replace(&digits, " ");
     let extra = rest.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).any(|w| !["yuzde", "percent", "e", "a", "ye", "ya", "ine", "ina", "in", "altina", "ustune"].contains(&w));
@@ -227,6 +240,10 @@ fn thing_of(kind: &str, thing: &str) -> Option<What> {
         return None; // "10 dakika bitince" is a timer's
     }
     match kind {
+        "gone" if is(NETS) => Some(What::Offline),
+        // ("when the file is down")
+        "gone" if is(LOADS) || matches!(thing, "the file" | "my file") => Some(What::Download),
+        "down" if matches!(thing, "the file" | "my file" | "it" | "the game") => Some(What::Download),
         "down" if is(LOADS) || thing.ends_with(" dosyasi") => Some(What::Download),
         "done" if is(LOADS) => Some(What::Download),
         "done" if is(SONGS) => Some(What::Song),
@@ -296,7 +313,11 @@ fn action(text: &str) -> Option<Then> {
     if !act.is_empty() {
         return Some(Then::Power { act: act.into() });
     }
-    Some(match crate::intent::parse(text)? {
+    let Some(asked) = crate::intent::parse(text) else {
+        // understood by Luna's model, now and when the time comes
+        return crate::intent::by_luna(text).then(|| Then::Say { text: text.into() });
+    };
+    Some(match asked {
         I::Tool("system_power", [("action", a)]) if matches!(*a, "shutdown" | "restart" | "sleep" | "lock") => Then::Power { act: a.to_string() },
         I::Media(a) if a != "get-volume" => Then::Say { text: text.into() },
         I::Volume(_) | I::OpenUrl(_) | I::OpenApp(_) | I::Tool(..) | I::ToolWith(..) | I::Own(_) | I::Device(..) | I::Desk { .. } | I::Friend(_) | I::Awake(_) | I::CloseApp(_) | I::Keys(_) | I::Timer { .. } | I::Alarm { .. } | I::Folder(_) | I::Note(_)
@@ -321,6 +342,7 @@ pub fn said_when(w: &When) -> String {
         When::Battery { at, up: true } => t(&format!("Pil %{at} olunca"), &format!("When the battery reaches {at}%")),
         When::Battery { at, .. } => t(&format!("Pil %{at} kalınca"), &format!("When the battery is down to {at}%")),
         When::Net => t("İnternet gelince", "When the internet is back"),
+        When::Offline => t("İnternet gidince", "When the internet goes down"),
         When::Phone => t("Telefonun gelince", "When your phone is near"),
     }
 }
@@ -349,6 +371,7 @@ fn said_done(w: &When, more: &str) -> String {
         When::Battery { at: 100, up: true } => t("Pil doldu", "The battery is full"),
         When::Battery { at, .. } => t(&format!("Pil %{at}"), &format!("The battery is at {at}%")),
         When::Net => t("İnternet geldi", "The internet is back"),
+        When::Offline => t("İnternet gitti", "The internet is down"),
         When::Phone => t("Telefonun geldi", "Your phone is near")
     }
 }
@@ -387,7 +410,7 @@ fn file() -> std::path::PathBuf {
 
 /// What may still happen after FoolMoon was closed and started again: a program or a download that was waited for is another by then.
 fn lasts(w: &Wait, now: u64) -> bool {
-    matches!(w.when, When::Friend { .. } | When::Message { .. } | When::Battery { .. } | When::Net | When::Phone) && now < w.since + KEEP_MS
+    matches!(w.when, When::Friend { .. } | When::Message { .. } | When::Battery { .. } | When::Net | When::Offline | When::Phone) && now < w.since + KEEP_MS
         // (nobody expects the PC to go off days later, for something said before it was last started)
         && !matches!(&w.then, Then::Power { act } if act != "lock")
 }
@@ -430,7 +453,7 @@ fn kind(w: &When) -> &'static str {
         When::Friend { .. } => "friend",
         When::Message { .. } => "message",
         When::Battery { .. } => "battery",
-        When::Net => "net",
+        When::Net | When::Offline => "net",
         When::Phone => "phone",
     }
 }
@@ -520,6 +543,8 @@ fn settle(w: What) -> Option<Result<When, String>> {
         }),
         What::Net if online() => Some(Err(t("İnternet zaten var.", "The internet is there already."))),
         What::Net => sure(When::Net),
+        What::Offline if !online() => Some(Err(t("İnternet şu an zaten yok.", "The internet is down already."))),
+        What::Offline => sure(When::Offline),
         What::Phone if near(&crate::phone::phone_state()) => Some(Err(t("Telefonun zaten yanında.", "Your phone is near already."))),
         What::Phone => sure(When::Phone),
     }
@@ -668,7 +693,7 @@ fn look(all: &[When], loads: &mut Loads) -> Look {
     if has(|w| matches!(w, When::Battery { .. })) {
         l.power = crate::procs::power().map(|(p, plugged, _)| (p, plugged));
     }
-    l.net = has(|w| matches!(w, When::Net)) && online();
+    l.net = has(|w| matches!(w, When::Net | When::Offline)) && online();
     l.phone = has(|w| matches!(w, When::Phone)) && near(&crate::phone::phone_state());
     l
 }
@@ -723,6 +748,7 @@ fn over(w: &When, s: &mut Seen, l: &Look) -> bool {
         When::Message { .. } => false, // told by the message itself
         When::Battery { at, up } => l.power.is_some_and(|(p, plugged)| if *up { p >= *at || (*at == 100 && plugged && p >= 99) } else { p <= *at }),
         When::Net => l.net,
+        When::Offline => twice(s, !l.net),
         When::Phone => l.phone,
     }
 }
@@ -904,6 +930,7 @@ pub fn says(a: &Ask) -> String {
         What::Message(who) => said_when(&When::Message { who: who.clone() }),
         What::Battery { at, up } => said_when(&When::Battery { at: *at, up: up.unwrap_or(*at > 50) }),
         What::Net => said_when(&When::Net),
+        What::Offline => said_when(&When::Offline),
         What::Phone => said_when(&When::Phone),
     };
     format!("{when}: {}", said_then(&a.then))

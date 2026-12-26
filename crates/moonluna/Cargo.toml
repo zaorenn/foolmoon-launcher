@@ -1,0 +1,21 @@
+[package]
+name = "moonluna"
+version = "0.1.0"
+description = "Understands what a sentence asks for: up to three jobs in order, and the words each is about."
+license = "AGPL-3.0-or-later"
+edition = "2021"
+publish = false
+
+# leans on nothing
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"
+
+[workspace]
+
+# the model is slow to try without this
+[profile.dev]
+opt-level = 3
+[profile.test]
+opt-level = 3

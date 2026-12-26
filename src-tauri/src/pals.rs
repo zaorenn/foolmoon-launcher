@@ -43,6 +43,16 @@ fn find<'a>(w: &'a [String], name: &str) -> Option<(usize, usize, &'a str)> {
     })
 }
 
+/// The friend a name said on its own means: "Ada'yı", "ada su", "Ece'ye". (Their id, their name.)
+pub fn who(said: &str) -> Option<(String, String)> {
+    let w: Vec<String> = said.split_whitespace().map(|w| norm(w).replace(['’', '‘', '`'], "'").trim_matches([',', '.', ':', '!', '?', '"']).to_string()).collect();
+    let mut hit: Vec<_> = names().into_iter().filter_map(|(id, name)| find(&w, &name).filter(|(i, n, _)| *i == 0 && *n == w.len()).map(|_| (id, name))).collect();
+    hit.sort_by_key(|h| std::cmp::Reverse(h.1.len()));
+    // two friends of one name: which is meant is not guessed
+    let same = |a: &str, b: &str| norm(a) == norm(b);
+    if hit.len() > 1 && same(&hit[0].1, &hit[1].1) { None } else { hit.into_iter().next() }
+}
+
 pub fn meant(text: &str) -> Option<Ask> {
     let raw: Vec<&str> = text.split_whitespace().collect();
     if raw.len() > 60 {

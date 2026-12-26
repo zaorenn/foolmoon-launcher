@@ -100,6 +100,11 @@ pub fn as_me(name: &str, body: Value) -> Result<(String, Value), String> {
     let v = rpc(&mut st, name, body)?;
     Ok((st.user_id, v))
 }
+/// What shows another server of ours who this is, for an hour at most.
+pub fn pass() -> Result<String, String> {
+    let _turn = TURN.guard();
+    token(&mut load())
+}
 /// Which profile this account has, asked once after a sign-in.
 fn meet(st: &mut State) -> Result<(), String> {
     if st.person.known || st.user_id.is_empty() {

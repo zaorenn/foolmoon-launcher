@@ -5,7 +5,9 @@
 //! "yapılacaklara süt ekle" or "videoyu durdur" work instantly, the same way every time, and even
 //! when no local model is installed. Anything that does not clearly match goes on to the model.
 
+mod days;
 mod free;
+mod jobs;
 
 use crate::settings::VoiceCmd;
 use crate::system::Timer;
@@ -346,6 +348,21 @@ fn matching<'a>(list: &'a [Timer], which: &str, when: impl Fn(u64) -> String) ->
     if !named.is_empty() {
         return named;
     }
+    // "ilk kurduğum", "the last one": in the order they were set
+    let one = |l: &[&str]| rest.split_whitespace().any(|x| l.contains(&x));
+    let same = |t: &&Timer| w.contains("alarm") == t.alarm || !(w.contains("alarm") || w.contains("timer") || w.contains("zamanlay"));
+    let by = if one(&["ilk", "first", "birinci"]) { list.iter().filter(same).min_by_key(|t| t.id) } else if one(&["son", "last", "latest", "sonuncu"]) { list.iter().filter(same).max_by_key(|t| t.id) } else { None };
+    if let Some(t) = by {
+        return vec![t];
+    }
+    // "yarım saatlik olan", "the ten minute one": by how long it was set for
+    let long = rest.replace("lik", "").replace("luk", "");
+    if let Some((secs, _)) = duration(&tokens(&free::spelled(&long))) {
+        let hit: Vec<&Timer> = list.iter().filter(|t| !t.alarm && t.secs == secs).collect();
+        if !hit.is_empty() {
+            return hit;
+        }
+    }
     let kind: Vec<&Timer> = list.iter().filter(|t| if t.alarm { w.contains("alarm") || w.contains("hatirlat") || w.contains("remind") } else { w.contains("timer") || w.contains("zamanlay") || w.contains("sayac") }).collect();
     // "cancel the timer" with exactly one running: that one, even under another name
     if kind.is_empty() && list.len() == 1 {
@@ -383,7 +400,7 @@ fn lower(s: &str) -> String {
     s.replace('İ', "i").replace('I', "ı").to_lowercase().replace('’', "'")
 }
 
-fn num_word(w: &str) -> Option<f64> {
+pub(crate) fn num_word(w: &str) -> Option<f64> {
     Some(match w {
         "bir" | "one" | "a" | "an" => 1.0,
         "iki" | "two" => 2.0,
@@ -397,7 +414,13 @@ fn num_word(w: &str) -> Option<f64> {
         "on" | "ten" => 10.0,
         "eleven" => 11.0,
         "twelve" => 12.0,
+        "thirteen" => 13.0,
+        "fourteen" => 14.0,
         "fifteen" => 15.0,
+        "sixteen" => 16.0,
+        "seventeen" => 17.0,
+        "eighteen" => 18.0,
+        "nineteen" => 19.0,
         "yirmi" | "twenty" => 20.0,
         "otuz" | "thirty" => 30.0,
         "kırk" | "kirk" | "forty" => 40.0,
@@ -450,6 +473,11 @@ fn tokens(text: &str) -> Vec<String> {
         }
         // "a", "an" and "on" are ordinary words too; they are settled below, by what follows.
         if let Some(n) = num_word(&norm(&w)).filter(|_| !["a", "an", "on"].contains(&w.as_str())) {
+            // "on beş" is fifteen; "on" alone waits below for what follows it
+            if acc.is_none() && n >= 1.0 && n < 10.0 && out.last().is_some_and(|l| l == "on") && ["bir", "iki", "uc", "dort", "bes", "alti", "yedi", "sekiz", "dokuz"].contains(&norm(&w).as_str()) {
+                out.pop();
+                acc = Some(10.0);
+            }
             acc = Some(match acc {
                 Some(a) if (n < 10.0 && a >= 10.0) || (a == 100.0 && n < 100.0) => a + n,
                 Some(a) => {
@@ -1348,24 +1376,98 @@ fn convert_said(v: f64, from: crate::convert::Thing, to: crate::convert::Thing, 
     Ok(convert_text(v, from, r, to, days, tr))
 }
 
-fn convert_text(v: f64, from: crate::convert::Thing, r: f64, to: crate::convert::Thing, days: Option<u64>, tr: bool) -> String {
-    use crate::convert::{name, Thing};
+/// The same for an amount that may have been said in two pieces ("5 foot 11") and is said back that way.
+fn convert_amount(a: &crate::convert::Amount, to: crate::convert::Thing, tr: bool) -> Result<String, String> {
+    if a.pieces.len() < 2 {
+        return convert_said(a.v, a.thing, to, tr);
+    }
+    let (r, _) = crate::convert::value(a.v, a.thing, to)?;
+    let whole = a.pieces.iter().map(|(n, t)| format!("{} {}", num_said(*n, tr), crate::convert::name(*t, *n != 1.0, tr))).collect::<Vec<_>>().join(" ");
+    let said = rounded(r, to);
+    let b = crate::convert::name(to, said != 1.0, tr);
+    Ok(if tr { format!("{whole} {} {b} eder.", small_said(said, tr)) } else { format!("{whole} is {} {b}.", small_said(said, tr)) })
+}
+
+/// Money in cents, a temperature to a tenth, and other units as closely as is worth saying.
+fn rounded(r: f64, to: crate::convert::Thing) -> f64 {
+    use crate::convert::Thing;
     let round = |x: f64, places: i32| (x * 10f64.powi(places)).round() / 10f64.powi(places);
-    // money in cents, a temperature to a tenth, and other units as closely as is worth saying
-    let r = match to {
-        Thing::Money(_) => round(r, 2),
+    match to {
+        // a won is worth less than a cent of a dollar: "0" would be wrong
+        Thing::Money(_) if r.abs() >= 0.1 || r == 0.0 => round(r, 2),
         Thing::Temp(_) => round(r, 1),
         _ if r.abs() >= 100.0 => round(r, 1),
         _ if r.abs() >= 1.0 => round(r, 2),
         _ => r,
-    };
-    let (x, y) = (num_said(v, tr), num_said(r, tr));
+    }
+}
+
+/// "5.160,40": a price has two figures after the point, or none.
+fn money_said(x: f64, tr: bool) -> String {
+    let s = small_said(x, tr);
+    let tenths = s.rsplit_once(if tr { ',' } else { '.' }).is_some_and(|(_, d)| d.len() == 1);
+    if tenths { s + "0" } else { s }
+}
+
+/// A number said so that a very small one is not said as nothing: "0,000012".
+fn small_said(x: f64, tr: bool) -> String {
+    if x == 0.0 || x.abs() >= 0.01 {
+        return num_said(x, tr);
+    }
+    // three figures that count
+    let places = (2 - x.abs().log10().floor() as i32).clamp(4, 18) as usize;
+    let s = format!("{x:.places$}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-" || s == "0" || s == "-0" { "0".into() } else if tr { s.replace('.', ",") } else { s.into() }
+}
+
+fn convert_text(v: f64, from: crate::convert::Thing, r: f64, to: crate::convert::Thing, days: Option<u64>, tr: bool) -> String {
+    use crate::convert::{name, Thing};
+    let feet = r;
+    let r = rounded(r, to);
+    let (x, y) = (small_said(v, tr), if matches!(to, Thing::Money(_)) { money_said(r, tr) } else { small_said(r, tr) });
     let (a, b) = (name(from, v != 1.0, tr), name(to, r != 1.0, tr));
+    // somebody's height: "5 feet 11 inches" is what 5.91 feet is said as
+    let tall = matches!((from, to), (Thing::Unit(_, _, "cm" | "m"), Thing::Unit(_, _, "ft"))) && (1.0..10.0).contains(&feet);
+    if tall {
+        let inches = (feet * 12.0).round() as u32;
+        let (f, i) = (inches / 12, inches % 12);
+        if i > 0 {
+            let (nf, ni) = (name(to, f != 1, tr), name(crate::convert::find("inch").unwrap_or(to), i != 1, tr));
+            return if tr { format!("{x} {a} {y} {b} eder, yani {f} {nf} {i} {ni}.") } else { format!("{x} {a} is {y} {b}, or {f} {nf} {i} {ni}.") };
+        }
+    }
     let mut s = if tr { format!("{x} {a} {y} {b} eder.") } else { format!("{x} {a} is {y} {b}.") };
     if let Some(d) = days {
         s.push_str(&if tr { format!(" Kurlar şu an alınamadı; bu {d} gün önceki kur.") } else { format!(" The rates couldn't be updated; this is the rate from {d} days ago.") });
     }
     s
+}
+
+/// A day as it is said among others: "bugün", "yarın", "pazar", and from a week on with its date: "3 Ocak Pazar". `date` is
+/// "2026-12-27", `ahead` how many days from today that is.
+pub(crate) fn day_label(date: &str, ahead: i64, tr: bool) -> String {
+    const DAYS_TR: [&str; 7] = ["pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi", "pazar"];
+    const DAYS_EN: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const MONTHS_TR: [&str; 12] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    const MONTHS_EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    match ahead {
+        0 => return if tr { "bugün" } else { "today" }.into(),
+        1 => return if tr { "yarın" } else { "tomorrow" }.into(),
+        _ => {}
+    }
+    let mut p = date.split('-').map(|x| x.parse::<i64>().unwrap_or(0));
+    let (y, m, d) = (p.next().unwrap_or(0), p.next().unwrap_or(0), p.next().unwrap_or(0));
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return date.to_string();
+    }
+    let wd = weekday_of(days_from_civil(y, m as u32, d as u32)).rem_euclid(7) as usize;
+    match (ahead < 7, tr) {
+        (true, true) => DAYS_TR[wd].into(),
+        (true, false) => DAYS_EN[wd].into(),
+        (false, true) => format!("{d} {} {}", MONTHS_TR[m as usize - 1], city_case(DAYS_TR[wd])),
+        (false, false) => format!("{}, {} {d}", DAYS_EN[wd], MONTHS_EN[m as usize - 1]),
+    }
 }
 
 /// "Tokyo'da saat kaç", "New York'ta saat kaç", "Londra saati", "what time is it in Tokyo",
@@ -1455,6 +1557,13 @@ fn time_in_said(city: &str, zone: &str, tr: bool) -> Result<String, String> {
     let there = days_from_civil(y, mo, d);
     let here = local_now().div_euclid(86_400_000);
     Ok(time_in_text(city, there - here, weekday_of(there) as usize, h, m, tr))
+}
+
+/// The clock where the time is `offset` seconds from the world's: for a place that is in no list here.
+fn time_there(city: &str, offset: i64, tr: bool) -> String {
+    let there = now_ms() + offset * 1000;
+    let (day, mins) = (there.div_euclid(86_400_000), there.rem_euclid(86_400_000) / 60_000);
+    time_in_text(city, day - local_now().div_euclid(86_400_000), weekday_of(day) as usize, (mins / 60) as u32, (mins % 60) as u32, tr)
 }
 
 /// `ahead`: how many days the city's date is ahead of ours (-1, 0 or 1).
@@ -2288,6 +2397,73 @@ const SITES: &[(&str, &str)] = &[
     ("github", "https://github.com"),
     ("wikipedia", "https://www.wikipedia.org"),
     ("vikipedi", "https://tr.wikipedia.org"),
+    ("x", "https://x.com"),
+    ("bing", "https://www.bing.com"),
+    ("duckduckgo", "https://duckduckgo.com"),
+    ("yandex", "https://yandex.com.tr"),
+    ("yahoo", "https://www.yahoo.com"),
+    ("pinterest", "https://www.pinterest.com"),
+    ("tumblr", "https://www.tumblr.com"),
+    ("threads", "https://www.threads.com"),
+    ("snapchat", "https://www.snapchat.com"),
+    ("discord", "https://discord.com/app"),
+    ("telegram", "https://web.telegram.org"),
+    ("eksi sozluk", "https://eksisozluk.com"),
+    ("quora", "https://www.quora.com"),
+    ("medium", "https://medium.com"),
+    ("stack overflow", "https://stackoverflow.com"),
+    ("stackoverflow", "https://stackoverflow.com"),
+    ("imdb", "https://www.imdb.com"),
+    ("letterboxd", "https://letterboxd.com"),
+    ("goodreads", "https://www.goodreads.com"),
+    ("youtube music", "https://music.youtube.com"),
+    ("soundcloud", "https://soundcloud.com"),
+    ("apple music", "https://music.apple.com"),
+    ("prime video", "https://www.primevideo.com"),
+    ("disney plus", "https://www.disneyplus.com"),
+    ("blutv", "https://www.blutv.com"),
+    ("exxen", "https://www.exxen.com"),
+    ("kick", "https://kick.com"),
+    ("trendyol", "https://www.trendyol.com"),
+    ("hepsiburada", "https://www.hepsiburada.com"),
+    ("n11", "https://www.n11.com"),
+    ("sahibinden", "https://www.sahibinden.com"),
+    ("ciceksepeti", "https://www.ciceksepeti.com"),
+    ("cicek sepeti", "https://www.ciceksepeti.com"),
+    ("letgo", "https://www.letgo.com"),
+    ("dolap", "https://dolap.com"),
+    ("yemeksepeti", "https://www.yemeksepeti.com"),
+    ("getir", "https://getir.com"),
+    ("akakce", "https://www.akakce.com"),
+    ("cimri", "https://www.cimri.com"),
+    ("amazon", "https://www.amazon.com.tr"),
+    ("ebay", "https://www.ebay.com"),
+    ("etsy", "https://www.etsy.com"),
+    ("aliexpress", "https://www.aliexpress.com"),
+    ("booking", "https://www.booking.com"),
+    ("airbnb", "https://www.airbnb.com"),
+    ("tripadvisor", "https://www.tripadvisor.com"),
+    ("duolingo", "https://www.duolingo.com"),
+    ("khan academy", "https://www.khanacademy.org"),
+    ("coursera", "https://www.coursera.org"),
+    ("udemy", "https://www.udemy.com"),
+    ("eba", "https://www.eba.gov.tr"),
+    ("e devlet", "https://www.turkiye.gov.tr"),
+    ("e-devlet", "https://www.turkiye.gov.tr"),
+    ("edevlet", "https://www.turkiye.gov.tr"),
+    ("notion", "https://www.notion.so"),
+    ("figma", "https://www.figma.com"),
+    ("canva", "https://www.canva.com"),
+    ("gitlab", "https://gitlab.com"),
+    ("google translate", "https://translate.google.com"),
+    ("google ceviri", "https://translate.google.com"),
+    ("google calendar", "https://calendar.google.com"),
+    ("google takvim", "https://calendar.google.com"),
+    ("google docs", "https://docs.google.com"),
+    ("google fotograflar", "https://photos.google.com"),
+    ("google photos", "https://photos.google.com"),
+    ("steam", "https://store.steampowered.com"),
+    ("epic games", "https://store.epicgames.com"),
 ];
 
 /// The website a name (folded) stands for, when it is one of SITES.
@@ -2855,7 +3031,17 @@ pub fn handle(text: &str) -> Option<(String, Result<String, String>)> {
 
 /// Can this be done on the spot?
 pub fn doable(text: &str) -> bool {
-    parse(text).or_else(|| free::understood(text)).is_some()
+    parse(text).is_some() || jobs::doable(text) || free::understood(text).is_some()
+}
+
+/// Whether Luna's model knows what `text` asks for, and all of it is there to be done without another word.
+pub fn by_luna(text: &str) -> bool {
+    jobs::whole(text)
+}
+
+/// "Yanlış anladın", "that's not what I asked": what Luna's model reads as that, and what was meant when it is said.
+pub fn took_back(text: &str) -> Option<String> {
+    jobs::took_back(text)
 }
 
 /// `text` done as what `like` asks for: the same kind of thing, with what `text` itself says of times, names and amounts.
@@ -2870,7 +3056,13 @@ pub fn same_kind(a: &str, b: &str) -> bool {
 
 /// `depth`: how deep in the user's lists of commands this is (a list does not run another).
 fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> {
-    act(parse(text).or_else(|| free::understood(text))?, text, depth)
+    if depth == 0 {
+        // the answer to a question asked just now ("Hangi uygulama?")
+        if let Some(r) = jobs::answered(text) {
+            return Some(r);
+        }
+    }
+    parse(text).and_then(|i| act(i, text, depth)).or_else(|| jobs::done(text)).or_else(|| act(free::understood(text)?, text, depth))
 }
 
 /// The sound as it is now comes back when the user says they were understood wrongly.
@@ -3716,7 +3908,7 @@ mod tests {
         use crate::convert::find;
         let (usd, tl, km, mi) = (find("dolar").unwrap(), find("tl").unwrap(), find("km").unwrap(), find("mil").unwrap());
         assert_eq!(convert_text(100.0, usd, 4123.456, tl, None, true), "100 dolar 4.123,46 lira eder.");
-        assert_eq!(convert_text(1.0, usd, 41.2, tl, None, false), "1 US dollar is 41.2 Turkish lira.");
+        assert_eq!(convert_text(1.0, usd, 41.2, tl, None, false), "1 US dollar is 41.20 Turkish lira.");
         assert_eq!(convert_text(5.0, km, 3.106_855, mi, None, false), "5 kilometres is 3.11 miles.");
         assert_eq!(convert_text(100.0, usd, 4000.0, tl, Some(3), true), "100 dolar 4.000 lira eder. Kurlar şu an alınamadı; bu 3 gün önceki kur.");
         assert_eq!(time_in_text("Tokyo", 0, 4, 15, 12, true), "Tokyo'da saat 15:12.");

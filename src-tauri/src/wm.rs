@@ -217,6 +217,14 @@ pub fn on_top(h: HWND) -> Result<bool, String> {
     Ok(on)
 }
 
+/// The window the user is in, kept above the others or not; nothing when it is so already.
+pub fn keep_on_top(want: bool) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongW, GWL_EXSTYLE, WS_EX_TOPMOST};
+    let h = crate::fg::prev().ok_or_else(|| crate::tools::t("Önde bir pencere yok.", "There is no window in front."))?;
+    let is = unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    if is == want { Ok(()) } else { on_top(h).map(|_| ()) }
+}
+
 /// The look's colour as Windows takes one: blue, green, red.
 fn accent() -> u32 {
     foolmoon_core::theme::Theme::load().unwrap_or_default().choice.resolve().tokens.accent.colorref()

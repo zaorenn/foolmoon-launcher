@@ -170,7 +170,7 @@ pub(super) fn expand_env(s: &str) -> String {
 
 /// Resolves what the model wrote: "~\x", "%USERPROFILE%\x", "Downloads\x" / "İndirilenler\x",
 /// or a path relative to the user's home folder.
-pub(super) fn path(raw: &str) -> Result<PathBuf, String> {
+pub(crate) fn path(raw: &str) -> Result<PathBuf, String> {
     let raw = raw.trim().trim_matches('"');
     if raw.is_empty() {
         return Err(t("Yol boş.", "Empty path."));

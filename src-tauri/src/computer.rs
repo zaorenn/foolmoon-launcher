@@ -707,7 +707,7 @@ pub fn scroll(down: i32, right: i32) {
     }
 }
 
-fn vk_of(name: &str) -> Option<(u16, bool)> {
+pub(crate) fn vk_of(name: &str) -> Option<(u16, bool)> {
     let n = name.trim().fold();
     let k = match n.as_str() {
         "ctrl" | "control" | "strg" => 0x11,

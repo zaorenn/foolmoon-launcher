@@ -56,7 +56,7 @@ pub fn asked(text: &str) {
 pub fn take(text: &str, doable: impl Fn(&str) -> bool) -> Step {
     let last = LAST.guard().take().filter(|l| l.at.elapsed() < SOON);
     if let Some(l) = last {
-        let c = correction(text);
+        let c = correction(text).or_else(|| crate::intent::took_back(text).map(|rest| Correction { rest, sure: false }).filter(|_| l.quick));
         if l.asked {
             // the answer to "what did you want?", with or without another "no"
             let meant = c.map_or(text.trim().to_string(), |c| c.rest);

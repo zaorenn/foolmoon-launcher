@@ -34,6 +34,11 @@ pub fn asked(text: &str) {
     *ASKED.lock().unwrap_or_else(|e| e.into_inner()) = crate::text::fold(text);
 }
 
+/// The user's words ask for the browser, in a way the lists below do not know: Luna's model has read them.
+pub fn browser_too() {
+    ASKED.lock().unwrap_or_else(|e| e.into_inner()).push_str(" browser");
+}
+
 /// The user asked to stop or pause something and nothing to be played. Starting music or a video
 /// then does the opposite of what they asked: "arkadaki videoyu durdur" once started a song.
 pub fn only_stop() -> bool {

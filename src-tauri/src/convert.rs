@@ -84,6 +84,339 @@ fn meanings(word: &str) -> Vec<Thing> {
     out
 }
 
+/// What is said in more than one word, or means more than the tables have for it, and the table's name for it.
+const SAID: &[(&str, &str)] = &[
+    ("deniz mili", "nmi"), ("nautical mile", "nmi"), ("sivi ons", "floz"), ("fluid ounce", "floz"), ("fl oz", "floz"), ("ounce", "floz"), ("oz", "floz"), ("ons", "floz"), ("yemek kasigi", "tbsp"), ("cay kasigi", "tsp"),
+    ("mili", "mi"), ("mili", "ml"), ("mili", "mm"), ("su bardagi", "cup"), ("kilometre saat", "km/h"), ("saatte kilometre", "km/h"), ("kilometer per hour", "km/h"), ("kilometre per hour", "km/h"), ("kilometer an hour", "km/h"), ("mil saat", "mph"), ("saatte mil", "mph"),
+    ("mile per hour", "mph"), ("mile an hour", "mph"), ("metre saniye", "m/s"), ("saniyede metre", "m/s"), ("meter per second", "m/s"), ("metre per second", "m/s"), ("foot per second", "ft/s"),
+    ("metre kare", "m2"), ("square meter", "m2"), ("square metre", "m2"), ("kilometre kare", "km2"), ("square kilometer", "km2"), ("square kilometre", "km2"), ("santimetre kare", "cm2"), ("santim kare", "cm2"),
+    ("square centimeter", "cm2"), ("square centimetre", "cm2"), ("square foot", "ft2"), ("fit kare", "ft2"), ("square inch", "in2"), ("inc kare", "in2"), ("square yard", "yd2"), ("yarda kare", "yd2"), ("square mile", "mi2"), ("mil kare", "mi2"),
+    ("metre kup", "m3"), ("cubic meter", "m3"), ("cubic metre", "m3"), ("santimetre kup", "cm3"), ("cubic centimeter", "cm3"), ("cubic centimetre", "cm3"), ("kilovat saat", "kwh"), ("kilowatt hour", "kwh"), ("beygir gucu", "hp"),
+    ("derece fahrenhayt", "f"), ("derece fahrenheit", "f"), ("fahrenhayt derece", "f"), ("fahrenheit derece", "f"), ("degree fahrenheit", "f"), ("degree f", "f"), ("degree", "f"), ("derece santigrat", "c"), ("santigrat derece", "c"), ("derece celsius", "c"),
+    ("degree celsius", "c"), ("degree centigrade", "c"), ("degree c", "c"), ("derece kelvin", "k"), ("degree kelvin", "k"), ("us dollar", "usd"), ("american dollar", "usd"), ("amerikan dolari", "usd"), ("abd dolari", "usd"), ("canadian dollar", "cad"),
+    ("kanada dolari", "cad"), ("australian dollar", "aud"), ("avustralya dolari", "aud"), ("new zealand dollar", "nzd"), ("yeni zelanda dolari", "nzd"), ("singapore dollar", "sgd"), ("singapur dolari", "sgd"), ("hong kong dollar", "hkd"),
+    ("hong kong dolari", "hkd"), ("turk lirasi", "try"), ("turkish lira", "try"), ("british pound", "gbp"), ("pound sterling", "gbp"), ("ingiliz sterlini", "gbp"), ("ingiliz poundu", "gbp"), ("swiss franc", "chf"), ("isvicre frangi", "chf"),
+    ("japanese yen", "jpy"), ("japon yeni", "jpy"), ("chinese yuan", "cny"), ("cin yuani", "cny"), ("swedish krona", "sek"), ("isvec kronu", "sek"), ("isvec kronasi", "sek"), ("norwegian krone", "nok"), ("norvec kronu", "nok"), ("danish krone", "dkk"),
+    ("danimarka kronu", "dkk"), ("polish zloty", "pln"), ("polonya zlotisi", "pln"), ("russian ruble", "rub"), ("rus rublesi", "rub"), ("indian rupee", "inr"), ("hint rupisi", "inr"), ("south korean won", "krw"), ("korean won", "krw"), ("kore wonu", "krw"),
+    ("guney kore wonu", "krw"), ("brazilian real", "brl"), ("brezilya reali", "brl"), ("mexican peso", "mxn"), ("meksika pesosu", "mxn"), ("saudi riyal", "sar"), ("suudi riyali", "sar"), ("suudi arabistan riyali", "sar"), ("emirates dirham", "aed"),
+    ("uae dirham", "aed"), ("bae dirhemi", "aed"), ("dubai dirhemi", "aed"), ("czech koruna", "czk"), ("cek korunasi", "czk"), ("macar forinti", "huf"), ("hungarian forint", "huf"), ("romanian leu", "ron"), ("rumen leyi", "ron"), ("bulgarian lev", "bgn"),
+    ("bulgar levasi", "bgn"), ("south african rand", "zar"), ("israeli shekel", "ils"), ("israil sekeli", "ils"), ("azerbaycan manati", "azn"), ("azerbaijani manat", "azn"), ("gurcu larisi", "gel"), ("georgian lari", "gel"), ("ukrayna grivnasi", "uah"), ("ukrainian hryvnia", "uah"),
+];
+/// Words around a unit that say nothing of which one.
+const AROUND: &[&str] = &[
+    "kac", "ne", "kadar", "olarak", "cinsinden", "cinsine", "birimine", "birimi", "birim", "biriminden", "gibi", "bir", "tane", "bu", "su", "how", "many", "much", "to", "into", "in", "is", "are", "the", "a", "an", "of", "worth", "please",
+];
+const CASES: &[&str] = &[
+    "yi", "yu", "ya", "ye", "i", "u", "a", "e", "in", "un", "nin", "nun", "si", "su", "ni", "nu", "na", "ne", "da", "de", "ta", "te", "dan", "den", "tan", "ten", "lik", "luk", "lar", "ler", "la", "le", "yla", "yle", "s", "es", "dir", "tir",
+];
+
+/// What a unit or a currency said in a sentence may mean, with whatever stands around it or is put on its end: "TL'ye",
+/// "square meters", "Amerikan dolarının", "santim olarak". The likeliest first.
+pub fn said(words: &str) -> Vec<Thing> {
+    let clean = crate::intent::norm(words).replace(['’', '‘', '`'], "'");
+    let w: Vec<&str> = clean.split(|c: char| c.is_whitespace() || c == ',' || c == '-').map(|w| w.trim_matches(['.', '!', '?', ':', ';', '(', ')', '"'])).filter(|w| !w.is_empty()).collect();
+    let mut w = w.as_slice();
+    // (never down to nothing: "in" alone is the inch)
+    while w.len() > 1 && AROUND.contains(&w[0]) {
+        w = &w[1..];
+    }
+    while w.len() > 1 && AROUND.contains(&w[w.len() - 1]) {
+        w = &w[..w.len() - 1];
+    }
+    // the last word has the ending; the first may only describe it ("dijital megabayt")
+    for from in 0..w.len().min(3) {
+        let Some((last, head)) = w[from..].split_last() else { break };
+        let head: String = head.iter().flat_map(|h| [h.split('\'').next().unwrap_or(h), " "]).collect();
+        let found = |last: &str| -> Vec<Thing> {
+            let name = format!("{head}{last}");
+            let mut out = TABLES.things.get(&name).or_else(|| TABLES.things.get(&name.replace(' ', ""))).cloned().unwrap_or_default();
+            // ("miles per hour" as "mile per hour")
+            let one = head.split(' ').map(|h| h.strip_suffix('s').filter(|x| x.len() > 2).unwrap_or(h)).collect::<Vec<_>>().join(" ") + last;
+            for (_, to) in SAID.iter().filter(|(n, _)| *n == name || *n == one) {
+                out.extend(TABLES.things.get(*to).into_iter().flatten().filter(|t| !out.contains(t)).copied().collect::<Vec<_>>());
+            }
+            out
+        };
+        // endings come off one by one: "dolar-lar-ın", "metre-lik"
+        let mut stems = vec![last.split('\'').next().unwrap_or(last).to_string()];
+        let mut out: Vec<Thing> = vec![];
+        for _ in 0..4 {
+            for s in &stems {
+                let more = found(s);
+                out.extend(more.into_iter().filter(|t| !out.contains(t)).collect::<Vec<_>>());
+            }
+            if !out.is_empty() {
+                // ("pounds" is money and weight, whichever of the two forms the tables have)
+                if let Some(one) = last.strip_suffix('s').filter(|s| s.len() > 2) {
+                    out.extend(found(one).into_iter().filter(|t| !out.contains(t)).collect::<Vec<_>>());
+                }
+                return out;
+            }
+            stems = stems.iter().flat_map(|s| CASES.iter().filter_map(move |e| s.strip_suffix(e)).filter(|s| s.chars().count() >= 3 || ["tl", "km", "cm", "mm", "kg", "gr", "lt", "ml", "gb", "mb", "kb", "tb", "dk", "sn", "sa", "ay", "hp"].contains(s))).map(|s| match s.strip_suffix("ng") {
+                // "frank" is softened: "frangı"
+                Some(x) => format!("{x}nk"),
+                None => s.to_string(),
+            }).collect();
+            stems.sort_by_key(|s| std::cmp::Reverse(s.len()));
+            stems.dedup();
+        }
+    }
+    vec![]
+}
+
+/// So much of something, as it was said: "5 feet 11 inches" is one amount of two pieces.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Amount {
+    pub v: f64,
+    pub thing: Thing,
+    pub pieces: Vec<(f64, Thing)>,
+}
+
+/// The number that `words` are, all of them: "yirmi beş bin", "two and a half", "1.500". `tr`: read the Turkish way first.
+fn number(words: &[&str], tr: bool) -> Option<f64> {
+    match words {
+        ["yarim" | "half"] | ["half", "a" | "an"] | ["a", "half"] => return Some(0.5),
+        ["ceyrek" | "quarter"] | ["a", "quarter"] | ["quarter" , "of", "a" | "an"] | ["a", "quarter", "of", "a" | "an"] => return Some(0.25),
+        ["bir" | "a" | "an" | "one"] => return Some(1.0),
+        [one] => {
+            // "1.500" is a thousand and more in Turkish, "1,500" in English; "1.500.000" in either
+            let g: Vec<&str> = one.split([',', '.']).collect();
+            let marked = g.len() > 2 || one.contains(if tr { '.' } else { ',' });
+            if marked && g.len() > 1 && g[0] != "0" && (1..=3).contains(&g[0].len()) && g.iter().all(|x| x.chars().all(|c| c.is_ascii_digit())) && g[1..].iter().all(|x| x.len() == 3) {
+                return g.concat().parse().ok();
+            }
+        }
+        _ => {}
+    }
+    // "2 bin 500", "3 million 200 thousand": figures among the words
+    let mixed = || {
+        let (mut all, mut now) = (0.0, 0.0);
+        for w in words {
+            let v = w.parse::<f64>().ok().or_else(|| crate::intent::num_word(w)).or(match *w {
+                "bin" | "thousand" => Some(1e3),
+                "milyon" | "million" => Some(1e6),
+                "milyar" | "billion" => Some(1e9),
+                "trilyon" | "trillion" => Some(1e12),
+                _ => None,
+            })?;
+            match v {
+                100.0 | 1e3 | 1e6 | 1e9 | 1e12 if w.starts_with(char::is_alphabetic) => {
+                    now = if now == 0.0 { v } else { now * v };
+                    if v >= 1e3 {
+                        all += now;
+                        now = 0.0;
+                    }
+                }
+                // ("5 11" is no number)
+                _ if now != 0.0 && (now % 10.0 != 0.0 || v >= 10.0 && now % 100.0 != 0.0) => return None,
+                _ => now += v,
+            }
+        }
+        Some(all + now)
+    };
+    if words.len() > 1 && words.iter().any(|w| w.chars().all(|c| c.is_ascii_digit())) {
+        if let Some(n) = mixed() {
+            return Some(n);
+        }
+    }
+    for way in if tr { [" artı 0", " plus 0"] } else { [" plus 0", " artı 0"] } {
+        let s: Vec<char> = format!("{}{way}", words.join(" ")).chars().collect();
+        if let Some(r) = moonluna::sum::find(&s).filter(|r| r.from == 0 && r.to == s.len() && r.value.is_finite()) {
+            return Some(r.value);
+        }
+    }
+    None
+}
+
+/// A number that is said and nothing else: "yirmi beş", "25", "a dozen".
+pub fn count(words: &str, tr: bool) -> Option<f64> {
+    let low = crate::intent::norm(words).replace('’', "'");
+    // ("5'ten 90'a kadar": a number's ending is no part of it)
+    let w: Vec<&str> = low.split_whitespace().map(|w| if w.starts_with(|c: char| c.is_ascii_digit()) { w.split('\'').next().unwrap_or(w) } else { w }).map(|w| w.trim_end_matches(['.', ',', '?'])).filter(|w| !w.is_empty()).collect();
+    number(&w, tr)
+}
+
+/// How much of what is said: "6 fitin", "$100", "bin euro'yu", "5 foot 11", "dolar" (one of it). Every way it may be meant, the
+/// likeliest first; none when it names nothing that can be counted.
+pub fn amounts(words: &str, tr: bool) -> Vec<Amount> {
+    // figures stand apart from what they count: "100km", "$100", "5'11"
+    let mut apart = String::new();
+    let c: Vec<char> = words.replace(['’', '‘', '′'], "'").chars().collect();
+    let mut sign = None;
+    for (i, &x) in c.iter().enumerate() {
+        let (before, after) = (i.checked_sub(1).map(|i| c[i]), c.get(i + 1).copied());
+        let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        if matches!(x, '$' | '€' | '£' | '₺' | '¥') {
+            if digit(before) || (before == Some(' ') && i >= 2 && c[i - 2].is_ascii_digit()) { apart.extend([' ', x, ' ']) } else { sign = Some(x) }
+            continue;
+        }
+        if x == '\'' && digit(before) && digit(after) {
+            apart.push_str(" ft ");
+            continue;
+        }
+        if x.is_ascii_digit() && before.is_some_and(|b| b.is_alphabetic()) {
+            apart.push(' ');
+        }
+        apart.push(x);
+        if x.is_ascii_digit() && after.is_some_and(|a| a.is_alphabetic() || a == '°') {
+            apart.push(' ');
+        }
+        if x.is_ascii_digit() && !after.is_some_and(|a| a.is_ascii_digit() || a == '.' || a == ',') {
+            if let Some(s) = sign.take() {
+                apart.extend([' ', s, ' ']);
+            }
+        }
+    }
+    let low = crate::intent::norm(&apart);
+    let w: Vec<&str> = low.split_whitespace().map(|w| w.trim_matches(['!', '?', ':', ';', '"', '(', ')']).trim_end_matches(['.', ','])).filter(|w| !w.is_empty()).collect();
+    // "saatte 100 kilometre" counts kilometres an hour
+    let mut w = w;
+    if w.len() > 2 && matches!(w[0], "saatte" | "saniyede") {
+        if let Some(j) = (2..w.len()).rev().find(|&j| said(w[j - 1]).is_empty() && number(&w[1..j], tr).is_some()) {
+            w[..j].rotate_left(1);
+        }
+    }
+    // the longest number at `i`, and where it ends
+    // (the sum engine takes "yüz dolar" whole, and what is counted must stay)
+    let count = |i: usize| (i + 1..=w.len().min(i + 8)).rev().filter(|&j| j == i + 1 || said(w[j - 1]).is_empty()).find_map(|j| number(&w[i..j], tr).map(|n| (n, j)));
+    let thing = |i: usize| (i + 1..=w.len().min(i + 4)).rev().find_map(|j| {
+        // nothing around it counts here, and no number inside
+        let fits = !AROUND.contains(&w[j - 1]) && (i..j).all(|k| k == i || !w[k].starts_with(|c: char| c.is_ascii_digit()));
+        Some(said(&w[i..j].join(" "))).filter(|t| fits && !t.is_empty()).map(|t| (t, j))
+    });
+    let mut i = 0;
+    while i < w.len() && count(i).is_none() && thing(i).is_none() {
+        i += 1;
+    }
+    let (mut first, mut at) = match count(i) {
+        // ("a ton", but not the "a" of something else)
+        Some((n, j)) => (n, j),
+        None => (1.0, i),
+    };
+    // "half of a mile", "bir tane mil"
+    while at < w.len() && matches!(w[at], "of" | "a" | "an" | "the" | "tane" | "adet") {
+        at += 1;
+    }
+    let Some((all, mut at)) = thing(at) else { return vec![] };
+    let mut more: Vec<(f64, Option<Vec<Thing>>)> = vec![];
+    while at < w.len() {
+        let from = if matches!(w[at], "and" | "ve") { at + 1 } else { at };
+        let Some((n, j)) = count(from) else { break };
+        match thing(j) {
+            Some((t, k)) => {
+                more.push((n, Some(t)));
+                at = k;
+            }
+            // "5 foot 11", "1 metre 80"
+            // "a mile and a half"
+            None if j == w.len() && n == 0.5 => {
+                first += n;
+                break;
+            }
+            None if j == w.len() && more.is_empty() => {
+                more.push((n, None));
+                at = j;
+            }
+            None => break,
+        }
+    }
+    all.into_iter()
+        .filter_map(|t| {
+            let mut pieces = vec![(first, t)];
+            for (n, next) in &more {
+                let small = match (next, t) {
+                    (Some(l), _) => l.iter().copied().find(|x| convertible(*x, t))?,
+                    (None, Thing::Unit(_, _, "ft")) => find("inch")?,
+                    (None, Thing::Unit(_, _, "m")) => find("cm")?,
+                    _ => return None,
+                };
+                pieces.push((*n, small));
+            }
+            // (only what is counted in steps of one another adds up)
+            if pieces.len() > 1 && !matches!(t, Thing::Unit(..)) {
+                return None;
+            }
+            let v = pieces.iter().map(|(n, x)| match (x, t) {
+                (Thing::Unit(_, a, _), Thing::Unit(_, b, _)) if *x != t => n * a / b,
+                _ => *n,
+            }).sum();
+            Some(Amount { v, thing: t, pieces })
+        })
+        .collect()
+}
+
+/// What something is asked in when nothing is said of it: miles for kilometres, the money of the user's own country for any other.
+pub fn usual(t: Thing, v: f64) -> Option<Thing> {
+    let to = match t {
+        Thing::Money(code) => {
+            let home = home_money()?;
+            return if home != t { Some(home) } else { find(if code == "USD" { "eur" } else { "usd" }) };
+        }
+        Thing::Temp("°C") => "f",
+        Thing::Temp(_) => "c",
+        Thing::Unit(_, _, sym) => match sym {
+            "mm" => "in",
+            "cm" if v >= 100.0 => "ft",
+            "cm" => "in",
+            "in" | "ft" if v * if sym == "in" { 2.54 } else { 30.48 } < 300.0 => "cm",
+            "in" | "ft" | "yd" => "m",
+            "m" => "ft",
+            "km" => "mi",
+            "mi" | "nmi" => "km",
+            "mg" => "g",
+            "g" => "ounce",
+            "oz" => "g",
+            "kg" => "lbs",
+            "t" | "lb" | "st" => "kg",
+            "ml" | "cl" | "dl" => "floz",
+            "floz" | "cup" | "tbsp" | "tsp" => "ml",
+            "l" => "gal",
+            "gal" | "qt" | "pt" | "m³" => "l",
+            "B" => "kb",
+            "KB" => "mb",
+            "MB" if v >= 1000.0 => "gb",
+            "MB" => "kb",
+            "GB" if v >= 1000.0 => "tb",
+            "GB" => "mb",
+            "TB" | "TiB" | "GiB" => "gb",
+            "PB" => "tb",
+            "KiB" => "kb",
+            "MiB" | "Mbit" | "Gbit" => "mb",
+            "bit" => "byte",
+            "ms" => "s",
+            "s" => "min",
+            "min" if v >= 60.0 => "h",
+            "min" => "s",
+            "h" if v >= 48.0 => "day",
+            "h" => "min",
+            "d" if v >= 14.0 => "week",
+            "d" => "h",
+            "wk" | "mo" => "day",
+            "yr" => "month",
+            "century" => "year",
+            "m/s" | "mph" | "kn" | "ft/s" => "km/h",
+            "km/h" => "mph",
+            "m²" => "ft2",
+            "ft²" | "yd²" | "dönüm" | "ac" => "m2",
+            "cm²" => "in2",
+            "in²" => "cm2",
+            "km²" => "mi2",
+            "mi²" => "km2",
+            "ha" => "dönüm",
+            "J" | "kcal" => "kj",
+            "kJ" => "kcal",
+            "kWh" => "kcal",
+            "W" => "hp",
+            "kW" => "hp",
+            "hp" => "kw",
+            "Pa" | "psi" | "atm" => "bar",
+            "bar" => "psi",
+            _ => return None,
+        },
+    };
+    find(&crate::intent::norm(to))
+}
+
 /// The likeliest thing a word names.
 pub fn find(word: &str) -> Option<Thing> {
     meanings(word).first().copied()
@@ -284,6 +617,30 @@ fn unit_name(sym: &str) -> (&'static str, &'static str, &'static str) {
         "dönüm" => ("dönüm", "dönüm", "dönüm"),
         "ac" => ("akre", "acre", "acres"),
         "ft²" => ("fitkare", "square foot", "square feet"),
+        "cm²" => ("santimetrekare", "square centimetre", "square centimetres"),
+        "in²" => ("inçkare", "square inch", "square inches"),
+        "yd²" => ("yardakare", "square yard", "square yards"),
+        "mi²" => ("milkare", "square mile", "square miles"),
+        "dl" => ("desilitre", "decilitre", "decilitres"),
+        "m³" => ("metreküp", "cubic metre", "cubic metres"),
+        "bit" => ("bit", "bit", "bits"),
+        "Mbit" => ("megabit", "megabit", "megabits"),
+        "Gbit" => ("gigabit", "gigabit", "gigabits"),
+        "PB" => ("petabayt", "petabyte", "petabytes"),
+        "mo" => ("ay", "month", "months"),
+        "century" => ("yüzyıl", "century", "centuries"),
+        "ft/s" => ("fit/saniye", "foot per second", "feet per second"),
+        "J" => ("jul", "joule", "joules"),
+        "kJ" => ("kilojul", "kilojoule", "kilojoules"),
+        "kcal" => ("kalori", "calorie", "calories"),
+        "kWh" => ("kilovatsaat", "kilowatt hour", "kilowatt hours"),
+        "W" => ("vat", "watt", "watts"),
+        "kW" => ("kilovat", "kilowatt", "kilowatts"),
+        "hp" => ("beygir", "horsepower", "horsepower"),
+        "Pa" => ("paskal", "pascal", "pascals"),
+        "bar" => ("bar", "bar", "bars"),
+        "psi" => ("psi", "psi", "psi"),
+        "atm" => ("atmosfer", "atmosphere", "atmospheres"),
         _ => ("", "", ""),
     }
 }

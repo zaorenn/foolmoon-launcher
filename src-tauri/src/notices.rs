@@ -218,6 +218,18 @@ pub fn said(app: &AppHandle, names: &[String], minutes: Option<u64>, tr: bool) -
     })
 }
 
+/// Everything that was silenced, heard again.
+pub fn all_heard(app: &AppHandle, tr: bool) -> String {
+    let now = crate::notes::now();
+    let all: Vec<(String, String)> = with(|r| r.quiet.iter().filter(|q| q.until == 0 || q.until > now).map(|q| (q.app.clone(), q.from.clone())).collect());
+    if all.is_empty() {
+        return if tr { "Susturulmuş bir bildirim yok." } else { "Nothing is silenced." }.into();
+    }
+    change(app, |r| all.iter().for_each(|(a, f)| r.set_quiet(a, f, None, now)));
+    let who = all.iter().map(|(a, f)| if f.is_empty() { a.clone() } else { format!("{f} ({a})") }).collect::<Vec<_>>().join(", ");
+    if tr { format!("Bildirimler yine duyulur: {who}.") } else { format!("Notifications are heard again: {who}.") }
+}
+
 #[derive(Serialize)]
 pub struct Shown {
     quiet: Vec<Rule>,

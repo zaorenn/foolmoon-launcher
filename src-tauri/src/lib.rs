@@ -64,6 +64,7 @@ mod tweaks;
 mod icons;
 mod intent;
 mod meaning;
+mod mind;
 mod holdkey;
 mod leftover;
 mod meant;
@@ -722,6 +723,7 @@ pub fn run() {
             play::start(handle.clone());
             cloud::start();
             luna::watch(app.handle().clone());
+            mind::watch(app.handle().clone());
             cloud::people::start(app.handle().clone());
             cloud::letters::start();
             // On the first run the setup window gets the machine to itself; the pet comes after it. Whoever knows FoolMoon already sees a new
@@ -743,7 +745,7 @@ pub fn run() {
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
-            chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
+            chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
@@ -815,8 +817,10 @@ pub fn run() {
         })
         .build(context())
         .expect("error while running FoolMoon")
-        .run(|_, event| {
+        .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                // saying goodbye takes a few seconds: nothing of it stands on the screen meanwhile, not answering
+                app.webview_windows().values().for_each(|w| drop(w.hide()));
                 // The job ends these with FoolMoon anyway; stopping them here lets the model leave
                 // the GPU and the voice worker finish its file before the process is gone.
                 // the Win key is Windows' (or MoonFiles') again once FoolMoon is gone

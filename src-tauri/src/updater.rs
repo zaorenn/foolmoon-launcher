@@ -55,7 +55,7 @@ fn unhex<const N: usize>(s: &str) -> Option<[u8; N]> {
     Some(out)
 }
 
-fn verify_with(key_hex: &str, name: &str, sha: &str, sig_hex: &str) -> bool {
+pub(crate) fn verify_with(key_hex: &str, name: &str, sha: &str, sig_hex: &str) -> bool {
     use ed25519_dalek::{Signature, VerifyingKey};
     let (Some(key), Some(sig)) = (unhex::<32>(key_hex), unhex::<64>(sig_hex)) else { return false };
     let Ok(key) = VerifyingKey::from_bytes(&key) else { return false };
@@ -432,8 +432,7 @@ const K: [u32; 64] = [
     0xc67178f2,
 ];
 
-#[cfg(test)]
-fn sha256_hex(data: &[u8]) -> String {
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
     let mut s = Sha256::new();
     s.update(data);
     s.hex()

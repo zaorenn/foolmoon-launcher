@@ -109,6 +109,16 @@ pub fn lang_of(text: &str, hint: &str) -> String {
     }
 }
 
+/// What was translated last and into what: its sentences are read by a voice of that language, which cannot be told from the words alone.
+static SAID_IN: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+pub fn is_in(text: &str, lang: &str) {
+    *SAID_IN.guard() = Some((speakable(text), lang.to_string()));
+}
+fn known_lang(text: &str) -> Option<String> {
+    SAID_IN.guard().as_ref().filter(|(s, _)| !text.is_empty() && s.contains(text)).map(|(_, l)| l.clone())
+}
+
 /// What a sentence will be spoken with: the cleaned text, its language, engine, voice and speed.
 pub struct Plan {
     pub text: String,
@@ -125,7 +135,7 @@ pub fn plan(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice
     let text = speakable(text);
     let s = crate::settings::stored();
     let (set_engine, set_voice, speed) = s.speech();
-    let lang = lang_of(&text, if s.reply_lang.is_empty() { lang } else { &s.reply_lang });
+    let lang = known_lang(&text).unwrap_or_else(|| lang_of(&text, if s.reply_lang.is_empty() { lang } else { &s.reply_lang }));
     let chosen = engine.unwrap_or(&set_engine).to_string();
     let voice = voice.map(str::to_string).unwrap_or(set_voice);
     let (engine, voice) = if !strict {
