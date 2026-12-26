@@ -6,6 +6,15 @@ const off = { on: false, email: '', model: '' };
 const joined = { server: { id: 'or1', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: '' }, models: ['google/gemma-5-31b-it:free', 'z-ai/glm-latest:free', 'openai/gpt-x'] };
 const size: [number, number] = [1000, 900];
 
+test('a member who presses before the app knows of Luna is connected all the same', async ({ page }) => {
+  const w = await open(page, 'settings', { size, answers: { luna_state: { __wait: 'known' }, router_state: null, chatgpt_state: off, router_connect: joined, server_save: { ...joined.server, model: 'z-ai/glm-latest:free' } } });
+  await toPage(page, 'MoonAgent');
+  await page.getByRole('region', { name: 'OpenRouter' }).getByRole('button', { name: 'Connect OpenRouter' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('MoonAgent');
+  await w.emit('known', { has: true });
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'settings_set').at(-1)?.args).toMatchObject({ value: { moon_provider: 'custom:or1' } });
+});
+
 test('OpenRouter is connected with one press, and MoonAgent works with it from then on', async ({ page }) => {
   const w = await open(page, 'settings', { size, answers: { router_state: null, chatgpt_state: off, router_connect: joined, server_save: { ...joined.server, model: 'z-ai/glm-latest:free' } } });
   await toPage(page, 'MoonAgent');

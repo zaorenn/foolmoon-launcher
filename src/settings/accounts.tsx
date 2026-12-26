@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, servers as SV, type Server } from '../ui/bridge';
 import { Ic } from '../ui/icons';
+import { askLuna } from '../ui/look';
 import { toLuna, useLuna } from '../ui/luna';
 import { suggestFor } from './servers';
 import { TEXT } from '../i18n/settings/accounts';
@@ -59,7 +60,7 @@ export function AccountsCard({ L, flash, onUse, onChange }: { L: 'tr' | 'en'; fl
         {sums && <p className="acs">{sums}</p>}
         {router?.problem && <p className="note bad">{router.problem}</p>}
         {wait !== 'router' && <div className="acb">
-          {(!router || router.problem) && <button type="button" className="btn sm" disabled={!!wait} onClick={luna ? joinRouter : toLuna}>{!luna && <Ic n="lock" sw={2} size={13} />}{router ? T.again : T.routerGo}</button>}
+          {(!router || router.problem) && <button type="button" className="btn sm" disabled={!!wait} onClick={async () => { if (luna || await askLuna()) joinRouter(); else toLuna(); }}>{!luna && <Ic n="lock" sw={2} size={13} />}{router ? T.again : T.routerGo}</button>}
           {router && <button type="button" className="btn ghost sm" onClick={() => api.open('https://openrouter.ai/settings/keys')}><Ic n="ext" sw={1.8} size={13} />{T.routerManage}</button>}
         </div>}
         {waiting('router')}{wrong('router')}

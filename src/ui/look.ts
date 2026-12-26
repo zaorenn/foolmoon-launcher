@@ -382,10 +382,12 @@ function setLuna(has: boolean) {
   applyLook(getLook());
   syncSharedTheme();
 }
+/** Whether Luna is open, asked now: a button pressed before the first answer has come does not send its owner away. */
+export const askLuna = () => invoke<{ has: boolean }>('luna_state').then(s => { if (s) setLuna(s.has === true); return luna; }, () => luna);
 /** Follows whether Luna is open; every window that wears a look asks for it once. */
 export function watchLuna() {
   on<{ has: boolean }>('luna', s => setLuna(s?.has === true));
-  invoke<{ has: boolean }>('luna_state').then(s => { if (s) setLuna(s.has === true); }).catch(() => {});
+  askLuna();
 }
 /** The look as it can be worn: grain belongs to Luna. What was chosen stays chosen, and is back when Luna is. */
 export const wearable = (l: Look, has = lunaOpen('grain')): Look => (has || (l.material !== 'grain' && l.notch !== 'grain') ? l

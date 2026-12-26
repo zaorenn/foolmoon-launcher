@@ -1,0 +1,55 @@
+[← FoolMoon](../README.md)
+
+# Choosing a model
+
+MoonAgent works with any chat model; one trained for tool use does best. Add as many as you like
+and switch between them in Settings ▸ MoonAgent.
+
+| Where the model runs | What you need |
+| --- | --- |
+| Built in | Nothing. Download a model in Settings ▸ MoonAgent and it runs on FoolMoon's own llama.cpp engine. The page suggests the models that fit your graphics card and memory. |
+| [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) on this PC | The app and a model. FoolMoon finds it and, when MoonAgent uses it, starts its server in the background, without its window. |
+| LM Studio or Ollama on another computer | Its server shared on your home network. See below. |
+| An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. OpenRouter's free models come first in the list and never fall over to a paid one. With Luna, OpenRouter is connected in one press, on its own page, with no key to copy. |
+| ChatGPT, only to talk | Your own ChatGPT account and a plan that OpenAI lets other apps use. Settings ▸ MoonAgent ▸ **Continue with ChatGPT**, then choose ChatGPT in the notch. It has no tools and sees nothing of your PC but the pictures and text files you give it; it needs no Luna; the sign-in is kept encrypted on this PC. |
+| Several, in your order | Settings ▸ MoonAgent ▸ Who to ask: a service, the model on this PC, Hermes Agent, OpenCode… The next one is asked when the one before does not answer. |
+
+<p align="center">
+  <img src="settings-models.webp" width="720" alt="Settings ▸ MoonAgent suggesting models for this PC's graphics card and memory">
+</p>
+
+A model on this PC answers straight away. While you are still speaking or typing, it reads the
+instructions, its tools and the conversation so far, so your question is all that is left to read
+when you send it. Models that can think before they answer do so briefly before a task's first
+step: about half a second on a fast graphics card, and they pick the right thing to do far more
+often. The steps after a tool's result, and a job on a piece of text from the launcher, never wait
+for thinking. **Think before answering** in Settings ▸ MoonAgent ▸ Advanced turns it off for
+FoolMoon's engine, LM Studio and Ollama, for quicker answers that are less reliable; hosted
+services keep their own setting.
+
+## A model on another computer
+
+Useful when the desktop has the graphics card and the laptop is where you work.
+
+1. On the computer with the model, open LM Studio, load the model and switch on
+   **Serve on Local Network** in the Developer tab. For Ollama, set the environment variable
+   `OLLAMA_HOST=0.0.0.0` and restart it. Let it through Windows Firewall if you are asked.
+2. On the computer with FoolMoon, open Settings ▸ MoonAgent ▸ **Add a server**, pick LM Studio or
+   Ollama and type the other computer's address, for example `192.168.1.20`. The usual port
+   (1234 or 11434) is added for you.
+3. Press **Test connection**, pick a model from the list, **Save**, then **Use**.
+
+<p align="center">
+  <img src="settings-server.webp" width="720" alt="Adding LM Studio on another computer by its address, with the connection tested">
+</p>
+
+The two computers talk over plain HTTP, so keep this to a network you trust.
+
+## Your own API key
+
+Under **Add a server**, pick the service, paste the key and test the connection. The key is kept
+in Windows Credential Manager rather than in a settings file, and it is only ever sent to the
+address it was saved with.
+
+While an online model is in use, what you ask, what its tools read for it (files and pages
+included) and the screenshots taken for computer use go to that service, under its terms.
