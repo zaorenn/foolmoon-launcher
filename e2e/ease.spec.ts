@@ -107,6 +107,8 @@ test('an answer can be read while the voice still gets ready', async ({ page }) 
   const w = await open(page, 'notch', { size: [680, 460], answers: { settings_get: { ...SETTINGS, pet_off: true }, agent_prompt: { __wait: 'turn-end' }, tts_speak: { __wait: 'voice' } } });
   await w.emit('agent-ask', { agent: 'moon', text: 'hello', voice: true });
   await w.emit('acp-update', { agent: 'moon', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The meeting is on Friday. ' } } });
+  await expect(page.locator('.pill.say')).toContainText('The meeting is on Friday.');
+  await page.locator('.sayb').click();
   await expect(page.locator('.pill.agent')).toContainText('The meeting is on Friday.');
 });
 

@@ -7,11 +7,12 @@ import { FirstTour } from '../ui/tour';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import '../ui/native';
 import '../ui/tokens.css';
 import './chat.css';
 import { titleBar } from '../ui/titlebar';
-import { lang, on } from '../ui/bridge';
+import { api, lang, links, on, type AgentInfo, type Skill } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { Moon } from '../ui/moon';
 import { pref, watchLook } from '../ui/look';
@@ -20,9 +21,12 @@ import { Cards, addBlock, type Block } from '../ui/cards';
 import { composing, loose } from '../ui/text';
 import { daysAgo } from '../ui/time';
 import * as i18n from '../i18n/chat/main';
+import { Mark, Who } from './who';
+import { fileName, partsOf, shortModel, withFiles } from './parts';
+import './who.css';
 
-type ChatItem = { id: string; title: string; updated: number; asked: number; last: string; current: boolean; pinned?: boolean };
-type Said = { role: 'user' | 'assistant'; text: string; blocks?: Block[] };
+type ChatItem = { id: string; title: string; updated: number; asked: number; last: string; current: boolean; pinned?: boolean; by?: string };
+type Said = { role: 'user' | 'assistant'; text: string; blocks?: Block[]; by?: string; model?: string };
 type Step = { id: string; title: string; status: string };
 type Voice = { state: 'listening' | 'transcribing'; t0: number };
 
@@ -74,11 +78,17 @@ function Listening({ voice }: { voice: Voice }) {
   );
 }
 
+/** What the user said, and the files that went with it. */
+function Mine({ text }: { text: string }) {
+  const { words, files } = partsOf(text);
+  return <div className="ub">{words}{files.length > 0 && <span className="ubf">{files.map(f => <i key={f} title={f}><Ic n="attach" sw={1.9} size={11} />{fileName(f)}</i>)}</span>}</div>;
+}
+
 type Acts = { edit: () => void; again: () => void; copy: (i: number, text: string) => void; send: (t: string) => void };
 
 // The conversation so far. Drawn apart from the answer coming in, so a long conversation is not
 // drawn again for every word of it.
-const Past = memo(function Past({ past, busy, asked, copied, speed, acts }: { past: Said[]; busy: boolean; asked: boolean; copied: number; speed: number | null; acts: Acts }) {
+const Past = memo(function Past({ past, names, busy, asked, copied, speed, acts }: { past: Said[]; names: Record<string, string>; busy: boolean; asked: boolean; copied: number; speed: number | null; acts: Acts }) {
   const idle = !busy && !asked;
   const lastUser = past.map(m => m.role).lastIndexOf('user');
   return (
@@ -90,12 +100,13 @@ const Past = memo(function Past({ past, busy, asked, copied, speed, acts }: { pa
         return m.role === 'user'
         ? <div key={i} className="msg user">
             {lastQ && <button className="uedit" onClick={acts.edit} title={T.edit} aria-label={T.edit}><Ic n="pen" sw={1.9} size={12} /></button>}
-            <div className="ub">{m.text}</div>
+            <Mine text={m.text} />
           </div>
         : (
           <div key={i} className="msg ai">
-            <span className="av"><Moon size={15} p={LIT} /></span>
+            <span className="av"><Mark by={m.by ?? 'moon'} name={names[m.by ?? 'moon'] ?? m.by ?? ''} /></span>
             <div className="body">
+              {(m.by || m.model) && <small className="by">{names[m.by ?? 'moon'] ?? m.by}{m.model && ' · ' + shortModel(m.model)}</small>}
               <div className="md"><Md text={m.text} /></div>
               <Cards blocks={m.blocks} wide onAsk={busy ? undefined : acts.send} />
               <div className={'tools' + (lastA ? ' last' : '')}>
@@ -136,6 +147,13 @@ function Chat() {
   const [speed, setSpeed] = useState<number | null>(null);
   const [allSteps, setAllSteps] = useState(false);
   const [note, setNote] = useState('');
+  // who answers; what is added to the next message; the skills "/" offers; what was found in the conversations
+  const [agents, setAgents] = useState<AgentInfo[]>([]), [who, setWho] = useState(chosen);
+  const [files, setFiles] = useState<string[]>([]), [over, setOver] = useState(false);
+  const [skills, setSkills] = useState<Skill[] | null>(null);
+  const [only, setOnly] = useState(''), [hits, setHits] = useState<Record<string, string>>({});
+  /** The agent of the turn that runs: what it tells is this conversation's, whoever is chosen meanwhile. */
+  const turnOf = useRef('');
   const voiceRef = useRef<Voice | null>(null);
   const setVoice = (v: Voice | null) => { voiceRef.current = v; setVoiceState(v); };
   const liveRef = useRef('');
@@ -150,6 +168,9 @@ function Chat() {
   const stick = useRef(true);
   const [away, setAway] = useState(false);
 
+  const mine = (agent: string) => ours(agent) || agent === turnOf.current;
+  const pick = (id: string) => { setWho(id); pref.set('agent', id); };
+  const add = (l: string[] | null | undefined) => { if (l?.length) setFiles(f => [...new Set([...f, ...l])].slice(0, 8)); input.current?.focus(); };
   const load = () => {
     invoke<ChatItem[]>('chats_list').then(setChats, () => {});
     invoke<Said[]>('moon_history').then(setSaid, () => {});
@@ -159,10 +180,21 @@ function Chat() {
     load();
     loadEars();
     input.current?.focus();
+    const loadWho = () => api.agents().then(a => { const l = (a ?? []).filter(x => x.installed); setAgents(l); setWho(l.some(x => x.id === chosen()) ? chosen() : 'moon'); }, () => {});
+    loadWho();
+    // (in a test, or a window of a browser, there is nothing to drop on)
+    const drop = Promise.resolve().then(() => getCurrentWebview().onDragDropEvent(e => {
+      const p = e.payload;
+      setOver(p.type === 'enter' || p.type === 'over');
+      if (p.type === 'drop') add(p.paths);
+    })).catch(() => () => {});
     const un = [
+      drop,
+      on('agents-changed', loadWho),
+      on<{ k: string; v: string }>('fm-pref', p => { if (p.k === 'agent' && p.v) setWho(p.v); }),
       on('chats-changed', load),
       on<{ agent: string; update: { sessionUpdate: string; content?: { text?: string }; toolCallId?: string; title?: string; status?: string; block?: Block } }>('acp-update', p => {
-        if (!ours(p.agent)) return;
+        if (!mine(p.agent)) return;
         const u = p.update;
         setBusy(true);
         if (u.sessionUpdate === 'agent_message_chunk') { liveRef.current += u.content?.text ?? ''; setLive(liveRef.current); }
@@ -172,13 +204,13 @@ function Chat() {
         if (u.sessionUpdate === 'tool_call_update' && u.toolCallId) setSteps(ss => ss.map(x => (x.id === u.toolCallId ? { ...x, title: u.title ?? x.title, status: u.status ?? x.status } : x)));
       }),
       on<{ agent: string; text: string }>('agent-ask', p => {
-        if (!ours(p.agent)) return;
+        turnOf.current = p.agent;
         if (sentRef.current && sentRef.current === p.text) { sentRef.current = ''; return; }
         begin(p.text);
       }),
       on<{ agent: string; state: string; detail?: string }>('acp-status', p => {
         // (another agent's program ending is not a turn)
-        if (!ours(p.agent) || p.state === 'exited') return;
+        if (!mine(p.agent) || p.state === 'exited') return;
         if (p.state === 'idle') {
           // a turn that failed (no model, the server gone) is not kept: its question and what went
           // wrong stay on screen instead of vanishing with the live answer
@@ -233,19 +265,23 @@ function Chat() {
 
   const begin = (text: string) => { turn.current++; setAsked(text); setBusy(true); setErr(''); setHeard(''); setSteps([]); setCards([]); setAllSteps(false); setSpeed(null); liveRef.current = ''; setLive(''); stick.current = true; };
   const send = (said?: string) => {
-    const text = (said ?? draft).trim();
-    if (!text || busyRef.current) return;
+    const give = said === undefined ? files : [];
+    const words = (said ?? draft).trim() || (give.length ? T.lookAt : '');
+    if (!words || busyRef.current) return;
     busyRef.current = true;
-    if (said === undefined) setDraft('');
+    const text = withFiles(words, give, T.files, who === 'chatgpt');
+    if (said === undefined) { setDraft(''); setFiles([]); }
     if (input.current) input.current.style.height = '';
     begin(text);
     sentRef.current = text;
     // the notch runs it, as it does a spoken or typed question, and shows its steps there too
-    emit('agent-ask', { agent: chosen(), text });
+    turnOf.current = who;
+    emit('agent-ask', { agent: who, text, ...(give.length && who === 'chatgpt' ? { files: give } : {}) });
   };
-  const stop = () => invoke('agent_cancel', { agent: chosen() }).catch(() => {});
+  const stop = () => invoke('agent_cancel', { agent: turnOf.current || who }).catch(() => {});
   const fresh = () => invoke('chat_new').then(() => { setSaid([]); setErr(''); input.current?.focus(); }, () => {});
-  const open = (id: string) => invoke('chat_open', { id }).then(() => { setErr(''); stick.current = true; input.current?.focus(); }, e => setErr(String(e)));
+  // an earlier conversation goes on with whoever it was with, if that one is still here
+  const open = (id: string) => invoke('chat_open', { id }).then(() => { const by = chats.find(c => c.id === id)?.by; if (by && by !== who && agents.some(a => a.id === by)) pick(by); setErr(''); stick.current = true; input.current?.focus(); }, e => setErr(String(e)));
   const remove = (id: string) => { setConfirm(null); invoke('chat_delete', { id }).catch(() => {}); };
   const pin = (c: ChatItem) => { invoke('chat_pin', { id: c.id, on: !c.pinned }).catch(() => {}); };
   const rename = (id: string, title: string) => { setEditing(null); if (title.trim()) invoke('chat_rename', { id, title }).catch(() => {}); };
@@ -271,10 +307,28 @@ function Chat() {
   const saveMd = () => invoke<string | null>('chat_export', { id: cur?.id ?? '' }).then(p => { if (p) { setNote(T.savedTo); setTimeout(() => setNote(''), 1600); } }, e => setErr(String(e)));
   const copy = (i: number, text: string) => navigator.clipboard.writeText(text).then(() => { setCopied(i); window.setTimeout(() => setCopied(c => (c === i ? -1 : c)), 1400); }, () => {});
 
+  // the names are looked through at once, everything that was said a moment later
+  useEffect(() => {
+    if (q.trim().length < 2) { setHits({}); return; }
+    let on = true;
+    const t = setTimeout(() => invoke<{ id: string; text: string }[]>('chats_find', { q }).then(l => { if (on) setHits(Object.fromEntries((l ?? []).map(h => [h.id, h.text]))); }, () => {}), 160);
+    return () => { on = false; clearTimeout(t); };
+  }, [q, chats]);
+  const names = useMemo<Record<string, string>>(() => ({ moon: 'MoonAgent', chatgpt: 'ChatGPT', ...Object.fromEntries(agents.map(a => [a.id, a.name])) }), [agents]);
+  const kinds = useMemo(() => [...new Set(chats.map(c => c.by ?? 'moon'))], [chats]);
+  const kind = kinds.length > 1 && kinds.includes(only) ? only : '';
   const shown = useMemo(() => {
     const k = loose(q.trim());
-    return k ? chats.filter(c => loose(c.title + ' ' + c.last).includes(k)) : chats;
-  }, [chats, q]);
+    const l = kind ? chats.filter(c => (c.by ?? 'moon') === kind) : chats;
+    return k ? l.filter(c => hits[c.id] || loose(c.title + ' ' + c.last).includes(k)) : l;
+  }, [chats, q, hits, kind]);
+  // "/" at the start offers the skills MoonAgent and the others here can use (ChatGPT has none)
+  const slash = who !== 'chatgpt' && /^\/[^\s/]*$/.test(draft) ? loose(draft.slice(1)) : null;
+  useEffect(() => { if (slash !== null && !skills) links.skills().then(l => setSkills(l ?? []), () => setSkills([])); }, [slash !== null]);
+  const offered = slash === null || !skills ? [] : skills.filter(s => loose(s.name + ' ' + s.description).includes(slash)).slice(0, 6);
+  const [at, setAt] = useState(0);
+  useEffect(() => setAt(0), [slash]);
+  const useSkill = (s: Skill) => { setDraft(T.useSkill(s.name)); requestAnimationFrame(() => { const el = input.current; el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); }); };
   const cur = chats.find(c => c.current);
   // the question running now is drawn below the conversation, so the conversation leaves it out
   const past = useMemo(() => (asked && said.length && said[said.length - 1].role === 'user' && said[said.length - 1].text.endsWith(asked.trim()) ? said.slice(0, -1) : said), [said, asked]);
@@ -293,6 +347,7 @@ function Chat() {
           <label className="find"><Ic n="search" sw={2} size={14} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={T.search} spellCheck={false} /></label>
           <button className="ib" onClick={fresh} title={T.fresh} aria-label={T.fresh}><Ic n="compose" sw={1.8} size={17} /></button>
         </div>
+        {kinds.length > 1 && <div className="kinds" role="group" aria-label={T.who}>{['', ...kinds].map(k => <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setOnly(k)}>{k ? names[k] ?? k : T.all}</button>)}</div>}
         <div className="list">
           {!shown.length && <p className="none">{q ? T.noMatch : T.empty}</p>}
           {shown.map(c => {
@@ -301,7 +356,7 @@ function Chat() {
             return (
               <div key={c.id}>
                 {head && <div className="grp">{head}</div>}
-                <div className={'item' + (c.current ? ' on' : '')} title={plain(c.last)} role="button" tabIndex={editing === c.id ? -1 : 0} aria-current={c.current || undefined}
+                <div className={'item' + (c.current ? ' on' : '') + (hits[c.id] && q ? ' hit' : '')} title={plain(c.last)} role="button" tabIndex={editing === c.id ? -1 : 0} aria-current={c.current || undefined}
                   onClick={() => !c.current && open(c.id)} onDoubleClick={() => setEditing(c.id)}
                   onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!c.current) open(c.id); } else if (e.key === 'F2') setEditing(c.id); else if (e.key === 'Delete') setConfirm(c.id); }}>
                   {editing === c.id
@@ -318,7 +373,8 @@ function Chat() {
                           if (item) item.focus(); else e.currentTarget.blur();
                         }} />
                     : <>
-                        <span className="tt">{c.title || T.untitled}</span>
+                        {kinds.length > 1 && <span className="im" title={names[c.by ?? 'moon'] ?? c.by}><Mark by={c.by ?? 'moon'} name={names[c.by ?? 'moon'] ?? c.by ?? ''} size={13} /></span>}
+                        <span className="tt">{c.title || T.untitled}{hits[c.id] && q && <small>{plain(hits[c.id])}</small>}</span>
                         <span className="tm">{timeOf(c.updated)}</span>
                         <span className="acts" onClick={e => e.stopPropagation()}>
                           <button className={c.pinned ? 'on' : ''} aria-pressed={!!c.pinned} onClick={() => pin(c)} title={c.pinned ? T.unpin : T.pin} aria-label={c.pinned ? T.unpin : T.pin}><Ic n="pin" sw={1.9} size={13} /></button>
@@ -366,14 +422,14 @@ function Chat() {
                 <h1>{T.hello}</h1>
                 <p>{T.helloSub}</p>
                 <div className="tries">{T.tries.map((x, i) => <button key={x} style={{ animationDelay: 120 + i * 50 + 'ms' }} onClick={e => { e.stopPropagation(); send(x); }}>{x}</button>)}</div>
-                <div className="keys"><span><kbd className="kb">Enter</kbd>{T.kSend}</span><span><kbd className="kb">Ctrl N</kbd>{T.kNew}</span><span><kbd className="kb">Esc</kbd>{T.kClose}</span></div>
+                <div className="keys"><span><kbd className="kb">Enter</kbd>{T.kSend}</span><span><kbd className="kb">Ctrl N</kbd>{T.kNew}</span><span><kbd className="kb">Ctrl V</kbd>{T.kFile}</span><span><kbd className="kb">/</kbd>{T.kSkill}</span><span><kbd className="kb">Esc</kbd>{T.kClose}</span></div>
               </div>
             )}
-            <Past past={past} busy={busy} asked={!!asked} copied={copied} speed={speed} acts={acts} />
-            {asked && <div className="msg user"><div className="ub">{asked}</div></div>}
+            <Past past={past} names={names} busy={busy} asked={!!asked} copied={copied} speed={speed} acts={acts} />
+            {asked && <div className="msg user"><Mine text={asked} /></div>}
             {busy && (
               <div className={'msg ai' + (live ? ' live' : '')}>
-                <span className="av busy"><Moon size={15} p={LIT} /></span>
+                <span className="av busy"><Mark by={turnOf.current || who} name={names[turnOf.current || who] ?? ''} /></span>
                 <div className="body">
                   {steps.length > 0 && (
                     <div className="thread">
@@ -401,20 +457,33 @@ function Chat() {
             onClick={() => { const el = box.current; if (el) { stick.current = true; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); } }}>
             <Ic n="chevd" sw={2.2} size={15} />
           </button>
-          <form className={'composer' + (voice ? ' hearing' : '') + (talk ? ' talking' : '')} onSubmit={e => { e.preventDefault(); send(); }} onClick={() => !voice && input.current?.focus()}>
+          {slash !== null && skills && <div className="slash" role="listbox" aria-label={T.skills}>
+            {offered.map((s, i) => <button key={s.name} type="button" role="option" aria-selected={i === at} className={i === at ? 'on' : ''} onPointerMove={() => setAt(i)} onClick={() => useSkill(s)}><b>{s.name}</b><span>{s.description}</span></button>)}
+            {!offered.length && <p>{skills.length ? T.noMatch : T.noSkill}</p>}
+          </div>}
+          <form className={'composer' + (over ? ' over' : '') + (voice ? ' hearing' : '') + (talk ? ' talking' : '')} onSubmit={e => { e.preventDefault(); send(); }} onClick={() => !voice && input.current?.focus()}>
+            {files.length > 0 && <div className="given" role="group" aria-label={T.attached}>{files.map(f => <span key={f} title={f}><Ic n="attach" sw={1.9} size={12} /><b>{fileName(f)}</b><button type="button" onClick={e => { e.stopPropagation(); setFiles(l => l.filter(x => x !== f)); }} title={T.unattach} aria-label={`${T.unattach}: ${fileName(f)}`}><Ic n="x" sw={2} size={10} /></button></span>)}</div>}
             {voice
               ? <Listening voice={voice} />
               : <textarea
                   ref={input}
                   rows={1}
                   value={draft}
-                  placeholder={T.ask}
+                  placeholder={over ? T.dropHere : who === 'moon' ? T.ask : T.askWho(names[who] ?? who)}
                   spellCheck={false}
                   onFocus={() => invoke('moon_warm').catch(() => {})}
                   onChange={e => { setDraft(e.target.value); const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 180) + 'px'; }}
-                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); send(); } }}
+                  onPaste={e => { if (!e.clipboardData.types.includes('text/plain')) { e.preventDefault(); invoke<string[]>('chat_paste').then(add, () => {}); } }}
+                  onKeyDown={e => {
+                    if (offered.length && !composing(e)) {
+                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setAt(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + offered.length) % offered.length); return; }
+                      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); useSkill(offered[at] ?? offered[0]); return; }
+                    }
+                    if (e.key === 'Enter' && !e.shiftKey && !composing(e)) { e.preventDefault(); send(); } }}
                 />}
             <div className="bar" onClick={e => e.stopPropagation()}>
+              <button type="button" className="rb" onClick={() => invoke<string[]>('chat_pick').then(add, () => {})} title={T.attach} aria-label={T.attach}><Ic n="attach" sw={1.9} size={16} /></button>
+              <Who T={T} agents={agents} who={who} pick={pick} disabled={busy} />
               <button type="button" className={'chip' + (talk ? ' on' : '')} onClick={toggleTalk} title={talk ? T.talkOff : T.talkOn} aria-pressed={talk}>
                 <span className="eq" aria-hidden="true"><i /><i /><i /><i /></span>{T.talk}
               </button>
@@ -424,10 +493,10 @@ function Chat() {
               </button>
               {busy
                 ? <button type="button" className="rb go stop" onClick={stop} title={T.stop}><Ic n="stop" sw={2} size={14} /></button>
-                : <button type="submit" className="rb go" disabled={!draft.trim() || !!voice} title={T.send}><Ic n="ask" sw={2.1} size={16} /></button>}
+                : <button type="submit" className="rb go" disabled={(!draft.trim() && !files.length) || !!voice} title={T.send}><Ic n="ask" sw={2.1} size={16} /></button>}
             </div>
           </form>
-          <p className={'note' + (talk ? ' on' : '')}>{talk ? T.talkNote : ' '}</p>
+          <p className={'note' + (talk || who === 'chatgpt' ? ' on' : '')}>{who === 'chatgpt' ? <>{T.gptPlan} · <button type="button" onClick={() => { invoke('open_link', { target: 'https://chatgpt.com/settings/usage' }).catch(() => {}); }}>{T.gptUse}</button></> : talk ? T.talkNote : ' '}</p>
         </div>
       </main>
       <FirstTour id="chat" ready={!voice && !talk} />

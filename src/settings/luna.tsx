@@ -8,7 +8,7 @@ import type { LunaState } from '../ui/luna';
 import { TEXT } from '../i18n/settings/luna';
 import './luna.css';
 
-export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'account') => void }) {
+export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'moon' | 'account') => void }) {
   const T = TEXT[L];
   const [s, setS] = useState<LunaState | null>(null), [code, setCode] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState(false), [made, setMade] = useState('');
   useEffect(() => { invoke<LunaState>('luna_state').then(setS).catch(() => {}); const off = on<LunaState>('luna', setS); return () => { off.then(f => f()); }; }, []);
@@ -20,12 +20,12 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
   const make = async () => { setErr(''); setSaid(''); try { setMade(await invoke<string>('luna_code')); } catch (x) { setErr(String(x)); } };
   const copy = () => { navigator.clipboard.writeText(made).then(() => setSaid(T.copied), () => {}); };
   const left = s?.left ?? 0, time = left > 86_400 ? T.days(Math.ceil(left / 86_400)) : T.hours(Math.max(1, Math.ceil(left / 3600)));
-  const parts = [['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch']] as const;
+  const parts = [['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['link', T.router, T.routerSub, 'moon']] as const;
   return (
     <div className="lunap">
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
         {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : T.soon}</p>}</div></div>
-      <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => go(page)}>{T.see}</button></li>)}</ul>
+      <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => { go(page); if (page === 'moon') setTimeout(() => document.querySelector('.acct')?.scrollIntoView({ block: 'center' }), 300); }}>{T.see}</button></li>)}</ul>
       {s && !s.forever && (
         <form className="luna-code" onSubmit={use}>
           <label htmlFor="luna-code">{T.code}</label>

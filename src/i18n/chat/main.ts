@@ -12,6 +12,9 @@ export const T = {
     ears: '“Hey Moon”', earsOn: 'Açık: adını duyunca dinlemeye başlar', earsOff: 'Kapalı: “Hey Moon” deyince dinlemeye başlasın',
     tries: ['Bilgisayarın durumu nasıl?', 'İndirilenler klasörünü düzenle', 'Odaklanmak için müzik aç', 'Bugün hava nasıl?'], down: 'En alta in',
     copy: 'Kopyala', copied: 'Kopyalandı', kSend: 'gönder', kNew: 'yeni sohbet', kClose: 'kapat', failed: 'Cevap alınamadı.',
+    gptPlan: 'ChatGPT planın kullanılıyor', gptUse: 'Kullanımı yönet', who: 'Kim cevaplasın?', whoPc: 'Bu bilgisayar', whoGpt: 'Yalnız sohbet: bilgisayarını ve MoonAgent’a söylediklerini görmez', whoJoin: 'ChatGPT hesabını bağla', whoRouter: 'OpenRouter ya da başka bir hizmet bağla', whoOther: 'Bilgisayarındaki öteki yardımcılar', whoFind: 'Model ara', whoMore: (n: number) => `${n} model daha var, ara`, whoLook: 'Modellere bakılıyor', whoNone: 'Bu bilgisayarda çalışan model yok',
+    askWho: (n: string) => `${n} ile konuş…`, all: 'Hepsi', attach: 'Dosya ekle', attached: 'Ekli dosyalar', unattach: 'Çıkar', files: 'Dosyalar', lookAt: 'Şu dosyalara bak.', dropHere: 'Sohbete eklemek için bırak',
+    skills: 'Beceriler', useSkill: (n: string) => `“${n}” becerisini kullan: `, noSkill: 'Henüz beceri yok. Ayarlar ▸ Bağlantılar’dan eklenir.', kFile: 'dosya', kSkill: 'beceriler',
     again: 'Yeniden yanıtla', edit: 'Düzenle', save: 'Markdown olarak kaydet', savedTo: 'Kaydedildi', steps: (n: number) => `${n} adım`, tps: 'token/sn',
   },
   en: {
@@ -25,6 +28,9 @@ export const T = {
     ears: '“Hey Moon”', earsOn: 'On: starts listening when it hears its name', earsOff: 'Off: start listening on “Hey Moon”',
     tries: ["How is my PC doing?", 'Tidy up my Downloads folder', 'Play some music to focus', 'What’s the weather today?'], down: 'Jump to the latest',
     copy: 'Copy', copied: 'Copied', kSend: 'send', kNew: 'new conversation', kClose: 'close', failed: 'No answer came back.',
+    gptPlan: 'Using ChatGPT plan', gptUse: 'Manage usage', who: 'Who should answer?', whoPc: 'This PC', whoGpt: 'Only talks: it sees neither your PC nor what you told MoonAgent', whoJoin: 'Connect your ChatGPT account', whoRouter: 'Connect OpenRouter or another service', whoOther: 'The other assistants on your PC', whoFind: 'Find a model', whoMore: (n: number) => `${n} more models, search for one`, whoLook: 'Looking for models', whoNone: 'No model is running on this PC',
+    askWho: (n: string) => `Write to ${n}…`, all: 'All', attach: 'Add files', attached: 'Files added', unattach: 'Take out', files: 'Files', lookAt: 'Look at these files.', dropHere: 'Let go to add to the conversation',
+    skills: 'Skills', useSkill: (n: string) => `Use the skill “${n}”: `, noSkill: 'No skills yet. They are added in Settings ▸ Connections.', kFile: 'files', kSkill: 'skills',
     again: 'Answer again', edit: 'Edit', save: 'Save as Markdown', savedTo: 'Saved', steps: (n: number) => `${n} step${n === 1 ? '' : 's'}`, tps: 'tokens/s',
   },
 };

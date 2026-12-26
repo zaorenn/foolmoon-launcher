@@ -859,7 +859,7 @@ test('Home has the looks, how much FoolMoon may take, and the switches used most
   await w.answer('settings_get', (await saved()).at(-1));
   // hearing a wake word is not switched on by asking for more
   await page.getByRole('radio', { name: 'Full', exact: true }).click();
-  await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ pet_off: false, widgets: true, wake_word: false, engines_idle: 60 });
+  await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ pet_off: false, widgets: true, wake_word: false, engines_idle: 10 });
   // a ready look is on with one press, and one step back
   await page.getByRole('button', { name: 'Harbour' }).click();
   await expect(page.getByRole('button', { name: 'Harbour' })).toHaveAttribute('aria-pressed', 'true');

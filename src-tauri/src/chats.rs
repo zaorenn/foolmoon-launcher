@@ -266,6 +266,47 @@ pub fn markdown(id: &str, said: &[Value], me: &str, moon: &str) -> String {
     out
 }
 
+/// Who gave the last answer: another agent's id, or "moon".
+fn last_by(messages: &[Value]) -> &str {
+    messages.iter().rev().find(|m| m["role"] == "assistant" && m["content"].is_string()).and_then(|m| m["by"].as_str()).unwrap_or("moon")
+}
+
+/// Every conversation in which all the words of `q` were said in one message, newest first, with the words around the first of them.
+/// `said` gives what the user saw of a conversation.
+pub fn find(q: &str, said: impl Fn(&[Value]) -> Vec<Value>) -> Vec<Value> {
+    let q = crate::text::fold(q);
+    let words: Vec<&str> = q.split_whitespace().collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    with(|st| {
+        st.chats
+            .iter()
+            .filter_map(|c| {
+                let hit = said(&c.messages).into_iter().rev().find_map(|m| around(m["text"].as_str()?, &words))?;
+                Some(json!({"id": c.id, "text": hit}))
+            })
+            .collect()
+    })
+}
+
+/// About ninety characters of `text` with the first of `words` in them; None when one is missing.
+fn around(text: &str, words: &[&str]) -> Option<String> {
+    let f = crate::text::fold(text);
+    if !words.iter().all(|w| f.contains(w)) {
+        return None;
+    }
+    // (folding may change how many letters there are, so the place is a share of the length, looked for again nearby)
+    let at = f[..f.find(words[0])?].chars().count();
+    let all: Vec<char> = text.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).collect();
+    let mut from = at.min(all.len()).saturating_sub(24);
+    while from > 0 && from < all.len() && all[from - 1] != ' ' {
+        from -= 1;
+    }
+    let cut: String = all.iter().skip(from).take(90).collect();
+    Some(format!("{}{}{}", if from > 0 { "…" } else { "" }, cut.trim(), if from + 90 < all.len() { "…" } else { "" }))
+}
+
 /// The conversations for the list, those kept at the top before the others, newest first: name, when, how many questions and the last
 /// answer's first words.
 pub fn list(current: &str) -> Vec<Value> {
@@ -278,7 +319,7 @@ pub fn list(current: &str) -> Vec<Value> {
                 // a title made from the introduction's instruction before that was left out
                 let title = if c.title.is_empty() || c.title.starts_with("(FoolMoon:") { title_of(&c.messages) } else { c.title.clone() };
                 let last = c.messages.iter().rev().find(|m| m["role"] == "assistant" && m["content"].as_str().is_some_and(|t| !t.trim().is_empty())).and_then(|m| m["content"].as_str()).unwrap_or("");
-                json!({"id": c.id, "title": title, "updated": c.updated, "asked": asked, "last": last.chars().take(90).collect::<String>(), "current": c.id == current, "pinned": c.pinned})
+                json!({"id": c.id, "title": title, "updated": c.updated, "asked": asked, "last": last.chars().take(90).collect::<String>(), "current": c.id == current, "pinned": c.pinned, "by": last_by(&c.messages)})
             })
             .collect()
     })
@@ -295,6 +336,17 @@ mod tests {
         assert_eq!(st.chats.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["0", "3", "4"]);
         thin(&mut st, 0);
         assert_eq!(st.chats.len(), 2);
+    }
+
+    #[test]
+    fn a_conversation_is_found_by_what_was_said_in_it() {
+        assert_eq!(around("Yarın İzmir'de hava güneşli olacak", &["izmir", "hava"]).as_deref(), Some("Yarın İzmir'de hava güneşli olacak"));
+        assert!(around("Yarın İzmir'de", &["izmir", "kar"]).is_none());
+        let long = format!("{}anahtar {}", "kelime ".repeat(40), "son ".repeat(60));
+        let got = around(&long, &["anahtar"]).unwrap();
+        assert!(got.starts_with('…') && got.ends_with('…') && got.contains("anahtar") && got.chars().count() < 95, "{got}");
+        assert_eq!(last_by(&[json!({"role":"assistant","content":"a","by":"hermes"}), json!({"role":"assistant","content":"b"})]), "moon");
+        assert_eq!(last_by(&[json!({"role":"assistant","content":"b"}), json!({"role":"assistant","content":"a","by":"chatgpt"})]), "chatgpt");
     }
 
     #[test]

@@ -27,7 +27,7 @@ export function EnginesIdle({ s, save, Field }: { s: Settings; save: (n: Setting
   return (
     <Field title={T.idle} sub={T.idleSub}>
       <select className="sel" value={s.engines_idle || 10} onChange={e => save({ ...s, engines_idle: Number(e.target.value) })}>
-        {[5, 10, 30, 60].map(m => <option key={m} value={m}>{T.min(m)}</option>)}
+        {[2, 5, 10, 30, 60].map(m => <option key={m} value={m}>{T.min(m)}</option>)}
         <option value={NEVER}>{T.never}</option>
       </select>
     </Field>

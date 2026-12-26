@@ -201,7 +201,9 @@ function Launcher() {
     load();
     warmEmoji();
     api.winkey(winkey);
-    api.agents().then(a => setAgents(a.filter(x => x.installed)));
+    const who = () => api.agents().then(a => setAgents(a.filter(x => x.installed)));
+    who();
+    const unWho = on('agents-changed', who);
     const retry = setInterval(() => { api.apps().then(a => { if (a.length) { setApps(a); clearInterval(retry); } }); }, 800);
     const unHide = on('launcher-hide', reset);
     const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'time') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
@@ -230,7 +232,7 @@ function Launcher() {
     const unDictState = on<{ state: string; agent: boolean }>('dict-state', p => setDict(d => (!p.agent && (p.state === 'listening' || p.state === 'transcribing') ? { state: p.state, heard: d?.heard ?? '' } : null)));
     const unDictText = on<{ text: string }>('dict-text', p => setDict(d => (d ? { ...d, heard: p.text } : d)));
     const un = on('launcher-show', () => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { stir(document.querySelector<HTMLElement>('.lch'), 'open'); input.current?.focus(); invoke<string>('launcher_typed').then(t => { if (t) setQ(q => t + q); }, () => {}); }); });
-    return () => { clearInterval(retry); removeEventListener('mousedown', beside); [un, unType, unDict, unDictState, unDictText, unHide, unOpen, unPref, unLook, unTm].forEach(p => p.then(f => f())); };
+    return () => { clearInterval(retry); removeEventListener('mousedown', beside); [un, unType, unDict, unDictState, unDictText, unHide, unOpen, unPref, unLook, unTm, unWho].forEach(p => p.then(f => f())); };
   }, []);
 
   const agent = agents.find(a => a.id === agentId) ?? agents[0];

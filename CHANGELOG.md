@@ -22,6 +22,18 @@
 - A page for Luna in Settings. Luna is not on sale yet; a code opens it for your FoolMoon account. Each code is for one person: the server ties it to the first account that uses it. New things come to Luna first and to everybody later. Everything that was free stays free.
 - Grain, a new material: black film with your colour burning in its folds. The light moves when a window opens and when you speak, and stands still otherwise.
 - New animations for the notch, each with its strength, speed and colours: round it to music, on a strong beat, when a charger goes in, how it opens and goes from tab to tab, and how your voice looks while you dictate.
+- OpenRouter in one press: Settings ▸ MoonAgent ▸ Connect your account. You allow it on OpenRouter's page, MoonAgent works with the model you pick, and what you spent this month stands beside it. Adding a key by hand is open to everybody, as before.
+
+### ChatGPT
+- Connect your own ChatGPT account in Settings ▸ MoonAgent and choose ChatGPT in the notch: no other program to install any more. It only talks, counts against your ChatGPT plan, and is open to everybody. It sees neither your screen nor what you said to MoonAgent, and of your files only the pictures and texts you give it.
+
+### MoonAgent
+- While it answers, the notch widens to the side and shows the words as they are said, in one line, whoever answers. Click the line for the whole answer. Settings ▸ Notch has the old way, opening downward.
+- Its window has every conversation: with MoonAgent, ChatGPT, Hermes Agent, OpenCode and the others. Choose who answers and with which model beside the writing box, search in everything that was said, add files, and type `/` for the skills.
+
+### Lighter
+- The taskbar no longer looks through every window of the PC each time a program opens or closes one that nobody sees. (With MoonFiles 1.4.0-beta.10.)
+- The Pocket voice gives its 220 MB back after three quiet minutes. It is ready again in half a second, and gets ready while you are still talking. Choosing "Full" no longer keeps the other engines loaded for an hour.
 
 ## 0.9.0-beta.25
 ### Lyrics outside the notch

@@ -276,7 +276,8 @@ and switch between them in Settings ▸ MoonAgent.
 | Built in | Nothing. Download a model in Settings ▸ MoonAgent and it runs on FoolMoon's own llama.cpp engine. The page suggests the models that fit your graphics card and memory. |
 | [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) on this PC | The app and a model. FoolMoon finds it and, when MoonAgent uses it, starts its server in the background, without its window. |
 | LM Studio or Ollama on another computer | Its server shared on your home network. See below. |
-| An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. OpenRouter's free models come first in the list and never fall over to a paid one. |
+| An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. OpenRouter's free models come first in the list and never fall over to a paid one. With Luna, OpenRouter is connected in one press, on its own page, with no key to copy. |
+| ChatGPT, only to talk | Your own ChatGPT account and a plan that OpenAI lets other apps use. Settings ▸ MoonAgent ▸ **Continue with ChatGPT**, then choose ChatGPT in the notch. It has no tools and sees nothing of your PC but the pictures and text files you give it; it needs no Luna; the sign-in is kept encrypted on this PC. |
 | Several, in your order | Settings ▸ MoonAgent ▸ Who to ask: a service, the model on this PC, Hermes Agent, OpenCode… The next one is asked when the one before does not answer. |
 
 <p align="center">
@@ -592,6 +593,10 @@ It is careful by default:
   on and off from the ear in the notch, the tray, the pet's menu or a key. It keeps quiet while a
   game fills the screen unless you allow it.
 - Conversations with MoonAgent are kept, up to 1000 of them, and one you pin stays on top and is never cleared away.
+- One window for every conversation, whoever answered: MoonAgent with the model you pick, ChatGPT, Hermes Agent, OpenCode and the others. Choose who
+  answers beside the writing box, search in everything that was said, give it files, and type `/` for the skills.
+- While it answers, the notch widens to the side and shows the words as they are said, in one line. Click the line for the whole answer, or
+  have the notch open downward instead: Settings ▸ Notch.
 - A conversation started from the mic in the notch goes on after each answer until you say goodbye
   or press Esc, and there you can talk over an answer to change course. Outside a conversation
   only "stop" or "Hey Moon, …" cuts in on an answer.

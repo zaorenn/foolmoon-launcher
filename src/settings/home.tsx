@@ -19,13 +19,15 @@ type Ws = { moonfilesInstalled: boolean; dock: DockLook & { enabled: boolean } }
 export const WEIGHT = {
   light: { anim: 'reduced', pet: false, widgets: false, wake: false, idle: 5 },
   mid: { anim: 'full', pet: true, widgets: false, wake: null, idle: 10 },
-  full: { anim: 'full', pet: true, widgets: true, wake: null, idle: 60 },
+  full: { anim: 'full', pet: true, widgets: true, wake: null, idle: 10 },
 } as const;
 export type Weight = keyof typeof WEIGHT;
 /** Which of the three the settings add up to, or none: then they are the user's own. */
 export const weightOf = (s: Settings, look: Look): Weight | '' => (Object.keys(WEIGHT) as Weight[]).find(k => {
   const w = WEIGHT[k];
-  return look.anim === w.anim && !s.pet_off === w.pet && !!s.widgets === w.widgets && (w.wake === null || !!s.wake_word === w.wake) && (s.engines_idle || 10) === w.idle;
+  // ("full" kept the engines for an hour once; whoever chose it then still has it)
+  const idle = (s.engines_idle || 10) === w.idle || (k === 'full' && s.engines_idle === 60);
+  return look.anim === w.anim && !s.pet_off === w.pet && !!s.widgets === w.widgets && (w.wake === null || !!s.wake_word === w.wake) && idle;
 }) ?? '';
 
 export function Home({ L, s, setS, save, look, upd, theme, pickTheme, winkey, setWinkey, go, flash }: {

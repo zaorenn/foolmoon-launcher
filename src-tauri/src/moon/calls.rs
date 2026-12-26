@@ -176,9 +176,11 @@ pub(super) fn clean_calls(messages: &[Value]) -> Vec<Value> {
         .iter()
         .map(|m| {
             let mut m = m.clone();
-            // the cards kept with an answer are for the windows, not the model
+            // the cards kept with an answer, and who gave it, are for the windows, not the model
             if let Some(o) = m.as_object_mut() {
-                o.remove("blocks");
+                for k in ["blocks", "by", "model"] {
+                    o.remove(k);
+                }
             }
             for c in m["tool_calls"].as_array_mut().into_iter().flatten() {
                 let a = &c["function"]["arguments"];

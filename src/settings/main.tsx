@@ -58,6 +58,7 @@ import { TEXT as VC_T } from '../i18n/settings/voicecmds';
 import { VoiceCmdsTab } from './voicecmds';
 import { AccountTab } from './account';
 import { LunaTab } from './luna';
+import { AccountsCard } from './accounts';
 import { TEXT as LUNA_T } from '../i18n/settings/luna';
 import { TEXT as FX_T } from '../i18n/settings/fxlab';
 import { PrivacyTab } from './privacy';
@@ -813,6 +814,7 @@ function App() {
               {!p.running && <button className="btn ghost sm" onClick={() => scan(true, p.kind)}>{T.start}</button>}
             </div>
           ))}
+          <AccountsCard L={L} flash={flash} onChange={() => scan()} onUse={(kind, model) => S.get().then(cur => save(useServer(cur, kind, model))).then(() => scan())} />
           <ServersCard L={L} providers={providers} active={s.moon_provider} onChange={() => scan()} onUse={(kind, model) => S.get().then(cur => save(useServer(cur, kind, model))).then(() => scan())} />
           <OrderCard L={L} s={s} save={save} providers={providers} agents={agents} />
           <Field title={T.aiCmds} sub={T.aiCmdsSub}><button className="btn ghost sm" onClick={() => upd({ aiCmds: [...(look.aiCmds ?? []), { id: Date.now().toString(36), key: '', name: '', prompt: '' }] })}><Ic n="plus" sw={1.8} size={14} />{T.aiAdd}</button></Field>

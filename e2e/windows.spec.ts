@@ -380,6 +380,7 @@ test('the agent picked for Tab also gets what is spoken, and stopping reaches it
 test('Moon Live: the eye lets MoonAgent see the screen, a green mark says so, and one click or a goodbye stops it', async ({ page }) => {
   const w = await open(page, 'notch', { size: [680, 520], answers: { agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }], agent_prompt: { __wait: 'turn-end' }, live_get: false } });
   await w.emit('agent-ask', { agent: 'moon', text: 'hello' });
+  await page.locator('.sayb').click();
   const eye = page.getByRole('button', { name: 'Let it see my screen (Moon Live)' });
   await expect(eye).toBeVisible();
   await expect(page.locator('.liveb')).toHaveCount(0);
@@ -433,6 +434,7 @@ test('the notch header keeps every button whole with the conversation and Moon L
     const w = await open(page, 'notch', { size: [680, 320], lang, answers: { agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }], agent_prompt: { __wait: 'turn-end' }, live_get: true } });
     await w.emit('agent-ask', { agent: 'moon', text: 'x' });
     await w.emit('talk-start', null);
+    await page.locator('.sayb').click();
     const header = page.locator('.agent header');
     await expect(header.locator('.liveb')).toBeVisible();
     await expect(header.locator('.talkb')).toBeVisible();

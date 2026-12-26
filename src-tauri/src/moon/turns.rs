@@ -932,7 +932,7 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
         if calls.is_empty() {
             // the cards it showed stay with the answer, so the history has them too
             let blocks = crate::cards::finish(!said.trim().is_empty());
-            let mut a = json!({"role":"assistant","content": said});
+            let mut a = json!({"role":"assistant","content": said, "model": TURN_MODEL.guard().1.clone()});
             if !blocks.is_empty() {
                 a["blocks"] = Value::Array(blocks);
             }

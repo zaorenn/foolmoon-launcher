@@ -106,7 +106,9 @@ pub async fn agents_list() -> Vec<acp::AgentInfo> {
         // MoonAgent (local models) is always the default; without LM Studio or Ollama it says
         // how to get one instead of silently handing the question to an ACP agent.
         let moon = acp::AgentInfo { id: moon::ID.into(), name: "MoonAgent".into(), installed: true };
-        std::iter::once(moon).chain(acp::available()).collect()
+        // (ChatGPT needs no program of its own once its account is connected)
+        let talks = crate::chatgpt::connected();
+        std::iter::once(moon).chain(acp::available().into_iter().map(|a| acp::AgentInfo { installed: a.installed || talks && a.id == acp::CHAT, ..a })).collect()
     })
     .await
     .unwrap_or_default()
@@ -140,9 +142,13 @@ pub async fn media_thumb(url: String, px: Option<u32>) -> Result<String, String>
 }
 
 #[tauri::command]
-pub async fn agent_prompt(acp: tauri::State<'_, Arc<acp::Acp>>, agent: String, text: String) -> Result<String, String> {
+pub async fn agent_prompt(acp: tauri::State<'_, Arc<acp::Acp>>, agent: String, text: String, files: Option<Vec<String>>) -> Result<String, String> {
     if agent == moon::ID {
         return tauri::async_runtime::spawn_blocking(move || moon::prompt(&text)).await.map_err(|e| e.to_string())?;
+    }
+    if agent == acp::CHAT && crate::chatgpt::connected() {
+        let files = files.unwrap_or_default();
+        return tauri::async_runtime::spawn_blocking(move || moon::outside::prompt_by(&agent, &text, |t| crate::chatgpt::ask(t, &files))).await.map_err(|e| e.to_string())?;
     }
     let acp = acp.inner().clone();
     let rt = tokio::runtime::Handle::current();
@@ -240,6 +246,26 @@ pub fn moon_warm() {
 #[tauri::command]
 pub fn chats_list() -> Vec<Value> {
     moon::chats()
+}
+
+/// The conversations in which it was said, each with the words around it.
+#[tauri::command]
+pub async fn chats_find(q: String) -> Vec<Value> {
+    tauri::async_runtime::spawn_blocking(move || moon::find_chats(&q)).await.unwrap_or_default()
+}
+
+/// Files for MoonAgent, chosen by the user in the conversations window.
+#[tauri::command]
+pub async fn chat_pick(window: tauri::WebviewWindow) -> Vec<String> {
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    let title = crate::tools::t("Sohbete eklenecek dosyalar", "Files to add to the conversation");
+    tauri::async_runtime::spawn_blocking(move || crate::dialog::pick_files(owner, &title)).await.unwrap_or_default()
+}
+
+/// Ctrl+V in the conversations window when no words were copied.
+#[tauri::command]
+pub async fn chat_paste() -> Vec<String> {
+    crate::call::pasted("MoonAgent").await
 }
 
 /// Carries on an earlier conversation.

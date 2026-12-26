@@ -1,4 +1,5 @@
-//! Signing in through an account somebody already has (Google, Discord, GitHub), in their own browser.
+//! Signing in through an account somebody already has (Google, Discord, GitHub), in their own browser. OpenRouter and ChatGPT are
+//! connected through the same door (`router`, `chatgpt`).
 //!
 //! FoolMoon never sees that account's password. The browser comes back to a door on this PC alone (127.0.0.1), open only while it is
 //! waited for, on an address nobody can guess. What it brings is a code that works once, and only with a secret that never left this
@@ -7,6 +8,7 @@
 use crate::cloud::random;
 use crate::tools::enc;
 use sha2::Digest;
+use std::cell::RefCell;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,11 +29,20 @@ fn challenge(secret: &str) -> String {
     b64url(&sha2::Sha256::digest(secret.as_bytes()))
 }
 
+/// A word nobody can guess.
+pub fn word() -> String {
+    b64url(&random::<18>())
+}
+
 pub struct Door {
     listener: TcpListener,
     path: String,
     /// Proves that whoever brings the code is who asked for it.
     pub secret: String,
+    /// Comes back with the code, where the address itself is no secret. Empty: the address is.
+    pub state: String,
+    /// The name this PC was given on the other side, where one is given with the code.
+    pub issued: RefCell<String>,
     round: u64,
 }
 #[derive(Debug, PartialEq)]
@@ -45,13 +56,30 @@ pub enum Came {
 
 impl Door {
     pub fn open() -> std::io::Result<Door> {
+        Door::make(format!("/foolmoon/{}", word()), String::new())
+    }
+    /// For a side that wants the same address every time: what cannot be guessed is then the word that comes back with the code.
+    pub fn at(path: &str) -> std::io::Result<Door> {
+        Door::make(path.into(), word())
+    }
+    fn make(path: String, state: String) -> std::io::Result<Door> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         listener.set_nonblocking(true)?;
-        let path = format!("/foolmoon/{}", b64url(&random::<18>()));
-        Ok(Door { listener, path, secret: b64url(&random::<48>()), round: ROUND.fetch_add(1, Ordering::SeqCst) + 1 })
+        Ok(Door { listener, path, secret: b64url(&random::<48>()), state, issued: RefCell::default(), round: ROUND.fetch_add(1, Ordering::SeqCst) + 1 })
     }
-    fn back(&self) -> String {
-        format!("http://127.0.0.1:{}{}", self.listener.local_addr().map_or(0, |a| a.port()), self.path)
+    pub fn port(&self) -> u16 {
+        self.listener.local_addr().map_or(0, |a| a.port())
+    }
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+    /// The address the browser comes back to.
+    pub fn back(&self) -> String {
+        format!("http://127.0.0.1:{}{}", self.port(), self.path)
+    }
+    /// What is told of the secret beforehand.
+    pub fn challenge(&self) -> String {
+        challenge(&self.secret)
     }
     /// The page to open in the browser.
     pub fn page(&self, base: &str, way: &str) -> String {
@@ -97,6 +125,11 @@ impl Door {
             return None;
         }
         let of = |k: &str| query.split('&').filter_map(|p| p.split_once('=')).find(|p| p.0 == k).map(|p| String::from_utf8_lossy(&crate::packs::percent_decode(&p.1.replace('+', " "))).into_owned()).filter(|v| !v.is_empty());
+        if !self.state.is_empty() && of("state").as_deref() != Some(&self.state) {
+            let _ = c.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            return None;
+        }
+        *self.issued.borrow_mut() = of("client_id").unwrap_or_default();
         let came = of("code").map(Came::Code).or_else(|| of("error_description").or_else(|| of("error")).map(Came::No));
         let (title, text) = match (&came, tr) {
             (Some(Came::Code(_)), true) => ("Tamam", "FoolMoon’a dönebilirsin. Bu sekmeyi kapat."),
@@ -156,6 +189,15 @@ mod tests {
         let t = std::thread::spawn(move || visit(&at, &format!("{path}?error=access_denied&error_description=The+user+said+no%3Cb%3E")));
         assert_eq!(d.wait_for(Duration::from_secs(20), true), Came::No("The user said no<b>".into()));
         assert!(!t.join().unwrap().contains("said no"), "nothing of the address is put in the page");
+
+        // an address that is always the same: only the word that went out opens it
+        let d = Door::at("/auth/callback").unwrap();
+        let (at, state) = (d.listener.local_addr().unwrap().to_string(), d.state.clone());
+        let t = std::thread::spawn(move || (visit(&at, "/auth/callback?code=evil&state=guess"), visit(&at, "/auth/callback?code=evil"), visit(&at, &format!("/auth/callback?code=ok&client_id=mine&state={state}"))));
+        assert_eq!(d.wait_for(Duration::from_secs(20), true), Came::Code("ok".into()));
+        assert_eq!(*d.issued.borrow(), "mine");
+        let (a, b, c) = t.join().unwrap();
+        assert!(a.starts_with("HTTP/1.1 404") && b.starts_with("HTTP/1.1 404") && c.starts_with("HTTP/1.1 200"));
 
         let d = Door::open().unwrap();
         assert_eq!(d.wait_for(Duration::from_millis(50), true), Came::TooLate);

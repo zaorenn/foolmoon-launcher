@@ -8,7 +8,7 @@ const TEXT = i18n.TEXT;
 type Kind = 'github' | 'mail' | 'url' | 'json';
 const KINDS: { id: Kind; icon: string }[] = [{ id: 'github', icon: 'term' }, { id: 'mail', icon: 'mail' }, { id: 'url', icon: 'globe' }, { id: 'json', icon: 'doc' }];
 const HELP: Partial<Record<Kind, string>> = { github: 'https://github.com/settings/personal-access-tokens/new', mail: 'https://mcp.zapier.com' };
-const INSTALL: Record<string, string> = { claude: 'npm i -g @agentclientprotocol/claude-agent-acp', gemini: 'npm i -g @google/gemini-cli', chatgpt: 'npm i -g @agentclientprotocol/codex-acp', codex: 'npm i -g @agentclientprotocol/codex-acp', opencode: 'npm i -g opencode-ai', openclaw: 'npm i -g openclaw', hermes: 'iex (irm https://hermesagent.com/install.ps1)' };
+const INSTALL: Record<string, string> = { claude: 'npm i -g @agentclientprotocol/claude-agent-acp', gemini: 'npm i -g @google/gemini-cli', codex: 'npm i -g @agentclientprotocol/codex-acp', opencode: 'npm i -g opencode-ai', openclaw: 'npm i -g openclaw', hermes: 'iex (irm https://hermesagent.com/install.ps1)' };
 
 /** Reads pasted server settings: {"mcpServers": {...}}, {"name": {...}} or one server. */
 function parseJson(text: string): [string, McpConfig][] {
@@ -48,7 +48,7 @@ export function LinksTab({ L, flash }: { L: 'tr' | 'en'; flash: (t: string, bad?
     const load = () => links.list().then(l => { setList(l); return l; }).catch(() => [] as McpInfo[]);
     load();
     links.skills().then(setSkills).catch(() => {});
-    api.agents().then(a => setAgents(a.filter(x => x.id !== 'moon'))).catch(() => {});
+    api.agents().then(a => setAgents(a.filter(x => x.id !== 'moon' && x.id !== 'chatgpt'))).catch(() => {});
     const un = on('mcp-changed', load);
     // a server that is still connecting reports by itself, but a slow one is polled too, and
     // only while one is connecting

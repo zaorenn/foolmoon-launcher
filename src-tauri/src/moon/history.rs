@@ -142,6 +142,11 @@ pub fn transcript() -> Vec<Value> {
     said(&all)
 }
 
+/// The conversations something was said in: their ids, each with the words around it.
+pub fn find_chats(q: &str) -> Vec<Value> {
+    crate::chats::find(q, said)
+}
+
 /// Conversation `id` as the user saw it, without opening it.
 pub fn transcript_of(id: &str) -> Vec<Value> {
     said(&crate::chats::messages(id).unwrap_or_default())
@@ -166,6 +171,13 @@ pub(super) fn said(msgs: &[Value]) -> Vec<Value> {
             let mut said = json!({"role": role, "text": text.trim()});
             if let Some(b) = m.get("blocks").filter(|b| b.as_array().is_some_and(|a| !a.is_empty())) {
                 said["blocks"] = b.clone();
+            }
+            if role == "assistant" {
+                for k in ["by", "model"] {
+                    if let Some(w) = m[k].as_str().filter(|w| !w.is_empty()) {
+                        said[k] = json!(w);
+                    }
+                }
             }
             Some(said)
         })

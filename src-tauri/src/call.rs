@@ -1022,12 +1022,17 @@ pub async fn call_pick(window: tauri::WebviewWindow) -> Vec<String> {
 /// What Ctrl+V in the composer sends when no words were copied: files copied in Explorer, or a picture, kept as a file first.
 #[tauri::command]
 pub async fn call_paste() -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(|| match crate::clipboard::things() {
+    pasted("MoonCall").await
+}
+
+/// The files copied in Explorer, or the picture that was copied, kept in Pictures\\FoolMoon under `who`.
+pub(crate) async fn pasted(who: &'static str) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || match crate::clipboard::things() {
         Some(crate::clipboard::Things::Files(l)) => l,
         Some(crate::clipboard::Things::Picture(png)) => {
             let dir = crate::tools::pictures().join("FoolMoon");
             let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-            let p = dir.join(format!("MoonCall {ms}.png"));
+            let p = dir.join(format!("{who} {ms}.png"));
             let kept = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&p, png));
             kept.map(|_| vec![p.display().to_string()]).unwrap_or_default()
         }

@@ -66,7 +66,7 @@ main header{display:flex;align-items:center;gap:10px;height:58px;flex:none;paddi
 @keyframes breathe{from{opacity:.5}}
 
 .msgs{flex:1;overflow-y:auto;mask-image:linear-gradient(to bottom,transparent 0,#000 18px,#000 calc(100% - 22px),transparent)}
-.col{max-width:720px;margin:0 auto;padding:28px 32px 26px;display:flex;flex-direction:column;gap:28px}
+.col{max-width:780px;margin:0 auto;padding:28px 32px 26px;display:flex;flex-direction:column;gap:28px}
 .col.blank{min-height:100%;justify-content:center}
 .msg{display:flex;animation:rise var(--d3) var(--out)}
 @keyframes rise{from{opacity:0;transform:translateY(5px)}}
@@ -123,7 +123,7 @@ main header{display:flex;align-items:center;gap:10px;height:58px;flex:none;paddi
 .dock{position:relative;flex:none;padding:0 32px 6px}
 .down{position:absolute;left:50%;top:-48px;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:0;background:var(--float);color:var(--ink);box-shadow:var(--lift);opacity:0;pointer-events:none;transform:translate(-50%,8px) scale(.9);transition:opacity var(--d2) var(--out),transform var(--d4) var(--spring);z-index:3}
 .down.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
-.composer{max-width:720px;margin:0 auto;display:flex;flex-direction:column;border-radius:var(--r4);background:var(--sunk);box-shadow:var(--sink-2);transition:box-shadow var(--d2) var(--out)}
+.composer{max-width:780px;margin:0 auto;display:flex;flex-direction:column;border-radius:var(--r4);background:var(--sunk);box-shadow:var(--sink-2);transition:box-shadow var(--d2) var(--out)}
 .composer:focus-within{box-shadow:var(--sink-2),0 0 0 1px var(--edge)}
 .composer.hearing,.composer.talking{box-shadow:var(--sink-2),0 0 0 1.5px color-mix(in srgb,var(--acc2) 55%,transparent)}
 .composer textarea{display:block;min-height:50px;max-height:180px;resize:none;border:0;outline:0;background:none;color:var(--ink);font:var(--f4)/1.55 var(--font);padding:14px 18px 4px;user-select:text}
@@ -153,7 +153,7 @@ main header{display:flex;align-items:center;gap:10px;height:58px;flex:none;paddi
 .go:not(:disabled):active{box-shadow:inset 0 1px 3px rgb(0 0 0 / .4)}
 .go:disabled,.go.stop{background:var(--bump);color:var(--ink2);opacity:1}
 .go.stop:not(:disabled):hover{background:var(--bump);color:var(--ink)}
-.note{max-width:720px;margin:7px auto 0;height:16px;font-size:var(--f2);color:transparent;text-align:center;transition:color var(--d2) var(--out)}
+.note{max-width:780px;margin:7px auto 0;height:16px;font-size:var(--f2);color:transparent;text-align:center;transition:color var(--d2) var(--out)}
 .note.on{color:var(--ink3)}
 
 .hear{display:flex;align-items:center;gap:14px;min-height:50px;padding:12px 18px 2px}

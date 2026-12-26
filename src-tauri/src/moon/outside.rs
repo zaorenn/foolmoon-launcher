@@ -156,6 +156,19 @@ pub(crate) fn conversation() -> String {
     current_chat()
 }
 
+/// What the user and `agent` said to each other in the conversation open now, and nothing said to another: (the user, the words).
+pub(crate) fn between(agent: &str) -> Vec<(bool, String)> {
+    pairs(&crate::chats::messages(&current_chat()).unwrap_or_default(), agent)
+}
+
+fn pairs(msgs: &[Value], agent: &str) -> Vec<(bool, String)> {
+    msgs.windows(2)
+        .filter(|w| w[0]["role"] == "user" && w[1]["role"] == "assistant" && w[1]["by"] == agent)
+        .filter_map(|w| Some([(true, w[0]["content"].as_str()?.to_string()), (false, w[1]["content"].as_str()?.to_string())]))
+        .flatten()
+        .collect()
+}
+
 struct Waiting;
 
 impl Drop for Waiting {
@@ -174,7 +187,7 @@ pub(super) fn think(agent: &str, t: &str, ask: impl Fn(&str) -> Result<(String, 
     });
     let (end, said) = ask(t)?;
     let blocks = crate::cards::finish(!said.trim().is_empty());
-    let mut a = json!({"role": "assistant", "content": said});
+    let mut a = json!({"role": "assistant", "content": said, "by": agent});
     if !blocks.is_empty() {
         a["blocks"] = json!(blocks);
     }
@@ -251,6 +264,14 @@ mod tests {
         assert_eq!(call("ask_agent", true)["result"]["isError"], true);
         assert_eq!(call("no_such", true)["result"]["isError"], true);
         assert_eq!(ask(json!({"jsonrpc":"2.0","id":1,"method":"resources/list"}), true).unwrap()["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn the_chat_gets_only_what_was_said_to_it() {
+        let m = |r: &str, t: &str, by: &str| json!({"role": r, "content": t, "by": by});
+        let all = [m("user", "my secret", ""), m("assistant", "kept", ""), m("user", "hi", ""), m("assistant", "hello", "chatgpt"), m("user", "tidy up", ""), m("assistant", "done", "hermes")];
+        assert_eq!(pairs(&all, "chatgpt"), [(true, "hi".to_string()), (false, "hello".to_string())]);
+        assert!(pairs(&all, "codex").is_empty());
     }
 
     #[test]

@@ -15,6 +15,8 @@ async function workshop(page: Page) {
 test('dragging the small notch down puts the notch above the taskbar', async ({ page }) => {
   const lab = await workshop(page);
   const pill = lab.locator('.nl-desk .nl-pill');
+  // (hover waits until the page has come to rest; measured before that, the pill was elsewhere when the button went down)
+  await pill.hover();
   const b = (await pill.boundingBox())!;
   await page.mouse.move(b.x + 20, b.y + b.height / 2);
   await page.mouse.down();

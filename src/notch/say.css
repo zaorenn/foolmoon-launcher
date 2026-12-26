@@ -1,0 +1,23 @@
+/* An answer in one line: the notch grows to the sides only, never down. */
+.pill.say{width:max-content;min-width:max(200px,var(--n-w,0px));max-width:min(780px,calc(100vw - 48px));height:32px}
+.sayb{display:flex;align-items:center;gap:10px;height:32px;padding:0 7px 0 11px;white-space:nowrap;cursor:default}
+.sayb .orb{flex:none}
+.sayl{position:relative;flex:0 1 auto;min-width:0;overflow:hidden;font-size:var(--f4);font-weight:600;letter-spacing:-.005em;color:var(--ink3);animation:say-in var(--d3) var(--out)}
+.sayl.long{mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent)}
+.sayt{position:relative;display:inline-block;white-space:pre;transition:transform .42s var(--out);will-change:transform}
+.sayt .w{transition:color var(--d2)}
+.sayt .w.on{color:var(--ink)}
+.sayt .w.now{color:var(--acc2)}
+.sayw{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:var(--f3);color:var(--ink2)}
+.sayq{flex:0 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;font-size:var(--f3);color:var(--ink)}
+.sayb .sp{flex:1 0 0}
+.sayb .dots{flex:none}
+.sayb .ib{width:22px;height:22px;flex:none}
+.sayb .ib svg{width:12px;height:12px}
+.sayb .sayu{height:22px;padding:0 9px;display:flex;align-items:center;gap:5px;flex:none;border:0;border-radius:var(--r1);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink2);font:500 var(--f2) var(--font)}
+.sayb .sayu:hover{color:var(--ink)}
+@keyframes say-in{from{opacity:0;transform:translateY(7px)}}
+:root[data-place=top] .pill.say{border-radius:0 0 var(--rb) var(--rb)!important}
+:root:is([data-anim=off],[data-anim=reduced]) .sayl{animation:none}
+:root:is([data-anim=off],[data-anim=reduced]) .sayt{transition:none}
+@media (forced-colors:active){.sayt .w.on{color:CanvasText !important}.sayt .w.now{color:Highlight !important}}

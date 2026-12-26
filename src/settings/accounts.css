@@ -1,0 +1,13 @@
+/* Settings ▸ MoonAgent: accounts connected with one press (accounts.tsx) */
+.acct{display:flex;flex-direction:column;gap:9px;padding:14px 16px;margin-bottom:8px;border-radius:var(--r3);background:var(--bump);box-shadow:var(--raise-1)}
+.acct header{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.acct header b{font-size:var(--f3);font-weight:600}
+.acct p{margin:0;font-size:var(--f2);line-height:1.5;color:var(--ink2);text-wrap:pretty}
+.acct .bad{color:var(--bad)}
+.acon{display:inline-flex;align-items:center;gap:7px;min-width:0;font-size:var(--f2);color:var(--ink2);overflow-wrap:anywhere}
+.acs{font-variant-numeric:tabular-nums}
+.acb,.acw{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.acw>span{flex:1;min-width:180px}
+.acm{font-size:var(--f2);color:var(--ink2);overflow-wrap:anywhere}
+.acf{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px;border-radius:var(--r2);background:var(--sunk)}
+.acf b{font-size:var(--f3)}

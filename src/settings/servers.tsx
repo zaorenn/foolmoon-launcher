@@ -42,6 +42,9 @@ function suggest(models: string[], prefer: RegExp[] = []): string {
   return models[0] ?? '';
 }
 
+/** The same for a service of the list above, by its id. */
+export const suggestFor = (id: string, models: string[]) => suggest(models, PRESETS.find(p => p.id === id)?.prefer);
+
 type Draft = Server & { key: string; has_key: boolean; preset: string; drop?: boolean };
 const blank = (): Draft => ({ id: '', name: 'LM Studio', base: 'http://192.168.1.', model: '', key: '', has_key: false, preset: 'lms' });
 const cloud = (base: string) => base.trim().toLowerCase().startsWith('https://');

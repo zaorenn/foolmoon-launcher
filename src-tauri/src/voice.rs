@@ -1076,13 +1076,15 @@ pub fn stop_worker() {
     }
 }
 
+/// The longest Pocket stays loaded without speaking.
+const POCKET_IDLE: Duration = Duration::from_secs(180);
+
 /// Stops the worker when it has not spoken for `idle`. One busy with a sentence holds the lock and
 /// is left alone. The next reply starts it again, waiting for the model to load.
 pub fn reap_worker(idle: Duration) {
-    // Pocket takes no processor time and little memory: it goes only when the user set a time themselves
-    if crate::settings::stored().engines_idle != 0 {
-        crate::pocket::reap(idle);
-    }
+    // Pocket is back in half a second, and it is made ready while the user still talks or types (moon_warm): its 220 MB
+    // do not wait for as long as the engines that load slowly
+    crate::pocket::reap(idle.min(POCKET_IDLE));
     let Ok(mut slot) = WORKER_PROC.try_lock() else { return };
     if let Some(w) = slot.as_ref().filter(|w| w.used.elapsed() > idle) {
         crate::logs::write("foolmoon", &format!("{} voice unused for {} min, stopped to give its memory back", w.engine, idle.as_secs() / 60));

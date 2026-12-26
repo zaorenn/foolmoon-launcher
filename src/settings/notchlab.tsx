@@ -263,6 +263,7 @@ export function NotchLab({ look, upd, L, brief = false }: { look: Look; upd: (p:
           {seg(T.edgeTitle, EDGES, look.notchEdge ?? 'line', T.edges, v => upd({ notchEdge: v }))}
           {seg(T.faceTitle, FACES, look.notchFace ?? '', T.faces, v => upd({ notchFace: v }), v => (FACE[v] ? { fontFamily: FACE[v] } : {}))}
         </>}
+        {seg(T.sayTitle, ['side', 'card'] as const, look.notchSay ?? 'side', T.says, v => upd({ notchSay: v }))}
         {seg(T.springTitle, SPRINGS, look.notchSpring ?? 'normal', T.springs, v => upd({ notchSpring: v }))}
         <div className="nl-field">
           <h4>{T.glowTitle}<small>{Math.round(glowOf(look) * 100)}%</small></h4>

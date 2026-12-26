@@ -16,6 +16,8 @@ mod chats;
 mod clipboard;
 mod cloud;
 mod cloud_way;
+mod chatgpt;
+mod router;
 mod backup;
 mod board;
 mod com;
@@ -231,6 +233,19 @@ pub(crate) fn spare_memory(w: &tauri::WebviewWindow, low: bool) {
     });
 }
 
+/// A window put away to the taskbar keeps little memory until it is opened again.
+fn spare_when_minimized(w: &tauri::WebviewWindow) {
+    let (page, away) = (w.clone(), AtomicBool::new(false));
+    w.on_window_event(move |e| {
+        if matches!(e, WindowEvent::Resized(_)) {
+            let now = page.is_minimized().unwrap_or(false);
+            if away.swap(now, Ordering::Relaxed) != now {
+                spare_memory(&page, now);
+            }
+        }
+    });
+}
+
 pub fn toggle_launcher(app: &AppHandle) {
     let Some(w) = app.get_webview_window("launcher") else { return };
     if w.is_visible().unwrap_or(false) {
@@ -377,7 +392,7 @@ pub(crate) fn open_chat_window(app: &AppHandle) -> Result<(), String> {
     use tauri::utils::config::WindowEffectsConfig;
     tauri::WebviewWindowBuilder::new(app, "chat", tauri::WebviewUrl::App("chat.html".into()))
         .title("MoonAgent")
-        .inner_size(1040.0, 700.0)
+        .inner_size(1120.0, 740.0)
         .min_inner_size(640.0, 460.0)
         .center()
         .decorations(false) // (the page draws the title bar: ui/titlebar.ts)
@@ -385,7 +400,10 @@ pub(crate) fn open_chat_window(app: &AppHandle) -> Result<(), String> {
         .transparent(true)
         .effects(WindowEffectsConfig { effects: vec![backdrop()], ..Default::default() })
         .build()
-        .map(|w| style_frame(&w, 0x0024_1d2a, 0x001a_1618))
+        .map(|w| {
+            style_frame(&w, 0x0024_1d2a, 0x001a_1618);
+            spare_when_minimized(&w);
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -724,7 +742,8 @@ pub fn run() {
         })
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
-            pulse::sound_watch, luna::luna_state, luna::luna_code, luna::luna_use, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
+            pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
+            chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
@@ -748,7 +767,7 @@ pub fn run() {
             cmd::agent::server_save, cmd::agent::server_remove, cmd::agent::server_probe, cmd::agent::moon_undo, cmd::agent::moon_history,
             cmd::agent::mcp_list, cmd::agent::mcp_save, cmd::agent::mcp_remove, cmd::agent::mcp_toggle, cmd::agent::skills_list,
             cmd::agent::skills_import, cmd::agent::skills_folder, cmd::agent::agents_list, cmd::agent::agent_choose, cmd::agent::media_thumb, cmd::agent::agent_prompt, cmd::agent::agent_cancel,
-            cmd::agent::agent_permission, cmd::agent::moon_detect, cmd::agent::moon_reset, cmd::agent::moon_warm, cmd::agent::chats_list,
+            cmd::agent::agent_permission, cmd::agent::moon_detect, cmd::agent::moon_reset, cmd::agent::moon_warm, cmd::agent::chats_list, cmd::agent::chats_find, cmd::agent::chat_pick, cmd::agent::chat_paste,
             cmd::agent::chat_open, cmd::agent::chat_new, cmd::agent::chat_delete, cmd::agent::chat_rename, cmd::agent::chat_pin, cmd::agent::chat_view,
             cmd::agent::chat_window, cmd::agent::chat_take_back, cmd::agent::chat_export, cmd::agent::message_send, cmd::agent::messages_list,
             inbox::inbox_list, inbox::inbox_reply, inbox::inbox_press, inbox::inbox_open, inbox::inbox_dismiss, inbox::inbox_clear, inbox::inbox_later, notices::notices, notices::notices_quiet, notices::notices_close, notices::notices_later, phone::phone_state, phone::phone_icons, phone::phone_send, phone::phone_ask, page::page_send, phone::device_do,
@@ -952,6 +971,7 @@ pub(crate) fn open_settings(app: &AppHandle, page: Option<String>) -> Result<(),
         .map(|w| {
             // a dark edge, not the accent colour Windows would paint it in
             style_frame(&w, 0x0024_1d2a, 0x001a_1618);
+            spare_when_minimized(&w);
         })
         .map_err(|e| e.to_string())
 }

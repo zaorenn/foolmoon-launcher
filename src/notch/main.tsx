@@ -25,6 +25,7 @@ import { CallChip, RingCard, useCalls } from './call';
 import { CallIsle, useDesk } from './callisle';
 import { useMusic, useLyricBox, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
 import { LiveWords } from './words';
+import { SayLine, useWord } from './say';
 import { composing } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { isGoodbye } from './bye';
@@ -284,22 +285,8 @@ function TimerRing({ t, now }: { t: Timer; now: number }) {
 
 /** One caption line, lit word by word in time with the voice; the word being said stays in view. */
 function Caption({ line }: { line: Line }) {
-  const [k, setK] = useState(-1);
+  const k = useWord(line);
   const ref = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (!line.words.length) { setK(Infinity); return; }
-    // one timer to the next word's start, not a check on every frame while the voice speaks
-    let id = 0;
-    const tick = () => {
-      const t = performance.now() - line.t0;
-      let i = -1;
-      while (i + 1 < line.words.length && line.words[i + 1].start_ms <= t) i++;
-      setK(i);
-      if (i < line.words.length - 1) id = window.setTimeout(tick, Math.max(16, line.words[i + 1].start_ms - t));
-    };
-    tick();
-    return () => clearTimeout(id);
-  }, [line]);
   useLayoutEffect(() => {
     const p = ref.current, box = p?.closest<HTMLElement>('.lyrics');
     const w = p?.querySelector<HTMLElement>('.w.now') ?? p?.querySelector<HTMLElement>('.w:last-child');
@@ -518,6 +505,8 @@ function Notch() {
   /** The assistant's card shows the whole conversation, scrolled with the wheel. */
   const [wide, setWideState] = useState(false);
   const wideRef = useRef(false);
+  /** The answer runs in one line; a click opened its card (until the next question). */
+  const [sayFull, setSayFull] = useState(false);
   const stick = useRef(true);
   const setWide = (v: boolean) => { wideRef.current = v; stick.current = true; setWideState(v); };
   // All the lyrics, larger, on the player; kept for the next time it opens.
@@ -557,13 +546,14 @@ function Notch() {
       if (talkRef.current) { if (!followed.current) { followed.current = true; window.setTimeout(() => { if (talkRef.current) invoke('talk_listen').catch(() => {}); }, 350); } }
       else scheduleCollapse();
     };
-    api.agents().then(a => {
+    const who = () => api.agents().then(a => {
       const inst = a.filter(x => x.installed);
       // an agent picked earlier and since removed falls back to MoonAgent; what is spoken goes to the same one
       const pick = inst.find(g => g.id === pref.get('agent', 'moon'))?.id || inst[0]?.id || '';
-      setAgents(inst); setAgent(x => x || pick);
+      setAgents(inst); setAgent(x => (inst.some(g => g.id === x) ? x : pick));
       if (pick) invoke('agent_choose', { id: pick }).catch(() => {});
     });
+    who();
     Tm.list().then(setTmr);
     invoke<Busy | null>('notch_hog').then(b => { if (b) setHogs(b); }, () => {});
     invoke<Flow[]>('flow_list').then(f => setFlows(f ?? []), () => {});
@@ -575,7 +565,7 @@ function Notch() {
     const t = setInterval(() => setNow(new Date()), 15000), unkeep = keepPrefs();
     invoke<boolean>('live_get').then(setLiveState, () => {});
     const un = [
-      on<{ agent: string; text: string; voice?: boolean; wake?: boolean }>('agent-ask', p => {
+      on<{ agent: string; text: string; voice?: boolean; wake?: boolean; files?: string[] }>('agent-ask', p => {
         setDict(null);
         // A spoken request carries on a conversation that was started (or starts one, when that is
         // switched on), unless it was a goodbye. Listening again unasked would pick up the room.
@@ -585,7 +575,7 @@ function Notch() {
         else setTalk(false);
         // a goodbye ends Moon Live too: it stops seeing the screen
         if (p.voice && liveRef.current && isGoodbye(p.text)) setLive(false);
-        run(p.agent, p.text, !!p.voice);
+        run(p.agent, p.text, !!p.voice, p.files);
       }),
       // the user spoke over the answer: it stops here; "dur" alone also ends the turn
       on<{ stop: boolean }>('barge-in', p => {
@@ -598,6 +588,7 @@ function Notch() {
         if (finished.current) { setPh(x => (x === 'speaking' ? 'done' : x)); scheduleCollapse(); }
       }),
       // the launcher or Settings picked another agent: typing here goes to it too
+      on('agents-changed', who),
       on<{ k: string; v: string }>('fm-pref', p => { if (p.k === 'agent' && p.v) setAgent(p.v); }),
       on('talk-start', () => setTalk(true)),
       on('talk-ask', () => emit('talk-state', talkRef.current)),
@@ -785,7 +776,7 @@ function Notch() {
 
   // the phone hears it when it asked, or when nobody is at the PC (afar.rs)
   const toPhone = (text: string, answer: string, failed = false) => { invoke('away_agent', { text: text.trim(), answer: answer.split('\n').map(plain).filter(Boolean).join('\n'), failed }).catch(() => {}); };
-  const run = async (id: string, text: string, voice = false) => {
+  const run = async (id: string, text: string, voice = false, files?: string[]) => {
     if (!id || !text.trim()) return;
     const seq = ++runSeq.current;
     voiceRun.current = voice;
@@ -794,10 +785,10 @@ function Notch() {
     clearTimeout(collapse.current);
     sp.current!.reset();
     answerRef.current = ''; finished.current = false; followed.current = false;
-    setAgent(id); setPrompt(text); setSteps([]); setPlan([]); setAnswer(''); setCards([]); setLines([]); dropPerms(); setErr(''); setTyping(false); setDraft(''); setUndoNote('');
+    setAgent(id); setPrompt(text); setSteps([]); setPlan([]); setAnswer(''); setCards([]); setLines([]); dropPerms(); setErr(''); setTyping(false); setDraft(''); setUndoNote(''); setSayFull(false);
     setPh('thinking'); setPanel('agent');
     try {
-      const stop = await api.prompt(id, text);
+      const stop = await api.prompt(id, text, files);
       if (seq !== runSeq.current) return;
       finished.current = true;
       sp.current!.feed(answerRef.current, true);
@@ -922,7 +913,10 @@ function Notch() {
   useEffect(() => { if (!opens || pan !== 'focus') setMaking(''); }, [opens, pan]);
   // an answer to the open question is heard on its card, where the question can still be read
   const hears = !!perm && !!dict?.agent;
-  const mode = hears ? 'agent' : dict ? 'dict' : calls.ring ? 'callin' : due.d && shelf.over === null && (!busy || due.d.until) ? 'due' : push.nudge && !busy && shelf.over === null ? 'nudge' : shelf.over !== null ? 'shelf' : busy ? 'agent' : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
+  // An answer needs one line: the notch grows to the sides and shows it as it is said. What has to be answered, read as a whole or
+  // looked at (a question, cards, what went wrong) and a card opened by hand need the card.
+  const saying = look.notchSay !== 'card' && look.notch !== 'minimal' && ph !== 'idle' && ph !== 'failed' && !typing && !wide && !sayFull && !perm && !err && !cards.length && !intro.current && !petNear;
+  const mode = hears ? 'agent' : dict ? 'dict' : calls.ring ? 'callin' : due.d && shelf.over === null && (!busy || due.d.until) ? 'due' : push.nudge && !busy && shelf.over === null ? 'nudge' : shelf.over !== null ? 'shelf' : busy ? (saying ? 'say' : 'agent') : msg ? 'msg' : recap.r ? 'recap' : upd ? 'upd' : vol && !card ? 'vol' : opens ? (pan ?? (card ? 'music' : 'peek')) : 'idle';
   // An empty message box closes again when the pointer leaves, instead of holding the card open.
   useEffect(() => {
     if (hover || kb || !typing || draft.trim() || ph !== 'idle') return;
@@ -1256,7 +1250,7 @@ function Notch() {
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey) { e.preventDefault(); volumeBy(e.key === 'ArrowUp' ? 2 : -2); return; }
       if (plain && e.key.toLowerCase() === 'l' && lyrFull) { e.preventDefault(); setLyrBig(!lyrBig); return; }
     }
-    if (mode === 'agent' || mode === 'peek') {
+    if (mode === 'agent' || mode === 'say' || mode === 'peek') {
       if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'z' && undoable && ended) { e.preventDefault(); undo(); return; }
       if (e.key === 'Enter' && el.tagName !== 'BUTTON') { e.preventDefault(); openInput(); return; }
       if (plain && e.key.length === 1 && e.key !== ' ' && agents.length) { e.preventDefault(); setDraft(d => d + e.key); openInput(); return; }
@@ -1306,7 +1300,7 @@ function Notch() {
   // a notch of grain: its light blooms as it opens, follows the voice, and flows while an answer or a song is on
   const wide0 = mode !== 'idle' && mode !== 'vol';
   useEffect(() => { if (wide0) stir(pill.current, 'open'); }, [wide0]);
-  const heard = mode === 'dict' && dict?.state === 'listening' ? 0.2 + 0.8 * Math.min(1, levels[levels.length - 1] ?? 0) : mode === 'dict' && dict?.state === 'transcribing' ? 0.5 : mode === 'agent' && (ph === 'thinking' || ph === 'starting') ? 0.45 : mode === 'music' && playing ? 0.22 : 0;
+  const heard = mode === 'dict' && dict?.state === 'listening' ? 0.2 + 0.8 * Math.min(1, levels[levels.length - 1] ?? 0) : mode === 'dict' && dict?.state === 'transcribing' ? 0.5 : (mode === 'agent' || mode === 'say') && (ph === 'thinking' || ph === 'starting') ? 0.45 : mode === 'music' && playing ? 0.22 : 0;
   useEffect(() => { stir(pill.current, heard); }, [heard]);
   const sideTabs = look.tabsPlace === 'side';
   const topTabs = look.tabsPlace === 'top';
@@ -1323,6 +1317,8 @@ function Notch() {
   const label = { idle: '', starting: startNote || T.starting, thinking: T.thinking, working: T.working, speaking: T.speaking, done: T.done, failed: T.failed }[ph];
   const shown = wide ? steps : steps.slice(-5);
   const hidden = steps.length - shown.length;
+  /** The step under way, for the one line. */
+  const now1 = ph === 'working' ? [...steps].reverse().find(s => s.status === 'in_progress' || s.status === 'pending') : undefined;
   const p = phase();
   const next = tmr.length ? tmr.reduce((a, b) => (a.ends < b.ends ? a : b)) : null;
   const nowMs = Date.now();
@@ -1509,6 +1505,22 @@ function Notch() {
         {mode === 'inbox' && <InboxPanel list={news.list} phone={phone} now={nowMs} focus={inboxKeys} />}
         {mode === 'clip' && <ClipPanel on />}
         {mode === 'focus' && <FocusPanel waits={waits} making={making} make={setMaking} list={tmr} now={nowMs} day={day} kind={kind} setKind={k => { setKind(k); invoke('focus_kind_set', { kind: k }).catch(() => {}); }} />}
+        {mode === 'say' && (
+          <div className="sayb" key="say" role="button" tabIndex={-1} title={T.sayOpen} onClick={() => setSayFull(true)}>
+            <span className={'orb ' + ph + (docked ? ' haspet' : '')}>{petAt(20) ?? <Moon p={ph === 'done' ? 0.5 : p} size={18} />}</span>
+            {lines.length > 0 ? <SayLine key={lines[lines.length - 1].t0} line={lines[lines.length - 1]} />
+              : now1 ? <span className="sayw">{now1.title}</span>
+              : answer ? <span className="sayw">{plain(answer).slice(0, 120)}</span>
+              : <><span className="sayq">{prompt}</span><span className="sayw">{label}</span></>}
+            {(ph === 'thinking' || ph === 'starting') && <i className="dots"><i /><i /><i /></i>}
+            <span className="sp" />
+            {live && <button className="livedot" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i /></button>}
+            {undoable && ph === 'done'
+              ? <button className="sayu" onClick={e => { e.stopPropagation(); setSayFull(true); undo(); }} title={T.undoTip}><Ic n="back" sw={2} size={12} />{T.undo}</button>
+              : ph !== 'done' ? <button className="ib" onClick={e => { e.stopPropagation(); stop(); }} title={T.stop} aria-label={T.stop}><Ic n="stop" sw={2} /></button>
+              : <button className="ib" onClick={e => { e.stopPropagation(); setTalk(false); setPh('idle'); setPanel('now'); sp.current!.reset(); }} title={T.close} aria-label={T.close}><Ic n="x" sw={2} /></button>}
+          </div>
+        )}
         {mode === 'agent' && (
       <motion.div className="agent" key="agent" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
             {/* the conversation's mark beside the eye or the green mark leaves little room: it shrinks to its dot */}
@@ -1520,7 +1532,6 @@ function Notch() {
               {talk && <span className="talkb" title={T.talk}><i /><span className="tx">{T.talk}</span></span>}
               {live && <button className="liveb" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i />{T.liveSees}</button>}
               <button aria-pressed={ears} className={'ib' + (ears ? ' on' : '')} onClick={toggleEars} title={ears ? T.earsOff : T.earsOn}><Ic n={ears ? 'ear' : 'earoff'} sw={2} /></button>
-              {agent === 'chatgpt' && <button className="ib" onClick={() => api.open('https://chatgpt.com/')} title={T.gptSite} aria-label={T.gptSite}><Ic n="ext" sw={2} /></button>}
               {wide && ended && <button className="ib" onClick={() => invoke('chat_new').catch(() => {})} title={T.fresh}><Ic n="plus" sw={2} /></button>}
               <button aria-pressed={wide} className={'ib' + (wide ? ' on' : '')} onClick={() => setWide(!wide)} title={wide ? T.shrink + ' · Esc' : T.grow}><Ic n={wide ? 'shrink' : 'grow'} sw={2} /></button>
               {<button className="ib" onClick={() => invoke('chat_window').catch(() => {})} title={T.full}><Ic n="full" sw={2} /></button>}
@@ -1622,6 +1633,7 @@ function Notch() {
                   </select>
                 )}
                 <input ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)} placeholder={agents.length ? T.ask(name) : T.noAgent} disabled={!agents.length} onFocus={() => clearTimeout(collapse.current)} onPointerDown={() => { if (!typing) openInput(); }} />
+                {agent === 'chatgpt' && !live && <button type="button" className="askplan" onClick={() => api.open('https://chatgpt.com/settings/usage')} title={T.gptSite} aria-label={T.gptSite}>{T.gptPlan}<Ic n="ext" sw={2} size={11} /></button>}
                 <span className="kb">↵</span>
               </form>
             )}

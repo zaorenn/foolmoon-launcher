@@ -70,6 +70,8 @@ export type Look = {
   notchSpring?: SpringId;
   notchFace?: Face;
   notchWidth?: number;
+  /** An answer in the notch: 'side', one line lit as it is said, or 'card', the card that opens downwards. */
+  notchSay?: 'side' | 'card';
   anim: 'full' | 'reduced' | 'off';
   /** The notch shows the song that is playing, and opens into a player on hover. */
   music: boolean;
@@ -204,7 +206,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'fx', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'fx', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth', 'notchSay'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -369,7 +371,7 @@ let luna = typeof localStorage !== 'undefined' && localStorage.getItem('fm.luna'
  * New things come to Luna first. Each is here with the day it opens for everybody ("2027-03-01"); '' while no day is set. When its day
  * has come nothing asks for Luna any more, with no update needed.
  */
-export const EARLY = { grain: '', notch: '', voice: '' };
+export const EARLY = { grain: '', notch: '', voice: '', router: '' };
 export type Early = keyof typeof EARLY;
 export const free = (day: string, now = Date.now()) => !!day && now >= Date.parse(day + 'T00:00:00Z');
 export const lunaOpen = (what: Early = 'grain') => luna || free(EARLY[what]);
