@@ -322,6 +322,9 @@ pub async fn mind_bring(window: WebviewWindow) -> Result<Option<u32>, String> {
         DONE.store(0, Relaxed);
         OF.store(0, Relaxed);
         show();
+        if let Err(e) = &r {
+            crate::logs::write("foolmoon", &format!("luna's model could not go out: {e}"));
+        }
         r.map(Some)
     })
     .await

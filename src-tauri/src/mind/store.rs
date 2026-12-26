@@ -83,6 +83,14 @@ fn said(code: u16) -> String {
         c => t(&format!("Model deposu cevap vermedi (HTTP {c})."), &format!("The model store did not answer (HTTP {c}).")),
     }
 }
+/// The same, with what the store tells whoever makes FoolMoon alone: that GitHub did not let it in, and with which number.
+fn why(code: u16, r: &mut ureq::http::Response<ureq::Body>) -> String {
+    let text = r.body_mut().with_config().limit(200).read_to_string().unwrap_or_default();
+    match text.strip_prefix("depo ").and_then(|n| n.trim().parse::<u16>().ok()) {
+        Some(n) => t(&format!("Model deposu GitHub'a giremedi (HTTP {n}). Kapıdaki GITHUB_TOKEN anahtarını yenile."), &format!("The model store was not let in by GitHub (HTTP {n}). Renew the GITHUB_TOKEN at the gate.")),
+        None => said(code),
+    }
+}
 fn pass() -> Result<String, String> {
     match trial("FOOLMOON_LUNA_PASS") {
         Some(p) => Ok(p),
@@ -102,7 +110,7 @@ impl Source for Net {
         match r.status().as_u16() {
             200 => {}
             404 => return Ok(None),
-            c => return Err(said(c)),
+            c => return Err(why(c, &mut r)),
         }
         let v: Value = r.body_mut().with_config().limit(1 << 20).read_json().map_err(|e| e.to_string())?;
         match (v["pack"].as_str(), v["sig"].as_str()) {
@@ -124,11 +132,11 @@ impl Source for Net {
 /* ---- for whoever makes FoolMoon ---- */
 
 fn put(path: &str, body: &[u8], pass: &str) -> Result<(), String> {
-    let r = quick().put(format!("{}{path}", base())).header("authorization", format!("Bearer {pass}")).header("content-type", "application/octet-stream").send(body).map_err(crate::tools::unreached)?;
+    let mut r = quick().put(format!("{}{path}", base())).header("authorization", format!("Bearer {pass}")).header("content-type", "application/octet-stream").send(body).map_err(crate::tools::unreached)?;
     match r.status().as_u16() {
         200 | 201 => Ok(()),
         409 => Err(t("Bu sürüm numarası depoda zaten var. Yeni bir numarayla paketle.", "The store has a model of this number already. Pack it under a new one.")),
-        c => Err(said(c)),
+        c => Err(why(c, &mut r)),
     }
 }
 /// Looks at a pack from every side, brings what the store does not have yet and shows it to the maker alone.

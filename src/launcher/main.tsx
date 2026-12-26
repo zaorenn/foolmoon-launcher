@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, oneLanguage, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm, DeskForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -1000,4 +1000,5 @@ function Launcher() {
   );
 }
 
+oneLanguage().catch(() => {});
 mount(<Launcher />);

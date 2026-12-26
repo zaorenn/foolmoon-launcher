@@ -11,6 +11,7 @@
 - The preview of the taskbar, the Start menu and the notch stays in sight all the way down the page, and Apply and Discard lie at the foot of the window as soon as there is something to apply.
 
 ### Fixed
+- Messages come in the language FoolMoon is in. Some came in English while every window was in Turkish.
 - The light in a notch of grain grows and shrinks together with the notch. It used to go dark for a moment as the notch opened, and its folds were blown up on the way.
 - A timer said as "on beş dakika" (fifteen minutes) was set to five; the same went for eleven to nineteen in Turkish.
 - "Vienna" is the one in Austria, and "the weather at the station" is the weather where you are.

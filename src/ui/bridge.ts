@@ -215,6 +215,12 @@ export const lang = (): 'tr' | 'en' => {
   if (o === 'tr' || o === 'en') return o;
   return navigator.language.toLowerCase().startsWith('tr') ? 'tr' : 'en';
 };
+/** The program behind the pages speaks the language they are in; the two could part, and its messages then came in the other one. */
+export const oneLanguage = async () => {
+  const o = localStorage.getItem('fm.lang'), seen = o === 'tr' || o === 'en' ? o : '';
+  const s = await settings.get();
+  if ((s.lang ?? '') !== seen) await settings.set({ ...s, lang: seen });
+};
 /** A number with `d` decimals, with the decimal comma in Turkish. */
 export const dec = (n: number, d: number) => (lang() === 'tr' ? n.toFixed(d).replace('.', ',') : n.toFixed(d));
 /** A percentage the way the language writes it: %72 in Turkish, 72% in English. */
