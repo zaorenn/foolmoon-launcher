@@ -157,7 +157,7 @@ pub fn bring(dir: &Path, tell: &dyn Fn(u64, u64)) -> Result<u32, String> {
         let pass = pass()?;
         let at = format!("/v1/files/{}", f.sha256);
         let there = quick().get(format!("{}{at}", base())).header("authorization", format!("Bearer {pass}")).header("range", "bytes=0-0").call().map_err(crate::tools::unreached)?.status().as_u16();
-        if !matches!(there, 200 | 206) {
+        if !matches!(there, 200 | 206 | 302) {
             put(&at, &std::fs::read(dir.join(&f.name)).map_err(|e| e.to_string())?, &pass)?;
         }
         done += f.size;
