@@ -257,7 +257,7 @@ function Launcher() {
   const say = (t: string) => { setToast(t); setTimeout(() => setToast(x => (x === t ? '' : x)), 1600); };
   const copyAndClose = (text: string) => { store.copy(text); say(T.copied); setTimeout(hide, 350); };
   // asking MoonAgent from here: its model loads and reads ahead while the question is typed
-  useEffect(() => { if (ai && agent?.id === 'moon') invoke('moon_warm').catch(() => {}); }, [ai, agent?.id]);
+  useEffect(() => { if (ai && agent) invoke(agent.id === 'moon' ? 'moon_warm' : 'voice_warm').catch(() => {}); }, [ai, agent?.id]);
   const askAgent = (text: string) => { if (agent && text.trim()) { emit('agent-ask', { agent: agent.id, text: text.trim() }); hide(); } };
   const toggleFav = (key: string) => setFavs(f => { const n = f.includes(key) ? f.filter(x => x !== key) : [...f, key]; pref.set('favs', JSON.stringify(n)); return n; });
   // restart, shut down and the Recycle Bin ask to "confirm", not to "delete"

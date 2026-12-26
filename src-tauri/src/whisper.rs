@@ -10,7 +10,7 @@ use crate::Lock;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,32 @@ struct Server {
 }
 
 static SRV: Mutex<Option<Server>> = Mutex::new(None);
+
+/// It is back in about a second, and starts as soon as a recording does: it does not wait for long, whatever Settings says of the
+/// engines that load slowly. (It holds up to a gigabyte of the graphics card.)
+const WAITS: Duration = Duration::from_secs(60);
+
+/// How many recordings it is reading now: a long one can take longer than that.
+static READING: AtomicU32 = AtomicU32::new(0);
+
+struct Reading;
+
+impl Reading {
+    fn new() -> Self {
+        READING.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        // under the lock and after the time is set anew, so that nobody ends it in between
+        if let Some(s) = SRV.guard().as_mut() {
+            s.used = Instant::now();
+        }
+        READING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 fn server_exe(cli: &Path) -> Option<PathBuf> {
     cli.parent().map(|d| d.join("whisper-server.exe")).filter(|p| p.is_file())
@@ -131,6 +157,7 @@ fn quick_window(secs: f32) -> u32 {
 /// expect, so it spells them that way (the wake word's names, the dictation word book).
 /// `lang` "auto" lets Whisper find out which language is spoken.
 pub fn transcribe_with(samples: &[f32], lang: &str, quick: bool, wait: Duration, prompt: &str) -> Option<Result<String, String>> {
+    let _reading = Reading::new();
     let port = port(wait)?;
     let secs = samples.len() as f32 / 16_000.0;
     let ctx = if quick { quick_window(secs) } else { 0 };
@@ -170,14 +197,19 @@ pub fn transcribe_with(samples: &[f32], lang: &str, quick: bool, wait: Duration,
     Some(Ok(v.get("text").and_then(|t| t.as_str()).unwrap_or_default().to_string()))
 }
 
+/// Somebody is listening through it, or about to ask it.
+fn needed() -> bool {
+    crate::wake::listening() || crate::dictation::recording() || crate::barge::running() || READING.load(Ordering::SeqCst) > 0
+}
+
 /// Stops a server that has not been used for a while.
 pub fn reap() {
-    if crate::wake::listening() {
+    if needed() {
         return;
     }
     let Some(idle) = crate::res::idle() else { return };
     let mut g = SRV.guard();
-    if g.as_ref().is_some_and(|s| s.used.elapsed() > idle) {
+    if g.as_ref().is_some_and(|s| s.used.elapsed() > idle.min(WAITS)) {
         if let Some(mut s) = g.take() {
             let _ = s.child.kill();
         }
@@ -187,7 +219,7 @@ pub fn reap() {
 /// Stops the server when nothing needs it this moment (no recording in the last half minute and no
 /// wake word listening through it), so a model about to load gets its memory. True when stopped.
 pub fn stop_idle() -> bool {
-    if crate::wake::listening() {
+    if needed() {
         return false;
     }
     let mut g = SRV.guard();

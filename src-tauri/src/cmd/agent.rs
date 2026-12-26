@@ -235,7 +235,12 @@ pub fn moon_reset() {
 #[tauri::command]
 pub fn moon_warm() {
     moon::warm();
-    // a neural voice stopped while unused starts loading too, so a spoken reply does not wait
+    voice_warm();
+}
+
+/// The same for whoever else answers: a neural voice stopped while unused starts loading, so a spoken reply does not wait.
+#[tauri::command]
+pub fn voice_warm() {
     let engine = settings::stored().speech().0;
     if !voice::worker_running() {
         voice::warm(&engine);

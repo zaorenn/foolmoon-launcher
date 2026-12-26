@@ -305,7 +305,7 @@ test.describe('readme', () => {
   });
 
   test('waits', async ({ page }) => {
-    const wait_choices = { downloads: true, song: null, battery: null, plugged: true, net: false, phone: false, friends: [{ id: ELIF, name: 'Elif' }], programs: ['Blender', 'DaVinci Resolve', 'Visual Studio Code', 'Steam'].map(name => ({ exe: name + '.exe', name })) };
+    const wait_choices = { downloads: true, song: null, battery: null, plugged: true, net: false, phone: false, friends: [{ id: ELIF, name: 'pixelfox' }], programs: ['Blender', 'DaVinci Resolve', 'Visual Studio Code', 'Steam'].map(name => ({ exe: name + '.exe', name })) };
     const w = await open(page, 'notch', { size: [760, 300], answers: { ...RICH, wait_choices } });
     await backed(page);
     await expect(async () => { await w.emit('notch-hover', true); await expect(page.locator('.pager .pg').first()).toBeVisible({ timeout: 600 }); }).toPass();
@@ -336,10 +336,10 @@ test.describe('readme', () => {
       { id: '3', at: t0 + 120_000, text: 'Taking them now. Shall we look at them together tonight?', to: [ELIF], got: [ELIF], seen: [ELIF], react: { [ELIF]: '👍' } },
       { id: '4', from: ELIF, at: t0 + 180_000, text: 'Yes! I will share my screen at nine.', re: '3' },
     ];
-    const friends = [friend(ELIF, 'Elif', 350, { last: talk[3] }), friend(CAN, 'Can', 95, { live: null }), friend('e'.repeat(64), 'Deniz', 190)];
+    const friends = [friend(ELIF, 'pixelfox', 350, { last: talk[3] }), friend(CAN, 'n0ctis', 95, { live: null }), friend('e'.repeat(64), 'driftwood_', 190)];
     const groups = [{ ...SNAP.groups[0], name: 'Film night', joined: true }];
-    await open(page, 'call', { size: [1000, 640], answers: { call_state: { ...SNAP, friends, groups }, call_do: { ...DO, map: { ...DO.map, page: talk } } } });
-    await page.getByRole('button', { name: /Elif/ }).first().click();
+    await open(page, 'call', { size: [1000, 640], answers: { call_state: { ...SNAP, me: { ...SNAP.me, name: 'moonrat' }, friends, groups }, call_do: { ...DO, map: { ...DO.map, page: talk } } } });
+    await page.getByRole('button', { name: /pixelfox/ }).first().click();
     await page.waitForTimeout(700);
     await shot(page, 'readme-mooncall');
   });

@@ -31,6 +31,11 @@ const LANGS: [(&str, &str, &str); 8] = [
     ("it", "italian", "giovanni"), ("es", "spanish", "lola"), ("nl", "dutch", "daan"),
 ];
 
+/// It is loaded only around the time it speaks: gone this long after the last word,
+const AFTER: Duration = Duration::from_secs(3);
+/// and this long after it was made ready for an answer that was not spoken.
+const WAITS: Duration = Duration::from_secs(45);
+
 /// How much of a recording the voice is learned from.
 const CLIP_SECS: u32 = 12;
 
@@ -327,6 +332,8 @@ struct Server {
     child: Child,
     port: u16,
     used: Instant,
+    /// It has said something since it was loaded.
+    spoke: bool,
 }
 
 impl Drop for Server {
@@ -346,12 +353,31 @@ pub fn running() -> bool {
     SERVER.guard().is_some()
 }
 
-/// Stops it when it has not spoken for `idle`; the next sentence starts it again, half a second later.
-pub fn reap(idle: Duration) {
-    let Ok(mut s) = SERVER.try_lock() else { return };
-    if s.as_ref().is_some_and(|s| s.used.elapsed() > idle) {
-        *s = None;
-    }
+/// Time to let it go? Not while a sentence of it still plays: the next one is made meanwhile.
+fn over(spoke: bool, quiet: Duration, playing: bool) -> bool {
+    !playing && quiet > if spoke { AFTER } else { WAITS }
+}
+
+/// Lives as long as the program it watches, and ends it once it has nothing more to say. The next sentence starts it again, in
+/// about a second at the most. ("Never" in Settings keeps it.)
+fn watch(port: u16) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let playing = crate::tts::busy();
+        let keep = crate::res::idle().is_none();
+        let mut slot = match SERVER.try_lock() {
+            Ok(s) => s,
+            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => continue, // it is making a sentence
+        };
+        let Some(s) = slot.as_mut().filter(|s| s.port == port) else { return };
+        if playing {
+            s.used = Instant::now();
+        } else if !keep && over(s.spoke, s.used.elapsed(), playing) {
+            *slot = None;
+            return;
+        }
+    });
 }
 
 fn agent(limit: Duration) -> ureq::Agent {
@@ -365,7 +391,7 @@ fn start(lang: &str, voice: &str) -> Result<Server, String> {
     c.args(["serve", "--quantize", "--host", "127.0.0.1", "--port", &port.to_string(), "--default-voice", voice]).args(model(lang));
     let child = c.spawn().map_err(|e| e.to_string())?;
     crate::engine::tie_to_app(&child);
-    let mut s = Server { lang: lang.into(), voice: voice.into(), child, port, used: Instant::now() };
+    let mut s = Server { lang: lang.into(), voice: voice.into(), child, port, used: Instant::now(), spoke: false };
     let end = Instant::now() + Duration::from_secs(60);
     let a = agent(Duration::from_secs(2));
     loop {
@@ -396,7 +422,9 @@ fn with<T>(voice: &str, lang: &str, f: impl FnOnce(&mut Server) -> Result<T, Str
     let same = slot.as_mut().is_some_and(|s| s.lang == lang && s.voice == voice && s.child.try_wait().is_ok_and(|x| x.is_none()));
     if !same {
         *slot = None;
-        *slot = Some(start(lang, &voice)?);
+        let s = start(lang, &voice)?;
+        watch(s.port);
+        *slot = Some(s);
     }
     let s = slot.as_mut().ok_or("no server")?;
     let r = f(s);
@@ -412,6 +440,7 @@ pub fn say(text: &str, voice: &str, lang: &str, out: &Path) -> Result<(), String
     let text = if lang == "tr" { crate::tr_words::read(text) } else { text.to_string() };
     let limit = Duration::from_secs((15 + text.chars().count() as u64 / 5).min(180));
     let mut wav = with(voice, lang, |s| {
+        s.spoke = true;
         let mut r = agent(limit).post(format!("http://127.0.0.1:{}/tts", s.port)).send_form([("text", text.as_str())]).map_err(|e| e.to_string())?;
         r.body_mut().with_config().limit(256 << 20).read_to_vec().map_err(|e| e.to_string())
     })?;
@@ -469,10 +498,41 @@ mod tests {
             forget(c);
         }
         assert!(!std::fs::read_dir(dir().join("tr/voices")).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains("clip-")));
-        reap(Duration::from_secs(60));
+        stop();
+    }
+
+    /// It leaves by itself, with a language that is already on this PC. APPDATA=<a folder with app.foolmoon/bin/tts/pocket in it>
+    /// cargo test --lib pocket_leaves_for_real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn pocket_leaves_for_real() {
+        let to = std::env::temp_dir().join("foolmoon-pocket.wav");
+        let one = |what: &str| {
+            let t = Instant::now();
+            say("Toplantı cuma günü saat ona alındı.", "", "tr", &to).unwrap();
+            println!("{what}: {:?}", t.elapsed());
+        };
+        one("cold");
         assert!(running());
-        reap(Duration::ZERO);
+        std::thread::sleep(AFTER - Duration::from_secs(1));
+        one("while it is still here");
+        std::thread::sleep(AFTER + Duration::from_secs(3));
         assert!(!running());
+        warm("", "tr").unwrap();
+        std::thread::sleep(AFTER + Duration::from_secs(3));
+        assert!(running()); // made ready, the answer is still on its way
+        one("made ready before");
+        std::thread::sleep(AFTER + Duration::from_secs(3));
+        assert!(!running());
+        let _ = std::fs::remove_file(to);
+    }
+
+    #[test]
+    fn it_goes_when_it_has_nothing_more_to_say() {
+        let s = Duration::from_secs;
+        assert!(over(true, s(4), false) && !over(true, s(2), false));
+        assert!(!over(true, s(600), true)); // a long sentence still plays
+        assert!(!over(false, s(20), false) && over(false, s(46), false)); // made ready, and nothing came
     }
 
     #[test]

@@ -24,6 +24,11 @@ const FRAME: usize = RATE * 30 / 1000;
 /// The notch is reading out a reply that may be cut in on.
 static ARMED: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// It listens for the user speaking up now.
+pub fn running() -> bool {
+    RUNNING.load(Ordering::SeqCst)
+}
 /// The reply is part of a conversation (the user asked to keep talking), so anything they say
 /// cuts in. Otherwise only a "stop" or the wake name does.
 static TALK: AtomicBool = AtomicBool::new(false);

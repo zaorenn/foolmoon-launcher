@@ -46,7 +46,7 @@ notch too, and WhatsApp and Discord ones can be answered right there.
 
 ### Let it wait for you
 
-"When Blender is done, shut the PC down." "Tell me when Elif comes online." "When this film is over,
+"When Blender is done, shut the PC down." "Tell me when pixelfox comes online." "When this film is over,
 sleep." Type it in the launcher, say it, or put it together in the notch. Before the PC goes off you
 get a minute to stop it.
 
@@ -216,7 +216,7 @@ it unused for 20 minutes, and it stops.
 - "Awake 2h" keeps the PC and its screen from sleeping for as long as you say.
 - Screen corners with a job each, and idle keys that get one: Caps Lock as Esc when tapped and Ctrl when held, or
   as the key that opens the search.
-- The waiting pocket: "when Blender is done, shut the PC down", "tell me when Elif comes online". It waits for a render, a
+- The waiting pocket: "when Blender is done, shut the PC down", "tell me when pixelfox comes online". It waits for a render, a
   download, a song, a friend, a message, the battery or your phone, and gives you a minute to stop it before the PC goes off.
 - System commands: lock, sleep, restart, shut down, sign out, empty the Recycle Bin, dark mode,
   volume (`vol 40`) and media keys.
@@ -301,7 +301,7 @@ it unused for 20 minutes, and it stops.
 - A pool for every conversation: signed, kept on everybody's PC, and fetched from whoever has the file and is nearest.
 - Looks and widgets as presents, focus sessions together, a status line, and small pushes that come down in the notch.
 - Listen together: a friend's song plays on your PC at the same second, whatever they listen in. Nothing is streamed between you.
-- Friends in the search box: `@elif on my way` sends it. Or say it: "call Elif", "listen with Elif".
+- Friends in the search box: `@pixelfox on my way` sends it. Or say it: "call pixelfox", "listen with pixelfox".
 - On a screen a friend shares, click or draw to show them where: it appears on their real screen and fades by itself.
 - Two PCs connect to each other directly and everything between them is encrypted from end to end. When there is no direct way (two
   strict home networks), a helper server passes on what is already encrypted; then files are limited to 25 MB.

@@ -599,7 +599,7 @@ function Notch() {
         if (d.state === 'done' || d.state === 'error') cue('stop');
         if (d.state === 'listening') { setDictText(''); setLevels(Array(BARS).fill(0)); setDictT0(Date.now()); deliver.current = false; }
         // a request to Moon is being spoken: its model loads meanwhile instead of after
-        if (d.state === 'listening' && d.agent && (pref.get('agent', 'moon') === 'moon' || liveRef.current)) invoke('moon_warm').catch(() => {});
+        if (d.state === 'listening' && d.agent) invoke(pref.get('agent', 'moon') === 'moon' || liveRef.current ? 'moon_warm' : 'voice_warm').catch(() => {});
         if (d.state === 'done') deliver.current = !!d.text && !d.agent;
         if (d.state === 'idle') { setDict(null); return; }
         setDict(d);
@@ -1294,7 +1294,7 @@ function Notch() {
     return () => cancelAnimationFrame(id);
   }, [perm, look.keys]);
 
-  const openInput = () => { setTyping(true); setPanel('agent'); api.notchFocus(); if (agent === 'moon') invoke('moon_warm').catch(() => {}); requestAnimationFrame(() => inputRef.current?.focus()); };
+  const openInput = () => { setTyping(true); setPanel('agent'); api.notchFocus(); invoke(agent === 'moon' ? 'moon_warm' : 'voice_warm').catch(() => {}); requestAnimationFrame(() => inputRef.current?.focus()); };
   /** The docked pet, for whichever card the notch shows. */
   const petAt = (size: number) => (docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={size} pet={packPet} /></Grab> : null);
   // a notch of grain: its light blooms as it opens, follows the voice, and flows while an answer or a song is on

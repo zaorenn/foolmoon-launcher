@@ -76,9 +76,17 @@ pub fn holding() -> bool {
     HELD_TAKE.load(Ordering::Acquire)
 }
 
+/// A take is in progress, however it was started.
+static TAKE: AtomicBool = AtomicBool::new(false);
+
+pub fn recording() -> bool {
+    TAKE.load(Ordering::Acquire)
+}
+
 struct TakeDone;
 impl Drop for TakeDone {
     fn drop(&mut self) {
+        TAKE.store(false, Ordering::Release);
         HELD_TAKE.store(false, Ordering::Release);
     }
 }
@@ -840,6 +848,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
             // what is said next may need no model: what understands it is read in while it is spoken
             crate::meaning::wake();
         }
+        TAKE.store(true, Ordering::Release);
         if !hands {
             HELD_TAKE.store(true, Ordering::Release);
         }

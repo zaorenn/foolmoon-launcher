@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.9.0-beta.26
 ### A new setup, for everybody
 - FoolMoon's setup is new, and this version shows it once to everybody. It begins black and red, and turns into the colour and the material you pick; meanwhile the FoolMoon mark puts itself together, one piece at each step. It opens like a film, with the sun coming up behind a dark moon, and the sky behind it lives and changes at every step.
 - The taskbar and the notch are made in front of that sky, so you see them in the colours and the material you picked.
@@ -33,7 +33,9 @@
 
 ### Lighter
 - The taskbar no longer looks through every window of the PC each time a program opens or closes one that nobody sees. (With MoonFiles 1.4.0-beta.10.)
-- The Pocket voice gives its 220 MB back after three quiet minutes. It is ready again in half a second, and gets ready while you are still talking. Choosing "Full" no longer keeps the other engines loaded for an hour.
+- The Pocket voice is loaded only while it speaks: seconds after the last word its 240 MB are free again. It gets ready while you are still talking, so its answer comes as soon as before.
+- Whisper leaves a minute or two after the last dictation instead of ten or more, and gives back up to 1 GB of the graphics card. It is ready again in about a second, while you speak. With "Hey Moon" listening through it, it stays.
+- Choosing "Full" no longer keeps the other engines loaded for an hour.
 
 ## 0.9.0-beta.25
 ### Lyrics outside the notch
