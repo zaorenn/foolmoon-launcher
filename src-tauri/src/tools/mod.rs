@@ -58,7 +58,8 @@ pub fn tr() -> bool {
     match LANG.load(Ordering::Relaxed) {
         1 => true,
         2 => false,
-        _ => *SYSTEM.get_or_init(|| unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff == 0x1f),
+        // (the tests are run in both languages: FOOLMOON_TEST_LANG=en)
+        _ => *SYSTEM.get_or_init(|| if let Some(l) = std::env::var("FOOLMOON_TEST_LANG").ok().filter(|_| cfg!(test)) { l == "tr" } else { (unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff) == 0x1f }),
     }
 }
 

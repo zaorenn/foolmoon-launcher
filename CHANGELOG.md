@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0-beta.32
+## 0.9.0-beta.33
 ### MoonAgent
 - Makes websites, and you watch it happen: "kafem için bir site yap", "build me a website for my band". The page opens in your browser at once, and MoonAgent's own pointer goes from place to place while the words appear. Ask for a change, "başlığı değiştir", "siteye fiyatlar bölümü ekle", "make it green", and the open page changes before your eyes. There are six designs, drawn for FoolMoon, that work on a phone as well. The site is one file in Documents\Sites that opens anywhere, with nothing loaded from the internet. "Geri al" takes back what was done.
 - Finds the right tool more often, with small models as well: it is told which one a sentence is about, mends what is nearly right in a request, and when something goes wrong it remembers what worked instead. What it learned stands in Settings ▸ MoonAgent, where you can delete it.
@@ -14,6 +14,8 @@
 - "Download the video open in my browser" takes the open video; "launch the game Hades" looks for Hades; "tell me when the download in Steam is finished" waits for Steam.
 - A capture could vanish while you were choosing an area, when a word lay beside the part being painted.
 - When the ChatGPT sign-in is refused, FoolMoon says that the account's plan may be the reason.
+- The setup stays quick on a PC without a graphics card: its picture takes less of the processor, and gives way to a plain one where even that is too much.
+- "… ne demek" is answered in Turkish on a PC whose Windows is English, too.
 
 ## 0.9.0-beta.30
 ### Luna

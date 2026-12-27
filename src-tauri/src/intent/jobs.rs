@@ -1407,6 +1407,8 @@ fn word_for(text: &str) -> Option<Plan> {
     let lang;
     if let Some(p) = [&["ne", "demek"][..], &["ne", "demektir"], &["ne", "demek", "oluyor"], &["nasil", "denir"], &["nasil", "soylenir"], &["nasil", "derim"], &["nasil", "deniyor"], &["ne", "denir"], &["ne", "anlama", "gelir"], &["ne", "anlama", "geliyor"]].iter().find(|p| ends(a, b, p)) {
         to = b - p.len();
+        // (who asks in Turkish wants it in Turkish, whatever language Windows is in)
+        let own = ("tr", "Turkish");
         let means = p[1].starts_with("demek") || p[1] == "anlama";
         lang = if let Some(l) = tongue(to - 1).filter(|_| to - 1 > from) {
             to -= 1;

@@ -230,6 +230,9 @@ export function startStage(canvas: HTMLCanvasElement | OffscreenCanvas, first: P
   const soft = /swiftshader|basic render|llvmpipe|software/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
   let scale = soft ? 0.25 : 1, steps = soft ? 44 : 84;
   const now: Pose = { ...POSE }, want: Pose = { ...POSE }, speed = Object.fromEntries(KEYS.map(k => [k, 0])) as Pose;
+  // what one picture costs the processor, when the next may come, and how often it was too much
+  let cost = 0, due = 0, drawn = 0, tired = 0;
+  const dot = new Uint8Array(4);
   let old = first, cur = first, wipe = 9, from = { x: 0, y: 0 };
   let lx = 0, ly = 0, wx = 0, wy = 0, lid = 1, shut = 0;
   const wave = { x: 0.5, y: 0.5, r: 9, amp: 0 };
@@ -324,14 +327,24 @@ export function startStage(canvas: HTMLCanvasElement | OffscreenCanvas, first: P
     if (dead) return;
     const calm = (n - woke) / 1000;
     // when nothing happens the sky goes on at half the pace; behind another window it stops
-    if (calm > 6 && n - before < 32) { raf = requestAnimationFrame(frame); return; }
+    if ((calm > 6 && n - before < 32) || (soft && n < due)) { raf = requestAnimationFrame(frame); return; }
     before = n;
-    const gap = last ? n - last : 16, dt = Math.min(0.1, gap / 1000);
+    const gap = last ? n - last : 16, dt = Math.min(soft ? 0.3 : 0.1, gap / 1000);
     // some slow frames running: fewer pixels from here on
     if (last && !soft && calm < 6) { if (gap > 26 && gap < 400) { slow++; fine = 0; } else if (++fine > 30) slow = 0; if (slow > 5 && scale > 0.4) { scale *= 0.78; steps = Math.max(56, steps - 8); slow = 0; } }
     last = n; t += dt;
-    const moving = step(dt);
+    const moving = step(dt), began = performance.now();
     draw();
+    if (soft) {
+      // (asking for a point waits until the picture is there.) The page comes first: a picture has a quarter of the time at most, then
+      // fewer points, and where even those are too much the plain ground takes over
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+      const took = performance.now() - began;
+      if (++drawn > 2) cost = cost ? cost * 0.6 + took * 0.4 : took;
+      due = performance.now() + Math.max(24, Math.min(400, cost * 3));
+      if (cost > 22 && scale > 0.14) { scale *= 0.75; steps = Math.max(32, steps - 6); cost = 0; }
+      else if (cost > 60) { if (++tired > 4) { dead = true; lost(); return; } } else tired = 0;
+    }
     if (moving) woke = Math.max(woke, n - 5000);
     if (moving || !(mood.away && calm > 2) && !(soft && calm > 6)) raf = requestAnimationFrame(frame);
     else last = 0;

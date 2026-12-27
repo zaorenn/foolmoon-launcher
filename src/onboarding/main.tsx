@@ -363,7 +363,7 @@ function Setup() {
   return (
     <MotionConfig reducedMotion={still ? 'always' : 'user'}>
       <div className={'ob ' + step + (wide ? ' wide' : '') + (still ? ' still' : '') + (leaving ? ' leaving' : '') + (dawn ? ' dawn' : '') + (isGlass(look) ? ' clear' : '')}>
-        <canvas className="scene" ref={canvas} aria-hidden="true" />
+        <canvas className="scene" ref={canvas} style={flat ? { visibility: 'hidden' } : undefined} aria-hidden="true" />
         {flat && <div className={'flat' + (wide ? ' small' : '')} aria-hidden="true"><Logo size={wide ? 80 : 300} /></div>}
         <div className="obdrag" data-tauri-drag-region />
         <button type="button" className="close" aria-label={T.close} title={T.close} onClick={() => getCurrentWindow().close()}><Ic n="x" sw={2} size={13} /></button>

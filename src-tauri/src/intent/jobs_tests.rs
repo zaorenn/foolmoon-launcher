@@ -183,10 +183,11 @@ fn an_amount_in_so_many_words_needs_no_model() {
         _ => String::new(),
     };
     for (s, a) in [
-        ("3 su bardağı kaç mililitre", "709,8"), ("iki buçuk saat kaç dakika", "150 dakika"), ("bir gün kaç saat", "24 saat"), ("yarım su bardağı kaç yemek kaşığı", "8 yemek"), ("how many feet are in two metres", "6,56"), ("how many minutes are there in an hour and a half", "90 dakika"),
+        ("3 su bardağı kaç mililitre", "709,8"), ("iki buçuk saat kaç dakika", "150 "), ("bir gün kaç saat", "24 "), ("yarım su bardağı kaç yemek kaşığı", "8 "), ("how many feet are in two metres", "6,56"), ("how many minutes are there in an hour and a half", "90 "),
         ("250 grams in ounces?", "8,82"), ("1 metre 80 kaç feet", "5,91"), ("yarım litre kaç bardak eder", "2,11"), ("what's 100 miles to kilometres", "160,9"),
     ] {
-        assert!(said(s).contains(a), "{s}: {}", said(s));
+        // (the figures, written as the program's language writes them)
+        assert!(said(s).replace('.', ",").contains(a), "{s}: {}", said(s));
     }
     for s in ["saat kaç", "saat kaç oldu", "iki saat sonra saat kaç olur", "kaç dakika kaldı", "3 kişi kaç bilet aldı", "how many people are in the room", "remind me in two hours", "5 elma kaç lira", "what is the time in tokyo"] {
         assert!(so_much(s).is_none(), "{s}");
