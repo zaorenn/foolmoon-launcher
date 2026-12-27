@@ -360,6 +360,10 @@ pub(super) fn heard(tool: &str, a: &Value) -> Option<String> {
 /// (tool, groups of words that all have to be there, in any order). P, Q and N as above. Only sentences that ask: a word of the past
 /// ("indirmiştim") is in none of them.
 const HINTS: &[(&str, &str)] = &[
+    ("site_change", "site*|websites* rengi*|tasarimi*|bolum*|baslig*|yazisi* yap|degistir|ekle|sil|kaldir|cevir"),
+    ("site_change", "website|site|page color|colour|design|section|heading|title change|make|add|remove|delete my|the"),
+    ("site_make", "site|sitesi|websitesi|web yap|olustur|hazirla|kur|tasarla|yapar|hazirlar"),
+    ("site_make", "website|site|homepage|landing make|build|create|design"),
     ("clipboard_get", "pano* ne|oku"),
     ("clipboard_get", "clipboard what|what's|read|show"),
     ("selected_text", "sectigim|secili|sectiklerim yazi*|metn*|cumle*|kism*|paragraf* cevir*|acikla*|ozetle*|duzelt*|oku*|yorumla*"),
@@ -557,13 +561,15 @@ mod tests {
             ("how much free disk space and memory do I have", "system_info"), ("read my latest WhatsApp messages", "messages_recent"), ("ekranda ne görüyorsun", "look_at_screen"),
             (r"D:\Belgeler klasöründe ne var", "list_dir"), (r"D:\proje deposunda ne değişmiş", "git_inspect"), (r"D:\proje testlerini çalıştır", "project_run"), ("who was Ada Lovelace", "look_up"),
             ("undo what you just did", "undo_last"), ("sunum becerini oku, ona göre çalış", "use_skill"), ("özgeçmişimi bul", "find_files"), ("https://ornek.com/yazi sayfasını oku, özetle", "read_page"),
+            ("kafem için bir site yap", "site_make"), ("dişçi muayenehanem için web sitesi hazırla", "site_make"), ("build me a website for my band", "site_make"),
+            ("sitenin rengini lacivert yap", "site_change"), ("siteye fiyatlar bölümü ekle", "site_change"), ("change the color of my website to green", "site_change"),
             ("bana 2000 lira altı kablosuz kulaklık bul", "find_products"), ("show me pictures of red pandas", "find_images"), ("internette ara: 2026 Dünya Kupası'nı kim kazandı", "search_web"),
         ] {
             assert_eq!(hint(text), Some(want), "{text}");
         }
         for text in [
             "merhaba", "teşekkür ederim, süpersin", "canım sıkkın biraz konuşalım mı", "I had a long day, just talk to me", "dün akşam o videoyu indirmiştim, çok güzeldi", "I closed Discord yesterday and slept early",
-            "bir şarkı sözü yazar mısın, iki satır", "write me a two line poem about rain", "explain gravity in two sentences", "Türkiye'nin başkenti neresi", "12 kere 12 kaç eder", "bana kısa bir fıkra anlat",
+            "dün bir site yaptım, çok yoruldum", "bu site güvenli mi", "bir şarkı sözü yazar mısın, iki satır", "write me a two line poem about rain", "explain gravity in two sentences", "Türkiye'nin başkenti neresi", "12 kere 12 kaç eder", "bana kısa bir fıkra anlat",
         ] {
             assert_eq!(hint(text), None, "{text}");
         }

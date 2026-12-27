@@ -28,7 +28,7 @@ export const T = {
     sw: {
       wearTheme: ['Temayı giysin', 'Çubuk ve ondan açılan her menü seçtiğin temanın rengini alır.'], media: ['Çalan şarkı', 'Bir şey çalarken kapağı, adı ve düğmeleri aramanın yanında durur.'],
       startBand: ['Karşılama görseli', 'Üstte vurgu renginde dokulu bir görsel: selam, gün ve saat.'], startNames: ['Uygulama adları', ''], startPlates: ['Uygulamalar kart üstünde', ''],
-      startHeadings: ['Bölüm başlıkları', ''], panelCards: ['Bölümler kart üstünde', ''], panelEdge: ['Panellerde renkli çerçeve', ''], sliderThick: ['Kalın kaydırıcılar', ''], mediaCover: ['Büyük albüm kapağı', ''], calDense: ['Sıkı takvim', ''], calBar: ['Renkli gün şeridi', ''],
+      startPhone: ['Telefonum', 'Windows’un Telefon Bağlantısı’na bağlı telefon Başlat’ın sağında durur: şarjı, mesajlar, aramalar, fotoğraflar, dosya gönderme.'], startHeadings: ['Bölüm başlıkları', ''], panelCards: ['Bölümler kart üstünde', ''], panelEdge: ['Panellerde renkli çerçeve', ''], sliderThick: ['Kalın kaydırıcılar', ''], mediaCover: ['Büyük albüm kapağı', ''], calDense: ['Sıkı takvim', ''], calBar: ['Renkli gün şeridi', ''],
       clockLine: ['Saat ve tarih tek satırda', ''], clockPlate: ['Saat vurgu renginde', ''],
       handle: ['Üstte tutamak çizgisi', 'Ortadaki adanın üstünde ince, açık renk bir çizgi durur.'],
       showDesktop: ['Masaüstünü göster şeridi', 'Sağ uçta ince bir şerit; tıklayınca masaüstü açılır.'], clockSeconds: ['Saatte saniye', ''], batteryLevel: ['Pil yüzdesi', ''],
@@ -188,7 +188,7 @@ export const T = {
     sw: {
       wearTheme: ['Wear the theme', 'The bar and every menu that opens from it take the color of your theme.'], media: ['Playing song', 'While something plays its cover, name and buttons stand beside the search.'],
       startBand: ['Greeting picture', 'A grainy picture in your accent color at the top: a greeting, the day and the time.'], startNames: ['App names', ''], startPlates: ['Apps on cards', ''],
-      startHeadings: ['Section names', ''], panelCards: ['Sections on cards', ''], panelEdge: ['Colored frame round the panels', ''], sliderThick: ['Thick sliders', ''], mediaCover: ['Big album cover', ''], calDense: ['Close calendar', ''], calBar: ['Colored weekday bar', ''],
+      startPhone: ['My phone', 'The phone connected through Windows’ own Phone Link stands at Start’s right: battery, messages, calls, photos, sending a file.'], startHeadings: ['Section names', ''], panelCards: ['Sections on cards', ''], panelEdge: ['Colored frame round the panels', ''], sliderThick: ['Thick sliders', ''], mediaCover: ['Big album cover', ''], calDense: ['Close calendar', ''], calBar: ['Colored weekday bar', ''],
       clockLine: ['Time and date on one line', ''], clockPlate: ['Clock in the accent color', ''],
       handle: ['Handle line on top', 'A thin light line above the middle island.'],
       showDesktop: ['Show desktop strip', 'A thin strip at the right end; a click shows the desktop.'], clockSeconds: ['Seconds in the clock', ''], batteryLevel: ['Battery percentage', ''],

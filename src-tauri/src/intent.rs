@@ -2550,10 +2550,12 @@ fn open_intent(text: &str, t: &[String]) -> Option<Intent> {
 /// "Spotify uygulamasını", "the Spotify app"): with and without a Turkish ending. None when the
 /// words say more than a name: a place in an app, a file, a number, the music itself.
 fn app_names(what: &str) -> Option<Vec<String>> {
-    let what = what.strip_prefix("the ").unwrap_or(what).trim();
+    // ("launch the game Hades")
+    let what = what.strip_prefix("the ").unwrap_or(what);
+    let what = what.strip_prefix("game ").filter(|w| !["bar", "pass", "mode", "center", "centre"].contains(w)).unwrap_or(what).trim();
     let mut words: Vec<&str> = what.split(' ').collect();
     // "Spotify uygulamasını aç", "open the Spotify app"
-    if words.len() > 1 && ["uygulamasini", "uygulamasi", "programini", "programi", "app", "application"].contains(words.last().unwrap_or(&"")) {
+    if words.len() > 1 && ["uygulamasini", "uygulamasi", "programini", "programi", "oyununu", "app", "application"].contains(words.last().unwrap_or(&"")) {
         words.pop();
     }
     // "YouTube'da kedi videoları aç", "rapor 2'yi aç" or a file ("rapor.docx'i aç") ask for more than an app
@@ -4410,6 +4412,9 @@ mod tests {
         assert!(names("terminali aç lütfen").contains(&"terminal".to_string()));
         assert!(names("open the calculator").contains(&"calculator".to_string()));
         assert!(names("launch Spotify").contains(&"spotify".to_string()));
+        assert_eq!(names("launch the game Hades")[0], "hades");
+        assert_eq!(names("Hades oyununu başlat")[0], "hades");
+        assert_eq!(names("open the game bar")[0], "game bar");
         assert!(names("Spotify uygulamasını aç").contains(&"spotify".to_string()));
         assert!(names("open the Discord app").contains(&"discord".to_string()));
         for (s, u) in [("github.com'u aç", "github.com"), ("open reddit.com", "reddit.com"), ("eksisozluk.com'a git", "eksisozluk.com"), ("https://www.youtube.com/feed aç", "www.youtube.com/feed"), ("go to news.ycombinator.com", "news.ycombinator.com")] {

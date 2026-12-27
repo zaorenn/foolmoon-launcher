@@ -253,6 +253,11 @@ pub fn came(text: &str) {
     }
 }
 
+/// The user's words for this task, in small letters.
+pub fn words_said() -> String {
+    ASKED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// The user's own words for this task are these.
 pub fn said_so(text: &str) -> bool {
     let bare = |t: &str| t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
@@ -278,6 +283,8 @@ fn acts(name: &str) -> bool {
         "write_text"
             | "word_write"
             | "word_add"
+            | "site_make"
+            | "site_change"
             | "move_path"
             | "copy_path"
             | "make_dir"

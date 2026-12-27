@@ -1,0 +1,48 @@
+/* Newspaper: a masthead, rules, columns, and pictures printed as engraved lines. */
+:root{--bg:#f1ede2;--ink:#1b1915;--ink2:#565046;--line:#1b1915;--disp:"Playfair Display","Didot","Bodoni MT","Bodoni 72",Constantia,Georgia,serif;--body:Constantia,"Iowan Old Style",Charter,Georgia,serif;--side:clamp(20px,5vw,84px);color-scheme:light}
+body{font-size:18.5px;line-height:1.58;hyphens:auto}
+h1,h2,h3{font-weight:400;letter-spacing:-.02em}
+.bar{padding:0 var(--side)}
+.bar .name{display:block;text-align:center;font:400 clamp(52px,12.4vw,216px)/.86 var(--disp);letter-spacing:-.05em;text-decoration:none;padding:clamp(20px,3.4vw,44px) 0 clamp(18px,2.6vw,36px);white-space:nowrap;overflow:clip;text-overflow:clip}
+.bar .name.long{font-size:clamp(38px,8vw,134px);white-space:normal}
+.bar nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 34px;border-block:1px solid;outline:0;padding:11px 0;position:relative;font-size:17px;font-style:italic}
+.bar nav::after{content:"";position:absolute;inset:auto 0 -5px;border-bottom:3px solid}
+.bar nav a{text-decoration:none}.bar nav a:hover{color:var(--acci);text-decoration:underline}
+.top{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(24px,4vw,64px);padding-block:clamp(30px,5vw,64px) clamp(40px,6vw,80px)}
+.top .in{order:-1;display:grid;align-content:start;gap:26px}
+.top h1{font-size:clamp(46px,7.4vw,126px);line-height:.94}
+.top h1.long{font-size:clamp(38px,5.7vw,94px)}.top h1.longer{font-size:clamp(32px,3.9vw,62px);line-height:1.04}
+.top .lead{font-size:21px;line-height:1.5;border-top:1px solid;padding-top:20px;columns:2;column-gap:32px}
+.top .lead::first-letter{font:400 4.1em/.74 var(--disp);float:left;padding:.07em .1em 0 0;color:var(--acci)}
+.top .art{position:relative;inset:auto;min-height:clamp(300px,37vw,560px);border:1px solid;padding:9px}
+.top .art canvas,.top .art img{width:100%;height:100%;position:absolute;inset:9px;width:calc(100% - 18px);height:calc(100% - 18px)}
+.art img,.s img{filter:grayscale(1) contrast(1.18);mix-blend-mode:multiply}
+.btn{background:var(--ink);color:var(--bg);font-weight:400;font-size:19px;transition:background .2s,color .2s}.btn:hover{background:var(--acc);color:var(--on)}
+.quiet{font-style:italic}
+main{counter-reset:s}
+.s{margin-inline:var(--side);padding:clamp(28px,4vw,52px) 0 clamp(48px,7vw,96px);border-top:1px solid;counter-increment:s}
+.s::before{content:"";position:absolute;inset:4px 0 auto;border-top:3px solid}
+.s header{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px clamp(24px,4vw,64px);align-items:end;margin-bottom:clamp(26px,4vw,54px)}
+.s h2{font-size:clamp(38px,5.4vw,84px)}.s header p{font-size:21px;font-style:italic;color:var(--ink2);max-width:34em}
+.no{display:none}
+.s-text .say{columns:3 260px;column-gap:clamp(24px,4vw,56px);column-rule:1px solid color-mix(in srgb,var(--ink) 40%,transparent);text-align:justify}
+.s-text .say::first-letter{font:400 4.4em/.74 var(--disp);float:left;padding:.07em .09em 0 0}
+.s-text figure{margin-bottom:38px;border:1px solid;padding:9px}.s-text figure img{width:100%;max-height:70vh;object-fit:cover}
+.items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:34px 0}
+.items>li{padding:0 28px;border-left:1px solid color-mix(in srgb,var(--ink) 40%,transparent)}.items>li:first-child{padding-left:0;border:0}
+.items h3{font-size:31px;line-height:1.08;margin-bottom:12px}
+.items .price{display:block;margin-top:12px;font-style:italic;color:var(--acci);font-size:20px}
+.s-menu .items{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:22px clamp(30px,6vw,90px)}
+.s-menu .items>li{border:0;padding:0;display:grid;grid-template-columns:auto 1fr auto;gap:0 10px;align-items:baseline}.s-menu h3{font-size:27px;margin:0;max-width:11em}.s-menu li::before{content:"";order:1;border-bottom:2px dotted var(--ink2);translate:0 -5px}.s-menu .price{order:2;margin:0;font-style:normal;font-size:24px;color:var(--ink)}.s-menu li p{order:3;grid-column:1/-1;color:var(--ink2);font-style:italic}
+.s-steps .items{counter-reset:n}.s-steps li{counter-increment:n}.s-steps li::before{content:counter(n,upper-roman);display:block;font:400 54px/1 var(--disp);color:var(--acci);margin-bottom:14px}
+.s-numbers h3{font-size:clamp(70px,9vw,140px);line-height:.86;letter-spacing:-.05em}
+.s-quote{text-align:center}.s-quote header{display:none}.s-quote blockquote{font:italic 400 clamp(34px,5vw,80px)/1.1 var(--disp);max-width:17em;margin:auto;padding:24px 0}.s-quote cite{font-style:normal;color:var(--ink2);font-size:19px}
+.s-gallery .items{grid-template-columns:repeat(6,1fr);gap:22px}.s-gallery .items>li{grid-column:span 2;border:0;padding:0}.s-gallery .items>li:nth-child(5n+1){grid-column:span 4}.s-gallery img{width:100%;height:clamp(230px,30vw,430px);object-fit:cover}.s-gallery figcaption{font-style:italic;font-size:16px;padding-top:9px;border-bottom:1px solid;padding-bottom:9px}
+.s-faq .items{display:block;columns:2 380px;column-gap:clamp(30px,6vw,90px)}.s-faq .items>li{break-inside:avoid;border:0;border-bottom:1px solid;padding:16px 0}.s-faq summary{font:400 26px/1.15 var(--disp)}.s-faq summary::before{content:"¶ ";color:var(--acci)}.s-faq details p{padding-top:10px}
+.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));border:1px solid}.ways>div{padding:24px 28px;border-left:1px solid;margin-left:-1px}.ways dt{font-style:italic;color:var(--ink2)}.ways dd{font:400 27px/1.2 var(--disp);margin-top:4px}
+.foot{margin:0 var(--side);padding:18px 0 34px;border-top:3px double;text-align:center;font-style:italic;color:var(--ink2);font-size:16px;display:flex;justify-content:center;gap:30px;flex-wrap:wrap}
+@media(max-width:760px){
+  .bar .name{padding-right:56px;text-align:left;font-size:clamp(44px,15vw,72px)}.more{position:absolute;right:var(--side);top:20px}.bar nav{flex-direction:column;align-items:center;font-size:21px}
+  .top{grid-template-columns:1fr}.top .lead{columns:1}.top .art{min-height:74vw}
+  .s header{grid-template-columns:1fr}.items>li,.items>li:first-child{border-left:0;padding:0 0 26px;border-bottom:1px solid color-mix(in srgb,var(--ink) 40%,transparent)}.s-gallery .items>li{grid-column:1/-1!important;border:0;padding:0}.s-text .say{text-align:left}.ways>div{border-left:0;border-bottom:1px solid;margin:0 0 -1px}
+}

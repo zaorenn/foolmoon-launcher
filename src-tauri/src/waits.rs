@@ -249,6 +249,10 @@ fn thing_of(kind: &str, thing: &str) -> Option<What> {
         "done" if is(SONGS) => Some(What::Song),
         "done" if is(WORK) || thing.strip_prefix("the ").is_some_and(|r| WORK.contains(&r)) || thing.strip_prefix("bu ").is_some_and(|r| WORK.contains(&r)) => Some(What::Quiet(vec![])),
         "done" => {
+            // "the download in Steam is finished": Steam's own, which only Steam knows of
+            if let Some((_, place)) = [" in ", " on "].iter().find_map(|w| thing.split_once(w)).filter(|(a, _)| LOADS.contains(a) || WORK.contains(&a.strip_prefix("the ").unwrap_or(a))) {
+                return names(place).map(What::Quiet);
+            }
             // "Blender'in isi bitince", "Premiere export'u bitince", "Blender is done"
             let t = thing.strip_suffix(" isi").or_else(|| thing.strip_suffix(" isini")).unwrap_or(thing);
             let t = WORK.iter().find_map(|w| t.strip_suffix(w).and_then(|r| r.strip_suffix(' '))).unwrap_or(t);
@@ -1102,6 +1106,7 @@ mod tests {
             ("tell me when Blender is done", quiet("Blender")),
             ("render bitince haber ver", Some(What::Quiet(vec![]))),
             ("tell me when the export is done", Some(What::Quiet(vec![]))),
+            ("tell me when the download in Steam is finished", quiet("Steam")),
             ("indirme bitince haber ver", Some(What::Download)),
             ("dosya inince söyle", Some(What::Download)),
             ("notify me when the download finishes", Some(What::Download)),

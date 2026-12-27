@@ -10965,7 +10965,8 @@ SOFTWARE.
 Bricolage Grotesque
 ----------------------------------------------------------------------------------------------------
 
-BricolageGrotesque96pt-SemiBold.otf, the headings of the first-run setup, unchanged:
+BricolageGrotesque96pt-SemiBold.otf, the headings of the first-run setup and of the websites MoonAgent makes, and
+BricolageGrotesque-Regular.otf, the text of some of those websites, unchanged:
 Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

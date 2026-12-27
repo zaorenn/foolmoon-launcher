@@ -420,13 +420,7 @@ fn input(before: &[(bool, String)], text: &str, given: &[(String, Vec<Value>)]) 
     out
 }
 
-fn b64(b: &[u8]) -> String {
-    let mut s = crate::packs::b64url_encode(b).replace('-', "+").replace('_', "/");
-    while !s.len().is_multiple_of(4) {
-        s.push('=');
-    }
-    s
-}
+use crate::packs::b64;
 
 /// A file the user put into the chat, as OpenAI takes it: a picture as it is, anything else as the text in it.
 fn part(path: &str) -> Result<Value, String> {

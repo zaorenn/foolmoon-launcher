@@ -272,6 +272,7 @@ it unused for 20 minutes, and it stops.
   itself, grow under the pointer and carry its own colour.
 - Start menu, search, tray icons, notifications, the clock and quick settings are drawn by FoolMoon
   too, in the same look.
+- The phone in the Start menu, through Windows' own Phone Link: battery, messages, calls, photos, sending a file, and what came last.
 
 ### Widgets
 
@@ -378,6 +379,9 @@ it unused for 20 minutes, and it stops.
 - Open apps and sites, play a YouTube video, manage, convert and download files, set the volume,
   arrange windows, read and set the clipboard, lock or sleep the PC, start timers and check the
   weather.
+- Make a website while you watch, "kafem için bir site yap", "build me a website for my band": the page opens at once and MoonAgent's own
+  pointer writes it before your eyes, in one of six designs. "Siteye fiyatlar bölümü ekle" or "make it green" changes the open page. The
+  site is one file that opens anywhere and loads nothing from the internet.
 - Write Word documents, "fotosentez ödevi hazırla, 350 kelime, Word dosyası olsun": a title, headings, lists and tables in Word's own
   styles. A text that came out shorter than you asked is added to, and "geri al" takes the file back.
 - Look things up on the web by itself: it searches, reads the pages and answers, with cards for

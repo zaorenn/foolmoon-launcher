@@ -1,0 +1,40 @@
+/* Workshop: plaster and paint, arched windows, lettering like a shop sign. For places people go to. */
+:root{--bg:#f3e9da;--ink:#2a1d14;--ink2:#6a5747;--deep:color-mix(in oklab,var(--acc) 58%,#1d120c);--wash:color-mix(in oklab,var(--acc) 16%,#f6ecdd);--line:color-mix(in srgb,var(--ink) 26%,transparent);--disp:"Palatino Linotype",Palatino,"Book Antiqua","URW Palladio L",Georgia,serif;--body:"Gill Sans Nova","Gill Sans","Gill Sans MT",Candara,"Trebuchet MS",sans-serif;--side:clamp(22px,6vw,110px);color-scheme:light}
+h1,h2,h3{font-weight:400;letter-spacing:-.025em}
+body{font-size:19px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:30px;padding:26px var(--side);position:absolute;inset:0 0 auto;z-index:10;color:var(--wash)}
+.bar .name{font:italic 400 31px/1 var(--disp);text-decoration:none}.bar nav{display:flex;gap:30px}.bar nav a{text-decoration:none;padding:6px 0;border-bottom:1px solid transparent}.bar nav a:hover{border-color:currentColor}
+.top{background:var(--deep);color:var(--wash);display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(30px,6vw,110px);align-items:end;min-height:100vh;padding-top:120px}
+.top .in{order:-1;padding-bottom:clamp(60px,12vh,150px);display:grid;gap:28px;align-self:center}
+.top h1{font-size:clamp(56px,8vw,150px);line-height:.9;font-style:italic}.top h1.long{font-size:clamp(48px,5.8vw,104px);line-height:.96}.top h1.longer{font-size:clamp(40px,4.5vw,80px);line-height:1}
+.top .lead{font-size:23px;line-height:1.45;max-width:26em;opacity:.88}
+.top .art{position:relative;inset:auto;height:min(82vh,820px);border-radius:50vw 50vw 0 0;background:var(--acc);overflow:hidden;align-self:end}
+.top .art::after{content:"";position:absolute;inset:14px 14px 0;border:1px solid #fff6;border-bottom:0;border-radius:inherit}
+.btn{background:var(--wash);color:var(--deep);border-radius:99px;font-size:19px;transition:translate .25s}.btn:hover{translate:0 -3px}
+.s{padding-block:clamp(80px,12vh,160px)}
+.s header{max-width:40em;display:grid;gap:18px;margin-bottom:clamp(36px,6vh,70px)}
+.s h2{font-size:clamp(46px,6.6vw,110px);line-height:.94}.s header p{font-size:22px;color:var(--ink2);line-height:1.45}
+.no{display:none}
+/* every other room is painted, with a scalloped edge like an awning */
+.s:nth-of-type(odd):not(:last-of-type){background:var(--wash)}
+.s:nth-of-type(odd):not(:last-of-type)::before{content:"";position:absolute;left:0;right:0;bottom:-27px;height:28px;z-index:2;background:radial-gradient(circle at 28px 0,var(--wash) 27px,transparent 28px) 0 0/56px 28px repeat-x}
+.s-text{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px clamp(30px,7vw,120px);align-items:center}.s-text header{margin:0}.s-text .say{font-size:22px;line-height:1.55;grid-column:1}.s-text figure{grid-column:2;grid-row:1/3}.s-text:not(:has(figure)) .say{grid-column:2;grid-row:1}
+.s-text figure img{width:100%;height:clamp(360px,46vw,660px);object-fit:cover;border-radius:50vw 50vw 0 0}
+.items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:52px clamp(26px,4vw,64px)}
+.items h3{font-size:36px;font-style:italic;line-height:1.02;margin-bottom:12px}.items p{color:var(--ink2)}
+.s-cards .items>li{border-top:1px solid var(--ink);padding-top:20px}.items .price{font:italic 400 28px/1 var(--disp);color:var(--acci);display:block;margin-top:14px}
+.s-menu .items{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:26px clamp(40px,8vw,130px)}
+.s-menu .items>li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:baseline}.s-menu h3{font-size:31px;margin:0;max-width:10em}.s-menu li::before{content:"";order:1;border-bottom:1px solid var(--line)}.s-menu .price{order:2;margin:0}.s-menu li p{order:3;grid-column:1/-1}
+.s-steps .items{counter-reset:n}.s-steps li{counter-increment:n;text-align:center}.s-steps li::before{content:counter(n);display:grid;place-items:center;width:112px;height:136px;margin:0 auto 24px;border-radius:99px 99px 0 0;background:var(--acc);color:var(--on);font:italic 400 58px/1 var(--disp);padding-top:16px}
+.s-numbers{text-align:center}.s-numbers header{margin-inline:auto}.s-numbers h3{font-size:clamp(76px,10vw,170px);font-style:normal;color:var(--acci);line-height:.9}.s-numbers p{font-size:21px}
+.s-quote{background:var(--acc)!important;color:var(--on);text-align:center;padding-block:clamp(100px,18vh,220px)}.s-quote::before{display:none}.s-quote header{display:none}.s-quote blockquote{font:italic 400 clamp(38px,5.6vw,92px)/1.06 var(--disp);max-width:15em;margin:auto;letter-spacing:-.02em}.s-quote cite{display:block;margin-top:30px;font-style:normal;font-size:20px}
+.s-gallery .items{grid-template-columns:repeat(3,1fr);gap:clamp(14px,2.4vw,36px);align-items:end}.s-gallery img{width:100%;height:clamp(300px,42vw,600px);object-fit:cover;border-radius:50vw 50vw 0 0}.s-gallery li:nth-child(3n+2) img{height:clamp(240px,32vw,460px);border-radius:0 0 50vw 50vw}.s-gallery li:nth-child(3n+2){align-self:start}.s-gallery figcaption{text-align:center;padding-top:14px;font:italic 400 22px/1.2 var(--disp)}
+.s-faq .items{display:block;max-width:52em}.s-faq .items>li{border-top:1px solid var(--line)}.s-faq .items>li:last-child{border-bottom:1px solid var(--line)}.s-faq summary{font:italic 400 31px/1.1 var(--disp);padding:20px 0}.s-faq details p{padding:0 0 24px;font-size:20px}
+.s-contact{background:var(--deep)!important;color:var(--wash)}.s-contact::before{display:none}.s-contact header p{color:inherit;opacity:.85}.s-contact h2{font-style:italic}
+.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:34px 50px}.ways>div{border-top:1px solid #fff5;padding-top:16px}.ways dt{opacity:.75}.ways dd{font:400 28px/1.2 var(--disp);margin-top:5px}
+.foot{background:var(--deep);color:var(--wash);padding:26px var(--side) 34px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;font-size:16px;border-top:1px solid #fff3}
+@media(max-width:760px){
+  .bar[data-open]{position:fixed;inset:0;background:var(--deep);align-content:flex-start;flex-wrap:wrap}.bar[data-open] nav{flex-direction:column;width:100%;font:italic 400 38px/1.2 var(--disp);margin-top:7vh}
+  .top{grid-template-columns:1fr;gap:10px}.top .in{padding-bottom:20px}.top .art{height:92vw;margin-inline:7vw}
+  .s-text{grid-template-columns:1fr}.s-text .say,.s-text figure,.s-text:not(:has(figure)) .say{grid-column:1;grid-row:auto}.s-gallery .items{grid-template-columns:1fr 1fr}.s-gallery li:nth-child(3n+2) img,.s-gallery img{height:62vw}
+}

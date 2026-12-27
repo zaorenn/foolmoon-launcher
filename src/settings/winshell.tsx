@@ -18,7 +18,7 @@ const SWITCHES = {
   look: ['wearTheme', 'showDesktop', 'clockSeconds', 'clockLine', 'clockPlate', 'batteryLevel', 'appBadges', 'sideTall', 'handle', 'thinWhenMaximized', 'minimizeFlight'],
   items: ['media', 'hidePlaces', 'hideDownloads', 'hideRecycleBin', 'pinsLeft', 'lockIcons', 'trayAllIcons', 'trayTwoRows'],
   use: ['hoverPreviews', 'scrollVolume', 'allMonitors', 'performance'],
-  start: ['startBand', 'startNames', 'startPlates', 'startRecommended', 'startAppOverview', 'startGrow', 'startMainOnly'],
+  start: ['startBand', 'startNames', 'startPlates', 'startRecommended', 'startPhone', 'startAppOverview', 'startGrow', 'startMainOnly'],
   /** (set in the workshop, not in a row of their own) */
   menus: ['startHeadings', 'panelCards', 'panelEdge', 'sliderThick', 'mediaCover', 'calDense', 'calBar'],
   more: ['reserve', 'autohideWindows', 'thinOnHover', 'compactWhenThin', 'backdropHideMaximized', 'barAppTheme', 'gapMenu', 'appMenu', 'previewMiddleClose', 'showTaskManager', 'moontask', 'searchHypersearch', 'winSearch', 'switcherGlass', 'switcherHoverSelects', 'volumeMixer', 'volumePreviewSound', 'ownNotifications', 'languageHint'],
@@ -83,7 +83,7 @@ export type DockSettings = {
 const NEWER: Record<string, unknown> = {
   rightCentre: false, handle: false, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot',
   wearTheme: false, media: false, startNames: true, startBand: false, startPlates: false, startCols: 6, startIcons: 100, startHeight: 100,
-  startHeadings: true, panelCards: false, panelEdge: false, sliderThick: false, mediaCover: false, calDense: false, calBar: false, clockLine: false, clockPlate: false,
+  startHeadings: true, startPhone: true, panelCards: false, panelEdge: false, sliderThick: false, mediaCover: false, calDense: false, calBar: false, clockLine: false, clockPlate: false,
   startLayout: 0, startPlaces: 0, panelCorner: 255, panelForm: 0, trayCols: 6, iconPlate: 0,
 };
 /** A look, or a change of one, as the dock on this PC will draw it. */

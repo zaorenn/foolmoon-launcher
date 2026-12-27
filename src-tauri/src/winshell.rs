@@ -82,6 +82,7 @@ const DOCK_SWITCHES: &[(&str, &str, bool)] = &[
     ("startBand", "dock_start_band", true),
     ("startPlates", "dock_start_plates", false),
     ("startHeadings", "dock_start_headings", true),
+    ("startPhone", "dock_start_phone", true),
     ("panelCards", "dock_panel_cards", false),
     ("panelEdge", "dock_panel_edge", false),
     ("sliderThick", "dock_slider_thick", false),
@@ -106,8 +107,11 @@ const DOCK_WORDS: &[(&str, &str, &[&str])] =
 const DOCK_SINCE: &str = "1.4.0-beta.5";
 /// ...the one that first wore the theme, showed the playing song, let its Start panel be shaped and opened it when asked...
 const DOCK_START_SINCE: &str = "1.4.0-beta.10";
+/// ...the one whose Start panel first had the phone...
+const DOCK_PHONE_SINCE: &str = "1.4.0-beta.11";
 /// ...and what of the above came with each. An older one leaves these lines of the file alone, so they are shown as it draws them: not at all.
 const DOCK_NEWER: &[(&str, &[&str])] = &[
+    (DOCK_PHONE_SINCE, &["startPhone"]),
     (DOCK_SINCE, &["startMoon", "rightCentre", "handle", "float", "rim", "iconStyle", "runningMark"]),
     (DOCK_START_SINCE, &["wearTheme", "media", "startNames", "startBand", "startPlates", "startCols", "startIcons", "startHeight", "startHeadings", "panelCards", "panelEdge", "sliderThick", "mediaCover", "calDense", "calBar", "clockLine", "clockPlate", "startLayout", "startPlaces", "panelCorner", "panelForm", "iconPlate", "trayCols"]),
 ];
@@ -1348,7 +1352,8 @@ mod tests {
     fn what_an_older_dock_does_not_draw_is_not_shown() {
         let names: Vec<&str> = DOCK_SWITCHES.iter().map(|s| s.0).chain(DOCK_NUMBERS.iter().map(|s| s.0)).chain(DOCK_WORDS.iter().map(|s| s.0)).collect();
         assert!(DOCK_NEWER.iter().flat_map(|n| n.1).all(|n| *n == "startMoon" || names.contains(n)));
-        assert_eq!((lacks(""), lacks("1.4.0-beta.10"), lacks("1.4.0")), (vec![], vec![], vec![]));
+        assert_eq!((lacks(""), lacks("1.4.0-beta.11"), lacks("1.4.0")), (vec![], vec![], vec![]));
+        assert_eq!(lacks("1.4.0-beta.10"), vec!["startPhone"]);
         assert!(lacks("1.4.0-beta.9").contains(&"startCols") && !lacks("1.4.0-beta.9").contains(&"rim"));
         assert!(lacks("1.4.0-beta.4").contains(&"rim"));
         let mut p = std::collections::BTreeMap::from([("rim".to_string(), 30.into()), ("iconStyle".to_string(), "mono".into()), ("rightCentre".to_string(), true.into()), ("gap".to_string(), 8.into())]);

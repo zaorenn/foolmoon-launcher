@@ -70,7 +70,7 @@ export const ANSWERS: Record<string, unknown> = {
       runningDivider: true, ownStart: true, ownControlCentre: true, ownCalendar: true, activeStyle: '', configExists: false, sizePct: 85, tint: '',
       leftCentre: false, rightCentre: false, gap: 48, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot', handle: false, startIcon: '', statusHidden: [],
       hoverPreviews: true, scrollVolume: true, allMonitors: true, thinWhenMaximized: true, startGrow: true,
-      wearTheme: false, media: true, startCols: 6, startIcons: 100, startHeight: 100, startNames: true, startBand: true, startPlates: false, startRecommended: true, startHeadings: true, startLayout: 0, startPlaces: 0, panelCorner: 255, panelForm: 0, panelCards: false, panelEdge: false, sliderThick: false, mediaCover: false, calDense: false, calBar: false, trayCols: 6, iconPlate: 0, clockLine: false, clockPlate: false,
+      wearTheme: false, media: true, startCols: 6, startIcons: 100, startHeight: 100, startNames: true, startBand: true, startPlates: false, startRecommended: true, startHeadings: true, startPhone: true, startLayout: 0, startPlaces: 0, panelCorner: 255, panelForm: 0, panelCards: false, panelEdge: false, sliderThick: false, mediaCover: false, calDense: false, calBar: false, trayCols: 6, iconPlate: 0, clockLine: false, clockPlate: false,
     },
     tweaks: { classicContextMenu: false, disableBingSearch: false, cleanTaskbarBloat: false, showFileExtensions: false, fastAnimations: false },
   },

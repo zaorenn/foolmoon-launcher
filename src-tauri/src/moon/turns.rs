@@ -439,6 +439,8 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
                 } else if tc["function"]["arguments"].is_object() {
                     c.args = tc["function"]["arguments"].to_string();
                 }
+                // a website is seen while it is being written
+                crate::tools::site::coming(&c.name, &c.args);
             }
         }
         if may_think && thought.get() > think_budget() && calls.is_empty() && said.borrow().trim().is_empty() && !crate::servers::hosted(base) {
@@ -918,6 +920,7 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
     // it went wrong on the way, and the tools that did something in the end
     let mut stumbled = false;
     let mut did: Vec<(String, String)> = Vec::new();
+    let _work = crate::tools::site::Work::begin();
     while round < rounds {
         round += 1;
         if cancelled() {

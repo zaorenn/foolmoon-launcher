@@ -532,6 +532,14 @@ fn keep_clean(p: Pack) -> Result<Info, String> {
     Ok(info(id, &p))
 }
 
+/// The ordinary base64, with its "=" at the end.
+pub(crate) fn b64(data: &[u8]) -> String {
+    let mut s = b64url_encode(data).replace('-', "+").replace('_', "/");
+    while !s.len().is_multiple_of(4) {
+        s.push('=');
+    }
+    s
+}
 pub(crate) fn b64url_encode(data: &[u8]) -> String {
     const TAB: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);

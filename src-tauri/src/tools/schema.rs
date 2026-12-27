@@ -106,7 +106,7 @@ fn one_of(all: &[Value], v: &Value) -> Option<Value> {
 /// What a call lacks, said so that the next one is right.
 pub fn lacking(name: &str, args: &Value) -> Option<String> {
     // (these say themselves what is wrong with a paper)
-    if PAPER.contains(&name) || name.starts_with("mcp__") {
+    if PAPER.contains(&name) || SITE.contains(&name) || name.starts_with("mcp__") {
         return None;
     }
     let (props, need) = takes(name)?;
@@ -241,6 +241,7 @@ const BUCKETS: &[Bucket] = &[
         tools: &[],
     },
     Bucket { words: PAPER_WORDS, groups: &["files", "read_files"], tools: &["open_path"] },
+    Bucket { words: SITE_WORDS, groups: &["web"], tools: &["site_make", "site_change", "find_files", "open_path"] },
     Bucket { words: &["ajan", "agent", "claude", "codex", "gemini", "opencode", "hermes", "beceri", "skill"], groups: &["services"], tools: &[] },
 ];
 
@@ -250,6 +251,10 @@ const PAPER: &[&str] = &["word_write", "word_add"];
 const PAPER_WORDS: &[&str] = &[
     "word", "docx", "belge", "document", "odev", "homework", "assignment", "essay", "kompozisyon", "makale", "article", "dilekce", "petition", "rapor", "report", "mektup", "letter", "tutanak", "sozlesme", "contract", "ozgecmis", "cv", "resume",
 ];
+
+/// Tools for websites, kept back the same way.
+const SITE: &[&str] = &["site_make", "site_change"];
+const SITE_WORDS: &[&str] = &["site", "websi", "websayfa", "web", "website", "webpage", "landing", "portfol", "homepage", "tanitim", "blog"];
 
 /// The words of a sentence, without the marks on letters.
 fn words_of(text: &str) -> Vec<String> {
@@ -267,9 +272,11 @@ pub fn schema_for_prompt(prompt: &str, model: &str, used: &[&str]) -> Value {
     let mut full = schema();
     let trimmed = prompt.trim();
     let words = words_of(trimmed);
-    let paper = words.iter().any(|w| PAPER_WORDS.iter().any(|x| begins(w, x))) || used.iter().any(|t| PAPER.contains(t)) || super::paper::at_hand();
-    if let (false, Some(l)) = (paper, full.as_array_mut()) {
-        l.retain(|t| !t["function"]["name"].as_str().is_some_and(|n| PAPER.contains(&n)));
+    for (set, call, at_hand) in [(PAPER, PAPER_WORDS, super::paper::at_hand()), (SITE, SITE_WORDS, super::site::at_hand())] {
+        let wanted = at_hand || words.iter().any(|w| call.iter().any(|x| begins(w, x))) || used.iter().any(|t| set.contains(t));
+        if let (false, Some(l)) = (wanted, full.as_array_mut()) {
+            l.retain(|t| !t["function"]["name"].as_str().is_some_and(|n| set.contains(&n)));
+        }
     }
     if !is_compact_model(model) || trimmed.is_empty() || trimmed == "…" {
         return full;
@@ -308,7 +315,23 @@ pub(super) fn reach_schema() -> Vec<Value> {
     out
 }
 
+/// Websites: made whole, then changed a piece at a time.
+fn site_schema() -> Vec<Value> {
+    let str_ = |d: &str| json!({"type":"string","description":d});
+    vec![
+        f("site_make", "Make a finished website (a shop, a person, an event, a product, an idea). The user watches it come up in the browser. You write only the words; the design is done for you.", json!({"name": str_("The site's name"), "text": str_("The whole page in Markdown: \"# headline\", a sentence or two under it, then 4 to 6 \"## section\" parts with paragraphs, \"- Name: description | price\" lists, \"1. step\" lists, \"### question?\" with its answer, ![caption](C:\\photo.jpg), and last \"## Contact\" with \"- Phone: ...\". Real, specific sentences in the user's language. Leave out prices, numbers, addresses and quotes the user did not give."), "design": {"type":"string","enum": super::site::DESIGNS,"description":"noir = dark, very large type; paper = newspaper; poster = loud flat colour; atelier = warm, for shops and food; plan = technical drawing; scene = landscape. Empty = what suits"}, "color": str_("Main colour, only if the user named one"), "folder": str_("Where to put it, only if the user said")}), &["name", "text"]),
+        f("site_change", "Change the website you made, or open it: only what is to change. The user sees it happen live.", json!({"section": str_("Title of the section to write anew or to add; top = headline and the words under it"), "text": str_("The section's new content in Markdown"), "remove": {"type":"boolean","description":"Remove that section"}, "old": str_("Words on the page to replace"), "new": str_("What they become"), "design": {"type":"string","enum": super::site::DESIGNS}, "color": str_("New main colour"), "name": str_("New name"), "site": str_("Which site, if not the last one")}), &[]),
+    ]
+}
+
 pub(super) fn base_schema() -> Value {
+    let mut all = base_list();
+    if let Some(l) = all.as_array_mut() {
+        l.extend(site_schema());
+    }
+    all
+}
+fn base_list() -> Value {
     let str_ = |d: &str| json!({"type":"string","description":d});
     let browser = json!({"type":"string","description":"Optional browser name (chrome, edge, firefox, zen, brave, opera...). Empty = default browser."});
     let private = json!({"type":"boolean","description":"Open in a private/incognito window."});
@@ -442,6 +465,8 @@ pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
         "git_commit" => ("Commit atılıyor".into(), "Committing".into(), "edit"),
         "write_text" => (format!("Yazılıyor: {}", short(s(a, "path"))), format!("Writing {}", short(s(a, "path"))), "edit"),
         "word_write" => (format!("Word belgesi yazılıyor: {}", short(s(a, "path"))), format!("Writing the document {}", short(s(a, "path"))), "edit"),
+        "site_make" => (format!("Site yapılıyor: {}", short(s(a, "name"))), format!("Making the website {}", short(s(a, "name"))), "edit"),
+        "site_change" => ("Site değiştiriliyor".into(), "Changing the website".into(), "edit"),
         "word_add" => (format!("Belgeye ekleniyor: {}", short(s(a, "path"))), format!("Adding to {}", short(s(a, "path"))), "edit"),
         "open_path" => (format!("Açılıyor: {}", short(s(a, "path"))), format!("Opening {}", short(s(a, "path"))), "execute"),
         "reveal_path" => (format!("Klasörde gösteriliyor: {}", short(s(a, "path"))), format!("Showing {} in Explorer", short(s(a, "path"))), "read"),
@@ -536,14 +561,17 @@ mod router_tests {
         assert!(win.as_array().unwrap().iter().any(|t| t["function"]["name"] == "window_layout"));
         assert!(win.as_array().unwrap().len() < full_len);
 
-        // Large models receive everything but the tools for papers, and those when one is spoken of
-        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len());
+        // Large models receive everything but the tools for papers and websites, and those when one is spoken of
+        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len());
         assert_eq!(schema_for_prompt("…", "qwen3.5-32b", &[]), schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]), "what is read ahead stays read");
         for say in ["bana bir ödev hazırla", "write me a report on tides", "CV'mi yaz", "dilekçemi Word olarak kaydet"] {
-            assert_eq!(schema_for_prompt(say, "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len, "{say}");
+            assert_eq!(schema_for_prompt(say, "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - SITE.len(), "{say}");
             assert!(offered(say, &[]).iter().any(|t| t == "word_write"), "{say}");
         }
-        assert_eq!(schema_for_prompt("devam et", "qwen3.5-32b", &["word_write"]).as_array().unwrap().len(), full_len);
+        assert_eq!(schema_for_prompt("devam et", "qwen3.5-32b", &["word_write"]).as_array().unwrap().len(), full_len - SITE.len());
+        for say in ["bana bir site yap", "kafem için websitesi hazırla", "make a landing page for my band"] {
+            assert!(offered(say, &[]).iter().any(|t| t == "site_make"), "{say}");
+        }
     }
 
     fn offered(prompt: &str, used: &[&str]) -> Vec<String> {

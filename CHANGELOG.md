@@ -2,9 +2,15 @@
 
 ## 0.9.0-beta.31
 ### MoonAgent
+- Makes websites, and you watch it happen: "kafem için bir site yap", "build me a website for my band". The page opens in your browser at once, and MoonAgent's own pointer goes from place to place while the words appear. Ask for a change, "başlığı değiştir", "siteye fiyatlar bölümü ekle", "make it green", and the open page changes before your eyes. There are six designs, drawn for FoolMoon, that work on a phone as well. The site is one file in Documents\Sites that opens anywhere, with nothing loaded from the internet. "Geri al" takes back what was done.
+- Finds the right tool more often, with small models as well: it is told which one a sentence is about, mends what is nearly right in a request, and when something goes wrong it remembers what worked instead. What it learned stands in Settings ▸ MoonAgent, where you can delete it.
 - Writes Word documents: "fotosentez ödevi hazırla, 350 kelime, Word dosyası olsun", "write a two-page report on tides as a Word file". They have a title, headings, lists and tables in Word's own styles. When you say how long it should be and it came out too short, MoonAgent adds to it. A document that is already there is replaced only when you say yes, and "geri al" takes back what was written.
 
+### Taskbar
+- Your phone in the Start menu, through Windows' own Phone Link: its battery, its messages, calls and photos, sending it a file, and what came last. It shows by itself when Phone Link is connected to a phone; one switch in Settings ▸ Taskbar puts it away. (Needs MoonFiles 1.4.0-beta.11.)
+
 ### Fixed
+- "Download the video open in my browser" takes the open video; "launch the game Hades" looks for Hades; "tell me when the download in Steam is finished" waits for Steam.
 - A capture could vanish while you were choosing an area, when a word lay beside the part being painted.
 - When the ChatGPT sign-in is refused, FoolMoon says that the account's plan may be the reason.
 

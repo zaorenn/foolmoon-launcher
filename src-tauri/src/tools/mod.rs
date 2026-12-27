@@ -30,6 +30,7 @@ mod office;
 mod paper;
 mod schema;
 mod shell;
+pub(crate) mod site;
 mod sys;
 mod research;
 mod web;
@@ -129,6 +130,8 @@ pub fn question(name: &str, a: &Value) -> String {
         "wait_for" => crate::waits::in_words(s(a, "sentence")).map(|w| (format!("Kurulsun mu? {w}"), format!("Set this up? {w}"))).unwrap_or_else(|| ("Bu kurulsun mu?".into(), "Set this up?".into())),
         "write_text" => (format!("{} yazılsın mı?", short(s(a, "path"))), format!("Write {}?", short(s(a, "path")))),
         "word_write" => (format!("{} yazılsın mı?", short(s(a, "path"))), format!("Write {}?", short(s(a, "path")))),
+        "site_make" => (format!("“{}” sitesi yapılsın mı?", short(s(a, "name"))), format!("Make the website “{}”?", short(s(a, "name")))),
+        "site_change" => ("Site elle değiştirilmiş. Yine de değiştirilsin mi? Elle yapılanlar gider.".into(), "The site was changed by hand. Change it anyway? What was done by hand goes.".into()),
         "patch_file" => (format!("{} değiştirilsin mi?", short(s(a, "path"))), format!("Change {}?", short(s(a, "path")))),
         "project_run" => {
             let cmd = path(s(a, "folder")).ok().and_then(|f| crate::code::command_for(&f, s(a, "action"))).unwrap_or_default();
@@ -399,6 +402,8 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         }
         "word_write" => paper::word_write(call_id, a),
         "word_add" => paper::word_add(call_id, a),
+        "site_make" => site::site_make(call_id, a),
+        "site_change" => site::site_change(call_id, a),
         "open_path" => {
             let p = office::meant(path(s(a, "path"))?);
             if !p.exists() {

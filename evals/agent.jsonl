@@ -127,3 +127,9 @@
 {"id":"aim-8","say":"bu bilgisayarda hangi tarayıcılar kurulu","tool":"list_browsers"}
 {"id":"aim-9","say":"internette ara: 2026 Dünya Kupası'nı kim kazandı","tool":"search_web"}
 {"id":"aim-10","say":"dün akşam o videoyu indirmiştim, çok güzeldi","tool":null}
+{"id":"site-1","say":"Çınar Kahve adında bir kahveci için web sitesi yap, menüsü ve adresi olsun","tool":"site_make"}
+{"id":"site-2","say":"build me a simple website for my dog walking business called Happy Paws","tool":"site_make"}
+{"id":"site-3","say":"fotoğraflarımı göstereceğim bir site hazırla, sade ve siyah olsun","tool":"site_make"}
+{"id":"site-4","say":"sitemin rengini lacivert yap","tool":"site_change"}
+{"id":"site-5","say":"siteye sık sorulan sorular diye bir bölüm ekle","tool":"site_change"}
+{"id":"site-6","say":"dün bir site yaptım, çok yoruldum","tool":null}

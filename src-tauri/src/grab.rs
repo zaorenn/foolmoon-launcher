@@ -47,7 +47,7 @@ const POINT: &[&str] = &[
 const SONG: &[&str] = &["sarki", "sarkiyi", "sarkinin", "sarkisini", "parca", "parcayi", "parcanin", "parcasini", "song", "song's", "track"];
 const MUSIC: &[&str] = &["muzik", "muzigi", "muzigin", "muzigini", "music"];
 const VIDEO: &[&str] = &["video", "videoyu", "videonun", "videosunu", "klip", "klibi", "klibin", "klibini", "clip", "video's"];
-const PAGE: &[&str] = &["web", "websitesindeki", "internetteki", "sayfasindaki", "sayfasindan", "sitesindeki", "sitesinden", "sekmesindeki", "sekmesinden", "sayfadan", "sekmeden", "siteden", "sekme", "sekmeyi", "sekmenin", "sekmedekini", "sayfa", "sayfayi", "sayfanin", "sayfadakini", "tab", "page", "tab's", "page's"];
+const PAGE: &[&str] = &["web", "websitesindeki", "internetteki", "sayfasindaki", "sayfasindan", "sitesindeki", "sitesinden", "sekmesindeki", "sekmesinden", "sayfadan", "sekmeden", "siteden", "sekme", "sekmeyi", "sekmenin", "sekmedekini", "sayfa", "sayfayi", "sayfanin", "sayfadakini", "tab", "page", "tab's", "page's", "browser", "browser's"];
 const SOUND: &[&str] = &["sesini", "sesi", "ses", "sound", "audio"];
 const MP3: &[&str] = &["mp3u", "mp3", "mp3'unu", "mp3unu", "mp3'u", "mp3e", "mp3'e", "em-pe-uc"];
 const MP4: &[&str] = &["mp4u", "mp4", "mp4'unu", "mp4unu", "mp4'u"];
@@ -93,7 +93,7 @@ pub fn asked(t: &[String], as_said: &[String]) -> Option<Grab> {
     let audio = !mp4 && (mp3 || sound || of_song || (music && !song) || (song && !video));
     let known = |w: &str| [FILL, POINT, SONG, MUSIC, VIDEO, PAGE, SOUND, MP3, MP4].iter().any(|l| is(l, w));
     let rest: Vec<usize> = body.clone().filter(|i| !known(&t[*i])).collect();
-    if rest.is_empty() {
+    if rest.iter().all(|i| matches!(t[*i].as_str(), "from" | "in" | "off")) {
         let what = if song || (music && !video && !page) { What::Song } else if video || page { What::Page } else { What::This };
         return (what != What::This || points).then_some(Grab { what, audio, open });
     }
@@ -273,6 +273,8 @@ mod tests {
         assert_eq!(of("bu videoyu indir ve aç"), g(What::Page, false, true));
         assert_eq!(of("çalan şarkıyı indirip aç"), g(What::Song, true, true));
         assert_eq!(of("download this video and open it"), g(What::Page, false, true));
+        assert_eq!(of("download the video open in my browser"), g(What::Page, false, false));
+        assert_eq!(of("download the video from my browser as mp3"), g(What::Page, true, false));
         assert_eq!(of("bunu indir"), g(What::This, false, false));
         assert_eq!(of("bunu mp3 indir"), g(What::This, true, false));
         assert_eq!(of("bu şarkının klibini indir"), g(What::Song, false, false));
