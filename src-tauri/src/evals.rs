@@ -84,7 +84,7 @@ pub fn quick_label(text: &str) -> Option<&'static str> {
         Intent::Weather { .. } => "weather",
         Intent::Calc { .. } => "calc",
         Intent::CloseApp(_) => "close_app",
-        Intent::ToolWith(name, _) => name,
+        Intent::ToolWith(name, _) | Intent::Plain(name, _) => name,
         Intent::WinSettings(_) => "win_settings",
         Intent::Keys(_) => "keys",
         Intent::Convert { .. } => "convert",
@@ -256,6 +256,18 @@ mod tests {
                 assert!(c.tools.iter().flatten().any(|t| !tools[t][k].is_null()), "{}: none of its tools takes {k}", c.id);
             }
         }
+    }
+
+    /// What is made of every line of a file without a model, to see what is left for one: FOOLMOON_ASKS is the file, FOOLMOON_OUT where it goes.
+    #[test]
+    #[ignore]
+    fn what_is_done_without_a_model() {
+        let asks = std::fs::read_to_string(std::env::var("FOOLMOON_ASKS").unwrap()).unwrap();
+        let out: Vec<String> = asks.lines().filter(|l| !l.trim().is_empty()).map(|l| {
+            let quick = if crate::undo::is_request(l) { Some("undo".to_string()) } else { crate::intent::parse(l).map(|i| format!("{i:?}")) };
+            json!({"say": l, "quick": quick}).to_string()
+        }).collect();
+        std::fs::write(std::env::var("FOOLMOON_OUT").unwrap(), out.join("\n")).unwrap();
     }
 
     #[test]

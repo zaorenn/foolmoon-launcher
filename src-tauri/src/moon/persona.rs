@@ -66,6 +66,9 @@ pub(super) fn context_note(text: &str) -> String {
         }
     }
     parts.extend(crate::meant::note(text));
+    if let Some(tool) = crate::fixes::tool_for(text).filter(|t| crate::perms::refused(t).is_none()) {
+        parts.push(format!("the tool for this is {tool}: call it now, and do not ask back what the user already said"));
+    }
     if let Some((what, err)) = take_fail() {
         parts.push(format!(
             "your last attempt did not work: {what} failed with \"{err}\". If this message explains how to do it or corrects you, do it that way, and once it works save the lesson with learn"

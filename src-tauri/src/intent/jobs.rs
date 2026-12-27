@@ -23,7 +23,7 @@ enum Do {
 }
 /// Why it is not done here.
 #[derive(Debug, PartialEq)]
-enum Not {
+pub(super) enum Not {
     /// The big model's.
     Mine,
     /// This part was not said: (its name, the question).
@@ -789,7 +789,7 @@ fn turkish_words(s: &str) -> bool {
 }
 
 /// What was said without the ending after its mark: "Spotify'ı", "Ece'nin", "Mark's".
-fn stem(s: &str) -> String {
+pub(super) fn stem(s: &str) -> String {
     let s = s.trim().trim_matches(['"', '“', '”', '.', ',', '?', '!']).replace(['’', '‘'], "'");
     match s.rsplit_once('\'') {
         Some((a, e)) if !a.is_empty() && e.chars().count() <= 5 && !e.contains(' ') => a.trim_start_matches('\'').to_string(),
@@ -1141,13 +1141,13 @@ fn is_folder(said: &str) -> Plan {
     }
 }
 /// A name that can be a file's or a folder's, and nothing but a name.
-fn file_name(said: &str) -> Result<String, Not> {
+pub(super) fn file_name(said: &str) -> Result<String, Not> {
     let n = said.trim().trim_matches(['"', '“', '”', '\'']).trim_end_matches('.');
     let ok = !n.is_empty() && n.chars().count() <= 120 && !n.chars().any(|c| c.is_control() || "\\/:*?\"<>|".contains(c)) && n != "..";
     if ok { Ok(n.into()) } else { Err(Not::Mine) }
 }
 
-fn format_of(said: &str) -> Option<&'static str> {
+pub(super) fn format_of(said: &str) -> Option<&'static str> {
     const KINDS: &[&str] = &["png", "jpg", "webp", "bmp", "gif", "ico", "tiff", "mp3", "wav", "m4a", "ogg", "flac", "mp4", "mkv", "webm", "mov", "avi"];
     let low = norm(said).replace('’', "'");
     low.split(|c: char| !c.is_alphanumeric()).find_map(|w| match w {
@@ -1160,7 +1160,7 @@ fn format_of(said: &str) -> Option<&'static str> {
 }
 
 /// "kontrol c", "alt tab", "esc'ye", "enter": as the keyboard is pressed here.
-fn keys_of(said: &str) -> Option<String> {
+pub(super) fn keys_of(said: &str) -> Option<String> {
     const NAMES: &[(&str, &str)] = &[
         ("yukari ok", "up"), ("asagi ok", "down"), ("sol ok", "left"), ("sag ok", "right"), ("up arrow", "up"), ("down arrow", "down"), ("left arrow", "left"), ("right arrow", "right"), ("page up", "pageup"), ("page down", "pagedown"), ("sayfa yukari", "pageup"), ("sayfa asagi", "pagedown"), ("sayfa yukariya", "pageup"), ("sayfa asagiya", "pagedown"), ("geri", "backspace"), ("geri silme", "backspace"), ("geri tusu", "backspace"),
         ("kontrol", "ctrl"), ("control", "ctrl"), ("windows", "win"), ("escape", "esc"), ("kacis", "esc"), ("bosluk", "space"), ("space bar", "space"), ("spacebar", "space"), ("sekme", "tab"), ("silme", "delete"), ("giris", "enter"), ("return", "enter"), ("yukari", "up"), ("asagi", "down"),

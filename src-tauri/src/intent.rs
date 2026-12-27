@@ -5,6 +5,7 @@
 //! "yapılacaklara süt ekle" or "videoyu durdur" work instantly, the same way every time, and even
 //! when no local model is installed. Anything that does not clearly match goes on to the model.
 
+pub(crate) mod aim;
 mod days;
 mod free;
 mod jobs;
@@ -14,6 +15,8 @@ use crate::system::Timer;
 
 #[derive(Debug, PartialEq)]
 pub enum Intent {
+    /// A tool with all it needs, read from the shape of the sentence (aim.rs).
+    Plain(&'static str, serde_json::Value),
     Timer { secs: u64, label: String },
     /// `day`: days from today, or None for "the next time the clock shows h:m". `weekday`: the
     /// day of the week it was asked for ("pazartesi 9'da"), Monday 0: the next one at h:m.
@@ -316,7 +319,9 @@ pub fn cancel_text(which: &str) -> Result<String, String> {
     let list = crate::system::timers();
     let hits = matching(&list, which, local_text);
     if hits.is_empty() {
-        return Err(if tr { "Eşleşen zamanlayıcı ya da alarm yok.".into() } else { "No timer or alarm matches that.".into() });
+        let all: Vec<String> = list.iter().map(|t| format!("{} ({})", t.label, local_text(t.ends))).collect();
+        let more = if all.is_empty() { String::new() } else if tr { format!(" Kurulu olanlar: {}.", all.join(", ")) } else { format!(" Set now: {}.", all.join(", ")) };
+        return Err(if tr { format!("Eşleşen zamanlayıcı ya da alarm yok.{more}") } else { format!("No timer or alarm matches that.{more}") });
     }
     for t in &hits {
         crate::system::cancel_timer(app, t.id);
@@ -2868,6 +2873,10 @@ pub fn parse(text: &str) -> Option<Intent> {
     let has = |w: &str| low.contains(w);
     let word = |w: &str| t.iter().any(|x| x == w);
 
+    // said whole, from its first word to its last
+    if let Some((name, args)) = aim::direct(text).filter(|_| bare_tool(&t).is_none()) {
+        return Some(Intent::Plain(name, args));
+    }
     if let Some(a) = crate::style::parse(text) {
         return Some(Intent::Style(a));
     }
@@ -3174,6 +3183,10 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
             if let Some(g) = names.iter().find_map(|n| crate::games::named(&games, n)) {
                 return Some(call("start_game", serde_json::json!({ "name": g.name })));
             }
+            // a name that failed before and what it turned out to mean
+            if let Some(right) = names.iter().find_map(|n| crate::fixes::app(n)) {
+                return Some(call("open_app", serde_json::json!({ "name": right })));
+            }
             // "netflix'i aç" with no Netflix app: its website
             let url = names.iter().find_map(|n| site(n))?;
             call("open_url", serde_json::json!({ "url": url }))
@@ -3292,6 +3305,14 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
             let apps = app?.try_state::<std::sync::Arc<crate::apps::Apps>>();
             let a = apps.as_ref().and_then(|apps| names.iter().find_map(|n| apps.named(n)))?;
             (a.name.clone(), Ok(t(&format!("{} açık değil.", a.name), &format!("{} isn't open.", a.name))))
+        }
+        Intent::Plain(name, args) => {
+            let args = crate::tools::typed_args(name, args);
+            if !aim::ready(name, &args) {
+                return None;
+            }
+            let (title, r) = call(name, args.clone());
+            (title, r.map(|s| aim::heard(name, &args).unwrap_or(s)))
         }
         Intent::ToolWith(name, args) => {
             let query = args.iter().find(|(k, _)| *k == "query").map(|(_, v)| v.clone()).unwrap_or_default();
@@ -3618,6 +3639,7 @@ pub fn explain(text: &str) -> serde_json::Value {
                 None => return serde_json::Value::Null,
             }
         }
+        Some(Intent::Plain(name, args)) => crate::tools::describe(name, &args).0,
         Some(Intent::ToolWith(name, args)) => crate::tools::describe(name, &args.into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>().into()).0,
         Some(Intent::WinSettings(key)) => win_page(key, tr).3,
         Some(Intent::Keys(combo)) => keys_said(combo, tr).2,

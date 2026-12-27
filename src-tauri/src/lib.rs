@@ -42,6 +42,7 @@ mod engine;
 mod fg;
 mod games;
 mod files;
+mod fixes;
 mod find;
 mod everything;
 mod family;

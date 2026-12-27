@@ -26,6 +26,7 @@ use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW,
 mod browser;
 mod files;
 mod music;
+mod office;
 mod paper;
 mod schema;
 mod shell;
@@ -174,6 +175,14 @@ fn without_browser(call_id: &str, name: &str, a: &Value) -> Option<Result<String
 }
 
 /// Runs one tool call. Ok/Err text both go back to the model.
+/// `why` with what there is instead, for a model to choose from.
+fn with_list(why: String, head: String, all: &[String]) -> String {
+    if all.is_empty() { why } else { format!("{why} {head}: {}.", all.join(", ")) }
+}
+fn open_now(why: String) -> String {
+    with_list(why, t("Açık olanlar", "Open now"), &crate::procs::open_names())
+}
+
 pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
     if crate::computer::describe(name, a).is_some() {
         return crate::computer::run(call_id, name, a);
@@ -229,7 +238,13 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         "open_app" => open_app(s(a, "name")),
         "start_game" => crate::games::start(call_id, s(a, "name"), a["wait"].as_bool().unwrap_or(true), a["minutes"].as_u64().unwrap_or(6)),
         "list_games" => Ok(crate::games::list_text()),
-        "list_dir" => list_dir(&path(s(a, "path"))?),
+        "list_dir" => {
+            let p = office::meant(path(s(a, "path"))?);
+            if !p.exists() {
+                return Err(office::gone(&p));
+            }
+            list_dir(&p)
+        }
         "make_dir" => {
             let p = path(s(a, "path"))?;
             let made = crate::undo::first_missing(&p);
@@ -241,6 +256,9 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         }
         "move_path" | "copy_path" => {
             let from = path(s(a, "from"))?;
+            if !from.exists() {
+                return Err(office::gone(&from));
+            }
             let (text, target) = move_copy(name == "copy_path", &from, &path(s(a, "to"))?)?;
             let op = if name == "copy_path" { crate::undo::Op::Created { path: target } } else { crate::undo::Op::Moved { from, to: target } };
             crate::undo::record(&describe(name, a).0, op);
@@ -249,7 +267,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         "delete_path" => {
             let p = path(s(a, "path"))?;
             if !p.exists() {
-                return Err(t(&format!("Bulunamadı: {}", p.display()), &format!("Not found: {}", p.display())));
+                return Err(office::gone(&p));
             }
             if p.parent().is_none() || p == home() || folders().iter().any(|f| f.2 == p) {
                 return Err(t("Bu klasör silinemez.", "That folder cannot be deleted."));
@@ -312,7 +330,16 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             crate::code::git_commit(&f, s(a, "message"))
         }
         "read_text" => {
-            let p = path(s(a, "path"))?;
+            let p = office::meant(path(s(a, "path"))?);
+            if !p.exists() {
+                return Err(office::gone(&p));
+            }
+            if p.is_dir() {
+                return Err(t("Bu bir klasör; içindekiler için list_dir kullan.", "That is a folder; use list_dir for what is in it."));
+            }
+            if let Some(r) = office::read(&p) {
+                return r.map(|x| if x.chars().count() > 20_000 { format!("{}\n[...]", x.chars().take(20_000).collect::<String>()) } else { x });
+            }
             // 20 000 characters are shown at most; a few megabytes are plenty to find them
             let mut bytes = Vec::new();
             std::fs::File::open(&p).and_then(|f| std::io::Read::read_to_end(&mut std::io::Read::take(f, 4 << 20), &mut bytes)).map_err(|e| e.to_string())?;
@@ -373,9 +400,9 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         "word_write" => paper::word_write(call_id, a),
         "word_add" => paper::word_add(call_id, a),
         "open_path" => {
-            let p = path(s(a, "path"))?;
+            let p = office::meant(path(s(a, "path"))?);
             if !p.exists() {
-                return Err(t(&format!("Bulunamadı: {}", p.display()), &format!("Not found: {}", p.display())));
+                return Err(office::gone(&p));
             }
             // opening a program or a script runs it
             if !only_shown(&p) || p.to_string_lossy().starts_with("\\\\") {
@@ -385,11 +412,14 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             Ok(t(&format!("Açıldı: {}", p.display()), &format!("Opened {}", p.display())))
         }
         "reveal_path" => {
-            let p = path(s(a, "path"))?;
+            let p = office::meant(path(s(a, "path"))?);
+            if !p.exists() {
+                return Err(office::gone(&p));
+            }
             crate::shell::reveal(&p)?;
             Ok(t("Explorer'da gösterildi.", "Shown in Explorer."))
         }
-        "convert_file" => convert(call_id, &path(s(a, "path"))?, s(a, "format"), s(a, "output")),
+        "convert_file" => convert(call_id, &office::meant(path(s(a, "path"))?), s(a, "format"), s(a, "output")),
         "download_media" => download(call_id, s(a, "url"), s(a, "kind") == "audio", s(a, "folder")),
         "media" if s(a, "action") == "set-output" => outputs(Some(s(a, "device"))),
         "media" if s(a, "action") == "list-outputs" => outputs(None),
@@ -455,9 +485,9 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
         "close_app" => {
             // closing can lose unsaved work: always a short yes/no first
             ask(call_id, name, a)?;
-            crate::procs::close(s(a, "name"), b(a, "force"), tr())
+            crate::procs::close(s(a, "name"), b(a, "force"), tr()).map_err(open_now)
         }
-        "focus_app" => crate::procs::focus(s(a, "name"), tr()),
+        "focus_app" => crate::procs::focus(s(a, "name"), tr()).map_err(open_now),
         "pc_slow" => Ok(crate::slow::said(&crate::slow::look(), tr())),
         "system_info" => Ok(crate::procs::system_text(tr())),
         "note_add" if crate::moonnotes::capture(s(a, "text")) => Ok(t("MoonNotes'ta Gelen kutusu'na eklendi.", "Added to the Inbox in MoonNotes.")),
@@ -495,7 +525,10 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             Ok(if list.is_empty() { t("Yapılacaklar listesi boş.", "The to-do list is empty.") } else { list.join("\n") })
         }
         "todo_done" => {
-            let x = crate::notes::complete(s(a, "item")).ok_or_else(|| t("Böyle açık bir görev yok.", "No open to-do matches that."))?;
+            let x = crate::notes::complete(s(a, "item")).ok_or_else(|| {
+                let open: Vec<String> = crate::notes::todos().into_iter().filter(|x| !x.done).take(12).map(|x| x.text).collect();
+                with_list(t("Böyle açık bir görev yok.", "No open to-do matches that."), t("Açık görevler", "Open to-dos"), &open)
+            })?;
             crate::undo::record(&describe(name, a).0, crate::undo::Op::TodoDone { id: x.id.clone() });
             Ok(t(&format!("Tamamlandı: {}", x.text), &format!("Done: {}", x.text)))
         }
@@ -640,7 +673,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             Ok(if said.is_empty() { t("(Ajan bir şey söylemeden bitirdi.)", "(The agent finished without saying anything.)") } else { said })
         }
         "wait_for_user" => crate::moon::wait_for(call_id, s(a, "what"), s(a, "done_when")),
-        _ => Err(format!("unknown tool: {name}")),
+        _ => Err(with_list(t(&format!("{name} diye bir araç yok."), &format!("There is no tool called {name}.")), t("Şunlardan biri olabilir", "It may be one of"), &crate::fixes::nearest(&name.replace(['_', '-', '.'], " "), tool_names(), 5))),
     }
 }
 

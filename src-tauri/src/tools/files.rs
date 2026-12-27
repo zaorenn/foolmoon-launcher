@@ -72,7 +72,7 @@ pub(super) const IMAGES: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "gif",
 
 pub(super) fn convert(call_id: &str, input: &Path, format: &str, output: &str) -> Result<String, String> {
     if !input.is_file() {
-        return Err(t(&format!("Dosya bulunamadı: {}", input.display()), &format!("File not found: {}", input.display())));
+        return Err(office::gone(input));
     }
     let fmt = format.trim().trim_start_matches('.').fold();
     if fmt.is_empty() || !fmt.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -91,6 +91,12 @@ pub(super) fn convert(call_id: &str, input: &Path, format: &str, output: &str) -
             _ => img,
         };
         img.save(&out).map_err(|e| e.to_string())?;
+        crate::undo::record(&format!("{} → {}", input.display(), out.display()), crate::undo::Op::Created { path: out.clone() });
+        crate::cards::file(&out);
+        return Ok(t(&format!("Dönüştürüldü: {}", out.display()), &format!("Converted: {}", out.display())));
+    }
+    if fmt == "pdf" && office::PAPERS.contains(&src.as_str()) {
+        office::to_pdf(input, &out)?;
         crate::undo::record(&format!("{} → {}", input.display(), out.display()), crate::undo::Op::Created { path: out.clone() });
         crate::cards::file(&out);
         return Ok(t(&format!("Dönüştürüldü: {}", out.display()), &format!("Converted: {}", out.display())));

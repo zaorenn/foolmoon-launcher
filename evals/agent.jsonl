@@ -58,13 +58,13 @@
 {"id":"app-4","say":"Discord'u açar mısın","quick":"open_app"}
 {"id":"app-5","say":"Chrome'u kapat","quick":"close_app"}
 {"id":"app-6","say":"hangi uygulamalar açık","quick":"list_running_apps"}
-{"id":"app-7","say":"Visual Studio Code'u öne getir","tool":["focus_app","open_app"],"args":{"name":"~code"}}
+{"id":"app-7","say":"Visual Studio Code'u öne getir","quick":"focus_app"}
 {"id":"app-8","say":"bilgisayarda hangi oyunlar yüklü","quick":"list_games"}
 {"id":"game-1","say":"Minecraft'ı başlat","quick":"open_app"}
 {"id":"files-1","say":"masaüstümde neler var","tool":["list_dir","find_files"]}
 {"id":"files-2","say":"indirilenler klasöründe pdf dosyalarını bul","tool":["find_files","list_dir"]}
 {"id":"files-3","say":"masaüstüne alisveris.txt diye bir dosya oluştur, içine süt ve ekmek yaz","tool":"write_text","args":{"path":"~alisveris.txt","content":"~süt"}}
-{"id":"files-4","say":"belgelerimde Projeler diye bir klasör oluştur","tool":"make_dir","args":{"path":"~projeler"}}
+{"id":"files-4","say":"belgelerimde Projeler diye bir klasör oluştur","quick":"make_dir"}
 {"id":"files-5","say":"masaüstündeki rapor.docx dosyasını pdf'e çevir","tool":"convert_file","args":{"path":"~rapor.docx"}}
 {"id":"files-6","say":"indirilenleri dosya gezgininde göster","tool":["open_path","reveal_path"]}
 {"id":"files-7","say":"geri dönüşüm kutusunu boşalt","quick":"empty_recycle_bin"}
@@ -117,3 +117,13 @@
 {"id":"wait-3","say":"pil dolunca haber ver","quick":"wait"}
 {"id":"wait-4","say":"neyi bekliyorsun","quick":"waits"}
 {"id":"wait-5","say":"Blender’daki işim sürüyor, tamamlandığı anda makineyi uyutuver","tool":"wait_for"}
+{"id":"aim-1","say":"D:\\eski.txt dosyasını sil","quick":"delete_path"}
+{"id":"aim-2","say":"panomda ne yazıyor","quick":"clipboard_get"}
+{"id":"aim-3","say":"şunu unutma: kız kardeşimin adı Elif","quick":"remember"}
+{"id":"aim-4","say":"WhatsApp'tan Ece'ye \"yarım saate oradayım\" yaz","quick":"send_message"}
+{"id":"aim-5","say":"tarayıcıda \"ikinci el gitar\" arama sonuçlarını aç","quick":"open_search_page"}
+{"id":"aim-6","say":"seçtiğim yazıyı çevir","tool":"selected_text"}
+{"id":"aim-7","say":"ben Steam'e giriş yapana kadar bekle","tool":"wait_for_user"}
+{"id":"aim-8","say":"bu bilgisayarda hangi tarayıcılar kurulu","tool":"list_browsers"}
+{"id":"aim-9","say":"internette ara: 2026 Dünya Kupası'nı kim kazandı","tool":"search_web"}
+{"id":"aim-10","say":"dün akşam o videoyu indirmiştim, çok güzeldi","tool":null}

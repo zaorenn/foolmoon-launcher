@@ -668,6 +668,9 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
     }
     let step = if own { Step::AsSaid } else { crate::meant::take(text, crate::intent::doable) };
     let mut learn: Option<(&str, &str)> = None;
+    if let Step::Ask { said, .. } | Step::Fix { said, .. } = &step {
+        crate::memory::drop_way(said);
+    }
     let quick = if let Step::Ask { said, request } = &step {
         // what it did wrong is taken back before it asks
         let back = crate::undo::undo_this(request);
@@ -871,6 +874,10 @@ pub(crate) fn run_on(base: &str, model: &str, text: &str) -> Result<String, Stri
     *TURN_MODEL.guard() = (base.clone(), model.clone());
     let mut msgs = start_of_turn();
     *ASKED.guard() = text.to_string();
+    // work on code has tools of its own, there only when they are needed
+    if crate::fixes::tool_for(text).is_some_and(|t| crate::intent::aim::CODING.contains(&t.as_str())) {
+        crate::code::enable();
+    }
     msgs.push(json!({"role":"user","content": format!("{}\n{text}", context_note(text))}));
     if let Some((url, read)) = take_attached() {
         with_picture(&mut msgs, &url, &|| read.clone(), text, Seen::Part);
@@ -905,6 +912,12 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
     // the same call with the same arguments, counted, so a model stuck in a loop is told to stop
     let mut repeats: HashMap<String, u32> = HashMap::new();
     let mut pressed = false;
+    // the tool these words are plainly about, which a small model names and then does not call
+    let asked = ASKED.guard().clone();
+    let aim = crate::fixes::tool_for(&asked).filter(|t| t != "look_up" && crate::perms::refused(t).is_none());
+    // it went wrong on the way, and the tools that did something in the end
+    let mut stumbled = false;
+    let mut did: Vec<(String, String)> = Vec::new();
     while round < rounds {
         round += 1;
         if cancelled() {
@@ -914,7 +927,8 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
         if cancelled() && calls.is_empty() && said.trim().is_empty() {
             return Ok("cancelled".into());
         }
-        if calls.is_empty() && !pressed && !cancelled() && announces(&said) {
+        let idle = aim.is_some() && !turn.iter().any(|m| m["role"] == "tool");
+        if calls.is_empty() && !pressed && !cancelled() && (idle || announces(&said)) {
             // "Minecraft'ı başlatıyorum." and nothing called: after list_games Qwen 3.5 9B ended
             // the round so two times in six, and no game started. The round is asked for again as
             // it was, with a tool call required (start_game six times in six). A required call
@@ -924,7 +938,10 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             emit_update(json!({"sessionUpdate":"agent_message_reset"}));
             let seen = |c: &Call| repeats.contains_key(&format!("{}:{}", c.name, crate::tools::typed_args(&c.name, parse_args(&c.args))));
             match complete_calling(&base, &model, msgs) {
-                Ok((s, c)) if !c.iter().all(seen) => (said, calls) = (s, c),
+                Ok((s, c)) if !c.iter().all(seen) => {
+                    stumbled = true;
+                    (said, calls) = (s, c);
+                }
                 _ => {
                     emit_update(json!({"sessionUpdate":"agent_message_reset"}));
                     say_chunk(&said);
@@ -961,6 +978,7 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             };
             if let Some(why) = why {
                 checked = true;
+                stumbled = true;
                 emit_update(json!({"sessionUpdate":"agent_message_reset"}));
                 msgs.push(json!({"role":"assistant","content": said}));
                 msgs.push(json!({"role":"user","content": format!("(FoolMoon check: {why}. Never say something is done unless a tool result in this task says so. If the user asked for an action, do it now with your tools; if you cannot, say honestly in one or two sentences what you could not do and the next step: connecting a service, installing something, or letting you do it with the mouse and keyboard. If you meant something done earlier in this conversation, say so plainly.)")}));
@@ -976,7 +994,18 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             }
             turn.push(a);
             remember(std::mem::take(turn));
+            // one tool did it, after a false start: the next time these words name it
+            if let ([(tool, title)], true, None) = (did.as_slice(), stumbled && !crate::guard::read_outside(), &failed) {
+                if crate::fixes::tool_for(&asked).as_deref() != Some(tool) {
+                    crate::fixes::way(&asked, tool, title);
+                }
+            }
             return Ok("end_turn".into());
+        }
+        for c in &mut calls {
+            if let Some(n) = crate::tools::meant_tool(&c.name) {
+                c.name = n;
+            }
         }
         let a = json!({"role":"assistant","content": if said.is_empty() { Value::Null } else { Value::String(said.clone()) },
             "tool_calls": calls.iter().map(|c| json!({"id": c.id, "type":"function","function":{"name": c.name, "arguments": parse_args(&c.args).to_string()}})).collect::<Vec<_>>()});
@@ -1029,6 +1058,15 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             };
             tool_done(&c.id, ok, &out.chars().take(600).collect::<String>());
             fetched |= ok && fetches(&c.name);
+            if ok {
+                crate::fixes::worked(&c.name, &args, &asked, crate::guard::read_outside());
+                if !did.iter().any(|d| d.0 == c.name) {
+                    did.push((c.name.clone(), title));
+                }
+            } else {
+                stumbled = true;
+                crate::fixes::failed(&c.name, &args, &asked);
+            }
             if !ok {
                 *failed = Some((c.name.clone(), call_text(&c.name, &args), out.chars().take(200).collect()));
             } else if failed.as_ref().is_some_and(|f| f.0 == c.name) {
@@ -1059,12 +1097,14 @@ pub(super) fn one_tool(id: &str, name: &str, args: &Value) -> (bool, String, Str
         let q = crate::tools::question(name, args);
         ask_permission(id, &crate::guard::warning(tr).map(|w| format!("{w} · {q}")).unwrap_or(q), crate::tools::describe(name, args).1, args)
     };
-    let res = if let Some(why) = crate::perms::refused(name) {
+    let res = if let Some(why) = crate::perms::refused(name).or_else(|| crate::tools::lacking(name, args)) {
         Err(why)
     } else if (crate::guard::needs_ok(name, args) || crate::perms::must_ask(name, args)) && !ask() {
         Err(if tr { "Kullanıcı izin vermedi.".to_string() } else { "The user denied permission.".to_string() })
     } else {
-        crate::tools::run(id, name, args).inspect(|_| crate::trophies::did("task", 1))
+        // a name that failed before is tried as what it turned out to mean
+        let again = |e: String| crate::fixes::known(name, args).filter(|_| !cancelled()).map_or(Err(e), |a| crate::tools::run(id, name, &a));
+        crate::tools::run(id, name, args).or_else(again).inspect(|_| crate::trophies::did("task", 1))
     };
     crate::cards::used(name);
     let (ok, out) = match res {

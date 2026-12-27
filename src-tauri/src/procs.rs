@@ -204,6 +204,14 @@ fn meant<T>(query: &str, all: Vec<T>, of: impl Fn(&T) -> (String, String)) -> (O
 fn meant_windows(query: &str) -> (Option<u8>, Vec<Win>) {
     meant(query, windows().into_iter().filter(|w| !protected(&w.exe)).collect(), |w| (w.exe.clone(), w.title.clone()))
 }
+/// The names of the programs with a window open, each once.
+pub(crate) fn open_names() -> Vec<String> {
+    let mut v: Vec<String> = windows().iter().filter(|w| !protected(&w.exe)).map(|w| if stem(&w.exe) == "applicationframehost" { w.title.trim().to_string() } else { app_name(&w.exe) }).filter(|n| !n.is_empty()).collect();
+    v.sort();
+    v.dedup();
+    v.truncate(20);
+    v
+}
 /// The windows that closing a program by this name would close, for the question before it.
 pub(crate) fn would_close(query: &str) -> Vec<String> {
     let mut v: Vec<String> = meant_windows(query).1.into_iter().map(|w| w.title).filter(|t| !t.trim().is_empty()).collect();

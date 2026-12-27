@@ -333,7 +333,10 @@ pub(super) fn open_app(name: &str) -> Result<String, String> {
     if crate::games::pick(&crate::games::installed(), name).is_some() {
         return crate::games::start("", name, false, 0);
     }
-    Err(t(&format!("\"{name}\" adında bir uygulama bulunamadı."), &format!("No app named \"{name}\" was found.")))
+    let all: Vec<String> = crate::moon::app().and_then(|app| app.try_state::<Arc<crate::apps::Apps>>()).map(|a| a.list().into_iter().map(|x| x.name).collect()).unwrap_or_default();
+    let games = crate::games::installed().into_iter().map(|g| g.name);
+    let near = crate::fixes::nearest(name, all.into_iter().chain(games), 5);
+    Err(with_list(t(&format!("\"{name}\" adında bir uygulama bulunamadı."), &format!("No app named \"{name}\" was found.")), t("Adı benzeyenler", "Installed with a name like it"), &near))
 }
 
 #[cfg(test)]

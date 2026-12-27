@@ -20,6 +20,10 @@ const MAX_LEN: usize = 300;
 /// The kind of something said and what was meant by it (meant.rs).
 pub const MEANT: &str = "meant";
 const MAX_MEANT: usize = 200;
+/// A name that failed and the one that worked, and the tool that did what a sentence asked (fixes.rs).
+pub const FIX: &str = "fix";
+pub const WAY: &str = "way";
+const MAX_FIXES: usize = 120;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Fact {
@@ -32,6 +36,9 @@ pub struct Fact {
     /// Of what was understood wrongly: the words the user said; `text` is what they meant.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub said: String,
+    /// Of a name that failed: what kind of thing it names. Of a sentence: the tool that did it; `text` is that tool in words.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub of: String,
 }
 
 static FACTS: Mutex<Option<Vec<Fact>>> = Mutex::new(None);
@@ -92,7 +99,7 @@ pub fn learn_meant(said: &str, text: &str) {
     }
     with(true, |facts| {
         facts.retain(|f| f.kind != MEANT || norm(&f.said) != norm(&said));
-        facts.push(Fact { text, at: crate::notes::now(), kind: MEANT.into(), said });
+        facts.push(Fact { text, at: crate::notes::now(), kind: MEANT.into(), said, of: String::new() });
         let mut over = facts.iter().filter(|f| f.kind == MEANT).count().saturating_sub(MAX_MEANT);
         facts.retain(|f| {
             let drop = over > 0 && f.kind == MEANT;
@@ -100,6 +107,53 @@ pub fn learn_meant(said: &str, text: &str) {
             !drop
         });
     });
+}
+
+fn learn_pair(kind: &str, of: &str, said: &str, text: &str) {
+    let (said, text) = (stored_form(said), stored_form(text));
+    if said.is_empty() || text.is_empty() {
+        return;
+    }
+    with(true, |facts| {
+        // a way is one for a sentence; a name may be that of an app and of a place
+        facts.retain(|f| f.kind != kind || norm(&f.said) != norm(&said) || (kind == FIX && f.of != of));
+        facts.push(Fact { text, at: crate::notes::now(), kind: kind.into(), said, of: of.into() });
+        let mut over = facts.iter().filter(|f| f.kind == kind).count().saturating_sub(MAX_FIXES);
+        facts.retain(|f| {
+            let drop = over > 0 && f.kind == kind;
+            over -= drop as usize;
+            !drop
+        });
+    });
+}
+
+/// `wrong` failed as the name of an `of` ("app", "place"…) and `right` worked.
+pub fn learn_fix(of: &str, wrong: &str, right: &str) {
+    learn_pair(FIX, of, wrong, right);
+}
+
+/// What worked in place of `name`.
+pub fn fixed(of: &str, name: &str) -> Option<String> {
+    let n = norm(name);
+    with(false, |facts| facts.iter().rev().find(|f| f.kind == FIX && f.of == of && norm(&f.said) == n && norm(&f.text) != n).map(|f| f.text.clone()))
+}
+
+/// `tool` did what was said in these words; `title` is that tool in words, for the list in Settings.
+pub fn learn_way(said: &str, tool: &str, title: &str) {
+    learn_pair(WAY, tool, said, title);
+}
+
+/// Every sentence with the tool that did it, the newest first.
+pub fn ways() -> Vec<(String, String)> {
+    with(false, |facts| facts.iter().rev().filter(|f| f.kind == WAY).map(|f| (f.said.clone(), f.of.clone())).collect())
+}
+
+/// The user says that what was done for these words was wrong.
+pub fn drop_way(said: &str) {
+    let n = norm(&stored_form(said));
+    if with(false, |facts| facts.iter().any(|f| f.kind == WAY && norm(&f.said) == n)) {
+        with(true, |facts| facts.retain(|f| f.kind != WAY || norm(&f.said) != n));
+    }
 }
 
 /// Every sentence that was understood wrongly, with what was meant, the newest first.
@@ -140,7 +194,7 @@ fn add_as(text: &str, kind: &str) -> Result<(), String> {
             // said again, or said again with more after it; one that only has the same words inside stays
             f.kind != kind || !key.strip_prefix(k.as_str()).is_some_and(|more| more.is_empty() || more.starts_with(' '))
         });
-        facts.push(Fact { text, at: crate::notes::now(), kind: kind.to_string(), said: String::new() });
+        facts.push(Fact { text, at: crate::notes::now(), kind: kind.to_string(), said: String::new(), of: String::new() });
         // the oldest of this kind go first
         let max = if kind == LESSON { MAX_LESSONS } else { MAX_FACTS };
         let mut over = facts.iter().filter(|f| f.kind == kind).count().saturating_sub(max);

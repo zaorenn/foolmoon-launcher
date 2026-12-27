@@ -95,10 +95,15 @@ fn archive(p: &Path) -> Option<Preview> {
     (n > 0).then(|| list(items))
 }
 
-/// The words of an office document, without opening the office.
+/// The words of an office document, without opening the office: `enough` of them for who asks.
+pub(crate) fn words_of(p: &Path, ext: &str, enough: usize) -> Option<String> {
+    read_office(p, ext, enough).map(|x| x.0)
+}
 fn words(p: &Path, ext: &str) -> Option<Preview> {
+    read_office(p, ext, 6000).map(|(text, pages)| Preview { kind: "text", text, pages, ..Default::default() })
+}
+fn read_office(p: &Path, ext: &str, enough: usize) -> Option<(String, usize)> {
     const MOST: usize = 24 << 20;
-    const ENOUGH: usize = 6000;
     let mut z = foolmoon_core::zip::Zip::open(p).ok()?;
     let mut parts: Vec<String> = match &ext[..1] {
         "d" => vec!["word/document.xml".into()],
@@ -112,14 +117,14 @@ fn words(p: &Path, ext: &str) -> Option<Preview> {
     let mut out = String::new();
     for n in parts {
         let Ok(b) = z.read(&n, MOST) else { continue };
-        plain(&String::from_utf8_lossy(&b), &mut out, ENOUGH);
-        if out.len() >= ENOUGH {
+        plain(&String::from_utf8_lossy(&b), &mut out, enough);
+        if out.len() >= enough {
             break;
         }
         out.push('\n');
     }
     let text = out.trim().to_string();
-    (!text.is_empty()).then(|| Preview { kind: "text", text, pages, ..Default::default() })
+    (!text.is_empty()).then_some((text, pages))
 }
 
 /// The text between tags; a paragraph, a cell or a table row ends a line.

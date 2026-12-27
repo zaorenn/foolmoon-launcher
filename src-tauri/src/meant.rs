@@ -107,7 +107,7 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 /// How many groups of three letters two sentences share, from 0 to 1.
-fn alike(a: &str, b: &str) -> f32 {
+pub fn alike(a: &str, b: &str) -> f32 {
     let cut = |s: &str| {
         let c: Vec<char> = format!(" {s} ").chars().collect();
         let mut v: Vec<[char; 3]> = c.windows(3).map(|w| [w[0], w[1], w[2]]).collect();

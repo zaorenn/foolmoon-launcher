@@ -10,16 +10,128 @@ pub(super) fn f(name: &str, desc: &str, props: Value, required: &[&str]) -> Valu
 /// often quote numbers, so "5" for an integer or "true" for a yes/no used to be skipped by tools
 /// that read `as_u64` / `as_bool` (start_game's minutes, click_text's nth, type_here's enter).
 pub fn typed_args(name: &str, mut args: Value) -> Value {
-    let all = schema();
-    let props = all.as_array().and_then(|a| a.iter().find(|t| t["function"]["name"] == name)).map(|t| t["function"]["parameters"]["properties"].clone());
-    if let (Some(Value::Object(props)), Some(obj)) = (props, args.as_object_mut()) {
+    let Some((props, need)) = takes(name) else { return args };
+    // {"arguments": {…}}: the call wrapped once more
+    if let Some(inner) = args.as_object().filter(|o| o.len() == 1).and_then(|o| o.iter().next()).filter(|(k, v)| v.is_object() && !props.contains_key(*k) && ["arguments", "args", "parameters", "params", "input"].contains(&k.as_str())).map(|x| x.1.clone()) {
+        args = inner;
+    }
+    if let Some(obj) = args.as_object_mut() {
+        renamed(obj, &props, &need);
         for (k, v) in obj.iter_mut() {
             if let Some(kind) = props.get(k).and_then(|p| p["type"].as_str()) {
                 *v = typed(kind, std::mem::take(v));
             }
+            if let Some(one) = props.get(k).and_then(|p| p["enum"].as_array()).and_then(|all| one_of(all, v)) {
+                *v = one;
+            }
         }
     }
     args
+}
+
+type Props = serde_json::Map<String, Value>;
+/// The arguments a tool has, and those it needs.
+fn takes(name: &str) -> Option<(Props, Vec<String>)> {
+    let all = schema();
+    let p = &all.as_array()?.iter().find(|t| t["function"]["name"] == name)?["function"]["parameters"];
+    let need = p["required"].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(str::to_string)).collect();
+    Some((p["properties"].as_object()?.clone(), need))
+}
+
+/// Other names small models give an argument.
+const ALSO: &[(&str, &[&str])] = &[
+    ("path", &["file", "file_path", "filepath", "filename", "file_name", "folder", "folder_path", "dir", "directory", "location"]),
+    ("folder", &["path", "dir", "directory", "project"]),
+    ("from", &["source", "src", "source_path", "path", "file"]),
+    ("to", &["destination", "dest", "target", "destination_path", "folder"]),
+    ("query", &["q", "search", "search_query", "text", "keywords", "topic", "song", "name", "title"]),
+    ("topic", &["query", "name", "text", "subject"]),
+    ("name", &["app", "app_name", "application", "program", "game", "title", "skill", "query"]),
+    ("text", &["content", "message", "value", "note", "task", "body", "string"]),
+    ("content", &["text", "body", "data"]),
+    ("url", &["link", "address", "href", "query", "site"]),
+    ("chat", &["to", "contact", "recipient", "person", "name", "channel"]),
+    ("place", &["city", "location", "name", "query"]),
+    ("fact", &["text", "content", "memory"]),
+    ("lesson", &["text", "content"]),
+    ("about", &["text", "query", "fact", "topic"]),
+    ("item", &["text", "task", "name", "title"]),
+    ("which", &["name", "label", "id", "timer"]),
+    ("keys", &["key", "shortcut", "combo", "hotkey"]),
+    ("duration", &["time", "length", "minutes"]),
+    ("time", &["at", "when", "hour"]),
+    ("script", &["command", "code", "cmd"]),
+    ("sentence", &["text", "what", "condition"]),
+    ("what", &["text", "message", "reason"]),
+    ("task", &["text", "prompt", "message", "question"]),
+    ("format", &["to", "target", "type", "extension"]),
+    ("message", &["text", "msg"]),
+    ("layout", &["position", "mode"]),
+    ("mode", &["theme", "value"]),
+    ("action", &["command", "type", "state"]),
+];
+
+/// An argument that is needed and not there takes the value given under another name, when the tool has no use for that name itself.
+fn renamed(obj: &mut Props, props: &Props, need: &[String]) {
+    let lacks = |obj: &Props| need.iter().filter(|n| obj.get(*n).is_none_or(Value::is_null)).cloned().collect::<Vec<_>>();
+    for want in lacks(obj) {
+        let other = ALSO.iter().find(|a| a.0 == want).and_then(|a| a.1.iter().find(|k| obj.contains_key(**k) && !props.contains_key(**k)));
+        // (minutes for a duration are minutes)
+        if let Some((k, v)) = other.and_then(|k| obj.remove(*k).map(|v| (*k, v))) {
+            let v = if want == "duration" && k == "minutes" { json!(format!("{}m", v.to_string().trim_matches('"'))) } else { v };
+            obj.insert(want, v);
+        }
+    }
+    // one is missing and one is left over: they are the same
+    let left: Vec<String> = obj.keys().filter(|k| !props.contains_key(*k)).cloned().collect();
+    if let ([want], [k]) = (lacks(obj).as_slice(), left.as_slice()) {
+        if let Some(v) = obj.remove(k) {
+            obj.insert(want.clone(), v);
+        }
+    }
+}
+
+/// The choice of `all` that `v` means: "Left_Half" is left-half, "left" only when one begins so.
+fn one_of(all: &[Value], v: &Value) -> Option<Value> {
+    let bare = |s: &str| s.trim().to_lowercase().replace(['_', ' '], "-");
+    let want = bare(v.as_str()?);
+    if want.is_empty() {
+        return None;
+    }
+    let same = all.iter().find(|x| x.as_str().is_some_and(|x| bare(x) == want));
+    let mut near = all.iter().filter(|x| x.as_str().is_some_and(|x| want.len() >= 3 && bare(x).starts_with(&want)));
+    same.or_else(|| near.next().filter(|_| near.next().is_none())).cloned()
+}
+
+/// What a call lacks, said so that the next one is right.
+pub fn lacking(name: &str, args: &Value) -> Option<String> {
+    // (these say themselves what is wrong with a paper)
+    if PAPER.contains(&name) || name.starts_with("mcp__") {
+        return None;
+    }
+    let (props, need) = takes(name)?;
+    let gone: Vec<&str> = need.iter().filter(|n| args[n.as_str()].is_null()).map(String::as_str).collect();
+    if gone.is_empty() {
+        return None;
+    }
+    let all = props.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
+    Some(super::t(&format!("Eksik: {}. {name} şunları alır: {all}. Kullanıcının cümlesinde varsa oradan al ve yeniden çağır.", gone.join(", ")), &format!("Missing: {}. {name} takes: {all}. Take it from what the user said, if it is there, and call again.", gone.join(", "))))
+}
+
+pub(super) fn tool_names() -> Vec<String> {
+    schema().as_array().into_iter().flatten().filter_map(|t| t["function"]["name"].as_str().map(str::to_string)).collect()
+}
+
+/// The tool a model means by a name it wrote a little differently ("functions.open_app", "openApp", "open-app"). None when it is right
+/// already, or no tool's.
+pub fn meant_tool(name: &str) -> Option<String> {
+    let all = tool_names();
+    if all.iter().any(|n| n == name) {
+        return None;
+    }
+    let bare = |s: &str| s.to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect::<String>();
+    let want = bare(name.rsplit(['.', ':', '/']).next().unwrap_or(name));
+    all.into_iter().find(|n| !want.is_empty() && bare(n) == want)
 }
 
 pub(super) fn typed(kind: &str, v: Value) -> Value {
@@ -168,7 +280,8 @@ pub fn schema_for_prompt(prompt: &str, model: &str, used: &[&str]) -> Value {
     if on.is_empty() {
         return full;
     }
-    let keep = |name: &str| CORE.contains(&name) || name.starts_with("mcp_") || name == "use_skill" || on.iter().any(|b| holds(b, name));
+    let aim = crate::fixes::tool_for(trimmed);
+    let keep = |name: &str| CORE.contains(&name) || aim.as_deref() == Some(name) || name.starts_with("mcp_") || name == "use_skill" || on.iter().any(|b| holds(b, name));
     Value::Array(arr.iter().filter(|t| keep(t["function"]["name"].as_str().unwrap_or(""))).cloned().collect())
 }
 
@@ -218,7 +331,7 @@ pub(super) fn base_schema() -> Value {
         f("copy_path", "Copy a file or folder.", json!({"from": str_("Source path"), "to": str_("Destination path or folder")}), &["from", "to"]),
         f("delete_path", "Move a file or folder to the Recycle Bin (asks the user).", json!({"path": str_("Path to delete")}), &["path"]),
         f("find_files", "Find files by name in the user's folders. Returns full paths.", json!({"query": str_("Part of the file name"), "limit": {"type":"integer","description":"Max results (default 20)"}}), &["query"]),
-        f("read_text", "Read a text file.", json!({"path": str_("File path")}), &["path"]),
+        f("read_text", "Read a text file, a Word, Excel or PowerPoint document or a PDF.", json!({"path": str_("File path")}), &["path"]),
         f("write_text", "Write a text file (asks before overwriting an existing file).", json!({"path": str_("File path"), "content": str_("Full text"), "append": {"type":"boolean","description":"Append instead of replacing"}}), &["path", "content"]),
         // every word here takes room from the conversation of a small model: as few as it can be used with
         f("word_write", "Write a Word document (.docx): homework, report, letter. The full text, without LaTeX or Markdown.", json!({"path": str_("New .docx"), "title": {"type":"string"}, "words": {"type":"integer","description":"Length the user asked for, else 0"}, "blocks": {"type":"array","description":"In order. heading, text: text. list: items. table: rows, the first is the head","items":{"type":"object","properties":{
@@ -226,7 +339,7 @@ pub(super) fn base_schema() -> Value {
         f("word_add", "Add paragraphs under headings of the document you just wrote.", json!({"path": {"type":"string"}, "add": {"type":"array","items":{"type":"object","properties":{"heading": {"type":"string"}, "text": {"type":"string"}},"required":["heading","text"]}}}), &["path", "add"]),
         f("open_path", "Open a file or folder with its default app.", json!({"path": str_("Path")}), &["path"]),
         f("reveal_path", "Show a file selected in File Explorer.", json!({"path": str_("Path")}), &["path"]),
-        f("convert_file", "Convert an image (png, jpg, webp, bmp, gif, ico, tiff) or an audio/video file (mp3, wav, m4a, ogg, flac, mp4, mkv, webm, gif...) to another format.", json!({"path": str_("Source file"), "format": str_("Target extension, e.g. png, mp3"), "output": str_("Optional output path")}), &["path", "format"]),
+        f("convert_file", "Convert an image, a sound or a video to another format, or a Word, Excel or PowerPoint document to pdf.", json!({"path": str_("Source file"), "format": str_("Target extension, e.g. png, mp3"), "output": str_("Optional output path")}), &["path", "format"]),
         f("download_media", "Download a video or its audio from YouTube or another site with yt-dlp.", json!({"url": str_("Video URL, or search words to take the first YouTube result, or \"open\" for the video on the page that is open in the browser, or \"playing\" for the song that is playing now"), "kind": json!({"type":"string","enum":["video","audio"],"description":"video = mp4, audio = mp3"}), "folder": str_("Optional target folder (default Downloads)")}), &["url"]),
         f("media", "Control music/video playback, volume and where the sound comes out (list-outputs, set-output with the device). pause (or stop) pauses whatever is playing, in any app or browser tab, and says what it paused; play resumes it. Use these rather than play-pause, which toggles.", json!({"action": json!({"type":"string","enum":["pause","play","stop","play-pause","next","previous","mute","unmute","volume-up","volume-down","set-volume","get-volume","list-outputs","set-output"]}), "percent": {"type":"integer","description":"For set-volume: 0-100"}, "device": {"type":"string","description":"For set-output: the device's name or its kind, e.g. headphones, speakers"}}), &["action"]),
         f("system_power", "Lock, sleep, restart, shut down or sign out (asks the user except for lock).", json!({"action": json!({"type":"string","enum":["lock","sleep","restart","shutdown","sign-out"]})}), &["action"]),
