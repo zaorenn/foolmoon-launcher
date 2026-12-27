@@ -14,6 +14,10 @@
 .ob .close:hover{background:rgb(var(--fill) / .1);color:var(--ink)}
 
 /* the setup's own notch */
+/* clear glass on a light ground: its words are dark, as in the small notch at the top */
+:root[data-light="1"] .ob .nl-pill:is(.m-glass,.m-frost){color:var(--ink)}
+:root:not([data-light="1"]) .ob .nl-pill.m-frost{background:rgb(240 235 240 / .12)}
+:root[data-light="1"] .ob :is(.desk-file,.desk-line){color:var(--ink);text-shadow:none}
 .nl-pill.topn{top:0;margin:0;translate:-50% 0;z-index:22;cursor:default;overflow:hidden;touch-action:auto;font-size:12px}
 .topn-in{position:relative;display:flex;flex:none;align-items:center;justify-content:center;width:max-content;white-space:nowrap;padding:0 6px}
 .topn button{flex:none;border:0;background:none;color:inherit;font:600 12px/1 var(--font);cursor:pointer}

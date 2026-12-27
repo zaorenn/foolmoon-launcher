@@ -106,7 +106,7 @@ for (const material of MATERIALS) test(`the launcher, the chat and the first run
   await page.addInitScript(m => { localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: m, anim: 'off' })); localStorage.setItem('fm.theme', 'new'); }, material);
   const wrong: string[] = [];
   // a step that still fades in is not judged by how pale it is meanwhile
-  const check = async (at: string) => { await page.waitForTimeout(250); await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), undefined, { timeout: 5000 }).catch(() => {}); 
+  const check = async (at: string) => { await page.waitForTimeout(at.startsWith('first run') ? 1800 : 250); await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), undefined, { timeout: 5000 }).catch(() => {}); 
     // (on a slow machine a word may still be coming up: what stays unreadable is wrong)
     let bad = (await look(page)).wrong;
     for (let i = 0; i < 6 && bad.length; i++) { await page.waitForTimeout(500); bad = (await look(page)).wrong; }

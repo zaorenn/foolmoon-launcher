@@ -10,7 +10,7 @@ const SOFT = new Set<keyof Pose>(['x', 'y', 's', 'yaw', 'pitch', 'roll', 'kx', '
 const FRAG = `#version 300 es
 precision highp float;
 out vec4 o;
-uniform vec2 R;uniform float T,PX,N;
+uniform vec2 R;uniform float T,PX,N,GR;
 uniform vec3 CA[6],CB[6];uniform vec4 MA,MB;uniform vec3 W; // wipe: x, y, radius
 uniform vec4 B1,B2,B3,A1,K1,K2,F1,F2,F3,P,V;uniform vec3 SUN,A2;uniform vec2 LOOK,E;
 #define BODY B1.x
@@ -151,7 +151,7 @@ vec4 thing(vec2 u,float s,vec2 f,float g,float gg,int steps){
   return vec4(c,cover);
 }
 void main(){
-  vec2 f=gl_FragCoord.xy;float g=grain(f);
+  vec2 f=gl_FragCoord.xy;float g=grain(f)*GR;
   // the wave a new colour comes with
   float wob=vn(f/R.y*2.4+T*.2)-.5,edge=length(f-W.xy)/R.x+wob*.05;bool nw=edge<W.z;
   if(nw){C=CB;M=MB;}else{C=CA;M=MA;}
@@ -184,6 +184,18 @@ void main(){
   if(FLARE>.004){vec2 q=u-vec2(0,.12*RING)-sd*1.12*max(BODY,.01);q*=s/R.y;float a=exp(-dot(q,q)*90.)+.16*exp(-length(q)*15.),b=.62*exp(-abs(q.y)*150.)*exp(-abs(q.x)*2.2)+.42*exp(-length(q)*7.)+.16*exp(-length(q)*2.6);col+=(mix(C[4],vec3(1),.4)*a+mix(C[2],C[3],.55)*b)*FLARE*(1.+g*.8);}
   o=vec4(col,1);
 }`.replace('A2_XY', 'E').replace('F1_K', 'A2.y');
+
+/** Lays a small picture over the whole canvas, smoothly and with fine grain, and a sharp one over that by K. */
+const LAY = `#version 300 es
+precision highp float;
+uniform sampler2D A,B;uniform float K;uniform vec2 S;out vec4 o;
+float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+vec3 soft(vec2 uv){vec2 q=vec2(textureSize(A,0)),p=uv*q-.5,i=floor(p),f=p-i,g=1.-f;
+  vec2 a=g*g*g/6.,b=(4.-6.*f*f+3.*f*f*f)/6.,c=(4.-6.*g*g+3.*g*g*g)/6.,d=f*f*f/6.,l=a+b,m=c+d,u=i-.5+b/l,v=i+1.5+d/m;
+  return (texture(A,vec2(u.x,u.y)/q+.0).rgb*l.x+texture(A,vec2(v.x,u.y)/q).rgb*m.x)*l.y+(texture(A,vec2(u.x,v.y)/q).rgb*l.x+texture(A,vec2(v.x,v.y)/q).rgb*m.x)*m.y;}
+void main(){vec2 p=gl_FragCoord.xy,uv=p/S;vec3 x=vec3(0);
+  if(K<1.){x=soft(uv);x+=(h(p)-.5)*(.012+.10*x);}
+  o=vec4(K>0.?mix(x,texture(B,uv).rgb,K):x,1);}`;
 
 export type Stage = {
   pose: (p: Partial<Pose>) => void;
@@ -233,6 +245,8 @@ export function startStage(canvas: HTMLCanvasElement | OffscreenCanvas, first: P
   // what one picture costs the processor, when the next may come, and how often it was too much
   let cost = 0, due = 0, drawn = 0, tired = 0;
   const dot = new Uint8Array(4);
+  /** How much moves by itself (the sun, the air): all of it at first, none once nobody has done anything for a while. */
+  let life = 1, busy = true;
   let old = first, cur = first, wipe = 9, from = { x: 0, y: 0 };
   let lx = 0, ly = 0, wx = 0, wy = 0, lid = 1, shut = 0;
   const wave = { x: 0.5, y: 0.5, r: 9, amp: 0 };
@@ -246,12 +260,13 @@ export function startStage(canvas: HTMLCanvasElement | OffscreenCanvas, first: P
 
   const colours = (n: string, p: Paint) => gl.uniform3fv(loc(n), [...p.ramp, p.ground].flat());
   const four = (n: string, a: number, b: number, c: number, d: number) => gl.uniform4f(loc(n), a, b, c, d);
-  const draw = () => {
-    const px = Math.min(2, box.dpr) * scale, w = Math.max(1, Math.round(box.w * px)), h = Math.max(1, Math.round(box.h * px)), q = now, live = mood.still ? 0 : 1;
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  /** The scene, `px` points to one of the page's, where the caller has said it goes. */
+  const paintAt = (px: number, w: number, h: number, grain: number, count: number) => {
+    const q = now, live = mood.still || soft ? 0 : life;
+    gl.useProgram(prog);
     gl.viewport(0, 0, w, h);
     gl.uniform2f(loc('R'), w, h);
-    gl.uniform1f(loc('T'), t); gl.uniform1f(loc('PX'), px); gl.uniform1f(loc('N'), steps);
+    gl.uniform1f(loc('T'), t); gl.uniform1f(loc('PX'), px); gl.uniform1f(loc('N'), count); gl.uniform1f(loc('GR'), grain);
     colours('CA', old); colours('CB', cur);
     gl.uniform4fv(loc('MA'), old.mat); gl.uniform4fv(loc('MB'), cur.mat);
     gl.uniform3f(loc('W'), from.x * px, h - from.y * px, wipe);
@@ -273,6 +288,79 @@ export function startStage(canvas: HTMLCanvasElement | OffscreenCanvas, first: P
     four('V', (view.x + view.w / 2) * px, h - (view.y + view.h / 2) * px, view.w / 2 * px, view.h / 2 * px);
     gl.uniform2f(loc('LOOK'), lx, ly);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  const many = (px: number) => [Math.max(1, Math.round(box.w * px)), Math.max(1, Math.round(box.h * px))] as const;
+  const fit = (w: number, h: number) => { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
+  const draw = () => { const px = Math.min(2, box.dpr) * scale, [w, h] = many(px); fit(w, h); paintAt(px, w, h, 1, steps); };
+
+  /* ---- without a graphics card: small and soft while it moves, whole and sharp once it rests ---- */
+  type Sheet = { tex: WebGLTexture; to: WebGLFramebuffer; w: number; h: number };
+  const sheet = (): Sheet => { const tex = gl.createTexture()!, to = gl.createFramebuffer()!; return { tex, to, w: 0, h: 0 }; };
+  const small = soft ? sheet() : null, whole = soft ? sheet() : null;
+  let lay: WebGLProgram | null = null;
+  if (soft) {
+    lay = gl.createProgram()!;
+    gl.attachShader(lay, made(gl.VERTEX_SHADER, '#version 300 es\nlayout(location=0) in vec2 p;void main(){gl_Position=vec4(p,0,1);}'));
+    gl.attachShader(lay, made(gl.FRAGMENT_SHADER, LAY));
+    gl.linkProgram(lay);
+    if (!gl.getProgramParameter(lay, gl.LINK_STATUS)) { console.warn('setup picture: ' + gl.getProgramInfoLog(lay)); return null; }
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  }
+  const onto = (x: Sheet, w: number, h: number) => {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, x.tex); gl.bindFramebuffer(gl.FRAMEBUFFER, x.to);
+    if (x.w === w && x.h === h) return;
+    x.w = w; x.h = h;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x.tex, 0);
+  };
+  /** Waits until what was asked for is drawn, and says how long it took. */
+  const spent = (began: number) => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); return performance.now() - began; };
+  const show = (k: number) => {
+    const [w, h] = many(Math.min(1.5, box.dpr));
+    fit(w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
+    gl.useProgram(lay);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small!.tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, k > 0 ? whole!.tex : small!.tex);
+    gl.uniform1i(gl.getUniformLocation(lay!, 'A'), 0); gl.uniform1i(gl.getUniformLocation(lay!, 'B'), 1);
+    gl.uniform1f(gl.getUniformLocation(lay!, 'K'), k); gl.uniform2f(gl.getUniformLocation(lay!, 'S'), w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  /** How far the sharp picture is: its next row (-1: something still moves), rows at a time, and how much of it shows. */
+  let row = -1, rows = 24, seen = 0, quiet = 0;
+  const softFrame = (n: number) => {
+    const dt = Math.min(0.3, (last ? n - last : 16) / 1000), began = performance.now();
+    last = n;
+    if (row < 0) {
+      t += dt;
+      const moving = !mood.still && step(dt), px = Math.min(1, box.dpr) * scale, [w, h] = many(px);
+      onto(small!, w, h); paintAt(px, w, h, 0, steps); show(0);
+      const took = spent(began);
+      if (++drawn > 2) cost = cost ? cost * 0.6 + took * 0.4 : took;
+      due = performance.now() + Math.max(10, Math.min(400, cost * 1.3));
+      if (cost > 26 && scale > 0.17) { scale *= 0.82; steps = Math.max(32, steps - 5); cost = 0; }
+      // (fewer points still cannot save it: the plain ground takes over)
+      else if (cost > 70) { if (++tired > 4) { dead = true; lost(); return; } } else tired = 0;
+      if (moving) quiet = n;
+      if (n - quiet > 140 || mood.still) { row = 0; seen = 0; }
+    } else if (row < many(Math.min(1.5, box.dpr))[1]) {
+      const px = Math.min(1.5, box.dpr), [w, h] = many(px);
+      onto(whole!, w, h);
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(0, row, w, rows);
+      paintAt(px, w, h, 1, 84);
+      gl.disable(gl.SCISSOR_TEST);
+      row += rows;
+      // as many rows at a time as leave the page its share
+      const took = spent(began);
+      rows = Math.max(4, Math.min(160, Math.round(rows * Math.min(2, Math.max(0.4, 22 / Math.max(1, took))))));
+      due = performance.now() + Math.min(200, took * 1.3);
+    } else if (seen < 1) {
+      seen = Math.min(1, seen + Math.max(0.12, dt / 0.35));
+      show(seen * seen * (3 - 2 * seen));
+      due = performance.now() + Math.min(60, spent(began) * 1.3);
+    } else { last = 0; return; }
+    raf = requestAnimationFrame(frame);
   };
   const cut = () => { waits.clear(); cues = []; led.clear(); fast = 1; started = new Set(); begun = new Map(); };
   /** The film's part in a step of time. */
@@ -319,42 +407,36 @@ export function startStage(canvas: HTMLCanvasElement | OffscreenCanvas, first: P
       if (Math.abs(want[k] - now[k]) > 0.0006 * unit || Math.abs(speed[k]) > 0.004 * unit) moving = true;
       else if (!led.has(k)) { now[k] = want[k]; speed[k] = 0; }
     }
-    return moving || cues.length > 0 || wipe < 2 || shut > 0 || wave.amp > 0 || Math.abs(1 - lid) > 0.01 || want.wave > 0.02;
+    return moving || cues.length > 0 || wipe < 2 || shut > 0 || wave.amp > 0 || Math.abs(1 - lid) > 0.01;
   };
   let before = 0;
   const frame = (n: number) => {
     raf = 0;
     if (dead) return;
+    if (soft) { if (n < due) raf = requestAnimationFrame(frame); else softFrame(n); return; }
     const calm = (n - woke) / 1000;
-    // when nothing happens the sky goes on at half the pace; behind another window it stops
-    if ((calm > 6 && n - before < 32) || (soft && n < due)) { raf = requestAnimationFrame(frame); return; }
+    // sixty or seventy pictures a second are enough on any screen, half of that when only the air moves; then it rests
+    if (n - before < (busy ? 13 : 30)) { raf = requestAnimationFrame(frame); return; }
     before = n;
-    const gap = last ? n - last : 16, dt = Math.min(soft ? 0.3 : 0.1, gap / 1000);
+    const gap = last ? n - last : 16, dt = Math.min(0.1, gap / 1000);
     // some slow frames running: fewer pixels from here on
-    if (last && !soft && calm < 6) { if (gap > 26 && gap < 400) { slow++; fine = 0; } else if (++fine > 30) slow = 0; if (slow > 5 && scale > 0.4) { scale *= 0.78; steps = Math.max(56, steps - 8); slow = 0; } }
-    last = n; t += dt;
-    const moving = step(dt), began = performance.now();
+    if (last && busy && calm < 6) { if (gap > 26 && gap < 400) { slow++; fine = 0; } else if (++fine > 30) slow = 0; if (slow > 5 && scale > 0.4) { scale *= 0.78; steps = Math.max(56, steps - 8); slow = 0; } }
+    last = n;
+    life += ((calm < 6 ? 1 : 0) - life) * Math.min(1, dt * (calm < 6 ? 3 : 1.4));
+    t += dt * life;
+    const moving = step(dt);
     draw();
-    if (soft) {
-      // (asking for a point waits until the picture is there.) The page comes first: a picture has a quarter of the time at most, then
-      // fewer points, and where even those are too much the plain ground takes over
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
-      const took = performance.now() - began;
-      if (++drawn > 2) cost = cost ? cost * 0.6 + took * 0.4 : took;
-      due = performance.now() + Math.max(24, Math.min(400, cost * 3));
-      if (cost > 22 && scale > 0.14) { scale *= 0.75; steps = Math.max(32, steps - 6); cost = 0; }
-      else if (cost > 60) { if (++tired > 4) { dead = true; lost(); return; } } else tired = 0;
-    }
+    busy = moving;
     if (moving) woke = Math.max(woke, n - 5000);
-    if (moving || !(mood.away && calm > 2) && !(soft && calm > 6)) raf = requestAnimationFrame(frame);
+    if (moving || !(mood.away ? calm > 2 : calm > 6 && life < 0.004 && Math.abs(wx - lx) + Math.abs(wy - ly) < 0.004)) raf = requestAnimationFrame(frame);
     else last = 0;
   };
   const wake = () => {
     if (dead) return;
-    if (mood.still) { cut(); Object.assign(now, want); for (const k of KEYS) speed[k] = 0; wipe = 9; lx = ly = wx = wy = 0; lid = 1; shut = 0; wave.amp = 0; t = 3; if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!dead) draw(); }); return; }
+    if (mood.still) { cut(); Object.assign(now, want); for (const k of KEYS) speed[k] = 0; wipe = 9; lx = ly = wx = wy = 0; lid = 1; shut = 0; wave.amp = 0; t = 3; row = -1; if (!raf) raf = requestAnimationFrame(soft ? frame : () => { raf = 0; if (!dead) draw(); }); return; }
     if (!raf && !mood.hidden) { last = 0; raf = requestAnimationFrame(frame); }
   };
-  const stir = () => { woke = performance.now(); wake(); };
+  const stir = () => { woke = quiet = performance.now(); row = -1; wake(); };
   const gone = (e: Event) => { e.preventDefault(); dead = true; lost(); };
   canvas.addEventListener('webglcontextlost', gone);
   return {
@@ -374,11 +456,17 @@ export function startStage(canvas: HTMLCanvasElement | OffscreenCanvas, first: P
       if (place) { from = place; wipe = 0; } else wipe = 9;
       stir();
     },
-    look: (x, y) => { wx = Math.max(-1, Math.min(1, x)); wy = Math.max(-1, Math.min(1, y)); if (!mood.still) wake(); },
-    view: r => { if (r) view = r; if (mood.still) wake(); },
-    blink: () => { shut = 0.2; if (!mood.still) wake(); },
+    look: (x, y) => { wx = Math.max(-1, Math.min(1, x)); wy = Math.max(-1, Math.min(1, y)); if (soft) wx = wy = 0; else if (!mood.still) wake(); },
+    view: r => { if (r) view = r; if (soft) stir(); else if (mood.still) wake(); },
+    blink: () => { if (soft) return; shut = 0.2; if (!mood.still) wake(); },
     size: (w, h, dpr) => { box = { w, h, dpr }; stir(); },
-    mood: m => { mood = m; if (m.hidden) { cancelAnimationFrame(raf); raf = 0; } else stir(); },
+    mood: m => {
+      const same = m.still === mood.still;
+      mood = m;
+      if (m.hidden) { cancelAnimationFrame(raf); raf = 0; }
+      // (a sharp picture that rests is not drawn anew because the window came to the front)
+      else if (!(soft && same && seen >= 1 && row >= 0)) stir();
+    },
     stop: () => { dead = true; cancelAnimationFrame(raf); canvas.removeEventListener('webglcontextlost', gone); },
   };
 }

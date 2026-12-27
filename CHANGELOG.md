@@ -14,7 +14,9 @@
 - "Download the video open in my browser" takes the open video; "launch the game Hades" looks for Hades; "tell me when the download in Steam is finished" waits for Steam.
 - A capture could vanish while you were choosing an area, when a word lay beside the part being painted.
 - When the ChatGPT sign-in is refused, FoolMoon says that the account's plan may be the reason.
-- The setup stays quick on a PC without a graphics card: its picture takes less of the processor, and gives way to a plain one where even that is too much.
+- The setup stays quick on a PC without a graphics card, and looks as good there: its picture is light while it moves and drawn whole and sharp as soon as it rests.
+- On every PC the setup's picture rests when nothing happens, and then takes nothing of the graphics card or the processor.
+- In the setup the clock on the notch, and the words on the small desktop, can be read with every light look.
 - "… ne demek" is answered in Turkish on a PC whose Windows is English, too.
 
 ## 0.9.0-beta.30
