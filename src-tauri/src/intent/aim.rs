@@ -364,12 +364,16 @@ const HINTS: &[(&str, &str)] = &[
     ("site_change", "website|site|page color|colour|design|section|heading|title change|make|add|remove|delete my|the"),
     ("site_make", "site|sitesi|websitesi|web yap|olustur|hazirla|kur|tasarla|yapar|hazirlar"),
     ("site_make", "website|site|homepage|landing make|build|create|design"),
+    ("clipboard_set", "pano* kopyala|koy|al|at|ekle|kopyalar"),
+    ("clipboard_set", "clipboard copy|put that|this|text|words"),
     ("clipboard_get", "pano* ne|oku"),
     ("clipboard_get", "clipboard what|what's|read|show"),
     ("selected_text", "sectigim|secili|sectiklerim yazi*|metn*|cumle*|kism*|paragraf* cevir*|acikla*|ozetle*|duzelt*|oku*|yorumla*"),
     ("selected_text", "selected|highlighted|selection text|selection|sentence|paragraph|part|line explain|translate|summarize|summarise|fix|read|what"),
     ("wait_for_user", "ben giris yapana|girene kadar bekle"),
     ("wait_for_user", "wait until|till i sign*|log* in"),
+    ("wait_for", "bitince|bittiginde|bittigi|tamamlaninca|tamamlandigi|tamamlandiginda|kapaninca|gelince|dolunca haber|soyle|kapat*|uyut*|uyku*|kilitle*"),
+    ("wait_for", "when|once done|finishes|finished|ends|closes|complete|completes tell|let|sleep|shut|lock|restart"),
     ("wait", "N saniye|dakika bekle"),
     ("wait", "wait for second|seconds"),
     ("learn", "ders cikar|al"),
@@ -406,8 +410,8 @@ const HINTS: &[(&str, &str)] = &[
     ("pc_slow", "why slow"),
     ("messages_recent", "mesaj* son|gelen|yeni oku|goster|ne|var"),
     ("messages_recent", "messages latest|last|new|recent|my read|show|what"),
-    ("send_message", "whatsapp*|discord* yaz|gonder|soyle Q"),
-    ("send_message", "whatsapp|discord send|tell|text|message Q"),
+    ("send_message", "whatsapp*|discord* yaz|gonder|soyle"),
+    ("send_message", "whatsapp|discord send|tell|text"),
     ("look_at_screen", "ekran* ne|bak gor*|var|yaziyor|bak"),
     ("look_at_screen", "screen look|what|see|read"),
     ("find_files", "dosya*|belge*|ozgecmis*|fotograf* bul|nerede"),
@@ -416,27 +420,42 @@ const HINTS: &[(&str, &str)] = &[
     ("find_products", "find|show|recommend buy|cheap|under|price*"),
     ("find_images", "resim*|resm*|fotograf*|gorsel* goster|bul"),
     ("find_images", "pictures|images|photos show|find of"),
+    ("search_web", "internet* ara|arastir|bak"),
+    ("search_web", "search web|internet|online"),
     ("look_up", "kimdir|nedir"),
     ("look_up", "who was|is"),
-    ("search_web", "internet* ara|bak"),
-    ("search_web", "search web|internet|online"),
     ("open_search_page", "arama* sonuc* ac|goster"),
     ("open_search_page", "results page open|show browser"),
+    ("open_search_page", "google* arama* tarayici*|chrome*|edge*|firefox*|zen* ac|goster"),
+    ("open_search_page", "google|search chrome|edge|firefox|browser open results|search"),
+    ("media", "youtube*|muzi*|sarki*|video*|calan|calani duraklat|duraklatir|durdur|durdurur|sustur|beklet|bekletir"),
+    ("media", "music|song|video|youtube|playing pause|resume|unpause|stop|skip"),
+    ("play_music", "dinle* ac|cal|koy|bul sey*|muzi*|sarki*|parca*"),
+    ("play_music", "neseli|sakin|hareketli|huzunlu|rahatlatici|enerjik sey*|muzi*|sarki*|parca* ac|cal|koy"),
+    ("play_music", "play|put something|music|songs calm|happy|upbeat|relaxing|sad|quiet|to|for"),
     ("youtube_play", "youtube* video*|izle* ac|oynat|goster"),
     ("youtube_play", "youtube video open|play|show|watch"),
     ("download_media", "video*|sarki*|sayfa*|muzi* indir|indirir|indirsene"),
     ("download_media", "download video|song|music"),
     ("timer_cancel", "sayac*|zamanlayici*|alarm* iptal"),
     ("timer_cancel", "timer|alarm cancel|stop"),
-    ("wait_for", "bitince|kapaninca|olunca|gelince|dolunca haber|soyle|kapat|uyut"),
     ("undo_last", "undo what|that|last|it"),
     ("run_powershell", "powershell"),
     ("read_page", "http* oku|ozetle|cevir"),
     ("read_page", "http* read|summarize|summarise|sum|translate"),
+    ("open_path", "B gezgin*|explorer*|klasor* goster|ac"),
+    ("open_path", "B explorer|folder open|show"),
+    ("word_write", "docx|word yaz|hazirla|olustur|yazar|hazirlar dilekce*|odev*|rapor*|mektup*|ozet*|kompozisyon*|makale*|belge*|tablo*|kelimelik"),
+    ("word_write", "docx|word write|make|create|prepare report|letter|essay|paper|table|petition|homework|document"),
     ("list_dir", "P klasor*|dizin* ne|neler|listele"),
     ("list_dir", "P folder|directory what|list|show"),
     ("list_dir", "B neler|ne var"),
     ("read_text", "P dosya* oku|ozetle|ne"),
+    ("convert_file", "E F|pdf|word|docx|excel cevir|cevirir|donustur|donusturur|convert|turn"),
+    ("write_text", "E olustur|yaz|yazar|olusturur icine|iceri*|icinde"),
+    ("write_text", "E create|make|write with|saying|containing|put"),
+    ("read_text", "E oku|okur|ozetle"),
+    ("read_text", "E read|summarize|summarise"),
     ("read_text", "P read|summarize|summarise"),
     ("read_lines", "P satir*|lines"),
     ("write_text", "P Q yaz|ekle|write|append|add"),
@@ -455,6 +474,12 @@ const HINTS: &[(&str, &str)] = &[
     ("click_text", "tikla|bas|click|press yazi*|dugme*|buton*|text|button"),
     ("press_keys", "ctrl*|alt*|shift* bas|press"),
     ("focus_app", "pencere* one getir"),
+    ("window_layout", "pencere* yan|yanyana|alt|kose* diz|dizer|yerlestir|koy|bol|sirala"),
+    ("window_layout", "windows side|tile|grid|half|corner arrange|put|tile|line|snap"),
+    ("system_power", "bilgisayar*|pc*|makine*|ekran* kilitle|kilitler|kilitleyiver|kilitlesene"),
+    ("system_power", "lock computer|pc|screen|laptop my|the"),
+    ("open_settings", "nereden|nerede kisayol*|ayar*|tema*|dil*|ses*|bildirim* degis*|ayarla*|acilir|acarim|yapilir|kapatilir|kapatirim"),
+    ("open_settings", "where shortcut*|setting*|theme|language|voice|notifications change|set|turn|find"),
     ("dark_mode", "tema*|mod* koyu|karanlik yap*|gec*|al|ac"),
     ("set_persona", "bundan|artik sonra|cevap*|bana bana|cevap*|kisa|uzun|de"),
     ("set_persona", "call me now|on"),
@@ -462,6 +487,13 @@ const HINTS: &[(&str, &str)] = &[
 
 /// Tools for work on code; they are switched on when a sentence is plainly about one of them.
 pub(crate) const CODING: &[&str] = &["code_search", "read_lines", "patch_file", "project_run", "git_inspect", "git_commit"];
+
+/// Tools that need nothing looked up before them: when the words are plainly about one of these and a model reaches for another, the
+/// round is asked for again with this one alone (see `moon::turns::strayed`).
+pub(crate) const PLAIN: &[&str] = &[
+    "clipboard_set", "clipboard_get", "selected_text", "site_make", "site_change", "wait_for", "wait_for_user", "remember", "note_add", "notes_read", "todo_add", "todos_list", "media", "play_music", "search_web",
+    "open_search_page", "window_layout", "system_power", "open_settings", "list_browsers", "list_games", "word_write", "dark_mode", "timer_cancel", "open_path", "read_text", "send_message", "convert_file", "write_text",
+];
 
 /// The tool a sentence is plainly about.
 pub(crate) fn hint(text: &str) -> Option<&'static str> {
@@ -476,7 +508,9 @@ pub(crate) fn hint(text: &str) -> Option<&'static str> {
         "P" => toks.iter().any(|t| t.kind == Kind::Path),
         "Q" => toks.iter().any(|t| t.kind == Kind::Quote),
         "N" => toks.iter().any(|t| t.kind == Kind::Num),
-        "F" => toks.iter().any(|t| t.kind == Kind::Word && super::jobs::format_of(&t.raw).is_some()),
+        // a file by its name alone ("notlar.txt")
+        "E" => toks.iter().any(|t| t.kind == Kind::Word && ["txt", "md", "csv", "json", "log", "docx", "xlsx", "pdf"].iter().any(|x| t.n.ends_with(&format!(".{x}")))),
+        "F" => toks.iter().any(|t| t.kind == Kind::Word && super::jobs::format_of(t.raw.split(['\'', '’']).next().unwrap_or_default()).is_some()),
         "B" => toks.iter().any(|t| t.kind == Kind::Word && base_folder(&t.n).is_some()),
         _ => toks.iter().any(|t| fits(alt, t) || (alt == "http*" && t.raw.starts_with("http"))),
     };
@@ -563,13 +597,22 @@ mod tests {
             ("undo what you just did", "undo_last"), ("sunum becerini oku, ona göre çalış", "use_skill"), ("özgeçmişimi bul", "find_files"), ("https://ornek.com/yazi sayfasını oku, özetle", "read_page"),
             ("kafem için bir site yap", "site_make"), ("dişçi muayenehanem için web sitesi hazırla", "site_make"), ("build me a website for my band", "site_make"),
             ("sitenin rengini lacivert yap", "site_change"), ("siteye fiyatlar bölümü ekle", "site_change"), ("change the color of my website to green", "site_change"),
+            // what a 2B and a 4B model missed with every word of it there
+            ("YouTube'daki videoyu duraklat ama kapatma", "media"), ("arkada çalan müziği bir dakikalığına beklet", "media"), ("pause the music for a minute", "media"),
+            ("Rust'ta ownership nedir, internette ara", "search_web"), ("indirilenleri dosya gezgininde göster", "open_path"), ("masaüstündeki notlar.txt dosyasını oku", "read_text"),
+            ("belediyeye sokak lambası için bir dilekçe yaz, belgelerime docx olarak kaydet", "word_write"), ("pencereleri yan yana diz", "window_layout"), ("put my windows side by side", "window_layout"),
+            ("kahve almaya çıkıyorum, bilgisayarı kilitleyiver", "system_power"), ("panoya merhaba dünya kopyala", "clipboard_set"), ("WhatsApp'ta Ayşe'ye geliyorum yaz", "send_message"),
+            ("masaüstüne alisveris.txt diye bir dosya oluştur, içine süt ve ekmek yaz", "write_text"), ("masaüstündeki rapor.docx dosyasını pdf'e çevir", "convert_file"), ("doğum günüm 5 Mayıs, unutma", "remember"),
+            ("klavye kısayollarını nereden değiştiririm", "open_settings"), ("akşam yemeği hazırlarken dinleyebileceğim neşeli bir şeyler aç", "play_music"),
+            ("Blender’daki işim sürüyor, tamamlandığı anda makineyi uyutuver", "wait_for"), ("Google'da hava durumu aramasını Chrome'da aç", "open_search_page"),
             ("bana 2000 lira altı kablosuz kulaklık bul", "find_products"), ("show me pictures of red pandas", "find_images"), ("internette ara: 2026 Dünya Kupası'nı kim kazandı", "search_web"),
         ] {
             assert_eq!(hint(text), Some(want), "{text}");
         }
         for text in [
             "merhaba", "teşekkür ederim, süpersin", "canım sıkkın biraz konuşalım mı", "I had a long day, just talk to me", "dün akşam o videoyu indirmiştim, çok güzeldi", "I closed Discord yesterday and slept early",
-            "dün bir site yaptım, çok yoruldum", "bu site güvenli mi", "bir şarkı sözü yazar mısın, iki satır", "write me a two line poem about rain", "explain gravity in two sentences", "Türkiye'nin başkenti neresi", "12 kere 12 kaç eder", "bana kısa bir fıkra anlat",
+            "dün bir site yaptım, çok yoruldum", "bu site güvenli mi", "müzik dinlemeyi seviyorum", "what is the best music for studying", "bilgisayarım kilitlendi", "dilekçe nasıl yazılır",
+            "bugün pencereleri sildim", "bana neşeli bir şey anlat", "the video was great", "Word mü daha iyi, LibreOffice mi", "bir şarkı sözü yazar mısın, iki satır", "write me a two line poem about rain", "explain gravity in two sentences", "Türkiye'nin başkenti neresi", "12 kere 12 kaç eder", "bana kısa bir fıkra anlat",
         ] {
             assert_eq!(hint(text), None, "{text}");
         }

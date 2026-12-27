@@ -93,6 +93,7 @@ mod snippets;
 mod store;
 mod clean;
 mod phone;
+mod phrase;
 mod seen;
 mod sent;
 mod system;

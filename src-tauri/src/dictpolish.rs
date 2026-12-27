@@ -93,7 +93,7 @@ fn key(w: &str) -> String {
 }
 
 /// How many letters apart two words are (insert, delete, change).
-fn apart(a: &str, b: &str) -> usize {
+pub(crate) fn apart(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, ca) in a.iter().enumerate() {

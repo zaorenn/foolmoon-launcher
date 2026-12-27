@@ -438,6 +438,8 @@ It is careful by default:
   a conversation you started yourself is one exception. The other is a question it asked you: while its card waits, a plain "yes" or
   "no" answers it, without the name. If you asked for it by voice, the microphone opens for that answer (a minute at most) even with the
   wake word off. In a call it still takes the name or the key, so a "yes" to a friend allows nothing.
+  A dangerous job (closing an app, deleting, sending a message, running a command, shutting down) wants its own sentence in place of
+  a yes, "Discord'u kapat": the card shows it, FoolMoon makes it, and no model has a say in it.
 - Have it written properly: "write a professional email: …", "note this in a formal tone: …", or "make this formal" for selected text;
   Settings ▸ Dictation ▸ Writing style does it for all dictation.
 - Say it in your own words. If it gets you wrong, say "no, I meant …": it takes back what it did, does the right thing and remembers.

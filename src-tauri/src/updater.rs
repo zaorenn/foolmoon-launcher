@@ -678,7 +678,11 @@ mod tests {
             let first = dir.join("first.exe");
             std::fs::copy(cmd_exe(), &first).unwrap();
             assert!(after(&first, &then, &format!("/c exit {code}")).status().is_ok());
-            std::thread::sleep(Duration::from_millis(1500));
+            // (a busy PC takes its time to start it)
+            let t0 = std::time::Instant::now();
+            while t0.elapsed() < Duration::from_millis(if opens { 20_000 } else { 1500 }) && !said.is_file() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
             assert_eq!(said.is_file(), opens, "{code}");
         }
         let _ = (std::fs::remove_file(&said), std::fs::remove_file(&then));

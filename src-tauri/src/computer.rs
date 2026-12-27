@@ -468,6 +468,14 @@ pub fn elements_text(els: &[Element]) -> String {
 
 /// Stops when the user pushed the mouse into the top-left corner or pressed stop.
 pub(crate) fn check() -> Result<(), String> {
+    // a question waits for the user: nobody else presses its buttons (a card that was just answered needs a moment to go)
+    let t0 = std::time::Instant::now();
+    while crate::yesno::asking() {
+        if t0.elapsed() > Duration::from_secs(3) {
+            return Err(t("Kullanıcı bir soruya cevap verecek; o sırada fare ve klavye kullanılmaz.", "A question waits for the user; the mouse and keyboard are not used meanwhile."));
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
     let mut p = POINT::default();
     unsafe {
         let _ = GetCursorPos(&mut p);
@@ -632,7 +640,7 @@ fn opens_shell(combo: &str) -> bool {
 fn may_command(call_id: &str, what: &str) -> Result<(), String> {
     let shown: String = what.chars().take(300).collect();
     let title = t(&format!("Bu, komut olarak çalışabilir. Yazılsın mı? {shown}"), &format!("This may run as a command. Type it? {shown}"));
-    if crate::moon::ask_permission(call_id, &title, "execute", &json!({"command": what})) {
+    if crate::moon::ask_for("run_powershell", call_id, &title, "execute", &json!({"command": what})) {
         keys_to_app();
         check()
     } else {

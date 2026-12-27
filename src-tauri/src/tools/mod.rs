@@ -95,7 +95,7 @@ fn n(a: &Value, k: &str) -> Option<f64> {
 
 fn ask(call_id: &str, name: &str, args: &Value) -> Result<(), String> {
     let kind = describe(name, args).1;
-    if crate::moon::ask_permission(call_id, &question(name, args), kind, args) {
+    if crate::moon::ask_for(name, call_id, &question(name, args), kind, args) {
         Ok(())
     } else {
         Err(t("Kullanıcı izin vermedi.", "The user denied permission."))

@@ -777,7 +777,6 @@ test('a voice is recorded, sent and heard; a poll is asked and voted on; what is
   expect(await clear(page)).toEqual([]);
   await page.locator('.pins').getByRole('button', { name: /Akşam/ }).first().click();
   await expect(page.locator('#m-3')).toBeInViewport();
-  await page.screenshot({ path: `${process.env.S ?? '.'}/pins.png` });
 });
 
 test('what happens in a call is heard: it opens, somebody comes and goes, the microphone, its end; and it can be silent', async ({ page }) => {

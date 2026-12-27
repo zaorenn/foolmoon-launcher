@@ -10,6 +10,7 @@ import { Moon, phase, phaseName } from '../ui/moon';
 import { Ic } from '../ui/icons';
 import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
+import { Hold } from './hold';
 import { onWorn, watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
 import { stir } from '../ui/ember';
 import { Pager, TabBoard } from './tabs';
@@ -342,6 +343,8 @@ function Notch() {
   /** "Yes" is heard for the card without the wake word. */
   const [permEars, setPermEars] = useState(false);
   const [permMore, setPermMore] = useState(false);
+  /** A plain yes was said where the job itself has to be: counted, so the line knocks each time. */
+  const [permNeeds, setPermNeeds] = useState(0);
   // what another agent calls its step is its own word for it: the whole of it is open from the start
   useEffect(() => setPermMore(!!perm && perm.agent !== 'moon'), [perm]);
   const permWaits = useRef<Permission[]>([]);
@@ -666,9 +669,10 @@ function Notch() {
       on<boolean>('moon-intro', v => { intro.current = v; }),
       on<Permission>('acp-permission', p => { if (permRef.current && permRef.current.id !== p.id) { permWaits.current.push(p); return; } cue('ask'); permRef.current = p; setPerm(p); setPanel('agent'); if (!document.hasFocus()) permKeys.current = true; api.notchFocus(); }),
       // "evet" or "no" said while the card is open (yesno.rs); neither, and the card stays
-      on<{ id: unknown; yes: boolean | null }>('perm-said', p => {
+      on<{ id: unknown; yes: boolean | null; needs?: string }>('perm-said', p => {
         const q = permRef.current;
         setDict(null);
+        if (q && q.id === p.id && p.needs) setPermNeeds(n => n + 1);
         if (!q || q.id !== p.id || p.yes == null) return;
         const o = q.options.find(o => o.kind === (p.yes ? 'allow_once' : 'reject_once'));
         if (o || !p.yes) permAnswer.current(o?.optionId ?? null);
@@ -833,6 +837,7 @@ function Notch() {
   // answered, the keyboard goes back to where it was taken from: by the keyboard mode, or by the
   // card itself, which takes it so it can be answered with the keys. Clicked and left with the
   // notch, the next keys would go nowhere, and MoonAgent's next keys into the notch.
+  const sayIt = perm?.phrase ? T.sayJob(perm.phrase) : T.sayYes;
   const answerPerm = (opt: string | null) => {
     permAns.current = perm?.options.find(o => o.optionId === opt)?.kind.startsWith('allow') ? 'ok' : 'no';
     if (perm) api.permission(perm.agent, perm.id, opt);
@@ -848,6 +853,7 @@ function Notch() {
     invoke('afar_ask', { id: perm.id, title: perm.toolCall.title ?? '', detail: perm.toolCall.detail ?? null, wait: !!perm.wait }).catch(() => {});
     barge(false);
     setPermEars(false);
+    setPermNeeds(0);
     let gone = false;
     invoke<boolean | null>('perm_open', { id: perm.id, title: perm.toolCall.title ?? '', wait: !!perm.wait, aloud: voiceRun.current && !finished.current, muted: sp.current!.muted }).then(on => { if (!gone) setPermEars(!!on); }, () => {});
     return () => { gone = true; invoke('afar_over', { id: perm.id }).catch(() => {}); invoke('perm_over', { id: perm.id }).catch(() => {}); };
@@ -1605,12 +1611,12 @@ function Notch() {
                   <Ic n={perm.wait ? 'smile' : 'shield'} sw={2} />
                   <div><small>{perm.wait ? T.yourTurn : T.needs}{perm.toolCall.detail && <button className="more" aria-expanded={permMore} onClick={() => setPermMore(v => !v)}>{permMore ? T.less : T.details}</button>}</small><b>{perm.toolCall.title ?? perm.toolCall.kind}</b></div>
                   <span className="sp" />
-                  {perm.options.map(o => (
+                  {perm.options.map(o => perm.hold && o.kind.startsWith('allow') ? <Hold key={o.optionId} name={o.name} how={T.holdIt} onDone={() => answerPerm(o.optionId)} /> : (
                     <button key={o.optionId} className={o.kind.startsWith('allow') ? 'ok' : 'no'} onClick={() => answerPerm(o.optionId)}>{o.name}</button>
                   ))}
                   {permMore && perm.toolCall.detail && <pre className="pdet">{perm.toolCall.detail}</pre>}
                   <span className="pkeys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> {T.pick} · <kbd>↵</kbd> {T.answer}</span>
-                  {(hears || permEars || (voiceRun.current && (ears || cmdKey))) && <span className="pears" role="status"><Ic n="mic" sw={2} size={13} />{permEars && !hears ? T.sayYes : !hears ? T.howYes(ears, cmdKey) : dict?.state === 'listening' ? T.sayYes : dictText || T.sayYes}</span>}
+                  {(hears || permEars || permNeeds > 0 || (voiceRun.current && (ears || cmdKey))) && <span className={'pears' + (permNeeds ? ' needs' : '')} key={permNeeds} role="status"><Ic n="mic" sw={2} size={13} />{(permEars || permNeeds > 0) && !hears ? sayIt : !hears ? T.howYes(ears, cmdKey, perm.phrase || undefined) : dict?.state === 'listening' ? sayIt : dictText || sayIt}</span>}
                 </motion.div>
               )}
             </AnimatePresence>

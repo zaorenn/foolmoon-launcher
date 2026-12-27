@@ -4,7 +4,10 @@
 //! While a card waits, "evet" or "hayır" needs no wake word: the wake listener hands over what it hears (`overheard`), and where the
 //! wake word is off, a card asked for by voice opens the microphone for up to a minute. Without the name an answer has to be short,
 //! begun after the card came, and a clear yes; in a call, where "evet" is said to friends, it still takes the name or the key.
+//!
+//! A dangerous job wants more than a yes: the job itself, "Discord'u kapat" (phrase.rs). A plain yes to it is answered with that sentence.
 
+use crate::phrase::Phrase;
 use crate::Lock;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -21,6 +24,31 @@ struct Card {
     missed: u8,
     /// Since when it can be answered: when it came, or when it had been read out.
     asked: Instant,
+    /// The sentence it wants in place of a yes.
+    phrase: Option<Phrase>,
+    /// It is to be read out and has not been yet: what is heard until then may be the question itself.
+    reading: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Said {
+    Yes,
+    No,
+    /// A yes, where the job itself has to be said.
+    Needs,
+}
+
+impl Card {
+    /// What these words are to this card; `plain` is what they are to one that takes a yes.
+    fn judge(&self, text: &str, plain: Option<bool>) -> Option<Said> {
+        match (&self.phrase, plain) {
+            (_, Some(false)) => Some(Said::No),
+            (Some(p), _) if p.said(text) => (!self.reading).then_some(Said::Yes),
+            (Some(_), Some(true)) => Some(Said::Needs),
+            (None, Some(true)) => Some(Said::Yes),
+            (_, None) => None,
+        }
+    }
 }
 
 /// How long a card keeps the microphone open where the wake word is off.
@@ -33,14 +61,19 @@ static OPEN: Mutex<Option<Card>> = Mutex::new(None);
 /// The notch shows a card. `aloud`: what it is about was asked for by voice. Says whether "yes" is heard without the name.
 #[tauri::command]
 pub fn perm_open(app: AppHandle, id: Value, title: String, wait: bool, aloud: bool, muted: bool) -> bool {
-    *OPEN.guard() = Some(Card { id: id.clone(), wait, aloud, missed: 0, asked: Instant::now() });
+    // (what the notch says of it is not asked: the sentence is the one made with the question)
+    let phrase = crate::phrase::get(&id);
+    *OPEN.guard() = Some(Card { id: id.clone(), wait, aloud, missed: 0, asked: Instant::now(), phrase: phrase.clone(), reading: aloud && !wait });
     // (a listener that runs already goes on)
     std::thread::spawn(crate::wake::resume);
     let hears = crate::wake::can_overhear(aloud) && !crate::call::in_call();
     if !aloud || wait {
         return hears;
     }
-    let q = crate::tools::t("İzin veriyor musun?", "Do you allow it?");
+    let q = match &phrase {
+        Some(p) => crate::tools::t(&format!("Onaylamak için «{}» de.", p.say), &format!("To allow it, say “{}”.", p.say)),
+        None => crate::tools::t("İzin veriyor musun?", "Do you allow it?"),
+    };
     ask(app, id, if muted { String::new() } else { format!("{}. {q}", title.trim().trim_end_matches(['.', '?', ':'])) });
     hears
 }
@@ -52,6 +85,11 @@ pub fn perm_over(id: Value) {
     if o.as_ref().is_some_and(|c| c.id == id) {
         *o = None;
     }
+}
+
+/// A question is on the screen.
+pub fn asking() -> bool {
+    OPEN.guard().as_ref().is_some_and(|c| !c.wait)
 }
 
 /// A card asked for by voice waits for its answer: the microphone is open for it even where the wake word is off.
@@ -70,12 +108,17 @@ fn open_for(began: Instant) -> Option<bool> {
 /// Something short was heard without the wake word. True when it answered the card that waits. `again` reads the same sound once more:
 /// out of a cough Whisper may write "Evet.", and seldom twice.
 pub fn overheard(app: &AppHandle, text: &str, began: Instant, again: impl FnOnce() -> Option<String>) -> bool {
-    let Some(yes) = open_for(began).and_then(|easy| bare(text, easy)) else { return false };
+    let heard = |text: &str, easy: bool| OPEN.guard().as_ref().and_then(|c| c.judge(text, bare(text, easy)));
+    let Some(said) = open_for(began).and_then(|easy| heard(text, easy)) else { return false };
     if crate::call::in_call() {
         return false;
     }
-    if yes && again().and_then(|t| bare(&t, true)) != Some(true) {
+    if said != Said::No && again().and_then(|t| heard(&t, true)) != Some(said) {
         return false;
+    }
+    if said == Said::Needs {
+        remind(app);
+        return true;
     }
     // (it may have been answered with the mouse meanwhile, and another card come)
     let id = {
@@ -85,8 +128,25 @@ pub fn overheard(app: &AppHandle, text: &str, began: Instant, again: impl FnOnce
         }
         o.take().map(|c| c.id)
     };
-    let _ = app.emit("perm-said", json!({"id": id, "yes": yes}));
+    let _ = app.emit("perm-said", json!({"id": id, "yes": said == Said::Yes}));
     true
+}
+
+/// "Evet" where the job itself is wanted: the card stays and says what to say.
+fn remind(app: &AppHandle) {
+    let (id, say, aloud) = {
+        let mut o = OPEN.guard();
+        let Some(c) = o.as_mut() else { return };
+        let Some(p) = c.phrase.as_ref().map(|p| p.say.clone()) else { return };
+        c.missed += 1;
+        let aloud = c.aloud && c.missed < 4;
+        c.reading = aloud;
+        (c.id.clone(), p, aloud)
+    };
+    let _ = app.emit("perm-said", json!({"id": id, "yes": null, "needs": say}));
+    if aloud {
+        ask(app.clone(), id, crate::tools::t(&format!("Bunun için «{say}» demen gerekiyor."), &format!("For this you have to say “{say}”.")));
+    }
 }
 
 fn still(id: &Value) -> bool {
@@ -120,13 +180,14 @@ fn ask(app: AppHandle, id: Value, text: String) {
         }
         if let Some(c) = OPEN.guard().as_mut().filter(|c| c.id == id) {
             c.asked = Instant::now();
+            c.reading = false;
         }
     });
 }
 
 /// Would this answer the card that is open? ("tamam" stops the voice only when no question waits.)
 pub fn answers(text: &str) -> bool {
-    OPEN.guard().as_ref().is_some_and(|c| answer(text, c.wait).is_some())
+    OPEN.guard().as_ref().is_some_and(|c| c.judge(text, answer(text, c.wait)).is_some())
 }
 
 /// Something said to MoonAgent, on its way to it. An open card takes it as its answer when MoonAgent was `called`: by its name, or with
@@ -135,14 +196,19 @@ pub fn hand_over(app: &AppHandle, asked: Value, called: bool) {
     let text = asked["text"].as_str().unwrap_or("");
     let in_call = crate::call::in_call();
     let mut o = OPEN.guard();
-    let Some(c) = o.as_mut().filter(|c| called || (!in_call && bare(text, c.aloud && c.asked.elapsed() < FRESH).is_some())) else {
+    let Some(c) = o.as_mut().filter(|c| called || (!in_call && c.judge(text, bare(text, c.aloud && c.asked.elapsed() < FRESH)).is_some())) else {
         drop(o);
         let _ = app.emit("agent-ask", asked);
         return;
     };
     let id = c.id.clone();
-    match answer(text, c.wait) {
-        Some(yes) => {
+    match c.judge(text, answer(text, c.wait)) {
+        Some(Said::Needs) => {
+            drop(o);
+            remind(app);
+        }
+        Some(said) => {
+            let yes = said == Said::Yes;
             *o = None;
             drop(o);
             let _ = app.emit("perm-said", json!({"id": id, "yes": yes}));
@@ -150,10 +216,16 @@ pub fn hand_over(app: &AppHandle, asked: Value, called: bool) {
         None => {
             c.missed += 1;
             let again = c.aloud && c.missed < 3;
+            let want = c.phrase.as_ref().map(|p| p.say.clone());
+            c.reading = again;
             drop(o);
             let _ = app.emit("perm-said", json!({"id": id, "yes": null, "text": text}));
             if again {
-                ask(app.clone(), id, crate::tools::t("Anlayamadım. Evet mi, hayır mı?", "I didn't get that. Yes or no?"));
+                let q = match want {
+                    Some(p) => crate::tools::t(&format!("Anlayamadım. «{p}» ya da hayır de."), &format!("I didn't get that. Say “{p}” or no.")),
+                    None => crate::tools::t("Anlayamadım. Evet mi, hayır mı?", "I didn't get that. Yes or no?"),
+                };
+                ask(app.clone(), id, q);
             }
         }
     }
@@ -260,7 +332,7 @@ mod tests {
         let before = Instant::now();
         std::thread::sleep(Duration::from_millis(5));
         assert_eq!(open_for(Instant::now()), None);
-        let card = |aloud| *OPEN.guard() = Some(Card { id: json!("c"), wait: false, aloud, missed: 0, asked: Instant::now() });
+        let card = |aloud| *OPEN.guard() = Some(Card { id: json!("c"), wait: false, aloud, missed: 0, asked: Instant::now(), phrase: None, reading: false });
         card(false);
         assert_eq!(open_for(before), None);
         assert_eq!(open_for(Instant::now()), Some(false));
@@ -270,6 +342,24 @@ mod tests {
         assert!(wants_ears());
         *OPEN.guard() = None;
         assert!(!wants_ears());
+    }
+
+    #[test]
+    fn a_dangerous_job_wants_its_own_sentence() {
+        let mut c = Card { id: json!("p"), wait: false, aloud: true, missed: 0, asked: Instant::now(), phrase: crate::phrase::of("close_app", &json!({"name": "Discord"})), reading: true };
+        let heard = |c: &Card, t: &str| c.judge(t, answer(t, false));
+        assert_eq!(heard(&c, "Discord'u kapat"), None, "while it is read out it may be the question itself");
+        c.reading = false;
+        for t in ["Evet", "Tamam, yap", "Onaylıyorum", "Yes"] {
+            assert_eq!(heard(&c, t), Some(Said::Needs), "{t}");
+        }
+        assert_eq!(heard(&c, "Evet, Discord'u kapat"), Some(Said::Yes));
+        for t in ["Hayır", "Vazgeç", "No"] {
+            assert_eq!(heard(&c, t), Some(Said::No), "{t}");
+        }
+        for t in ["Chrome'u kapat", "Discord'u kapatma", "kapat"] {
+            assert_eq!(heard(&c, t), None, "{t}");
+        }
     }
 
     #[test]

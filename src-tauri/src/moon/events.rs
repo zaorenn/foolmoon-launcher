@@ -65,6 +65,11 @@ pub(crate) fn permission_detail(input: &Value) -> Option<String> {
 }
 
 pub(crate) fn ask_permission(call_id: &str, title: &str, kind: &str, input: &Value) -> bool {
+    ask_for("", call_id, title, kind, input)
+}
+
+/// The same for a tool by its name: a dangerous one wants its own sentence in place of a yes (see phrase.rs).
+pub(crate) fn ask_for(tool: &str, call_id: &str, title: &str, kind: &str, input: &Value) -> bool {
     let key = format!("moon-{}", SEQ.fetch_add(1, Ordering::Relaxed));
     let (tx, rx) = channel();
     PERMS.guard().get_or_insert_with(HashMap::new).insert(key.clone(), tx);
@@ -74,12 +79,17 @@ pub(crate) fn ask_permission(call_id: &str, title: &str, kind: &str, input: &Val
         let next = ANSWERS.guard().pop_front();
         return next.unwrap_or_else(|| AUTO_ALLOW.load(Ordering::Relaxed));
     }
+    let phrase = crate::phrase::of(tool, input);
+    if let Some(p) = &phrase {
+        crate::phrase::put(&key, p.clone());
+    }
     emit(
         "acp-permission",
-        json!({"agent": ID, "id": key, "toolCall": {"toolCallId": call_id, "title": title, "kind": kind, "rawInput": input, "detail": permission_detail(input)},
+        json!({"agent": ID, "id": key, "phrase": phrase.as_ref().map(|p| &p.say), "hold": phrase.as_ref().is_some_and(|p| p.hold), "toolCall": {"toolCallId": call_id, "title": title, "kind": kind, "rawInput": input, "detail": permission_detail(input)},
                "options": [{"optionId":"allow","name": if tr {"İzin ver"} else {"Allow"},"kind":"allow_once"},{"optionId":"reject","name": if tr {"Reddet"} else {"Deny"},"kind":"reject_once"}]}),
     );
     let ok = rx.recv_timeout(Duration::from_secs(120)).unwrap_or(false);
+    crate::phrase::over(&key);
     PERMS.guard().as_mut().map(|m| m.remove(&key));
     // unanswered or called off, the card goes: a late "yes" would do nothing
     emit("acp-permission-done", json!({"agent": ID, "id": key}));

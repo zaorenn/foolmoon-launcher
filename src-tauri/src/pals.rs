@@ -145,7 +145,7 @@ pub fn run(app: &AppHandle, a: &Ask) -> (String, Result<String, String>) {
         "write" => {
             // a name or a word heard wrong must not go out by itself
             let title = format!("MoonCall → {n}: “{}”", a.text);
-            if !crate::moon::ask_permission(&format!("pal_{}", crate::notes::now()), &title, "execute", &serde_json::json!({"to": n, "text": a.text})) {
+            if !crate::moon::ask_for("send_message", &format!("pal_{}", crate::notes::now()), &title, "execute", &serde_json::json!({"to": n, "text": a.text})) {
                 return (n.clone(), Err(t("Gönderilmedi.", "Not sent.")));
             }
             ask(Do::Say { conv: a.id.clone(), text: a.text.clone(), re: None, link: None }).map(|_| t("Gönderdim.", "Sent."))

@@ -120,6 +120,12 @@
 .perm .sp{display:none}
 .perm button{border:0;border-radius:var(--r2);height:28px;padding:0 13px;font-size:var(--f2);font-weight:500;white-space:nowrap;box-shadow:var(--raise-1)}
 .perm .ok{background:var(--acc);color:var(--on-acc);font-weight:600}
+.perm .hold{display:inline-flex;align-items:center;gap:7px;padding-left:9px;touch-action:none;user-select:none}
+.perm .hold svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;transform:rotate(-90deg)}
+.perm .hold circle{opacity:.35}.perm .hold .fill{opacity:1;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .18s linear}
+.perm .held .fill{stroke-dashoffset:0;transition:stroke-dashoffset 1s linear}
+.perm .pears.needs{color:var(--ink);font-weight:600;animation:needs .38s ease-out}
+@keyframes needs{25%{transform:translateX(-4px)}55%{transform:translateX(3px)}80%{transform:translateX(-1px)}}
 .perm .no{background:var(--raise);color:var(--ink)}
 .undo{display:flex;align-items:center;gap:8px;font-size:var(--f2);color:var(--ink3);min-width:0}
 .undo span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

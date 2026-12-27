@@ -3061,7 +3061,7 @@ fn call(name: &str, args: serde_json::Value) -> (String, Result<String, String>)
         return (title, Err(off_note()));
     }
     let id = format!("quick_{name}_{}", crate::notes::now());
-    let r = if crate::perms::must_ask(name, &args) && !crate::moon::ask_permission(&id, &crate::tools::question(name, &args), kind, &args) {
+    let r = if crate::perms::must_ask(name, &args) && !crate::moon::ask_for(name, &id, &crate::tools::question(name, &args), kind, &args) {
         Err(crate::tools::t("Kullanıcı izin vermedi.", "You didn't allow it."))
     } else {
         crate::tools::run(&id, name, &args)
@@ -3160,7 +3160,7 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
             let m = crate::messages::recent(None).into_iter().find(|m| m.time + 15 * 60_000 > crate::notes::now() && !m.from.is_empty())?;
             let title = format!("{} → {}: “{}”", m.app, m.from, text);
             let args = serde_json::json!({"app": m.app, "chat": m.from, "text": text});
-            let r = if crate::moon::ask_permission(&format!("reply_{}", m.id), &title, "execute", &args) {
+            let r = if crate::moon::ask_for("send_message", &format!("reply_{}", m.id), &title, "execute", &args) {
                 crate::messages::send(&m.app, &m.from, &text, tr)
             } else {
                 Err(t("Gönderilmedi.", "Not sent."))

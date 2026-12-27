@@ -768,6 +768,15 @@ fn told(site: &Site, dir: &Path, gone: &[String], what: &str) -> String {
     s
 }
 
+/// Where sites are kept: the Documents folder, or in a trial a folder of its own.
+fn documents() -> Result<PathBuf, String> {
+    #[cfg(debug_assertions)]
+    if let Some(d) = std::env::var_os("FOOLMOON_SITES") {
+        return Ok(d.into());
+    }
+    path("Documents")
+}
+
 pub(super) fn site_make(call_id: &str, a: &Value) -> Result<String, String> {
     const NAME: &str = "site_make";
     let mut site = from_args(a);
@@ -781,7 +790,7 @@ pub(super) fn site_make(call_id: &str, a: &Value) -> Result<String, String> {
         Some(d) => d,
         None => {
             let home = match s(a, "folder") {
-                "" => path("Documents")?.join(if tr() { "Siteler" } else { "Sites" }),
+                "" => documents()?.join(if tr() { "Siteler" } else { "Sites" }),
                 f => path(f)?,
             };
             if runs_on_its_own(&home.join("index.html")) {
@@ -940,7 +949,7 @@ fn take(name: &str) -> Result<Kept, String> {
         return Ok(Kept { site: k.site.clone(), dir: k.dir.clone(), task: k.task, print: k.print });
     }
     let mut all: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
-    let docs = path("Documents")?;
+    let docs = documents()?;
     let mut homes = vec![docs.join("Siteler"), docs.join("Sites")];
     if name.contains(['\\', '/']) {
         let p = path(name)?;

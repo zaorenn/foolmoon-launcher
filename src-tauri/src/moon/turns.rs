@@ -237,7 +237,7 @@ fn think_budget() -> usize {
 /// same rounds answered, and called convert_file and start_game.
 pub(super) fn complete(base: &str, model: &str, messages: &[Value]) -> Result<(String, Vec<Call>), String> {
     let after_tool = messages.last().is_some_and(|m| m["role"] == "tool");
-    complete_as(base, model, messages, !after_tool, false)
+    complete_as(base, model, messages, !after_tool, false, None)
 }
 
 /// The same round asked for again with a tool call required, for a reply that said the model was
@@ -245,16 +245,34 @@ pub(super) fn complete(base: &str, model: &str, messages: &[Value]) -> Result<(S
 /// `tool_choice` gets the request without it.
 pub(super) fn complete_calling(base: &str, model: &str, messages: &[Value]) -> Result<(String, Vec<Call>), String> {
     let after_tool = messages.last().is_some_and(|m| m["role"] == "tool");
-    complete_as(base, model, messages, !after_tool, true)
+    complete_as(base, model, messages, !after_tool, true, None)
+}
+
+/// The same round with one tool and nothing else to choose from: what the words plainly ask for (see `aim::hint`). LM Studio does
+/// not take a tool's name as `tool_choice`, and a small model given the whole list again picks the wrong one again.
+pub(super) fn complete_with(base: &str, model: &str, messages: &[Value], tool: &str) -> Result<(String, Vec<Call>), String> {
+    complete_as(base, model, messages, false, true, Some(tool))
+}
+
+/// The tool this round is asked for once more with: the words are plainly about it, and the model called nothing, or went for
+/// another tool where nothing has to be looked up first.
+pub(super) fn strayed(aim: Option<&str>, calls: &[Call]) -> bool {
+    aim.is_some_and(|t| if calls.is_empty() { true } else { crate::intent::aim::PLAIN.contains(&t) && !calls.iter().any(|c| c.name == t || crate::tools::meant_tool(&c.name).as_deref() == Some(t)) })
 }
 
 /// `may_think` false asks the model not to think. A round that may think and comes back wrong is
 /// asked once more without: thinking past THINK_BUDGET with nothing said, a reply that is only
 /// thinking, or a server that says a tool was called when none came through. Only for a server
 /// on this PC or the home network; a hosted service keeps its own way.
-fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, must_call: bool) -> Result<(String, Vec<Call>), String> {
+fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, must_call: bool, only: Option<&str>) -> Result<(String, Vec<Call>), String> {
     one_brain(base, model);
     let mut body = turn_body(base, model, messages);
+    if let Some(tool) = only {
+        let one: Vec<Value> = crate::perms::offered(crate::tools::schema()).as_array().into_iter().flatten().filter(|t| t["function"]["name"] == tool).cloned().collect();
+        if !one.is_empty() {
+            body["tools"] = json!(one);
+        }
+    }
     if !may_think {
         think(&mut body, base, false);
     }
@@ -453,7 +471,7 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
     // the reply is let go (the server stops when the connection closes) and asked for again
     if overthought && !cancelled() {
         crate::logs::write("foolmoon", &format!("moon: {model} thought past {} characters with nothing said; asked again not to think", think_budget()));
-        return complete_as(base, model, messages, false, must_call);
+        return complete_as(base, model, messages, false, must_call, only);
     }
     let rate = rate.or_else(|| first.map(|t| t.elapsed().as_secs_f64()).filter(|s| *s > 0.4 && pieces >= 8).map(|s| f64::from(pieces) / s));
     if let Some(r) = rate.filter(|r| r.is_finite() && *r > 0.0) {
@@ -496,7 +514,7 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
     let nothing = calls.iter().all(|c| c.name.is_empty()) && said.borrow().trim().is_empty();
     if may_think && nothing && (finish == "tool_calls" || thought.get() > 0) && !crate::servers::hosted(base) && !cancelled() {
         crate::logs::write("foolmoon", &format!("moon: {model} gave only thinking ({finish}); asked again not to think"));
-        return complete_as(base, model, messages, false, must_call);
+        return complete_as(base, model, messages, false, must_call, only);
     }
     for (i, c) in calls.iter_mut().enumerate() {
         if c.id.is_empty() {
@@ -931,7 +949,7 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             return Ok("cancelled".into());
         }
         let idle = aim.is_some() && !turn.iter().any(|m| m["role"] == "tool");
-        if calls.is_empty() && !pressed && !cancelled() && (idle || announces(&said)) {
+        if !pressed && !cancelled() && (idle && strayed(aim.as_deref(), &calls) || calls.is_empty() && announces(&said)) {
             // "Minecraft'ı başlatıyorum." and nothing called: after list_games Qwen 3.5 9B ended
             // the round so two times in six, and no game started. The round is asked for again as
             // it was, with a tool call required (start_game six times in six). A required call
@@ -940,7 +958,11 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             pressed = true;
             emit_update(json!({"sessionUpdate":"agent_message_reset"}));
             let seen = |c: &Call| repeats.contains_key(&format!("{}:{}", c.name, crate::tools::typed_args(&c.name, parse_args(&c.args))));
-            match complete_calling(&base, &model, msgs) {
+            let again = match aim.as_deref().filter(|_| idle) {
+                Some(t) => complete_with(&base, &model, msgs, t),
+                None => complete_calling(&base, &model, msgs),
+            };
+            match again {
                 Ok((s, c)) if !c.iter().all(seen) => {
                     stumbled = true;
                     (said, calls) = (s, c);
@@ -1098,7 +1120,7 @@ pub(super) fn one_tool(id: &str, name: &str, args: &Value) -> (bool, String, Str
     // after text from outside was read, anything that acts asks the user first
     let ask = || {
         let q = crate::tools::question(name, args);
-        ask_permission(id, &crate::guard::warning(tr).map(|w| format!("{w} · {q}")).unwrap_or(q), crate::tools::describe(name, args).1, args)
+        ask_for(name, id, &crate::guard::warning(tr).map(|w| format!("{w} · {q}")).unwrap_or(q), crate::tools::describe(name, args).1, args)
     };
     let res = if let Some(why) = crate::perms::refused(name).or_else(|| crate::tools::lacking(name, args)) {
         Err(why)

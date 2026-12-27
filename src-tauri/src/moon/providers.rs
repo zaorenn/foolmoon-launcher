@@ -372,7 +372,13 @@ pub(crate) fn eval_turn(base: &str, model: &str, text: &str) -> Result<(String, 
     let msgs = vec![json!({"role":"system","content": system_prompt()}), json!({"role":"user","content": format!("{}
 {text}", context_note(text))})];
     let (mut said, mut calls) = complete(base, model, &msgs)?;
-    if calls.is_empty() && announces(&said) {
+    let aim = crate::fixes::tool_for(text).filter(|t| t != "look_up" && crate::perms::refused(t).is_none());
+    if strayed(aim.as_deref(), &calls) {
+        let (s, c) = complete_with(base, model, &msgs, aim.as_deref().unwrap_or_default())?;
+        if !c.is_empty() {
+            (said, calls) = (s, c);
+        }
+    } else if calls.is_empty() && announces(&said) {
         (said, calls) = complete_calling(base, model, &msgs)?;
     }
     Ok((said, calls.into_iter().map(|c| (c.name.clone(), crate::tools::typed_args(&c.name, parse_args(&c.args)))).collect()))

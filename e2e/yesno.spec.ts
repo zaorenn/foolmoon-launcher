@@ -42,3 +42,55 @@ test('a question asked for by voice says how to answer it, and does not open the
   expect(cmds).toContain('perm_open');
   expect(cmds).not.toContain('talk_listen');
 });
+
+const JOB = { ...ASKS, phrase: 'close Chrome' };
+
+test('a dangerous job is not allowed by a yes: the card stays and says what to say', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { perm_open: true } });
+  await w.emit('notch-hover', true);
+  await w.emit('acp-permission', JOB);
+  await expect(page.locator('.perm .pears')).toHaveText('Say “close Chrome” or “no”');
+  await w.emit('perm-said', { id: 'moon-7', yes: null, needs: 'close Chrome' });
+  await expect(page.locator('.perm .pears.needs')).toHaveText('Say “close Chrome” or “no”');
+  const answers = async () => (await w.calls()).filter(c => c.cmd === 'agent_permission').map(c => c.args);
+  expect(await answers()).toEqual([]);
+  // the job itself, said: allowed. (Which words count is yesno.rs's to say)
+  await w.emit('perm-said', { id: 'moon-7', yes: true });
+  await expect.poll(answers).toEqual([{ agent: 'moon', id: 'moon-7', option: 'allow' }]);
+});
+
+test('one click allows a dangerous job', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460] });
+  await w.emit('notch-hover', true);
+  await w.emit('acp-permission', JOB);
+  await page.locator('.perm .ok').click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'agent_permission').map(c => c.args.option)).toEqual(['allow']);
+});
+
+test('what cannot be taken back is pressed and held, with the mouse or with Enter', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460] });
+  const options = async () => (await w.calls()).filter(c => c.cmd === 'agent_permission').map(c => c.args.option);
+  await w.emit('notch-hover', true);
+  await w.emit('acp-permission', { ...JOB, hold: true });
+  const ok = page.locator('.perm .hold');
+  await ok.click();
+  await expect(ok).toHaveText('Press and hold');
+  await ok.press('Enter');
+  await page.waitForTimeout(1200);
+  expect(await options()).toEqual([]);
+  await ok.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  expect(await options()).toEqual([]);
+  await expect.poll(options).toEqual(['allow']);
+  await page.mouse.up();
+  await w.emit('acp-permission', { ...JOB, id: 'moon-8', hold: true });
+  await ok.focus();
+  await page.keyboard.down('Enter');
+  await expect.poll(options).toEqual(['allow', 'allow']);
+  await page.keyboard.up('Enter');
+  // no is always one press
+  await w.emit('acp-permission', { ...JOB, id: 'moon-9', hold: true });
+  await page.locator('.perm .no').click();
+  await expect.poll(options).toEqual(['allow', 'allow', 'reject']);
+});

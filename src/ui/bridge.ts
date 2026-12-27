@@ -31,7 +31,7 @@ export type AcpUpdate =
   | { sessionUpdate: string; [k: string]: unknown };
 export type PermOption = { optionId: string; name: string; kind: string };
 /** A question in the notch; `wait` marks a step only the user can do (signing in), not a permission. */
-export type Permission = { agent: string; id: unknown; wait?: boolean; toolCall: { toolCallId: string; title?: string; kind?: string; rawInput?: unknown; detail?: string | null }; options: PermOption[] };
+export type Permission = { agent: string; id: unknown; wait?: boolean; phrase?: string | null; hold?: boolean; toolCall: { toolCallId: string; title?: string; kind?: string; rawInput?: unknown; detail?: string | null }; options: PermOption[] };
 
 export const api = {
   apps: () => invoke<App[]>('apps_list'),
