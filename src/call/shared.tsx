@@ -5,7 +5,7 @@ import { Ic } from '../ui/icons';
 import { useCalm } from './calm';
 import { draw, fitted, type Mark, type Marks } from './marks';
 
-export function Shared({ s, own = false, of, marks, say, note, can, onBig, bigSay, children }: { /** The words of the button for the same. */ bigSay: string; /** What stands on the picture, at its right end. */ children?: React.ReactNode; s: MediaStream; /** It is one's own screen. */ own?: boolean; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
+export function Shared({ s, own = false, of, marks, say, note, can, onBig, bigSay, leave, children }: { /** Nothing more of it: neither the picture nor the sound. */ leave?: { say: string; go: () => void }; /** The words of the button for the same. */ bigSay: string; /** What stands on the picture, at its right end. */ children?: React.ReactNode; s: MediaStream; /** It is one's own screen. */ own?: boolean; of: string; marks: Marks; say?: (m: Mark) => void; note: string; can?: string; /** A double click while it is only looked at. */ onBig?: () => void }) {
   const vid = useRef<HTMLVideoElement>(null), box = useRef<HTMLDivElement>(null), pic = useRef<HTMLCanvasElement>(null);
   const held = useRef<{ i: number; from: [number, number]; at: [number, number]; q: [number, number][]; on: boolean } | null>(null);
   const timer = useRef(0);
@@ -69,6 +69,7 @@ export function Shared({ s, own = false, of, marks, say, note, can, onBig, bigSa
       <video ref={vid} muted autoPlay playsInline disablePictureInPicture />
       <canvas ref={pic} aria-hidden />
       {onBig && <button type="button" className="ib scrbig" title={bigSay} aria-label={bigSay} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onClick={onBig}><Ic n="full" size={16} /></button>}
+      {leave && <button type="button" className="scroff" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onClick={leave.go}><Ic n="x" size={14} />{leave.say}</button>}
       {children && <div className="shvol" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>{children}</div>}
       <small>{note}{can && say && <i>{can}</i>}</small>
     </div>

@@ -67,6 +67,7 @@ pub fn quick_label(text: &str) -> Option<&'static str> {
         Intent::OpenApp(_) => "open_app",
         Intent::Settings(_) => "open_settings",
         Intent::NowPlaying => "now",
+        Intent::PageNow => "page",
         Intent::Tool(name, _) => name,
         Intent::Own(_) => "own",
         Intent::Clock(_) => "clock",
@@ -96,7 +97,7 @@ pub fn quick_label(text: &str) -> Option<&'static str> {
         Intent::Stopwatch(_) => "stopwatch",
         Intent::Directions(_) => "directions",
         Intent::Nearby(_) => "nearby",
-        Intent::OpenVideo { .. } => "download_media",
+        Intent::OpenVideo { .. } | Intent::Grab(_) => "download_media",
     })
 }
 

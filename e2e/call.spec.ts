@@ -268,6 +268,16 @@ test('two windows in a call hear and see each other, and find each other again',
   test.skip(!ip, 'no network here');
   const browser = await chromium.launch({ channel: 'msedge', args: [QUIET, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen'] });
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  // how many pictures of the shared screen went out so far
+  await context.addInitScript(() => {
+    const all: RTCPeerConnection[] = [], Own = RTCPeerConnection;
+    window.RTCPeerConnection = class extends Own { constructor(c?: RTCConfiguration) { super(c); all.push(this); } };
+    (window as unknown as { __sent: () => Promise<number> }).__sent = async () => {
+      let n = 0;
+      for (const pc of all) { const mid = pc.getTransceivers()[2]?.mid; (await pc.getStats()).forEach(x => { if (x.type === 'outbound-rtp' && x.mid === mid) n += x.framesSent ?? 0; }); }
+      return n;
+    };
+  });
   const socks: ReturnType<typeof createSocket>[] = [];
   const who = [{ me: ME, other: ELIF }, { me: ELIF, other: ME }].map(w => ({ ...w, page: null as unknown as Page, sock: null as ReturnType<typeof createSocket> | null, at: null as RemoteInfo | null }));
   const call = { id: 'call1', conv: '', peers: [] as string[], asked: [], since: Date.now() };
@@ -382,6 +392,23 @@ test('two windows in a call hear and see each other, and find each other again',
   await a.getByRole('button', { name: 'Unmute the shared screen' }).click();
   await expect.poll(loud).toEqual([1, 0.3]);
   await expect(b.getByRole('slider', { name: 'Sound of the shared screen' })).toHaveCount(0);
+  // the shared screen can be left while the call goes on: nothing more of it comes, and it is gone back to with one press
+  await a.locator('.scr').hover();
+  await a.locator('.scr').getByRole('button', { name: 'Leave the shared screen' }).click();
+  await expect(a.locator('.scr')).toHaveCount(0);
+  await expect.poll(loud).toEqual([1, 0]);
+  const sent = async () => b.evaluate(() => (window as unknown as { __sent: () => Promise<number> }).__sent());
+  let was0 = -1;
+  await expect.poll(async () => { const n = await sent(), d = n - was0; was0 = n; return d; }, { timeout: 10_000, intervals: [1000] }).toBe(0);
+  await a.screenshot({ path: test.info().outputPath('left.png') });
+  await a.getByRole('button', { name: 'Back to the screen' }).click();
+  await expect(a.locator('.scr')).toContainText('Elif is sharing their screen');
+  await expect.poll(loud).toEqual([1, 0.3]);
+  await expect.poll(async () => { const n = await sent(), d = n - was0; was0 = n; return d; }, { timeout: 10_000, intervals: [1000] }).toBeGreaterThan(0);
+  await a.locator('.stage .ctl').getByRole('button', { name: 'Leave the shared screen' }).click();
+  await expect(a.getByRole('button', { name: 'Back to the screen' })).toBeVisible();
+  await a.getByRole('button', { name: 'Back to the screen' }).click();
+  await a.locator('.stage').getByRole('button', { name: 'Take the pen' }).click();
   // the pen is put down with Escape, and taken again
   await a.keyboard.press('Escape');
   await expect(a.locator('.scr')).not.toContainText('Click or draw');

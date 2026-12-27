@@ -105,10 +105,49 @@ pub fn installed() -> Vec<AgentInfo> {
     available().into_iter().filter(|a| a.installed && a.id != CHAT).collect()
 }
 
+static SEEN: Mutex<Option<(Instant, Vec<AgentInfo>)>> = Mutex::new(None);
+
+/// What npm calls the program an agent is started by. Nothing else is ever installed from here.
+fn package(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "claude" => "@agentclientprotocol/claude-agent-acp",
+        "gemini" => "@google/gemini-cli",
+        "codex" => "@agentclientprotocol/codex-acp",
+        "opencode" => "opencode-ai",
+        "openclaw" => "openclaw",
+        _ => return None,
+    })
+}
+
+/// Installs an agent with npm, when the user presses for it. Blocking, for as long as the download takes.
+pub fn install(id: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use crate::tools::t;
+    crate::veil::shut()?;
+    let what = package(id).ok_or("unknown agent")?;
+    if !on_path("npm") {
+        return Err(t("Önce Node.js gerekiyor: nodejs.org adresinden kur, sonra yeniden dene.", "Node.js is needed first: install it from nodejs.org, then try again."));
+    }
+    let out = std::process::Command::new("cmd.exe")
+        .args(["/C", "npm", "install", "--global", "--no-fund", "--no-audit", what])
+        .current_dir(home())
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    *SEEN.guard() = None;
+    if out.status.success() && available().iter().any(|a| a.id == id && a.installed) {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    crate::logs::write("foolmoon", &format!("install {id}: {}", err.trim()));
+    let why = err.lines().map(str::trim).find(|l| !l.is_empty() && !l.contains("npm warn")).unwrap_or("npm").chars().take(160).collect::<String>();
+    Err(t(&format!("Kurulamadı: {why}"), &format!("It could not be installed: {why}")))
+}
+
 /// Every agent FoolMoon knows, with whether it is on PATH. Looked up at most once a minute:
 /// each lookup starts where.exe once per agent, and the launcher asks every time it opens.
 pub fn available() -> Vec<AgentInfo> {
-    static SEEN: Mutex<Option<(std::time::Instant, Vec<AgentInfo>)>> = Mutex::new(None);
     if let Some((at, list)) = SEEN.guard().as_ref() {
         if at.elapsed() < std::time::Duration::from_secs(60) {
             return list.clone();
@@ -300,7 +339,9 @@ impl Acp {
             args = vec![gemini_flag().await];
         }
         let mut cmd = Command::new("cmd.exe");
-        if agent == CHAT {
+        // it may read; whatever it would write or run comes to the user as a question. Left alone it answers its own questions, and
+        // the folder it works in is the user's own
+        if agent == CHAT || agent == "codex" {
             cmd.env("INITIAL_AGENT_MODE", "read-only");
         }
         let mut child = cmd
@@ -547,6 +588,10 @@ impl Acp {
                 return Err(e);
             }
         };
+        if conn.session.guard().is_none() {
+            self.sign_in(&conn).await?;
+            open_session(&conn).await?;
+        }
         let sid = conn.session.guard().clone().ok_or("no session")?;
         *conn.capture.guard() = Some(String::new());
         let r = conn.request("session/prompt", json!({"sessionId": sid, "prompt": [{"type":"text","text":text}]})).await;

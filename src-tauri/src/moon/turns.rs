@@ -872,6 +872,9 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
     let mut rounds = 12;
     let mut round = 0;
     let mut checked = false;
+    // something that can fetch a file did its work
+    let mut fetched = false;
+    let wants_file = msgs.iter().rev().find(|m| m["role"] == "user").is_some_and(|m| asks_download(&m["content"].to_string()));
     // the user's limits for one task (Settings ▸ MoonAgent ▸ Permissions)
     let started = std::time::Instant::now();
     let mut steps = 0u32;
@@ -922,11 +925,14 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
                 say_chunk(&said);
             }
         }
-        if calls.is_empty() && !checked && !cancelled() && claims_done(&said) {
+        let no_file = wants_file && !fetched && claims_file(&said);
+        if calls.is_empty() && !checked && !cancelled() && (no_file || claims_done(&said)) {
             // A reply that says it did something no tool did, or that a failed step worked: take
             // it back and ask once more for an honest answer (or the real action).
             let why = if !turn.iter().any(|m| m["role"] == "tool") {
                 Some("you have not used any tool in this task, so you did not just do anything".to_string())
+            } else if no_file {
+                Some("no tool in this task downloaded a file, so nothing was downloaded; download_media does it".to_string())
             } else {
                 failed.as_ref().map(|f| format!("{} failed with \"{}\" and nothing else did it, so it is not done", f.1, f.2))
             };
@@ -999,6 +1005,7 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
                 one_tool(&c.id, &c.name, &args)
             };
             tool_done(&c.id, ok, &out.chars().take(600).collect::<String>());
+            fetched |= ok && fetches(&c.name);
             if !ok {
                 *failed = Some((c.name.clone(), call_text(&c.name, &args), out.chars().take(200).collect()));
             } else if failed.as_ref().is_some_and(|f| f.0 == c.name) {
@@ -1052,6 +1059,23 @@ pub(super) fn one_tool(id: &str, name: &str, args: &Value) -> (bool, String, Str
     (ok, body, out)
 }
 
+/// The user asks for a file from the net ("mp3'ünü indir"), not for something to be turned down ("sesi indir"). Pure.
+pub(super) fn asks_download(text: &str) -> bool {
+    let low = text.fold();
+    (low.contains("indir") || low.contains("download")) && !["ses", "sound", "volume", "%", "yüzde", "parlak"].iter().any(|w| low.split(|c: char| !(c.is_alphanumeric() || c == '%')).any(|x| x.starts_with(&w.fold())))
+}
+
+/// A reply says the file is there, or on its way. Pure.
+pub(super) fn claims_file(text: &str) -> bool {
+    let low = text.fold();
+    ["indirildi", "indiriliyor", "indirdim", "indiriyorum", "indirme tamam", "indirme bitti", "indirme başla", "indirmeye başla", "downloaded", "downloading", "download is complete", "download complete", "download has started"].iter().any(|w| low.contains(&w.fold()))
+}
+
+/// Tools that can bring a file: the one made for it, a command, and what is linked from outside.
+fn fetches(tool: &str) -> bool {
+    tool == "download_media" || tool == "run_powershell" || tool == "ask_agent" || tool.contains("__")
+}
+
 /// Does a reply say something was done ("Done, it's playing", "açtım")? Used to catch a model
 /// that claims an action no tool took.
 pub(super) fn claims_done(text: &str) -> bool {
@@ -1059,9 +1083,9 @@ pub(super) fn claims_done(text: &str) -> bool {
     // written in the reply is done, so "yazdım", "oluşturdum" and "I created" are not here.
     const SAID: &[&str] = &[
         "oynatıyorum", "oynatılıyor", "çalıyorum", "çalmaya başladı", "gönderildi", "hallettim", "bağladım", "tamamdır", "eklendi", "başarıyla", "tamamladım",
-        "kaydedildi", "silindi", "taşındı", "kopyalandı", "hemen yapıyorum", "i've opened", "i opened", "i've started", "i started", "now playing", "is playing now", "i'm playing",
+        "kaydedildi", "silindi", "taşındı", "kopyalandı", "indirildi", "indiriliyor", "hemen yapıyorum", "i've opened", "i opened", "i've started", "i started", "now playing", "is playing now", "i'm playing",
         "i sent", "i've sent", "i've set", "i set up", "i ran ", "i've run", "i've closed", "i closed", "i deleted", "i moved", "i saved", "i've saved", "i connected",
-        "i've connected", "done!", "done,", "done.", "i added", "i've added", "has been added", "successfully",
+        "i've connected", "done!", "done,", "done.", "i added", "i've added", "has been added", "i downloaded", "i've downloaded", "has been downloaded", "downloading it", "successfully",
     ];
     let low = text.fold();
     SAID.iter().any(|w| low.contains(&w.fold())) || act_word(&low, ACTS.iter().chain(DONE_ONLY), PAST, false)

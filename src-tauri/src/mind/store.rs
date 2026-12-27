@@ -24,6 +24,10 @@ const KEY: &str = match option_env!("FOOLMOON_LUNA_KEY") {
 fn trial(name: &str) -> Option<String> {
     if cfg!(all(debug_assertions, not(test))) { std::env::var(name).ok().filter(|v| !v.is_empty()) } else { None }
 }
+/// How often a copy that is being worked on asks for a newer one, in seconds.
+pub fn hurry() -> Option<Duration> {
+    trial("FOOLMOON_LUNA_EVERY").and_then(|v| v.parse().ok()).map(Duration::from_secs)
+}
 pub fn key() -> String {
     trial("FOOLMOON_LUNA_KEY").unwrap_or_else(|| KEY.into())
 }

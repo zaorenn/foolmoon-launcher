@@ -40,6 +40,8 @@ pub enum Intent {
     /// is an installed app's (or game's) name exactly; otherwise the model hears it.
     OpenApp(Vec<String>),
     NowPlaying,
+    /// The page open in the browser: "hangi sekme açık", "what site am I on".
+    PageNow,
     /// A page of FoolMoon's Settings asked for in so many words: "sesini değiştirmek istiyorum"
     /// opens Speech. The model explained where it was instead of opening it.
     Settings(&'static str),
@@ -59,6 +61,8 @@ pub enum Intent {
     Device(&'static str, bool),
     /// The video in the browser tab that is open, or only its sound, downloaded.
     OpenVideo { audio: bool },
+    /// What plays or is open, or something by its name, downloaded.
+    Grab(crate::grab::Grab),
     /// What today held: focus, downloads, notes, the busiest program (Ay Saati).
     Day,
     /// An app's or somebody's notifications silenced for so many minutes (0: until taken back), or (None) heard again: "Ada'yı bir
@@ -2702,6 +2706,17 @@ fn code_intent(t: &[String]) -> Option<Intent> {
     }
 }
 
+/// "hangi sekme açık", "şu an hangi sitedeyim", "what tab is open": a question about the page itself, nothing about what is on it.
+fn page_intent(t: &[String]) -> Option<Intent> {
+    const FILL: &[&str] = &["su", "an", "anda", "simdi", "bende", "tarayicida", "tarayicimda", "browserda", "moon", "lutfen", "bana", "soyle", "right", "now", "currently", "in", "my", "the", "browser", "tell", "me"];
+    let said = t.iter().map(|w| norm(w)).filter(|w| !FILL.contains(&w.as_str())).collect::<Vec<_>>().join(" ");
+    const ASKED: &[&str] = &[
+        "hangi sekme acik", "hangi sekmedeyim", "hangi sekmede", "acik sekme ne", "acik sekme hangisi", "acik olan sekme ne", "hangi sayfa acik", "hangi sayfadayim", "acik sayfa ne", "hangi site acik", "hangi sitedeyim",
+        "what tab is open", "which tab is open", "what page is open", "which page is open", "what tab am i on", "which tab am i on", "what page am i on", "which page am i on", "what site am i on", "which site am i on", "what website am i on", "which website am i on",
+    ];
+    ASKED.contains(&said.as_str()).then_some(Intent::PageNow)
+}
+
 fn media_intent(t: &[String]) -> Option<Intent> {
     let thing = t.iter().any(|w| MEDIA_THING.contains(&w.as_str()));
     let rest: Vec<&str> = t.iter().map(String::as_str).filter(|w| !MEDIA_FILL.contains(w)).collect();
@@ -2881,6 +2896,12 @@ pub fn parse(text: &str) -> Option<Intent> {
         return Some(Intent::Todo(x));
     }
 
+    if let Some(g) = crate::grab::asked(&t, &orig) {
+        return Some(Intent::Grab(g));
+    }
+    if let Some(p) = page_intent(&t) {
+        return Some(p);
+    }
     if let Some(m) = media_intent(&t) {
         return Some(m);
     }
@@ -2998,20 +3019,29 @@ pub(crate) fn called(text: &str) -> Option<String> {
 
 /// A tool called from the quick path, through the same door as the model's calls: the
 /// permissions, and the questions the tool or Settings ask, are the same.
-/// The video of the page that is open in the browser, saved to Downloads.
-fn open_video(audio: bool, tr: bool) -> (String, Result<String, String>) {
-    let Some(p) = crate::page::open_now() else {
-        let t = if tr { "Video indirme" } else { "Video download" };
-        return (t.into(), Err(if tr { "Tarayıcıda açık bir sayfa bulamadım. Videonun olduğu sekmeyi öne getirip yeniden söyle.".into() } else { "I found no page open in a browser. Bring the tab with the video to the front and ask again.".into() }));
+/// The song that plays, the video that is open, or one by its name, saved to Downloads.
+fn grab(g: &crate::grab::Grab, tr: bool) -> (String, Result<String, String>) {
+    let found = match crate::grab::find(&g.what) {
+        Ok(f) => f,
+        Err(e) => return (if tr { "İndirme" } else { "Download" }.into(), Err(e)),
     };
-    let name: String = p.title.chars().take(80).collect();
-    crate::moon::say_first(&match (audio, tr) {
-        (false, true) => format!("“{name}” indiriliyor.\n"),
-        (true, true) => format!("“{name}” sayfasının sesi indiriliyor.\n"),
-        (false, false) => format!("Downloading “{name}”.\n"),
-        (true, false) => format!("Downloading the sound of “{name}”.\n"),
+    // without the program that downloads, nothing is under way: that is asked first
+    if crate::tools::find_bin("yt-dlp").is_some() {
+        let name: String = found.name.chars().take(80).collect();
+        crate::moon::say_first(&match (g.audio, tr) {
+            (false, true) => format!("“{name}” indiriliyor (MP4).\n"),
+            (true, true) => format!("“{name}” indiriliyor (MP3).\n"),
+            (false, false) => format!("Downloading “{name}” (MP4).\n"),
+            (true, false) => format!("Downloading “{name}” (MP3).\n"),
+        });
+    }
+    drop(crate::grab::took());
+    let (title, r) = call("download_media", serde_json::json!({ "url": found.url, "kind": if g.audio { "audio" } else { "video" } }));
+    let r = r.and_then(|said| match crate::grab::took().filter(|_| g.open) {
+        Some(file) => call("open_path", serde_json::json!({ "path": file })).1.map(|_| said),
+        None => Ok(said),
     });
-    call("download_media", serde_json::json!({ "url": p.url, "kind": if audio { "audio" } else { "video" } }))
+    (title, r)
 }
 
 fn call(name: &str, args: serde_json::Value) -> (String, Result<String, String>) {
@@ -3164,6 +3194,13 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
             }
             (t("Medya", "Media"), crate::tools::media(action, None))
         }
+        Intent::PageNow => {
+            let said = crate::page::open_now().map_or_else(|| t("Tarayıcıda açık bir sayfa bulamadım.", "I found no page open in a browser."), |p| {
+                let site = p.site();
+                if p.title.is_empty() { site } else { format!("{} — {site}", p.title) }
+            });
+            (t("Açık sekme", "Open tab"), Ok(said))
+        }
         Intent::NowPlaying => {
             let said = match crate::media::now() {
                 Some(m) if !m.title.is_empty() => {
@@ -3210,7 +3247,8 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
             Ok((_, Some(l))) if open => open_page(t("QR kodu", "QR code"), &l, if tr { format!("Kodun gösterdiği sayfayı açtım: {l}") } else { format!("Opened where the code leads: {l}") }),
             r => (t("QR kodu", "QR code"), r.map(|r| r.0)),
         },
-        Intent::OpenVideo { audio } => open_video(audio, tr),
+        Intent::OpenVideo { audio } => grab(&crate::grab::Grab { what: crate::grab::What::Page, audio, open: false }, tr),
+        Intent::Grab(g) => grab(&g, tr),
         Intent::Day => (t("Bugün", "Today"), Ok(crate::day::told(&crate::day::day_today(), tr))),
         Intent::Convert { v, from, to } => (
             if matches!(from, crate::convert::Thing::Money(_)) { t("Döviz", "Exchange rate") } else { t("Çevirme", "Conversion") },
@@ -3511,6 +3549,7 @@ pub fn explain(text: &str) -> serde_json::Value {
             }
         }
         Some(Intent::NowPlaying) => t("Çalan şarkıyı söyler".into(), "Tells what is playing".into()),
+        Some(Intent::PageNow) => t("Tarayıcıda açık olan sayfayı söyler".into(), "Tells which page is open in the browser".into()),
         Some(Intent::Settings(p)) => {
             let page = crate::tools::page_name(p, tr);
             t(format!("Ayarlar ▸ {page} sayfasını açar"), format!("Opens Settings ▸ {page}"))
@@ -3548,7 +3587,8 @@ pub fn explain(text: &str) -> serde_json::Value {
             Some(0) => t("Sen kapatana kadar bilgisayarı ve ekranı uyanık tutar".into(), "Keeps the PC and its screen awake until you switch it off".into()),
             Some(m) => t(format!("Bilgisayarı ve ekranı {m} dakika uyanık tutar"), format!("Keeps the PC and its screen awake for {m} minutes")),
         },
-        Some(Intent::OpenVideo { .. }) => t("Açık sekmedeki videoyu indirir".into(), "Downloads the video in the open tab".into()),
+        Some(Intent::Grab(g)) if matches!(g.what, crate::grab::What::Song | crate::grab::What::Named(_)) => t("Şarkıyı ya da videoyu indirir".into(), "Downloads the song or the video".into()),
+        Some(Intent::OpenVideo { .. } | Intent::Grab(_)) => t("Açık sekmedeki videoyu indirir".into(), "Downloads the video in the open tab".into()),
         Some(Intent::Day) => t("Bugünü özetler: odak, indirmeler, notlar".into(), "Sums up today: focus, downloads, notes".into()),
         Some(Intent::Weather { place, tomorrow }) => {
             let p = if place.is_empty() { crate::tools::home_place() } else { place };
@@ -4393,6 +4433,12 @@ mod tests {
         }
         for s in ["ne çalıyor", "bu şarkı ne", "what's playing", "çalan şarkı ne", "bu ne şarkı", "şarkının adı ne"] {
             assert_eq!(parse(s), Some(Intent::NowPlaying), "{s}");
+        }
+        for s in ["hangi sekme açık", "Şu an hangi sitedeyim?", "tarayıcıda hangi sayfa açık", "what tab is open right now", "Which site am I on?"] {
+            assert_eq!(parse(s), Some(Intent::PageNow), "{s}");
+        }
+        for s in ["yeni sekme aç", "sekmeyi kapat", "bu sayfada ne yazıyor", "summarize this page"] {
+            assert_ne!(parse(s), Some(Intent::PageNow), "{s}");
         }
     }
 

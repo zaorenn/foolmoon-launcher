@@ -435,9 +435,50 @@ fn with<T>(voice: &str, lang: &str, f: impl FnOnce(&mut Server) -> Result<T, Str
     r
 }
 
+/// The words as the program is given them. It makes the first letter a capital, the English way: a Turkish "i" becomes an "I", which
+/// the voice does not know, and "indirme bitti" came out as "Delta bitti". With a breath before it the letter stays as it is.
+fn as_read(text: &str, lang: &str) -> String {
+    if lang != "tr" {
+        return text.to_string();
+    }
+    let t = crate::tr_words::read(text);
+    let t = t.trim_start();
+    if t.starts_with(['i', 'ı']) { format!("... {t}") } else { t.to_string() }
+}
+
+/// How a stream begins: the header of a WAV, then 24000 mono 16-bit samples a second.
+pub const HEAD: usize = 44;
+pub const RATE: u32 = 24_000;
+
+/// Says `text` piece by piece: `more` gets the sound as it is made, and tells whether to go on.
+pub fn stream(text: &str, voice: &str, lang: &str, more: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), String> {
+    use std::io::Read;
+    let text = as_read(text, lang);
+    let limit = Duration::from_secs((15 + text.chars().count() as u64 / 5).min(180));
+    with(voice, lang, |s| {
+        s.spoke = true;
+        let r = agent(limit).post(format!("http://127.0.0.1:{}/tts", s.port)).send_form([("text", text.as_str())]).map_err(|e| e.to_string())?;
+        let mut from = r.into_body().into_reader();
+        let mut head = [0u8; HEAD];
+        from.read_exact(&mut head).map_err(|e| e.to_string())?;
+        if &head[..4] != b"RIFF" || &head[36..40] != b"data" || head[24..28] != RATE.to_le_bytes() {
+            return Err("no audio".into());
+        }
+        let (mut buf, mut any) = ([0u8; 4800], false);
+        loop {
+            match from.read(&mut buf).map_err(|e| e.to_string())? {
+                0 if any => return Ok(()),
+                0 => return Err("no audio".into()),
+                n if !more(&buf[..n]) => return Ok(()),
+                _ => any = true,
+            }
+        }
+    })
+}
+
 /// Writes `text`, said by `voice` in `lang`, to `out` as a WAV.
 pub fn say(text: &str, voice: &str, lang: &str, out: &Path) -> Result<(), String> {
-    let text = if lang == "tr" { crate::tr_words::read(text) } else { text.to_string() };
+    let text = as_read(text, lang);
     let limit = Duration::from_secs((15 + text.chars().count() as u64 / 5).min(180));
     let mut wav = with(voice, lang, |s| {
         s.spoke = true;
@@ -525,6 +566,14 @@ mod tests {
         std::thread::sleep(AFTER + Duration::from_secs(3));
         assert!(!running());
         let _ = std::fs::remove_file(to);
+    }
+
+    #[test]
+    fn a_first_letter_the_program_would_spoil_is_kept() {
+        assert_eq!(as_read("İndirme bitti.", "tr"), "... indirme bitti.");
+        assert_eq!(as_read("Işıkları kapattım.", "tr"), "... ışıkları kapattım.");
+        assert_eq!(as_read("Tamam, 5 dakika.", "tr"), "Tamam, beş dakika.");
+        assert_eq!(as_read("I did it.", "en"), "I did it.");
     }
 
     #[test]

@@ -45,8 +45,14 @@ pub(super) fn context_note(text: &str) -> String {
         parts.push(format!("playing: {m}"));
     }
     // window and page titles are other people's words: on one line, and never able to close the note
+    let plain = |l: String| l.replace(['\n', '\r', '[', ']', '<', '>'], " ");
     if let Some(l) = super::turns::live_context_line() {
-        parts.push(l.replace(['\n', '\r', '[', ']', '<', '>'], " "));
+        parts.push(plain(l));
+    }
+    if crate::page::asked_about(text) {
+        if let Some(p) = crate::page::open_now() {
+            parts.push(plain(format!("the tab open in the user's browser: \"{}\" on {}", p.title.chars().take(160).collect::<String>(), p.site())));
+        }
     }
     // Small models drift back to the language they are spoken to in; the reminder rides along.
     let fixed = reply_language(&crate::settings::stored().reply_lang);

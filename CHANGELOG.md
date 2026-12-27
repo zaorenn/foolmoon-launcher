@@ -1,9 +1,32 @@
 # Changelog
 
+## 0.9.0-beta.28
+### Luna
+- When Luna's model gets better, the notch says so within minutes, with what is new. One press downloads it, tries it and puts it to use; FoolMoon does not restart, and no new FoolMoon is needed. Left alone, it comes by itself later. It goes to members of Luna only.
+
+### MoonAgent
+- Download what you are looking at: "bunu indir", "şu videoyu mp4 indir", "download this song as mp3 and open it". It takes the song that is playing or the video in the tab you used last, in the best quality there is, as MP3 or MP4. The program that does it, yt-dlp, is offered once and installed with one yes.
+- It says "downloaded" only when the file is there, and says plainly why when it is not.
+- "Hangi sekme açık", "what site am I on": it knows the tab open in your browser and takes it into account when you ask about it.
+- Codex, on your own ChatGPT plan, can be given work: Settings ▸ Connections installs it with one press. It asks you before it changes a file or runs a command.
+
+### MoonCall
+- Leave a screen somebody shares without leaving the call. No picture is sent to you any more, and one press brings it back.
+
+### Voice
+- The answer is heard after about a third of a second instead of when the whole sentence is ready.
+- Turkish sentences that begin with "i" are no longer garbled, and one answer keeps one voice from its beginning to its end.
+
+### Fixed
+- Dragging the lyrics out of the notch froze all of FoolMoon. So could signing in to the YouTube player.
+- FoolMoon no longer starts to listen by itself: music and noise were taken for the wake word.
+- Connecting ChatGPT no longer stops at "invalid_grant": a code that was not taken is asked for once more under the name this PC was given, as OpenAI wants it.
+- Messages come in the language FoolMoon is in. Some came in English while every window was in Turkish.
+
 ## 0.9.0-beta.27
 ### Luna
 - Luna understands you by itself. Its own model works out what you ask for, up to three things in one sentence, in Turkish and English, and does it in a moment: volume, music, apps, windows, timers, notes, messages, files and more. It runs on your PC, needs no graphics card, and sends nothing you say anywhere. What it is not sure of goes on to MoonAgent as before.
-- The model comes by itself when Luna is open (about 150 MB) and gets better without a new FoolMoon: a newer one is downloaded, checked and used while you work, and if anything is wrong with it the one before goes on. Settings ▸ Luna shows it, goes back a version or deletes it.
+- The model comes by itself when Luna is open and a model has been given out (about 150 MB), and gets better without a new FoolMoon: a newer one is downloaded, checked and used while you work, and if anything is wrong with it the one before goes on. Settings ▸ Luna shows it, goes back a version or deletes it.
 - Sums, units and money, the weather in any city, and translation, asked the way you would ask a person: "150'nin yüzde 18'i kaç", "how many feet is 1 metre 80", "Viyana'da hafta sonu hava nasıl".
 - Grain can be see-through. Pull Settings ▸ Appearance ▸ Clearness and the desktop shows, softly blurred, behind the windows, the search window and the notch; the light and the fine grain stay over it, and the words stay easy to read. The search field and the chosen tab are part of it too, instead of dark plates on it.
 
@@ -11,7 +34,6 @@
 - The preview of the taskbar, the Start menu and the notch stays in sight all the way down the page, and Apply and Discard lie at the foot of the window as soon as there is something to apply.
 
 ### Fixed
-- Messages come in the language FoolMoon is in. Some came in English while every window was in Turkish.
 - The light in a notch of grain grows and shrinks together with the notch. It used to go dark for a moment as the notch opened, and its folds were blown up on the way.
 - A timer said as "on beş dakika" (fifteen minutes) was set to five; the same went for eleven to nineteen in Turkish.
 - "Vienna" is the one in Austria, and "the weather at the station" is the weather where you are.

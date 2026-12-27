@@ -106,6 +106,7 @@ mod undo;
 mod vault;
 mod veil;
 mod res;
+mod grab;
 mod guard;
 mod hear;
 mod drops;
@@ -768,7 +769,7 @@ pub fn run() {
             cmd::agent::jobs_list, cmd::agent::job_cancel, cmd::agent::agent_tool_groups, cmd::agent::talk_send, cmd::agent::servers_list,
             cmd::agent::server_save, cmd::agent::server_remove, cmd::agent::server_probe, cmd::agent::moon_undo, cmd::agent::moon_history,
             cmd::agent::mcp_list, cmd::agent::mcp_save, cmd::agent::mcp_remove, cmd::agent::mcp_toggle, cmd::agent::skills_list,
-            cmd::agent::skills_import, cmd::agent::skills_folder, cmd::agent::agents_list, cmd::agent::agent_choose, cmd::agent::media_thumb, cmd::agent::agent_prompt, cmd::agent::agent_cancel,
+            cmd::agent::skills_import, cmd::agent::skills_folder, cmd::agent::agents_list, cmd::agent::agent_install, cmd::agent::agent_choose, cmd::agent::media_thumb, cmd::agent::agent_prompt, cmd::agent::agent_cancel,
             cmd::agent::agent_permission, cmd::agent::moon_detect, cmd::agent::moon_reset, cmd::agent::moon_warm, cmd::agent::voice_warm, cmd::agent::chats_list, cmd::agent::chats_find, cmd::agent::chat_pick, cmd::agent::chat_paste,
             cmd::agent::chat_open, cmd::agent::chat_new, cmd::agent::chat_delete, cmd::agent::chat_rename, cmd::agent::chat_pin, cmd::agent::chat_view,
             cmd::agent::chat_window, cmd::agent::chat_take_back, cmd::agent::chat_export, cmd::agent::message_send, cmd::agent::messages_list,

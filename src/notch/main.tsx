@@ -411,11 +411,13 @@ function Notch() {
   /** How many more came during the session than the one shown. */
   const [heldMore, setHeldMore] = useState(0);
   // a newer FoolMoon: offered once per version and start; Later puts it off until the next start
-  const [upd, setUpd] = useState<{ version: string } | null>(null);
+  const [upd, setUpd] = useState<{ version: string; model?: number; notes?: { tr?: string; en?: string } } | null>(null);
+  // Luna's model on its way: how much of it is here (1: being tried), 2 when it is in use
+  const [mdlAt, setMdlAt] = useState<number | null>(null);
   const [updProg, setUpdProg] = useState<number | null>(null);
   const [updErr, setUpdErr] = useState('');
   const updTimer = useRef<number>(0);
-  const updLater = useRef('');
+  const updLater = useRef(''), bringing = useRef(false);
   const replyRef = useRef<HTMLInputElement>(null);
   const dtextRef = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
@@ -637,6 +639,19 @@ function Notch() {
         setUpd(u); setUpdErr('');
         clearTimeout(updTimer.current);
         updTimer.current = window.setTimeout(() => setUpd(x => (x?.version === u.version ? null : x)), 30000);
+      }),
+      on<{ version: number; notes?: { tr?: string; en?: string } }>('luna-model-new', m => {
+        const u = { version: 'model ' + m.version, model: m.version, notes: m.notes };
+        if (updLater.current === u.version) return;
+        // (a newer FoolMoon is told first; the model comes by itself anyway)
+        setUpd(x => (x && !x.model ? x : u)); setUpdErr(''); setMdlAt(null);
+        clearTimeout(updTimer.current);
+        updTimer.current = window.setTimeout(() => setUpd(x => (x?.version === u.version ? null : x)), 30000);
+      }),
+      on<{ version: number; busy: boolean; done: number; of: number }>('luna-model', s => {
+        setMdlAt(a => (a === 2 ? 2 : s.busy ? (s.of ? Math.min(1, s.done / s.of) : a ?? 0) : null));
+        // brought from Settings, or by itself
+        if (!s.busy) setUpd(x => (x?.model && x.model <= s.version && !bringing.current ? null : x));
       }),
       on<{ progress: number | null; error: string }>('update-status', st => { setUpdProg(st.progress); setUpdErr(st.progress == null ? st.error : ''); }),
       on<{ agent: string; update: AcpUpdate }>('acp-update', p => onUpdate(p.update)),
@@ -1084,9 +1099,18 @@ function Notch() {
   const playing = look.music && !!music.track?.playing && mode === 'idle';
   const lyrFull = lyrHere && (music.lines.length > 0 || !!music.lyr?.plain);
   const sung = lyrHere && idx >= 0 ? music.lines[idx].text || '♪' : lyrHere && music.cap ? music.cap : null;
-  const holdUpd = (on: boolean) => { clearTimeout(updTimer.current); if (!on && updProg == null) updTimer.current = window.setTimeout(() => setUpd(null), 6000); };
+  const updAt = upd?.model ? mdlAt : updProg;
+  const holdUpd = (on: boolean) => { clearTimeout(updTimer.current); if (!on && updAt == null) updTimer.current = window.setTimeout(() => setUpd(null), 6000); };
   const updLaterNow = () => { if (upd) updLater.current = upd.version; clearTimeout(updTimer.current); setUpd(null); };
-  const updNow = () => { clearTimeout(updTimer.current); setUpdErr(''); invoke('update_install').catch(e => setUpdErr(String(e))); };
+  const updNow = () => {
+    clearTimeout(updTimer.current); setUpdErr('');
+    if (upd?.model) {
+      bringing.current = true; setMdlAt(0);
+      invoke('mind_look').then(() => { setMdlAt(2); updTimer.current = window.setTimeout(() => { setUpd(x => (x?.model ? null : x)); setMdlAt(null); }, 3500); }, e => { setMdlAt(null); setUpdErr(String(e)); }).finally(() => { bringing.current = false; });
+      return;
+    }
+    invoke('update_install').catch(e => setUpdErr(String(e)));
+  };
   const ans = useAnswer(msg, how => { if (how === 'reply') { msgKeys.current = false; deliver.current = true; } setTimeout(() => { setMsg(null); if (kbRef.current) leaveKeysRef.current(); }, how === 'reply' ? 1400 : 700); });
   const busyMsg = useRef(false);
   busyMsg.current = !!msg && (!!ans.text || ans.state === 'sending' || !!msg.kind);
@@ -1436,13 +1460,13 @@ function Notch() {
       <motion.div className="msg upd" key={'upd' + upd.version} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onMouseEnter={() => holdUpd(true)} onMouseLeave={() => holdUpd(false)} onClick={e => e.stopPropagation()}>
             <div className="mhead">
               <span className="app" style={{ ['--tint' as string]: 'var(--acc2)' }}><Moon p={0.3} size={17} /></span>
-              <div className="who"><b>{T.updTitle(upd.version)}</b><small>{T.updSub}</small></div>
+              <div className="who"><b>{upd.model ? T.mdlTitle(upd.model) : T.updTitle(upd.version)}</b><small>{upd.model ? upd.notes?.[L] || T.mdlSub : T.updSub}</small></div>
               <span className="sp" />
-              {updProg == null && <button className="ib" onClick={updLaterNow} title={T.updLater}><Ic n="x" sw={2} /></button>}
+              {updAt == null && <button className="ib" onClick={updLaterNow} title={T.updLater}><Ic n="x" sw={2} /></button>}
             </div>
-            {updProg == null
+            {updAt == null
               ? <div className="uacts"><button className="ubtn go" onClick={updNow}><Ic n="down" sw={2} size={13} />{T.updNow}</button><button className="ubtn" onClick={updLaterNow}>{T.updLater}</button></div>
-              : <div className="uprog"><span><i style={{ transform: `scaleX(${updProg})` }} /></span><small>{updProg >= 1 ? T.updRestart : T.updLoading(Math.round(updProg * 100))}</small></div>}
+              : <div className="uprog"><span><i style={{ transform: `scaleX(${Math.min(1, updAt)})` }} /></span><small role="status">{updAt > 1 ? T.mdlDone : updAt === 1 ? (upd.model ? T.mdlTry : T.updRestart) : T.updLoading(Math.round(updAt * 100))}</small></div>}
             {updErr && <p className="err" role="alert">{updErr}</p>}
           </motion.div>
         )}

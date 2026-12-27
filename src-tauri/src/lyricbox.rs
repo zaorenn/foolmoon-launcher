@@ -248,7 +248,8 @@ pub fn lyricbox_state() -> Place {
 }
 
 /// Takes the lyrics out of the notch or puts them back. `held`: they were dragged out, and hang from the cursor until let go.
-#[tauri::command]
+// (async: opened, changed or closed inside the call of a page, WebView2 waits for that call to end and it for WebView2, and all of FoolMoon stood still)
+#[tauri::command(async)]
 pub fn lyricbox_show(app: AppHandle, on: bool, held: bool) {
     with(|p| {
         p.on = on;
@@ -273,7 +274,8 @@ pub fn lyricbox_show(app: AppHandle, on: bool, held: bool) {
 }
 
 /// Pins it, lets the mouse through, or puts it on the desktop; what is not named stays.
-#[tauri::command]
+// (async: opened, changed or closed inside the call of a page, WebView2 waits for that call to end and it for WebView2, and all of FoolMoon stood still)
+#[tauri::command(async)]
 pub fn lyricbox_set(app: AppHandle, still: Option<bool>, through: Option<bool>, under: Option<bool>) {
     let p = with(|p| {
         p.still = still.unwrap_or(p.still);
@@ -293,7 +295,8 @@ pub fn lyricbox_set(app: AppHandle, still: Option<bool>, through: Option<bool>, 
 }
 
 /// The page has drawn itself: now there is something to see.
-#[tauri::command]
+// (async: opened, changed or closed inside the call of a page, WebView2 waits for that call to end and it for WebView2, and all of FoolMoon stood still)
+#[tauri::command(async)]
 pub fn lyricbox_ready(window: WebviewWindow) {
     if window.label() == LABEL && QUIET.guard().is_none() {
         crate::glass::seen(&window, true);

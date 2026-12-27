@@ -160,52 +160,140 @@ pub(super) fn download(call_id: &str, url: &str, audio: bool, folder: &str) -> R
         return Err(t("Bağlantı ya da arama metni gerekli.", "A URL or search words are needed."));
     }
     crate::veil::shut()?;
-    let ytdlp = find_bin("yt-dlp").ok_or_else(|| t("yt-dlp kurulu değil: Ayarlar ▸ Bileşenler'den tek tıkla kurulur.", "yt-dlp is not installed: Settings ▸ Components installs it in one click."))?;
+    // a model that was asked for "this" says which it means
+    let url = &match url {
+        "open" => crate::grab::find(&crate::grab::What::Page)?.url,
+        "playing" => crate::grab::find(&crate::grab::What::Song)?.url,
+        u => u.to_string(),
+    };
+    let ytdlp = downloader(call_id)?;
     let dir = if folder.is_empty() { downloads() } else { path(folder)? };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let target = if url.starts_with("http://") || url.starts_with("https://") { url.to_string() } else { format!("ytsearch1:{url}") };
-    let mut c = Command::new(ytdlp);
-    c.env("PYTHONIOENCODING", "utf-8")
-        .args(["--encoding", "utf-8", "--no-playlist", "--newline", "--progress", "--no-colors", "--windows-filenames"])
-        .args(["--progress-template", "download:FMP %(progress._percent_str)s %(progress._eta_str)s"])
-        .args(["--print", "after_move:FMF %(filepath)s"])
-        .arg("-P")
-        .arg(&dir)
-        .args(["-o", "%(title).150B.%(ext)s"]);
-    if let Some(ff) = find_bin("ffmpeg").and_then(|p| p.parent().map(Path::to_path_buf)) {
-        c.arg("--ffmpeg-location").arg(ff);
-    }
-    if audio {
-        c.args(["-x", "--audio-format", "mp3", "--audio-quality", "0"]);
-    } else {
-        c.args(["-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b", "--merge-output-format", "mp4"]);
-    }
-    c.arg(&target);
-    let mut file = String::new();
-    let mut last = Instant::now().checked_sub(Duration::from_secs(5)).unwrap_or_else(Instant::now);
-    let (ok, err) = run_streaming(c, None, |l| {
-        if let Some(p) = l.strip_prefix("FMP ") {
-            if last.elapsed() > Duration::from_millis(600) {
-                last = Instant::now();
-                let mut it = p.split_whitespace();
-                let pct = it.next().unwrap_or("");
-                let eta = it.next().filter(|e| *e != "NA" && *e != "Unknown").map(|e| format!(" · {e}")).unwrap_or_default();
-                crate::moon::tool_progress(call_id, &format!("{pct}{eta}"));
+    let ffmpeg = find_bin("ffmpeg").and_then(|p| p.parent().map(Path::to_path_buf));
+    let once = |scripts: bool| -> Result<(bool, String, String), String> {
+        let mut c = Command::new(&ytdlp);
+        c.env("PYTHONIOENCODING", "utf-8").args(load_args(audio, ffmpeg.is_some()));
+        c.arg("-P").arg(&dir);
+        if let Some(ff) = &ffmpeg {
+            c.arg("--ffmpeg-location").arg(ff);
+        }
+        if scripts {
+            if find_bin("node").is_some() {
+                c.args(["--js-runtimes", "node"]);
             }
-        } else if let Some(p) = l.strip_prefix("FMF ") {
-            file = p.trim().to_string();
+            if let Some(q) = Some(bin_dir().join("qjs.exe")).filter(|q| q.is_file()) {
+                c.arg("--js-runtimes").arg(format!("quickjs:{}", q.display()));
+            }
         }
-    })?;
+        c.arg("--").arg(&target);
+        let mut file = String::new();
+        let mut last = Instant::now().checked_sub(Duration::from_secs(5)).unwrap_or_else(Instant::now);
+        let (ok, err) = run_streaming(c, None, |l| {
+            if let Some(p) = l.strip_prefix("FMP ") {
+                if last.elapsed() > Duration::from_millis(600) {
+                    last = Instant::now();
+                    let mut it = p.split_whitespace();
+                    let pct = it.next().unwrap_or("");
+                    let eta = it.next().filter(|e| *e != "NA" && *e != "Unknown").map(|e| format!(" · {e}")).unwrap_or_default();
+                    crate::moon::tool_progress(call_id, &format!("{pct}{eta}"));
+                }
+            } else if let Some(p) = l.strip_prefix("FMF ") {
+                file = p.trim().to_string();
+            }
+        })?;
+        Ok((ok, err, file))
+    };
+    let mut r = once(true)?;
+    if !r.0 && r.1.contains("no such option") {
+        r = once(false)?; // an old one
+    }
+    // sites change and yt-dlp follows them every few weeks: a copy of ours that fails is brought up to date and tried once more
+    if !r.0 && !crate::moon::cancelled() && !settled(&r.1) && old_copy(&ytdlp) {
+        crate::moon::tool_progress(call_id, &t("yt-dlp yenileniyor…", "Updating yt-dlp…"));
+        let mut c = Command::new(&ytdlp);
+        c.arg("-U");
+        if run_streaming(c, Some(Duration::from_secs(120)), |_| {}).is_ok_and(|(ok, _)| ok) {
+            r = once(true)?;
+        }
+    }
+    let (ok, err, file) = r;
+    if crate::moon::cancelled() {
+        return Err(t("İndirme iptal edildi.", "Download cancelled."));
+    }
     if !ok {
-        if crate::moon::cancelled() {
-            return Err(t("İndirme iptal edildi.", "Download cancelled."));
-        }
-        let msg = err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or_else(|| err.lines().last().unwrap_or("failed"));
-        return Err(format!("yt-dlp: {msg}"));
+        return Err(why_not(&err));
     }
-    if !file.is_empty() {
-        crate::cards::file(Path::new(&file));
+    // it ended well, and yet only a file that is there was downloaded
+    let there = Path::new(&file);
+    if file.is_empty() || !std::fs::metadata(there).is_ok_and(|m| m.is_file() && m.len() > 0) {
+        crate::logs::write("foolmoon", &format!("yt-dlp ended without a file: {}", err.lines().last().unwrap_or("")));
+        return Err(t("İnmedi: indirme bitti ama ortada dosya yok.", "It was not downloaded: it ended, but no file came."));
     }
-    let shown = if file.is_empty() { dir.display().to_string() } else { file };
-    Ok(t(&format!("İndirildi: {shown}"), &format!("Downloaded: {shown}")))
+    crate::cards::file(there);
+    crate::grab::got(&file);
+    Ok(t(&format!("İndirildi: {file}"), &format!("Downloaded: {file}")))
+}
+
+/// How yt-dlp is asked: the highest picture there is, and of equal ones the kind every player opens. Two files (picture and
+/// sound) can only be put together by ffmpeg; without it, the best that comes in one. Pure.
+fn load_args(audio: bool, ffmpeg: bool) -> Vec<&'static str> {
+    let mut a = vec![
+        "--encoding", "utf-8", "--no-playlist", "--playlist-items", "1", "--newline", "--progress", "--no-colors", "--windows-filenames",
+        "--progress-template", "download:FMP %(progress._percent_str)s %(progress._eta_str)s", "--print", "after_move:FMF %(filepath)s", "-o", "%(title).150B.%(ext)s",
+    ];
+    match (audio, ffmpeg) {
+        (true, true) => a.extend(["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]),
+        (true, false) => a.extend(["-f", "ba[ext=m4a]/ba"]),
+        (false, true) => a.extend(["-f", "bv*+ba/b", "-S", "res,fps,vcodec:h264,acodec:aac", "--merge-output-format", "mp4", "--remux-video", "mp4"]),
+        (false, false) => a.extend(["-f", "b[ext=mp4]/b"]),
+    }
+    a
+}
+
+/// The program that downloads; when it is not there, it is offered, and fetched when the user says yes.
+fn downloader(call_id: &str) -> Result<PathBuf, String> {
+    if let Some(p) = find_bin("yt-dlp") {
+        return Ok(p);
+    }
+    let none = || t("İnmedi: indirmek için yt-dlp gerekiyor. Ayarlar ▸ Bileşenler'den tek tıkla kurulur.", "It was not downloaded: that takes yt-dlp. Settings ▸ Components installs it in one click.");
+    let q = t("İndirmek için yt-dlp kurulsun mu? (yaklaşık 20 MB, bir kez)", "Install yt-dlp to download with? (about 20 MB, once)");
+    if !crate::moon::ask_permission(call_id, &q, "fetch", &serde_json::json!({ "url": "https://github.com/yt-dlp/yt-dlp" })) {
+        return Err(none());
+    }
+    let app = crate::moon::app().ok_or_else(none)?;
+    crate::moon::tool_progress(call_id, &t("yt-dlp kuruluyor…", "Installing yt-dlp…"));
+    crate::components::install(app, "ytdlp").map_err(|e| t(&format!("İnmedi: yt-dlp kurulamadı ({e})."), &format!("It was not downloaded: yt-dlp could not be installed ({e}).")))?;
+    find_bin("yt-dlp").ok_or_else(none)
+}
+
+/// Failures a newer yt-dlp would not mend. Pure.
+fn settled(err: &str) -> bool {
+    let e = err.to_lowercase();
+    ["unsupported url", "private video", "video unavailable", "sign in", "is not a valid url", "getaddrinfo", "no space left", "members-only", "drm"].iter().any(|w| e.contains(w))
+}
+
+/// The copy FoolMoon put there, and more than ten days old.
+fn old_copy(p: &Path) -> bool {
+    p.starts_with(bin_dir()) && std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|m| m.elapsed().is_ok_and(|e| e > Duration::from_secs(10 * 86_400)))
+}
+
+/// Why it was not downloaded, in words. Pure but for the language.
+fn why_not(err: &str) -> String {
+    let e = err.to_lowercase();
+    let has = |l: &[&str]| l.iter().any(|w| e.contains(w));
+    if has(&["unsupported url", "no video could be found", "no media", "is not a valid url", "no video formats"]) {
+        return t("İnmedi: açık sayfada indirilebilecek bir video bulamadım.", "It was not downloaded: I found no video on that page.");
+    }
+    if has(&["drm"]) {
+        return t("İnmedi: bu site videolarını kopyaya karşı kilitliyor.", "It was not downloaded: this site locks its videos against copying.");
+    }
+    if has(&["private video", "sign in", "members-only", "login required", "log in"]) {
+        return t("İnmedi: bu video oturum açmadan izlenemiyor.", "It was not downloaded: this video cannot be watched without signing in.");
+    }
+    if has(&["getaddrinfo", "timed out", "unable to connect", "connection"]) {
+        return t("İnmedi: siteye ulaşılamadı. İnternetine bakıp yeniden dene.", "It was not downloaded: the site could not be reached. Check your connection and try again.");
+    }
+    let msg = err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or_else(|| err.lines().last().unwrap_or("failed")).trim();
+    t(&format!("İnmedi (yt-dlp: {msg})"), &format!("It was not downloaded (yt-dlp: {msg})"))
 }

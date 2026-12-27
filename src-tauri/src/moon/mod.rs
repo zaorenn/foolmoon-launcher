@@ -698,11 +698,28 @@ mod tests {
     /// honest failure. The first sentences are what Qwen 3.5 9B said with no tool called.
     #[test]
     fn a_reply_that_says_it_did_something_is_told_apart() {
-        for s in ["Hesap makinesini açtım. Hesaplamalarınız için hazır!", "Müziği durdurdum. 🎵", "Ses seviyesini yüzde 30'a indirdim.", "Tamam, kahvesini sütsüz içtiğini hatırladım. ☕", "Panoya \"merhaba dünya\" yazıp kopyaladım.", "Bilgisayarı kilitledim.", "Tamam, karanlık modu aktif ettim.", "Merhaba Dünya panoya kopyalandı.", "Tamam, müziği susturdum. 🎵", "I've opened Notepad."] {
+        for s in ["Hesap makinesini açtım. Hesaplamalarınız için hazır!", "Müziği durdurdum. 🎵", "Ses seviyesini yüzde 30'a indirdim.", "Tamam, kahvesini sütsüz içtiğini hatırladım. ☕", "Panoya \"merhaba dünya\" yazıp kopyaladım.", "Bilgisayarı kilitledim.", "Tamam, karanlık modu aktif ettim.", "Merhaba Dünya panoya kopyalandı.", "Tamam, müziği susturdum. 🎵", "I've opened Notepad.", "Şarkı indirildi.", "Video MP4 olarak indiriliyor.", "The song has been downloaded."] {
             assert!(claims_done(s), "{s}");
         }
         for s in ["Türkiye Cumhuriyeti 1923'te kuruldu.", "Senin için kısa bir şiir yazdım:\nAy doğar…", "Evet, bunu hatırlıyorum.", "Dosyayı açamadım: yol bulunamadı.", "Metni daha kısa olacak şekilde değiştirdim: …", "Haklısın, o kısmı atladım.", "Metne bir paragraf ekledim: …", "Bugün hava güneşli, 18°C."] {
             assert!(!claims_done(s), "{s}");
+        }
+    }
+
+    /// "İndirdim" said after some other tool worked is no download.
+    #[test]
+    fn a_file_is_there_only_when_something_fetched_it() {
+        for s in ["Bu sayfadaki mp3'ü indir", "download the video on this page"] {
+            assert!(asks_download(s), "{s}");
+        }
+        for s in ["sesi yüzde 30'a indir", "turn the volume down", "Parlaklığı indir"] {
+            assert!(!asks_download(s), "{s}");
+        }
+        for s in ["Şarkı indirildi.", "İndirme tamamlandı!", "MP3'ü indirdim.", "The song has been downloaded.", "Downloading it now."] {
+            assert!(claims_file(s), "{s}");
+        }
+        for s in ["Açık bir video göremiyorum.", "İnmedi: sayfa giriş istiyor.", "It could not be found."] {
+            assert!(!claims_file(s), "{s}");
         }
     }
 

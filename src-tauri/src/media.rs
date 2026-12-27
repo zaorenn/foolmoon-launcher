@@ -585,7 +585,7 @@ fn lyrics_for(t: &Track) -> Value {
 }
 
 /// A browser plays it: it may be a YouTube video.
-fn in_browser(app: &str) -> bool {
+pub(crate) fn in_browser(app: &str) -> bool {
     let a = app.to_lowercase();
     ["moonbrowser", "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "zen", "arc", "floorp", "librewolf", "yandex", "chromium", "thorium"].iter().any(|b| a.contains(b))
 }

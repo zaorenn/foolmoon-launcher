@@ -68,6 +68,8 @@ pub struct Component {
 
 const WHISPER_REPO: &str = "https://github.com/ggml-org/whisper.cpp";
 const YTDLP_REPO: &str = "https://github.com/yt-dlp/yt-dlp";
+/// What yt-dlp works YouTube's own scripts out with: without it the site gives only some of its qualities, or nothing.
+const QJS_EXE: &str = "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe";
 const YTDLP_EXE: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 const MODELS: &str = "https://huggingface.co/ggerganov/whisper.cpp";
 
@@ -188,7 +190,7 @@ pub fn list() -> Vec<Component> {
         id: "ytdlp",
         name: if tr { "yt-dlp (tarayıcıdaki YouTube videolarının altyazısı söz olarak, video indirme)".into() } else { "yt-dlp (subtitles of YouTube videos in your browser as lyrics, video downloads)".into() },
         source: YTDLP_REPO,
-        size: "≈ 18 MB",
+        size: "≈ 20 MB",
         installed: yt.is_some(),
         path: yt.map(|p| p.display().to_string()).unwrap_or_default(),
         recommended: false,
@@ -511,6 +513,13 @@ fn install_ytdlp(app: &AppHandle) -> Result<(), String> {
         let _ = std::fs::remove_file(&dest);
         return Err("the downloaded yt-dlp looks broken".into());
     }
+    // (it does without, less well: no reason to call the whole thing off)
+    let qjs = bin().join("qjs.exe");
+    if !qjs.is_file() {
+        if let Err(e) = download(app, "ytdlp", QJS_EXE, &qjs) {
+            crate::logs::write("foolmoon", &format!("yt-dlp: no script engine: {e}"));
+        }
+    }
     Ok(())
 }
 
@@ -660,7 +669,10 @@ pub fn remove(id: &str) -> Result<(), String> {
         "whisper" => std::fs::remove_dir_all(bin().join("whisper")).map_err(|e| e.to_string()),
         // only the copy FoolMoon put there; one installed some other way stays
         "ytdlp" => match bin().join("yt-dlp.exe") {
-            p if p.is_file() => std::fs::remove_file(p).map_err(|e| e.to_string()),
+            p if p.is_file() => {
+                let _ = std::fs::remove_file(bin().join("qjs.exe"));
+                std::fs::remove_file(p).map_err(|e| e.to_string())
+            }
             _ => Err(if crate::tools::tr() { "Bu yt-dlp FoolMoon dışında kurulmuş; kurulduğu yerden kaldır.".into() } else { "This yt-dlp was installed outside FoolMoon; remove it where it came from.".into() }),
         },
         "model-base" | "model-small" | "model-turbo" => std::fs::remove_file(model(id)).map_err(|e| e.to_string()),

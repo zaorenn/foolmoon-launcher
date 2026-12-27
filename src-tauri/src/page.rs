@@ -17,6 +17,20 @@ pub struct Page {
     pub title: String,
 }
 
+impl Page {
+    /// The name of its site, without what comes after it (an address can hold things that are nobody's business).
+    pub fn site(&self) -> String {
+        let s = self.url.split_once("://").map_or(self.url.as_str(), |x| x.1);
+        s.split(['/', '?', '#']).next().unwrap_or_default().trim_start_matches("www.").to_string()
+    }
+}
+
+/// What a sentence is about when the page in the browser helps to understand it. Pure.
+pub fn asked_about(text: &str) -> bool {
+    const ABOUT: [&str; 12] = ["sekme", "sayfa", "sitede", "siteyi", "video", "tarayici", "indir", "tab", "page", "website", "browser", "download"];
+    crate::intent::norm(text).split(|c: char| !c.is_alphanumeric()).any(|w| ABOUT.iter().any(|a| if *a == "tab" { w == "tab" || w == "tabs" } else { w.starts_with(a) }))
+}
+
 /// The page in the browser window that was used last.
 pub fn open_now() -> Option<Page> {
     let own = std::process::id();
@@ -28,6 +42,12 @@ pub fn open_now() -> Option<Page> {
     std::thread::spawn(move || say.send(field(hwnd, kind < 6)));
     let typed = hear.recv_timeout(Duration::from_millis(3000)).ok()??;
     Some(Page { url: address(&typed)?, title: title(&w.title) })
+}
+
+/// The window the user was in last is a browser's.
+pub fn at_browser() -> bool {
+    let Some(h) = crate::fg::prev() else { return false };
+    crate::procs::windows().iter().any(|w| w.hwnd == h.0 as isize && browser(&w.exe).is_some())
 }
 
 /// Which of them it is.
@@ -102,6 +122,19 @@ pub async fn page_send(peer: String) -> Result<Page, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_is_told_of_by_its_site_and_only_when_it_is_meant() {
+        let site = |u: &str| Page { url: u.into(), title: String::new() }.site();
+        assert_eq!(site("https://www.youtube.com/watch?v=abc"), "youtube.com");
+        assert_eq!(site("https://a.example?token=secret"), "a.example");
+        for s in ["Bu sekmede ne var?", "şu videoyu indir", "What is this page about?", "which tab is it"] {
+            assert!(asked_about(s), "{s}");
+        }
+        for s in ["Tabak al", "yarın hava nasıl", "set the table"] {
+            assert!(!asked_about(s), "{s}");
+        }
+    }
 
     #[test]
     fn an_address_is_made_whole_and_what_is_no_page_is_left_out() {

@@ -723,6 +723,19 @@ textarea.code:focus{box-shadow:0 0 0 1.5px var(--acc2)}
 .scrbig{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:var(--r1);background:rgb(0 0 0 / .66);color:#fff;opacity:0;transition:opacity var(--d2)}
 .scr:hover .scrbig,.scrbig:focus-visible{opacity:1}
 .solo .scrbig{display:none}
+.scroff{position:absolute;right:54px;top:10px;height:36px;display:flex;align-items:center;gap:7px;padding:0 13px 0 10px;border:0;border-radius:var(--r1);background:rgb(0 0 0 / .66);color:#fff;font:inherit;font-size:var(--f2);opacity:0;transition:opacity var(--d2),background var(--d1)}
+.scr:hover .scroff,.scroff:focus-visible{opacity:1}
+.scroff:hover{background:#c8323a}
+.solo .scroff,.mini .scroff{display:none}
+.tleave{position:absolute;z-index:1;top:8px;right:8px;width:28px;height:28px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:rgb(0 0 0 / .66);color:#fff;opacity:0;transition:opacity var(--d2)}
+.tile:hover .tleave,.tleave:focus-visible{opacity:1}
+.tleave:hover{background:#c8323a}
+.tile.tback{align-content:center;gap:5px;border:0;background:#1b1b20;color:#fff;font:inherit;cursor:pointer;transition:background var(--d1)}
+.tile.tback:hover{background:#26262d}
+.tile.tback small{color:#b9b9c4;font-size:var(--f2)}
+.mini .tback small{display:none}
+.cbtn.shoff{position:relative}
+.cbtn.shoff::after{content:"";position:absolute;width:26px;height:2px;border-radius:1px;background:currentColor;box-shadow:0 0 0 2px #2c2c33;rotate:45deg}
 .shvol input{flex:1;min-width:0;accent-color:var(--acc2)}
 .shvol output{width:3ch;text-align:right;font-size:var(--f2);font-variant-numeric:tabular-nums}
 .cbtn.nodraw{position:relative}

@@ -255,6 +255,19 @@ fn real_request(rest: &str, names: &[String], secs: f32) -> Option<String> {
     Some(rest)
 }
 
+/// Whisper writes its prompt out over music, a fan or a knock, and the prompt holds the names. So a
+/// name it found is looked for once more in `plain`, the same sound read without the prompt:
+/// `claimed` is what the first reading took for the name, greeting and all. Without the prompt a
+/// name is spelled roughly ("Eğmün", "Heylon"), so it only has to be near; made up out of nothing
+/// it is a stock line ("Altyazı M.K.", "you") or no words at all.
+fn really_said(claimed: &str, plain: &str) -> bool {
+    let joined = |s: &str| s.split(|c: char| !(c.is_alphanumeric() || c == '\'')).map(fold).collect::<String>();
+    let want = joined(claimed);
+    let got: Vec<char> = joined(&crate::dictation::clean_whisper(plain)).chars().collect();
+    let len = want.chars().count();
+    (len.saturating_sub(2).max(1)..=len + 2).filter(|n| *n <= got.len()).any(|n| like(&got[..n].iter().collect::<String>(), &want) >= 0.4)
+}
+
 /// How much of a piece is read first: the name comes at its start, after at most two greetings.
 const HEAD: usize = RATE * 5 / 2;
 
@@ -281,6 +294,18 @@ fn check(samples: &[f32], began: Instant) -> Option<String> {
     if found.is_some() && !test && head.len() < samples.len() {
         if let Some((whole, rest)) = read(samples).and_then(|w| find(&w, &names).map(|r| (w, r))) {
             (text, found) = (whole, Some(rest));
+        }
+    }
+    // (no answer to the second reading is no reason to miss a name)
+    if let Some(rest) = &found {
+        let claimed = text[..text.len().saturating_sub(rest.len())].to_string();
+        let plain = crate::whisper::transcribe_with(head, lang, true, Duration::from_secs(4), "").and_then(Result::ok);
+        if plain.is_some_and(|p| !really_said(&claimed, &p)) {
+            found = None;
+            // what Whisper made up is no answer to a waiting card either
+            if !test {
+                return None;
+            }
         }
     }
     let found = found.and_then(|rest| real_request(&rest, &names, samples.len() as f32 / RATE as f32));
@@ -665,6 +690,17 @@ pub fn start() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With the names in its prompt Whisper reads one of them into music and silence; read again without them, it does not.
+    #[test]
+    fn a_name_whisper_was_told_of_must_be_heard_without_the_telling() {
+        for (claimed, plain) in [("Uyan Mehtap.", "Altyazı M.K."), ("Uyan Mehtap.", "you"), ("Uyan Mehtap.", ""), ("Hey Moon.", "Thank you.")] {
+            assert!(!really_said(claimed, plain), "{claimed} / {plain}");
+        }
+        for (claimed, plain) in [("Uyan Mehtap", "Uyan Mehtab, müziği aç"), ("Hey Moon.", "Eğmün"), ("Hey Moon.", "Hey Mun, what time is it?"), ("Uyan Mehtap", "Oyan, Mehtap.")] {
+            assert!(really_said(claimed, plain), "{claimed} / {plain}");
+        }
+    }
 
     #[test]
     fn look_at_my_screen_starts_moon_live() {

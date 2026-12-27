@@ -119,6 +119,19 @@ fn known_lang(text: &str) -> Option<String> {
     SAID_IN.guard().as_ref().filter(|(s, _)| !text.is_empty() && s.contains(text)).map(|(_, l)| l.clone())
 }
 
+/// The language of the sentence before, and when it was asked for.
+static LAST_IN: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// A sentence that does not tell its language ("Spotify, YouTube.") is in that of the one before it: another language is another
+/// voice, in the middle of an answer.
+fn in_answer(text: &str, before: Option<&str>, hint: &str) -> String {
+    match (lang_of(text, ""), before) {
+        (l, _) if !l.is_empty() => l,
+        (_, Some(b)) => b.to_string(),
+        _ => lang_of(text, hint),
+    }
+}
+
 /// What a sentence will be spoken with: the cleaned text, its language, engine, voice and speed.
 pub struct Plan {
     pub text: String,
@@ -135,7 +148,12 @@ pub fn plan(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice
     let text = speakable(text);
     let s = crate::settings::stored();
     let (set_engine, set_voice, speed) = s.speech();
-    let lang = known_lang(&text).unwrap_or_else(|| lang_of(&text, if s.reply_lang.is_empty() { lang } else { &s.reply_lang }));
+    let lang = known_lang(&text).unwrap_or_else(|| {
+        let hint = if s.reply_lang.is_empty() { lang } else { &s.reply_lang };
+        let before = LAST_IN.guard().as_ref().filter(|(_, at)| at.elapsed() < std::time::Duration::from_secs(12)).map(|(l, _)| l.clone());
+        in_answer(&text, before.as_deref(), hint)
+    });
+    *LAST_IN.guard() = Some((lang.clone(), std::time::Instant::now()));
     let chosen = engine.unwrap_or(&set_engine).to_string();
     let voice = voice.map(str::to_string).unwrap_or(set_voice);
     let (engine, voice) = if !strict {
@@ -156,6 +174,13 @@ pub fn say(app: &AppHandle, text: &str, lang: &str, engine: Option<&str>, voice:
     let Plan { text, lang, engine, voice, speed } = plan(app, text, lang, engine, voice, strict);
     if text.is_empty() {
         return Err("nothing to say".into());
+    }
+    // heard while it is still being made; one that was made before, or does not begin to speak, goes the way below
+    if engine == "pocket" && !crate::voice::coming(&engine, &text, &voice, &lang, speed) {
+        match play_live(app, &text, &voice, crate::voice::pocket_lang(&lang)) {
+            Ok(id) => return Ok(id),
+            Err(e) => crate::logs::write("foolmoon", &format!("the voice did not begin to speak: {e}")),
+        }
     }
     if engine != "windows" {
         match crate::voice::synth(&engine, &text, &voice, &lang, speed) {
@@ -329,6 +354,116 @@ fn play_file(app: &AppHandle, text: &str, wav: &std::path::Path, ms: u64) -> win
     begin(player, id, ms)
 }
 
+/// Sound on its way: what came so far, and whether that is all of it.
+#[derive(Default)]
+struct Coming {
+    pcm: Vec<u8>,
+    over: bool,
+    err: Option<String>,
+}
+
+/// Plays a sentence while it is made: it is heard after a tenth of a second instead of when all of it is there.
+fn play_live(app: &AppHandle, text: &str, voice: &str, lang: &str) -> Result<u64, String> {
+    use std::sync::{Arc, Condvar};
+    use std::time::Duration;
+    init();
+    let got: Arc<(Mutex<Coming>, Condvar)> = Arc::default();
+    let id = SEQ.fetch_add(1, Ordering::Relaxed);
+    let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let (got, gone, app) = (got.clone(), gone.clone(), app.clone());
+        let (text, voice, lang) = (text.to_string(), voice.to_string(), lang.to_string());
+        std::thread::spawn(move || {
+            let r = crate::pocket::stream(&text, &voice, &lang, &mut |b| {
+                got.0.guard().pcm.extend_from_slice(b);
+                got.1.notify_all();
+                !gone.load(Ordering::Relaxed)
+            });
+            let ms = {
+                let mut g = got.0.guard();
+                (g.over, g.err) = (true, r.err());
+                g.pcm.len() as u64 / 48
+            };
+            got.1.notify_all();
+            // now its length is known: the words follow it from here
+            if PLAYING.load(Ordering::Relaxed) == id {
+                let _ = app.emit("tts-start", TtsStart { id, words: estimate_words(&text, ms), text });
+            }
+        });
+    }
+    // it speaks, or it does not: a quarter of a second is enough to begin with
+    {
+        let g = got.0.guard();
+        let (g, _) = got.1.wait_timeout_while(g, Duration::from_secs(60), |g| !g.over && g.pcm.len() < 12_000).unwrap_or_else(|e| e.into_inner());
+        if g.pcm.is_empty() {
+            gone.store(true, Ordering::Relaxed);
+            return Err(g.err.clone().unwrap_or_else(|| "no sound came".into()));
+        }
+    }
+    stop();
+    let started = (|| -> windows::core::Result<u64> {
+        let source = live_source(got.clone())?;
+        let player = quiet_player()?;
+        player.SetSource(&MediaSource::CreateFromMediaStreamSource(&source)?)?;
+        let ends = |app: AppHandle, gone: Arc<std::sync::atomic::AtomicBool>| {
+            move || {
+                gone.store(true, Ordering::Relaxed);
+                let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
+                let _ = app.emit("tts-end", id);
+            }
+        };
+        let (done, fail) = (ends(app.clone(), gone.clone()), ends(app.clone(), gone.clone()));
+        player.MediaEnded(&TypedEventHandler::new(move |_, _| {
+            done();
+            Ok(())
+        }))?;
+        player.MediaFailed(&TypedEventHandler::new(move |_, _| {
+            fail();
+            Ok(())
+        }))?;
+        // (about how long it will be, until all of it is there)
+        let ms = text.chars().count() as u64 * 75 + 300;
+        let _ = app.emit("tts-start", TtsStart { id, text: text.to_string(), words: estimate_words(text, ms) });
+        crate::barge::saying(text);
+        begin(player, id, ms * 2)
+    })();
+    started.map_err(|e| {
+        gone.store(true, Ordering::Relaxed);
+        e.to_string()
+    })
+}
+
+/// What the player asks for its next piece of sound; it waits for one that is not made yet.
+fn live_source(got: std::sync::Arc<(Mutex<Coming>, std::sync::Condvar)>) -> windows::core::Result<windows::Media::Core::MediaStreamSource> {
+    use windows::Media::Core::{AudioStreamDescriptor, MediaStreamSample, MediaStreamSource, MediaStreamSourceSampleRequestedEventArgs};
+    use windows::Media::MediaProperties::AudioEncodingProperties;
+    use windows::Storage::Streams::DataWriter;
+    /// 100 ms of it.
+    const PIECE: usize = 4800;
+    let kind = AudioEncodingProperties::CreatePcm(crate::pocket::RATE, 1, 16)?;
+    let source = MediaStreamSource::CreateFromDescriptor(&AudioStreamDescriptor::Create(&kind)?)?;
+    source.SetBufferTime(windows::Foundation::TimeSpan { Duration: 0 })?;
+    let at = std::sync::atomic::AtomicUsize::new(0);
+    source.SampleRequested(&TypedEventHandler::<MediaStreamSource, MediaStreamSourceSampleRequestedEventArgs>::new(move |_, args| {
+        let Some(args) = args.as_ref() else { return Ok(()) };
+        let from = at.load(Ordering::Relaxed);
+        let g = got.0.guard();
+        let (g, _) = got.1.wait_timeout_while(g, std::time::Duration::from_secs(20), |g| !g.over && g.pcm.len() < from + PIECE).unwrap_or_else(|e| e.into_inner());
+        let to = (from + PIECE).min(g.pcm.len()) & !1;
+        // no sample: that was the last one
+        if to > from {
+            let w = DataWriter::new()?;
+            w.WriteBytes(&g.pcm[from..to])?;
+            let s = MediaStreamSample::CreateFromBuffer(&w.DetachBuffer()?, windows::Foundation::TimeSpan { Duration: from as i64 * 10_000 / 48 })?;
+            s.SetDuration(windows::Foundation::TimeSpan { Duration: (to - from) as i64 * 10_000 / 48 })?;
+            args.Request()?.SetSample(&s)?;
+            at.store(to, Ordering::Relaxed);
+        }
+        Ok(())
+    }))?;
+    Ok(source)
+}
+
 /// Speaks `text` in a Windows voice for `lang` ("tr", "en"). `voice` picks a voice by name when given.
 pub fn speak(app: &AppHandle, text: &str, lang: &str, voice: Option<&str>, rate: f64, pitch: f64) -> windows::core::Result<u64> {
     init();
@@ -396,6 +531,59 @@ mod tests {
         assert_eq!(speakable("Tamam, açtım 🎵👍🏽 hadi bakalım! ✨"), "Tamam, açtım hadi bakalım!");
         assert_eq!(speakable("👨‍👩‍👧 1️⃣ ok"), "1 ok");
         assert_eq!(speakable("🙂"), "");
+    }
+
+    /// The voice on this PC, played without being heard while it is made: cargo test --lib live_voice_for_real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn live_voice_for_real() {
+        use std::sync::{mpsc::channel, Arc, Condvar};
+        init();
+        let voice = std::env::var("FM_VOICE").unwrap_or_default();
+        crate::pocket::warm(&voice, "tr").unwrap();
+        for text in ["İndirme bitti, dosya klasörde seni bekliyor.", "Tamam.", "Yarın öğleden sonra saat üçte toplantın var, on dakika önce haber veririm."] {
+            let got: Arc<(Mutex<Coming>, Condvar)> = Arc::default();
+            let (t0, g2, v) = (std::time::Instant::now(), got.clone(), voice.clone());
+            let made = std::thread::spawn(move || {
+                crate::pocket::stream(text, &v, "tr", &mut |b| {
+                    g2.0.guard().pcm.extend_from_slice(b);
+                    g2.1.notify_all();
+                    true
+                })
+                .unwrap();
+                g2.0.guard().over = true;
+                g2.1.notify_all();
+                t0.elapsed()
+            });
+            let player = quiet_player().unwrap();
+            player.SetVolume(0.0).unwrap();
+            let (say, hear) = channel();
+            let s2 = say.clone();
+            player.MediaEnded(&TypedEventHandler::new(move |_, _| { let _ = say.send(("ended", t0.elapsed())); Ok(()) })).unwrap();
+            player.PlaybackSession().unwrap().PositionChanged(&TypedEventHandler::<windows::Media::Playback::MediaPlaybackSession, windows::core::IInspectable>::new(move |s, _| {
+                if s.as_ref().and_then(|s| s.Position().ok()).is_some_and(|p| p.Duration > 0) { let _ = s2.send(("plays", t0.elapsed())); }
+                Ok(())
+            })).unwrap();
+            player.SetSource(&MediaSource::CreateFromMediaStreamSource(&live_source(got.clone()).unwrap()).unwrap()).unwrap();
+            player.Play().unwrap();
+            let mut plays = None;
+            let ended = loop {
+                match hear.recv_timeout(std::time::Duration::from_secs(20)).expect("it ends by itself") {
+                    ("ended", t) => break t,
+                    (_, t) => { plays.get_or_insert(t); }
+                }
+            };
+            println!("{text}: plays after {plays:?}, made after {:?}, ended after {ended:?}, {} ms of sound", made.join().unwrap(), got.0.guard().pcm.len() / 48);
+        }
+        crate::pocket::stop();
+    }
+
+    #[test]
+    fn an_answer_does_not_change_its_voice_half_way() {
+        assert_eq!(in_answer("Spotify, YouTube.", Some("tr"), "en"), "tr");
+        assert_eq!(in_answer("Spotify, YouTube.", None, "en"), "en");
+        assert_eq!(in_answer("The song is playing now.", Some("tr"), "tr"), "en");
+        assert_eq!(in_answer("Şarkı çalıyor.", Some("en"), "en"), "tr");
     }
 
     #[test]

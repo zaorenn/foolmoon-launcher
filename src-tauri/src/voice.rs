@@ -277,7 +277,7 @@ fn have_lang(v: &Option<String>, lang: &str) -> bool {
 }
 
 /// The language Pocket speaks when none is known.
-fn pocket_lang(lang: &str) -> &str {
+pub(crate) fn pocket_lang(lang: &str) -> &str {
     match lang {
         "" if crate::tools::tr() => "tr",
         "" => "en",
@@ -1303,6 +1303,12 @@ pub fn synth(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) -> R
         return Ok(hit);
     }
     synth_now(engine, text, voice, lang, speed)
+}
+
+/// It is made already, or being made.
+pub fn coming(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) -> bool {
+    let k = key(engine, voice, lang, speed, text);
+    PENDING.guard().contains(&k) || CACHE.guard().as_ref().is_some_and(|c| c.contains_key(&k))
 }
 
 /// Makes the next sentence while the current one plays, so there is no gap between them.

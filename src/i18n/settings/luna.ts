@@ -14,12 +14,12 @@ export const TEXT = {
     warn: 'Her kod tek kişiliktir: ilk kullananın hesabına bağlanır, ikinci bir kişide açılmaz. Kodu yalnız şimdi görürsün; sunucuda saklanmaz.',
     locked: 'Luna’da', ended: 'Gren Luna’da. Şimdilik Aytaşı görünüyor.',
     model: {
-      title: 'Luna’nın kendi modeli', sub: 'Söylediğini bu bilgisayarda anlar; sözlerin hiçbir yere gitmez. Yenisi çıkınca kendiliğinden gelir; oyun açıkken ve kotalı bağlantıda bekler.',
-      version: (n: number) => `${n}. sürüm`, none: 'Model henüz inmedi. Birazdan kendiliğinden iner.', deleted: 'Model silindi. İstersen yeniden indir.',
+      title: 'Luna’nın kendi modeli', sub: 'Söylediğini bu bilgisayarda anlar; sözlerin hiçbir yere gitmez. Yenisi çıkınca birkaç dakika içinde çentikte haber verir, tek tıkla güncellenir; basmasan da sonra kendiliğinden gelir. Oyun açıkken ve kotalı bağlantıda bekler.',
+      version: (n: number) => `${n}. sürüm`, none: 'Model henüz inmedi. Birazdan kendiliğinden iner.', notYet: 'Henüz yayınlanmış bir model yok. Çıkınca kendiliğinden gelir.', deleted: 'Model silindi. İstersen yeniden indir.',
       looking: 'Bakılıyor…', loading: (a: string, b: string) => `İniyor: ${a} / ${b}`, checking: 'Deneniyor…', look: 'Şimdi bak', again: 'Yeniden indir', newer: 'Yeni model kullanılıyor.', newest: 'En yenisi zaten sende.',
       back: (n: number) => `${n}. sürüme dön`, gone: 'Önceki modele dönüldü. Bıraktığın sürüm kendiliğinden geri gelmez.', del: 'Modeli sil',
-      makerSub: 'Yeni modeli önce yalnız sen denersin. Beğenince herkese açarsın.', bring: 'Yeni model yükle', brought: (n: number) => `${n}. sürüm yüklendi. Şimdilik yalnız sende; “Şimdi bak” ile indir.`,
-      share: 'Herkese aç', sure: (n: number) => `${n}. sürüm herkese gitsin mi? Yeniden bas`, shared: (n: number) => `${n}. sürüm Luna’sı olan herkese açıldı.`,
+      makerSub: 'Yeni modeli önce yalnız sen denersin. Beğenince Luna üyelerine açarsın; yeni bir FoolMoon sürümü gerekmez.', bring: 'Yeni model yükle', brought: (n: number) => `${n}. sürüm yüklendi. Şimdilik yalnız sende; “Şimdi bak” ile indir.`,
+      share: 'Luna üyelerine aç', sure: (n: number) => `${n}. sürüm bütün Luna üyelerine gitsin mi? Yeniden bas`, shared: (n: number) => `${n}. sürüm Luna üyelerine açıldı. FoolMoon’u açık olanlara birkaç dakika içinde bildirim gider.`,
     },
   },
   en: {
@@ -36,12 +36,12 @@ export const TEXT = {
     warn: 'Each code is for one person: it is tied to the first account that uses it and opens for nobody else. You see it only now; the server does not keep it.',
     locked: 'With Luna', ended: 'Film grain is part of Luna. Moonstone is shown for now.',
     model: {
-      title: 'Luna’s own model', sub: 'It understands what you say on this PC; your words go nowhere. A newer one comes by itself; it waits while a game is open or the connection is metered.',
-      version: (n: number) => `Version ${n}`, none: 'The model is not here yet. It comes by itself in a while.', deleted: 'The model is deleted. Download it again if you like.',
+      title: 'Luna’s own model', sub: 'It understands what you say on this PC; your words go nowhere. When a newer one is out, the notch says so within minutes and one press brings it; left alone, it comes by itself later. It waits while a game is open or the connection is metered.',
+      version: (n: number) => `Version ${n}`, none: 'The model is not here yet. It comes by itself in a while.', notYet: 'No model has been given out yet. It comes by itself when there is one.', deleted: 'The model is deleted. Download it again if you like.',
       looking: 'Looking…', loading: (a: string, b: string) => `Downloading: ${a} of ${b}`, checking: 'Trying it out…', look: 'Look now', again: 'Download again', newer: 'The new model is in use.', newest: 'You have the newest one.',
       back: (n: number) => `Go back to version ${n}`, gone: 'The model before is in use again. The one you left does not come back by itself.', del: 'Delete the model',
-      makerSub: 'A new model is yours alone to try at first. When you like it, open it to everybody.', bring: 'Bring a new model', brought: (n: number) => `Version ${n} is in the store, for you alone. “Look now” downloads it.`,
-      share: 'Open to everybody', sure: (n: number) => `Give version ${n} to everybody? Press again`, shared: (n: number) => `Version ${n} is open to everybody with Luna.`,
+      makerSub: 'A new model is yours alone to try at first. When you like it, open it to the members of Luna; no new FoolMoon is needed.', bring: 'Bring a new model', brought: (n: number) => `Version ${n} is in the store, for you alone. “Look now” downloads it.`,
+      share: 'Open to Luna members', sure: (n: number) => `Give version ${n} to every member of Luna? Press again`, shared: (n: number) => `Version ${n} is open to the members of Luna. Those with FoolMoon running are told within minutes.`,
     },
   },
 };

@@ -57,6 +57,7 @@ export const api = {
   stopSpeak: () => invoke<void>('tts_stop'),
   voices: () => invoke<Voice[]>('tts_voices'),
   agents: () => invoke<AgentInfo[]>('agents_list'),
+  agentInstall: (id: string) => invoke<void>('agent_install', { id }),
   prompt: (agent: string, text: string, files?: string[]) => invoke<string>('agent_prompt', files?.length ? { agent, text, files } : { agent, text }),
   cancel: (agent: string) => invoke<void>('agent_cancel', { agent }),
   permission: (agent: string, id: unknown, option: string | null) => invoke<void>('agent_permission', { agent, id, option }),

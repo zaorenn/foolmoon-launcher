@@ -302,6 +302,7 @@ it unused for 20 minutes, and it stops.
 - Looks and widgets as presents, focus sessions together, a status line, and small pushes that come down in the notch.
 - Listen together: a friend's song plays on your PC at the same second, whatever they listen in. Nothing is streamed between you.
 - Friends in the search box: `@pixelfox on my way` sends it. Or say it: "call pixelfox", "listen with pixelfox".
+- Leave a shared screen without leaving the call, and come back to it with one press; meanwhile nothing of it is sent to you.
 - On a screen a friend shares, click or draw to show them where: it appears on their real screen and fades by itself.
 - Two PCs connect to each other directly and everything between them is encrypted from end to end. When there is no direct way (two
   strict home networks), a helper server passes on what is already encrypted; then files are limited to 25 MB.
@@ -372,6 +373,8 @@ it unused for 20 minutes, and it stops.
 
 ### MoonAgent
 
+- Download what you are looking at, "bunu indir", "download this video as mp4 and open it": the song that is playing or the video in the tab
+  you used last, as MP3 or MP4 in the best quality there is. It uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), installed with one yes.
 - Open apps and sites, play a YouTube video, manage, convert and download files, set the volume,
   arrange windows, read and set the clipboard, lock or sleep the PC, start timers and check the
   weather.
@@ -397,7 +400,8 @@ it unused for 20 minutes, and it stops.
   something fails and you explain how it is done on your PC, it keeps that as a lesson. Everything
   it keeps is listed, and can be removed, in Settings ▸ MoonAgent.
 - MCP servers (GitHub, your mail through Zapier, or any other) in Settings ▸ Connections, skill
-  folders, and Claude Code, Gemini CLI or Codex to hand a task to when they are installed. ACP
+  folders, and Claude Code, Gemini CLI or Codex to hand a task to, installed there with one press; Codex runs on your
+  ChatGPT plan and asks before it changes a file or runs a command. ACP
   agents such as Hermes, OpenClaw and OpenCode can be asked from the launcher too, or be MoonAgent
   themselves: they know who they are here and use FoolMoon's tools with the same permissions.
 - Answers can always come in one language of your choosing.
@@ -498,7 +502,8 @@ It is careful by default:
   graphics card and sends nothing anywhere. What it is not sure of goes on to MoonAgent's model as before, and what needs your
   permission still asks for it.
 - It is not in the installer. With Luna open it comes by itself (about 150 MB) and is replaced by a better one while FoolMoon runs, with
-  nothing to install. Each one is signed and tries itself on sentences of its own before it is used; one that is damaged or fails makes
+  nothing to install: the notch says that there is one within minutes of its being given out, and one press brings it; left alone, it
+  comes by itself later. Only members of Luna get it. Each one is signed and tries itself on sentences of its own before it is used; one that is damaged or fails makes
   way for the one before it. Settings ▸ Luna shows which one you have, goes back to the one before, and deletes it. It waits while a
   game fills the screen and on a metered connection.
 - In Turkish and English it works out sums, converts units and money, tells the weather and the time in any city, and translates.

@@ -66,6 +66,7 @@ export class Speaker {
   /** Moves on if a sentence's end never arrives (a player that failed quietly), so the notch
    *  cannot stay on "Speaking" for good. */
   private guard = 0;
+  private since = { id: -1, t0: 0 };
   /** The user cut in: the rest of this answer is not read out. */
   private hushed = false;
   /** This answer has said already that the voice does not work. */
@@ -96,7 +97,9 @@ export class Speaker {
 
   private show(p: TtsStart) {
     const words = p.words.length ? spoken(p.words, p.text.length) : readingPace(p.text);
-    this.onLine({ id: p.id, text: p.text, words, t0: performance.now() });
+    // told twice of one sentence: first with a guess of its length, then with how long it really is
+    if (this.since.id !== p.id) this.since = { id: p.id, t0: performance.now() };
+    this.onLine({ id: p.id, text: p.text, words, t0: this.since.t0 });
     clearTimeout(this.guard);
     const gen = this.gen;
     this.guard = window.setTimeout(() => {

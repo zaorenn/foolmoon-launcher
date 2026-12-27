@@ -22,7 +22,7 @@ export function LunaModel({ L, has }: { L: 'tr' | 'en'; has: boolean }) {
     <section className="luna-code luna-model" aria-label={T.title}>
       <b>{T.title}</b>
       <p>{T.sub}</p>
-      {s.version > 0 ? <p className="luna-has"><b>{T.version(s.version)}</b> · {mb(s.size)}{s.notes?.[L] && <><br />{s.notes[L]}</>}</p> : !s.busy && <p className="luna-has">{s.off ? T.deleted : T.none}</p>}
+      {s.version > 0 ? <p className="luna-has"><b>{T.version(s.version)}</b> · {mb(s.size)}{s.notes?.[L] && <><br />{s.notes[L]}</>}</p> : !s.busy && <p className="luna-has">{s.off ? T.deleted : s.checked && !s.err ? T.notYet : T.none}</p>}
       {s.busy && <div className="luna-load"><progress max={100} value={s.of ? pct : undefined} aria-label={T.title} /><small role="status">{!s.of ? T.looking : pct >= 100 ? T.checking : T.loading(mb(s.done), mb(s.of))}</small></div>}
       <span>
         <button type="button" className="btn ghost" disabled={s.busy} onClick={look}>{s.version || !s.off ? T.look : T.again}</button>

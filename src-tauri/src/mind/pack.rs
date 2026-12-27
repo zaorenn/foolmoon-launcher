@@ -110,6 +110,10 @@ impl Kept {
         let (new, to) = (root.join("state.new"), root.join("state.json"));
         std::fs::create_dir_all(root).and_then(|_| std::fs::write(&new, serde_json::to_vec(self).unwrap_or_default())).and_then(|_| std::fs::rename(&new, &to)).map_err(|e| e.to_string())
     }
+    /// Whether this one is taken. `asked`: the user wants it, also one they went back from or that did not pass here before.
+    fn wants(&self, v: u32, asked: bool) -> bool {
+        v >= self.highest && v != self.now && (asked || !(self.off || self.bad.contains(&v) || self.left == v))
+    }
     /// The one in use does not work: it goes, and the one before is back.
     pub fn broke(&mut self, root: &Path) {
         let bad = std::mem::replace(&mut self.now, std::mem::take(&mut self.before));
@@ -217,6 +221,12 @@ pub struct Shelf<'a> {
     pub tell: &'a dyn Fn(u64, u64),
 }
 
+/// Whether a newer model lies in the store, by its list alone; nothing is fetched or kept.
+pub fn peek(root: &Path, key: &str, app: &str, from: &dyn Source) -> Result<Option<Pack>, Why> {
+    let Some((text, sig)) = from.latest().map_err(Why::Away)? else { return Ok(None) };
+    Ok(read(&text, &sig, key, app)?.filter(|p| Kept::read(root).wants(p.version, false)))
+}
+
 impl Shelf<'_> {
     /// Looks for a newer model and puts it in place. `asked`: the user wants it now, also one they went back from or that did not
     /// pass here before. Some(version) when there is a new one.
@@ -230,10 +240,7 @@ impl Shelf<'_> {
         }
         let Some((text, sig)) = self.from.latest().map_err(Why::Away)? else { return Ok(None) };
         let Some(p) = read(&text, &sig, self.key, self.app)? else { return Ok(None) };
-        if p.version < kept.highest || p.version == kept.now {
-            return Ok(None);
-        }
-        if !asked && (kept.bad.contains(&p.version) || kept.left == p.version) {
+        if !kept.wants(p.version, asked) {
             return Ok(None);
         }
         // the user may have pressed something meanwhile: what is kept is read again before it is changed

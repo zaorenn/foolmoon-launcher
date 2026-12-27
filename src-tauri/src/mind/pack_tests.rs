@@ -147,6 +147,36 @@ fn a_new_model_takes_the_place_of_the_old_and_one_is_kept_to_go_back_to() {
 }
 
 #[test]
+fn a_newer_one_is_seen_by_its_list_alone_and_only_when_it_would_be_taken() {
+    let (pc, shop) = (Pc::new("peek"), Shop::default());
+    let peek = |app: &str| peek(&pc.0, &key(), app, &shop).map(|p| p.map(|p| p.version));
+    assert_eq!(peek("0.9.0-beta.27"), Ok(None), "nothing was given out");
+    shop.usual(1);
+    pc.go(&shop, false).unwrap();
+    assert_eq!(peek("0.9.0-beta.27"), Ok(None), "it is in use already");
+    let (fetched, kept) = (shop.fetched.guard().len(), pc.kept());
+    let mut v = shop.usual(2);
+    assert_eq!(peek("0.9.0-beta.27"), Ok(Some(2)));
+    assert_eq!((shop.fetched.guard().len(), pc.kept()), (fetched, kept), "looking fetches and changes nothing");
+    assert_eq!(peek("0.9.0-beta.26"), Ok(None), "it is for a later app");
+    // gone back from, or deleted: not told of again
+    pc.go(&shop, false).unwrap();
+    let mut k = pc.kept();
+    k.back();
+    k.save(&pc.0).unwrap();
+    assert_eq!(peek("0.9.0-beta.27"), Ok(None));
+    shop.usual(3);
+    assert_eq!(peek("0.9.0-beta.27"), Ok(Some(3)));
+    k.off = true;
+    k.save(&pc.0).unwrap();
+    assert_eq!(peek("0.9.0-beta.27"), Ok(None));
+    // a list nobody signed is no news
+    v["version"] = json!(9);
+    *shop.list.guard() = Some((v.to_string(), sign("something else")));
+    assert_eq!(peek("0.9.0-beta.27"), Err(Why::Signature));
+}
+
+#[test]
 fn going_back_lasts_until_there_is_something_newer_or_it_is_asked_for() {
     let (pc, shop) = (Pc::new("back"), Shop::default());
     for v in 1..=2 {

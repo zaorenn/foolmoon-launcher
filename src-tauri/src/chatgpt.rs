@@ -121,7 +121,14 @@ fn tokens(issuer: &str, of: &[(&str, &str)]) -> Result<Value, (u16, String)> {
         return Ok(v);
     }
     let e = &v["error"];
-    Err((code, e.as_str().or(e["code"].as_str()).unwrap_or("").to_string()))
+    let why = e.as_str().or(e["code"].as_str()).unwrap_or("").to_string();
+    // what OpenAI says of it, for the log; nothing that was sent is written down
+    let mut said = v["error_description"].as_str().or(e["message"].as_str()).unwrap_or("").to_string();
+    for (_, x) in of.iter().filter(|(_, x)| x.len() > 20) {
+        said = said.replace(x, "…");
+    }
+    crate::logs::write("foolmoon", &format!("chatgpt: no token ({code} {why}): {}", said.chars().take(200).collect::<String>()));
+    Err((code, why))
 }
 
 /// Whether `sig` under `text` was made with the key (n, e): RSA and SHA-256, by Windows' own hand.
@@ -175,10 +182,63 @@ fn take(k: &mut Kept, v: &Value) {
     }
 }
 
+fn failed(why: &str) -> String {
+    t(&format!("ChatGPT'ye bağlanılamadı. {why}"), &format!("Could not connect to ChatGPT. {why}"))
+}
+enum Asked {
+    Got(Value),
+    GivenUp,
+    NotTaken(String),
+}
+/// Once through the browser: the page, the code it comes back with, and the tokens for it. `k` has this PC's name afterwards.
+fn through(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -> Result<(), String>) -> Result<Asked, String> {
+    let door = Door::at("/auth/callback").map_err(|e| e.to_string())?;
+    *nonce = word();
+    open(&page(&door, nonce, k))?;
+    let code = match door.wait(crate::tools::tr()) {
+        Came::Code(c) => c,
+        Came::No(_) => return Err(t("ChatGPT sayfasında izin verilmedi.", "It was not allowed on ChatGPT's page.")),
+        Came::GivenUp => return Ok(Asked::GivenUp),
+        Came::TooLate => return Err(t("Tarayıcıdan yanıt gelmedi. Yeniden dene.", "Nothing came back from the browser. Try again.")),
+    };
+    let given = door.issued.borrow().clone();
+    k.client = named(&k.client, &given).ok_or_else(|| failed(&t("Kayıt tamamlanmadı, yeniden dene.", "Signing up was not finished, try again.")))?;
+    match tokens(issuer, &[("grant_type", "authorization_code"), ("client_id", &k.client), ("code", &code), ("code_verifier", &door.secret), ("redirect_uri", &door.back()), ("resource", API)]) {
+        Ok(v) => Ok(Asked::Got(v)),
+        Err((0, why)) => Err(why),
+        Err((c, why)) if why == "invalid_grant" => Ok(Asked::NotTaken(format!("{why} ({c})"))),
+        Err((c, why)) => Err(failed(&format!("{why} ({c})"))),
+    }
+}
+/// OpenAI's rule: a code that is not taken is thrown away, and it is asked again, once, under the name this PC was just given. `put`
+/// keeps that name; one that did not work twice is forgotten, so that the next try begins anew. None: it was given up.
+fn asks(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -> Result<(), String>, put: &dyn Fn(Kept) -> Result<(), String>) -> Result<Option<Value>, String> {
+    for last in [false, true] {
+        match through(issuer, k, nonce, open)? {
+            Asked::GivenUp => return Ok(None),
+            Asked::Got(v) => return Ok(Some(v)),
+            Asked::NotTaken(why) => {
+                put(Kept { host: k.host.clone(), client: if last { String::new() } else { k.client.clone() }, ..Default::default() })?;
+                if last {
+                    return Err(failed(&why));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+/// The name to go on with: the one that came with the code the first time, afterwards always the same one.
+fn named(had: &str, given: &str) -> Option<String> {
+    match (had, given) {
+        ("", "" | FIRST) => None,
+        ("", g) => Some(g.into()),
+        (h, g) => (g.is_empty() || g == h).then(|| h.into()),
+    }
+}
+
 /// Opens the browser, waits for it to come back, and is signed in. Some(true): for the first time with this account.
 fn sign_in(other: bool) -> Result<Option<bool>, String> {
     crate::veil::shut()?;
-    let failed = |why: &str| t(&format!("ChatGPT'ye bağlanılamadı. {why}"), &format!("Could not connect to ChatGPT. {why}"));
     let mut k = kept();
     if k.host.is_empty() {
         k.host = uuid();
@@ -187,24 +247,12 @@ fn sign_in(other: bool) -> Result<Option<bool>, String> {
     if other {
         k = Kept { host: k.host, ..Default::default() };
     }
-    let door = Door::at("/auth/callback").map_err(|e| e.to_string())?;
-    let nonce = word();
-    crate::shell::open_web(&page(&door, &nonce, &k))?;
-    let code = match door.wait(crate::tools::tr()) {
-        Came::Code(c) => c,
-        Came::No(_) => return Err(t("ChatGPT sayfasında izin verilmedi.", "It was not allowed on ChatGPT's page.")),
-        Came::GivenUp => return Ok(None),
-        Came::TooLate => return Err(t("Tarayıcıdan yanıt gelmedi. Yeniden dene.", "Nothing came back from the browser. Try again.")),
-    };
-    let first = k.client.is_empty();
-    let given = door.issued.borrow().clone();
-    if first && (given.is_empty() || given == FIRST) || !first && !given.is_empty() && given != k.client {
-        return Err(failed(&t("Kayıt tamamlanmadı, yeniden dene.", "Signing up was not finished, try again.")));
-    }
-    if first {
-        k.client = given;
-    }
-    let v = tokens(ISSUER, &[("grant_type", "authorization_code"), ("client_id", &k.client), ("code", &code), ("code_verifier", &door.secret), ("redirect_uri", &door.back()), ("resource", API)]).map_err(|(c, why)| if c == 0 { why } else { failed(&format!("{why} ({c})")) })?;
+    let first = k.sub.is_empty();
+    let mut nonce = String::new();
+    // (another account's sign-in that works stays until the new one does)
+    let new = !connected() && first;
+    let put = |k: Kept| if new { keep(k) } else { Ok(()) };
+    let Some(v) = asks(ISSUER, &mut k, &mut nonce, &crate::shell::open_web, &put)? else { return Ok(None) };
     let keys: Value = servers::agent_for(ISSUER, Duration::from_secs(15)).get(&format!("{ISSUER}/.well-known/jwks.json")).call().map_err(unreachable)?.body_mut().read_json().unwrap_or(Value::Null);
     let id = v["id_token"].as_str().unwrap_or("");
     let Some((sub, email)) = who(id, &keys, &k.client, &nonce, now()) else {
@@ -547,6 +595,75 @@ mod tests {
         (k.client, k.id_token) = ("oaiapp_1".into(), "tok".into());
         let p = page(&door, "n", &k);
         assert!(p.contains("client_id=oaiapp_1&id_token_hint=tok") && !p.contains("agent_name_hint"), "{p}");
+    }
+
+    /// A stand-in for OpenAI and for the browser: every code is looked at as the real one does, and the first `refused` are not taken.
+    fn signing_in(refused: usize) -> (Result<Option<Value>, String>, Kept, Vec<Kept>, Vec<String>) {
+        use std::cell::RefCell;
+        use std::collections::HashMap;
+        use std::io::Write;
+        use std::net::{TcpListener, TcpStream};
+        let read = |q: &str| -> HashMap<String, String> { q.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (k.into(), String::from_utf8(packs::percent_decode(&v.replace('+', " "))).unwrap())).collect() };
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let issuer = format!("http://{}", server.local_addr().unwrap());
+        let asked: std::sync::Arc<Mutex<Vec<HashMap<String, String>>>> = Default::default();
+        let seen = asked.clone();
+        let answers = std::thread::spawn(move || {
+            for n in 0..(refused + 1).min(2) {
+                let (mut c, _) = server.accept().unwrap();
+                let (mut b, mut buf) = (vec![], [0; 4096]);
+                let body = loop {
+                    let r = c.read(&mut buf).unwrap();
+                    b.extend_from_slice(&buf[..r]);
+                    let t = String::from_utf8_lossy(&b).into_owned();
+                    let Some((head, body)) = t.split_once("\r\n\r\n") else { continue };
+                    let len: usize = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap())).unwrap();
+                    if body.len() >= len {
+                        break body.to_string();
+                    }
+                };
+                let (got, page) = (read(&body), seen.guard()[n].clone());
+                let right = got["code"] == format!("code-{n}-that-is-long-enough") && got["client_id"] == "oaiapp_7" && got["redirect_uri"] == page["redirect_uri"] && got["resource"] == page["resource"]
+                    && packs::b64url_encode(&sha2::Sha256::digest(got["code_verifier"].as_bytes())) == page["code_challenge"];
+                let (code, v) = if !right { (400, json!({"error": "invalid_request"})) } else if n < refused { (400, json!({"error": "invalid_grant", "error_description": "no"})) } else { (200, json!({"access_token": "a"})) };
+                let v = v.to_string();
+                write!(c, "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{v}", v.len()).unwrap();
+            }
+        });
+        let (put, names) = (RefCell::new(vec![]), RefCell::new(vec![]));
+        let open = |url: &str| {
+            let q = read(url.split_once('?').unwrap().1);
+            names.borrow_mut().push(q["client_id"].clone());
+            let n = asked.guard().len();
+            let to = format!("/auth/callback?code=code-{n}-that-is-long-enough&state={}{}", q["state"], if n == 0 { "&client_id=oaiapp_7" } else { "" });
+            let at = q["redirect_uri"].strip_prefix("http://").unwrap().split('/').next().unwrap().to_string();
+            asked.guard().push(q);
+            std::thread::spawn(move || {
+                let mut c = TcpStream::connect(at).unwrap();
+                write!(c, "GET {to} HTTP/1.1\r\nhost: x\r\n\r\n").unwrap();
+                let _ = c.read_to_string(&mut String::new());
+            });
+            Ok(())
+        };
+        let mut k = Kept { host: "h".into(), ..Default::default() };
+        let r = asks(&issuer, &mut k, &mut String::new(), &open, &|k| { put.borrow_mut().push(k); Ok(()) });
+        answers.join().unwrap();
+        (r, k, put.into_inner(), names.into_inner())
+    }
+    #[test]
+    fn a_code_that_is_not_taken_is_asked_for_once_more_under_the_name_that_was_given() {
+        let _turn = crate::cloud_way::turn();
+        let (r, k, put, names) = signing_in(0);
+        assert!(r.unwrap().is_some() && k.client == "oaiapp_7" && put.is_empty() && names == [FIRST]);
+        let (r, _, put, names) = signing_in(1);
+        assert!(r.unwrap().is_some());
+        assert_eq!((names, put.len(), put[0].client.as_str()), (vec![FIRST.to_string(), "oaiapp_7".into()], 1, "oaiapp_7"));
+        // twice in vain: said, and the next try begins anew
+        let (r, _, put, names) = signing_in(2);
+        assert!(r.unwrap_err().contains("invalid_grant (400)"));
+        assert_eq!((names.len(), put.last().unwrap().client.as_str(), put.last().unwrap().host.as_str()), (2, "", "h"));
+        // names that cannot be
+        assert!(named("", "").is_none() && named("", FIRST).is_none() && named("a", "b").is_none() && named("a", "").as_deref() == Some("a"));
     }
 
     #[test]

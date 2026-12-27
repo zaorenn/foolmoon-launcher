@@ -63,7 +63,8 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
 
   const peers = [...call.peers.values()];
   const [pick, setPick] = useState<Pick>(null);
-  const screens = [...peers.filter(p => p.shows.screen).map(p => p.id), ...(mine.screen ? [me.id] : [])], open = screens.join();
+  const away = peers.filter(p => p.shows.screen && call.left.has(p.id)).map(p => p.id);
+  const screens = [...peers.filter(p => p.shows.screen && !call.left.has(p.id)).map(p => p.id), ...(mine.screen ? [me.id] : [])], open = screens.join();
   // a choice holds for as long as what was chosen is there
   const there = pick?.startsWith('screen:') ? screens.includes(pick.slice(7)) : pick?.startsWith('cam:') ? pick.slice(4) === me.id || peers.some(p => p.id === pick.slice(4)) : !!pick;
   const front: Pick = there ? pick : screens.length ? `screen:${screens[0]}` : 'all';
@@ -115,6 +116,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
   const show = (id: string) => vol['screen:' + id] ?? 1, before = useRef(1);
   const quiet = (id: string) => { if (show(id) > 0) { before.current = show(id); loud('screen:' + id, 0); } else loud('screen:' + id, before.current || 1); };
   const bigSay = full ? T.fullOff : T.full;
+  const leaveScreen = (id: string) => { setPen(false); if (full && fScreen === id) onFull(); call.watching(id, false); };
   const trouble = { '': '', mic: T.noMic, cam: T.noCam, screen: T.noScreen }[call.trouble];
   const say = !peers.length ? T.calling : c.since ? span(Math.max(0, (t - c.since) / 1000)) : T.connecting;
   return (
@@ -128,14 +130,14 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
         {!full && <button className="ib" onClick={onTiny} title={tiny ? T.tinyOff : T.tiny} aria-label={tiny ? T.tinyOff : T.tiny}><Ic n={tiny ? 'grow' : 'tiny'} size={tiny ? 14 : 16} /></button>}
         {!mini && !tiny && <button className="ib" onClick={onFull} title={(full ? T.fullOff : T.full) + ' (F11)'} aria-label={full ? T.fullOff : T.full}><Ic n="full" size={15} /></button>}
       </div>
-      {shown ? <Shared key={shown.id} s={shown.streams[LINE.SCREEN]} of={shown.id} marks={call.marks} note={T.theirScreen(people.get(shown.id)?.name ?? '')} onBig={onFull} bigSay={bigSay} can={pen && canPen ? T.pointHere : undefined} say={m => { call.marks.add({ ...me, name: '' }, m); call.point(m); }}><button type="button" className="ib" aria-pressed={show(shown.id) === 0} title={show(shown.id) ? T.shMute : T.shUnmute} aria-label={show(shown.id) ? T.shMute : T.shUnmute} onClick={() => quiet(shown.id)}><Ic n={show(shown.id) ? 'vol' : 'mute'} size={16} /></button><input type="range" min={0} max={1} step={0.05} value={show(shown.id)} aria-label={T.shVol} title={T.shVol} onChange={e => loud('screen:' + shown.id, Number(e.target.value))} /><output>{Math.round(show(shown.id) * 100)}</output></Shared>
+      {shown ? <Shared key={shown.id} s={shown.streams[LINE.SCREEN]} of={shown.id} marks={call.marks} note={T.theirScreen(people.get(shown.id)?.name ?? '')} onBig={onFull} bigSay={bigSay} can={pen && canPen ? T.pointHere : undefined} say={m => { call.marks.add({ ...me, name: '' }, m); call.point(m); }} leave={{ say: T.shLeave, go: () => leaveScreen(shown.id) }}><button type="button" className="ib" aria-pressed={show(shown.id) === 0} title={show(shown.id) ? T.shMute : T.shUnmute} aria-label={show(shown.id) ? T.shMute : T.shUnmute} onClick={() => quiet(shown.id)}><Ic n={show(shown.id) ? 'vol' : 'mute'} size={16} /></button><input type="range" min={0} max={1} step={0.05} value={show(shown.id)} aria-label={T.shVol} title={T.shVol} onChange={e => loud('screen:' + shown.id, Number(e.target.value))} /><output>{Math.round(show(shown.id) * 100)}</output></Shared>
         : fScreen && mine.screen ? <Shared key="me" own s={mine.screen} of={me.id} marks={call.marks} note={T.myScreen} onBig={onFull} bigSay={bigSay} />
         : fCam && (() => {
           const p = peers.find(x => x.id === fCam), own = fCam === me.id, hue = own ? me.hue : people.get(fCam)?.hue ?? 0;
           const s = own ? mine.cam : p?.shows.cam && p.state === 'on' ? p.streams[LINE.CAM] : null;
           return <div key={front} className="scr one" data-talk={fCam} style={{ ['--hue' as string]: hue }} onDoubleClick={onFull}>{s ? <Video s={s} mirror={own} /> : <Face who={fCam} hue={hue} on={own || p?.state === 'on'} size={168} />}<button type="button" className="ib scrbig" title={bigSay} aria-label={bigSay} onDoubleClick={e => e.stopPropagation()} onClick={onFull}><Ic n="full" size={16} /></button><small>{nameOf(fCam)}</small></div>;
         })()}
-      <div className="tiles" style={columns(peers.length + c.asked.length + 1 + screens.filter(id => id !== fScreen).length)}>
+      <div className="tiles" style={columns(peers.length + c.asked.length + 1 + screens.filter(id => id !== fScreen).length + away.length)}>
         {peers.map(p => {
           const w = people.get(p.id);
           return (
@@ -145,13 +147,14 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
               <span className="tn">{!p.shows.mic && <Ic n="micoff" size={12} />}<b>{w?.name ?? '?'}</b>{(p.state !== 'on' || gone.includes(p.id)) && <small>{gone.includes(p.id) ? T.wait : p.state === 'broken' ? T.broken : T.connecting}</small>}</span>
               {!p.shows.mic && <span className="vh">{T.theirMic}</span>}
               <input type="range" className="tvol" min={0} max={1} step={0.05} value={vol[p.id] ?? 1} onChange={e => loud(p.id, Number(e.target.value))} aria-label={`${T.vol}: ${w?.name ?? ''}`} title={T.vol} />
-              <Sound s={p.streams[LINE.VOICE]} vol={deaf ? 0 : heard(all, vol[p.id])} out={dev.out} /><Sound s={p.streams[LINE.SOUND]} vol={deaf ? 0 : heard(all, show(p.id))} out={dev.out} />
+              <Sound s={p.streams[LINE.VOICE]} vol={deaf ? 0 : heard(all, vol[p.id])} out={dev.out} /><Sound s={p.streams[LINE.SOUND]} vol={deaf || call.left.has(p.id) ? 0 : heard(all, show(p.id))} out={dev.out} />
             </div>
           );
         })}
         {c.asked.map(id => <div key={id} className="tile asked" style={{ ['--hue' as string]: people.get(id)?.hue ?? 0 }}><Face who={id} hue={people.get(id)?.hue ?? 0} on={false} size={72} /><span className="tn"><b>{people.get(id)?.name ?? '?'}</b><small>{T.calling}</small></span></div>)}
         <div className="tile own" data-talk={me.id} style={{ ['--hue' as string]: me.hue }}>{mine.cam ? <Video s={mine.cam} mirror /> : <Face who={me.id} hue={me.hue} on size={88} />}{picker(`cam:${me.id}`, me.id)}<span className="tn">{!mic && <Ic n="micoff" size={12} />}<b>{T.you}</b></span></div>
-        {screens.filter(id => id !== fScreen).map(id => { const s = id === me.id ? mine.screen : peers.find(p => p.id === id)?.streams[LINE.SCREEN]; return s && <div key={'screen:' + id} className="tile tscr"><Video s={s} calm={id === me.id} />{picker(`screen:${id}`, id)}<span className="tn"><Ic n="screen" size={12} /><b>{nameOf(id)}</b></span></div>; })}
+        {screens.filter(id => id !== fScreen).map(id => { const s = id === me.id ? mine.screen : peers.find(p => p.id === id)?.streams[LINE.SCREEN]; return s && <div key={'screen:' + id} className="tile tscr"><Video s={s} calm={id === me.id} />{picker(`screen:${id}`, id)}{id !== me.id && <button type="button" className="ib tleave" title={T.shLeave} aria-label={`${T.shLeave}: ${nameOf(id)}`} onClick={() => leaveScreen(id)}><Ic n="x" size={14} /></button>}<span className="tn"><Ic n="screen" size={12} /><b>{nameOf(id)}</b></span></div>; })}
+        {away.map(id => <button type="button" key={'left:' + id} className="tile tback" title={T.shBackSub} onClick={() => call.watching(id, true)}><Ic n="screen" size={22} /><b>{T.shBack}</b><small>{nameOf(id)}</small></button>)}
       </div>
       {call.hold && mic && <p className={'ptt' + (call.held ? ' on' : '')}><Ic n={call.held ? 'mic' : 'micoff'} size={14} /><span>{T.dPttNow}</span><kbd>{call.hold.name}</kbd></p>}
       {mini && !tiny && <div className="stgrow" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={T.zStage} title={T.zGrip} onPointerDown={spot.size} onKeyDown={spot.key} />}
@@ -162,6 +165,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
         <button className={'cbtn' + (cam ? ' on' : '')} aria-pressed={!!cam} title={cam ? T.camOff : T.camOn} aria-label={cam ? T.camOff : T.camOn} onClick={() => call.cam(!cam)}><Ic n="cam" size={18} /></button>
         <button className={'cbtn' + (scr ? ' on' : '')} aria-pressed={!!scr} title={scr ? T.scrOff : T.scrOn} aria-label={scr ? T.scrOff : T.scrOn} onClick={() => call.screen(!scr)}><Ic n="screen" size={18} /></button>
         {canPen && <button className={'cbtn' + (pen ? ' on' : '')} aria-pressed={pen} title={pen ? T.penOff : T.penOn} aria-label={pen ? T.penOff : T.penOn} onClick={() => setPen(p => !p)}><Ic n="pen" size={18} /></button>}
+        {shown && <button className="cbtn shoff" title={T.shLeaveSub} aria-label={T.shLeave} onClick={() => leaveScreen(shown.id)}><Ic n="screen" size={18} /></button>}
         {scr && <button className={'cbtn' + (call.pointing ? ' on' : ' nodraw')} aria-pressed={call.pointing} title={call.pointing ? T.drawYes : T.drawNo} aria-label={T.drawMay} onClick={() => call.allow(!call.pointing)}><Ic n="scribble" size={18} /></button>}
         {scr?.label.startsWith('screen:') && <button className="cbtn" title={T.drawOn} aria-label={T.drawOn} onClick={() => { const { width: w = 0, height: h = 0 } = scr.getSettings(); invoke('snap_draw', { on: { label: scr.label, w, h } }).catch(() => {}); }}><Ic n="pen" size={18} /></button>}
         <button className={'cbtn cap' + (cap ? ' on' : '')} aria-pressed={cap} title={cap ? M.capOff : `${M.capOn}. ${M.capSub}`} aria-label={cap ? M.capOff : M.capOn} onClick={() => { setCap(!cap); localStorage.setItem('call.captions', cap ? '0' : '1'); }}><Ic n="type" size={18} /></button>

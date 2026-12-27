@@ -149,6 +149,8 @@ pub fn done(jobs: &[Job]) {
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static WATCH: OnceLock<std::thread::Thread> = OnceLock::new();
+/// Goes up when Luna opens or ends.
+static CHANGED: AtomicU64 = AtomicU64::new(0);
 /// One look at a time, and what it is at: (bytes, of).
 static LOOKING: Mutex<()> = Mutex::new(());
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -157,6 +159,10 @@ static OF: AtomicU64 = AtomicU64::new(0);
 /// When it was last looked, and what stood in the way (nothing: it went well).
 static LAST: Mutex<(u64, String)> = Mutex::new((0, String::new()));
 
+/// The maker's own account sees what is being tried, everybody else with Luna what was given out.
+fn channel() -> &'static str {
+    if luna::maker() { "deneme" } else { "herkes" }
+}
 /// A connection that is paid for by the megabyte, or roams.
 fn metered() -> bool {
     use windows::Networking::Connectivity::{NetworkCostType, NetworkInformation};
@@ -187,7 +193,7 @@ fn look(asked: bool) -> Result<Option<u32>, Why> {
     };
     BUSY.store(true, Relaxed);
     show();
-    let got = Shelf { root: &root, key: &store::key(), app: crate::updater::CURRENT, from: &*store::source(if luna::maker() { "deneme" } else { "herkes" }), open: &pack::open, free: &|| crate::engine::free_bytes(&root), may: &may, tell: &tell }.renew(asked);
+    let got = Shelf { root: &root, key: &store::key(), app: crate::updater::CURRENT, from: &*store::source(channel()), open: &pack::open, free: &|| crate::engine::free_bytes(&root), may: &may, tell: &tell }.renew(asked);
     BUSY.store(false, Relaxed);
     DONE.store(0, Relaxed);
     OF.store(0, Relaxed);
@@ -218,7 +224,31 @@ fn words(e: &Why) -> String {
     }
 }
 
-/// Looks a minute after the start, every six hours and when Luna opens; what a game or a costly connection held up is tried again soon.
+/// So often it is asked whether the maker has given out a newer one, while somebody is at the PC; the answer is a page of text.
+const PEEK: Duration = Duration::from_secs(300);
+/// It takes a newer one by itself after so long, told of it or not.
+const TAKE: Duration = Duration::from_secs(6 * 3600);
+
+/// A model that was given out a moment ago is told in the notch, where one press brings it. The first one of a PC comes without asking.
+fn peek(told: &mut u32) -> Result<(), Why> {
+    if !store::there() || !luna::has() || BUSY.load(Relaxed) || crate::notch::fills_a_screen(false) {
+        return Ok(());
+    }
+    crate::veil::shut().map_err(Why::Away)?;
+    let Some(p) = pack::peek(&root(), &store::key(), crate::updater::CURRENT, &*store::source(channel()))? else { return Ok(()) };
+    if Kept::read(&root()).now == 0 {
+        return look(false).map(drop);
+    }
+    if p.version != *told {
+        *told = p.version;
+        if let Some(a) = APP.get() {
+            let _ = a.emit("luna-model-new", json!({"version": p.version, "notes": p.notes}));
+        }
+    }
+    Ok(())
+}
+/// Looks a minute after the start, every six hours and when Luna opens, and asks every few minutes in between; what a game or a costly
+/// connection held up is tried again soon.
 pub fn watch(app: AppHandle) {
     let _ = APP.set(app);
     if !store::there() {
@@ -227,9 +257,23 @@ pub fn watch(app: AppHandle) {
     let _ = std::thread::Builder::new().name("luna-model".into()).spawn(|| {
         let _ = WATCH.set(std::thread::current());
         std::thread::park_timeout(Duration::from_secs(60));
+        let mut told = 0;
         loop {
-            let got = look(false);
-            std::thread::park_timeout(Duration::from_secs(if got == Err(Why::Later) { 600 } else { 6 * 3600 }));
+            let later = look(false) == Err(Why::Later);
+            let (since, until) = (Instant::now(), if later { Duration::from_secs(600) } else { TAKE });
+            // (a store that does not answer is not asked again for half an hour)
+            let every = store::hurry().unwrap_or(PEEK);
+            let mut wait = every;
+            while since.elapsed() < until {
+                let before = CHANGED.load(Relaxed);
+                std::thread::park_timeout(wait.min(until));
+                if CHANGED.load(Relaxed) != before {
+                    break;
+                }
+                if since.elapsed() < until && (every != PEEK || crate::away::idle_ms() < PEEK.as_millis() as u64) {
+                    wait = if matches!(peek(&mut told), Err(Why::Away(_))) { every * 6 } else { every };
+                }
+            }
         }
     });
 }
@@ -238,6 +282,7 @@ pub fn luna_changed() {
     if !luna::has() {
         drop_held();
     }
+    CHANGED.fetch_add(1, Relaxed);
     if let Some(t) = WATCH.get() {
         t.unpark();
     }

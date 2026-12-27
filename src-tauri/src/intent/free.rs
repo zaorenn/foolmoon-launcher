@@ -469,6 +469,7 @@ mod tests {
     #[test]
     fn said_freely_and_done() {
         let of = |s: &str| parse(s).or_else(|| understood(s));
+        let grab = |audio| Intent::Grab(crate::grab::Grab { what: crate::grab::What::Page, audio, open: false });
         for (s, want) in [
             ("oğlum uyudu, biraz kısık çalsın", Intent::Media("volume-down")),
             ("toplantı başlıyor, sessize al", Intent::Media("mute")),
@@ -477,9 +478,9 @@ mod tests {
             ("bu şarkı bitsin artık, sonrakine geç", Intent::Media("next")),
             ("müziği kapatır mısın", Intent::Media("pause")),
             ("sesi yüzde altmış beş yap", Intent::Volume(65)),
-            ("açık sekmedeki videoyu indir", Intent::OpenVideo { audio: false }),
-            ("şu izlediğim videoyu bilgisayarıma indirir misin", Intent::OpenVideo { audio: false }),
-            ("bu videonun sadece müziğini indir", Intent::OpenVideo { audio: true }),
+            ("açık sekmedeki videoyu indir", grab(false)),
+            ("şu izlediğim videoyu bilgisayarıma indirir misin", grab(false)),
+            ("bu videonun sadece müziğini indir", grab(true)),
             ("bugün bilgisayar başında ne yaptığımı rapor et", Intent::Day),
             ("C diskinde yer kaldı mı", Intent::PcStat("disk")),
             ("aman unutmayayım, garajın kumandası çekmecede, yaz bunu", Intent::Note("garajın kumandası çekmecede".into())),

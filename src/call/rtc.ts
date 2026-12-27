@@ -12,8 +12,8 @@ import { on } from '../ui/bridge';
 import { type Mark, mark, Marks } from './marks';
 import { codecRank, plan, sharing, startsAt } from './share';
 
-/** `marks`: friends may point at something on the screen that is shared. */
-export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean; marks: boolean };
+/** `marks`: friends may point at something on the screen that is shared. `watch`: whether the one it is told to has their shared screen on. */
+export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean; marks: boolean; watch: boolean };
 type Word = { n: string; hi?: boolean; again?: boolean; st?: Shows; type?: RTCSdpType; sdp?: string; pt?: Mark };
 const VOICE = 0, CAM = 1, SCREEN = 2, SOUND = 3;
 const KINDS = ['audio', 'video', 'video', 'audio'] as const;
@@ -41,7 +41,7 @@ class Peer {
   pc: RTCPeerConnection | null = null;
   tracks: (MediaStreamTrack | null)[] = [null, null, null, null];
   streams = KINDS.map(() => new MediaStream());
-  shows: Shows = { mic: true, cam: false, screen: false, see: true, marks: false };
+  shows: Shows = { mic: true, cam: false, screen: false, see: true, marks: false, watch: true };
   private marked = { at: 0, n: 0 };
   private counted = [0, 0];
   /** This PC did not get the screen ready in time for them. */
@@ -80,7 +80,7 @@ class Peer {
 
   private async take(w: Word) {
     if (typeof w?.n !== 'string') return;
-    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false, marks: w.st.marks === true }; this.tune(); this.call.changed(); }
+    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false, marks: w.st.marks === true, watch: w.st.watch !== false }; if (!this.shows.screen) this.call.left.delete(this.id); this.tune(); this.call.changed(); }
     if (w.hi && w.n !== this.theirs) {
       this.theirs = w.n;
       // a new page of theirs knows nothing of what was agreed on
@@ -178,7 +178,8 @@ class Peer {
       const p = t.sender.getParameters();
       if (!p.encodings?.length) return;
       const e = p.encodings[0];
-      const on = i === VOICE || i === SOUND || this.shows.see;
+      // a shared screen they left costs this PC and the line nothing
+      const on = i === VOICE || (i === SOUND || this.shows.see) && (i === CAM || this.shows.watch);
       const down = i === CAM ? (this.helped || many ? 2 : 1) : i === SCREEN ? scr.down : 1;
       const key = i === SCREEN ? JSON.stringify(scr) : '';
       if (e.maxBitrate === most[i] && e.active === on && Math.abs((e.scaleResolutionDownBy ?? 1) - down) < 0.01 && (i !== SCREEN || key === this.set)) return;
@@ -196,7 +197,7 @@ class Peer {
     });
   }
 
-  tellShows() { this.say({ st: this.call.shows() }); }
+  tellShows() { this.say({ st: { ...this.call.shows(), watch: !this.call.left.has(this.id) } }); }
 
   /** How loud they are now, 0 to 1. */
   loud() {
@@ -222,7 +223,7 @@ class Peer {
         picture = { fps: Math.round(x.framesPerSecond ?? 0), tall: x.frameHeight ?? 0 };
         this.slow = x.qualityLimitationReason === 'cpu';
       }
-      if (x.type === 'inbound-rtp' && x.mid === scr && this.shows.screen) picture = { fps: Math.round(x.framesPerSecond ?? 0), tall: x.frameHeight ?? 0 };
+      if (x.type === 'inbound-rtp' && x.mid === scr && this.shows.screen && !this.call.left.has(this.id)) picture = { fps: Math.round(x.framesPerSecond ?? 0), tall: x.frameHeight ?? 0 };
       if (x.type === 'inbound-rtp' && x.kind === 'audio') { lost += x.packetsLost ?? 0; got += x.packetsReceived ?? 0; }
     });
     this.picture = picture;
@@ -263,6 +264,8 @@ export class Call {
   /** The microphone on its way out: how loud it is, and whether it is let through. */
   line: Through | null = null;
   trouble: '' | 'mic' | 'cam' | 'screen' = '';
+  /** Whose shared screen was left: neither its picture nor its sound comes, until it is gone back to or they share anew. */
+  left = new Set<string>();
   marks = new Marks();
   /** Whether friends may point on this PC's screen. */
   pointing = localStorage.getItem('call.marks') !== '0';
@@ -280,9 +283,12 @@ export class Call {
     this.mic();
   }
 
-  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen, marks: this.pointing }; }
+  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen, marks: this.pointing, watch: true }; }
   private tell() { this.peers.forEach(p => p.tellShows()); this.changed(); }
   private put(i: number, t: MediaStreamTrack | null) { this.mine[i] = t; this.peers.forEach(p => p.put(i, t)); }
+
+  /** Leaves the screen a friend shares, or goes back to it; the call goes on either way. */
+  watching(id: string, on: boolean) { if (on) this.left.delete(id); else this.left.add(id); this.peers.get(id)?.tellShows(); this.changed(); }
 
   /** Something pointed at here, for everybody in the call. */
   point(m: Mark) { this.peers.forEach(p => p.say({ pt: m })); }
@@ -290,7 +296,7 @@ export class Call {
 
   /** Follows who is in the call, and how the way to each of them is. */
   sync(peers: string[], helped: (id: string) => boolean) {
-    for (const [id, p] of this.peers) if (!peers.includes(id)) { p.close(); this.peers.delete(id); }
+    for (const [id, p] of this.peers) if (!peers.includes(id)) { p.close(); this.peers.delete(id); this.left.delete(id); }
     for (const id of peers) if (!this.peers.has(id)) this.peers.set(id, new Peer(id, this.me, this));
     this.peers.forEach(p => { p.helped = helped(p.id); p.tune(); });
     this.changed();

@@ -56,6 +56,14 @@ export function LinksTab({ L, flash }: { L: 'tr' | 'en'; flash: (t: string, bad?
     return () => { un.then(f => f()); clearInterval(t); };
   }, []);
 
+  // npm fetches it, which may take a minute: one at a time
+  const [putting, setPutting] = useState('');
+  const install = (id: string) => {
+    setPutting(id);
+    api.agentInstall(id).then(() => api.agents(), e => { flash(String(e), true); return api.agents(); })
+      .then(a => setAgents(a.filter(x => x.id !== 'moon' && x.id !== 'chatgpt'))).catch(() => {}).finally(() => setPutting(''));
+  };
+
   const pick = (k: Kind) => { setKind(kind === k ? null : k); setVal(''); setName(''); setToken(''); setErr(''); };
 
   const submit = async () => {
@@ -153,6 +161,7 @@ export function LinksTab({ L, flash }: { L: 'tr' | 'en'; flash: (t: string, bad?
         <b>{a.name}</b>
         <span className="lk-st">{a.installed ? T.installed : T.notInstalled}</span>
         <span className="sp" />
+        {!a.installed && INSTALL[a.id]?.startsWith('npm ') && <button className="btn sm" disabled={!!putting} onClick={() => install(a.id)}><Ic n="down" sw={1.8} size={13} />{putting === a.id ? T.installing : T.install}</button>}
         {!a.installed && INSTALL[a.id] && <button className="btn ghost sm" title={INSTALL[a.id]} onClick={() => navigator.clipboard.writeText(INSTALL[a.id]).then(() => flash(T.copied))}><Ic n="copy" sw={1.8} size={13} />{T.copy}</button>}
       </div>
     ))}

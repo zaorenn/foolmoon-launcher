@@ -97,14 +97,54 @@ test('without Luna or a store nothing is said of a model', async ({ page }) => {
   await expect(page.locator('.luna-model')).toHaveCount(0);
 });
 
-test('the maker brings a model, and gives it to everybody only when asked twice', async ({ page }) => {
+test('the maker brings a model, and gives it to the members of Luna only when asked twice', async ({ page }) => {
   const w = await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, has: true, maker: true, forever: true }, mind_state: { ...MODEL, maker: true }, mind_bring: 4, mind_share: 3 } });
   await toPage(page, 'Luna');
   const box = page.getByRole('region', { name: 'Luna’s own model' });
   await box.getByRole('button', { name: 'Bring a new model' }).click();
   await expect(box.getByRole('status')).toContainText('Version 4 is in the store, for you alone.');
-  await box.getByRole('button', { name: 'Open to everybody' }).click();
+  await box.getByRole('button', { name: 'Open to Luna members' }).click();
   expect((await w.calls()).some(c => c.cmd === 'mind_share')).toBe(false);
-  await box.getByRole('button', { name: 'Give version 3 to everybody? Press again' }).click();
-  await expect(box.getByRole('status')).toHaveText('Version 3 is open to everybody with Luna.');
+  await box.getByRole('button', { name: 'Give version 3 to every member of Luna? Press again' }).click();
+  await expect(box.getByRole('status')).toContainText('Version 3 is open to the members of Luna.');
+});
+
+test('a model that was given out is told in the notch: one press brings it, Later keeps it away', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 420], answers: { mind_look: { __wait: 'brought' } } });
+  const card = page.locator('.msg.upd'), said = { version: 4, notes: { tr: 'Daha iyi.', en: 'Understands more.' } };
+  await w.emit('luna-model-new', said);
+  await expect(card).toContainText('Luna’s new model is ready: version 4');
+  await expect(card).toContainText('Understands more.');
+  await card.getByRole('button', { name: 'Update' }).click();
+  await w.emit('luna-model', { ...MODEL, busy: true, done: 77_000_000, of: 154_000_000 });
+  await expect(card).toContainText('Downloading… 50%');
+  // FoolMoon looking for its own new version has no say in it
+  await w.emit('update-status', { progress: null, error: 'no internet' });
+  await expect(card).toContainText('Downloading… 50%');
+  await w.emit('luna-model', { ...MODEL, busy: true, done: 154_000_000, of: 154_000_000 });
+  await expect(card).toContainText('Trying it out…');
+  await w.emit('luna-model', { ...MODEL, version: 4 });
+  await w.emit('brought', true);
+  await expect(card).toContainText('The new model is in use');
+  await expect(card).toHaveCount(0, { timeout: 6000 });
+  expect((await w.calls()).filter(c => c.cmd === 'update_install')).toEqual([]);
+  // put off: not told again; one that came by itself meanwhile takes its card along
+  await w.emit('luna-model-new', { version: 5 });
+  await card.locator('.ubtn', { hasText: 'Later' }).click();
+  await w.emit('luna-model-new', { version: 5 });
+  await page.waitForTimeout(300);
+  await expect(card).toHaveCount(0);
+  await w.emit('luna-model-new', { version: 6 });
+  await expect(card).toContainText('version 6');
+  await w.emit('luna-model', { ...MODEL, version: 6 });
+  await expect(card).toHaveCount(0);
+});
+
+test('a model that could not be brought says why in the notch, and can be asked for again', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 420], answers: { mind_look: { __err: 'The disk is full: 90 MB more are needed.' } } });
+  await w.emit('luna-model-new', { version: 4 });
+  const card = page.locator('.msg.upd');
+  await card.getByRole('button', { name: 'Update' }).click();
+  await expect(card.getByRole('alert')).toHaveText('The disk is full: 90 MB more are needed.');
+  await expect(card.getByRole('button', { name: 'Update' })).toBeVisible();
 });

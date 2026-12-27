@@ -46,8 +46,8 @@ pub fn player_captions(app: AppHandle, on: bool) -> bool {
     player::captions(&app, on)
 }
 
-/// Opens FoolMoon's own player on YouTube's sign-in page.
-#[tauri::command]
+/// Opens FoolMoon's own player on YouTube's sign-in page. Async: it may build the window (see `lyricbox_show`).
+#[tauri::command(async)]
 pub fn player_sign_in(app: AppHandle) -> Result<(), String> {
     player::sign_in(&app)
 }

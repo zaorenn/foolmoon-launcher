@@ -267,6 +267,7 @@ fn plan(job: &Job, whole: &str, one: bool) -> Plan {
         "music.next" => is(Intent::Media("next")),
         "music.previous" => is(Intent::Media("previous")),
         "music.now" => is(Intent::NowPlaying),
+        "tab.list" => is(Intent::PageNow),
         "video.play" => is(Intent::ToolWith("youtube_play", vec![("query", need("query", "Hangi video?", "Which video?")?.into())])),
         "load.video" | "load.audio" => match part("query") {
             None => is(Intent::OpenVideo { audio: id == "load.audio" }),

@@ -355,10 +355,24 @@ test('an agent that is not installed offers the current command to install it', 
   await toPage(page, 'Connections');
   const row = (name: string) => page.locator('.prov', { hasText: name });
   await expect(row('Gemini CLI').locator('button')).toHaveCount(0);
-  await row('Claude Code').locator('button').click();
-  await row('Codex').locator('button').click();
+  const copy = (name: string) => row(name).getByRole('button', { name: 'Copy the install command' });
+  await copy('Claude Code').click();
+  await copy('Codex').click();
   const copied = () => page.evaluate(() => (window as unknown as { copied: string[] }).copied);
   await expect.poll(copied).toEqual(['npm i -g @agentclientprotocol/claude-agent-acp', 'npm i -g @agentclientprotocol/codex-acp']);
+});
+
+test('an agent is installed with one press, and what went wrong is said', async ({ page }) => {
+  const agents = (on: boolean) => [{ id: 'codex', name: 'Codex', installed: on }, { id: 'hermes', name: 'Hermes Agent', installed: false }];
+  const w = await open(page, 'settings', { size: SIZE, answers: { agents_list: agents(false), agent_install: null } });
+  await toPage(page, 'Connections');
+  const row = (name: string) => page.locator('.prov', { hasText: name });
+  // (Hermes comes from a script of its own, which the user runs)
+  await expect(row('Hermes Agent').getByRole('button', { name: 'Install', exact: true })).toHaveCount(0);
+  await w.answer('agents_list', agents(true));
+  await row('Codex').getByRole('button', { name: 'Install', exact: true }).click();
+  await expect(row('Codex').locator('button')).toHaveCount(0);
+  expect((await w.calls()).filter(c => c.cmd === 'agent_install').map(c => c.args)).toEqual([{ id: 'codex' }]);
 });
 
 test('MoonAgent’s permissions: a preset sets every kind that changes something, and one changed by hand makes it Custom', async ({ page }) => {

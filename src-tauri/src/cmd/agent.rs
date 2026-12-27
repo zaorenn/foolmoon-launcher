@@ -100,6 +100,12 @@ pub fn moon_history() -> Vec<serde_json::Value> {
 }
 
 /// MoonAgent first (the default Tab agent), then the ACP agents found on PATH.
+/// Installs an agent that is not on this PC yet.
+#[tauri::command]
+pub async fn agent_install(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || acp::install(&id)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn agents_list() -> Vec<acp::AgentInfo> {
     tauri::async_runtime::spawn_blocking(|| {
