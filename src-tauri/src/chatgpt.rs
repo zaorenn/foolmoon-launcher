@@ -188,6 +188,7 @@ fn failed(why: &str) -> String {
 enum Asked {
     Got(Value),
     GivenUp,
+    TooLate,
     NotTaken(String),
 }
 /// Once through the browser: the page, the code it comes back with, and the tokens for it. `k` has this PC's name afterwards.
@@ -199,7 +200,7 @@ fn through(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -
         Came::Code(c) => c,
         Came::No(_) => return Err(t("ChatGPT sayfasında izin verilmedi.", "It was not allowed on ChatGPT's page.")),
         Came::GivenUp => return Ok(Asked::GivenUp),
-        Came::TooLate => return Err(t("Tarayıcıdan yanıt gelmedi. Yeniden dene.", "Nothing came back from the browser. Try again.")),
+        Came::TooLate => return Ok(Asked::TooLate),
     };
     let given = door.issued.borrow().clone();
     k.client = named(&k.client, &given).ok_or_else(|| failed(&t("Kayıt tamamlanmadı, yeniden dene.", "Signing up was not finished, try again.")))?;
@@ -210,19 +211,25 @@ fn through(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -
         Err((c, why)) => Err(failed(&format!("{why} ({c})"))),
     }
 }
-/// OpenAI's rule: a code that is not taken is thrown away, and it is asked again, once, under the name this PC was just given. `put`
-/// keeps that name; one that did not work twice is forgotten, so that the next try begins anew. None: it was given up.
-fn asks(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -> Result<(), String>, put: &dyn Fn(Kept) -> Result<(), String>) -> Result<Option<Value>, String> {
+/// What there is to do when OpenAI does not finish the sign-in; its own page says no without coming back here.
+fn refused(why: &str) -> String {
+    let why = if why.is_empty() { String::new() } else { format!(" [{why}]") };
+    failed(&t(
+        &format!("OpenAI girişi tamamlamadı. Yeniden dene; sayfa iki kez açılırsa ikisinde de aynı hesabı ve aynı çalışma alanını seç. Ücretsiz planda bu giriş tamamlanmayabiliyor.{why}"),
+        &format!("OpenAI did not finish the sign-in. Try again; if the page opens twice, choose the same account and the same workspace both times. On the free plan this sign-in may not finish.{why}"),
+    ))
+}
+/// OpenAI's rule: a code that is not taken is thrown away, and it is asked again, once, under the name this PC was just given. That
+/// name belongs to the account and workspace chosen on the first page: with another one, the second page refuses. None: it was given up.
+fn asks(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -> Result<(), String>) -> Result<Option<Value>, String> {
     for last in [false, true] {
         match through(issuer, k, nonce, open)? {
-            Asked::GivenUp => return Ok(None),
             Asked::Got(v) => return Ok(Some(v)),
-            Asked::NotTaken(why) => {
-                put(Kept { host: k.host.clone(), client: if last { String::new() } else { k.client.clone() }, ..Default::default() })?;
-                if last {
-                    return Err(failed(&why));
-                }
-            }
+            Asked::GivenUp if !last => return Ok(None),
+            Asked::TooLate if !last => return Err(t("Tarayıcıdan yanıt gelmedi. Yeniden dene.", "Nothing came back from the browser. Try again.")),
+            Asked::NotTaken(_) if !last => {}
+            Asked::NotTaken(why) => return Err(refused(&why)),
+            Asked::GivenUp | Asked::TooLate => return Err(refused("")),
         }
     }
     Ok(None)
@@ -248,11 +255,19 @@ fn sign_in(other: bool) -> Result<Option<bool>, String> {
         k = Kept { host: k.host, ..Default::default() };
     }
     let first = k.sub.is_empty();
+    if first {
+        // a name from a sign-in that never finished is tied to what was chosen then, and would shut every other account out for good
+        k.client.clear();
+    }
     let mut nonce = String::new();
-    // (another account's sign-in that works stays until the new one does)
-    let new = !connected() && first;
-    let put = |k: Kept| if new { keep(k) } else { Ok(()) };
-    let Some(v) = asks(ISSUER, &mut k, &mut nonce, &crate::shell::open_web, &put)? else { return Ok(None) };
+    let round = std::cell::Cell::new(0);
+    let open = |url: &str| {
+        if round.replace(round.get() + 1) > 0 {
+            crate::moon::emit("chatgpt-again", Value::Null);
+        }
+        crate::shell::open_web(url)
+    };
+    let Some(v) = asks(ISSUER, &mut k, &mut nonce, &open)? else { return Ok(None) };
     let keys: Value = servers::agent_for(ISSUER, Duration::from_secs(15)).get(&format!("{ISSUER}/.well-known/jwks.json")).call().map_err(unreachable)?.body_mut().read_json().unwrap_or(Value::Null);
     let id = v["id_token"].as_str().unwrap_or("");
     let Some((sub, email)) = who(id, &keys, &k.client, &nonce, now()) else {
@@ -598,7 +613,8 @@ mod tests {
     }
 
     /// A stand-in for OpenAI and for the browser: every code is looked at as the real one does, and the first `refused` are not taken.
-    fn signing_in(refused: usize) -> (Result<Option<Value>, String>, Kept, Vec<Kept>, Vec<String>) {
+    /// `shut`: the second page refuses and never comes back, and the user gives up.
+    fn signing_in(refused: usize, shut: bool) -> (Result<Option<Value>, String>, Kept, Vec<String>) {
         use std::cell::RefCell;
         use std::collections::HashMap;
         use std::io::Write;
@@ -609,7 +625,7 @@ mod tests {
         let asked: std::sync::Arc<Mutex<Vec<HashMap<String, String>>>> = Default::default();
         let seen = asked.clone();
         let answers = std::thread::spawn(move || {
-            for n in 0..(refused + 1).min(2) {
+            for n in 0..if shut { 1 } else { (refused + 1).min(2) } {
                 let (mut c, _) = server.accept().unwrap();
                 let (mut b, mut buf) = (vec![], [0; 4096]);
                 let body = loop {
@@ -630,7 +646,7 @@ mod tests {
                 write!(c, "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{v}", v.len()).unwrap();
             }
         });
-        let (put, names) = (RefCell::new(vec![]), RefCell::new(vec![]));
+        let names = RefCell::new(vec![]);
         let open = |url: &str| {
             let q = read(url.split_once('?').unwrap().1);
             names.borrow_mut().push(q["client_id"].clone());
@@ -638,6 +654,10 @@ mod tests {
             let to = format!("/auth/callback?code=code-{n}-that-is-long-enough&state={}{}", q["state"], if n == 0 { "&client_id=oaiapp_7" } else { "" });
             let at = q["redirect_uri"].strip_prefix("http://").unwrap().split('/').next().unwrap().to_string();
             asked.guard().push(q);
+            if shut && n == 1 {
+                crate::cloud_way::give_up();
+                return Ok(());
+            }
             std::thread::spawn(move || {
                 let mut c = TcpStream::connect(at).unwrap();
                 write!(c, "GET {to} HTTP/1.1\r\nhost: x\r\n\r\n").unwrap();
@@ -646,22 +666,23 @@ mod tests {
             Ok(())
         };
         let mut k = Kept { host: "h".into(), ..Default::default() };
-        let r = asks(&issuer, &mut k, &mut String::new(), &open, &|k| { put.borrow_mut().push(k); Ok(()) });
+        let r = asks(&issuer, &mut k, &mut String::new(), &open);
         answers.join().unwrap();
-        (r, k, put.into_inner(), names.into_inner())
+        (r, k, names.into_inner())
     }
     #[test]
     fn a_code_that_is_not_taken_is_asked_for_once_more_under_the_name_that_was_given() {
         let _turn = crate::cloud_way::turn();
-        let (r, k, put, names) = signing_in(0);
-        assert!(r.unwrap().is_some() && k.client == "oaiapp_7" && put.is_empty() && names == [FIRST]);
-        let (r, _, put, names) = signing_in(1);
-        assert!(r.unwrap().is_some());
-        assert_eq!((names, put.len(), put[0].client.as_str()), (vec![FIRST.to_string(), "oaiapp_7".into()], 1, "oaiapp_7"));
-        // twice in vain: said, and the next try begins anew
-        let (r, _, put, names) = signing_in(2);
-        assert!(r.unwrap_err().contains("invalid_grant (400)"));
-        assert_eq!((names.len(), put.last().unwrap().client.as_str(), put.last().unwrap().host.as_str()), (2, "", "h"));
+        let (r, k, names) = signing_in(0, false);
+        assert!(r.unwrap().is_some() && k.client == "oaiapp_7" && names == [FIRST]);
+        let (r, _, names) = signing_in(1, false);
+        assert!(r.unwrap().is_some() && names == [FIRST, "oaiapp_7"]);
+        // twice in vain, or shut out on the second page: what to do is said
+        let (r, _, names) = signing_in(2, false);
+        let said = r.unwrap_err();
+        assert!(said.contains("invalid_grant (400)") && said.contains(&t("aynı hesabı", "the same account")) && names.len() == 2, "{said}");
+        let (r, _, names) = signing_in(1, true);
+        assert!(r.unwrap_err().contains(&t("aynı hesabı", "the same account")) && names.len() == 2);
         // names that cannot be
         assert!(named("", "").is_none() && named("", FIRST).is_none() && named("a", "b").is_none() && named("a", "").as_deref() == Some("a"));
     }

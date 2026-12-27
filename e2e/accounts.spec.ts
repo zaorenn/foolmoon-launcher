@@ -81,3 +81,17 @@ test('ChatGPT is there in the notch as soon as it is connected, and says whose p
   await plan.click();
   expect((await w.calls()).filter(c => /open/.test(c.cmd)).at(-1)?.args).toMatchObject({ target: 'https://chatgpt.com/settings/usage' });
 });
+
+test('a page that opens a second time says why, and the next try begins without that', async ({ page }) => {
+  const w = await open(page, 'settings', { size, answers: { router_state: null, chatgpt_state: off, chatgpt_connect: { __wait: 'back' } } });
+  await toPage(page, 'MoonAgent');
+  const box = page.getByRole('region', { name: 'ChatGPT' }), go = box.getByRole('button', { name: 'Continue with ChatGPT' });
+  await go.click();
+  await expect(box.getByRole('status')).toContainText('Sign in and allow it');
+  await w.emit('chatgpt-again');
+  await expect(box.getByRole('status')).toContainText('Choose the same account and workspace as before');
+  await w.emit('back', null);
+  await expect(box.getByRole('status')).toHaveCount(0);
+  await go.click();
+  await expect(box.getByRole('status')).toContainText('Sign in and allow it');
+});

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0-beta.29
+### Fixed
+- A ChatGPT sign-in that OpenAI did not finish no longer shuts out every later try with "This account can't access this app": each new try begins anew. When OpenAI's page opens a second time, FoolMoon says why and what to choose there.
+- Asking for the MP3 of a video downloaded before as MP4 no longer deletes the MP4. A download never replaces a file that is there: the new one is called "name (2)".
+
 ## 0.9.0-beta.28
 ### Luna
 - When Luna's model gets better, the notch says so within minutes, with what is new. One press downloads it, tries it and puts it to use; FoolMoon does not restart, and no new FoolMoon is needed. Left alone, it comes by itself later. It goes to members of Luna only.

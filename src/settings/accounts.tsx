@@ -2,7 +2,7 @@
 // src-tauri/src/router.rs); ChatGPT only talks and, by OpenAI's rules, is never part of what is paid for (src-tauri/src/chatgpt.rs).
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { api, servers as SV, type Server } from '../ui/bridge';
+import { api, on as hear, servers as SV, type Server } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { askLuna } from '../ui/look';
 import { toLuna, useLuna } from '../ui/luna';
@@ -18,9 +18,11 @@ const dollars = (L: string, n: number) => new Intl.NumberFormat(L, { style: 'cur
 export function AccountsCard({ L, flash, onUse, onChange }: { L: 'tr' | 'en'; flash: (t: string, bad?: boolean) => void; onUse: (kind: string, model: string) => void; onChange: () => void }) {
   const T = TEXT[L], luna = useLuna('router');
   const [router, setRouter] = useState<Stand | null>(null), [gpt, setGpt] = useState<Gpt | null>(null), [models, setModels] = useState<Model[]>([]);
-  const [wait, setWait] = useState<'router' | 'gpt' | ''>(''), [err, setErr] = useState<{ of: string; text: string } | null>(null), [sure, setSure] = useState(false), [first, setFirst] = useState(false);
+  const [wait, setWait] = useState<'router' | 'gpt' | ''>(''), [err, setErr] = useState<{ of: string; text: string } | null>(null), [sure, setSure] = useState(false), [first, setFirst] = useState(false), [twice, setTwice] = useState(false);
   const look = () => invoke<Stand | null>('router_state').then(setRouter, () => {});
   useEffect(() => { look(); invoke<Gpt>('chatgpt_state').then(setGpt, () => {}); }, []);
+  // OpenAI did not finish the first sign-in and its page is open once more: only the same account gets through there
+  useEffect(() => { const u = hear('chatgpt-again', () => setTwice(true)); return () => { u.then(f => f()); }; }, []);
   const on = !!gpt?.on;
   useEffect(() => { if (on) invoke<Model[]>('chatgpt_models').then(m => setModels(m ?? []), e => setErr({ of: 'gpt', text: String(e) })); else setModels([]); }, [on]);
   useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 2500); return () => clearTimeout(t); }, [sure]);
@@ -37,7 +39,7 @@ export function AccountsCard({ L, flash, onUse, onChange }: { L: 'tr' | 'en'; fl
     setWait('');
   };
   const joinGpt = async (other: boolean) => {
-    setErr(null); setWait('gpt');
+    setErr(null); setTwice(false); setWait('gpt');
     try { const r = await invoke<Gpt | null>('chatgpt_connect', { other }); if (r) { setGpt(r); setFirst(!!r.first); } } catch (e) { setErr({ of: 'gpt', text: String(e) }); }
     setWait('');
   };
@@ -47,7 +49,7 @@ export function AccountsCard({ L, flash, onUse, onChange }: { L: 'tr' | 'en'; fl
     try { const told = await invoke<boolean>('chatgpt_leave'); setGpt(g => g && { ...g, on: false }); flash(told ? T.left1 : T.leftHalf, !told); } catch (e) { setErr({ of: 'gpt', text: String(e) }); }
   };
   const pick = (model: string) => { setGpt(g => g && { ...g, model }); invoke('chatgpt_model', { model }).catch(e => setErr({ of: 'gpt', text: String(e) })); };
-  const waiting = (of: string) => wait === of && <p className="acw" role="status"><span>{T.wait}</span><button type="button" className="btn ghost sm" onClick={() => invoke('account_stop').catch(() => {})}>{T.stop}</button></p>;
+  const waiting = (of: string) => wait === of && <p className="acw" role="status"><span>{of === 'gpt' && twice ? T.twice : T.wait}</span><button type="button" className="btn ghost sm" onClick={() => invoke('account_stop').catch(() => {})}>{T.stop}</button></p>;
   const wrong = (of: string) => err?.of === of && <p className="note bad" role="alert">{err.text}</p>;
   const sums = router && [router.month != null && T.month(dollars(L, router.month)), router.left != null && T.left(dollars(L, router.left))].filter(Boolean).join(' · ');
 

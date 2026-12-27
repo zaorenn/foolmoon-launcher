@@ -9,7 +9,7 @@ export const TEXT = {
     gptGo: 'ChatGPT ile devam et', gptOther: 'Başka hesap', gptOn: 'Planın kullanılıyor', model: 'ChatGPT modeli', auto: 'Önerilen model', manage: 'Kullanımı yönet', leave: 'Çıkış yap', sure: 'Emin misin?',
     left1: 'ChatGPT’den çıkıldı.', leftHalf: 'Bu bilgisayardan çıkıldı ama OpenAI’a haber verilemedi. ChatGPT ▸ Ayarlar’dan FoolMoon’un bağlantısını kaldırabilirsin.',
     first: 'Artık ChatGPT planını kullanıyorsun', firstSub: 'Çentikte ChatGPT’yi seçip yazdıkların planının kullanımından düşer. Sınırını ChatGPT ayarlarından belirleyebilirsin.', got: 'Anladım',
-    wait: 'Tarayıcıda açılan sayfada giriş yapıp izin ver…', stop: 'Vazgeç',
+    wait: 'Tarayıcıda açılan sayfada giriş yapıp izin ver…', stop: 'Vazgeç', twice: 'OpenAI ilk girişi tamamlamadı, sayfa bir kez daha açıldı. Az önce seçtiğin hesabı ve çalışma alanını seç.',
   },
   en: {
     title: 'Connect your account',
@@ -20,6 +20,6 @@ export const TEXT = {
     gptGo: 'Continue with ChatGPT', gptOther: 'Another account', gptOn: 'Using ChatGPT plan', model: 'ChatGPT model', auto: 'Suggested model', manage: 'Manage usage', leave: 'Sign out', sure: 'Are you sure?',
     left1: 'Signed out of ChatGPT.', leftHalf: 'Signed out on this PC, but OpenAI could not be told. You can remove FoolMoon’s connection in ChatGPT ▸ Settings.',
     first: 'You’re using your ChatGPT plan', firstSub: 'What you write after choosing ChatGPT in the notch counts against your plan’s usage. You can set its limit in ChatGPT’s settings.', got: 'Got it',
-    wait: 'Sign in and allow it on the page that opened in your browser…', stop: 'Cancel',
+    wait: 'Sign in and allow it on the page that opened in your browser…', stop: 'Cancel', twice: 'OpenAI did not finish the first sign-in, so its page opened once more. Choose the same account and workspace as before.',
   },
 };

@@ -169,12 +169,15 @@ pub(super) fn download(call_id: &str, url: &str, audio: bool, folder: &str) -> R
     let ytdlp = downloader(call_id)?;
     let dir = if folder.is_empty() { downloads() } else { path(folder)? };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // it works in a folder of its own: a film of the same name that was there already was taken for the download, and thrown away once its
+    // sound had been made of it
+    let own = Own::new(&dir)?;
     let target = if url.starts_with("http://") || url.starts_with("https://") { url.to_string() } else { format!("ytsearch1:{url}") };
     let ffmpeg = find_bin("ffmpeg").and_then(|p| p.parent().map(Path::to_path_buf));
     let once = |scripts: bool| -> Result<(bool, String, String), String> {
         let mut c = Command::new(&ytdlp);
         c.env("PYTHONIOENCODING", "utf-8").args(load_args(audio, ffmpeg.is_some()));
-        c.arg("-P").arg(&dir);
+        c.arg("-P").arg(&own.0);
         if let Some(ff) = &ffmpeg {
             c.arg("--ffmpeg-location").arg(ff);
         }
@@ -230,9 +233,68 @@ pub(super) fn download(call_id: &str, url: &str, audio: bool, folder: &str) -> R
         crate::logs::write("foolmoon", &format!("yt-dlp ended without a file: {}", err.lines().last().unwrap_or("")));
         return Err(t("İnmedi: indirme bitti ama ortada dosya yok.", "It was not downloaded: it ended, but no file came."));
     }
-    crate::cards::file(there);
+    let file = keep(there, &dir).map_err(|e| t(&format!("İnmedi: dosya yerine konamadı ({e})."), &format!("It was not downloaded: the file could not be put in its place ({e}).")))?;
+    crate::cards::file(&file);
+    let file = file.display().to_string();
     crate::grab::got(&file);
     Ok(t(&format!("İndirildi: {file}"), &format!("Downloaded: {file}")))
+}
+
+/// The folder one download works in, gone with what is left in it when the download is over.
+struct Own(PathBuf);
+
+impl Own {
+    fn new(dir: &Path) -> Result<Own, String> {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let d = dir.join(format!(".foolmoon-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        Ok(Own(d))
+    }
+}
+
+impl Drop for Own {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Moves a finished file into `dir`. One that has its name already stays: the new one is called "name (2)".
+fn keep(file: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    let part = |s: Option<&std::ffi::OsStr>| s.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let (stem, ext) = (part(file.file_stem()), part(file.extension()));
+    let name = |n: u32| {
+        let s = if n < 2 { stem.clone() } else { format!("{stem} ({n})") };
+        dir.join(if ext.is_empty() { s } else { format!("{s}.{ext}") })
+    };
+    let to = (1..1000).map(name).find(|p| !p.exists()).ok_or(std::io::ErrorKind::AlreadyExists)?;
+    std::fs::rename(file, &to)?;
+    Ok(to)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_download_takes_nothing_of_the_ones_before() {
+        let dir = std::env::temp_dir().join(format!("fm-keep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Kedi.mp4"), b"film").unwrap();
+        let (own, other) = (Own::new(&dir).unwrap(), Own::new(&dir).unwrap());
+        assert_ne!(own.0, other.0);
+        // the sound of the same video, and another video of the same name
+        std::fs::write(own.0.join("Kedi.mp3"), b"ses").unwrap();
+        std::fs::write(own.0.join("Kedi.mp4"), b"baska").unwrap();
+        std::fs::write(own.0.join("Kedi.webm.part"), b"yarim").unwrap();
+        assert_eq!(keep(&own.0.join("Kedi.mp3"), &dir).unwrap(), dir.join("Kedi.mp3"));
+        assert_eq!(keep(&own.0.join("Kedi.mp4"), &dir).unwrap(), dir.join("Kedi (2).mp4"));
+        let left = own.0.clone();
+        drop((own, other));
+        assert!(!left.exists() && std::fs::read_dir(&dir).unwrap().count() == 3);
+        assert_eq!((std::fs::read(dir.join("Kedi.mp4")).unwrap(), std::fs::read(dir.join("Kedi (2).mp4")).unwrap()), (b"film".to_vec(), b"baska".to_vec()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// How yt-dlp is asked: the highest picture there is, and of equal ones the kind every player opens. Two files (picture and
