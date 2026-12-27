@@ -159,7 +159,7 @@ pub(super) fn turn_body(base: &str, model: &str, messages: &[Value]) -> Value {
     };
     let mut body = json!({"model": model, "messages": cleaned, "tools": tools, "tool_choice": "auto", "stream": true});
     sample(&mut body, base, model);
-    think(&mut body, base, !crate::settings::get().agent_quick);
+    think(&mut body, base, DEEP.load(Ordering::Relaxed) || !crate::settings::get().agent_quick);
     body
 }
 
@@ -212,6 +212,23 @@ pub(super) fn prefill(base: &str, model: &str) {
 /// circles. On the command eval Qwen 3.5 9B thought 100–400 characters before it acted, and once
 /// in some hundred commands thought on for four minutes and said nothing.
 const THINK_BUDGET: usize = 4000;
+/// The user asked for this turn to be thought over: it thinks even when Settings says to answer at once, and longer.
+static DEEP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+struct Deep;
+impl Deep {
+    fn begin() -> Deep {
+        DEEP.store(true, Ordering::Relaxed);
+        Deep
+    }
+}
+impl Drop for Deep {
+    fn drop(&mut self) {
+        DEEP.store(false, Ordering::Relaxed);
+    }
+}
+fn think_budget() -> usize {
+    if DEEP.load(Ordering::Relaxed) { THINK_BUDGET * 4 } else { THINK_BUDGET }
+}
 
 /// One round of a turn. The first round may think (as Settings says); a round after a tool's result
 /// does not. Qwen 3.5 9B in LM Studio, asked to think there, wrote its answer or its next call
@@ -424,7 +441,7 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
                 }
             }
         }
-        if may_think && thought.get() > THINK_BUDGET && calls.is_empty() && said.borrow().trim().is_empty() && !crate::servers::hosted(base) {
+        if may_think && thought.get() > think_budget() && calls.is_empty() && said.borrow().trim().is_empty() && !crate::servers::hosted(base) {
             overthought = true;
             whole = true;
             break;
@@ -433,7 +450,7 @@ fn complete_as(base: &str, model: &str, messages: &[Value], may_think: bool, mus
     let cut_call = matches!(lane, Lane::Call);
     // the reply is let go (the server stops when the connection closes) and asked for again
     if overthought && !cancelled() {
-        crate::logs::write("foolmoon", &format!("moon: {model} thought past {THINK_BUDGET} characters with nothing said; asked again not to think"));
+        crate::logs::write("foolmoon", &format!("moon: {model} thought past {} characters with nothing said; asked again not to think", think_budget()));
         return complete_as(base, model, messages, false, must_call);
     }
     let rate = rate.or_else(|| first.map(|t| t.elapsed().as_secs_f64()).filter(|s| *s > 0.4 && pieces >= 8).map(|s| f64::from(pieces) / s));
@@ -643,6 +660,12 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
     // the user's own command of the same words comes first, as Settings ▸ Voice commands says
     use crate::meant::Step;
     let own = crate::intent::is_own(text) || crate::undo::is_request(text);
+    // "iyice düşün: …": straight to the model that thinks, past everything that is quick
+    if let Some(q) = if own { None } else { crate::intent::think_over(text) } {
+        let _deep = Deep::begin();
+        crate::meant::done(text, text, false);
+        return think(&q);
+    }
     let step = if own { Step::AsSaid } else { crate::meant::take(text, crate::intent::doable) };
     let mut learn: Option<(&str, &str)> = None;
     let quick = if let Step::Ask { said, request } = &step {

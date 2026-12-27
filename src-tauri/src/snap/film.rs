@@ -3,11 +3,13 @@
 //! own encoder. A screen on which nothing moves costs next to nothing, as only what changed is
 //! written. The result is an ordinary MP4 (H.264 and AAC) that opens everywhere.
 
+use super::replay::{self, Bit, Ring, Shape};
 use super::sound::{samples, time, to_pcm, Clock, Ear};
 use super::t;
 use std::mem::ManuallyDrop;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering::Relaxed};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::{factory, Interface, Result, HSTRING};
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
@@ -210,7 +212,147 @@ fn pair(a: u32, b: u32) -> u64 {
     (a as u64) << 32 | b as u64
 }
 
-/// The file that is being written.
+/// Where a film goes: into a file, or round and round in the ring of the last minutes.
+#[derive(Clone, Copy)]
+pub enum To<'a> {
+    File(&'a Path),
+    Ring(&'a Arc<Ring>),
+}
+impl To<'_> {
+    fn dir(&self) -> &Path {
+        match self {
+            To::File(p) => p,
+            To::Ring(r) => r.dir(),
+        }
+    }
+}
+/// The shape of an H.264 picture as Windows wants it described.
+fn picture_type(kind: &windows::core::GUID, w: u32, h: u32, fps: u32) -> Result<IMFMediaType> {
+    unsafe {
+        let m = MFCreateMediaType()?;
+        m.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+        m.SetGUID(&MF_MT_SUBTYPE, kind)?;
+        m.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
+        m.SetUINT64(&MF_MT_FRAME_SIZE, pair(w, h))?;
+        m.SetUINT64(&MF_MT_FRAME_RATE, pair(fps, 1))?;
+        m.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, pair(1, 1))?;
+        // said in the file, so every player shows the same colours
+        m.SetUINT32(&MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709.0 as u32)?;
+        m.SetUINT32(&MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709.0 as u32)?;
+        m.SetUINT32(&MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709.0 as u32)?;
+        m.SetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235.0 as u32)?;
+        Ok(m)
+    }
+}
+fn h264(w: u32, h: u32, fps: u32) -> Result<IMFMediaType> {
+    let m = picture_type(&MFVideoFormat_H264, w, h, fps)?;
+    unsafe {
+        m.SetUINT32(&MF_MT_AVG_BITRATE, bits(w, h, fps))?;
+        m.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
+    }
+    Ok(m)
+}
+fn sound_type(kind: &windows::core::GUID, per_second: u32, block: u32) -> Result<IMFMediaType> {
+    unsafe {
+        let m = MFCreateMediaType()?;
+        m.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+        m.SetGUID(&MF_MT_SUBTYPE, kind)?;
+        m.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, super::sound::RATE as u32)?;
+        m.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
+        m.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
+        m.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, per_second)?;
+        m.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, block)?;
+        Ok(m)
+    }
+}
+/// The sound of a film as it is written (AAC) and as it is given (16-bit stereo).
+fn add_sound(to: &IMFSinkWriter) -> Result<u32> {
+    unsafe {
+        let n = to.AddStream(&sound_type(&MFAudioFormat_AAC, 24_000, 1)?)?;
+        to.SetInputMediaType(n, &sound_type(&MFAudioFormat_PCM, super::sound::RATE as u32 * 4, 4)?, None)?;
+        Ok(n)
+    }
+}
+fn sample(data: &[u8], at: i64, long: i64) -> Result<IMFSample> {
+    unsafe {
+        let b = MFCreateMemoryBuffer(data.len() as u32)?;
+        let mut p = std::ptr::null_mut();
+        b.Lock(&mut p, None, None)?;
+        std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len());
+        b.Unlock()?;
+        b.SetCurrentLength(data.len() as u32)?;
+        let s = MFCreateSample()?;
+        s.AddBuffer(&b)?;
+        s.SetSampleTime(at)?;
+        s.SetSampleDuration(long)?;
+        Ok(s)
+    }
+}
+
+/// Puts pictures that are encoded already, and the sound with them, into an MP4. `from` hands them over one after another and says
+/// their shape at the end. How long the film became, in 100 ns.
+pub fn join(path: &Path, shape: Shape, from: impl FnOnce(&mut dyn FnMut(Bit) -> std::result::Result<(), String>) -> std::result::Result<(), String>) -> std::result::Result<i64, String> {
+    let no = |e: windows::core::Error| {
+        crate::logs::write("film", &format!("joining: {e} ({:08x})", e.code().0));
+        t("Son dakikalar dosyaya yazılamadı.", "The last minutes could not be written to a file.")
+    };
+    unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }.map_err(no)?;
+    struct Down;
+    impl Drop for Down {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = MFShutdown();
+            }
+        }
+    }
+    let _down = Down;
+    let mut out: Option<(IMFSinkWriter, u32, u32)> = None;
+    let mut long = 0;
+    from(&mut |b| {
+        if out.is_none() {
+            // the first picture brings what a player has to know
+            let Bit::Picture { data, key: true, .. } = &b else { return Ok(()) };
+            let open = || -> Result<(IMFSinkWriter, u32, u32)> {
+                unsafe {
+                    let mut a = None;
+                    MFCreateAttributes(&mut a, 1)?;
+                    let a: IMFAttributes = a.ok_or(windows::core::Error::empty())?;
+                    a.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
+                    let to = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &a)?;
+                    let kind = h264(shape.w, shape.h, shape.fps)?;
+                    kind.SetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &replay::opening(data))?;
+                    let picture = to.AddStream(&kind)?;
+                    // (the same on both sides: nothing is encoded again)
+                    to.SetInputMediaType(picture, &kind, None)?;
+                    let sound = add_sound(&to)?;
+                    to.BeginWriting()?;
+                    Ok((to, picture, sound))
+                }
+            };
+            out = Some(open().map_err(no)?);
+        }
+        let Some((to, picture, sound)) = &out else { return Ok(()) };
+        match b {
+            Bit::Picture { at, long: l, key, data } => {
+                let s = sample(&data, at, l).map_err(no)?;
+                if key {
+                    unsafe { s.SetUINT32(&MFSampleExtension_CleanPoint, 1) }.map_err(no)?;
+                }
+                long = long.max(at + l);
+                unsafe { to.WriteSample(*picture, &s) }.map_err(no)
+            }
+            Bit::Sound { at, pcm } => {
+                let s = sample(&pcm, time(at), time(pcm.len() as i64 / 4)).map_err(no)?;
+                unsafe { to.WriteSample(*sound, &s) }.map_err(no)
+            }
+        }
+    })?;
+    let (to, ..) = out.ok_or_else(|| t("Henüz tutulan bir görüntü yok.", "Nothing is held yet."))?;
+    unsafe { to.Finalize() }.map_err(no)?;
+    Ok(long)
+}
+
+/// The film that is being written.
 struct Reel {
     to: IMFSinkWriter,
     picture: u32,
@@ -218,9 +360,19 @@ struct Reel {
     room: IMFVideoSampleAllocatorEx,
     size: (u32, u32),
     fps: u32,
+    /// Where the sound goes when the film is held in the ring, and the encoder that is asked there for a picture to begin with.
+    ring: Option<(Arc<Ring>, Option<ICodecAPI>, IMFMediaSink)>,
+}
+impl Drop for Reel {
+    fn drop(&mut self) {
+        // what takes the pictures for the ring holds on to it until it is told to let go
+        if let Some((_, _, sink)) = &self.ring {
+            let _ = unsafe { sink.Shutdown() };
+        }
+    }
 }
 impl Reel {
-    fn new(path: &Path, dev: &ID3D11Device, w: u32, h: u32, fps: u32, hard: bool) -> Result<Reel> {
+    fn new(into: To, dev: &ID3D11Device, w: u32, h: u32, fps: u32, hard: bool) -> Result<Reel> {
         unsafe {
             let (mut token, mut cards) = (0, None);
             MFCreateDXGIDeviceManager(&mut token, &mut cards)?;
@@ -232,47 +384,29 @@ impl Reel {
             a.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, hard as u32)?;
             a.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
             a.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, &cards)?;
-            let to = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &a)?;
-
-            let video = |kind: &windows::core::GUID| -> Result<IMFMediaType> {
-                let m = MFCreateMediaType()?;
-                m.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
-                m.SetGUID(&MF_MT_SUBTYPE, kind)?;
-                m.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
-                m.SetUINT64(&MF_MT_FRAME_SIZE, pair(w, h))?;
-                m.SetUINT64(&MF_MT_FRAME_RATE, pair(fps, 1))?;
-                m.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, pair(1, 1))?;
-                Ok(m)
+            let (out, raw) = (h264(w, h, fps)?, picture_type(&MFVideoFormat_NV12, w, h, fps)?);
+            let (to, picture, sound, ring) = match into {
+                To::File(path) => {
+                    let to = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &a)?;
+                    let picture = to.AddStream(&out)?;
+                    to.SetInputMediaType(picture, &raw, None)?;
+                    let sound = add_sound(&to)?;
+                    (to, picture, sound, None)
+                }
+                To::Ring(ring) => {
+                    // every two seconds a picture that stands by itself
+                    out.SetUINT32(&MF_MT_MAX_KEYFRAME_SPACING, fps * 2)?;
+                    let sink = MFCreateSampleGrabberSinkActivate(&out, &replay::catch(ring))?;
+                    sink.SetUINT32(&MF_SAMPLEGRABBERSINK_IGNORE_CLOCK, 1)?;
+                    let sink: IMFMediaSink = sink.ActivateObject()?;
+                    let to = MFCreateSinkWriterFromMediaSink(&sink, &a)?;
+                    to.SetInputMediaType(0, &raw, None)?;
+                    let mut asked: *mut core::ffi::c_void = std::ptr::null_mut();
+                    let asked = to.GetServiceForStream(0, &windows::core::GUID::zeroed(), &ICodecAPI::IID, &mut asked).ok().map(|_| ICodecAPI::from_raw(asked));
+                    ring.begin(Shape { w, h, fps });
+                    (to, 0, 0, Some((ring.clone(), asked, sink)))
+                }
             };
-            let out = video(&MFVideoFormat_H264)?;
-            out.SetUINT32(&MF_MT_AVG_BITRATE, bits(w, h, fps))?;
-            out.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
-            // said in the file, so every player shows the same colours
-            let in_colour = |m: &IMFMediaType| -> Result<()> {
-                m.SetUINT32(&MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709.0 as u32)?;
-                m.SetUINT32(&MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709.0 as u32)?;
-                m.SetUINT32(&MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709.0 as u32)?;
-                m.SetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235.0 as u32)
-            };
-            in_colour(&out)?;
-            let picture = to.AddStream(&out)?;
-            let raw = video(&MFVideoFormat_NV12)?;
-            in_colour(&raw)?;
-            to.SetInputMediaType(picture, &raw, None)?;
-
-            let audio = |kind: &windows::core::GUID, per_second: u32, block: u32| -> Result<IMFMediaType> {
-                let m = MFCreateMediaType()?;
-                m.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
-                m.SetGUID(&MF_MT_SUBTYPE, kind)?;
-                m.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, super::sound::RATE as u32)?;
-                m.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
-                m.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
-                m.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, per_second)?;
-                m.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, block)?;
-                Ok(m)
-            };
-            let sound = to.AddStream(&audio(&MFAudioFormat_AAC, 24_000, 1)?)?;
-            to.SetInputMediaType(sound, &audio(&MFAudioFormat_PCM, super::sound::RATE as u32 * 4, 4)?, None)?;
 
             let mut room: *mut core::ffi::c_void = std::ptr::null_mut();
             MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, &mut room)?;
@@ -285,7 +419,15 @@ impl Reel {
             b.SetUINT32(&MF_SA_D3D11_USAGE, D3D11_USAGE_DEFAULT.0 as u32)?;
             room.InitializeSampleAllocatorEx(2, 12, &b, &raw)?;
             to.BeginWriting()?;
-            Ok(Reel { to, picture, sound, room, size: (w, h), fps })
+            Ok(Reel { to, picture, sound, room, size: (w, h), fps, ring })
+        }
+    }
+    /// The next picture is to stand by itself. On a still screen few are written, and one in so many would come once a minute.
+    fn anew(&self) {
+        if let Some((_, Some(c), _)) = &self.ring {
+            unsafe {
+                let _ = c.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &windows::Win32::System::Variant::VARIANT::from(1u32));
+            }
         }
     }
     /// `false`: the encoder is still busy with the ones before.
@@ -308,19 +450,11 @@ impl Reel {
     }
     /// 16-bit stereo from sample `at` on.
     fn sound(&self, at: i64, pcm: &[u8]) -> Result<()> {
-        unsafe {
-            let b = MFCreateMemoryBuffer(pcm.len() as u32)?;
-            let mut p = std::ptr::null_mut();
-            b.Lock(&mut p, None, None)?;
-            std::ptr::copy_nonoverlapping(pcm.as_ptr(), p, pcm.len());
-            b.Unlock()?;
-            b.SetCurrentLength(pcm.len() as u32)?;
-            let s = MFCreateSample()?;
-            s.AddBuffer(&b)?;
-            s.SetSampleTime(time(at))?;
-            s.SetSampleDuration(time(pcm.len() as i64 / 4))?;
-            self.to.WriteSample(self.sound, &s)
+        if let Some((ring, ..)) = &self.ring {
+            ring.sound(at, pcm);
+            return Ok(());
         }
+        unsafe { self.to.WriteSample(self.sound, &sample(pcm, time(at), time(pcm.len() as i64 / 4))?) }
     }
 }
 
@@ -386,11 +520,28 @@ impl Ears {
     }
 }
 
+/// The main screen, whole.
+pub fn film_main(to: To, talk: &Talk) -> std::result::Result<(), String> {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
+    let mon = unsafe { MonitorFromPoint(Default::default(), MONITOR_DEFAULTTOPRIMARY) };
+    let mut i = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = unsafe { GetMonitorInfoW(mon, &mut i) };
+    let (w, h) = (i.rcMonitor.right - i.rcMonitor.left, i.rcMonitor.bottom - i.rcMonitor.top);
+    film_to(mon, part(RECT { left: 0, top: 0, right: w, bottom: h }, RECT { left: 0, top: 0, right: w, bottom: h }), to, talk)
+}
+
 /// Films until it is told to stop. `at` is on the screen `mon` itself, from its corner.
 pub fn film(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> std::result::Result<(), String> {
+    let r = film_to(mon, at, To::File(path), talk);
+    if talk.drop.load(Relaxed) || r.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    r
+}
+fn film_to(mon: HMONITOR, at: RECT, to: To, talk: &Talk) -> std::result::Result<(), String> {
     let _com = crate::com::Com::mta();
     // the film needs room beside what Windows itself needs
-    if crate::engine::free_bytes(path) < 300 << 20 {
+    if crate::engine::free_bytes(to.dir()) < 300 << 20 {
         return Err(t("Diskte kayıt için yer yok (en az 300 MB gerekir).", "There is no room on the disk for a recording (300 MB at least)."));
     }
     let no = |e: windows::core::Error| {
@@ -401,17 +552,14 @@ pub fn film(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> std::result::R
         return Err(t("Bu Windows sürümü ekran kaydını desteklemiyor.", "This version of Windows can't record the screen."));
     }
     unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }.map_err(no)?;
-    let r = go(mon, at, path, talk).map_err(no);
+    let r = go(mon, at, to, talk).map_err(no);
     unsafe {
         let _ = MFShutdown();
-    }
-    if talk.drop.load(Relaxed) || r.is_err() {
-        let _ = std::fs::remove_file(path);
     }
     r
 }
 
-fn go(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> Result<()> {
+fn go(mon: HMONITOR, at: RECT, to: To, talk: &Talk) -> Result<()> {
     let seen = ((at.right - at.left) as u32, (at.bottom - at.top) as u32);
     let (w, h) = fitting(seen.0, seen.1);
     let fps = rate(w, h);
@@ -425,9 +573,9 @@ fn go(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> Result<()> {
     unsafe {
         let _ = dev.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
     }
-    let reel = Reel::new(path, &dev, w, h, fps, true).or_else(|e| {
+    let reel = Reel::new(to, &dev, w, h, fps, true).or_else(|e| {
         crate::logs::write("film", &format!("the card's encoder: {e}; trying Windows' own"));
-        Reel::new(path, &dev, w, h, fps, false)
+        Reel::new(to, &dev, w, h, fps, false)
     })?;
     let eye = Eye::open(&dev, &ctx, mon, at)?;
     let dye = Dye::new(&dev, &eye, seen, (w, h), fps)?;
@@ -443,7 +591,11 @@ fn go(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> Result<()> {
     while !talk.over() {
         if looked.elapsed() > Duration::from_secs(2) {
             looked = Instant::now();
-            if crate::engine::free_bytes(path) < 150 << 20 {
+            reel.anew();
+            if reel.ring.as_ref().is_some_and(|r| r.0.failed()) {
+                break;
+            }
+            if crate::engine::free_bytes(to.dir()) < 150 << 20 {
                 crate::logs::write("film", "the disk is nearly full: the film ends here");
                 break;
             }
@@ -517,6 +669,9 @@ fn go(mon: HMONITOR, at: RECT, path: &Path, talk: &Talk) -> Result<()> {
     }
     drop((dye, eye));
     unsafe { reel.to.Finalize()? };
+    if reel.ring.is_some() {
+        return Ok(());
+    }
     crate::logs::write("film", &format!("{w}x{h} at {} a second, {:.1} s, {lost} left out", reel.fps, end as f64 / 1e7));
     Ok(())
 }
@@ -610,6 +765,69 @@ mod tests {
         println!("{} bytes, {:?}", std::fs::metadata(&path).unwrap().len(), talk.long());
     }
 
+    /// A window of the test's own is held in the ring while something moves in it, stands still and moves again; twice the last part
+    /// is saved while it goes on.
+    #[test]
+    #[ignore]
+    fn the_last_seconds_of_a_window() {
+        use windows::core::w;
+        use windows::Win32::Foundation::{COLORREF, POINT};
+        use windows::Win32::Graphics::Gdi::*;
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let Ok(out) = std::env::var("FOOLMOON_OUT").map(std::path::PathBuf::from) else { return };
+        let ring = Arc::new(Ring::new(out.join("ring"), 15 * 10_000_000).unwrap());
+        let talk = Arc::new(Talk::default());
+        talk.sound.store(true, Relaxed);
+        let (t2, r2) = (talk.clone(), ring.clone());
+        unsafe {
+            let h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Static"), w!(""), WS_POPUP | WS_VISIBLE, 60, 60, 640, 360, None, None, None, None).unwrap();
+            let raw = MonitorFromPoint(POINT { x: 100, y: 100 }, MONITOR_DEFAULTTOPRIMARY).0 as isize;
+            // the bar at the bottom is as long as the test has run: one pixel each 50 ms
+            let paint = |s: f32| {
+                let dc = GetDC(Some(h));
+                let (b, k) = (CreateSolidBrush(COLORREF(0x303030)), CreateSolidBrush(COLORREF(0x00FFFF)));
+                let x = (s * 20.) as i32;
+                FillRect(dc, &RECT { left: 0, top: 0, right: 640, bottom: 300 }, b);
+                FillRect(dc, &RECT { left: x, top: 300, right: 640, bottom: 360 }, b);
+                FillRect(dc, &RECT { left: 0, top: 300, right: x, bottom: 360 }, k);
+                let _ = (DeleteObject(b.into()), DeleteObject(k.into()));
+                ReleaseDC(Some(h), dc);
+            };
+            paint(0.);
+            std::thread::sleep(Duration::from_millis(150));
+            let it = std::thread::spawn(move || film_to(HMONITOR(raw as _), RECT { left: 60, top: 60, right: 700, bottom: 420 }, To::Ring(&r2), &t2));
+            let t0 = Instant::now();
+            let mut saves = vec![];
+            while t0.elapsed() < Duration::from_secs(28) {
+                let mut m = MSG::default();
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
+                }
+                let s = t0.elapsed().as_secs_f32();
+                if !(12. ..19.).contains(&s) {
+                    paint(s);
+                }
+                if (saves.is_empty() && s > 11.) || (saves.len() == 1 && s > 27.) {
+                    let (r, out) = (ring.clone(), out.clone());
+                    let last = if saves.is_empty() { 5 } else { 12 };
+                    saves.push((s, last, std::thread::spawn(move || (Instant::now(), super::super::replay::write(&r, Duration::from_secs(last), &out)).1)));
+                }
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            for (s, last, r) in saves {
+                println!("at {s:.1} the last {last}: {:?}", r.join().unwrap());
+            }
+            println!("held: {:?} in {} files", ring.long(), std::fs::read_dir(ring.dir()).unwrap().count());
+            talk.stop.store(true, Relaxed);
+            let _ = DestroyWindow(h);
+            it.join().unwrap().unwrap();
+        }
+        // nobody holds on to it any more, and nothing of it is left
+        assert_eq!(Arc::strong_count(&ring), 1);
+        drop(ring);
+        assert!(!out.join("ring").exists());
+    }
+
     /// What the whole screen costs: five seconds of it, measured and thrown away unseen.
     #[test]
     #[ignore]
@@ -636,8 +854,17 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5400));
             t2.stop.store(true, Relaxed);
         });
+        // FOOLMOON_RING: held in the ring instead
+        let ring = std::env::var_os("FOOLMOON_RING").map(|_| Arc::new(Ring::new(path.with_extension("ring"), replay::MOST).unwrap()));
         let (c0, t0) = (cpu(), Instant::now());
-        let r = film(mon, RECT { left: 0, top: 0, right: w, bottom: h }, &path, &talk);
+        let r = match &ring {
+            Some(r) => film_to(mon, RECT { left: 0, top: 0, right: w, bottom: h }, To::Ring(r), &talk),
+            None => film(mon, RECT { left: 0, top: 0, right: w, bottom: h }, &path, &talk),
+        };
+        if let Some(r) = &ring {
+            let kb: u64 = std::fs::read_dir(r.dir()).unwrap().flatten().map(|f| f.metadata().map_or(0, |m| m.len()) >> 10).sum();
+            println!("the ring: {kb} KB, {:?}", r.long());
+        }
         let (c, t) = (cpu() - c0, t0.elapsed().as_secs_f64());
         let _ = stop.join();
         let size = std::fs::metadata(&path).map_or(0, |m| m.len());

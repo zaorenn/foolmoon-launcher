@@ -24,6 +24,7 @@ mod letters;
 pub mod marks;
 mod over;
 pub mod read;
+pub mod replay;
 mod scene;
 pub mod shots;
 mod signs;
@@ -71,6 +72,8 @@ fn run(app: &AppHandle, cmd: &str) {
         // the same keys end it
         "snap:film" if stop_film(false) => return,
         "snap:film" => Mode::Film,
+        "snap:last" => return last_ones(app, Duration::from_secs(30)),
+        "snap:last5" => return last_ones(app, Duration::from_secs(300)),
         "snap:draw" => return draw(app, None),
         "snap:full" => {
             let mut p = windows::Win32::Foundation::POINT::default();
@@ -305,6 +308,60 @@ fn roll(at: windows::Win32::Foundation::RECT, dir: &Path, on: &dyn Fn(bool)) {
         }
     }
 }
+
+/// Whether the last minutes are held ready, as Settings has it. Off again, what was held is thrown away.
+pub fn hold(on: bool) -> Result<(), String> {
+    if !on {
+        replay::stop();
+        return Ok(());
+    }
+    if !crate::luna::has() {
+        return Err(t("Son dakikaları hazır tutmak Luna'da.", "Holding the last minutes ready comes with Luna."));
+    }
+    replay::start(|on| crate::moon::emit("replay", serde_json::json!(on)))
+}
+/// Switched in Settings: what stands in the way is said.
+pub fn switched(on: bool) {
+    if let Err(e) = hold(on) {
+        said(e, None);
+    }
+}
+/// When FoolMoon starts.
+pub fn hold_as_set() {
+    replay::sweep();
+    if crate::settings::stored().replay {
+        if let Err(e) = hold(true) {
+            crate::logs::write("film", &format!("the last minutes are not held: {e}"));
+        }
+    }
+}
+#[tauri::command]
+pub fn replay_on() -> bool {
+    replay::on()
+}
+/// The last `last` of the main screen as a file beside the other recordings.
+pub fn keep_last(last: Duration) -> Result<(PathBuf, Duration), String> {
+    let r = replay::save(last, &films())?;
+    crate::trophies::did("film", 1);
+    Ok(r)
+}
+fn last_ones(_app: &AppHandle, last: Duration) {
+    match keep_last(last) {
+        Err(e) => said(e, None),
+        Ok((path, long)) => {
+            let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+            let mut p = windows::Win32::Foundation::POINT::default();
+            unsafe {
+                let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p);
+            }
+            let theme = foolmoon_core::Theme::load().unwrap_or_default();
+            let k = card::around((p.x, p.y)).1;
+            let face = card::Card::film(&Pic::new(160, 90), format!("{}  ·  {}", card::clock(long.as_secs().max(1)), megabytes(size)), theme.choice.resolve(), k);
+            done(face, path, (p.x, p.y), k, theme.motion != "full");
+        }
+    }
+}
+
 fn megabytes(b: u64) -> String {
     let s = if b < 10 << 20 { format!("{:.1} MB", b.max(1 << 17) as f64 / 1048576.) } else { format!("{} MB", b >> 20) };
     if crate::tools::tr() { s.replace('.', ",") } else { s }
@@ -362,6 +419,88 @@ fn passing() -> PathBuf {
         }
     }
     d
+}
+
+/// The window in front, as it is kept when the user asks for that.
+pub struct Piece {
+    pub app: String,
+    pub title: String,
+    pub text: String,
+    pub png: Vec<u8>,
+    /// So many places on it were covered.
+    pub hidden: usize,
+}
+/// Reads the window in front. One that does not let itself be filmed is left alone, and what looks like a password, a key or a number to
+/// keep is covered on the picture and left out of the words.
+pub fn front_piece() -> Result<Piece, String> {
+    let h = crate::fg::front_now();
+    if h.is_invalid() || crate::fg::ours_in_front() {
+        return Err(t("Önde saklanacak bir pencere yok.", "There is no window in front to keep."));
+    }
+    piece_of(h)
+}
+fn piece_of(h: windows::Win32::Foundation::HWND) -> Result<Piece, String> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowDisplayAffinity, GetWindowThreadProcessId, WDA_NONE};
+    let none = || t("Önde saklanacak bir pencere yok.", "There is no window in front to keep.");
+    let title = crate::procs::title_of(h);
+    if title.trim().is_empty() {
+        return Err(none());
+    }
+    let (mut shut, mut pid, mut r) = (0u32, 0u32, RECT::default());
+    unsafe {
+        let _ = GetWindowDisplayAffinity(h, &mut shut);
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut RECT as *mut _, std::mem::size_of::<RECT>() as u32).map_err(|_| none())?;
+    }
+    if shut != WDA_NONE.0 {
+        return Err(t("Bu pencere ekranının alınmasını istemiyor, saklamadım.", "This window doesn't want its picture taken, so I didn't keep it."));
+    }
+    // only what is on a screen
+    let on = over::monitors().into_iter().map(|m| m.0).fold(None::<RECT>, |a, m| Some(a.map_or(m, |a| RECT { left: a.left.min(m.left), top: a.top.min(m.top), right: a.right.max(m.right), bottom: a.bottom.max(m.bottom) }))).ok_or_else(none)?;
+    let r = RECT { left: r.left.max(on.left), top: r.top.max(on.top), right: r.right.min(on.right), bottom: r.bottom.min(on.bottom) };
+    if r.right - r.left < 40 || r.bottom - r.top < 40 {
+        return Err(none());
+    }
+    let pic = dim::shot(r).ok_or_else(|| t("Ekranın görüntüsü alınamadı.", "The screen's picture could not be taken."))?;
+    let app = crate::procs::exe_path(pid).map(|e| crate::procs::app_name(&e)).unwrap_or_default();
+    let _com = crate::com::Com::mta();
+    let (page, each) = read::read_each(&pic).unwrap_or_default();
+    let (pic, text, hidden) = covered(pic, &page, &each);
+    Ok(Piece { app, title, text, png: shots::encode(&pic).ok_or_else(|| t("Görüntü hazırlanamadı.", "The picture could not be made."))?, hidden })
+}
+/// What had better not be seen, also where only one look found it.
+fn to_hide(page: &read::Page, each: &[read::Page]) -> Vec<foolmoon_core::paint::Rect> {
+    let mut hide = hush::find(page);
+    for b in each.iter().flat_map(hush::find) {
+        // (two looks at one place differ by a pixel or two)
+        match hide.iter_mut().find(|h| { let c = h.cut(&b); c.w.max(0.) * c.h.max(0.) > 0.6 * (b.w * b.h).min(h.w * h.h) }) {
+            Some(h) => *h = h.join(&b),
+            None => hide.push(b),
+        }
+    }
+    hide
+}
+/// The picture with what had better not be kept painted over, the words without it, and how many places that were.
+fn covered(mut pic: Pic, page: &read::Page, each: &[read::Page]) -> (Pic, String, usize) {
+    let hide = to_hide(page, each);
+    for b in &hide {
+        let (x0, y0) = ((b.x.max(0.) as i32).min(pic.w), (b.y.max(0.) as i32).min(pic.h));
+        let (x1, y1) = ((b.right().ceil() as i32).clamp(x0, pic.w), (b.bottom().ceil() as i32).clamp(y0, pic.h));
+        for y in y0..y1 {
+            pic.px[(y * pic.w + x0) as usize..(y * pic.w + x1) as usize].fill(0xFF20_2020);
+        }
+    }
+    let open: Vec<usize> = (0..page.words.len())
+        .filter(|&i| {
+            let r = &page.words[i].at;
+            let (x, y) = (r.x + r.w / 2., r.y + r.h / 2.);
+            !hide.iter().any(|b| x >= b.x && x <= b.right() && y >= b.y && y <= b.bottom())
+        })
+        .collect();
+    let text = page.text(&open, false);
+    (pic, text, hide.len())
 }
 
 /// Reads the QR codes on the screens and copies what they say: that, and the web address the first one leads to.
@@ -538,8 +677,8 @@ pub async fn shot_words(path: String) -> Result<usize, String> {
 pub async fn shot_private(path: String) -> Result<Vec<[f32; 4]>, String> {
     off(move || {
         let _com = crate::com::Com::mta();
-        let page = read::read(&pic_at(&path)?, || true, |_| ())?;
-        Ok(hush::find(&page).iter().map(|r| [r.x, r.y, r.w, r.h]).collect())
+        let (page, each) = read::read_each(&pic_at(&path)?)?;
+        Ok(to_hide(&page, &each).iter().map(|r| [r.x, r.y, r.w, r.h]).collect())
     })
     .await
 }
@@ -597,6 +736,50 @@ fn percent(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// A window of the test's own, with a password and a card number on it: its words are read, and those two are not among them.
+    #[test]
+    #[ignore]
+    fn a_window_is_kept_without_its_secrets() {
+        use windows::core::w;
+        use windows::Win32::Foundation::{COLORREF, RECT};
+        use windows::Win32::Graphics::Gdi::*;
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        let Ok(out) = std::env::var("FOOLMOON_OUT") else { return };
+        unsafe {
+            let h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Static"), w!("Elektrik faturası"), WS_POPUP | WS_VISIBLE, 60, 60, 900, 420, None, None, None, None).unwrap();
+            let dc = GetDC(Some(h));
+            FillRect(dc, &RECT { left: 0, top: 0, right: 900, bottom: 420 }, HBRUSH(GetStockObject(WHITE_BRUSH).0));
+            let f = CreateFontW(-30, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+            let was = SelectObject(dc, f.into());
+            SetTextColor(dc, COLORREF(0));
+            for (n, s) in ["Son ödeme tarihi 14 Ocak", "Toplam tutar 845 lira", "Şifre: Kx7!pQ92zL", "Kart 5412 7534 8821 0094", "IBAN TR33 0006 1005 1978 6457 8413 26"].iter().enumerate() {
+                let s: Vec<u16> = s.encode_utf16().collect();
+                let _ = TextOutW(dc, 40, 30 + n as i32 * 75, &s);
+            }
+            SelectObject(dc, was);
+            let _ = DeleteObject(f.into());
+            ReleaseDC(Some(h), dc);
+            let _ = GdiFlush();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let shown = super::piece_of(h);
+            // one that does not want to be filmed is left alone
+            let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
+            let shut = super::piece_of(h).map(|p| p.title);
+            let _ = DestroyWindow(h);
+            let p = shown.unwrap();
+            println!("{} | {} | hidden {} | {:?}", p.app, p.title, p.hidden, p.text);
+            let file = std::path::Path::new(&out).join("kept.png");
+            std::fs::write(&file, &p.png).unwrap();
+            let pic = shots::load(&file).unwrap();
+            for l in super::read::read_each(&pic).unwrap().1 {
+                println!("one look: {:?}", l.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>());
+            }
+            assert!(p.text.contains("845") && p.text.contains("14 Ocak"));
+            assert!(!p.text.contains("7534") && !p.text.contains("0006") && !p.text.contains("pQ92") && p.hidden >= 3);
+            assert!(shut.is_err());
+        }
+    }
+
     use super::*;
 
     /// The whole way on the real screen, over a window of its own: the strip comes, is pressed (by a message: the mouse stays where

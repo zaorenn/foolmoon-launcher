@@ -16,6 +16,17 @@ export function useFilm(): number | null {
   return since;
 }
 
+/** The last minutes of the screen are held ready. */
+export function useReplay(): boolean {
+  const [held, set] = useState(false);
+  useEffect(() => {
+    invoke<boolean>('replay_on').then(v => set(v === true), () => {});
+    const un = on<boolean>('replay', set); return () => { un.then(f => f()); };
+  }, []);
+  return held;
+}
+export const ReplayChip = () => <button className="tmr rpl" title={T.replay} aria-label={T.replay} onClick={e => { e.stopPropagation(); invoke('snap_start', { cmd: 'snap:last' }).catch(() => {}); }}><Ic n="undo" sw={2} size={12} /></button>;
+
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export function FilmChip({ since }: { since: number }) {

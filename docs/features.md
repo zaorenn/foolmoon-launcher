@@ -506,6 +506,18 @@ It is careful by default:
   comes by itself later. Only members of Luna get it. Each one is signed and tries itself on sentences of its own before it is used; one that is damaged or fails makes
   way for the one before it. Settings ▸ Luna shows which one you have, goes back to the one before, and deletes it. It waits while a
   game fills the screen and on a metered connection.
+- The last five minutes, held ready: switched on in Settings ▸ Shortcuts, your main screen and the PC's sound go round in a recording
+  whose oldest part is deleted all the time, and "son 30 saniyeyi kaydet" or a click on its sign in the notch makes an MP4 of the last
+  part. The graphics card's own encoder does it. It takes up to 1 GB while it is on, never leaves this PC, and is deleted when it is
+  switched off. Whatever is on the screen is in it, private things too, so it is off until you want it.
+- What you want to find again: "ekranı fatura diye sakla" keeps the window in front as a picture with its words, "ekrandan sakladığım
+  fatura" brings it back, and "sana wifi hakkında ne söylemiştim" finds what you told MoonAgent. Windows for passwords and private browsing are not kept, and what looks
+  like a password or a card number is covered, as far as it can be read. It is sealed for your Windows account on this PC. An answer you ask for becomes part of
+  the chat, like any other answer.
+- Habits, spending and birthdays, noted and counted without a model: "2 bardak su içtim, yaz", "markete 250 lira harcadım", "bu ay ne
+  kadar harcadım", "Ada'nın doğum günü 3 Mart". Undo takes any of them back.
+- "Sabah özeti" says today's weather, what is on your to-do list, who wrote and whose birthday it is.
+- "İyice düşün: …" goes straight to the bigger model, which thinks before it answers.
 - In Turkish and English it works out sums, converts units and money, tells the weather and the time in any city, and translates.
 - Whatever is drawn to music reads one number from Windows, how loud the PC is. No sound is listened to or recorded.
 

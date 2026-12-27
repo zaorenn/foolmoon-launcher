@@ -478,7 +478,7 @@ fn tokens(text: &str) -> Vec<String> {
         // "a", "an" and "on" are ordinary words too; they are settled below, by what follows.
         if let Some(n) = num_word(&norm(&w)).filter(|_| !["a", "an", "on"].contains(&w.as_str())) {
             // "on beş" is fifteen; "on" alone waits below for what follows it
-            if acc.is_none() && n >= 1.0 && n < 10.0 && out.last().is_some_and(|l| l == "on") && ["bir", "iki", "uc", "dort", "bes", "alti", "yedi", "sekiz", "dokuz"].contains(&norm(&w).as_str()) {
+            if acc.is_none() && (1.0..10.0).contains(&n) && out.last().is_some_and(|l| l == "on") && ["bir", "iki", "uc", "dort", "bes", "alti", "yedi", "sekiz", "dokuz"].contains(&norm(&w).as_str()) {
                 out.pop();
                 acc = Some(10.0);
             }
@@ -1212,6 +1212,9 @@ fn clock_said(local: i64, date: bool, tr: bool) -> String {
     date_said(day, 0, tr)
 }
 
+const MONTHS_TR: [&str; 12] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const MONTHS_EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 /// The date some days (ahead) from today, counted in days since 1970: "Bugün 11 Aralık 2026, Cuma.",
 /// "Yarın 12 Aralık 2026, Cumartesi.", "Yesterday was Thursday, 10 December 2026."
 fn date_said(today: i64, ahead: i64, tr: bool) -> String {
@@ -1220,8 +1223,6 @@ fn date_said(today: i64, ahead: i64, tr: bool) -> String {
     let wd = weekday_of(day) as usize;
     const DAYS_TR: [&str; 7] = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
     const DAYS_EN: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-    const MONTHS_TR: [&str; 12] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-    const MONTHS_EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     let mo = mo as usize - 1;
     let (m_tr, m_en, d_tr, d_en) = (MONTHS_TR[mo], MONTHS_EN[mo], DAYS_TR[wd], DAYS_EN[wd]);
     match (tr, ahead) {
@@ -1407,7 +1408,7 @@ fn rounded(r: f64, to: crate::convert::Thing) -> f64 {
 }
 
 /// "5.160,40": a price has two figures after the point, or none.
-fn money_said(x: f64, tr: bool) -> String {
+pub(crate) fn money_said(x: f64, tr: bool) -> String {
     let s = small_said(x, tr);
     let tenths = s.rsplit_once(if tr { ',' } else { '.' }).is_some_and(|(_, d)| d.len() == 1);
     if tenths { s + "0" } else { s }
@@ -1453,8 +1454,6 @@ fn convert_text(v: f64, from: crate::convert::Thing, r: f64, to: crate::convert:
 pub(crate) fn day_label(date: &str, ahead: i64, tr: bool) -> String {
     const DAYS_TR: [&str; 7] = ["pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi", "pazar"];
     const DAYS_EN: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-    const MONTHS_TR: [&str; 12] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-    const MONTHS_EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     match ahead {
         0 => return if tr { "bugün" } else { "today" }.into(),
         1 => return if tr { "yarın" } else { "tomorrow" }.into(),
@@ -2042,7 +2041,7 @@ fn calc_num(w: &str) -> Option<f64> {
 
 /// A number as MoonAgent says it: "1.250,5" in Turkish, "1,250.5" in English, at most four
 /// decimals.
-fn num_said(x: f64, tr: bool) -> String {
+pub(crate) fn num_said(x: f64, tr: bool) -> String {
     let r = (x.abs() * 10_000.0).round() / 10_000.0;
     let int = r.trunc() as u64;
     let frac = ((r - r.trunc()) * 10_000.0).round() as u64;
@@ -3063,9 +3062,17 @@ pub fn handle(text: &str) -> Option<(String, Result<String, String>)> {
     handle_at(text, 0)
 }
 
+pub(crate) use jobs::kept::{forget_screens, watch as birthdays};
+
+/// What is to be thought over by the big model, when that is what `text` asks for: nothing quick is tried on it.
+pub fn think_over(text: &str) -> Option<String> {
+    let text = called(text).unwrap_or_else(|| text.to_string());
+    jobs::think_over(&text)
+}
+
 /// Can this be done on the spot?
 pub fn doable(text: &str) -> bool {
-    parse(text).is_some() || jobs::doable(text) || free::understood(text).is_some()
+    think_over(text).is_none() && (parse(text).is_some() || jobs::doable(text) || free::understood(text).is_some())
 }
 
 /// Whether Luna's model knows what `text` asks for, and all of it is there to be done without another word.
@@ -3349,7 +3356,7 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
     const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out", "desktop", "tasks", "screen-off"];
-    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:draw"];
+    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:last", "snap:last5", "snap:draw"];
     id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || id.starts_with("desk:") || VIEWS.contains(&id)
 }
 

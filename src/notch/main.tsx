@@ -20,7 +20,7 @@ import './fx.css';
 import { keepPrefs } from '../ui/prefs';
 import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
-import { BesideChip, FilmChip, useBeside, useFilm } from './live';
+import { BesideChip, FilmChip, ReplayChip, useReplay, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
 import { CallIsle, useDesk } from './callisle';
 import { useMusic, useLyricBox, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
@@ -886,7 +886,7 @@ function Notch() {
   const hearing = useHearing();
   const list = panelsOf(look, pals.length > 0);
   const phone = usePhone();
-  const filmed = useFilm(), over = useBeside(phone);
+  const filmed = useFilm(), over = useBeside(phone), replay = useReplay();
   const news = useInbox(opens && panel === 'inbox');
   const push = useNudge(focusOn);
   const [palNote, setPalNote] = useState('');
@@ -1404,7 +1404,7 @@ function Notch() {
     </span>
   ) : null;
   /** Resting with nothing to show but the moon. */
-  const bare = mode === 'idle' && !playing && !rang && !next && filmed == null && !over && look.idleShow === 'moon';
+  const bare = mode === 'idle' && !playing && !rang && !next && filmed == null && !replay && !over && look.idleShow === 'moon';
 
   return (
     // Motion measures in the window's pixels and moves in the page's; unscaled, the notch jumped off its place while it opened
@@ -1497,6 +1497,7 @@ function Notch() {
             )}
             {!petNear && calls.call && !desk && <CallChip c={calls.call} now={nowMs} />}
             {!petNear && filmed != null && <FilmChip since={filmed} />}
+            {mode === 'idle' && !petNear && replay && filmed == null && <ReplayChip />}
             {mode === 'idle' && !petNear && over && <BesideChip b={over} />}
             {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
             {mode === 'idle' && !petNear && waits.length > 0 && <span className="wt-chip" title={WAIT_T.idle(waits.length)} aria-label={WAIT_T.idle(waits.length)}><Ic n="wait" sw={2} size={12} /></span>}

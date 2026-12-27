@@ -33,6 +33,10 @@ pub enum Op {
     Fact { text: String },
     /// Forgotten facts or lessons: remembered again.
     Forgot { facts: Vec<crate::memory::Fact> },
+    /// Kept on purpose (keeps.rs): a habit, a sum, a birthday, a piece of the screen. Taken out again.
+    Kept { ids: Vec<u64> },
+    /// Taken out of what was kept: there again.
+    Dropped { ids: Vec<u64> },
     Note { id: String },
     Todo { id: String },
     TodoDone { id: String },
@@ -255,6 +259,8 @@ fn undone(op: &Op) -> String {
             [f] => t(&format!("“{}” yeniden hatırlanıyor", f.text), &format!("remembering “{}” again", f.text)),
             _ => t(&format!("{} bilgi yeniden hatırlanıyor", facts.len()), &format!("remembering {} things again", facts.len())),
         },
+        Op::Kept { .. } => t("yazdığım silindi", "what I noted is gone"),
+        Op::Dropped { .. } => t("ekrandan saklanan geri geldi", "what was kept from the screen is back"),
         Op::Note { .. } => t("not silindi", "the note is gone"),
         Op::Todo { .. } => t("görev listeden çıktı", "the to-do is gone"),
         Op::TodoDone { .. } => t("görev yeniden açıldı", "the to-do is open again"),
@@ -327,6 +333,8 @@ fn reverse(op: &Op) -> Result<(), String> {
             crate::memory::put_back(facts);
             Ok(())
         }
+        Op::Kept { ids } => crate::keeps::take_out(ids),
+        Op::Dropped { ids } => crate::keeps::put_back(ids),
         Op::Note { id } => {
             crate::notes::delete_note(id);
             Ok(())

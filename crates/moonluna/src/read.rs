@@ -10,6 +10,10 @@ fn free(kind: &str) -> bool {
     matches!(kind, "text" | "query" | "event" | "act" | "value")
 }
 
+/// Jobs that come to the same: "open Spotify" is right for one that runs and one that does not, and the app looks whether a name is
+/// a program, a game or a site. A doubt between two of these is none.
+const KIN: [(&str, &str); 4] = [("app.open", "app.focus"), ("app.open", "game.start"), ("app.open", "web.open"), ("web.search", "info.look_up")];
+
 /// What "it" may stand for: the kinds of the last jobs' parts that fit a part, the best first.
 fn fits(kind: &str) -> &'static [&'static str] {
     match kind {
@@ -178,7 +182,9 @@ pub fn answer(m: &Model, say: &[char], pieces: &[Piece], before: &[Job], x: &[f3
     for (k, p) in jobs.chunks_exact_mut(l.classes.len()).enumerate() {
         soft(p);
         let (c, top) = p.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).expect("there are jobs");
-        sure = sure.min(top);
+        let name = l.classes[c].as_str();
+        let kin = KIN.iter().filter_map(|(a, b)| if *a == name { Some(b) } else if *b == name { Some(a) } else { None });
+        sure = sure.min(top + kin.filter_map(|k| l.class(k)).map(|k| p[k]).sum::<f32>()).min(1.0);
         if c == 0 {
             break;
         }

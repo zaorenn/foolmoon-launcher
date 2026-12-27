@@ -156,7 +156,7 @@ function Gallery({ b, wide }: { b: Extract<Block, { type: 'gallery' }>; wide: bo
               <span><b>{at.title}</b><i>{at.host}</i></span>
               <button onClick={() => setBig(i => Math.max(0, i - 1))} disabled={big === 0} title={T.prev} aria-label={T.prev}><Ic n="prev" sw={2} size={13} /></button>
               <button onClick={() => setBig(i => Math.min(b.items.length - 1, i + 1))} disabled={big === b.items.length - 1} title={T.next} aria-label={T.next}><Ic n="next" sw={2} size={13} /></button>
-              <button onClick={() => api.open(at.page).catch(() => {})}><Ic n="ext" sw={2} size={13} />{T.source}</button>
+              {at.page && <button onClick={() => api.open(at.page).catch(() => {})}><Ic n="ext" sw={2} size={13} />{T.source}</button>}
               <button onClick={() => setBig(-1)} title={T.close + ' · Esc'} aria-label={T.close}><Ic n="x" sw={2} size={13} /></button>
             </div>
           </div>

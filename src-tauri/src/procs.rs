@@ -109,6 +109,13 @@ unsafe extern "system" fn collect(h: HWND, lp: LPARAM) -> BOOL {
     true.into()
 }
 
+/// What stands in a window's title bar.
+pub fn title_of(h: HWND) -> String {
+    let mut buf = [0u16; 512];
+    let n = unsafe { GetWindowTextW(h, &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
 /// Visible app windows, in Z order (front first).
 pub fn windows() -> Vec<Win> {
     let mut v: Vec<Win> = Vec::new();

@@ -624,6 +624,12 @@ pub fn run(call_id: &str, exposed: &str, args: &Value) -> Result<String, String>
     }
 }
 
+/// Is a service connected whose name, or one of whose tools, has this word in it?
+pub fn has(word: &str) -> bool {
+    let word = word.to_lowercase();
+    list().iter().any(|i| i.state == "ready" && (i.name.to_lowercase().contains(&word) || i.tools.iter().any(|t| t.to_lowercase().contains(&word))))
+}
+
 /// Every server with its state, for Settings.
 pub fn list() -> Vec<Info> {
     let slots = SLOTS.guard();

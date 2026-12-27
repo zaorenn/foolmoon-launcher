@@ -242,6 +242,8 @@ pub struct Settings {
     pub snap_no_file: bool,
     /// No card with the picture after something was taken.
     pub snap_no_card: bool,
+    /// The last five minutes of the main screen are held ready (snap/replay.rs).
+    pub replay: bool,
     /// Pre-releases are offered too (the beta channel).
     pub update_beta: bool,
     /// The parts of Windows behind the launcher and the dock run in efficiency mode (quiet.rs).
@@ -365,6 +367,7 @@ pub(crate) fn put(mut s: Settings) -> Vec<String> {
     let all_changed = old.msg_all != s.msg_all;
     let rewrite = old.plain_files != s.plain_files;
     let channel = old.update_beta != s.update_beta;
+    let replay = (old.replay != s.replay).then_some(s.replay);
     *CUR.guard() = Some(s);
     crate::combos::refresh();
     crate::quiet::refresh();
@@ -373,6 +376,9 @@ pub(crate) fn put(mut s: Settings) -> Vec<String> {
     }
     if channel {
         std::thread::spawn(crate::updater::recheck);
+    }
+    if let Some(on) = replay {
+        crate::snap::switched(on);
     }
     // the warm Whisper server loads the newly chosen model
     if new_model && crate::whisper::running() {

@@ -96,6 +96,21 @@ pub fn file(path: &std::path::Path) {
     }));
 }
 
+/// The pictures of what was kept from the screen (keeps.rs). Only their numbers are in the card: they stay sealed on this PC.
+pub fn kept(ids: &[u64]) {
+    let all = crate::keeps::all();
+    let items: Vec<Value> = ids
+        .iter()
+        .filter_map(|id| match &all.iter().find(|k| k.id == *id)?.what {
+            crate::keeps::What::Seen { app, title, about, .. } => Some(json!({"title": if about.is_empty() { title } else { about }, "image": format!("kept:{id}"), "thumb": format!("kept:{id}"), "page": "", "host": app})),
+            _ => None,
+        })
+        .collect();
+    if !items.is_empty() {
+        show(json!({"type": "gallery", "key": format!("kept{ids:?}"), "query": "", "items": items}));
+    }
+}
+
 /// The video MoonAgent put on, with its cover.
 pub fn video(id: &str, title: &str) {
     if id.len() != 11 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
@@ -355,6 +370,11 @@ pub(crate) fn join(base: &str, to: &str) -> Option<String> {
 pub fn thumb(url: &str, px: u32) -> Result<String, String> {
     let px = px.clamp(32, 720);
     let url = url.trim();
+    // (not put into the cache, which is not sealed)
+    if let Some(id) = url.strip_prefix("kept:").and_then(|n| n.parse().ok()) {
+        let png = crate::keeps::picture(id).ok_or("gone")?;
+        return Ok(crate::icons::data_url_as("image/jpeg", &shrink(&png, px)?));
+    }
     let file = cache_dir().join(format!("{:016x}-{px}.jpg", fnv(url)));
     if let Ok(b) = std::fs::read(&file) {
         if !b.is_empty() {

@@ -118,7 +118,8 @@ src-tauri/src/        Rust back end
   hear.rs             listening along with a friend: keeps the player here level with theirs
   trophies.rs         achievements: what is counted, and what it opens
   pals.rs             MoonCall's friends by name, in what is said to MoonAgent
-  snap/               screenshots, recordings, text and colours from the screen
+  keeps.rs            what was kept on purpose: screens, habits, spending, birthdays
+  snap/               screenshots, recordings, the last minutes held ready, text and colours from the screen
   remake/             a file as something else: pictures, PDFs, films, GIFs, sound
   vcrt.rs             the Visual C++ runtime shipped for the engines
   system.rs           power, volume, dark mode, timers

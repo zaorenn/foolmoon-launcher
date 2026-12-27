@@ -151,6 +151,12 @@ test('each Windows shortcut has its switch, and what happens to a picture is cho
   await expect.poll(async () => ((await ran(w, 'settings_set')).at(-1)?.args as { value?: { win_keys?: unknown } })?.value?.win_keys).toEqual({ clip: false });
   await page.locator('.field', { hasText: 'Keep the pictures' }).locator('.sw').click();
   await expect.poll(async () => ((await ran(w, 'settings_set')).at(-1)?.args as { value?: { snap_no_file?: boolean } })?.value?.snap_no_file).toBe(true);
+  // the last minutes are Luna's: without it the switch leads there
+  const held = page.locator('.field', { hasText: 'Hold the last 5 minutes ready' });
+  await expect(held).toContainText('password');
+  await expect(held.locator('.sw')).toHaveCount(0);
+  await held.getByRole('button', { name: 'With Luna' }).click();
+  await expect(page.locator('.luna-parts')).toContainText('The last 5 minutes ready');
 });
 
 test('private parts of a picture are found and covered with one press, and can be taken back one by one', async ({ page }) => {

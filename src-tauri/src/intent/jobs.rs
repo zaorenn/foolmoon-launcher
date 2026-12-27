@@ -8,6 +8,9 @@ use serde_json::{json, Value};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[path = "kept.rs"]
+pub(crate) mod kept;
+
 type Said = (String, Result<String, String>);
 
 /// How a job is done.
@@ -75,7 +78,7 @@ pub(super) fn whole(text: &str) -> bool {
 }
 
 pub(super) fn doable(text: &str) -> bool {
-    waiting(text) || (crate::luna::has() && (so_much(text).is_some() || word_for(text).is_some())) || plans(text).is_some()
+    waiting(text) || (crate::luna::has() && (so_much(text).is_some() || word_for(text).is_some() || in_rule(text).is_some())) || plans(text).is_some()
 }
 
 /// `text` done by Luna's model; None when it is not for it.
@@ -89,10 +92,36 @@ pub(super) fn plain(text: &str) -> Option<Said> {
     if !crate::luna::has() {
         return None;
     }
-    match so_much(text).or_else(|| word_for(text))? {
+    match so_much(text).or_else(|| word_for(text)).or_else(|| in_rule(text))? {
         Ok(Do::Fn(f)) => Some(f()),
         _ => None,
     }
+}
+
+/// What is kept on purpose, asked for in the everyday words; nothing that is already understood as something else.
+fn in_rule(text: &str) -> Option<Plan> {
+    let text = called(text).unwrap_or_else(|| text.to_string());
+    let (id, parts) = kept::rule(&text)?;
+    // ("tekrar kaydını aç" is no program of that name)
+    if !id.starts_with("shot.replay") && parse(&text).is_some() {
+        return None;
+    }
+    let parts = parts.into_iter().map(|(n, p)| (n.to_string(), crate::mind::Part::Said(p))).collect();
+    Some(plan(&Job { id: id.into(), parts }, &text, true)).filter(|p| p.is_ok())
+}
+
+/// What the big model is to think over: said in so many words, or as Luna's model reads it.
+pub(super) fn think_over(text: &str) -> Option<String> {
+    if let Some(q) = kept::to_think(text) {
+        return Some(q);
+    }
+    let a = asked(text).filter(|a| a.sure >= SURE && a.jobs.len() == 1)?;
+    let j = a.jobs.first().filter(|j| j.id == "moon.think")?;
+    Some(j.parts.iter().find(|(n, _)| n == "query").map(|(_, p)| p.text().trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| text.to_string()))
+}
+/// An answer that is worked out here, and the kept pictures that go with it.
+fn tell(title: String, f: impl FnOnce() -> Result<String, String> + 'static) -> Plan {
+    Ok(Do::Fn(Box::new(move || (title, f()))))
 }
 
 pub(super) fn took_back(text: &str) -> Option<String> {
@@ -247,7 +276,7 @@ fn plan(job: &Job, whole: &str, one: bool) -> Plan {
         "output.set" => Ok(Do::Tool("media", json!({"action": "set-output", "device": stem(need("device", "Hangi cihaz?", "Which device?")?)}))),
         "output.list" => Ok(Do::Tool("media", json!({"action": "list-outputs"}))),
         "music.play" => {
-            let place = part("in").map(|p| norm(p)).and_then(|p| [("spotify", "spotify"), ("youtube", "youtube"), ("tarayici", "browser"), ("browser", "browser")].iter().find(|(n, _)| p.contains(n)).map(|x| x.1));
+            let place = part("in").map(norm).and_then(|p| [("spotify", "spotify"), ("youtube", "youtube"), ("tarayici", "browser"), ("browser", "browser")].iter().find(|(n, _)| p.contains(n)).map(|x| x.1));
             is(match part("song").and_then(free::bare) {
                 None => music(String::new(), place),
                 Some(s) => match play_intent(&format!("{s} çal")) {
@@ -327,6 +356,31 @@ fn plan(job: &Job, whole: &str, one: bool) -> Plan {
         "shot.area" => is(Intent::Keys("win+shift+s")),
         "shot.film" => is(Intent::Keys("win+shift+r")),
         "shot.draw" => is(Intent::Keys("win+shift+d")),
+        "shot.replay" => {
+            let last = kept::how_far_back(part("for").unwrap_or(""));
+            tell(t("Son dakikalar", "The last minutes"), move || {
+                let (path, long) = crate::snap::keep_last(Duration::from_secs(last))?;
+                crate::cards::file(&path);
+                crate::undo::record(&t("Son dakikalar kaydedildi", "The last minutes were saved"), crate::undo::Op::Created { path: path.clone() });
+                Ok(kept::length_said(long.as_secs(), tr_text))
+            })
+        }
+        "shot.replay_on" if either("on", "off") => {
+            let yes = on("on");
+            tell(t("Tekrar kaydı", "Instant replay"), move || {
+                if yes {
+                    crate::snap::hold(true)?;
+                }
+                let mut s = crate::settings::stored();
+                s.replay = yes;
+                crate::settings::put(s);
+                Ok(if yes {
+                    t("Açtım. Ana ekranın son 5 dakikası hazır duruyor; “son 30 saniyeyi kaydet” deyince dosya olur.", "It is on. The last 5 minutes of your main screen are held ready; say “save the last 30 seconds” and they become a file.")
+                } else {
+                    t("Kapattım, tutulan görüntü de silindi.", "It is off, and what was held is gone.")
+                })
+            })
+        }
         "screen.qr" if either("read", "open") => is(Intent::Code { open: on("open") }),
         "hand.click" => Ok(Do::Tool("click_text", json!({"text": need("text", "Neye tıklayayım?", "What should I click?")?}))),
         "hand.scroll" if ["up", "down", "left", "right"].contains(&way) => Ok(Do::Tool("scroll", json!({"direction": way}))),
@@ -620,6 +674,54 @@ fn plan(job: &Job, whole: &str, one: bool) -> Plan {
             let all = crate::acp::installed();
             let a = all.iter().find(|a| norm(&a.name) == who || norm(&a.id) == who).or_else(|| all.iter().find(|a| norm(&a.name).split(' ').any(|w| w == who))).ok_or(Not::Mine)?;
             Ok(Do::Tool("ask_agent", json!({"agent": a.id, "task": task})))
+        }
+
+        /* what is kept on purpose */
+        "day.brief" => tell(t("Günün özeti", "Your day"), move || kept::brief(tr_text)),
+        "moon.recall" => {
+            let q = part("about").unwrap_or("").to_string();
+            tell(t("Hatırlananlar", "What I kept"), move || {
+                let (r, pics) = kept::recall(&q, tr_text);
+                crate::cards::kept(&pics);
+                r
+            })
+        }
+        "moon.keep_screen" => {
+            let on = part("about").map(stem).unwrap_or_default();
+            tell(t("Ekran saklanıyor", "Keeping the screen"), move || {
+                aside();
+                let (r, pics) = kept::keep_screen(&on);
+                crate::cards::kept(&pics);
+                r
+            })
+        }
+        "habit.log" => {
+            let (h, n) = (need("habit", "Hangi alışkanlık?", "Which habit?")?.to_string(), part("amount").unwrap_or("").to_string());
+            tell(t("Alışkanlık", "Habit"), move || kept::habit_log(&h, &n, tr_text))
+        }
+        "habit.show" => {
+            let h = part("habit").unwrap_or("").to_string();
+            tell(t("Alışkanlıklar", "Habits"), move || kept::habit_show(&h, tr_text))
+        }
+        "spend.add" => {
+            let n = need("amount", "Ne kadar?", "How much?")?.to_string();
+            kept::money(&n, tr_text).ok_or_else(|| Not::Said("amount", t("Ne kadar?", "How much?")))?;
+            let on = part("for").unwrap_or("").to_string();
+            tell(t("Harcama", "Spending"), move || kept::spend_add(&n, &on, tr_text).unwrap_or_else(|| Err(t("Tutarı anlayamadım.", "I didn't get the amount."))))
+        }
+        "spend.total" => {
+            let (d, on) = (part("day").unwrap_or("").to_string(), part("for").unwrap_or("").to_string());
+            kept::days_asked(&d, today(), tr_text).ok_or(Not::Mine)?;
+            tell(t("Harcamalar", "Spending"), move || kept::spend_total(&d, &on, tr_text).unwrap_or_else(|| Err(t("Hangi günler olduğunu anlayamadım.", "I didn't get which days."))))
+        }
+        "birthday.add" => {
+            let (who, day) = (stem(need("who", "Kimin doğum günü?", "Whose birthday?")?), need("day", "Hangi gün?", "Which day?")?.to_string());
+            kept::born_on(&day, today()).ok_or_else(|| Not::Said("day", t("Hangi gün?", "Which day?")))?;
+            tell(t("Doğum günü", "Birthday"), move || kept::birthday_add(&who, &day, tr_text).unwrap_or_else(|| Err(t("Günü anlayamadım.", "I didn't get the day."))))
+        }
+        "birthday.next" => {
+            let who = part("who").map(stem).unwrap_or_default();
+            tell(t("Doğum günleri", "Birthdays"), move || kept::birthday_next(&who, tr_text))
         }
 
         /* files' insides, projects, the command line */

@@ -162,6 +162,7 @@ pub fn seal_old(path: &Path) {
 pub fn rewrite_all() {
     crate::chats::resave();
     crate::memory::resave();
+    crate::keeps::resave();
     crate::notes::resave();
     crate::notices::resave();
     crate::clipboard::resave();

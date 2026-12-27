@@ -147,6 +147,17 @@ test('the notch shows that the mouse is on the other PC, and a recording that a 
   await expect(page.locator('.filmc')).toHaveCount(0);
 });
 
+test('the notch shows that the last minutes are held, and a click on that saves the last of them', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 460], answers: { replay_on: true } });
+  const chip = page.locator('.rpl');
+  await expect(chip).toHaveAttribute('title', /last 5 minutes/);
+  await page.screenshot({ path: `${process.env.SHOTS ?? 'test-results'}/notch-replay.png` });
+  await chip.click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'snap_start').map(c => c.args)).toEqual([{ cmd: 'snap:last' }]);
+  await w.emit('replay', false);
+  await expect(chip).toHaveCount(0);
+});
+
 test('an older MoonFiles shows no switch for what it cannot do', async ({ page }) => {
   await page_(page, { ...ON, devices: [PIXEL] });
   await expect(page.getByRole('switch', { name: 'Let my devices use this PC' })).toBeVisible();

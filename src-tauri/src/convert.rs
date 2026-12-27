@@ -646,6 +646,17 @@ fn unit_name(sym: &str) -> (&'static str, &'static str, &'static str) {
     }
 }
 
+/// "120 lira", "1 US dollar", "12.50 euros".
+pub fn money_said(v: f64, code: &str, tr: bool) -> String {
+    let (a, one, many) = money_name(code);
+    let n = crate::intent::money_said((v * 100.0).round() / 100.0, tr);
+    match (a.is_empty(), tr) {
+        (true, _) => format!("{n} {code}"),
+        (_, true) => format!("{n} {a}"),
+        _ => format!("{n} {}", if v == 1.0 { one } else { many }),
+    }
+}
+
 fn money_name(code: &str) -> (&'static str, &'static str, &'static str) {
     match code {
         "USD" => ("dolar", "US dollar", "US dollars"),

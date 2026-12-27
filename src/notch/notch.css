@@ -730,6 +730,9 @@
 .tmr.filmc:focus-visible{outline:2px solid var(--acc2)}
 .tmr.filmc i{width:8px;height:8px;border-radius:50%;background:#e5484d;animation:strip-breathe 1.6s var(--beat-slow) infinite}
 .tmr.filmc:hover i{border-radius:2px;animation:none}
+.tmr.rpl{height:24px;padding:0 8px;border:0;border-radius:12px;background:none;color:var(--ink2);cursor:default}
+.tmr.rpl:hover{background:color-mix(in srgb,var(--acc2) 18%,transparent);color:var(--ink)}
+.tmr.rpl:focus-visible{outline:2px solid var(--acc2)}
 .tmr.bsc{color:var(--acc2);animation:bsc-in .42s var(--spring)}
 .tmr.bsc.no{color:var(--ink2)}
 .tmr.bsc.no svg{color:var(--warn,#d98a1c)}

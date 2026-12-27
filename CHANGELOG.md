@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0-beta.30
+### Luna
+- Hold the last five minutes of your main screen ready, and turn what has just happened into a video: "son 30 saniyeyi kaydet", "save the last 5 minutes". It is off until you switch it on in Settings ▸ Shortcuts, the notch shows it while it is on, and it stays on this PC, where the oldest is deleted all the time.
+- "Ekranı fatura diye sakla", "keep this screen": what the window in front shows is kept as a picture with its words, and found again when you ask for it, "ekrandan sakladığım fatura". What you told MoonAgent is found the same way: "sana wifi hakkında ne söylemiştim". Windows for passwords and private browsing are left out.
+- Habits, spending and birthdays in one sentence, with no model asked: "2 bardak su içtim, yaz", "markete 250 lira harcadım", "bu ay ne kadar harcadım", "Ada'nın doğum günü 3 Mart". Birthdays are told on the day.
+- "Sabah özeti", "brief me": the weather, your to-dos, who wrote and whose birthday it is, in a few sentences.
+- "İyice düşün", "think hard about": the question goes straight to the bigger model, which takes its time.
+
+### Fixed
+- "Hide private info" on a screenshot finds card and account numbers that Windows' text recognition passed over: a line it left out is read again by itself.
+
 ## 0.9.0-beta.29
 ### Fixed
 - A ChatGPT sign-in that OpenAI did not finish no longer shuts out every later try with "This account can't access this app": each new try begins anew. When OpenAI's page opens a second time, FoolMoon says why and what to choose there.

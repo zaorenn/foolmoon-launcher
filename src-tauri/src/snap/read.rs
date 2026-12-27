@@ -35,6 +35,94 @@ type Line = Vec<Word>;
 /// once; what comes back is what all of them agree on. Once `wanted` says no, the rest is left.
 /// Takes a moment: never on a thread that draws.
 pub fn read(pic: &Pic, wanted: impl Fn() -> bool + Sync, first: impl Fn(Page) + Sync) -> Result<Page, String> {
+    seen(pic, wanted, first).map(|s| s.0)
+}
+/// What all looks agree on, and what each of them saw alone: for hiding something, one of them is enough.
+pub fn read_each(pic: &Pic) -> Result<(Page, Vec<Page>), String> {
+    let (all, mut each) = seen(pic, || true, |_| {})?;
+    // recognition passes over a line now and then, a row of figures more than others: what looks like one is read by itself
+    let g = grey(pic);
+    let _com = crate::com::Com::mta();
+    let mut more: Vec<Line> = Vec::new();
+    for r in unread(&g, &each) {
+        for l in [2.5, 3.5].into_iter().filter_map(|k| look(&cut_out(&g, r), k, &|| true).ok()) {
+            let l: Vec<Line> = l.into_iter().map(|l| l.into_iter().map(|w| Word { at: Rect::new(w.at.x + (r.0 as f32 - ROOM as f32), w.at.y + (r.1 as f32 - ROOM as f32), w.at.w, w.at.h), ..w }).collect()).collect();
+            if more.iter().flatten().all(|m| l.iter().flatten().all(|w| size(&m.at.cut(&w.at)) < 0.15 * size(&w.at))) {
+                more.extend(l.iter().cloned());
+            }
+            each.push(page(l));
+        }
+    }
+    Ok((if more.is_empty() { all } else { all.with_lines(page(more)) }, each))
+}
+
+/// So much empty ground is left around a line that is read by itself.
+const ROOM: usize = 24;
+/// (x, y, width, height) of what looks like a line of text and none of the looks read.
+fn unread(g: &Grey, each: &[Page]) -> Vec<(usize, usize, usize, usize)> {
+    let mut ink = vec![false; g.w * g.h];
+    for y in 0..g.h {
+        for x in 1..g.w {
+            ink[y * g.w + x] = g.px[y * g.w + x].abs_diff(g.px[y * g.w + x - 1]) > 50;
+        }
+    }
+    for w in each.iter().flat_map(|p| &p.words) {
+        let p = 4. + w.at.h * 0.25;
+        let (x0, x1) = ((w.at.x - p).max(0.) as usize, ((w.at.right() + p).max(0.) as usize).min(g.w));
+        for y in (w.at.y - p).max(0.) as usize..((w.at.bottom() + p).max(0.) as usize).min(g.h) {
+            ink[y * g.w + x0.min(x1)..y * g.w + x1].fill(false);
+        }
+    }
+    let full = |y: usize| ink[y * g.w..(y + 1) * g.w].iter().filter(|i| **i).count() >= 4;
+    let (mut out, mut y) = (vec![], 0);
+    while y < g.h && out.len() < 24 {
+        if !full(y) {
+            y += 1;
+            continue;
+        }
+        let from = y;
+        while y < g.h && (y..(y + 3).min(g.h)).any(full) {
+            y += 1;
+        }
+        let tall = y - from;
+        if !(8..=90).contains(&tall) {
+            continue;
+        }
+        // side by side there may be several
+        let mut at: Option<(usize, usize, usize)> = None;
+        for x in 0..=g.w {
+            let n = if x < g.w { (from..y).filter(|y| ink[y * g.w + x]).count() } else { 0 };
+            match &mut at {
+                Some((a, b, all)) if x == g.w || x - *b > tall * 3 => {
+                    if *b - *a >= tall * 2 && *all >= (*b - *a) / 2 {
+                        out.push((*a, from, *b - *a + 1, tall));
+                    }
+                    at = (n > 0).then_some((x, x, n));
+                }
+                Some((_, b, all)) if n > 0 => {
+                    *b = x;
+                    *all += n;
+                }
+                None if n > 0 => at = Some((x, x, n)),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+/// That part by itself, on the ground it stands on.
+fn cut_out(g: &Grey, (x, y, w, h): (usize, usize, usize, usize)) -> Grey {
+    let ground = g.px[y * g.w + x.saturating_sub(3)];
+    let (to_w, to_h) = (w + ROOM * 2, h + ROOM * 2);
+    let mut px = vec![ground; to_w * to_h];
+    for row in 0..h {
+        let from = (y + row) * g.w + x;
+        let to = (row + ROOM) * to_w + ROOM;
+        px[to..to + w].copy_from_slice(&g.px[from..from + w]);
+    }
+    Grey { w: to_w, h: to_h, px }
+}
+fn seen(pic: &Pic, wanted: impl Fn() -> bool + Sync, first: impl Fn(Page) + Sync) -> Result<(Page, Vec<Page>), String> {
     let grey = grey(pic);
     let next = AtomicUsize::new(0);
     let looks: Mutex<Vec<Result<Vec<Line>, String>>> = Mutex::new(Vec::new());
@@ -66,9 +154,10 @@ pub fn read(pic: &Pic, wanted: impl Fn() -> bool + Sync, first: impl Fn(Page) + 
     let codes = seen_codes();
     if good.is_empty() {
         // a language Windows cannot read does not hide a code
-        return if codes.is_empty() { Err(why.unwrap_or_default()) } else { Ok(Page::default().with(codes)) };
+        return if codes.is_empty() { Err(why.unwrap_or_default()) } else { Ok((Page::default().with(codes), vec![])) };
     }
-    Ok(page(vote(good)).with(codes))
+    let each = good.iter().map(|l| page(l.clone())).collect();
+    Ok((page(vote(good)).with(codes), each))
 }
 
 /// The same with a single look, for finding a picture by its words.
@@ -344,6 +433,14 @@ impl Page {
     }
 
     /// The same page with the codes on it. What was read out of a code's own squares goes.
+    /// The lines of another reading of the same picture, after its own.
+    fn with_lines(mut self, more: Page) -> Page {
+        let at = self.words.len() - self.codes;
+        let (l, p) = self.place.iter().fold((0, 0), |a, p| (a.0.max(p.0 + 1), a.1.max(p.1 + 1)));
+        self.words.splice(at..at, more.words);
+        self.place.splice(at..at, more.place.into_iter().map(|x| (x.0 + l, x.1 + p)));
+        self
+    }
     pub fn with(mut self, codes: Vec<Word>) -> Page {
         if codes.is_empty() {
             return self;

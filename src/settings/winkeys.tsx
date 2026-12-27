@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { lang, type Settings } from '../ui/bridge';
 import { Ic } from '../ui/icons';
+import { toLuna, useLuna } from '../ui/luna';
 import * as i18n from '../i18n/settings/winkeys';
 
 const T = i18n.T[lang()];
@@ -16,7 +17,7 @@ export function WinKeysCard({ s, save, Field, Toggle }: {
   Field: (p: { title: string; sub?: string; children: React.ReactNode }) => React.ReactElement;
   Toggle: (p: { on: boolean; onChange: (v: boolean) => void; label?: string }) => React.ReactElement;
 }) {
-  const [all, setAll] = useState<Switch[]>([]);
+  const [all, setAll] = useState<Switch[]>([]), luna = useLuna('replay');
   useEffect(() => { invoke<Switch[]>('win_keys').then(v => setAll(v ?? []), () => {}); }, []);
   if (!all.length) return null;
   return (
@@ -39,6 +40,7 @@ export function WinKeysCard({ s, save, Field, Toggle }: {
         })}
       </div>
       <Field title={T.card} sub={T.cardSub}><Toggle on={!s.snap_no_card} onChange={v => save({ ...s, snap_no_card: !v })} /></Field>
+      <Field title={T.replay} sub={T.replaySub}>{luna || s.replay ? <Toggle label={T.replay} on={!!s.replay && luna} onChange={v => save({ ...s, replay: v })} /> : <button className="btn" onClick={toLuna}>{T.luna}</button>}</Field>
       <Field title={T.keep} sub={T.keepSub}><Toggle on={!s.snap_no_file} onChange={v => save({ ...s, snap_no_file: !v })} /></Field>
     </>
   );

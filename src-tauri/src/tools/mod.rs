@@ -518,7 +518,12 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             if !gone.is_empty() {
                 crate::undo::record(&describe(name, a).0, crate::undo::Op::Forgot { facts: gone.clone() });
             }
-            let gone: Vec<String> = gone.into_iter().map(|f| f.text).collect();
+            let mut gone: Vec<String> = gone.into_iter().map(|f| f.text).collect();
+            let screens = crate::intent::forget_screens(s(a, "about"));
+            if !screens.is_empty() {
+                gone.push(t(&format!("ekrandan saklanan {} şey", screens.len()), &format!("{} kept from the screen", screens.len())));
+                crate::undo::record(&describe(name, a).0, crate::undo::Op::Dropped { ids: screens });
+            }
             Ok(if gone.is_empty() { t("Böyle hatırlanan bir şey yok.", "Nothing like that is remembered.") } else { t(&format!("Unutuldu: {}", gone.join(" | ")), &format!("Forgotten: {}", gone.join(" | "))) })
         }
         "alarm" => {
