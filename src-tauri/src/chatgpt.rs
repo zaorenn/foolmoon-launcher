@@ -198,7 +198,7 @@ fn through(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -
     open(&page(&door, nonce, k))?;
     let code = match door.wait(crate::tools::tr()) {
         Came::Code(c) => c,
-        Came::No(_) => return Err(t("ChatGPT sayfasında izin verilmedi.", "It was not allowed on ChatGPT's page.")),
+        Came::No(_) => return Err(t(&format!("ChatGPT sayfasında izin verilmedi. {}", NO_PLAN.0), &format!("It was not allowed on ChatGPT's page. {}", NO_PLAN.1))),
         Came::GivenUp => return Ok(Asked::GivenUp),
         Came::TooLate => return Ok(Asked::TooLate),
     };
@@ -211,12 +211,17 @@ fn through(issuer: &str, k: &mut Kept, nonce: &mut String, open: &dyn Fn(&str) -
         Err((c, why)) => Err(failed(&format!("{why} ({c})"))),
     }
 }
+/// OpenAI's page itself says when a plan has no part in this; nothing on this side can change that.
+const NO_PLAN: (&str, &str) = (
+    "Sayfada “A required permission is unavailable” yazıyorsa OpenAI bu hesabın planında buna izin vermiyor.",
+    "If the page says “A required permission is unavailable”, OpenAI does not allow this on the account's plan.",
+);
 /// What there is to do when OpenAI does not finish the sign-in; its own page says no without coming back here.
 fn refused(why: &str) -> String {
     let why = if why.is_empty() { String::new() } else { format!(" [{why}]") };
     failed(&t(
-        &format!("OpenAI girişi tamamlamadı. Yeniden dene; sayfa iki kez açılırsa ikisinde de aynı hesabı ve aynı çalışma alanını seç. Ücretsiz planda bu giriş tamamlanmayabiliyor.{why}"),
-        &format!("OpenAI did not finish the sign-in. Try again; if the page opens twice, choose the same account and the same workspace both times. On the free plan this sign-in may not finish.{why}"),
+        &format!("OpenAI girişi tamamlamadı. {} Yazmıyorsa yeniden dene; sayfa iki kez açılırsa ikisinde de aynı hesabı ve aynı çalışma alanını seç.{why}", NO_PLAN.0),
+        &format!("OpenAI did not finish the sign-in. {} If it does not, try again; if the page opens twice, choose the same account and the same workspace both times.{why}", NO_PLAN.1),
     ))
 }
 /// OpenAI's rule: a code that is not taken is thrown away, and it is asked again, once, under the name this PC was just given. That
@@ -680,7 +685,7 @@ mod tests {
         // twice in vain, or shut out on the second page: what to do is said
         let (r, _, names) = signing_in(2, false);
         let said = r.unwrap_err();
-        assert!(said.contains("invalid_grant (400)") && said.contains(&t("aynı hesabı", "the same account")) && names.len() == 2, "{said}");
+        assert!(said.contains("invalid_grant (400)") && said.contains("A required permission is unavailable") && said.contains(&t("aynı hesabı", "the same account")) && names.len() == 2, "{said}");
         let (r, _, names) = signing_in(1, true);
         assert!(r.unwrap_err().contains(&t("aynı hesabı", "the same account")) && names.len() == 2);
         // names that cannot be

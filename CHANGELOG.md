@@ -11,6 +11,8 @@
 ### Fixed
 - "Hide private info" on a screenshot finds card and account numbers that Windows' text recognition passed over: a line it left out is read again by itself.
 - "https://youtu.be/… mp3 indir": the address you give is the one that is downloaded. Its letters were looked for as if they were a name.
+- A capture could vanish while you were choosing an area, when a word lay beside the part being painted.
+- When the ChatGPT sign-in is refused, FoolMoon says that the account's plan may be the reason.
 - MoonCall's buttons that lead to your account, to MoonCall's settings and to privacy open those pages. They did nothing.
 - An app from the Store that Windows refuses to start the ordinary way is started through its other door, and when neither works, FoolMoon says so.
 - Short gaps in the microphone's sound are written to the log once in ten minutes, not one by one.
