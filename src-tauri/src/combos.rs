@@ -42,12 +42,21 @@ pub const ALL: [Combo; 11] = [
 /// Win kept down on its own opens Start (winkey.rs); its switch stands with the others'.
 pub const HOLD: &str = "hold";
 static HOLD_ON: AtomicBool = AtomicBool::new(true);
+/// Windows' own Start and search stay shut while FoolMoon runs (winkey.rs).
+pub const START: &str = "start";
+static START_SHUT: AtomicBool = AtomicBool::new(true);
+pub fn start_shut() -> bool {
+    START_SHUT.load(Ordering::Relaxed)
+}
 #[cfg_attr(test, allow(dead_code))]
 pub fn hold_on() -> bool {
     HOLD_ON.load(Ordering::Relaxed)
 }
 fn hold_wanted(s: &crate::settings::Settings) -> bool {
     s.win_keys.get(HOLD).copied().unwrap_or(true)
+}
+fn shut_wanted(s: &crate::settings::Settings) -> bool {
+    s.win_keys.get(START).copied().unwrap_or(true)
 }
 
 /// Which of them are on, a bit each: the hook has no time to look anything up.
@@ -68,6 +77,7 @@ pub fn refresh() {
     let files = foolmoon_core::apps::find("moonfiles").is_some();
     let s = crate::settings::stored();
     HOLD_ON.store(hold_wanted(&s), Ordering::Relaxed);
+    START_SHUT.store(shut_wanted(&s), Ordering::Relaxed);
     ON.store(on(&s, files), Ordering::Relaxed);
 }
 
@@ -90,7 +100,7 @@ pub struct Switch {
 pub fn win_keys() -> Vec<Switch> {
     let s = crate::settings::stored();
     let files = foolmoon_core::apps::find("moonfiles").is_some();
-    let mut out = vec![Switch { id: HOLD, keys: vec![&["Win"]], on: hold_wanted(&s) }];
+    let mut out = vec![Switch { id: START, keys: vec![&["Ctrl", "Esc"]], on: shut_wanted(&s) }, Switch { id: HOLD, keys: vec![&["Win"]], on: hold_wanted(&s) }];
     for c in ALL.iter().filter(|c| c.id != "files" || files) {
         match out.iter_mut().find(|o| o.id == c.id) {
             Some(o) => o.keys.push(c.keys),

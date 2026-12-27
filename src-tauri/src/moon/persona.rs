@@ -66,7 +66,10 @@ pub(super) fn context_note(text: &str) -> String {
         }
     }
     parts.extend(crate::meant::note(text));
-    if let Some(tool) = crate::fixes::tool_for(text).filter(|t| crate::perms::refused(t).is_none()) {
+    if let Some(p) = Some(()).filter(|()| !cfg!(test)).and_then(|()| crate::tools::site::pointed()).or_else(|| crate::tools::site::named(text).map(|n| format!("“{n}” is a website you made, on this PC and not on the web: it is opened and changed with site_change, site = its name"))).or_else(crate::tools::site::open_now) {
+        parts.push(plain(p));
+    }
+    if let Some(tool) = super::turns::tool_for(text).filter(|t| crate::perms::refused(t).is_none()) {
         parts.push(format!("the tool for this is {tool}: call it now, and do not ask back what the user already said"));
     }
     if let Some((what, err)) = take_fail() {

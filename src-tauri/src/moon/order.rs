@@ -118,6 +118,9 @@ fn ask_model(who: &str, text: &str) -> Result<String, String> {
             providers = detect();
         }
     }
+    if who == PC {
+        providers = whole_list(providers);
+    }
     let Some((base, model)) = model_of(who, &s, &providers) else {
         return Err(if who == PC {
             crate::tools::t("çalışan bir model yok.", "no model runs.")

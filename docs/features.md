@@ -8,6 +8,8 @@ The tour with pictures comes first, the full list by part after it.
 
 ### Press the Windows key and type
 
+Windows' own Start and search stay shut while FoolMoon runs, and are back at once when it closes or crashes.
+
 Apps, files, settings and commands come up as you type, ranked by what you use. Sums, units and
 time zones are answered in the list itself, and `timer 10m tea` starts a countdown in the notch.
 
@@ -380,8 +382,8 @@ it unused for 20 minutes, and it stops.
   arrange windows, read and set the clipboard, lock or sleep the PC, start timers and check the
   weather.
 - Make a website while you watch, "kafem için bir site yap", "build me a website for my band": the page opens at once and MoonAgent's own
-  pointer writes it before your eyes, in one of six designs. "Siteye fiyatlar bölümü ekle" or "make it green" changes the open page. The
-  site is one file that opens anywhere and loads nothing from the internet.
+  pointer writes it before your eyes, with a look of its own for every site. "Siteye fiyatlar bölümü ekle" or "make it green" changes the open page.
+  Click a place on it to say what should change there, or set text size, corners, space and alignment by hand. The site is one file that opens anywhere and loads nothing from the internet.
 - Write Word documents, "fotosentez ödevi hazırla, 350 kelime, Word dosyası olsun": a title, headings, lists and tables in Word's own
   styles. A text that came out shorter than you asked is added to, and "geri al" takes the file back.
 - Look things up on the web by itself: it searches, reads the pages and answers, with cards for

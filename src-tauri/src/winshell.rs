@@ -287,13 +287,14 @@ pub fn dock_pipe_name() -> String {
     format!(r"\\.\pipe\moonfiles-dock-{user}")
 }
 
-/// Opens Start, or closes it when it is open: the dock's own where it runs and answers to this, else Windows'.
+/// Opens Start, or closes it when it is open: the dock's own where it runs and answers to this, else the launcher; Windows' only where it
+/// was left to Windows (combos.rs).
 #[cfg_attr(test, allow(dead_code))]
 pub fn open_start() {
     if !dock_lacks().contains(&"startCols") && send_dock_pipe("start") {
         return;
     }
-    crate::winkey::tap_win();
+    if crate::combos::start_shut() { crate::winkey::toggle() } else { crate::winkey::tap_win() }
 }
 
 fn send_dock_pipe(cmd: &str) -> bool {

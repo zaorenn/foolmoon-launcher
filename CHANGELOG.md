@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0-beta.34
+### MoonAgent
+- A model on this PC is loaded once and stays: it was started again for the next question, for each tool and after FoolMoon itself was restarted. It gives the memory back after an hour without a question, or sooner when something else needs the graphics card.
+- Every website looks like itself: ground, letters, opening, order, corners, picture and colours are chosen for what the site is about and for the words you ask with, and none repeats the ones before it. Name two colours and no third one joins them.
+- Click a place on the page and say what should change there: "kaldır", "halftone yap", "give this button a neon glow". Text size, corners, space, alignment and where the button stands can be set by hand in the same box, and are there at once.
+- Halftone, lines, grain and squares are ready patterns for the whole page. Any other wish about the look is written for your page by the model.
+- What did not change is not called done: a change that leaves the page as it was, or is for something the page does not have, goes back to the model, and you are told when it could not be done.
+- "Mırnav sitesini aç" opens the site MoonAgent made, not an address on the web.
+
+### Windows key
+- Windows' own Start and search stay shut while FoolMoon runs, with Ctrl+Esc and a long press as well. Should FoolMoon close, crash or hang, they are back at once. One switch in Settings ▸ Shortcuts gives them back for good.
+
+### Fixed
+- "Halftone yap" set the volume to a half, and other words with "half", "orta" or "max" in them could do the same.
+- A site made with an older FoolMoon is changed without asking whether somebody else had worked on it.
+
 ## 0.9.0-beta.33
 ### MoonAgent
 - Makes websites, and you watch it happen: "kafem için bir site yap", "build me a website for my band". The page opens in your browser at once, and MoonAgent's own pointer goes from place to place while the words appear. Ask for a change, "başlığı değiştir", "siteye fiyatlar bölümü ekle", "make it green", and the open page changes before your eyes. There are six designs, drawn for FoolMoon, that work on a phone as well. The site is one file in Documents\Sites that opens anywhere, with nothing loaded from the internet. "Geri al" takes back what was done.

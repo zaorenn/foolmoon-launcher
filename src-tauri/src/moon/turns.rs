@@ -598,6 +598,22 @@ pub fn prompt(text: &str) -> Result<String, String> {
     one_turn(text, turn)
 }
 
+/// Words that are meant for a model and nothing else, such as what is asked for on a site's own page: no quick command is looked for in them.
+pub(crate) fn straight(text: &str) -> Result<String, String> {
+    one_turn(text, |t| {
+        let _chat = TurnChat::begin();
+        run(t)
+    })
+}
+/// Whether a turn runs now.
+pub(crate) fn working() -> bool {
+    BUSY.load(Ordering::SeqCst)
+}
+/// The tool these words are plainly about.
+pub(super) fn tool_for(text: &str) -> Option<String> {
+    if crate::tools::site::asked_there() || crate::tools::site::named(text).is_some() { Some("site_change".into()) } else { crate::fixes::tool_for(text) }
+}
+
 /// A mistake inside a turn ends that turn with a word, not MoonAgent (what happened is in the log).
 pub(super) fn whole(go: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or_else(|_| Err(crate::tools::t("Bir iç hata oldu, bu iş yarıda kaldı. Yeniden sorabilirsin.", "Something went wrong inside and this was left half done. You can ask again.")))
@@ -779,7 +795,7 @@ pub fn rework(system: &str, text: &str) -> Result<String, String> {
         *REWORKED.guard() = Some((text.into(), system.into()));
         return Ok("…".into());
     }
-    let providers = detect();
+    let providers = whole_list(detect());
     let Some((base, model)) = pick(&providers) else {
         return Err(none_reason(&providers));
     };
@@ -934,7 +950,7 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
     let mut pressed = false;
     // the tool these words are plainly about, which a small model names and then does not call
     let asked = ASKED.guard().clone();
-    let aim = crate::fixes::tool_for(&asked).filter(|t| t != "look_up" && crate::perms::refused(t).is_none());
+    let aim = tool_for(&asked).filter(|t| t != "look_up" && crate::perms::refused(t).is_none());
     // it went wrong on the way, and the tools that did something in the end
     let mut stumbled = false;
     let mut did: Vec<(String, String)> = Vec::new();

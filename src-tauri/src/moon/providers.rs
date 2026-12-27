@@ -111,6 +111,9 @@ pub(super) fn start_server(kind: &str, asked: bool) -> bool {
     if cfg!(test) {
         return false;
     }
+    // one start at a time: a request that comes while the server is being started for the words before it waits for that start
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.guard();
     // already up: a server that is busy loading a model can take longer to answer than a look
     // waits, and starting it again is what brought LM Studio's window up
     if listening(url) {
@@ -156,6 +159,49 @@ pub(super) fn start_server(kind: &str, asked: bool) -> bool {
         crate::fg::put_away(before, theirs);
     }
     up
+}
+
+/// When LM Studio was seen to come up; None when it was up before FoolMoon looked.
+static UP: Mutex<(Option<bool>, Option<std::time::Instant>)> = Mutex::new((None, None));
+fn seen(running: bool) {
+    let mut g = UP.guard();
+    if running && g.0 == Some(false) {
+        g.1 = Some(std::time::Instant::now());
+    }
+    g.0 = Some(running);
+}
+
+/// LM Studio answers a quarter of a minute before it has read its own list of models. Asked in that time, the model chosen in
+/// Settings seemed not to be there: another one was loaded in its place, thrown out again when the list was whole, and the right one
+/// loaded after it. So for a while after LM Studio came up its list is waited for, before a model is picked.
+pub(super) fn whole_list(mut providers: Vec<Provider>) -> Vec<Provider> {
+    if cfg!(test) {
+        return providers;
+    }
+    let s = crate::settings::stored();
+    let mut last = std::time::Instant::now();
+    loop {
+        let up = UP.guard().1.map(|t| t.elapsed());
+        if !waits(&s.moon_provider, &s.moon_model, &providers, up, last.elapsed()) || (BUSY.load(Ordering::Relaxed) && cancelled()) {
+            return providers;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        let now = detect();
+        let models = |p: &[Provider]| p.iter().filter(|p| p.kind == "lmstudio").flat_map(|p| p.models.clone()).collect::<Vec<_>>();
+        if models(&now) != models(&providers) {
+            last = std::time::Instant::now();
+        }
+        providers = now;
+    }
+}
+/// `up`: how long LM Studio has been up; `same`: how long its list has stayed as it is.
+fn waits(kind: &str, model: &str, providers: &[Provider], up: Option<Duration>, same: Duration) -> bool {
+    let Some(up) = up.filter(|_| matches!(kind, "" | "lmstudio") && providers.iter().any(|p| p.kind == "lmstudio" && p.running)) else { return false };
+    if model.is_empty() {
+        // any will do, but not one that is changed for a better one a moment later
+        return up < Duration::from_secs(20) && same < Duration::from_secs(4) && kind == "lmstudio";
+    }
+    up < Duration::from_secs(40) && !providers.iter().any(|p| p.running && p.models.iter().any(|m| m == model))
 }
 
 /// Before a request: the local server it is going to use, started if it is installed but not
@@ -219,6 +265,7 @@ pub fn detect() -> Vec<Provider> {
     // LM Studio
     let lms = lms_exe();
     let models = get_json("http://127.0.0.1:1234/v1/models");
+    seen(models.is_some());
     if lms.is_some() || models.is_some() {
         let list = models.as_ref().and_then(|m| m["data"].as_array().cloned()).unwrap_or_default();
         out.push(Provider {
@@ -395,6 +442,21 @@ mod tests {
         assert!(!ollama_chat(&m("bge-m3:latest", "bert")) && !ollama_chat(&m("all-minilm:latest", "bert")) && !ollama_chat(&m("snowflake", "nomic-bert")));
         assert!(!ollama_chat(&m("nomic-embed-text:latest", "nomic-bert")) && !ollama_chat(&m("qwen3-embedding:8b", "qwen3")));
         assert!(!ollama_chat(&json!({"details": {}})));
+    }
+
+    /// LM Studio's list, two seconds after it came up, had gemma in it and not the model chosen in Settings.
+    #[test]
+    fn a_list_that_is_not_whole_yet_is_waited_for() {
+        let with = |m: &[&str]| vec![Provider { models: m.iter().map(|m| m.to_string()).collect(), ..prov("lmstudio", "LM Studio", true) }];
+        let s = |n: u64| Duration::from_secs(n);
+        let (some, all) = (with(&["gemma-4-e4b-it"]), with(&["gemma-4-e4b-it", "qwen/qwen3.5-9b"]));
+        assert!(waits("lmstudio", "qwen/qwen3.5-9b", &some, Some(s(2)), s(2)) && waits("", "qwen/qwen3.5-9b", &some, Some(s(14)), s(14)));
+        assert!(!waits("lmstudio", "qwen/qwen3.5-9b", &all, Some(s(2)), s(0)));
+        // deleted since: after a while something else answers, and on a server that was up all along at once
+        assert!(!waits("lmstudio", "qwen/qwen3.5-9b", &some, Some(s(41)), s(41)) && !waits("lmstudio", "qwen/qwen3.5-9b", &some, None, s(0)));
+        // none chosen: until the list stands still
+        assert!(waits("lmstudio", "", &some, Some(s(2)), s(1)) && !waits("lmstudio", "", &some, Some(s(6)), s(5)));
+        assert!(!waits("ollama", "x", &some, Some(s(2)), s(0)) && !waits("lmstudio", "x", &[prov("lmstudio", "", false)], Some(s(2)), s(0)));
     }
 
     fn prov(kind: &str, name: &str, running: bool) -> Provider {

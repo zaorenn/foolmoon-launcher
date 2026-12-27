@@ -167,6 +167,7 @@ fn run(text: &str) -> Result<String, String> {
     if start_for_request(&providers) {
         providers = detect();
     }
+    let providers = whole_list(providers);
     let Some((base, model)) = pick(&providers) else {
         status("ready", "");
         // Settings is shown on the way to a model once. After that FoolMoon may well be used
@@ -206,7 +207,7 @@ fn answer_with(base: &str, model: &str, text: &str) -> Result<String, String> {
 /// One reply with the current personality and no tools or history, for trying a personality out
 /// in Settings. It does not touch the conversation or the notch.
 pub fn preview(text: &str) -> Result<String, String> {
-    let providers = detect();
+    let providers = whole_list(detect());
     let Some((base, model)) = pick(&providers) else {
         return Err(none_reason(&providers));
     };
@@ -237,7 +238,19 @@ mod tests {
         assert_eq!(context_for(9_000, 262_144, 0, 4_096), 16_384);
         // chosen in Settings, grown only when a request would not fit
         assert_eq!(context_for(9_000, 262_144, 16_384, 16_384), 16_384);
-        assert_eq!(context_for(20_000, 262_144, 16_384, 16_384), 20_480);
+        assert_eq!(context_for(20_000, 262_144, 16_384, 16_384), 28_672);
+    }
+
+    #[test]
+    fn a_loaded_model_stays_loaded() {
+        // automatic: what fits stays
+        assert!(stays(32_768, 12_000, 32_768, 0, false) && !stays(32_768, 40_000, 61_440, 0, false));
+        // all the model can hold: loading it again would change nothing
+        assert!(stays(8_192, 12_000, 8_192, 0, false));
+        // chosen in Settings: another size is loaded once, and one that grew for a long talk is not made small again
+        assert!(!stays(32_768, 9_000, 16_384, 16_384, false));
+        assert!(stays(28_672, 9_000, 16_384, 16_384, true));
+        assert!(!stays(16_384, 20_000, 28_672, 16_384, true));
     }
 
     #[test]
@@ -866,6 +879,8 @@ mod tests {
         assert_eq!(a.len(), 4, "instructions, the two earlier messages and a stand-in");
         assert_eq!(a.len(), t.len());
         assert_eq!(a[..a.len() - 1], t[..t.len() - 1]);
+        let names = |v: &Value| v["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        assert_eq!(names(&ahead), names(&turn));
         assert_eq!(ahead["tools"], turn["tools"]);
         assert_eq!((ahead["max_tokens"].as_u64(), ahead["stream"].as_bool()), (Some(1), Some(false)));
         assert_eq!(turn["stream"], true);

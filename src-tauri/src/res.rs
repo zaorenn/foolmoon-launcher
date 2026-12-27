@@ -28,6 +28,25 @@ pub fn idle() -> Option<Duration> {
     idle_for(crate::settings::stored().engines_idle)
 }
 
+/// How long the chat model is kept when nobody asks it anything. It is the slowest of all to load (ten seconds and more), so unless
+/// Settings asks for less than usual it stays for an hour; None to keep it.
+pub fn model_keep() -> Option<Duration> {
+    keep_for(crate::settings::stored().engines_idle)
+}
+fn keep_for(minutes: u32) -> Option<Duration> {
+    idle_for(minutes).map(|d| if d.as_secs() < u64::from(DEFAULT_IDLE) * 60 { d } else { d.max(Duration::from_secs(3600)) })
+}
+/// The model has done nothing for `idle`: whether its memory goes back now. Before its hour is over it does when something else
+/// needs the graphics card, or when nobody can say how full the card is.
+pub fn model_rests(idle: Duration) -> bool {
+    let s = crate::settings::stored().engines_idle;
+    rests(idle, idle_for(s), keep_for(s), crate::stats::vram_free_mb)
+}
+fn rests(idle: Duration, short: Option<Duration>, long: Option<Duration>, free: impl Fn() -> Option<u64>) -> bool {
+    let (Some(short), Some(long)) = (short, long) else { return false };
+    idle > long || (idle > short && free().is_none_or(|f| f < GPU_SPARE_MB))
+}
+
 fn idle_for(minutes: u32) -> Option<Duration> {
     match minutes {
         0 => Some(Duration::from_secs(DEFAULT_IDLE as u64 * 60)),
@@ -266,6 +285,12 @@ mod tests {
         assert_eq!(idle_for(0), Some(Duration::from_secs(600)));
         assert_eq!(idle_for(30), Some(Duration::from_secs(1800)));
         assert_eq!(idle_for(NEVER), None);
+        let m = |n: u64| Duration::from_secs(n * 60);
+        assert_eq!((keep_for(0), keep_for(10), keep_for(5), keep_for(NEVER)), (Some(m(60)), Some(m(60)), Some(m(5)), None));
+        // kept for its hour while the card has room, given back early when it has none
+        let r = |idle: u64, set: u32, free: Option<u64>| rests(m(idle), idle_for(set), keep_for(set), || free);
+        assert!(!r(9, 10, Some(0)) && !r(30, 10, Some(4000)) && r(30, 10, Some(500)) && r(30, 10, None) && r(61, 10, Some(4000)));
+        assert!(r(6, 5, Some(4000)) && !r(600, NEVER, Some(0)));
     }
 
     #[test]

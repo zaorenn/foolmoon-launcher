@@ -4,7 +4,11 @@
 //! What comes out is one file that opens anywhere, with nothing fetched from anywhere. A preview on this PC shows the page while
 //! it is still being written: the model's words arrive there as they come, with a pointer where the work is going on.
 
+mod form;
+mod set;
+
 use super::*;
+use form::Form;
 use sha2::Digest as _;
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -23,18 +27,20 @@ struct Look {
     css: &'static str,
     color: &'static str,
     paper: &'static str,
-    for_words: &'static [&'static str],
     said: &'static [&'static str],
 }
 const LOOKS: &[Look] = &[
-    Look { name: "noir", css: include_str!("../../site/noir.css"), color: "#ff5a36", paper: "#141110", for_words: &["uygulama", "app", "yazilim", "software", "oyun", "game", "startup", "teknoloji", "studio", "ajans", "agency", "produkt"], said: &["gece", "siyah", "koyu", "dark", "night", "black"] },
-    Look { name: "paper", css: include_str!("../../site/paper.css"), color: "#a92a1c", paper: "#f1ede2", for_words: &["dergi", "magazine", "blog", "yazar", "author", "kitap", "book", "avukat", "hukuk", "lawyer", "tarih", "history", "muze", "museum", "gazete"], said: &["gazete", "kagit", "newspaper", "klasik", "classic", "editorial"] },
-    Look { name: "poster", css: include_str!("../../site/poster.css"), color: "#e8402c", paper: "#f4efe4", for_words: &["festival", "konser", "concert", "etkinlik", "event", "muzik", "music", "tiyatro", "spor", "gym", "fitness", "kulup", "club", "okul", "school", "atolye", "workshop"], said: &["afis", "renkli", "colorful", "bold", "canli", "cesur"] },
-    Look { name: "atelier", css: include_str!("../../site/atelier.css"), color: "#c25a36", paper: "#f3e9da", for_words: &["kafe", "cafe", "kahve", "coffee", "restoran", "restaurant", "lokanta", "firin", "bakery", "pastane", "cicek", "flower", "guzellik", "beauty", "kuafor", "berber", "salon", "butik", "seramik", "taki", "dugun", "wedding", "yemek", "meze", "ekmek"], said: &["sicak", "warm", "atolye", "el yapimi", "handmade", "dogal"] },
-    Look { name: "plan", css: include_str!("../../site/plan.css"), color: "#3d8bff", paper: "#142235", for_words: &["mimar", "architect", "muhendis", "engineer", "insaat", "construction", "tesisat", "elektrik", "usta", "tamir", "repair", "makine", "atolyesi", "harita", "yapi", "3d", "kod", "developer", "gelistirici"], said: &["cizim", "teknik", "technical", "blueprint", "muhendislik"] },
-    Look { name: "scene", css: include_str!("../../site/scene.css"), color: "#e8674a", paper: "#26405c", for_words: &["otel", "hotel", "pansiyon", "kamp", "camp", "tatil", "holiday", "tur", "travel", "gezi", "doga", "nature", "dag", "deniz", "koy", "bungalov", "yoga", "fotograf", "photographer", "tekne"], said: &["manzara", "landscape", "doga", "ferah", "gokyuzu", "sky"] },
+    Look { name: "noir", css: include_str!("../../site/noir.css"), color: "#ff5a36", paper: "#141110", said: &[] },
+    Look { name: "paper", css: include_str!("../../site/paper.css"), color: "#a92a1c", paper: "#f1ede2", said: &["gazete", "newspaper"] },
+    Look { name: "poster", css: include_str!("../../site/poster.css"), color: "#e8402c", paper: "#f4efe4", said: &["afis"] },
+    Look { name: "atelier", css: include_str!("../../site/atelier.css"), color: "#c25a36", paper: "#f3e9da", said: &["kemerli", "arched"] },
+    Look { name: "plan", css: include_str!("../../site/plan.css"), color: "#3d8bff", paper: "#142235", said: &["teknik cizim", "technical drawing", "blueprint"] },
+    Look { name: "scene", css: include_str!("../../site/scene.css"), color: "#e8674a", paper: "#26405c", said: &["manzara", "landscape", "gokyuzu"] },
 ];
-pub(super) const DESIGNS: &[&str] = &["noir", "paper", "poster", "atelier", "plan", "scene"];
+/// Put together for this one site (site/form.rs), as nearly all of them are.
+const OWN: Look = Look { name: "own", css: include_str!("../../site/own.css"), color: "#d8432b", paper: "#faf5eb", said: &[] };
+#[cfg(test)]
+const DESIGNS: &[&str] = &["noir", "paper", "poster", "atelier", "plan", "scene"];
 
 /// Colours by the names people give them.
 const COLORS: &[(&str, &str)] = &[
@@ -50,6 +56,20 @@ pub(crate) struct Site {
     name: String,
     design: String,
     color: String,
+    /// The other colour that was named beside it: "#rrggbb", or "none" for black, white and grey, with which nothing else goes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    second: String,
+    /// How it should look, in the words it was asked for with, and what was made of them (form.rs).
+    style: String,
+    form: String,
+    /// Rules of its own that came with a change: what the rest cannot do.
+    css: String,
+    /// What was set by hand on the page (set.rs), part by part.
+    #[serde(skip_serializing_if = "set::Sets::is_empty")]
+    sets: set::Sets,
+    /// The page as it was written: a newer FoolMoon would write the same site a little differently, and that is nobody's work on it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    print: String,
     /// The whole page in Markdown, as the model or the user wrote it.
     text: String,
 }
@@ -62,6 +82,8 @@ struct Kept {
     print: [u8; 32],
 }
 static LAST: Mutex<Option<Kept>> = Mutex::new(None);
+/// A change waits for the user's yes in FoolMoon, which the page says.
+static ASKS: AtomicBool = AtomicBool::new(false);
 
 /// There is a site being worked on: "başlığı büyüt" names none.
 pub(super) fn at_hand() -> bool {
@@ -107,10 +129,29 @@ fn color_of(said: &str) -> Option<String> {
     }
     let l = crate::text::loose(s);
     let words: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
-    let c = words.iter().rev().find_map(|w| COLORS.iter().find(|(n, _)| w == n)).or_else(|| words.iter().rev().find_map(|w| COLORS.iter().find(|(n, _)| n.len() > 3 && w.starts_with(n))))?;
+    let exact = |plain: bool| words.iter().rev().find_map(|w| COLORS.iter().find(|(n, c)| w == n && (plain || !plain_color(c))));
+    // ("kırmızı ve siyah" is a red site on black)
+    let c = exact(false).or_else(|| exact(true)).or_else(|| words.iter().rev().find_map(|w| COLORS.iter().find(|(n, _)| n.len() > 3 && w.starts_with(n))))?;
     let c = rgb(c.1)?;
     let has = |all: &[&str]| words.iter().any(|w| all.contains(w));
     Some(hex(if has(&["koyu", "dark", "deep"]) { mixed(c, [0.; 3], 0.35) } else if has(&["acik", "light", "pastel", "soft"]) { mixed(c, [255.; 3], 0.4) } else { c }))
+}
+
+/// Of two colours that are named, the one that is not the main one ("siyah ve kırmızı"). None when only one is.
+fn second_of(said: &str) -> Option<String> {
+    let main = color_of(said)?;
+    let l = crate::text::loose(said);
+    let mut all: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).filter_map(|w| COLORS.iter().find(|(n, _)| w == *n).map(|c| c.1)).collect();
+    all.sort_unstable();
+    all.dedup();
+    if all.len() < 2 {
+        return None;
+    }
+    Some(all.iter().rev().find(|c| **c != main && !plain_color(c)).map_or("none", |c| c).to_string())
+}
+/// Black, white and grey.
+fn plain_color(c: &str) -> bool {
+    rgb(c).is_some_and(|c| c.iter().copied().fold(0., f64::max) - c.iter().copied().fold(255., f64::min) <= 40.)
 }
 
 // ---- what the words say ----
@@ -525,14 +566,131 @@ fn turkish(text: &str) -> bool {
 }
 
 fn look_of(site: &Site) -> &'static Look {
+    if site.design == OWN.name {
+        return &OWN;
+    }
     LOOKS.iter().find(|l| l.name == site.design).unwrap_or(&LOOKS[0])
 }
-/// The design that suits the words, when none was named.
-fn suits(text: &str) -> &'static str {
-    let l = crate::text::loose(text);
-    let words: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).collect();
-    let best = LOOKS.iter().map(|k| (words.iter().filter(|w| k.for_words.iter().any(|x| w.starts_with(x) && (x.len() > 3 || *w == x))).count(), k.name)).rev().max_by_key(|x| x.0).filter(|x| x.0 > 0);
-    best.map_or_else(|| LOOKS[usize::from(blake3::hash(text.as_bytes()).as_bytes()[0]) % LOOKS.len()].name, |x| x.1)
+/// The sites made before, newest first, without the one in `not`.
+fn before(not: Option<&Path>) -> Vec<Site> {
+    let Ok(docs) = documents() else { return Vec::new() };
+    if cfg!(test) && std::env::var_os("FOOLMOON_SITES").is_none() {
+        return Vec::new();
+    }
+    let mut all: Vec<(std::time::SystemTime, PathBuf)> = ["Siteler", "Sites"].iter().filter_map(|h| std::fs::read_dir(docs.join(h)).ok()).flatten().flatten().map(|e| e.path()).filter(|p| Some(p.as_path()) != not)
+        .filter_map(|p| Some((std::fs::metadata(p.join("site.json")).and_then(|m| m.modified()).ok()?, p))).collect();
+    all.sort_by_key(|x| std::cmp::Reverse(x.0));
+    all.iter().take(5).filter_map(|(_, p)| serde_json::from_slice(&std::fs::read(p.join("site.json")).ok()?).ok()).collect()
+}
+/// Gives a site its look: a ready design when one was named, and else one of its own.
+fn dress(site: &mut Site, before: &[Site], now: Option<&Form>) {
+    let about = format!("{} {}", site.name, site.text.chars().take(400).collect::<String>());
+    let forms: Vec<Form> = before.iter().filter(|s| s.design == OWN.name).map(|s| Form::read(&s.form)).collect();
+    let ready = design_of(&site.style);
+    site.design = ready.unwrap_or(OWN.name).into();
+    // a colour by itself changes the colours, and nothing else
+    let stays = now.filter(|_| color_of(&site.style).is_some() && !form::speaks(&site.style) && !form::wants_other(&site.style));
+    site.form = stays.cloned().unwrap_or_else(|| form::choose(&site.style, &about, &forms, now)).text();
+    if let Some(c) = second_of(&site.style) {
+        site.second = c;
+    }
+    if site.color.is_empty() {
+        site.color = ready.map(|_| String::new()).unwrap_or_else(|| form::color(&site.style, &about, &before.iter().map(|s| s.color.clone()).collect::<Vec<_>>()));
+    }
+}
+/// The rules of `css` that stand by themselves, each with its selector.
+fn each_rule(css: &str) -> Vec<(&str, &str)> {
+    let (mut out, mut from, mut deep) = (Vec::new(), 0, 0);
+    for (i, c) in css.char_indices() {
+        match c {
+            '{' => deep += 1,
+            '}' => {
+                deep -= 1;
+                if deep == 0 {
+                    let whole = &css[from..=i];
+                    out.push((whole.split('{').next().unwrap_or("").trim(), whole));
+                    from = i + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+/// A button is called .btn here, whatever a model calls it.
+fn our_names(css: &str) -> String {
+    let mut out = String::new();
+    let mut rest = css;
+    while let Some(i) = rest.find('{') {
+        let (sel, tail) = rest.split_at(i);
+        let end = tail.find('}').map_or(tail.len(), |e| e + 1);
+        let mut s = sel.to_string();
+        for w in ["a.button", ".button", ".cta", "button"] {
+            let mut from = 0;
+            while let Some(at) = s[from..].find(w).map(|x| x + from) {
+                let part = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '#');
+                let alone = !s[..at].ends_with(part) && !s[at + w.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+                if alone {
+                    s.replace_range(at..at + w.len(), ".btn");
+                }
+                from = at + if alone { 4 } else { w.len() };
+            }
+        }
+        out.push_str(&s);
+        out.push_str(&tail[..end]);
+        rest = &tail[end..];
+    }
+    out + rest
+}
+/// The selectors of `css` that nothing on the page answers to: rules for them would change nothing, and be told as done.
+fn meets_nothing(css: &str, body: &str) -> Vec<String> {
+    let has = |t: &str| match t.chars().next() {
+        Some('#') => body.contains(&format!("id=\"{}\"", &t[1..])),
+        Some('.') => body.split("class=\"").skip(1).any(|c| c.split('"').next().is_some_and(|c| c.split(' ').any(|x| x == &t[1..]))),
+        _ => ["html", "body"].contains(&t) || body.contains(&format!("<{t}>")) || body.contains(&format!("<{t} ")),
+    };
+    let known = |sel: &str| {
+        // what stands in brackets (":not(.x)", "[data-x]") is not looked at
+        let mut deep = 0;
+        let plain: String = sel.chars().map(|c| match c { '(' | '[' => { deep += 1; ' ' } ')' | ']' => { deep -= 1; ' ' } _ if deep > 0 => ' ', c => c }).collect();
+        plain.split(|c: char| c.is_whitespace() || matches!(c, '>' | '+' | '~' | '*')).filter(|w| !w.is_empty()).all(|w| {
+            let w = w.split(':').next().unwrap_or("");
+            let cuts: Vec<usize> = w.char_indices().filter(|(i, c)| *i > 0 && matches!(c, '.' | '#')).map(|x| x.0).chain([w.len()]).collect();
+            let mut from = 0;
+            cuts.into_iter().all(|to| { let t = &w[from..to]; from = to; t.is_empty() || has(t) })
+        })
+    };
+    each_rule(css).into_iter().map(|r| r.0).filter(|s| !s.starts_with('@') && !s.split(',').any(known)).map(str::to_string).collect()
+}
+fn on_top(selector: &str) -> bool {
+    selector.split(',').any(|x| [".top", "#top", "section.top", "body .top"].contains(&x.trim()))
+}
+/// These rules without what was made of the opening and its picture.
+fn without_top(css: &str) -> String {
+    each_rule(css).into_iter().filter(|r| !(on_top(r.0) || r.0.contains(".art"))).map(|r| r.1.trim()).collect::<Vec<_>>().join("\n")
+}
+/// The model's rules, and what they need to be seen: a ground given to the opening lies under its picture, which then makes way.
+fn seen_rules(css: &str) -> String {
+    let covered = each_rule(css).iter().any(|(sel, r)| on_top(sel) && r.contains("background") && !r.contains("background:none"));
+    format!("{css}{}", if covered { "\n.top .art>*{display:none}.top .art{background:none}" } else { "" })
+}
+/// What stands on the page, for the one who writes CSS for it.
+fn bones(site: &Site) -> String {
+    let parts = read(&site.text).1;
+    let all = ids_of(&parts).iter().zip(&parts).map(|(id, p)| format!("#{id} ({})", match kind_of(p) { Kind::Contact => ".ways", _ if p.items.is_empty() => ".say", _ => ".items>li with h3, p, .price" })).collect::<Vec<_>>().join(", ");
+    format!("Your rules win over the page's own. Colours: var(--bg) var(--ink) var(--acc) var(--on) var(--c3) var(--alt). The page: .bar (.name, nav a), .top (.art = the picture, .in with h1, .lead, .btn), {all}, .foot; every section also has the class .s, with header h2. Patterns are made of radial-gradient and repeating-linear-gradient with background-size, on ::before or ::after with position:absolute, inset:0 and pointer-events:none; also filter, mix-blend-mode, mask, shadows, @keyframes. No url()")
+}
+/// Rules out of a change, as far as they are only about looks: nothing that leaves the style sheet or fetches anything.
+fn rules(css: &str) -> Result<String, String> {
+    let css = css.trim().trim_start_matches("```css").trim_matches('`').trim();
+    let low = css.to_ascii_lowercase();
+    if ["<", "url(", "@import", "\\", "image-set", "expression("].iter().any(|x| low.contains(x)) {
+        return Err("css takes only plain rules: no url(), @import, backslashes or tags.".into());
+    }
+    if !css.contains('{') || css.matches('{').count() != css.matches('}').count() {
+        return Err("css is not whole: \"selector{property:value}\", with every { closed.".into());
+    }
+    Ok(css.to_string())
 }
 /// A design by its own name or by what people call it.
 fn design_of(said: &str) -> Option<&'static str> {
@@ -541,7 +699,35 @@ fn design_of(said: &str) -> Option<&'static str> {
     if l.is_empty() {
         return None;
     }
-    LOOKS.iter().find(|k| k.name == l).or_else(|| LOOKS.iter().find(|k| k.said.iter().chain(k.for_words).any(|w| l.contains(w)))).map(|k| k.name)
+    LOOKS.iter().find(|k| k.name == l).or_else(|| LOOKS.iter().find(|k| k.said.iter().any(|w| l.contains(w)))).map(|k| k.name)
+}
+
+/// Where each part is found on the page.
+fn ids_of(parts: &[Part]) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for p in parts {
+        let mut id = slug(&p.title);
+        while ids.contains(&id) || ["main", "plain", "top", "bar", "foot"].contains(&id.as_str()) {
+            id.push_str("-2");
+        }
+        ids.push(id);
+    }
+    ids
+}
+
+/// How much of a row of six the `i`th of `n` boxes takes: rows of unlike halves and of three, and never a hole at the end.
+fn box_of(i: usize, n: usize) -> usize {
+    let mut left = n;
+    let mut at = 0;
+    for row in [[4, 2, 0], [2, 2, 2], [2, 4, 0], [3, 3, 0]].iter().cycle() {
+        // four are two and two; one alone fills its row
+        let row: &[usize] = match (left, row[2]) { (0, _) => break, (1, _) => &[6], (2 | 4, 2) => &[2, 4], (3, _) if at > 0 => &[2, 2, 2], (_, 0) => &row[..2], _ => row };
+        if i < at + row.len() {
+            return row[i - at];
+        }
+        (at, left) = (at + row.len(), left - row.len());
+    }
+    2
 }
 
 struct Page {
@@ -551,27 +737,22 @@ struct Page {
     title: String,
     about: String,
     lang: &'static str,
-    design: &'static str,
-    seed: String,
+    /// What <body> says about the look.
+    attrs: String,
 }
 
 /// `pic`: where a picture named in the words is found on the page; None leaves it out.
 fn build(site: &Site, pic: &dyn Fn(&str) -> Option<String>) -> Page {
     let look = look_of(site);
+    let form = Form::read(&site.form);
+    let own = look.name == OWN.name;
     let (top, mut parts) = read(&site.text);
     parts.retain(|p| !(p.title.is_empty() && p.items.is_empty() && p.paras.is_empty()));
     let tr = turkish(&site.text);
     let say = |a: &'static str, b: &'static str| if tr { a } else { b };
     let name = if site.name.trim().is_empty() { top.title.clone() } else { no_emoji(&site.name) };
     let head = if top.title.is_empty() { name.clone() } else { top.title.clone() };
-    let mut ids: Vec<String> = Vec::new();
-    for p in &parts {
-        let mut id = slug(&p.title);
-        while ids.contains(&id) || id == "main" || id == "plain" || id == "top" {
-            id.push_str("-2");
-        }
-        ids.push(id);
-    }
+    let ids = ids_of(&parts);
     let kinds: Vec<Kind> = parts.iter().map(kind_of).collect();
     // ---- bar
     let nav: String = parts.iter().zip(&ids).zip(&kinds).filter(|((p, _), k)| p.title.chars().count() <= 24 && **k != Kind::Quote).take(5).map(|((p, id), _)| format!("<a href=\"#{id}\">{}</a>", esc(&p.title))).collect();
@@ -619,8 +800,9 @@ fn build(site: &Site, pic: &dyn Fn(&str) -> Option<String>) -> Page {
     // the big name in a paper's head is the page's; the poster keeps lead and buttons together
     body.push_str(&format!("<div class=\"lead\">{}</div><div class=\"go\">{buttons}</div></div></section>", lead.iter().map(|p| format!("<p>{}</p>", inline(p))).collect::<String>()));
     // ---- parts
-    for ((p, id), kind) in parts.iter().zip(&ids).zip(&kinds) {
-        let list = |f: &dyn Fn(&Item) -> String| -> String { format!("<ul class=\"items\">{}</ul>", p.items.iter().map(|i| format!("<li>{}</li>", f(i))).collect::<String>()) };
+    let turn = usize::from(blake3::hash(site.form.as_bytes()).as_bytes()[5]);
+    for (n, ((p, id), kind)) in parts.iter().zip(&ids).zip(&kinds).enumerate() {
+        let list = |f: &dyn Fn(&Item) -> String| -> String { format!("<ul class=\"items\">{}</ul>", p.items.iter().enumerate().map(|(n, i)| format!("<li{}>{}</li>", if own { format!(" style=\"--i:{n};--c:{}\"", box_of(n, p.items.len())) } else { String::new() }, f(i))).collect::<String>()) };
         let paras = |c: &str| -> String { p.paras.iter().map(|x| format!("<p{c}>{}</p>", inline(x))).collect() };
         let pics: Vec<(String, String)> = p.pics.iter().filter_map(|(c, f)| pic(f).map(|u| (c.clone(), u))).collect();
         let one = |i: &Item| -> String {
@@ -652,7 +834,9 @@ fn build(site: &Site, pic: &dyn Fn(&str) -> Option<String>) -> Page {
             Kind::Cards | Kind::Menu | Kind::Numbers => format!("<header>{title}{}</header>{}", paras(""), list(&one)),
         };
         let extra = if *kind == Kind::Gallery { format!(" style=\"--n:{}\"", pics.len()) } else { String::new() };
-        body.push_str(&format!("<section class=\"s s-{}\" id=\"{id}\" data-part=\"{id}\"{extra}>{inside}</section>", kind.class()));
+        // every other part stands on the second ground, beginning with the first or with the second
+        let (second, way) = if own { (if (n + turn) % 2 == 1 { " on2" } else { "" }, format!(" data-v=\"{}\"", (n + turn / 2) % 3)) } else { ("", String::new()) };
+        body.push_str(&format!("<section class=\"s s-{}{second}\" id=\"{id}\" data-part=\"{id}\"{way}{extra}>{inside}</section>", kind.class()));
     }
     body.push_str(&format!("</main><footer class=\"foot\" data-part=\"foot\"><span>{}</span><a href=\"#top\">{}</a></footer>", esc(&name), say("Başa dön", "Back to top")));
     // ---- colours
@@ -665,15 +849,16 @@ fn build(site: &Site, pic: &dyn Fn(&str) -> Option<String>) -> Page {
         let mut css = css;
         for (n, b) in [("BricolageGrotesque-Regular.otf", BRICO), ("BricolageGrotesque96pt-SemiBold.otf", BRICO_BOLD)] {
             // letters nobody uses are not carried along
-            let used = look.css.contains("Bricolage,");
+            let used = if own { form.get("type") == "grotesk" } else { look.css.contains("Bricolage,") };
             css = css.replace(&format!("url(fonts/{n})"), &if used { format!("url(data:font/otf;base64,{})", crate::packs::b64(b)) } else { "local(\"-\")".into() });
         }
         css
     };
-    let style = fonts(format!(":root{{--acc:{};--on:{};--acci:{}}}\n{BASE}{}", hex(acc), hex(on), hex(ink_of(acc, paper)), look.css));
+    let colors = if own { form::colors(&form, acc, &site.second) } else { format!(":root{{--acc:{};--on:{};--acci:{}}}\n", hex(acc), hex(on), hex(ink_of(acc, paper))) };
+    let style = fonts(format!("@layer site{{\n{colors}{BASE}{}\n}}\n{}", look.css, rules(&site.css).map(|c| seen_rules(&c)).unwrap_or_default()));
     let about: String = lead.first().map(|l| bare(l)).unwrap_or_default().chars().take(180).collect();
     let title = if head == name { name } else { format!("{name} · {head}") };
-    Page { body, style, title, about, lang: if tr { "tr" } else { "en" }, design: look.name, seed: blake3::hash(format!("{}{}", site.name, look.name).as_bytes()).to_hex()[..12].to_string() }
+    Page { body, style, title, about, lang: if tr { "tr" } else { "en" }, attrs: format!("data-design=\"{}\" data-seed=\"{}\"{}", look.name, &blake3::hash(format!("{}{}{}", site.name, look.name, site.form).as_bytes()).to_hex()[..12], if own { form.attrs() } else { String::new() }) }
 }
 
 /// The page that is kept: one file, nothing of it from elsewhere, and nothing in it that its words could run.
@@ -681,8 +866,8 @@ fn file_of(site: &Site, pic: &dyn Fn(&str) -> Option<String>) -> String {
     let p = build(site, pic);
     let sum = crate::packs::b64(&sha2::Sha256::digest(MOVES.as_bytes()));
     format!(
-        "<!doctype html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';img-src 'self' data: file:;style-src 'unsafe-inline';font-src data:;script-src 'sha256-{sum}';base-uri 'none';form-action 'none'\">\n<title>{}</title>\n<meta name=\"description\" content=\"{}\">\n<style>\n{}\n</style>\n</head>\n<body data-design=\"{}\" data-seed=\"{}\">\n{}\n<script>{MOVES}</script>\n</body>\n</html>\n",
-        p.lang, esc(&p.title), esc(&p.about), p.style, p.design, p.seed, p.body
+        "<!doctype html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';img-src 'self' data: file:;style-src 'unsafe-inline';font-src data:;script-src 'sha256-{sum}';base-uri 'none';form-action 'none'\">\n<title>{}</title>\n<meta name=\"description\" content=\"{}\">\n<style>\n{}{}\n</style>\n</head>\n<body {}>\n{}\n<script>{MOVES}</script>\n</body>\n</html>\n",
+        p.lang, esc(&p.title), esc(&p.about), p.style, set::css(&site.sets, site.design == OWN.name), p.attrs, p.body
     )
 }
 
@@ -709,8 +894,29 @@ fn bring(raw: &str, dir: &Path) -> Result<String, String> {
     Ok(format!("images/{name}"))
 }
 /// The words with every picture's place on the page in them, and the pictures that were not found.
+/// The little coloured pictures a model strews over a text: gone, and where one stood for a word ("📍 Kadıköy") the word itself.
+fn plain_marks(text: &str, tr: bool) -> String {
+    let pic = |c: char| matches!(c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x2604 | 0x2607..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F | 0x20E3 | 0x200D);
+    text.lines().map(|l| {
+        if !l.contains(pic) {
+            return l.to_string();
+        }
+        let (dash, rest) = l.trim_start().strip_prefix("- ").map_or(("", l.trim_start()), |r| ("- ", r));
+        let word = match rest.chars().next() {
+            Some('📍' | '🏠') => if tr { "Adres" } else { "Address" },
+            Some('📞' | '☎' | '📱') => if tr { "Telefon" } else { "Phone" },
+            Some('📧' | '✉') => if tr { "E-posta" } else { "Email" },
+            _ => "",
+        };
+        let plain = rest.replace(pic, "").split_whitespace().collect::<Vec<_>>().join(" ");
+        if word.is_empty() || plain.is_empty() { format!("{dash}{plain}") } else if plain.contains(": ") { format!("- {plain}") } else { format!("- {word}: {plain}") }
+    }).collect::<Vec<_>>().join("\n")
+}
 fn settle(text: &str, dir: &Path) -> (String, Vec<String>) {
     let (mut out, mut gone) = (Vec::new(), Vec::new());
+    // (kept where the user spoke of them, or writes with them)
+    let said = crate::guard::words_said();
+    let text = if said.to_lowercase().contains("emoji") || plain_marks(&said, true) != said.lines().collect::<Vec<_>>().join("\n") { text.to_string() } else { plain_marks(text, turkish(text)) };
     for l in text.lines() {
         let mut l = l.to_string();
         for (_, f) in pictures(&l).1 {
@@ -734,9 +940,25 @@ fn placed(f: &str) -> Option<String> {
 
 fn write(dir: &Path, site: &Site) -> Result<[u8; 32], String> {
     let html = file_of(site, &placed);
-    paper::put(&dir.join("site.json"), serde_json::to_string_pretty(site).unwrap_or_default().as_bytes())?;
+    let print = blake3::hash(html.as_bytes());
+    let kept = Site { print: print.to_hex().to_string(), ..site.clone() };
+    paper::put(&dir.join("site.json"), serde_json::to_string_pretty(&kept).unwrap_or_default().as_bytes())?;
     paper::put(&dir.join("index.html"), html.as_bytes())?;
-    Ok(*blake3::hash(html.as_bytes()).as_bytes())
+    Ok(*print.as_bytes())
+}
+/// The page as FoolMoon left it, for a site that was not made just now.
+fn print_of(dir: &Path, site: &Site) -> [u8; 32] {
+    let said = std::fs::read(dir.join("site.json")).ok().and_then(|b| serde_json::from_slice::<Site>(&b).ok()).and_then(|s| blake3::Hash::from_hex(s.print).ok());
+    if let Some(p) = said {
+        return *p.as_bytes();
+    }
+    // one from before that was kept: both files were written in the same moment, and the page not since
+    let at = |f: &str| std::fs::metadata(dir.join(f)).and_then(|m| m.modified()).ok();
+    let together = at("index.html").zip(at("site.json")).is_some_and(|(a, b)| a.duration_since(b).unwrap_or_else(|e| e.duration()) < Duration::from_secs(2));
+    match std::fs::read(dir.join("index.html")) {
+        Ok(b) if together => *blake3::hash(&b).as_bytes(),
+        _ => *blake3::hash(file_of(site, &placed).as_bytes()).as_bytes(),
+    }
 }
 /// Numbers, addresses and mail addresses on the page that the user never gave: a model likes to make them up.
 fn made_up(text: &str) -> Vec<String> {
@@ -747,19 +969,66 @@ fn made_up(text: &str) -> Vec<String> {
     let said = crate::guard::words_said();
     let digits = bare_digits(&said);
     out.retain(|v| { let d = bare_digits(v); !(crate::text::loose(&said).contains(&crate::text::loose(v)) || (d.len() > 1 && digits.contains(&d))) });
+    // "Yetişkin: 50 TL", "10:00 - 22:00", "20+ kedi", in a sentence or a list
+    let words: Vec<&str> = text.split_whitespace().map(|w| w.trim_matches(|c: char| matches!(c, '-' | '–' | '(' | ')' | ',' | ';' | '*' | '.' | '|' | '"'))).filter(|w| !w.is_empty()).collect();
+    for w in words.iter().filter(|w| (w.contains('@') && w.contains('.')) || w.to_uppercase().contains("XXX")) {
+        if !crate::text::loose(&said).contains(&crate::text::loose(w)) && !out.iter().any(|o| o.contains(w)) {
+            out.push(w.to_string());
+        }
+    }
+    for (i, w) in words.iter().enumerate().filter(|x| x.1.starts_with(|c: char| c.is_ascii_digit() || "₺$€%".contains(c))) {
+        let next = words.get(i + 1).copied().filter(|n| ["tl", "lira", "₺", "€", "$"].contains(&crate::text::loose(n).as_str()));
+        let clock = w.split_once([':', '.']).filter(|(h, m)| !h.is_empty() && h.len() < 3 && m.len() == 2 && bare_digits(&format!("{h}{m}")).len() == h.len() + 2).map(|x| x.0);
+        if next.is_none() && clock.is_none() && !w.contains(['₺', '$', '€', '%', '+']) {
+            continue;
+        }
+        let d = clock.map_or_else(|| bare_digits(w), str::to_string);
+        let known = said.split(|c: char| !c.is_ascii_digit()).any(|x| !x.is_empty() && x.trim_start_matches('0') == d.trim_start_matches('0')) || (d.len() > 2 && digits.contains(&d));
+        let it = next.map_or(w.to_string(), |n| format!("{w} {n}"));
+        if !known && !out.iter().any(|o| o.contains(&it)) {
+            out.push(it);
+        }
+    }
     out.dedup();
-    out.truncate(6);
+    out.truncate(8);
+    out
+}
+/// What a page still wants before it is good: said to the model that wrote it, which then puts it right before the user's eyes.
+fn weak(site: &Site) -> Vec<String> {
+    let (top, parts) = read(&site.text);
+    let l = |s: &str| crate::text::loose(s).trim().to_string();
+    let mut out = Vec::new();
+    if l(&top.title).is_empty() || l(&top.title) == l(&site.name) {
+        out.push("section \"top\": the headline is only the name; write a line that says what is special here (the name stands above it already)".to_string());
+    }
+    for p in &parts {
+        if ["hakkimizda", "hakkinda", "biz kimiz", "neler var", "hizmetlerimiz", "hizmetler", "neden biz", "ozellikler", "about", "about us", "services", "our services", "features", "why us", "who we are"].contains(&l(&p.title).trim_matches(|c: char| !c.is_alphanumeric())) {
+            out.push(format!("section \"{}\": such a title and text could stand on any site; give it another title and say something only this place could say", p.title));
+        } else if p.items.len() > 2 && !p.counted && p.items.iter().filter(|i| i.text.is_empty() && i.price.is_empty()).count() * 2 > p.items.len() {
+            out.push(format!("section \"{}\": bare words in a list; write each as \"- Name: a few words about it\"", p.title));
+        }
+    }
+    out.truncate(4);
+    let own = made_up(&site.text);
+    if !own.is_empty() {
+        out.push(format!("the user never gave these, take them out: {}", own.join(", ")));
+    }
     out
 }
 fn told(site: &Site, dir: &Path, gone: &[String], what: &str) -> String {
     let (_, parts) = read(&site.text);
     let names = parts.iter().map(|p| p.title.as_str()).collect::<Vec<_>>().join(" / ");
-    let mut s = format!("{what} {}. Design: {}. Sections: {names}. The user sees it live in the browser. To change something call site_change with only what changes.", dir.join("index.html").display(), site.design);
+    let mut s = format!("{what} {}. Look: {}. Sections: {names}. The user sees it live in the browser, and can click a part there and say what should change. To change something call site_change with only what changes.", dir.join("index.html").display(), if site.design == OWN.name { &site.form } else { &site.design });
     if parts.len() < 3 {
         s.push_str(" It has few sections: add more with site_change (section = its title, text = its content) if you know enough to fill them.");
     }
     if !gone.is_empty() {
         s.push_str(&format!(" Left out, because there is no such picture on this PC: {}.", gone.join(", ")));
+    }
+    // a page just written is gone over once by the one who wrote it
+    let poor = if what == "Made" { weak(site) } else { Vec::new() };
+    if !poor.is_empty() {
+        return format!("{s} NOT READY YET. Before you answer, write the page again with these put right, in one site_change call with only text = the whole page: {}. The rest stays as good as it is.", poor.iter().enumerate().map(|(i, p)| format!("{}) {p}", i + 1)).collect::<Vec<_>>().join("; "));
     }
     let own = made_up(&site.text);
     if !own.is_empty() {
@@ -809,7 +1078,7 @@ pub(super) fn site_make(call_id: &str, a: &Value) -> Result<String, String> {
     let (text, gone) = settle(&site.text, &dir);
     site.text = text;
     let print = write(&dir, &site)?;
-    let r = told(&site, &dir, &gone, "Made");
+    let r = told(&site, &dir, &gone, if own { "Made again" } else { "Made" });
     show(&site, Some(&dir), true);
     crate::cards::file(&dir.join("index.html"));
     *LAST.guard() = Some(Kept { site, dir, task, print });
@@ -831,8 +1100,21 @@ fn from_args(a: &Value) -> Site {
     let text = tidy(s(a, "text"));
     let name = bare(s(a, "name"));
     let name = if name.is_empty() { read(&text).0.title } else { name };
-    let design = design_of(s(a, "design")).unwrap_or_else(|| suits(&format!("{name} {text}"))).to_string();
-    Site { name, design, color: color_of(s(a, "color")).unwrap_or_default(), text }
+    let mut site = Site { name, color: color_of(s(a, "color")).unwrap_or_default(), style: bare([s(a, "style"), s(a, "design")].into_iter().find(|x| !x.is_empty()).unwrap_or("")), text, ..Site::default() };
+    // the look a page began with, while it is written, is the one it is made with
+    let task = crate::undo::task();
+    let made = LAST.guard().as_ref().is_some_and(|k| k.task == task && k.site.name == site.name);
+    let begun = VIEW.guard().as_ref().filter(|v| (!v.done || made) && v.site.name == site.name && v.site.style == site.style).map(|v| v.site.clone());
+    match begun {
+        Some(b) => {
+            (site.design, site.form) = (b.design, b.form);
+            if site.color.is_empty() {
+                site.color = b.color;
+            }
+        }
+        None => dress(&mut site, &before(None), None),
+    }
+    site
 }
 
 /// The page's own source cut into its head and its parts: title and lines.
@@ -860,14 +1142,47 @@ fn joined(b: &[(String, String)]) -> String {
 fn changed(site: &Site, a: &Value) -> Result<(Site, String), String> {
     let mut n = site.clone();
     let mut did: Vec<String> = Vec::new();
-    if let Some(d) = design_of(s(a, "design")) {
-        n.design = d.into();
-        did.push(format!("design {d}"));
-    } else if !s(a, "design").is_empty() {
-        return Err(format!("There is no such design. There are: {}", DESIGNS.join(", ")));
+    let style = bare([s(a, "style"), s(a, "design")].into_iter().find(|x| !x.is_empty()).unwrap_or(""));
+    if !style.is_empty() {
+        if !form::speaks(&style) && !form::wants_other(&style) && color_of(&style).is_none() && design_of(&style).is_none() {
+            return Err(format!("NOTHING was changed: there is no ready look for “{style}”. Make it yourself, now, with css in site_change. {}", bones(site)));
+        }
+        let now = Form::read(&n.form);
+        let had = std::mem::replace(&mut n.style, style.clone());
+        // another look altogether has another colour, too
+        if color_of(&style).is_some() || !form::speaks(&style) {
+            n.color.clear();
+            n.second.clear();
+        }
+        // a site from before there were looks of its own gets one whole
+        dress(&mut n, &before(None), (site.design == OWN.name).then_some(&now));
+        if !had.is_empty() && design_of(&style).is_none() {
+            n.style = format!("{had}, {style}");
+        }
+        let then = Form::read(&n.form);
+        // a picture that was asked for is not left under a ground from an earlier wish, nor away
+        if then.get("art") != now.get("art") {
+            n.css = without_top(&n.css);
+            n.sets.get_mut("top").map(|t| t.remove("pic"));
+        }
+        let new = form::differs(&now, &then);
+        did.push(format!("look: {}", if site.design != n.design { n.design.clone() } else if new.is_empty() { format!("colour {}", n.color) } else { new }));
+    }
+    if !s(a, "css").is_empty() {
+        let css = our_names(&rules(s(a, "css"))?);
+        let none = meets_nothing(&css, &build(&n, &placed).body);
+        if !none.is_empty() {
+            return Err(format!("NOTHING was changed: there is no {} on the page. Write the css again with what is there. {}", none.join(" and no "), bones(&n)));
+        }
+        if n.css.len() + css.len() > 12_000 {
+            return Err("There are too many css rules on this site already.".into());
+        }
+        n.css = format!("{}\n{css}", n.css).trim().to_string();
+        did.push("css".into());
     }
     if !s(a, "color").is_empty() {
         n.color = color_of(s(a, "color")).ok_or("color is a name (red, kırmızı) or #rrggbb")?;
+        n.second = second_of(s(a, "color")).or_else(|| second_of(&style)).unwrap_or_default();
         did.push(format!("color {}", n.color));
     }
     if !s(a, "name").is_empty() {
@@ -877,6 +1192,16 @@ fn changed(site: &Site, a: &Value) -> Result<(Site, String), String> {
     let mut b = blocks(&n.text);
     let titles = |b: &[(String, String)]| b.iter().skip(1).map(|x| x.0.clone()).collect::<Vec<_>>().join(" / ");
     let (old, new) = (s(a, "old"), s(a, "new"));
+    // a part and what it becomes, in a few words: its title
+    let title = bare(new.trim_start_matches('#'));
+    if old.is_empty() && s(a, "text").is_empty() && !title.is_empty() && title.chars().count() < 80 {
+        let w = crate::text::loose(&bare(s(a, "section").trim_start_matches('#')));
+        if let Some(i) = b.iter().skip(1).position(|x| !w.is_empty() && crate::text::loose(&x.0) == w).map(|i| i + 1) {
+            did.push(format!("“{}” is called “{title}” now", b[i].0));
+            b[i].0 = title;
+            n.text = joined(&b);
+        }
+    }
     if !old.is_empty() {
         // the words may stand there with other capitals or marks: then the line that holds them is said back
         if !n.text.contains(old) {
@@ -894,7 +1219,15 @@ fn changed(site: &Site, a: &Value) -> Result<(Site, String), String> {
     let at = if w.is_empty() { None } else if top { Some(0) } else {
         b.iter().skip(1).position(|x| crate::text::loose(&x.0) == w).or_else(|| b.iter().skip(1).position(|x| { let t = crate::text::loose(&x.0); t.contains(&w) || (t.len() > 3 && w.contains(&t)) })).map(|i| i + 1)
     };
-    if b_(a, "remove") {
+    let fixed = match w.as_str() { "bar" | "menu bar" | "ust cubuk" => "bar", "foot" | "footer" | "sayfanin alti" => "foot", "resim" | "picture" | "art" | "gorsel" | "image" => "top", _ if top => "top", _ => "" };
+    if b_(a, "remove") && !fixed.is_empty() && at.is_none_or(|i| i == 0) {
+        // the opening keeps its words: what goes is its picture, with the ground the model may have given it
+        if fixed == "top" {
+            n.css = without_top(&n.css);
+        }
+        n.sets.entry(fixed.to_string()).or_default().insert("pic".into(), "none".into());
+        did.push(if fixed == "top" { "the picture at the top is gone".into() } else { format!("the {fixed} is gone") });
+    } else if b_(a, "remove") {
         let i = at.filter(|i| *i > 0).ok_or_else(|| format!("There is no section “{want}” to remove. There are: {}", titles(&b)))?;
         let gone = b.remove(i);
         n.text = joined(&b);
@@ -971,14 +1304,14 @@ fn take(name: &str) -> Result<Kept, String> {
         return Err(if names.is_empty() { "No website has been made yet. Make one with site_make.".into() } else { format!("There is no site “{name}”. There are: {names}") });
     };
     let site: Site = std::fs::read(dir.join("site.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("The site's site.json cannot be read.")?;
-    let print = *blake3::hash(file_of(&site, &placed).as_bytes()).as_bytes();
+    let print = print_of(dir, &site);
     Ok(Kept { site, dir: dir.clone(), task: 0, print })
 }
 
 pub(super) fn site_change(call_id: &str, a: &Value) -> Result<String, String> {
     const NAME: &str = "site_change";
     let k = take(s(a, "site"))?;
-    let only_open = ["section", "text", "design", "color", "name", "old", "new"].iter().all(|x| s(a, x).trim().is_empty()) && !b_(a, "remove");
+    let only_open = ["section", "text", "style", "css", "design", "color", "name", "old", "new"].iter().all(|x| s(a, x).trim().is_empty()) && !b_(a, "remove");
     if only_open {
         show(&k.site, Some(&k.dir), true);
         let r = format!("The site is open in the browser. Its text:\n{}", k.site.text);
@@ -986,8 +1319,20 @@ pub(super) fn site_change(call_id: &str, a: &Value) -> Result<String, String> {
         return Ok(r);
     }
     let (mut site, did) = changed(&k.site, a)?;
+    // what was set by hand on a part goes with it when its title changes
+    let (was, now) = (ids_of(&read(&k.site.text).1), ids_of(&read(&site.text).1));
+    if was.len() == now.len() {
+        site.sets = std::mem::take(&mut site.sets).into_iter().map(|(id, v)| (was.iter().position(|w| *w == id && !now.contains(&id)).map_or(id, |i| now[i].clone()), v)).collect();
+    }
+    // what only sounds like a change is not told as one
+    if file_of(&site, &placed) == file_of(&k.site, &placed) {
+        return Err(format!("NOTHING on the page changed ({did}): it looks exactly as before, so do not say it is done. Do what the user asked in another way, now, for the look with css. {}", bones(&k.site)));
+    }
     if !untouched(&k) {
-        ask(call_id, NAME, a)?;
+        ASKS.store(true, Ordering::Relaxed);
+        let may = ask(call_id, NAME, a);
+        ASKS.store(false, Ordering::Relaxed);
+        may?;
     }
     let task = crate::undo::task();
     for f in ["index.html", "site.json"] {
@@ -1003,6 +1348,127 @@ pub(super) fn site_change(call_id: &str, a: &Value) -> Result<String, String> {
     show(&site, Some(&k.dir), true);
     *LAST.guard() = Some(Kept { site, dir: k.dir, task, print });
     Ok(r)
+}
+
+// ---- what the user points at ----
+
+struct Point {
+    /// The part's title, or "top".
+    part: String,
+    /// The picture was clicked, no words.
+    art: bool,
+    /// The words under the pointer, in short.
+    words: String,
+    at: std::time::Instant,
+}
+static POINT: Mutex<Option<Point>> = Mutex::new(None);
+/// The turn that runs was asked for on the page itself.
+static THERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) fn asked_there() -> bool {
+    THERE.load(Ordering::Relaxed)
+}
+fn point_at(id: &str, words: &str) -> String {
+    let title = match id {
+        "" => String::new(),
+        "top" | "bar" | "foot" => id.to_string(),
+        _ => {
+            let parts = VIEW.guard().as_ref().map(|v| read(&v.site.text).1).unwrap_or_default();
+            ids_of(&parts).iter().position(|i| i == id).map(|i| parts[i].title.clone()).unwrap_or_default()
+        }
+    };
+    *POINT.guard() = (!title.is_empty()).then(|| Point { part: title.clone(), art: id == "top" && words.is_empty(), words: words.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect(), at: std::time::Instant::now() });
+    title
+}
+/// The site made before that these words speak of ("Mırnav sitesini aç"), unless they ask for a new one.
+pub(crate) fn named(text: &str) -> Option<String> {
+    let l = crate::text::loose(text);
+    let words: Vec<&str> = l.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    if !words.iter().any(|w| w.starts_with("site") || *w == "website" || w.starts_with("websi")) || words.iter().any(|w| ["yap", "yapar", "yapalim", "olustur", "hazirla", "make", "create", "build", "yeni", "new"].contains(w)) {
+        return None;
+    }
+    before(None).into_iter().map(|s| s.name).find(|n| is_named(n, &words))
+}
+/// The words that make a name its own, all or the first of them, are among these.
+fn is_named(name: &str, words: &[&str]) -> bool {
+    let n = crate::text::loose(name);
+    n.split(|c: char| !c.is_alphanumeric()).find(|w| w.chars().count() > 3).is_some_and(|w| words.iter().any(|x| x.starts_with(w)))
+}
+/// The site that is open before the user, when nothing on it was clicked.
+pub(crate) fn open_now() -> Option<String> {
+    // (the site of one test is not before the user of another)
+    if cfg!(test) {
+        return None;
+    }
+    let v = VIEW.guard();
+    let site = &v.as_ref().filter(|v| v.done && watched())?.site;
+    Some(format!("the website you made, \"{}\", is open before the user in their browser: a wish for how something looks or reads is most likely about it, and is done with site_change", site.name))
+}
+/// What a model is told of the place the user clicked on the page: which part it is, what stands there now and how it is changed.
+pub(crate) fn pointed() -> Option<String> {
+    let g = POINT.guard();
+    let p = g.as_ref().filter(|p| asked_there() || (p.at.elapsed() < Duration::from_secs(120) && watched()))?;
+    let site = VIEW.guard().as_ref().map(|v| v.site.clone())?;
+    let (all, parts) = (blocks(&site.text), read(&site.text).1);
+    let (section, sel, text) = match p.part.as_str() {
+        "bar" => ("the bar with the site's name (site_change name)".to_string(), ".bar".to_string(), site.name.clone()),
+        "foot" => ("the foot of the page".into(), ".foot".into(), site.name.clone()),
+        "top" if p.art => ("the PICTURE at the top of the page (section \"top\"; to take the picture away: remove)".into(), ".top .art (it covers .top; the drawing inside it is .top .art>*)".into(), String::new()),
+        "top" => ("section \"top\"".into(), ".top".into(), all.first().map(|b| b.1.clone()).unwrap_or_default()),
+        t => (format!("section \"{t}\""), ids_of(&parts).iter().zip(&parts).find(|x| x.1.title == t).map(|x| format!("#{}", x.0)).unwrap_or_default(), all.iter().find(|b| b.0 == t).map(|b| b.1.clone()).unwrap_or_default()),
+    };
+    let text: String = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" / ").chars().take(1200).collect();
+    let words = if p.words.is_empty() { String::new() } else { format!(", on the words \"{}\"", p.words) };
+    Some(format!("on the page of the website \"{}\" the user clicked {section}{words}: \"this\" and \"here\" mean that place. Its text now, lines parted by /: {text}. To change what it says call site_change with section and its whole new text, or old and new for a few words; for how it looks (size, colour, place, space) call site_change with css and the selector {sel}; to take the whole part away, remove; to take only the clicked words away, old with these words and new empty. A look such as halftone, grain or lines is ready made: style. Leave everything else", site.name))
+}
+/// Asked for on the page: done as a turn like any other. Gives what is said about it.
+fn ask_there(part: &str, words: &str, said: &str) -> (u16, String) {
+    if crate::moon::working() {
+        return (409, t("Şu an başka bir iş yapıyorum. Bitince yeniden söyle.", "I am busy with something else. Say it again when I am done."));
+    }
+    let title = point_at(part, words);
+    let name = VIEW.guard().as_ref().map(|v| v.site.name.clone()).unwrap_or_default();
+    let place = match title.as_str() {
+        "" | "foot" => name,
+        "top" => t(&format!("{name}, sayfanın başı"), &format!("{name}, top of the page")),
+        "bar" => t(&format!("{name}, üst çubuk"), &format!("{name}, the bar")),
+        p => format!("{name}, “{p}”"),
+    };
+    struct There;
+    impl Drop for There {
+        fn drop(&mut self) {
+            THERE.store(false, Ordering::Relaxed);
+            *POINT.guard() = None;
+        }
+    }
+    THERE.store(true, Ordering::Relaxed);
+    let _there = There;
+    match crate::moon::straight(&format!("{place}: {said}")) {
+        Ok(_) => (200, crate::moon::transcript().iter().rev().find(|m| m["role"] == "assistant").and_then(|m| m["text"].as_str().or(m["content"].as_str())).unwrap_or("").chars().take(600).collect()),
+        Err(e) => (500, e.chars().take(600).collect()),
+    }
+}
+
+/// Set by hand on the page: written at once, no model asked.
+fn set_there(a: &Value) -> (u16, String) {
+    if crate::moon::working() {
+        return (409, t("Şu an sayfayı değiştiriyorum. Bitince yeniden dene.", "I am changing the page. Try again when I am done."));
+    }
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.guard();
+    let done = || -> Result<(), String> {
+        let (site, dir) = VIEW.guard().as_ref().filter(|v| v.done).and_then(|v| Some((v.site.clone(), v.dir.clone()?))).ok_or_else(|| t("Bu sayfa henüz bitmedi.", "This page is not finished yet."))?;
+        let print = print_of(&dir, &site);
+        let mut k = Kept { site, dir, task: LAST.guard().as_ref().map_or(0, |k| k.task), print };
+        if !untouched(&k) {
+            return Err(t("Bu dosya dışarıda değiştirilmiş; üstüne yazmadım.", "This file was changed elsewhere; I did not write over it."));
+        }
+        set::put(&mut k.site.sets, a)?;
+        k.print = write(&k.dir, &k.site)?;
+        show(&k.site, Some(&k.dir), true);
+        *LAST.guard() = Some(k);
+        Ok(())
+    };
+    done().map_or_else(|e| (400, e), |()| (200, String::new()))
 }
 
 // ---- the preview ----
@@ -1100,10 +1566,24 @@ fn serve(c: TcpStream, port: u16, key: &str) -> std::io::Result<()> {
         }
         head.extend_from_slice(&buf[..n]);
     }
+    let end = head.windows(4).position(|w| w == b"\r\n\r\n").map_or(head.len(), |i| i + 4);
+    let mut sent = head.split_off(end);
     let head = String::from_utf8_lossy(&head).into_owned();
+    let field = |n: &str| head.lines().skip(1).filter_map(|l| l.split_once(':')).find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|x| x.1.trim().to_string()).unwrap_or_default();
+    let (origin, long) = (field("origin"), field("content-length").parse::<usize>().unwrap_or(0));
     let mut lines = head.lines();
     let first: Vec<&str> = lines.next().unwrap_or("").split(' ').collect();
-    let host = lines.find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("host")).map(|x| x.1.trim().to_string())).unwrap_or_default();
+    let host = field("host");
+    // (what came along is read before the answer: a connection closed over unread bytes takes the answer with it)
+    if long <= 6000 {
+        while sent.len() < long {
+            let n = c.read(&mut buf)?;
+            if n == 0 {
+                return Ok(());
+            }
+            sent.extend_from_slice(&buf[..n]);
+        }
+    }
     let mut say = |code: &str, kind: &str, csp: &str, body: &[u8]| -> std::io::Result<()> {
         write!(c, "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\nContent-Security-Policy: {csp}\r\n\r\n", body.len())?;
         c.write_all(body)?;
@@ -1112,9 +1592,20 @@ fn serve(c: TcpStream, port: u16, key: &str) -> std::io::Result<()> {
     const SHUT: &str = "default-src 'none';frame-ancestors 'none'";
     let at = first.get(1).copied().unwrap_or("");
     let rest = at.strip_prefix('/').and_then(|p| p.strip_prefix(key)).and_then(|p| p.strip_prefix('/'));
-    let (Some(rest), true, true) = (rest, first.first() == Some(&"GET"), host == format!("127.0.0.1:{port}")) else {
+    let (Some(rest), true) = (rest, host == format!("127.0.0.1:{port}")) else {
         return say("404 Not Found", "text/plain", SHUT, b"");
     };
+    // what the user points at and says on the page: only from the page itself, by its address and by where it was sent from
+    if first.first() == Some(&"POST") && matches!(rest, "point" | "say" | "set") && origin == format!("http://{host}") && long <= 6000 {
+        let a: Value = serde_json::from_slice(&sent).unwrap_or_default();
+        let said: String = s(&a, "said").trim().chars().take(1000).collect();
+        let (code, back) = if rest == "set" { set_there(&a) } else if rest == "point" { (200, point_at(s(&a, "part"), s(&a, "words"))) } else if said.is_empty() { (400, String::new()) } else { ask_there(s(&a, "part"), s(&a, "words"), &said) };
+        let code = match code { 200 => "200 OK", 409 => "409 Conflict", 400 => "400 Bad Request", _ => "500 Internal Server Error" };
+        return say(code, "application/json", SHUT, json!({"said": back}).to_string().as_bytes());
+    }
+    if first.first() != Some(&"GET") {
+        return say("404 Not Found", "text/plain", SHUT, b"");
+    }
     let (what, query) = rest.split_once('?').unwrap_or((rest, ""));
     if what.is_empty() {
         let mut n = [0u8; 16];
@@ -1123,6 +1614,9 @@ fn serve(c: TcpStream, port: u16, key: &str) -> std::io::Result<()> {
         let Some(html) = preview(&nonce) else { return say("404 Not Found", "text/plain", SHUT, b"") };
         *SEEN.guard() = Some(std::time::Instant::now() + Duration::from_secs(4));
         return say("200 OK", "text/html; charset=utf-8", &format!("default-src 'none';img-src 'self' data:;style-src 'unsafe-inline';font-src data:;script-src 'nonce-{nonce}';connect-src 'self';base-uri 'none';form-action 'none';frame-ancestors 'none'"), html.as_bytes());
+    }
+    if what == "asks" {
+        return say("200 OK", "application/json", SHUT, json!({"asks": ASKS.load(Ordering::Relaxed)}).to_string().as_bytes());
     }
     if what == "live" {
         let have: u64 = query.strip_prefix("v=").and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1136,7 +1630,7 @@ fn serve(c: TcpStream, port: u16, key: &str) -> std::io::Result<()> {
             }
             g = TURN.wait_timeout(g, left).map_or_else(|e| e.into_inner().0, |x| x.0);
         }
-        let body = g.as_ref().map(|v| { let p = build(&v.site, &shown); json!({"v": v.v, "done": v.done, "look": look(&v.site), "title": p.title, "html": p.body}) }).unwrap_or(json!({"v": have}));
+        let body = g.as_ref().map(|v| { let p = build(&v.site, &shown); json!({"v": v.v, "done": v.done, "look": look(&v.site), "title": p.title, "html": p.body, "sets": v.site.sets, "css": set::css(&v.site.sets, v.site.design == OWN.name)}) }).unwrap_or(json!({"v": have}));
         drop(g);
         *SEEN.guard() = Some(std::time::Instant::now() + Duration::from_secs(4));
         return say("200 OK", "application/json", SHUT, body.to_string().as_bytes());
@@ -1156,16 +1650,17 @@ fn shown(f: &str) -> Option<String> {
 }
 /// What cannot change without the page being loaded again.
 fn look(s: &Site) -> String {
-    format!("{} {} {}", s.name, look_of(s).name, s.color)
+    format!("{} {} {} {} {}", s.name, look_of(s).name, s.color, s.form, &blake3::hash(s.css.as_bytes()).to_hex()[..8])
 }
 fn preview(nonce: &str) -> Option<String> {
     let mut g = VIEW.guard();
     let v = g.as_mut()?;
     let p = build(&v.site, &shown);
-    let first = std::mem::take(&mut v.new);
+    // a page that is whole is shown whole: only one that is still being written is written before the eyes
+    let first = std::mem::take(&mut v.new) && !v.done;
     Some(format!(
-        "<!doctype html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"icon\" href=\"data:,\"><title>{}</title><style>\n{}\n</style></head><body data-design=\"{}\" data-seed=\"{}\" data-v=\"{}\" data-look=\"{}\" data-show=\"{}\">{}<script type=\"text/plain\" id=\"plain\">{}</script><script nonce=\"{nonce}\">{MOVES}</script><script nonce=\"{nonce}\">{LIVE}</script></body></html>",
-        p.lang, esc(&p.title), p.style, p.design, p.seed, v.v, esc(&look(&v.site)), u8::from(first), p.body, p.body.replace("</script", "<\\/script")
+        "<!doctype html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"icon\" href=\"data:,\"><title>{}</title><style>\n{}\n</style><style id=\"sets\">{}</style></head><body {} data-v=\"{}\" data-look=\"{}\" data-done=\"{}\" data-show=\"{}\" data-sets=\"{}\">{}<script type=\"text/plain\" id=\"plain\">{}</script><script nonce=\"{nonce}\">{MOVES}</script><script nonce=\"{nonce}\">{LIVE}</script></body></html>",
+        p.lang, esc(&p.title), p.style, set::css(&v.site.sets, v.site.design == OWN.name), p.attrs, v.v, esc(&look(&v.site)), u8::from(v.done), u8::from(first), esc(&serde_json::to_string(&v.site.sets).unwrap_or_default()), p.body, p.body.replace("</script", "<\\/script")
     ))
 }
 
@@ -1240,15 +1735,10 @@ pub(crate) fn coming(name: &str, args: &str) {
     let Some(a) = so_far(args) else { return };
     // the last line is still being written, and half of "**" or of a link is none
     if name == "site_make" {
-        let mut site = from_args(&a);
+        let site = from_args(&a);
         let (top, parts) = read(&site.text);
         if top.title.is_empty() || (parts.is_empty() && top.paras.is_empty()) {
             return;
-        }
-        // which design it is must not change with every word
-        let begun = VIEW.guard().as_ref().filter(|v| !v.done && v.site.name == site.name).map(|v| (v.site.design.clone(), v.site.color.clone()));
-        if let Some((d, c)) = begun.filter(|_| s(&a, "design").is_empty()) {
-            (site.design, site.color) = (d, c);
         }
         show(&site, None, false);
     } else if !s(&a, "text").is_empty() && !s(&a, "section").is_empty() {
@@ -1275,7 +1765,6 @@ mod tests {
         assert_eq!(p[0].items[1], Item { title: "Flat white".into(), text: "çift shot".into(), price: "120 TL".into() });
         assert_eq!((p[0].items[2].title.as_str(), p[0].items[2].price.as_str()), ("Limonlu kek", "85 ₺"));
         assert_eq!((p[4].quote.as_str(), p[4].by.as_str()), ("Mahallenin en iyi kahvesi burada.", "Ayşe"));
-        assert_eq!(suits(CAFE), "atelier");
         // a table, a fence and a page of HTML say the same
         let (_, t) = read("```markdown\n# A\n## Menu\n| Name | Price |\n|---|---|\n| Tea | $2 |\n| Cake | $4 |\n```");
         assert_eq!((kind_of(&t[0]), t[0].items.len(), t[0].items[0].price.as_str()), (Kind::Menu, 2, "$2"));
@@ -1286,8 +1775,8 @@ mod tests {
     #[test]
     fn nothing_in_the_words_can_run() {
         let bad = "# <script>alert(1)</script>\n<img src=x onerror=alert(1)> [x](javascript:alert(1)) [y](https://a.b/\"onmouseover=1)\n## \"><b>\n- a\" onclick=\"x: <i>b</i> | 5 TL\n![\" onerror=\"x](images/a.png)";
-        for d in DESIGNS {
-            let h = build(&Site { name: "<b>".into(), design: (*d).into(), color: String::new(), text: bad.into() }, &placed).body;
+        for d in DESIGNS.iter().chain(&["own"]) {
+            let h = build(&Site { name: "<b>".into(), design: (*d).into(), text: bad.into(), ..Site::default() }, &placed).body;
             assert!(!h.contains("<script") && !h.contains("<img src=x") && !h.contains("javascript:") && !h.contains("<i>") && !h.contains("\" onerror") && !h.contains("\" onclick") && !h.contains("\"onmouseover"), "{d}: {h}");
         }
         let f = file_of(&Site { name: "A".into(), text: CAFE.into(), ..Site::default() }, &placed);
@@ -1312,7 +1801,7 @@ mod tests {
 
     #[test]
     fn one_part_changes_and_the_rest_stays() {
-        let s0 = Site { name: "Kahve".into(), design: "atelier".into(), color: String::new(), text: CAFE.into() };
+        let s0 = Site { name: "Kahve".into(), design: "atelier".into(), text: CAFE.into(), ..Site::default() };
         let c = |a: Value| changed(&s0, &a);
         let (n, _) = c(json!({"section": "menu", "text": "- Çay: demli | 30 TL"})).unwrap();
         let (_, p) = read(&n.text);
@@ -1328,6 +1817,87 @@ mod tests {
         assert!(c(json!({"section": "yok", "remove": true})).unwrap_err().contains("Menü"));
         assert!(c(json!({"old": "olmayan", "new": "x"})).is_err() && c(json!({"text": "yalnız"})).unwrap_err().contains("section"));
         assert_eq!(c(json!({"design": "gazete", "color": "mavi"})).unwrap().0.design, "paper");
+        // what there is no ready look for is written by the model, and said so
+        let e = c(json!({"style": "cam gibi buzlu"})).unwrap_err();
+        assert!(e.starts_with("NOTHING was changed") && e.contains("#menu (.items>li"), "{e}");
+        let own = Site { design: "own".into(), form: Form::read("tone=ivory").text(), ..s0.clone() };
+        let (n, did) = changed(&own, &json!({"style": "halftone yap"})).unwrap();
+        assert!(n.form.contains("over=dots") && n.form.contains("art=dots") && n.form.contains("tone=ivory") && did.contains("over dots"), "{} {did}", n.form);
+        // a rule for what is not there would be told as done
+        let e = changed(&own, &json!({"css": ".hero-glow{color:red}"})).unwrap_err();
+        assert!(e.contains("no .hero-glow on the page"), "{e}");
+        let glow = changed(&own, &json!({"css": ".top button, a.button:hover{box-shadow:0 0 20px red}\n#menu .items>li:nth-child(2) h3{color:red}\n@media (max-width:600px){.zz{color:red}}"})).unwrap().0;
+        assert!(glow.css.starts_with(".top .btn, .btn:hover{box-shadow"), "{}", glow.css);
+        let two = changed(&own, &json!({"color": "siyah ve kırmızı"})).unwrap().0;
+        assert!(two.color == "#d8322c" && two.second == "none" && two.form == own.form && changed(&own, &json!({"style": "kırmızı"})).unwrap().0.form == own.form);
+        assert_eq!((second_of("mavi ve sarı").as_deref(), second_of("koyu mavi")), (Some("#2b6be4"), None));
+        let red = Site { css: ".top{background:red}\n#menu h2{color:red}".into(), ..own.clone() };
+        assert_eq!(changed(&red, &json!({"style": "halftone"})).unwrap().0.css, "#menu h2{color:red}");
+        assert!(changed(&own, &json!({"style": "bambaşka bir şey"})).unwrap().0.form != own.form);
+        // the picture at the top goes, with the ground that was given to it; a ground given to the opening is not hidden under the picture
+        let dotted = Site { css: ".top{background:radial-gradient(#000 25%,red 26%);color:white}\n#menu h2{color:red}".into(), ..s0.clone() };
+        assert!(build(&dotted, &placed).style.contains(".top .art>*{display:none}"));
+        let (n, did) = changed(&dotted, &json!({"section": "top", "remove": true})).unwrap();
+        assert!(n.css == "#menu h2{color:red}" && set::css(&n.sets, true).contains(".top .art{display:none}") && n.text == s0.text && did.contains("picture"), "{} {did}", n.css);
+        assert!(set::css(&c(json!({"section": "bar", "remove": true})).unwrap().0.sets, true).contains(".bar{display:none}"));
+        // its look: another one, and rules that only paint
+        let (n, _) = c(json!({"style": "koyu ve lacivert, daktilo yazısı"})).unwrap();
+        assert!(n.design == "own" && n.form.contains("tone=night") && n.form.contains("type=mono") && n.color == color_of("koyu lacivert").unwrap() && n.text == s0.text, "{} {}", n.form, n.color);
+        let (n, _) = c(json!({"css": "#menu h2{text-align:center}"})).unwrap();
+        assert!(build(&n, &placed).style.ends_with("#menu h2{text-align:center}"));
+        for bad in ["</style><script>x</script>", "a{background:url(http://x)}", "@import 'x';a{}", "a{color:red", "\\75rl(x){}"] {
+            assert!(c(json!({"css": bad})).is_err() && !build(&Site { css: bad.into(), ..s0.clone() }, &placed).style.contains(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_poor_page_is_gone_over() {
+        crate::guard::new_turn();
+        let s = |name: &str, text: &str| Site { name: name.into(), text: text.into(), ..Site::default() };
+        let w = weak(&s("Mırnav", "# Mırnav\nSıcak.\n## Hakkımızda\nİyi.\n## Köşeler\n- Oturma\n- Menü\n- Fotoğraf\n## Saatler\nHer gün 10:00 - 22:00, giriş 50 TL, 20+ kedi, 2019 yılından beri"));
+        assert!(w.len() == 4 && w[0].contains("headline") && w[1].contains("Hakkımızda") && w[2].contains("Köşeler") && ["10:00", "22:00", "50 TL", "20+"].iter().all(|x| w[3].contains(x)) && !w[3].contains("2019"), "{w:?}");
+        assert!(made_up("# X\n## Yaz\nBize info@mirnav.com ya da 0216 XXX XX yaz").len() == 2);
+        assert_eq!(plain_marks("# Kedi evi 🐱\n📍 Kadıköy\n- 📞 Telefon: 0216\n1️⃣ Bir – ok ★", true), "# Kedi evi\n- Adres: Kadıköy\n- Telefon: 0216\n1 Bir – ok ★");
+        assert!(weak(&s("Mırnav", "# On iki kedi, bir soba\nOtur, biri gelir.\n## Kimler var\n- Paşa: soba başını bırakmaz\n- Limon: çanta sever")).is_empty());
+    }
+
+    #[test]
+    fn a_newer_foolmoon_does_not_take_its_own_page_for_somebody_elses() {
+        let d = std::env::temp_dir().join(format!("fm-print-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let site = Site { name: "Ev".into(), text: "# Ev\nBir söz.".into(), design: "own".into(), ..Site::default() };
+        let print = write(&d, &site).unwrap();
+        assert_eq!(print_of(&d, &site), print);
+        // written by an older one, which kept no print and wrote the page in another way
+        std::fs::write(d.join("site.json"), serde_json::to_string(&site).unwrap()).unwrap();
+        std::fs::write(d.join("index.html"), "<p>older</p>").unwrap();
+        let k = |print| Kept { site: site.clone(), dir: d.clone(), task: 0, print };
+        assert!(untouched(&k(print_of(&d, &site))));
+        // worked on since: that one is asked about
+        write(&d, &site).unwrap();
+        std::fs::write(d.join("index.html"), "<p>mine</p>").unwrap();
+        assert!(!untouched(&k(print_of(&d, &site))));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn a_site_is_known_by_its_name() {
+        assert!(is_named("Mırnav Kedi Kafesi", &["mirnav", "sitesini", "ac"]) && is_named("Son Işık", &["isik", "sitesi"]));
+        assert!(!is_named("Mırnav Kedi Kafesi", &["hurriyet", "sitesini", "ac"]));
+        assert!(named("Mırnav için bir site yap").is_none());
+    }
+
+    #[test]
+    fn boxes_leave_no_hole() {
+        for n in 1..=14 {
+            let mut row = 0;
+            for i in 0..n {
+                row += box_of(i, n);
+                assert!(row <= 6, "{i} of {n}");
+                row %= 6;
+            }
+            assert_eq!(row, 0, "{n} boxes");
+        }
     }
 
     #[test]
@@ -1366,6 +1936,38 @@ mod tests {
         for (p, h) in [("/".to_string(), host), (format!("/{key}/"), "evil.example"), (format!("/{key}/images/../site.json"), host), (format!("/{key}/images/..%5Csite.json"), host), (format!("/{key}/site.json"), host)] {
             assert!(get(p.clone(), h).starts_with("HTTP/1.1 404"), "{p}");
         }
+        // a place on the page is pointed at, by the page and by nothing else
+        let post = |from: &str, what: &str, body: &str| {
+            let mut c = TcpStream::connect(host).unwrap();
+            write!(c, "POST /{key}/{what} HTTP/1.1\r\nHost: {host}\r\nOrigin: {from}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            let mut out = Vec::new();
+            c.read_to_end(&mut out).unwrap();
+            String::from_utf8_lossy(&out).into_owned()
+        };
+        let here = format!("http://{host}");
+        assert!(post("https://evil.example", "point", r#"{"part":"menu"}"#).starts_with("HTTP/1.1 404") && pointed().is_none());
+        assert!(post(&here, "say", r#"{"part":"menu","said":" "}"#).starts_with("HTTP/1.1 400"));
+        assert!(post(&here, "point", r#"{"part":"menu","words":"Flat  white"}"#).contains("Menü"));
+        let told = pointed().unwrap();
+        assert!(told.contains("section \"Menü\", on the words \"Flat white\"") && told.contains("Limonlu kek") && told.contains("selector #menu") && !told.contains('\n'), "{told}");
+        // set by hand: in the file at once, and it moves along when the part gets another title
+        // (another test may hold a turn just now, and the page is not written then)
+        let post = |from: &str, what: &str, body: &str| loop {
+            let r = post(from, what, body);
+            if !r.starts_with("HTTP/1.1 409") {
+                break r;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let r = post(&here, "set", r#"{"part":"menu","round":30,"align":"center"}"#);
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(std::fs::read_to_string(site.join("index.html")).unwrap().contains("#menu{text-align:center}"));
+        assert!(post(&here, "set", r#"{"part":"menu","round":"1px}body{display:none"}"#).starts_with("HTTP/1.1 400"));
+        run("t", "site_change", &json!({"section": "Menü", "new": "Tezgâhta"})).unwrap();
+        assert!(std::fs::read_to_string(site.join("index.html")).unwrap().contains("#tezgahta{text-align:center}"));
+        run("t", "site_change", &json!({"section": "Tezgâhta", "new": "Menü"})).unwrap();
+        post(&here, "point", r#"{"part":"yok"}"#);
+        assert!(pointed().is_none());
         run("t", "site_change", &json!({"section": "Bir söz", "text": "> \"Yine geleceğim, söz.\" — Can"})).unwrap();
         let news: Value = serde_json::from_str(get(format!("/{key}/live?v=0"), host).split_once("\r\n\r\n").unwrap().1).unwrap();
         assert!(news["html"].as_str().unwrap().contains("Yine geleceğim"));
@@ -1416,7 +2018,18 @@ mod tests {
             let text = std::fs::read_to_string(f.path()).unwrap();
             let (first, rest) = text.split_once('\n').unwrap();
             let v: Vec<&str> = first.split('|').map(str::trim).collect();
-            let site = Site { name: v[0].into(), design: v[1].into(), color: color_of(v[2]).unwrap_or_default(), text: rest.into() };
+            let mut site = Site { name: v[0].into(), design: v[1].into(), color: color_of(v[2]).unwrap_or_default(), text: rest.into(), ..Site::default() };
+            // "Ad | own | | tone=night type=serif": a look set by hand; without it one is chosen
+            match v.get(3).filter(|f| f.contains('=')) {
+                Some(f) => {
+                    site.form = f.to_string();
+                    if site.color.is_empty() {
+                        site.color = form::color("", &site.name, &[]);
+                    }
+                }
+                None if site.design == "own" => { site.style = v.get(3).unwrap_or(&"").to_string(); dress(&mut site, &[], None) }
+                None => {}
+            }
             std::fs::write(to.join(f.path().with_extension("html").file_name().unwrap()), file_of(&site, &|p| Some(p.to_string()))).unwrap();
         }
     }

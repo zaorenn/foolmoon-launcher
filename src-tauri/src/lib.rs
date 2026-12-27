@@ -534,6 +534,8 @@ fn stage(app: &AppHandle, what: &str) {
             }
             "widgets" => widgets::open(app),
             "setup" => open_onboarding(app),
+            "moon" => moon::init(app.clone()),
+            "keys" => winkey::install(app.clone()),
             "lyrics" => {
                 media::pretend();
                 lyricbox::song(app, true);

@@ -558,8 +558,8 @@ pub fn ensure(id: &str) -> Result<(), String> {
     WATCH.call_once(|| {
         std::thread::spawn(|| loop {
             std::thread::sleep(Duration::from_secs(30));
-            // without a request for the minutes Settings picks (res.rs), its memory goes back
-            if loaded().is_some() && crate::res::idle().is_some_and(|d| now().saturating_sub(LAST_USE.load(Ordering::Relaxed)) > d.as_secs()) {
+            // without a request for as long as res.rs says, its memory goes back
+            if loaded().is_some() && crate::res::model_rests(Duration::from_secs(now().saturating_sub(LAST_USE.load(Ordering::Relaxed)))) {
                 stop();
             }
         });

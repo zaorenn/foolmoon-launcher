@@ -4,7 +4,12 @@
 //! replay "Win down + that key" so every Win combination (Win+E, Win+Shift+S, Win+V, ...) still
 //! works. If Win is released on its own, Windows never saw it at all, so the Start menu cannot
 //! open, and we toggle the launcher instead. Kept down for a moment it opens Start: MoonFiles' where
-//! its dock is there, else Windows' own. Ctrl+Esc still opens Start too.
+//! its dock is there, else the launcher.
+//!
+//! Windows' own Start and its search do not open at all while FoolMoon runs, unless Settings ▸ Shortcuts leaves them to Windows:
+//! Ctrl+Esc is answered here, and where they come up another way (a click on Windows' own button, Win+S) they are closed and the
+//! launcher opens (`start_came`). Nothing of Windows is changed for that: it lasts as long as this process does, so after a crash
+//! the next press of Win is Windows' again. A FoolMoon that is there and does not answer gives it back too (`stuck`).
 //!
 //! Some of Windows' combinations are FoolMoon's while their switch is on (combos.rs): Win+Shift+S
 //! and Print Screen open the capture, Win+V the clipboard history. Windows never sees their last
@@ -412,13 +417,30 @@ pub fn press_combo(mods: u32, vk: u16) {
 /// the main thread is busy collapse into one, instead of opening and closing in a burst.
 static TOGGLE_PENDING: AtomicBool = AtomicBool::new(false);
 
-fn toggle() {
+/// Since when the window has not come that was asked for (GetTickCount).
+static TOGGLE_AT: AtomicU32 = AtomicU32::new(0);
+const STUCK_MS: u32 = 1500;
+/// The main thread has not answered for this long: FoolMoon hangs.
+fn is_stuck(pending: bool, asked: u32, now: u32) -> bool {
+    pending && now.wrapping_sub(asked) > STUCK_MS
+}
+fn stuck() -> bool {
+    is_stuck(TOGGLE_PENDING.load(Ordering::Acquire), TOGGLE_AT.load(Ordering::Relaxed), now_tick())
+}
+
+pub(crate) fn toggle() {
     if taught("tap") {
         return;
     }
     if TOGGLE_PENDING.swap(true, Ordering::AcqRel) {
+        // it hangs: the user still has a Start, Windows'
+        if stuck() {
+            #[cfg(not(test))]
+            tap_win();
+        }
         return;
     }
+    TOGGLE_AT.store(now_tick(), Ordering::Relaxed);
     #[cfg(test)]
     TOGGLES.fetch_add(1, Ordering::AcqRel);
     begin_opening();
@@ -462,7 +484,6 @@ const WM_HOOK_STATE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 8;
 /// The kill switch's own shortcut: Ctrl+Alt+Shift+F12, registered on the hook thread.
 const KILL_ID: i32 = 2;
 
-#[cfg(test)]
 fn now_tick() -> u32 {
     unsafe { windows::Win32::System::SystemInformation::GetTickCount() }
 }
@@ -942,6 +963,61 @@ unsafe fn task_key(down: bool) -> bool {
     true
 }
 
+static ESC_HELD: AtomicBool = AtomicBool::new(false);
+/// Ctrl+Esc, Windows' other key for Start: ours while Windows' Start stays shut.
+unsafe fn start_key(down: bool) -> bool {
+    if !down {
+        return ESC_HELD.swap(false, Ordering::Relaxed);
+    }
+    if ESC_HELD.load(Ordering::Relaxed) {
+        return true;
+    }
+    let pressed = |k: VIRTUAL_KEY| (GetAsyncKeyState(k.0 as i32) as u16 & 0x8000) != 0;
+    if !shuts() || !pressed(VK_CONTROL) || pressed(VK_SHIFT) || pressed(VK_MENU) || WIN_PHYS.load(Ordering::Relaxed) || FULLSCREEN_FRONT.load(Ordering::Relaxed) {
+        return false;
+    }
+    ESC_HELD.store(true, Ordering::Relaxed);
+    #[cfg(not(test))]
+    std::thread::spawn(crate::winshell::open_start);
+    true
+}
+/// Windows' Start is kept shut now: not while the hook is off, Win is left to Windows, or FoolMoon hangs.
+fn shuts() -> bool {
+    ENABLED.load(Ordering::Relaxed) && PAUSE.load(Ordering::Relaxed) == 0 && crate::combos::start_shut() && !stuck()
+}
+/// Windows' own Start menu or search, by its program.
+fn is_start(exe: &str) -> bool {
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or_default();
+    ["StartMenuExperienceHost.exe", "SearchHost.exe", "SearchApp.exe"].iter().any(|x| name.eq_ignore_ascii_case(x))
+}
+/// Windows' Start or search came to the front some other way: it is closed, and the launcher comes in its place.
+fn start_came(front: windows::Win32::Foundation::HWND) {
+    let starts = |h| crate::procs::exe_of_window(h).is_some_and(|e| is_start(&e));
+    if !shuts() || !starts(front) {
+        return;
+    }
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let mut shut = false;
+        for _ in 0..12 {
+            // (Esc only ever goes to Start itself)
+            if !starts(crate::fg::front_now()) {
+                shut = true;
+                break;
+            }
+            send(&[key(VK_ESCAPE.0, 0, KEYBD_EVENT_FLAGS(0)), key(VK_ESCAPE.0, 0, KEYEVENTF_KEYUP)]);
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        if shut && !LAUNCHER_UP.load(Ordering::Acquire) {
+            toggle();
+        }
+        BUSY.store(false, Ordering::Release);
+    });
+}
+
 /// The hook, timed: an answer that takes too long is how Windows comes to drop a hook.
 unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let t0 = std::time::Instant::now();
@@ -994,7 +1070,7 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
                 return LRESULT(1);
             }
         }
-        if !injected && vk == VK_ESCAPE.0 && task_key(down) {
+        if !injected && vk == VK_ESCAPE.0 && (task_key(down) || start_key(down)) {
             return LRESULT(1);
         }
         if !injected {
@@ -1298,6 +1374,7 @@ pub fn install(app: AppHandle) {
 /// Called between two messages of the hook's own thread.
 unsafe extern "system" fn front_changed(_: windows::Win32::UI::Accessibility::HWINEVENTHOOK, _: u32, front: windows::Win32::Foundation::HWND, _: i32, _: i32, _: u32, _: u32) {
     crate::settings::front_changed(front);
+    start_came(front);
 }
 
 #[cfg(test)]
@@ -1317,6 +1394,13 @@ mod tests {
         assert_eq!(typed(2, &['^' as u16, 'x' as u16]), None);
     }
     use std::time::Duration;
+
+    #[test]
+    fn windows_start_is_known_and_given_back_by_one_that_hangs() {
+        assert!(is_start(r"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe") && is_start("searchhost.exe"));
+        assert!(!is_start(r"C:\Program Files\Everything\Everything.exe") && !is_start(""));
+        assert!(!is_stuck(false, 0, 9000) && !is_stuck(true, 8000, 9000) && is_stuck(true, 7000, 9000) && is_stuck(true, u32::MAX - 1000, 1000));
+    }
 
     #[test]
     fn a_key_the_first_hook_was_not_called_for_is_told_from_one_it_was() {

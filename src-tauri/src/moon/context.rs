@@ -11,7 +11,8 @@ use super::*;
 pub(super) fn context_for(need: u64, max: u64, fixed: u64, vram_mb: u64) -> u64 {
     let step = |n: u64| n.div_ceil(4096) * 4096;
     let want = if fixed > 0 {
-        fixed.max(step(need))
+        // (past the size chosen there is room to grow: not loaded anew with every few sentences)
+        if need > fixed { step(need * 5 / 4) } else { fixed }
     } else {
         let (floor, roof) = match vram_mb {
             v if v >= 20_000 => (32_768, 131_072),
@@ -24,6 +25,11 @@ pub(super) fn context_for(need: u64, max: u64, fixed: u64, vram_mb: u64) -> u64 
     if max > 0 { want.min(max) } else { want }
 }
 
+/// Whether a model that is loaded with `now` can stay as it is. `ours`: FoolMoon loaded it under the size Settings asks for now.
+pub(super) fn stays(now: u64, need: u64, want: u64, fixed: u64, ours: bool) -> bool {
+    now == want || (now >= need && (fixed == 0 || ours))
+}
+
 /// LM Studio loads a model on demand with a short context (often 4K or 8K tokens), and
 /// MoonAgent's instructions and tools alone take about that much. A longer request is refused
 /// ("exceeds the available context size") or cut without a word, and the model answers nonsense.
@@ -34,6 +40,8 @@ pub(super) fn context_for(need: u64, max: u64, fixed: u64, vram_mb: u64) -> u64 
 /// wait for each other instead of loading twice.
 pub(super) fn ensure_context(base: &str, model: &str, need: u64) {
     static LOADING: Mutex<()> = Mutex::new(());
+    // what was loaded here last, and the size Settings asked for then
+    static OURS: Mutex<Option<(String, u64)>> = Mutex::new(None);
     if !base.starts_with("http://127.0.0.1:1234/") {
         return;
     }
@@ -63,7 +71,7 @@ pub(super) fn ensure_context(base: &str, model: &str, need: u64) {
     let fixed = crate::settings::stored().moon_ctx as u64;
     let want = context_for(need, info["max_context_length"].as_u64().unwrap_or(0), fixed, crate::models::pc().vram_mb);
     match loaded {
-        Some(c) if c >= need && (fixed == 0 || c == want) => return,
+        Some(c) if stays(c, need, want, fixed, OURS.guard().as_ref().is_some_and(|o| o.0 == model && o.1 == fixed)) => return,
         _ => {}
     }
     let Some(lms) = lms_exe() else { return };
@@ -90,7 +98,15 @@ pub(super) fn ensure_context(base: &str, model: &str, need: u64) {
     let key = model.split(':').next().unwrap_or(model);
     let files = lms_size_mb(&lms, key).unwrap_or(crate::models::pc().vram_mb / 2);
     crate::res::room_for_model(files + overhead_mb(want));
-    let ok = lms_run(&["load", key, "-c", &want.to_string(), "--ttl", "3600", "--identifier", model, "-y"]);
+    let (size, ttl) = (want.to_string(), crate::res::model_keep().map(|d| d.as_secs().to_string()));
+    let mut args = vec!["load", key, "-c", &size, "--identifier", model, "-y"];
+    if let Some(t) = &ttl {
+        args.extend(["--ttl", t]);
+    }
+    let t0 = std::time::Instant::now();
+    let ok = lms_run(&args);
+    *OURS.guard() = Some((model.to_string(), fixed));
+    crate::logs::write("foolmoon", &format!("moon: {model} loaded with {want} in {} ms ({}, {need} needed)", t0.elapsed().as_millis(), loaded.map_or("it was not loaded".into(), |c| format!("it had {c}"))));
     let now = get_json(&format!("{root}/api/v0/models/{model}")).and_then(|v| v["loaded_context_length"].as_u64()).unwrap_or(0);
     if shown {
         tool_done(&id, ok && now >= need, &format!("{now}"));
@@ -147,7 +163,12 @@ pub fn warm() {
         if crate::settings::stored().moon_order.first().is_some_and(|w| w != order::PC && !crate::servers::is_custom(w)) {
             return;
         }
-        let Some((base, model)) = pick(&detect()) else { return };
+        // its server too, when it is not up yet: that is the longer half of the wait
+        let mut providers = detect();
+        if start_for_request(&providers) {
+            providers = detect();
+        }
+        let Some((base, model)) = pick(&whole_list(providers)) else { return };
         if base == crate::engine::BASE {
             if !crate::engine::ready_for(&model) && crate::engine::ensure(&model).is_err() {
                 return;

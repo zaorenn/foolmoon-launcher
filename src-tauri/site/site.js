@@ -12,12 +12,89 @@
   const sheet = (box, draw) => {
     const c = D.createElement('canvas'), g = c.getContext('2d'); box.append(c);
     const fit = () => { const w = box.clientWidth, h = box.clientHeight, k = Math.min(devicePixelRatio || 1, 2); if (!w || !h) return; c.width = w * k; c.height = h * k; g.setTransform(k, 0, 0, k, 0, 0); draw(g, w, h); };
-    new ResizeObserver(fit).observe(box); fit(); return fit;
+    new ResizeObserver(fit).observe(box); D.fonts?.ready.then(fit); fit(); return fit;
   };
   const rgb = c => { const t = D.createElement('canvas').getContext('2d', { willReadFrequently: true }); t.fillStyle = c; t.fillRect(0, 0, 1, 1); return [...t.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), col = (c, o = 1) => `rgba(${c.map(Math.round)},${o})`;
 
+  /* what the page is about, as one flat shape in a square of a hundred */
+  const O = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`, round = (n, f) => 'M' + Array.from({ length: n }, (_, i) => f(i, i / n * 6.2832 - 1.5708).map(v => v.toFixed(1)).join(' ')).join('L') + 'z';
+  const SHAPE = {
+    cup: 'M18 30h54v30a22 22 0 0 1-22 22H40a22 22 0 0 1-22-22zM76 36h5a13 13 0 0 1 0 26h-5v-8h4a5 5 0 0 0 0-10h-4zM12 86h66v6H12zM34 8h6v14h-6zM50 8h6v14h-6z',
+    leaf: 'M50 4C86 26 90 68 50 96 10 68 14 26 50 4zM48 30h4v54h-4z',
+    vinyl: O(50, 50, 45) + O(50, 50, 17) + O(50, 50, 5),
+    paw: O(19, 46, 10) + O(39, 25, 12) + O(62, 25, 12) + O(82, 46, 10) + 'M50 48c17 0 29 17 27 31-2 12-14 11-27 11s-25 1-27-11c-2-14 10-31 27-31z',
+    book: 'M6 22c17-6 31-4 41 4v60c-10-8-24-10-41-4zM94 22c-17-6-31-4-41 4v60c10-8 24-10 41-4z',
+    weight: 'M4 38h11v24H4zM18 26h15v48H18zM36 45h28v10H36zM67 26h15v48H67zM85 38h11v24H85z',
+    house: 'M50 8L94 46H82v44H60V62H40v28H18V46H6z',
+    camera: 'M6 28h21l8-13h30l8 13h21v56H6z' + O(50, 55, 20) + O(50, 55, 11),
+    flower: Array.from({ length: 5 }, (_, i) => O(50 + 29 * Math.sin(i * 1.2566), 50 - 29 * Math.cos(i * 1.2566), 16)).join('') + O(50, 50, 11),
+    gear: round(48, (i, a) => { const r = i % 6 < 3 ? 47 : 35; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)]; }) + O(50, 50, 15),
+    wave: [22, 46, 70].map(y => `M2 ${y}c16-17 32-17 48 0s32 17 48 0v13c-16 17-32 17-48 0s-32-17-48 0z`).join(''),
+    plane: 'M96 6L4 44l28 12 9 36 15-21 23 14zM36 55l44-36-34 44-3 14z',
+    fork: 'M22 6h6v27h5V6h6v27h5V6h6v34c0 9-6 13-10 14v40h-8V54c-4-1-10-5-10-14zM64 6c14 5 18 24 16 44h-8v44h-8z',
+    tooth: 'M26 9c10-4 16 2 24 2s14-6 24-2c17 6 15 29 9 43-4 10-4 40-14 40S62 64 50 64 41 92 31 92 21 62 17 52C11 38 9 15 26 9z',
+    car: 'M4 58l12-6 13-22h38l17 22 12 4v20H86a11 11 0 0 0-22 0H37a11 11 0 0 0-22 0H4zM35 36l-8 15h20V36zM52 36v15h22L63 36z' + O(26, 77, 8) + O(75, 77, 8),
+    star: round(10, (i, a) => { const r = i % 2 ? 20 : 48; return [50 + r * Math.cos(a), 52 + r * Math.sin(a)]; }),
+    scissors: O(25, 77, 17) + O(25, 77, 8) + O(75, 77, 17) + O(75, 77, 8) + 'M31 62L68 6l8 5L44 68zM69 62L52 38l-6 9 10 21z',
+    code: 'M33 20L5 50l28 30 9-9-19-21 19-21zM67 20l28 30-28 30-9-9 19-21-19-21z',
+    pad: 'M28 26h44c17 0 26 46 15 50s-17-15-25-15H38c-8 0-14 19-25 15s-2-50 15-50zM29 36v7h-7v7h7v7h7v-7h7v-7h-7v-7z' + O(66, 50, 5) + O(76, 41, 5),
+    pillars: 'M50 6l42 20v8H8v-8zM16 40h12v36H16zM44 40h12v36H44zM72 40h12v36H72zM8 82h84v10H8z',
+    heart: 'M50 90C10 60 4 42 9 28 17 7 42 10 50 29 58 10 83 7 91 28c5 14-1 32-41 62z',
+    hill: 'M2 86L36 20l17 30 11-16 34 52zM36 34l-8 16 8-4 7 5z',
+    wheat: 'M48 40h4v56h-4z' + [20, 38, 56].map(y => `M48 ${y + 18}C30 ${y + 18} 26 ${y + 6} 26 ${y - 4}c14 0 22 8 22 22zM52 ${y + 18}c18 0 22-12 22-22-14 0-22 8-22 22z`).join('') + 'M50 2c9 8 9 20 0 28-9-8-9-20 0-28z',
+  };
+  /* the page's own shape: that of what it is about, or the first letter of its name */
+  const shape = (g, x, y, s, c, turn = 0) => {
+    const p = SHAPE[D.body.dataset.icon]; g.save(); g.translate(x, y); g.rotate(turn); g.fillStyle = c;
+    if (p) { g.scale(s / 100, s / 100); g.translate(-50, -50); g.fill(new Path2D(p), 'evenodd'); }
+    else { const f = getComputedStyle(D.querySelector('h1') || D.body); g.font = `${f.fontWeight} ${s}px ${f.fontFamily}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText([...(D.querySelector('.name')?.textContent || 'A')][0].toLocaleUpperCase(), 0, s * .35); }
+    g.restore();
+  };
   const ART = {
+    /* the shape over and over, like the paper a shop wraps things in */
+    tiles(box) {
+      sheet(box, (g, w, h) => {
+        const n = Math.max(2, Math.round(h / 170)), s = h / n, cols = Math.ceil(w / s), left = (w - cols * s) / 2, C = [['--acc', '--on'], ['--alt', '--alta'], ['--ink', '--bg'], ['--c3', '--ink3']];
+        for (let y = 0; y < n; y++) for (let x = 0; x < cols; x++) { const k = perm[(x * 7 + y * 13) & 255], [b, f] = C[(x + y * (1 + (perm[2] * 2 | 0)) + (k > .8 ? 1 : 0)) % 4]; g.fillStyle = css(b); g.fillRect(left + x * s, y * s, s + 1, s + 1); shape(g, left + (x + .5) * s, (y + .5) * s, s * .58, css(f)); }
+      });
+    },
+    /* one of it, larger than the picture */
+    big(box) {
+      sheet(box, (g, w, h) => {
+        g.fillStyle = css('--acc'); g.fillRect(0, 0, w, h); const s = Math.min(w * 1.35, Math.max(w * .72, h * 1.16)), x = w * (.44 + perm[4] * .2), y = h * (.5 + perm[6] * .1), t = (perm[8] - .5) * .7;
+        shape(g, x + s * .07, y + s * .05, s, css('--c3'), t); shape(g, x, y, s, css('--on'), t);
+      });
+    },
+    /* it scattered, large and small, none on another */
+    scatter(box) {
+      sheet(box, (g, w, h) => {
+        g.fillStyle = css('--alt'); g.fillRect(0, 0, w, h); const C = ['--acc', '--alti', '--c3', '--alta'], put = [], m = Math.min(w, h);
+        for (let i = 0; i < 420 && put.length < 60; i++) { const r = m * (i < 30 ? .2 : i < 120 ? .1 : .05) * (.8 + perm[i & 511] * .5), x = perm[(i * 3 + 1) & 511] * w, y = perm[(i * 5 + 2) & 511] * h; if (put.some(p => Math.hypot(p[0] - x, p[1] - y) < p[2] + r * 1.08)) continue; put.push([x, y, r]); shape(g, x, y, r * 1.7, css(C[put.length % 4]), (perm[(i * 11) & 511] - .5) * 1.6); }
+      });
+    },
+    /* bands that run beside each other and never meet */
+    flow(box) {
+      sheet(box, (g, w, h) => {
+        g.fillStyle = css('--alt'); g.fillRect(0, 0, w, h); const n = 13, C = ['--acc', '--alti', '--acc', '--c3'], o = perm[3] * 60; g.lineCap = 'butt';
+        for (let i = -4; i < n + 4; i++) { g.strokeStyle = css(C[(i + 40) % 4]); g.lineWidth = h / n * (.2 + .5 * perm[(i + 30) & 255]); g.beginPath(); for (let x = -20; x <= w + 20; x += 8) { const y = (i + .5) / n * h + (noise(x / Math.max(w, 700) * 2.6 + o, 4) - .5) * h * .85 + (noise(x / Math.max(w, 700) * 5 + o, 9 + i * .045) - .5) * h * .16; x < 0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+      });
+    },
+    /* a photograph out of dots: light falling on a round body */
+    dots(box) {
+      sheet(box, (g, w, h) => {
+        g.fillStyle = css('--acc'); g.fillRect(0, 0, w, h); g.fillStyle = css('--on'); const s = Math.max(7, h / 58), R = Math.min(w, h) * .43, cx = w * (.4 + perm[1] * .2), cy = h * .5, lx = perm[2] > .5 ? -.5 : .5; g.beginPath();
+        for (let j = 0, y = s / 2; y < h + s; y += s * .866, j++) for (let x = j % 2 ? 0 : s / 2; x < w + s; x += s) { const X = (x - cx) / R, Y = (y - cy) / R, d = X * X + Y * Y; let v; if (d < 1) { const z = Math.sqrt(1 - d); v = .08 + .92 * Math.max(0, X * lx - Y * .55 + z * .62); } else v = Math.max(0, .46 - (y / h) * .5 + noise(x / 190, y / 150) * .16) * .62; const r = Math.min(.56, Math.sqrt(v) * .56) * s; if (r > .5) { g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); } }
+        g.fill();
+      });
+    },
+    /* rays out of one point */
+    rays(box) {
+      sheet(box, (g, w, h) => {
+        const x = w * (.15 + perm[1] * .7), y = h * (1.02 - perm[2] * .25), R = Math.hypot(w, h) * 1.2, C = ['--acc', '--alt', '--c3', '--alt'], n = 28 + (perm[5] * 3 | 0) * 4; for (let i = 0; i < n; i++) { g.fillStyle = css(C[i % 4]); g.beginPath(); g.moveTo(x, y); g.arc(x, y, R, i / n * 6.2832, (i + 1.02) / n * 6.2832); g.fill(); }
+        const r = Math.min(w, h) * .3; g.fillStyle = css('--ink'); g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); shape(g, x, y - r * .42, r * .8, css('--bg'));
+      });
+    },
     /* an engraving: hills under a sun, all of it lines that swell where it is dark */
     paper(box) {
       sheet(box, (g, w, h) => {
@@ -36,11 +113,11 @@
     /* a wall of flat shapes; a few of them turn now and then */
     poster(box) {
       const wall = D.createElement('div'); wall.className = 'wall'; box.append(wall);
-      const cols = 4, rows = Math.max(3, Math.round(cols * box.clientHeight / Math.max(1, box.clientWidth))), C = ['--acc', '--ink', '--c3', '--c4', '--bg'].map(n => `var(${n})`);
-      const K = ['circle(100% at 0 0)', 'polygon(0 0,100% 0,0 100%)', 'circle(50%)', 'inset(0 50% 0 0)', 'circle(50% at 50% 0)', 'polygon(0 0,100% 0,100% 25%,0 25%,0 50%,100% 50%,100% 75%,0 75%)', 'circle(50% at 100% 50%)'];
+      const cols = 4, rows = Math.max(3, Math.ceil(cols * box.clientHeight / Math.max(1, box.clientWidth))) + 1, C = ['--acc', '--ink', '--c3', '--c4', '--bg'].map(n => `var(${n})`);
+      const K = ['ellipse(100% 100% at 0 0)', 'polygon(0 0,100% 0,0 100%)', 'circle(closest-side)', 'inset(0 50% 0 0)', 'ellipse(50% 50% at 50% 0)', 'polygon(0 0,100% 0,100% 25%,0 25%,0 50%,100% 50%,100% 75%,0 75%)', 'ellipse(50% 50% at 100% 50%)'];
       let last = -1;
-      for (let i = 0; i < cols * rows; i++) { const e = D.createElement('i'); let b = rnd() * 5 | 0; if (b === last) b = (b + 1) % 5; last = b; const f = (b + 1 + (rnd() * 4 | 0)) % 5; e.style.cssText = `--b:${C[b]};--f:${C[f]};--k:${K[rnd() * K.length | 0]};--r:${(rnd() * 4 | 0) * 90}deg`; wall.append(e); }
-      wall.style.gridTemplateRows = `repeat(${rows},1fr)`;
+      for (let i = 0; i < cols * rows; i++) { const e = D.createElement('i'); let b = rnd() * 5 | 0; if (b === last) b = (b + 1) % 5; last = b; const f = (b + 1 + (rnd() * 4 | 0)) % 5; e.style.cssText = `--b:${C[b]};--f:${C[f]};--k:${K[rnd() * K.length | 0]};--r:${(rnd() * 4 | 0) * 90}deg;aspect-ratio:1`; wall.append(e); }
+      wall.style.cssText = 'grid-template-rows:none;overflow:hidden'; const size = () => { wall.style.gridAutoRows = box.clientWidth / cols + 'px'; }; new ResizeObserver(size).observe(box); size();
       if (!still) setInterval(() => { if (D.hidden) return; const e = wall.children[Math.random() * wall.children.length | 0]; e.style.setProperty('--r', (parseInt(e.style.getPropertyValue('--r')) + 90) + 'deg'); }, 1100);
     },
     /* a view through an arched window: sun, hills, and a branch in front */
@@ -91,9 +168,9 @@
   /* ---- what the page does ---- */
   let sky = null;
   const words = e => { if (!e || e.dataset.cut) return; e.dataset.cut = 1; e.innerHTML = e.innerHTML.split(/(\s+)/).map(w => w.trim() ? `<span class="w">${w}</span>` : w).join(''); };
-  const design = D.body.dataset.design;
+  const design = D.body.dataset.design, art = D.body.dataset.art || design;
   const dress = (root = D) => {
-    for (const box of $('.top:not(.pic) .art', root)) if (!box.firstChild && ART[design]) ART[design](box);
+    for (const box of $('.top:not(.pic) .art', root)) if (!box.firstChild && ART[art]) ART[art](box);
     if (design === 'plan') $('.top h1', root).forEach(words);
     $('.s-quote blockquote', root).forEach(words);
     move();

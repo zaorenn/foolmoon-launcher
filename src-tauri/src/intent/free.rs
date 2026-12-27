@@ -275,6 +275,7 @@ fn number_at(w: &[&str], i: usize) -> Option<(u32, usize)> {
 pub(super) fn percent(text: &str) -> Option<u32> {
     let w: Vec<&str> = text.split_whitespace().collect();
     let low = norm(text);
+    let said = |l: &[&str]| low.split(|c: char| !c.is_alphanumeric()).any(|x| l.contains(&x));
     if low.contains("dortte bir") || low.contains("ceyrek") {
         return Some(25);
     }
@@ -285,8 +286,9 @@ pub(super) fn percent(text: &str) -> Option<u32> {
         .filter(|&i| !matches!(norm(w[i]).as_str(), "bir" | "one" | "ona"))
         .find_map(|i| number_at(&w, i))
         .map(|(n, _)| n)
-        .or_else(|| ["yari", "half", "orta"].iter().any(|x| low.contains(x)).then_some(50))
-        .or_else(|| ["sonuna", "full", "en yuksek", "max", "tamamen"].iter().any(|x| low.contains(x)).then_some(100))
+        // (whole words: "halftone" is no half, and "ortala" no middle)
+        .or_else(|| said(&["yari", "yarisi", "yarisina", "yariya", "yarida", "yarim", "half", "halfway", "orta", "ortaya", "ortada", "ortasi", "ortasina", "middle"]).then_some(50))
+        .or_else(|| (low.contains("en yuksek") || said(&["sonuna", "full", "fulle", "max", "maks", "maximum", "maksimum", "maksimuma", "tamamen"])).then_some(100))
         .filter(|n| *n <= 100)
 }
 
@@ -433,6 +435,10 @@ mod tests {
             ("ses 33'te dursun", Some(33)),
             ("sesi dörtte bire getir", Some(25)),
             ("sesi ayarla", None),
+            ("sesi yarısına indir", Some(50)),
+            ("halftone yap", None),
+            ("başlığı ortala", None),
+            ("tam ekran yap, fullscreen", None),
             ("sesi 400 yap", None),
         ] {
             assert_eq!(percent(s), want, "{s}");

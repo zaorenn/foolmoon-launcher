@@ -3083,7 +3083,7 @@ pub fn think_over(text: &str) -> Option<String> {
 
 /// Can this be done on the spot?
 pub fn doable(text: &str) -> bool {
-    think_over(text).is_none() && (parse(text).is_some() || jobs::doable(text) || free::understood(text).is_some())
+    think_over(text).is_none() && (parse(text).is_some() || (!about_the_page(text) && (jobs::doable(text) || free::understood(text).is_some())))
 }
 
 /// Whether Luna's model knows what `text` asks for, and all of it is there to be done without another word.
@@ -3117,7 +3117,18 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
     if let Some(r) = jobs::plain(text) {
         return Some(r);
     }
-    parse(text).and_then(|i| act(i, text, depth)).or_else(|| jobs::done(text)).or_else(|| act(free::understood(text)?, text, depth))
+    parse(text).and_then(|i| act(i, text, depth)).or_else(|| if about_the_page(text) { None } else { jobs::done(text).or_else(|| act(free::understood(text)?, text, depth)) })
+}
+
+/// A site MoonAgent made is open before the user: "daha koyu yap", "biraz büyüt" is about that page, and a guess at a command of
+/// the PC would turn something else down and call it done. What names the sound, a reminder or the PC is still done on the spot.
+fn about_the_page(text: &str) -> bool {
+    crate::tools::site::open_now().is_some() && !names_the_pc(text)
+}
+fn names_the_pc(text: &str) -> bool {
+    norm(text).split(|c: char| !c.is_alphanumeric()).any(|w| {
+        ["sesi", "volume", "muzig", "muzik", "music", "sarki", "song", "alarm", "hatirlat", "remind", "uyandir", "zamanlay", "timer", "parlakl", "brightness", "bilgisayar", "windows", "computer", "spotify", "hava", "weather"].iter().any(|p| w.starts_with(p)) || matches!(w, "ses" | "sound" | "pc" | "mute")
+    })
 }
 
 /// The sound as it is now comes back when the user says they were understood wrongly.
