@@ -127,7 +127,7 @@ fn pdf_text(p: &Path) -> Result<String, String> {
         let img = image::load_from_memory(&draw(i).map_err(no)?).map_err(|e| e.to_string())?.to_rgba8();
         let (w, h) = img.dimensions();
         let mut bgra = img.into_raw();
-        bgra.chunks_exact_mut(4).for_each(|c| c.swap(0, 2));
+        bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|c| c.swap(0, 2));
         let lines = crate::computer::ocr(&crate::computer::Shot { w, h, bgra })?;
         out.push_str(&t(&format!("[Sayfa {}]\n", i + 1), &format!("[Page {}]\n", i + 1)));
         for l in lines {

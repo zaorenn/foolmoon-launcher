@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0-beta.31
+## 0.9.0-beta.32
 ### MoonAgent
 - Makes websites, and you watch it happen: "kafem için bir site yap", "build me a website for my band". The page opens in your browser at once, and MoonAgent's own pointer goes from place to place while the words appear. Ask for a change, "başlığı değiştir", "siteye fiyatlar bölümü ekle", "make it green", and the open page changes before your eyes. There are six designs, drawn for FoolMoon, that work on a phone as well. The site is one file in Documents\Sites that opens anywhere, with nothing loaded from the internet. "Geri al" takes back what was done.
 - Finds the right tool more often, with small models as well: it is told which one a sentence is about, mends what is nearly right in a request, and when something goes wrong it remembers what worked instead. What it learned stands in Settings ▸ MoonAgent, where you can delete it.

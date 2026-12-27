@@ -48,8 +48,10 @@ struct Kept {
 static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
 /// One at a time: a refresh token works once.
 static TURN: Mutex<()> = Mutex::new(());
-/// What the user gave along with a message, while FoolMoon runs: (the conversation, [the message, what came with it]).
-static GIVEN: Mutex<(String, Vec<(String, Vec<Value>)>)> = Mutex::new((String::new(), Vec::new()));
+/// A conversation, and [the message, what came with it].
+type Given = (String, Vec<(String, Vec<Value>)>);
+/// What the user gave along with a message, while FoolMoon runs.
+static GIVEN: Mutex<Given> = Mutex::new((String::new(), Vec::new()));
 /// The largest picture and the longest text it is given.
 const PICTURE: u64 = 12 << 20;
 const TEXT: usize = 200_000;

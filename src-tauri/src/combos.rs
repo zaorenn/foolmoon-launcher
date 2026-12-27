@@ -42,6 +42,7 @@ pub const ALL: [Combo; 11] = [
 /// Win kept down on its own opens Start (winkey.rs); its switch stands with the others'.
 pub const HOLD: &str = "hold";
 static HOLD_ON: AtomicBool = AtomicBool::new(true);
+#[cfg_attr(test, allow(dead_code))]
 pub fn hold_on() -> bool {
     HOLD_ON.load(Ordering::Relaxed)
 }

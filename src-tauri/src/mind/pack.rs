@@ -207,13 +207,16 @@ pub fn passes(m: &dyn Mind, sentences: &str) -> Result<(), String> {
     if asked == 0 { Err("check.jsonl: empty".into()) } else { Ok(()) }
 }
 
+/// Makes a model ready from its folder.
+pub type Open<'a> = &'a dyn Fn(&Path) -> Result<Arc<dyn Mind>, String>;
+
 /// Everything a look for a new model needs to know.
 pub struct Shelf<'a> {
     pub root: &'a Path,
     pub key: &'a str,
     pub app: &'a str,
     pub from: &'a dyn Source,
-    pub open: &'a dyn Fn(&Path) -> Result<Arc<dyn Mind>, String>,
+    pub open: Open<'a>,
     pub free: &'a dyn Fn() -> u64,
     /// Whether it may go on now.
     pub may: &'a dyn Fn() -> bool,

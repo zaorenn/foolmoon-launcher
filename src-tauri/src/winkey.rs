@@ -73,6 +73,7 @@ fn is_hold(mine: u32, now: u32, held: bool, used: bool, mouse: bool, fullscreen:
 }
 
 /// Win went down: a moment later, if it is still down on its own, Start opens. Its release then does nothing more.
+#[cfg_attr(test, allow(dead_code))]
 fn arm_hold() {
     let mine = WIN_PRESS.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
     if !taught("down") && !crate::combos::hold_on() {
@@ -370,6 +371,7 @@ fn send(v: &[INPUT]) {
 }
 
 /// A tap of Win that Windows sees: Windows' own Start (or MoonFiles', where that has the key).
+#[cfg_attr(test, allow(dead_code))]
 pub fn tap_win() {
     send(&[key(VK_LWIN.0, 0, KEYEVENTF_EXTENDEDKEY), key(VK_LWIN.0, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)]);
 }
@@ -1450,7 +1452,7 @@ mod tests {
         assert!(!is_hold(3, 3, true, true, false, false), "a combination of ours was pressed");
         assert!(!is_hold(3, 3, true, false, true, false), "Win and a drag");
         assert!(!is_hold(3, 3, true, false, false, true), "a game is in front");
-        assert!(WIN_HOLD_MS < WIN_TAP_MAX_MS, "there is no length that does neither");
+        const { assert!(WIN_HOLD_MS < WIN_TAP_MAX_MS, "there is no length that does neither") };
     }
 
     /// On the real desktop: `cargo test --lib win_never_reaches_start -- --ignored --nocapture`.

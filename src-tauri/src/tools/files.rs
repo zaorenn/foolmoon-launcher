@@ -278,31 +278,6 @@ fn keep(file: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     Ok(to)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_new_download_takes_nothing_of_the_ones_before() {
-        let dir = std::env::temp_dir().join(format!("fm-keep-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("Kedi.mp4"), b"film").unwrap();
-        let (own, other) = (Own::new(&dir).unwrap(), Own::new(&dir).unwrap());
-        assert_ne!(own.0, other.0);
-        // the sound of the same video, and another video of the same name
-        std::fs::write(own.0.join("Kedi.mp3"), b"ses").unwrap();
-        std::fs::write(own.0.join("Kedi.mp4"), b"baska").unwrap();
-        std::fs::write(own.0.join("Kedi.webm.part"), b"yarim").unwrap();
-        assert_eq!(keep(&own.0.join("Kedi.mp3"), &dir).unwrap(), dir.join("Kedi.mp3"));
-        assert_eq!(keep(&own.0.join("Kedi.mp4"), &dir).unwrap(), dir.join("Kedi (2).mp4"));
-        let left = own.0.clone();
-        drop((own, other));
-        assert!(!left.exists() && std::fs::read_dir(&dir).unwrap().count() == 3);
-        assert_eq!((std::fs::read(dir.join("Kedi.mp4")).unwrap(), std::fs::read(dir.join("Kedi (2).mp4")).unwrap()), (b"film".to_vec(), b"baska".to_vec()));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
 /// How yt-dlp is asked: the highest picture there is, and of equal ones the kind every player opens. Two files (picture and
 /// sound) can only be put together by ffmpeg; without it, the best that comes in one. Pure.
 fn load_args(audio: bool, ffmpeg: bool) -> Vec<&'static str> {
@@ -364,4 +339,29 @@ fn why_not(err: &str) -> String {
     }
     let msg = err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or_else(|| err.lines().last().unwrap_or("failed")).trim();
     t(&format!("İnmedi (yt-dlp: {msg})"), &format!("It was not downloaded (yt-dlp: {msg})"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_download_takes_nothing_of_the_ones_before() {
+        let dir = std::env::temp_dir().join(format!("fm-keep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Kedi.mp4"), b"film").unwrap();
+        let (own, other) = (Own::new(&dir).unwrap(), Own::new(&dir).unwrap());
+        assert_ne!(own.0, other.0);
+        // the sound of the same video, and another video of the same name
+        std::fs::write(own.0.join("Kedi.mp3"), b"ses").unwrap();
+        std::fs::write(own.0.join("Kedi.mp4"), b"baska").unwrap();
+        std::fs::write(own.0.join("Kedi.webm.part"), b"yarim").unwrap();
+        assert_eq!(keep(&own.0.join("Kedi.mp3"), &dir).unwrap(), dir.join("Kedi.mp3"));
+        assert_eq!(keep(&own.0.join("Kedi.mp4"), &dir).unwrap(), dir.join("Kedi (2).mp4"));
+        let left = own.0.clone();
+        drop((own, other));
+        assert!(!left.exists() && std::fs::read_dir(&dir).unwrap().count() == 3);
+        assert_eq!((std::fs::read(dir.join("Kedi.mp4")).unwrap(), std::fs::read(dir.join("Kedi (2).mp4")).unwrap()), (b"film".to_vec(), b"baska".to_vec()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

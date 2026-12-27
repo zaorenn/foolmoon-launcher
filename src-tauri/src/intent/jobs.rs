@@ -1410,7 +1410,7 @@ fn word_for(text: &str) -> Option<Plan> {
         let means = p[1].starts_with("demek") || p[1] == "anlama";
         lang = if let Some(l) = tongue(to - 1).filter(|_| to - 1 > from) {
             to -= 1;
-            Some(l).filter(|_| !(means && is_tongue(&words(&raw, from, to, &held), l.0))).or(Some(own))
+            if means && is_tongue(&words(&raw, from, to, &held), l.0) { Some(own) } else { Some(l) }
         } else if let Some(l) = tongue(from).filter(|_| to - 1 > from) {
             from += 1;
             // "İngilizce apple ne demek" wants its meaning, "İngilizce teşekkürler ne demek" the English of it

@@ -288,6 +288,7 @@ pub fn dock_pipe_name() -> String {
 }
 
 /// Opens Start, or closes it when it is open: the dock's own where it runs and answers to this, else Windows'.
+#[cfg_attr(test, allow(dead_code))]
 pub fn open_start() {
     if !dock_lacks().contains(&"startCols") && send_dock_pipe("start") {
         return;
