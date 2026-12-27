@@ -204,13 +204,30 @@ where
     }
 }
 
+/// What the microphone says went wrong. A gap of a few milliseconds comes all day while the PC is busy and is told once in ten minutes, with
+/// how many there were; it used to fill the log.
+fn mic_fault(e: cpal::Error) {
+    static GAPS: Mutex<(Option<Instant>, u32)> = Mutex::new((None, 0));
+    let said = e.to_string();
+    if !said.contains("underrun") && !said.contains("overrun") {
+        crate::logs::write("foolmoon", &format!("mic: {said}"));
+        return;
+    }
+    let mut g = GAPS.lock().unwrap_or_else(|e| e.into_inner());
+    g.1 += 1;
+    if g.0.is_none_or(|t| t.elapsed() > Duration::from_secs(600)) {
+        crate::logs::write("foolmoon", &format!("mic: {} short gaps since the last such line", g.1));
+        *g = (Some(Instant::now()), 0);
+    }
+}
+
 fn build<T>(dev: &cpal::Device, cfg: cpal::StreamConfig, buf: Arc<Mutex<Vec<f32>>>, cap: usize, level: &'static AtomicU32) -> Result<cpal::Stream, String>
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
     let ch = cfg.channels as usize;
-    dev.build_input_stream(cfg, move |data: &[T], _: &_| push(data, ch, &buf, cap, level), |e| crate::logs::write("foolmoon", &format!("mic: {e}")), None).map_err(|e| e.to_string())
+    dev.build_input_stream(cfg, move |data: &[T], _: &_| push(data, ch, &buf, cap, level), mic_fault, None).map_err(|e| e.to_string())
 }
 
 fn no_mic() -> Problem {

@@ -1,7 +1,7 @@
 // The profile others can find by its whole @name, and asking to be friends. In MoonCall's window and on the account's page in Settings.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { api, lang, on } from '../ui/bridge';
+import { lang, on, settings } from '../ui/bridge';
 import { T as ALL } from '../i18n/call/people';
 import { Effect } from './effects';
 import type { Look, Pic } from './looks';
@@ -42,7 +42,7 @@ export function Handle() {
     <section className="pp" aria-label={P.title}>
       <b className="pp-h">{P.title}</b>
       <p>{lead || (me.handle ? P.on : P.off)}</p>
-      {lead ? <span className="pp-row"><button type="button" className="pp-btn" onClick={() => api.open(!me.account ? 'account' : !me.call ? 'call' : 'privacy')}>{!me.account ? P.toAccount : !me.call ? P.toCall : P.toPrivacy}</button></span>
+      {lead ? <span className="pp-row"><button type="button" className="pp-btn" onClick={() => settings.open(!me.account ? 'account' : !me.call ? 'call' : 'privacy')}>{!me.account ? P.toAccount : !me.call ? P.toCall : P.toPrivacy}</button></span>
         : !me.handle || edit ? (
           <form className="pp-row" onSubmit={e => { e.preventDefault(); save(plain(text), me.handle ? me.asks : true); }}>
             <label className="pp-in"><span aria-hidden="true">@</span><input value={text} maxLength={21} placeholder={P.ph} aria-label={P.name} spellCheck={false} autoComplete="off" autoFocus={edit} onChange={e => { setText(e.target.value.replace(/^\s*@/, '')); setBad(''); }} /></label>

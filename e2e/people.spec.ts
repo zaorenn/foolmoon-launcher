@@ -1,7 +1,7 @@
 // The @name others can find, asking to be friends, and answering: in MoonCall and on the account's page.
 import { expect, test } from '@playwright/test';
 import { ELIF, SNAP, friend } from './callers';
-import { open } from './tauri';
+import { open, toPage } from './tauri';
 
 const DENIZ = { handle: 'deniz', name: 'Deniz', hue: 140, look: { hue2: 200, cover: 'peaks', edge: 'crown', effect: 'snow', about: 'Gece kuşu' }, pic: '', back: '', me: false, asks: true, asked: false, blocked: false };
 const HERE = { account: true, call: true, handle: 'serra', asks: true };
@@ -49,6 +49,14 @@ test('without a name of one\'s own nobody is asked, and it says why', async ({ p
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Send a friend request' }).click();
   await expect(page.locator('.pp-find').getByRole('alert')).toContainText('Choose a username of your own first');
+});
+
+for (const [has, to] of [[{ account: false }, 'account'], [{ call: false }, 'call'], [{ quiet: true }, 'privacy']] as const) test(`what is missing to be found has a button that leads to its page in Settings: ${to}`, async ({ page }) => {
+  const st = { configured: true, signedIn: true, step: false, email: 'ay@example.com', name: 'Ay', second: false, locked: false, again: false, hasCode: true, backup: '', newer: false, call: true, callHere: true, callKnown: true, lastSyncMs: 1 };
+  const app = await open(page, 'settings', { size: [1100, 900], answers: { cloud_status: st, call_state: SNAP, people_me: { ...HERE, ...has } } });
+  await toPage(page, 'Account');
+  await page.locator('.pp-row .pp-btn').first().click();
+  await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'settings_open').map(c => c.args)).toEqual([{ page: to }]);
 });
 
 test('who asked waits in the list and is answered', async ({ page }) => {

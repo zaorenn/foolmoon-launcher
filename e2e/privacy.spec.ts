@@ -32,7 +32,9 @@ test('the others are chosen at once', async ({ page }) => {
 });
 
 test('MoonCall says why it is off at the new moon', async ({ page }) => {
-  await open(page, 'call', { size: [1000, 700], answers: { call_state: { ...SNAP, runs: false, veil: 'new' } } });
+  const call = await open(page, 'call', { size: [1000, 700], answers: { call_state: { ...SNAP, runs: false, veil: 'new' } } });
+  await page.locator('.asked .act.main').click();
+  await expect.poll(async () => (await call.calls()).filter(c => c.cmd === 'settings_open').map(c => c.args)).toEqual([{ page: 'privacy' }]);
   await expect(page.locator('.cw')).toContainText('New Moon is on');
   await expect(page.getByRole('button', { name: 'Privacy settings' })).toBeVisible();
   if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/veilcall.png' });

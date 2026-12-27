@@ -16,6 +16,8 @@ pub enum What {
     This,
     /// By its name: "Tarkan Dudu şarkısını indir".
     Named(String),
+    /// By its address: "https://youtu.be/… mp3 indir".
+    Link(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +110,41 @@ pub fn asked(t: &[String], as_said: &[String]) -> Option<Grab> {
     (name.chars().count() > 1).then_some(Grab { what: What::Named(name), audio, open })
 }
 
+/// Sites that are for watching and listening: what is downloaded from an address there needs not be said.
+const SITES: &[&str] = &["youtube.com", "youtu.be", "vimeo.com", "dailymotion.com", "soundcloud.com", "tiktok.com", "instagram.com", "twitter.com", "x.com", "twitch.tv", "facebook.com", "fb.watch", "reddit.com", "bandcamp.com"];
+
+/// The same with the address in the sentence: it is that very one, and not a search for its letters. An address of something else (a
+/// program, a picture) is left alone. Pure.
+pub fn linked(text: &str) -> Option<Grab> {
+    let is_link = |w: &&str| w.contains("://");
+    let link = text.split_whitespace().find(is_link)?;
+    if text.split_whitespace().filter(is_link).count() > 1 {
+        return None;
+    }
+    let link = link.trim_start_matches(['"', '“', '(', '<']).split(['\'', '’', '"', '”', '>']).next()?.trim_end_matches([',', '.', '!', '?', ')', ';']);
+    let host = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://"))?.split(['/', '?', '#']).next()?.to_lowercase();
+    let t: Vec<String> = text.split_whitespace().filter(|w| !is_link(w)).map(|w| crate::intent::norm(w).trim_matches([',', '.', '?', '!', ':']).to_string()).filter(|w| !w.is_empty()).collect();
+    let is = |l: &[&str], w: &String| l.contains(&w.as_str());
+    let has = |l: &[&str]| t.iter().any(|w| is(l, w));
+    if !(has(VERBS) || t.iter().any(|w| w == "download")) {
+        return None;
+    }
+    const AROUND: &[&str] = &["download", "from", "and", "then", "hey", "moon", "link", "linki", "linkteki", "linkindeki", "linkinden", "linkten", "adresindeki", "adresinden", "adresteki", "adresten", "url"];
+    let known = |w: &String| [VERBS, TAIL, OPENS, FILL, POINT, SONG, MUSIC, VIDEO, PAGE, SOUND, MP3, MP4, NAMES, AROUND].iter().any(|l| is(l, w));
+    if !t.iter().all(known) {
+        return None;
+    }
+    let of = |s: &str| host == s || host.strip_suffix(s).is_some_and(|h| h.ends_with('.'));
+    let (song, video) = (has(SONG) || has(MUSIC), has(VIDEO));
+    if !(song || video || has(MP3) || has(MP4) || SITES.iter().any(|s| of(s))) {
+        return None;
+    }
+    let to_hear = of("music.youtube.com") || of("soundcloud.com") || of("bandcamp.com");
+    let audio = !has(MP4) && (has(MP3) || has(SOUND) || !video && (song || to_hear));
+    let at = t.iter().position(|w| is(VERBS, w) || w == "download").unwrap_or(0);
+    Some(Grab { what: What::Link(link.to_string()), audio, open: t[at..].iter().any(|w| is(OPENS, w)) })
+}
+
 /// Where it is to be had, and what to call it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
@@ -149,6 +186,7 @@ fn pick(what: &What, playing: Option<(&crate::media::Track, bool)>, page: Option
     });
     match what {
         What::Named(n) => Some(Found { url: n.clone(), name: n.clone() }),
+        What::Link(u) => Some(Found { url: u.clone(), name: u.split_once("://").map_or(u.as_str(), |x| x.1).trim_start_matches("www.").into() }),
         What::Song => song.or(page),
         What::Page => page.or(song),
         What::This if at_page => page.or(song),
@@ -162,7 +200,7 @@ pub fn find(what: &What) -> Result<Found, String> {
         let b = crate::media::in_browser(&t.app);
         (t, b)
     });
-    let page = if matches!(what, What::Named(_)) { None } else { crate::page::open_now() };
+    let page = if matches!(what, What::Named(_) | What::Link(_)) { None } else { crate::page::open_now() };
     pick(what, playing.as_ref().map(|(t, b)| (t, *b)), page.as_ref(), crate::page::at_browser()).ok_or_else(|| {
         if *what == What::Song {
             crate::tools::t("Şu an çalan bir şarkı göremiyorum. Şarkıyı başlatıp yeniden söyle ya da adını söyle.", "I see no song playing right now. Start it and say it again, or say its name.")
@@ -194,6 +232,28 @@ mod tests {
     }
     fn g(what: What, audio: bool, open: bool) -> Option<Grab> {
         Some(Grab { what, audio, open })
+    }
+
+    #[test]
+    fn an_address_in_the_sentence_is_the_very_one_that_is_downloaded() {
+        let l = |u: &str| What::Link(u.into());
+        for (said, want) in [
+            ("https://youtu.be/dQw4w9WgXcQ mp3 indir", g(l("https://youtu.be/dQw4w9WgXcQ"), true, false)),
+            ("https://www.youtube.com/watch?v=abc&t=10 videosunu mp4 indir ve aç", g(l("https://www.youtube.com/watch?v=abc&t=10"), false, true)),
+            ("https://www.youtube.com/watch?v=abc'yi indir", g(l("https://www.youtube.com/watch?v=abc"), false, false)),
+            ("şu linkteki şarkıyı indir: https://music.youtube.com/watch?v=x", g(l("https://music.youtube.com/watch?v=x"), true, false)),
+            ("download https://soundcloud.com/a/b", g(l("https://soundcloud.com/a/b"), true, false)),
+            ("download this video as mp3 https://example.com/clip/7.", g(l("https://example.com/clip/7"), true, false)),
+            // these are not for watching, or not to be downloaded, or more than one
+            ("https://a.b/c indir", None),
+            ("https://notyoutube.com/setup.exe indir", None),
+            ("https://youtu.be/abc aç", None),
+            ("https://youtu.be/a ve https://youtu.be/b indir", None),
+            ("https://youtu.be/a playlistini telefonuma indir", None),
+        ] {
+            assert_eq!(linked(said), want, "{said}");
+        }
+        assert_eq!(pick(&l("https://www.a.b/c"), None, None, false), Some(Found { url: "https://www.a.b/c".into(), name: "a.b/c".into() }));
     }
 
     #[test]

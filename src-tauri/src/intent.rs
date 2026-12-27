@@ -2895,7 +2895,7 @@ pub fn parse(text: &str) -> Option<Intent> {
         return Some(Intent::Todo(x));
     }
 
-    if let Some(g) = crate::grab::asked(&t, &orig) {
+    if let Some(g) = if text.contains("://") { crate::grab::linked(text) } else { crate::grab::asked(&t, &orig) } {
         return Some(Intent::Grab(g));
     }
     if let Some(p) = page_intent(&t) {
@@ -3594,7 +3594,7 @@ pub fn explain(text: &str) -> serde_json::Value {
             Some(0) => t("Sen kapatana kadar bilgisayarı ve ekranı uyanık tutar".into(), "Keeps the PC and its screen awake until you switch it off".into()),
             Some(m) => t(format!("Bilgisayarı ve ekranı {m} dakika uyanık tutar"), format!("Keeps the PC and its screen awake for {m} minutes")),
         },
-        Some(Intent::Grab(g)) if matches!(g.what, crate::grab::What::Song | crate::grab::What::Named(_)) => t("Şarkıyı ya da videoyu indirir".into(), "Downloads the song or the video".into()),
+        Some(Intent::Grab(g)) if matches!(g.what, crate::grab::What::Song | crate::grab::What::Named(_) | crate::grab::What::Link(_)) => t("Şarkıyı ya da videoyu indirir".into(), "Downloads the song or the video".into()),
         Some(Intent::OpenVideo { .. } | Intent::Grab(_)) => t("Açık sekmedeki videoyu indirir".into(), "Downloads the video in the open tab".into()),
         Some(Intent::Day) => t("Bugünü özetler: odak, indirmeler, notlar".into(), "Sums up today: focus, downloads, notes".into()),
         Some(Intent::Weather { place, tomorrow }) => {

@@ -45,8 +45,32 @@ pub fn open_web(target: &str) -> Result<(), String> {
     open(target.trim(), "open")
 }
 
+/// Starts an app from the Start menu. One from the Store is sometimes refused on the ordinary way ("access denied"): Windows has
+/// another door for those.
 pub fn app(id: &str, admin: bool) -> Result<(), String> {
-    open(&format!("shell:AppsFolder\\{id}"), if admin { "runas" } else { "open" })
+    use windows::Win32::Foundation::{GetLastError, ERROR_CANCELLED};
+    let r = open(&format!("shell:AppsFolder\\{id}"), if admin { "runas" } else { "open" });
+    let Err(e) = r else { return Ok(()) };
+    // "No" to Windows' question is an answer and no fault
+    if admin && unsafe { GetLastError() } == ERROR_CANCELLED {
+        return Ok(());
+    }
+    if admin || !id.contains('!') {
+        return Err(e);
+    }
+    store_app(id).map_err(|why| {
+        crate::logs::write("foolmoon", &format!("{e}; then {why}"));
+        crate::tools::t("Windows bu uygulamayı açmadı.", "Windows did not open this app.")
+    })
+}
+fn store_app(id: &str) -> Result<(), String> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_LOCAL_SERVER};
+    use windows::Win32::UI::Shell::{ApplicationActivationManager, IApplicationActivationManager, AO_NONE};
+    let _com = crate::com::Com::sta();
+    unsafe {
+        let door: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_LOCAL_SERVER).map_err(|e| e.to_string())?;
+        door.ActivateApplication(&HSTRING::from(id), PCWSTR::null(), AO_NONE).map(|_| ()).map_err(|e| e.to_string())
+    }
 }
 
 /// Opens the folder a file is in with the file selected, reusing an Explorer window that already
