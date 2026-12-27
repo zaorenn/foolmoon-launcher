@@ -25,7 +25,7 @@ export function useReplay(): boolean {
   }, []);
   return held;
 }
-export const ReplayChip = () => <button className="tmr rpl" title={T.replay} aria-label={T.replay} onClick={e => { e.stopPropagation(); invoke('snap_start', { cmd: 'snap:last' }).catch(() => {}); }}><Ic n="undo" sw={2} size={12} /></button>;
+export const ReplayChip = () => <button className="tmr rpl" title={T.replay} aria-label={T.replay} onClick={e => { e.stopPropagation(); invoke('snap_start', { cmd: 'snap:last' }).catch(() => {}); }}><i />{T.mins}</button>;
 
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
