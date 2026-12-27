@@ -128,7 +128,15 @@ const BUCKETS: &[Bucket] = &[
         groups: &["commands", "code", "read_files", "files"],
         tools: &[],
     },
+    Bucket { words: PAPER_WORDS, groups: &["files", "read_files"], tools: &["open_path"] },
     Bucket { words: &["ajan", "agent", "claude", "codex", "gemini", "opencode", "hermes", "beceri", "skill"], groups: &["services"], tools: &[] },
+];
+
+/// Tools for papers, and the words that call for them. Their descriptions are long and they are seldom needed: a model on this PC sees them
+/// only when a paper is spoken of, was written, or is being worked on, so that the conversation keeps its room.
+const PAPER: &[&str] = &["word_write", "word_add"];
+const PAPER_WORDS: &[&str] = &[
+    "word", "docx", "belge", "document", "odev", "homework", "assignment", "essay", "kompozisyon", "makale", "article", "dilekce", "petition", "rapor", "report", "mektup", "letter", "tutanak", "sozlesme", "contract", "ozgecmis", "cv", "resume",
 ];
 
 /// The words of a sentence, without the marks on letters.
@@ -144,13 +152,17 @@ fn begins(word: &str, start: &str) -> bool {
 /// Fewer tools for a small model on this PC (4B–9B), chosen by what was asked: it is faster and picks better. `used`: the tools this task has
 /// called already, whose neighbours stay at hand.
 pub fn schema_for_prompt(prompt: &str, model: &str, used: &[&str]) -> Value {
-    let full = schema();
+    let mut full = schema();
     let trimmed = prompt.trim();
+    let words = words_of(trimmed);
+    let paper = words.iter().any(|w| PAPER_WORDS.iter().any(|x| begins(w, x))) || used.iter().any(|t| PAPER.contains(t)) || super::paper::at_hand();
+    if let (false, Some(l)) = (paper, full.as_array_mut()) {
+        l.retain(|t| !t["function"]["name"].as_str().is_some_and(|n| PAPER.contains(&n)));
+    }
     if !is_compact_model(model) || trimmed.is_empty() || trimmed == "…" {
         return full;
     }
     let Some(arr) = full.as_array() else { return full };
-    let words = words_of(trimmed);
     let holds = |b: &Bucket, tool: &str| b.tools.contains(&tool) || crate::perms::group_of(tool).is_some_and(|g| b.groups.contains(&g));
     let on: Vec<&Bucket> = BUCKETS.iter().filter(|b| words.iter().any(|w| b.words.iter().any(|x| begins(w, x))) || used.iter().any(|t| !CORE.contains(t) && holds(b, t))).collect();
     if on.is_empty() {
@@ -208,6 +220,10 @@ pub(super) fn base_schema() -> Value {
         f("find_files", "Find files by name in the user's folders. Returns full paths.", json!({"query": str_("Part of the file name"), "limit": {"type":"integer","description":"Max results (default 20)"}}), &["query"]),
         f("read_text", "Read a text file.", json!({"path": str_("File path")}), &["path"]),
         f("write_text", "Write a text file (asks before overwriting an existing file).", json!({"path": str_("File path"), "content": str_("Full text"), "append": {"type":"boolean","description":"Append instead of replacing"}}), &["path", "content"]),
+        // every word here takes room from the conversation of a small model: as few as it can be used with
+        f("word_write", "Write a Word document (.docx): homework, report, letter. The full text, without LaTeX or Markdown.", json!({"path": str_("New .docx"), "title": {"type":"string"}, "words": {"type":"integer","description":"Length the user asked for, else 0"}, "blocks": {"type":"array","description":"In order. heading, text: text. list: items. table: rows, the first is the head","items":{"type":"object","properties":{
+            "kind": {"type":"string","enum":["heading","text","list","table"]}, "text": {"type":"string"}, "items": {"type":"array","items":{"type":"string"}}, "rows": {"type":"array","items":{"type":"array","items":{"type":"string"}}}},"required":["kind"]}}}), &["path", "title", "words", "blocks"]),
+        f("word_add", "Add paragraphs under headings of the document you just wrote.", json!({"path": {"type":"string"}, "add": {"type":"array","items":{"type":"object","properties":{"heading": {"type":"string"}, "text": {"type":"string"}},"required":["heading","text"]}}}), &["path", "add"]),
         f("open_path", "Open a file or folder with its default app.", json!({"path": str_("Path")}), &["path"]),
         f("reveal_path", "Show a file selected in File Explorer.", json!({"path": str_("Path")}), &["path"]),
         f("convert_file", "Convert an image (png, jpg, webp, bmp, gif, ico, tiff) or an audio/video file (mp3, wav, m4a, ogg, flac, mp4, mkv, webm, gif...) to another format.", json!({"path": str_("Source file"), "format": str_("Target extension, e.g. png, mp3"), "output": str_("Optional output path")}), &["path", "format"]),
@@ -312,6 +328,8 @@ pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
         "git_inspect" => (format!("git {}", s(a, "what")), format!("git {}", s(a, "what")), "read"),
         "git_commit" => ("Commit atılıyor".into(), "Committing".into(), "edit"),
         "write_text" => (format!("Yazılıyor: {}", short(s(a, "path"))), format!("Writing {}", short(s(a, "path"))), "edit"),
+        "word_write" => (format!("Word belgesi yazılıyor: {}", short(s(a, "path"))), format!("Writing the document {}", short(s(a, "path"))), "edit"),
+        "word_add" => (format!("Belgeye ekleniyor: {}", short(s(a, "path"))), format!("Adding to {}", short(s(a, "path"))), "edit"),
         "open_path" => (format!("Açılıyor: {}", short(s(a, "path"))), format!("Opening {}", short(s(a, "path"))), "execute"),
         "reveal_path" => (format!("Klasörde gösteriliyor: {}", short(s(a, "path"))), format!("Showing {} in Explorer", short(s(a, "path"))), "read"),
         "convert_file" => (format!("{} → {}", short(s(a, "path")), s(a, "format").to_uppercase()), format!("Converting {} → {}", short(s(a, "path")), s(a, "format").to_uppercase()), "edit"),
@@ -405,8 +423,14 @@ mod router_tests {
         assert!(win.as_array().unwrap().iter().any(|t| t["function"]["name"] == "window_layout"));
         assert!(win.as_array().unwrap().len() < full_len);
 
-        // Large models always receive the full schema
-        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len);
+        // Large models receive everything but the tools for papers, and those when one is spoken of
+        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len());
+        assert_eq!(schema_for_prompt("…", "qwen3.5-32b", &[]), schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]), "what is read ahead stays read");
+        for say in ["bana bir ödev hazırla", "write me a report on tides", "CV'mi yaz", "dilekçemi Word olarak kaydet"] {
+            assert_eq!(schema_for_prompt(say, "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len, "{say}");
+            assert!(offered(say, &[]).iter().any(|t| t == "word_write"), "{say}");
+        }
+        assert_eq!(schema_for_prompt("devam et", "qwen3.5-32b", &["word_write"]).as_array().unwrap().len(), full_len);
     }
 
     fn offered(prompt: &str, used: &[&str]) -> Vec<String> {

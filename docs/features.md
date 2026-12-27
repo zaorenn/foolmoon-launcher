@@ -378,6 +378,8 @@ it unused for 20 minutes, and it stops.
 - Open apps and sites, play a YouTube video, manage, convert and download files, set the volume,
   arrange windows, read and set the clipboard, lock or sleep the PC, start timers and check the
   weather.
+- Write Word documents, "fotosentez ödevi hazırla, 350 kelime, Word dosyası olsun": a title, headings, lists and tables in Word's own
+  styles. A text that came out shorter than you asked is added to, and "geri al" takes the file back.
 - Look things up on the web by itself: it searches, reads the pages and answers, with cards for
   products, pictures and who or what something is. Your browser opens only when you ask to see
   something there.

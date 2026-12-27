@@ -26,6 +26,7 @@ use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW,
 mod browser;
 mod files;
 mod music;
+mod paper;
 mod schema;
 mod shell;
 mod sys;
@@ -126,6 +127,7 @@ pub fn question(name: &str, a: &Value) -> String {
         }
         "wait_for" => crate::waits::in_words(s(a, "sentence")).map(|w| (format!("Kurulsun mu? {w}"), format!("Set this up? {w}"))).unwrap_or_else(|| ("Bu kurulsun mu?".into(), "Set this up?".into())),
         "write_text" => (format!("{} yazılsın mı?", short(s(a, "path"))), format!("Write {}?", short(s(a, "path")))),
+        "word_write" => (format!("{} yazılsın mı?", short(s(a, "path"))), format!("Write {}?", short(s(a, "path")))),
         "patch_file" => (format!("{} değiştirilsin mi?", short(s(a, "path"))), format!("Change {}?", short(s(a, "path")))),
         "project_run" => {
             let cmd = path(s(a, "folder")).ok().and_then(|f| crate::code::command_for(&f, s(a, "action"))).unwrap_or_default();
@@ -368,6 +370,8 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             }
             Ok(t(&format!("Yazıldı: {}", p.display()), &format!("Wrote {}", p.display())))
         }
+        "word_write" => paper::word_write(call_id, a),
+        "word_add" => paper::word_add(call_id, a),
         "open_path" => {
             let p = path(s(a, "path"))?;
             if !p.exists() {

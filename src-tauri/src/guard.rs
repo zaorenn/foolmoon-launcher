@@ -276,6 +276,8 @@ fn acts(name: &str) -> bool {
     matches!(
         name,
         "write_text"
+            | "word_write"
+            | "word_add"
             | "move_path"
             | "copy_path"
             | "make_dir"

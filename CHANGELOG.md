@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0-beta.31
+### MoonAgent
+- Writes Word documents: "fotosentez ödevi hazırla, 350 kelime, Word dosyası olsun", "write a two-page report on tides as a Word file". They have a title, headings, lists and tables in Word's own styles. When you say how long it should be and it came out too short, MoonAgent adds to it. A document that is already there is replaced only when you say yes, and "geri al" takes back what was written.
+
+### Fixed
+- A capture could vanish while you were choosing an area, when a word lay beside the part being painted.
+- When the ChatGPT sign-in is refused, FoolMoon says that the account's plan may be the reason.
+
 ## 0.9.0-beta.30
 ### Luna
 - Hold the last five minutes of your main screen ready, and turn what has just happened into a video: "son 30 saniyeyi kaydet", "save the last 5 minutes". It is off until you switch it on in Settings ▸ Shortcuts, the notch shows it while it is on, and it stays on this PC, where the oldest is deleted all the time.
@@ -11,8 +19,6 @@
 ### Fixed
 - "Hide private info" on a screenshot finds card and account numbers that Windows' text recognition passed over: a line it left out is read again by itself.
 - "https://youtu.be/… mp3 indir": the address you give is the one that is downloaded. Its letters were looked for as if they were a name.
-- A capture could vanish while you were choosing an area, when a word lay beside the part being painted.
-- When the ChatGPT sign-in is refused, FoolMoon says that the account's plan may be the reason.
 - MoonCall's buttons that lead to your account, to MoonCall's settings and to privacy open those pages. They did nothing.
 - An app from the Store that Windows refuses to start the ordinary way is started through its other door, and when neither works, FoolMoon says so.
 - Short gaps in the microphone's sound are written to the log once in ten minutes, not one by one.

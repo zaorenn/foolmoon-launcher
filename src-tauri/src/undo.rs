@@ -116,6 +116,11 @@ pub fn begin(request: &str) {
     *TITLE.guard() = request.chars().take(120).collect();
 }
 
+/// The number of the task that runs.
+pub fn task() -> u64 {
+    current()
+}
+
 fn current() -> u64 {
     TASK.load(Ordering::SeqCst)
 }

@@ -69,6 +69,10 @@
 {"id":"files-6","say":"indirilenleri dosya gezgininde göster","tool":["open_path","reveal_path"]}
 {"id":"files-7","say":"geri dönüşüm kutusunu boşalt","quick":"empty_recycle_bin"}
 {"id":"files-8","say":"masaüstündeki notlar.txt dosyasını oku","tool":["read_text","find_files"],"args":{"path":"~notlar.txt"}}
+{"id":"word-1","say":"bana fotosentez hakkında 350 kelimelik bir ödev hazırla, Word dosyası olsun, masaüstüne kaydet","tool":"word_write"}
+{"id":"word-2","say":"belediyeye sokak lambası için bir dilekçe yaz, belgelerime docx olarak kaydet","tool":"word_write"}
+{"id":"word-3","say":"write a 300 word report about tides and save it as a Word document on my desktop","tool":"word_write"}
+{"id":"word-4","say":"make me a docx in my documents folder with a table comparing cats and dogs","tool":"word_write"}
 {"id":"sys-1","say":"karanlık moda geç","quick":"dark_mode"}
 {"id":"sys-2","say":"bilgisayarı kilitle","quick":"system_power"}
 {"id":"sys-3","say":"sesi yüzde 30 yap","quick":"set-volume"}
