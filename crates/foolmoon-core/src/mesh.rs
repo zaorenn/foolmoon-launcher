@@ -346,15 +346,34 @@ fn read_gltf(b: &[u8], dir: &Path) -> Option<Raw> {
         }
         Some((out, wide))
     };
+    const MAX_VERTS: usize = 2_000_000;
+    const MAX_TRIS: usize = 4_000_000;
     let mut raw: Raw = Default::default();
+    let mut overflow = false;
     let mut put = |mesh: usize, m: &M4| {
+        if overflow {
+            return;
+        }
         for p in json["meshes"][mesh]["primitives"].as_array().into_iter().flatten() {
             let Some((v, 3)) = list(&p["attributes"]["POSITION"]) else { continue };
-            let base = raw.0.len() as u32;
+            let Ok(base) = u32::try_from(raw.0.len()) else { overflow = true; return; };
             let n = v.len() / 3;
+            if raw.0.len().saturating_add(n) > MAX_VERTS || u32::try_from(raw.0.len() + n).is_err() {
+                overflow = true;
+                return;
+            }
             raw.0.extend(v.chunks(3).map(|c| place(m, [c[0] as f32, c[1] as f32, c[2] as f32])));
             let idx: Vec<u32> = if p["indices"].is_null() { (0..n as u32).collect() } else { list(&p["indices"]).map(|l| l.0.into_iter().map(|i| i as u32).collect()).unwrap_or_default() };
-            let at = |i: usize| idx[i].min(n as u32) + base;
+            let extra_tris = match p["mode"].as_u64().unwrap_or(4) {
+                4 => idx.len() / 3,
+                5 | 6 => idx.len().saturating_sub(2),
+                _ => 0,
+            };
+            if raw.1.len().saturating_add(extra_tris) > MAX_TRIS {
+                overflow = true;
+                return;
+            }
+            let at = |i: usize| idx[i].min(n.saturating_sub(1) as u32).saturating_add(base);
             match p["mode"].as_u64().unwrap_or(4) {
                 4 => raw.1.extend((0..idx.len() / 3).map(|i| [at(i * 3), at(i * 3 + 1), at(i * 3 + 2)])),
                 5 => raw.1.extend((2..idx.len()).map(|i| if i % 2 == 0 { [at(i - 2), at(i - 1), at(i)] } else { [at(i - 1), at(i - 2), at(i)] })),
@@ -394,6 +413,9 @@ fn read_gltf(b: &[u8], dir: &Path) -> Option<Raw> {
         }
         todo.extend(n["children"].as_array().into_iter().flatten().filter_map(|c| Some((c.as_u64()? as usize, m, deep + 1))));
     }
+    if overflow {
+        return None;
+    }
     Some(raw)
 }
 
@@ -419,12 +441,23 @@ fn read_3mf(path: &Path) -> Option<Raw> {
         faces: Vec<[u32; 3]>,
         parts: Vec<(String, M4)>,
     }
+    const MAX_VERTS: usize = 2_000_000;
+    const MAX_TRIS: usize = 4_000_000;
+    const MAX_XML_BYTES: usize = 128 << 20;
     let mut zip = crate::zip::Zip::open(path).ok()?;
     let files: Vec<String> = zip.entries.iter().filter(|e| e.name.to_lowercase().ends_with(".model")).map(|e| e.name.clone()).collect();
     let mut all: HashMap<String, Part> = HashMap::new();
     let mut build: Vec<(String, M4)> = Vec::new();
+    let mut xml_total: usize = 0;
+    let mut parsed_verts: usize = 0;
+    let mut parsed_tris: usize = 0;
     for f in &files {
-        let b = zip.read(f, 1 << 30).ok()?;
+        let left = MAX_XML_BYTES.checked_sub(xml_total)?;
+        if left == 0 {
+            return None;
+        }
+        let b = zip.read(f, left).ok()?;
+        xml_total = xml_total.checked_add(b.len())?;
         let xml = String::from_utf8_lossy(&b);
         let key = |p: Option<&str>, id: &str| format!("{}#{id}", p.unwrap_or(f).trim_start_matches('/').to_lowercase());
         let mut cur = String::new();
@@ -442,8 +475,16 @@ fn read_3mf(path: &Path) -> Option<Raw> {
                     cur = key(None, attr(body, "id").unwrap_or(""));
                     all.entry(cur.clone()).or_default();
                 }
-                "vertex" => all.get_mut(&cur)?.points.push([num("x"), num("y"), num("z")]),
-                "triangle" => all.get_mut(&cur)?.faces.push([idx("v1"), idx("v2"), idx("v3")]),
+                "vertex" => {
+                    parsed_verts = parsed_verts.saturating_add(1);
+                    if parsed_verts > MAX_VERTS { return None; }
+                    all.get_mut(&cur)?.points.push([num("x"), num("y"), num("z")]);
+                }
+                "triangle" => {
+                    parsed_tris = parsed_tris.saturating_add(1);
+                    if parsed_tris > MAX_TRIS { return None; }
+                    all.get_mut(&cur)?.faces.push([idx("v1"), idx("v2"), idx("v3")]);
+                }
                 "component" => {
                     let to = key(attr(body, "p:path"), attr(body, "objectid").unwrap_or(""));
                     all.get_mut(&cur)?.parts.push((to, at()));
@@ -462,7 +503,10 @@ fn read_3mf(path: &Path) -> Option<Raw> {
     while let Some((k, m, deep)) = todo.pop() {
         steps += 1;
         let Some(p) = all.get(&k).filter(|_| deep < 32 && steps < 100_000) else { continue };
-        let base = raw.0.len() as u32;
+        let base = u32::try_from(raw.0.len()).ok()?;
+        if raw.0.len().saturating_add(p.points.len()) > MAX_VERTS || raw.1.len().saturating_add(p.faces.len()) > MAX_TRIS {
+            return None;
+        }
         raw.0.extend(p.points.iter().map(|v| place(&m, *v)));
         raw.1.extend(p.faces.iter().map(|f| f.map(|i| i.saturating_add(base))));
         todo.extend(p.parts.iter().map(|(k, n)| (k.clone(), times(&m, n), deep + 1)));

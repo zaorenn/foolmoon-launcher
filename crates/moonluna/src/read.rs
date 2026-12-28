@@ -171,8 +171,10 @@ pub fn answer(m: &Model, say: &[char], pieces: &[Piece], before: &[Job], x: &[f3
     let mut s = m.look_out.on(&seen, slots, pool);
     s.chunks_exact_mut(d).for_each(|row| math::add(row, &x[..d]));
     m.norm.on(&mut s);
-    let next = m.chain.on(&s[..(slots - 1) * d], slots - 1, pool);
-    math::add(&mut s[d..], &next);
+    if slots > 1 {
+        let next = m.chain.on(&s[..(slots - 1) * d], slots - 1, pool);
+        math::add(&mut s[d..], &next);
+    }
     let mut jobs = m.job.on(&s, slots, pool);
 
     // the pieces of the sentence itself

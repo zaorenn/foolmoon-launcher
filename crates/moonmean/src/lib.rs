@@ -5,6 +5,7 @@
 //!
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 const HEADS: usize = 12;
 /// The most pieces of a sentence that are read, and the most of its letters looked at.
@@ -19,11 +20,21 @@ pub struct Meant {
     pub sure: f32,
 }
 
-/// Numbers kept in a byte each, with one scale for a row.
+/// Numbers kept in a byte each, with one scale for a row, backed by shared bytes to avoid copying.
 struct Mat {
     cols: usize,
     scale: Vec<f32>,
-    w: Vec<i8>,
+    data: Arc<dyn AsRef<[u8]> + Send + Sync>,
+    offset: usize,
+    len: usize,
+}
+impl Mat {
+    fn as_slice(&self) -> &[i8] {
+        let bytes = self.data.as_ref().as_ref();
+        let s = &bytes[self.offset..self.offset + self.len];
+        // SAFETY: `i8` has alignment 1 and identical layout to `u8`.
+        unsafe { std::slice::from_raw_parts(s.as_ptr().cast::<i8>(), s.len()) }
+    }
 }
 
 struct Linear {
@@ -62,16 +73,21 @@ pub struct Model {
 }
 
 /// Reads the file from its start; every take fails when the file is too short.
-struct Reader<'a>(&'a [u8]);
+struct Reader<'a> {
+    all: &'a Arc<dyn AsRef<[u8]> + Send + Sync>,
+    bytes: &'a [u8],
+    pos: usize,
+}
 
 impl<'a> Reader<'a> {
+    fn new(all: &'a Arc<dyn AsRef<[u8]> + Send + Sync>, bytes: &'a [u8]) -> Self {
+        Reader { all, bytes, pos: 0 }
+    }
     fn take(&mut self, n: usize) -> Option<&'a [u8]> {
-        if n > self.0.len() {
-            return None;
-        }
-        let (a, b) = self.0.split_at(n);
-        self.0 = b;
-        Some(a)
+        let end = self.pos.checked_add(n)?;
+        let slice = self.bytes.get(self.pos..end)?;
+        self.pos = end;
+        Some(slice)
     }
     fn u32(&mut self) -> Option<usize> {
         Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?) as usize)
@@ -85,8 +101,10 @@ impl<'a> Reader<'a> {
     }
     fn mat(&mut self, rows: usize, cols: usize) -> Option<Mat> {
         let scale = self.floats(rows)?;
-        let w = self.take(rows.checked_mul(cols)?)?.iter().map(|b| *b as i8).collect();
-        Some(Mat { cols, scale, w })
+        let len = rows.checked_mul(cols)?;
+        let offset = self.pos;
+        let _ = self.take(len)?;
+        Some(Mat { cols, scale, data: Arc::clone(self.all), offset, len })
     }
     fn linear(&mut self, rows: usize, cols: usize) -> Option<Linear> {
         Some(Linear { m: self.mat(rows, cols)?, bias: self.floats(rows)? })
@@ -99,7 +117,13 @@ impl<'a> Reader<'a> {
 impl Model {
     /// The model as `scripts/meaning/pack.py` writes it. Nothing for a file that is not one, or is cut short.
     pub fn read(bytes: &[u8]) -> Option<Model> {
-        let mut r = Reader(bytes);
+        Self::read_shared(Arc::new(bytes.to_vec()))
+    }
+
+    /// Reads the model directly from shared/memory-mapped bytes without copying weight tables.
+    pub fn read_shared(shared: Arc<dyn AsRef<[u8]> + Send + Sync>) -> Option<Model> {
+        let bytes = shared.as_ref().as_ref();
+        let mut r = Reader::new(&shared, bytes);
         if r.take(4)? != b"MMN1" {
             return None;
         }
@@ -136,7 +160,7 @@ impl Model {
         let pick = r.linear(classes, dim)?;
         let mark = r.linear(1, dim)?;
         let longest = pieces.keys().map(|p| p.chars().count()).max()?;
-        r.0.is_empty().then_some(Model { dim, pieces, longest, unknown: unknown - 10.0, names, words, place, n0, layers, pick, mark })
+        (r.pos == bytes.len()).then_some(Model { dim, pieces, longest, unknown: unknown - 10.0, names, words, place, n0, layers, pick, mark })
     }
 
     /// A word cut into the pieces the model knows, the likeliest way there is.
@@ -189,10 +213,13 @@ impl Model {
         ids.push(2);
         let (n, d) = (ids.len(), self.dim);
         let mut x = vec![0f32; n * d];
+        let words_w = self.words.as_slice();
         for (i, id) in ids.iter().enumerate() {
             let at = *id as usize;
+            let row = &words_w[at * d..(at + 1) * d];
+            let s = self.words.scale[at];
             for (k, v) in x[i * d..(i + 1) * d].iter_mut().enumerate() {
-                *v = self.words.w[at * d + k] as f32 * self.words.scale[at] + self.place[i * d + k];
+                *v = row[k] as f32 * s + self.place[i * d + k];
             }
         }
         self.n0.on(&mut x);
@@ -237,16 +264,57 @@ impl Linear {
     fn on(&self, x: &[f32], n: usize) -> Vec<f32> {
         let (rows, cols) = (self.bias.len(), self.m.cols);
         let mut out = vec![0f32; n * rows];
-        let mut buf = vec![0f32; cols];
+        let all_w = self.m.as_slice();
+        #[cfg(target_arch = "x86_64")]
+        if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+            // SAFETY: processor supports AVX2+FMA and slice bounds match rows/cols.
+            for r in 0..rows {
+                let w = &all_w[r * cols..(r + 1) * cols];
+                let scale = self.m.scale[r];
+                let bias = self.bias[r];
+                for i in 0..n {
+                    let xr = &x[i * cols..(i + 1) * cols];
+                    out[i * rows + r] = unsafe { dot_i8_wide(w, xr) } * scale + bias;
+                }
+            }
+            return out;
+        }
         for r in 0..rows {
-            let w = &self.m.w[r * cols..(r + 1) * cols];
-            buf.iter_mut().zip(w).for_each(|(b, w)| *b = *w as f32);
+            let w = &all_w[r * cols..(r + 1) * cols];
+            let scale = self.m.scale[r];
+            let bias = self.bias[r];
             for i in 0..n {
-                out[i * rows + r] = dot(&buf, &x[i * cols..(i + 1) * cols]) * self.m.scale[r] + self.bias[r];
+                let xr = &x[i * cols..(i + 1) * cols];
+                out[i * rows + r] = w.iter().zip(xr).map(|(&wi, &xi)| wi as f32 * xi).sum::<f32>() * scale + bias;
             }
         }
         out
     }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn dot_i8_wide(w: &[i8], x: &[f32]) -> f32 {
+    use std::arch::x86_64::*;
+    let n = w.len();
+    let even = n / 16 * 16;
+    let mut a = _mm256_setzero_ps();
+    let mut b = _mm256_setzero_ps();
+    for i in (0..even).step_by(16) {
+        // SAFETY: `i + 16` is within both slices.
+        unsafe {
+            let p = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(w.as_ptr().add(i).cast())));
+            let q = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(w.as_ptr().add(i + 8).cast())));
+            let xp = x.as_ptr().add(i);
+            a = _mm256_fmadd_ps(p, _mm256_loadu_ps(xp), a);
+            b = _mm256_fmadd_ps(q, _mm256_loadu_ps(xp.add(8)), b);
+        }
+    }
+    let v = _mm256_add_ps(a, b);
+    let v = _mm_add_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps::<1>(v));
+    let v = _mm_add_ps(v, _mm_movehl_ps(v, v));
+    let tail: f32 = (even..n).map(|i| w[i] as f32 * x[i]).sum();
+    _mm_cvtss_f32(_mm_add_ss(v, _mm_movehdup_ps(v))) + tail
 }
 
 impl Layer {

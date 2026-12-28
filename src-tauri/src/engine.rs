@@ -222,7 +222,7 @@ fn hf_sizes(repo: &str) -> Result<Vec<(String, u64)>, String> {
 }
 
 /// The newest llama.cpp build for this PC: Vulkan runs on NVIDIA, AMD and Intel graphics alike.
-fn engine_asset() -> Result<(String, u64), String> {
+fn engine_asset() -> Result<(String, u64, Option<String>), String> {
     let gpu = crate::models::pc().vram_mb > 0;
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
     let want = format!("-bin-win-{}-{arch}.zip", if gpu { "vulkan" } else { "cpu" });
@@ -240,7 +240,8 @@ fn engine_asset() -> Result<(String, u64), String> {
             let name = a["name"].as_str().unwrap_or("");
             let url = a["browser_download_url"].as_str().unwrap_or("");
             if name.starts_with("llama-") && name.ends_with(&want) && url.starts_with("https://github.com/ggml-org/llama.cpp/releases/download/") {
-                return Ok((url.to_string(), a["size"].as_u64().unwrap_or(0)));
+                let sum = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string);
+                return Ok((url.to_string(), a["size"].as_u64().unwrap_or(0), sum));
             }
         }
     }
@@ -290,19 +291,19 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
     let old = engine_old() && SERVER.guard().is_none();
     let engine = if engine_exe().is_none() { Some(engine_asset()?) } else if old { engine_asset().ok() } else { None };
 
-    // (status, url, destination, size)
-    let mut parts: Vec<(&str, String, PathBuf, u64)> = Vec::new();
-    if let Some((url, size)) = &engine {
-        parts.push(("engine", url.clone(), bin().with_extension("zip"), *size));
+    // (status, url, destination, size, known sha256)
+    let mut parts: Vec<(&str, String, PathBuf, u64, Option<String>)> = Vec::new();
+    if let Some((url, size, sum)) = &engine {
+        parts.push(("engine", url.clone(), bin().with_extension("zip"), *size, sum.clone()));
     }
     let gguf = gguf_in(&dir, m);
     if !gguf.is_file() {
-        parts.push(("model", format!("https://huggingface.co/{}/resolve/main/{}", m.hf, m.file), gguf.clone(), main));
+        parts.push(("model", format!("https://huggingface.co/{}/resolve/main/{}", m.hf, m.file), gguf.clone(), main, None));
     }
     if let Some(size) = proj {
         let p = projector_in(&dir, m);
         if !p.is_file() {
-            parts.push(("vision", format!("https://huggingface.co/{}/resolve/main/{}", m.hf, m.mmproj), p, size));
+            parts.push(("vision", format!("https://huggingface.co/{}/resolve/main/{}", m.hf, m.mmproj), p, size, None));
         }
     }
 
@@ -324,7 +325,7 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
 
     let total: u64 = parts.iter().map(|p| p.3).sum();
     let mut before = 0u64;
-    for (status, url, dest, size) in &parts {
+    for (status, url, dest, size, sum) in &parts {
         // another download may be fetching the engine: wait for it, and skip it if it is there now
         let _engine = (*status == "engine").then(|| ENGINE_DL.lock().unwrap_or_else(|e| e.into_inner()));
         if *status == "engine" && engine_exe().is_some() && !(old && engine_old()) {
@@ -332,7 +333,7 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
             continue;
         }
         let mut last = 0u64;
-        crate::components::fetch(url, dest, cancel, &mut |done, _| {
+        crate::components::fetch_verified(url, dest, sum.as_deref(), cancel, &mut |done, _| {
             last = done;
             emit(m.id, status, before + done.min(*size), total);
         })?;

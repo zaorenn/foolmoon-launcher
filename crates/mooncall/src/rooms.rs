@@ -20,6 +20,8 @@ fn tidy(mut g: Group) -> Group {
     for m in &mut g.members {
         m.name = wire::name(&m.name);
         m.hue %= 360;
+        m.relay = m.relay.take().filter(|r| r.len() <= 200 && r.parse::<RelayUrl>().is_ok());
+        m.addrs.retain(|a| a.parse::<std::net::SocketAddr>().is_ok());
         m.addrs.truncate(8);
     }
     let mut seen = HashSet::new();
@@ -386,6 +388,13 @@ impl Engine {
         }
         let group = tidy(group);
         let id = group.id.clone();
+        // a list without this PC: it was taken out, the same as being told in the ordinary way
+        if !group.members.iter().any(|m| m.id == self.me) {
+            if self.st().book.rooms.iter().any(|r| r.group.id == id && r.group.owner == peer) {
+                self.room_left(peer, &id);
+            }
+            return;
+        }
         let (gone, new): (Vec<String>, Vec<String>) = {
             let mut st = self.st();
             let Some(r) = st.book.rooms.iter_mut().find(|r| r.group.id == group.id && r.group.owner == peer) else { return };
@@ -571,6 +580,19 @@ mod tests {
             let to = e.st().chats.get_mut(&g).and_then(|c| c.find(&e.disk, &m.id)).unwrap().to;
             assert_eq!(to, [a.clone(), b.clone()], "round {i}");
         }
+        // taken out by the owner: what was written stays readable, nobody else is listed, and it is no invitation
+        let kicked = Group { id: g.clone(), name: "Moon crew".into(), owner: a.clone(), members: vec![person(&a, true), person(&b, true)], ..Default::default() };
+        e.room_now(&a, kicked);
+        let left = e.st().room(&g).map(|r| (r.joined, r.group.members.iter().map(|m| m.id.clone()).collect::<Vec<_>>())).unwrap();
+        assert_eq!(left, (true, vec![me.clone()]));
+        assert!(e.page(&g, None).iter().any(|m| m.text == "early"));
+        // invalid relay/addrs in tidy are stripped
+        let mut dirty = group(&g, true, true);
+        dirty.members[0].relay = Some("not a relay url".into());
+        dirty.members[0].addrs = vec!["127.0.0.1:4433".into(), "junk".into()];
+        let clean = tidy(dirty);
+        assert!(clean.members[0].relay.is_none());
+        assert_eq!(clean.members[0].addrs, ["127.0.0.1:4433"]);
         e.stop().await;
         let _ = std::fs::remove_dir_all(&dir);
     }

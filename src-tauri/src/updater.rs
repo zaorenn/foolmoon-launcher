@@ -596,7 +596,8 @@ pub fn install(app: AppHandle) -> Result<(), String> {
         let got = if local {
             std::fs::copy(&u.url, &dest).map_err(|e| e.to_string()).inspect(|&n| tick(n, n))
         } else {
-            crate::components::fetch(&u.url, &dest, job.flag(), &mut tick)
+            // Verified below against the release's expected SHA-256 and Ed25519 signature.
+            crate::components::fetch_with(&u.url, &dest, &[], job.flag(), &mut tick)
         };
         let size = match got {
             Ok(n) => n,

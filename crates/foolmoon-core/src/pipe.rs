@@ -31,7 +31,7 @@ mod win {
     use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
     use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT};
-    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId, WaitNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT};
+    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId, WaitNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT};
     use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, SetEvent, WaitForMultipleObjects, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
@@ -128,6 +128,32 @@ mod win {
         }
     }
 
+    /// Opens `name`, waiting until `until` while all of its instances are taken.
+    fn connect(name: &str, access: u32, until: Instant) -> io::Result<Handle> {
+        let w = wide(name);
+        loop {
+            // the other side may learn who asks, not act as them
+            let h = unsafe { CreateFileW(w.as_ptr(), access, 0, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, std::ptr::null_mut()) };
+            if h != INVALID_HANDLE_VALUE {
+                return Ok(Handle(h));
+            }
+            let e = io::Error::last_os_error();
+            let left = until.saturating_duration_since(Instant::now());
+            if e.raw_os_error() != Some(ERROR_PIPE_BUSY as i32) || left.is_zero() {
+                return Err(e);
+            }
+            unsafe { WaitNamedPipeW(w.as_ptr(), left.as_millis().clamp(1, 1000) as u32) };
+        }
+    }
+
+    /// Writes one line to `name` and waits for no answer, `patience` at most.
+    pub fn tell(name: &str, line: &str, patience: Duration) -> io::Result<()> {
+        let until = Instant::now() + patience;
+        let h = connect(name, GENERIC_WRITE, until)?;
+        let ev = event()?;
+        write_line(&h, &ev, None, until, line)
+    }
+
     /// Asks the app behind `name` (`\\.\pipe\…`) and waits for its answer, `patience` at most. An app
     /// that is not running is told apart at once, with `NotFound`.
     pub fn ask(name: &str, line: &str, patience: Duration) -> io::Result<String> {
@@ -137,20 +163,7 @@ mod win {
     /// [`ask`], but only when the program that answers there is `exe`: `PermissionDenied` when another one took the name.
     pub fn ask_of(name: &str, exe: Option<&std::path::Path>, line: &str, patience: Duration) -> io::Result<String> {
         let until = Instant::now() + patience;
-        let w = wide(name);
-        let h = loop {
-            // the other side may learn who asks, not act as them
-            let h = unsafe { CreateFileW(w.as_ptr(), GENERIC_READ | GENERIC_WRITE, 0, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, std::ptr::null_mut()) };
-            if h != INVALID_HANDLE_VALUE {
-                break Handle(h);
-            }
-            let e = io::Error::last_os_error();
-            let left = until.saturating_duration_since(Instant::now());
-            if e.raw_os_error() != Some(ERROR_PIPE_BUSY as i32) || left.is_zero() {
-                return Err(e);
-            }
-            unsafe { WaitNamedPipeW(w.as_ptr(), left.as_millis().clamp(1, 1000) as u32) };
-        };
+        let h = connect(name, GENERIC_READ | GENERIC_WRITE, until)?;
         if let Some(exe) = exe {
             let same = |a: &std::path::Path, b: &std::path::Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a.as_os_str().eq_ignore_ascii_case(b.as_os_str()));
             if !answerer(&h).is_some_and(|p| same(&p, exe)) {
@@ -203,7 +216,7 @@ mod win {
             let len = (0..).take_while(|i| *s.add(*i) != 0).count();
             let sid = String::from_utf16_lossy(std::slice::from_raw_parts(s, len));
             LocalFree(s.cast());
-            let sddl = wide(&format!("D:P(A;;GA;;;{sid})(A;;GA;;;SY)S:(ML;;NW;;;ME)"));
+            let sddl = wide(&format!("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;{sid})S:(ML;;NW;;;ME)"));
             let mut sd = std::ptr::null_mut();
             if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) == 0 {
                 return Err(io::Error::last_os_error());
@@ -212,8 +225,9 @@ mod win {
         }
     }
 
-    fn open(name: &[u16], g: &Guard, first: bool) -> io::Result<Handle> {
-        let h = unsafe { CreateNamedPipeW(name.as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 }, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, 64 * 1024, 16 * 1024, 0, &g.0) };
+    fn open(name: &[u16], g: &Guard, first: bool, hands: usize) -> io::Result<Handle> {
+        let cap = hands.clamp(1, 64) as u32;
+        let h = unsafe { CreateNamedPipeW(name.as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 }, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, cap, 64 * 1024, 16 * 1024, 0, &g.0) };
         if h == INVALID_HANDLE_VALUE { Err(io::Error::last_os_error()) } else { Ok(Handle(h)) }
     }
 
@@ -224,8 +238,8 @@ mod win {
         let g = Arc::new(guard()?);
         let (stop, over) = (Arc::new(event()?), Arc::new(AtomicBool::new(false)));
         let reply = Arc::new(reply);
-        for i in 0..hands.max(1) {
-            let h = open(&w, &g, i == 0)?;
+        for i in 0..hands.clamp(1, 64) {
+            let h = open(&w, &g, i == 0, hands)?;
             let (stop, over, reply) = (stop.clone(), over.clone(), reply.clone());
             let g = g.clone();
             std::thread::Builder::new().name("foolmoon-pipe".into()).spawn(move || {
@@ -233,7 +247,9 @@ mod win {
                 let Ok(ev) = event() else { return };
                 while !over.load(Ordering::Acquire) {
                     let met = run(&h, &ev, Some(&stop), None, |o| unsafe { ConnectNamedPipe(h.0, o) });
-                    if met.is_ok() {
+                    // a client that wrote and already hung up (tell) left its line in the pipe
+                    let gone = |e: &io::Error| e.raw_os_error() == Some(ERROR_NO_DATA as i32);
+                    if met.as_ref().map_or_else(gone, |_| true) {
                         let until = Instant::now() + Duration::from_secs(2);
                         if let Ok(q) = read_line(&h, &ev, Some(&stop), until) {
                             let a = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reply(&q))).unwrap_or_default();
@@ -252,5 +268,35 @@ mod win {
             })?;
         }
         Ok(Server { stop, over })
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn serve_handles_multiple_instances_and_round_trips() {
+        let name = format!(r"\\.\pipe\FoolMoon.test.{}.{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+        let srv = serve(&name, 4, |q| format!("ok:{q}")).unwrap();
+        assert_eq!(ask(&name, "ping", Duration::from_secs(2)).unwrap(), "ok:ping");
+        assert!(serve(&name, 2, |_| String::new()).is_err(), "second server must not squat the name");
+        drop(srv);
+    }
+
+    #[test]
+    fn tell_delivers_one_line() {
+        let name = format!(r"\\.\pipe\FoolMoon.tell.{}", std::process::id());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = std::sync::Mutex::new(tx);
+        let srv = serve(&name, 1, move |q| {
+            let _ = tx.lock().unwrap().send(q.to_owned());
+            String::new()
+        })
+        .unwrap();
+        tell(&name, "reload", Duration::from_secs(2)).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "reload");
+        drop(srv);
     }
 }

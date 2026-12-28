@@ -93,6 +93,9 @@ pub fn labels(r: &mut Bytes, _: &Head) -> Result<Labels, String> {
         classes.push(r.text()?);
         danger.push(r.u8()? == 1);
         let k = r.u8()?;
+        if k > 0 && parts.is_empty() {
+            return Err("words.bin gives a job a part when there are none".into());
+        }
         own.push((0..k).map(|_| Ok(Own { part: r.size(parts.len().saturating_sub(1))?, kind: r.text()?, must: r.u8()? == 1 })).collect::<Result<Vec<_>, String>>()?);
     }
     // the first one is: nothing is asked for

@@ -26,17 +26,34 @@ fn stale(said: &(Instant, u32)) -> bool {
 }
 
 /// How to look for somebody who was seen at these.
-pub(crate) fn ways(id: EndpointId, helpers: Helpers, hide: bool, relays: &[String], addrs: &[String]) -> EndpointAddr {
+pub(crate) fn ways(id: EndpointId, helpers: Helpers, hide: bool, own: &str, relays: &[String], addrs: &[String]) -> EndpointAddr {
     let mut to: Vec<TransportAddr> = vec![];
     if !hide {
         to.extend(addrs.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).map(TransportAddr::Ip));
     }
     if helpers != Helpers::Off {
-        to.extend(relays.iter().filter_map(|r| r.parse::<RelayUrl>().ok()).map(TransportAddr::Relay));
+        let own_url = own.trim().parse::<RelayUrl>().ok();
+        let default_map = RelayMode::Default.relay_map();
+        let default_urls: Vec<RelayUrl> = default_map.urls::<Vec<_>>();
+        let filter_untrusted = hide || helpers == Helpers::Own;
+        let allowed = |u: &RelayUrl| {
+            if own_url.as_ref().is_some_and(|o| o == u) {
+                return true;
+            }
+            if helpers == Helpers::Own {
+                return false;
+            }
+            !filter_untrusted || default_urls.iter().any(|d| d == u)
+        };
+        to.extend(relays.iter().filter_map(|r| r.parse::<RelayUrl>().ok()).filter(allowed).map(TransportAddr::Relay));
         // a friend who moved is at one of the usual helpers; no list of who is where is asked
         if helpers == Helpers::Free {
-            let map = RelayMode::Default.relay_map();
-            to.extend(map.urls::<Vec<_>>().into_iter().map(TransportAddr::Relay));
+            to.extend(default_urls.into_iter().map(TransportAddr::Relay));
+        } else if let Some(u) = own_url {
+            let addr = TransportAddr::Relay(u);
+            if !to.contains(&addr) {
+                to.push(addr);
+            }
         }
     }
     EndpointAddr::from_parts(id, to)
@@ -213,7 +230,7 @@ impl Engine {
             relays.extend(m.relay.clone());
             addrs.extend(m.addrs.clone());
         }
-        Some(ways(id, st.book.helpers, st.hidden(), &relays, &addrs))
+        Some(ways(id, st.book.helpers, st.hidden(), &st.book.own, &relays, &addrs))
     }
 
     async fn dial(self: Arc<Self>, peer: String) {
@@ -590,5 +607,25 @@ impl Engine {
             }
             Frame::Hello(_) | Frame::Unknown => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hide_drops_untrusted_peer_relays_and_ips() {
+        let id = iroh::SecretKey::from_bytes(&random::<32>()).public();
+        let evil = "https://tracker.invalid/".to_string();
+        let own = "https://relay.example.org/";
+        let ip = "203.0.113.10:4433".to_string();
+        let addr = ways(id, Helpers::Free, true, own, &[evil.clone(), own.to_string()], &[ip.clone()]);
+        assert!(!addr.addrs.iter().any(|a| matches!(a, TransportAddr::Ip(_))));
+        assert!(!addr.addrs.iter().any(|a| matches!(a, TransportAddr::Relay(u) if u.to_string().contains("tracker.invalid"))));
+        assert!(addr.addrs.iter().any(|a| matches!(a, TransportAddr::Relay(u) if u.to_string().starts_with(own))));
+        let own_only = ways(id, Helpers::Own, false, own, &[evil], &[]);
+        assert!(!own_only.addrs.iter().any(|a| matches!(a, TransportAddr::Relay(u) if u.to_string().contains("tracker.invalid"))));
+        assert!(own_only.addrs.iter().any(|a| matches!(a, TransportAddr::Relay(u) if u.to_string().starts_with(own))));
     }
 }

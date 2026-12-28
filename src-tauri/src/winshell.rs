@@ -297,12 +297,9 @@ pub fn open_start() {
     if crate::combos::start_shut() { crate::winkey::toggle() } else { crate::winkey::tap_win() }
 }
 
+/// A dock that hangs must not hang the launcher, so the write gives up after 400 ms.
 fn send_dock_pipe(cmd: &str) -> bool {
-    use std::io::Write;
-    let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(dock_pipe_name()) else {
-        return false;
-    };
-    pipe.write_all(format!("{cmd}\n").as_bytes()).is_ok()
+    foolmoon_core::pipe::tell(&dock_pipe_name(), cmd, std::time::Duration::from_millis(400)).is_ok()
 }
 
 /// Starts, reloads, restarts (when changing edge), or stops the standalone `moonfiles.exe --dock` process directly.

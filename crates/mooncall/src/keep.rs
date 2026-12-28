@@ -352,7 +352,7 @@ impl Engine {
         if let Some(c) = m.server() {
             let id = hex(&c.id);
             if m.with.get(&id).is_none_or(|w| w.sum != p.sum) {
-                let to = { let st = self.st(); endpoint_of(&id).map(|e| link::ways(e, st.book.helpers, st.hidden(), &c.relay.iter().cloned().collect::<Vec<_>>(), &c.addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>())) };
+                let to = { let st = self.st(); endpoint_of(&id).map(|e| link::ways(e, st.book.helpers, st.hidden(), &st.book.own, &c.relay.iter().cloned().collect::<Vec<_>>(), &c.addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>())) };
                 let r = self.keep_leave(&id, to, &p, &hex(&c.secret)).await;
                 *held(&self.keep.server_bad) = r.err().unwrap_or_default();
                 self.changed();

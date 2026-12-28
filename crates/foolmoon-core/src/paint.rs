@@ -169,11 +169,13 @@ impl Pic {
             return;
         }
         let (w, h) = (self.w as usize, self.h as usize);
+        let mut scratch = vec![0u32; self.px.len()];
+        let mut row_buf = vec![0u32; w.max(h)];
         for _ in 0..3 {
-            soften(&mut self.px, w, radius as usize);
-            let mut t = turn(&self.px, w, h);
-            soften(&mut t, h, radius as usize);
-            self.px = turn(&t, h, w);
+            soften_with(&mut self.px, w, radius as usize, &mut row_buf[..w]);
+            turn_into(&self.px, &mut scratch, w, h);
+            soften_with(&mut scratch, h, radius as usize, &mut row_buf[..h]);
+            turn_into(&scratch, &mut self.px, h, w);
         }
     }
     /// Between the pixels around a point.
@@ -227,6 +229,11 @@ fn run(px: &[u32], w: usize, h: usize, nw: usize) -> Vec<u32> {
 /// Rows become columns.
 fn turn(px: &[u32], w: usize, h: usize) -> Vec<u32> {
     let mut out = vec![0; px.len()];
+    turn_into(px, &mut out, w, h);
+    out
+}
+/// Rows become columns, writing into caller-provided `out`.
+fn turn_into(px: &[u32], out: &mut [u32], w: usize, h: usize) {
     const B: usize = 32; // in blocks, so neither side jumps about in memory
     for y0 in (0..h).step_by(B) {
         for x0 in (0..w).step_by(B) {
@@ -237,12 +244,10 @@ fn turn(px: &[u32], w: usize, h: usize) -> Vec<u32> {
             }
         }
     }
-    out
 }
-/// Each pixel becomes the mean of those within `r` of it, along the row.
-fn soften(px: &mut [u32], w: usize, r: usize) {
+/// Each pixel becomes the mean of those within `r` of it, along the row, reusing `old`.
+fn soften_with(px: &mut [u32], w: usize, r: usize, old: &mut [u32]) {
     let n = (2 * r + 1) as u32;
-    let mut old = vec![0u32; w];
     for row in px.chunks_exact_mut(w) {
         old.copy_from_slice(row);
         let at = |i: isize| old[i.clamp(0, w as isize - 1) as usize];

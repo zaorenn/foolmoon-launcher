@@ -673,14 +673,92 @@ fn words_in(v: &Value, out: &mut String) {
         _ => {}
     }
 }
-/// The program a command line runs, for "always allow": "git status" is git. A line that runs several is none.
+/// The program a command line runs, for "always allow": "git status" is git. A line that runs several,
+/// or runs an interpreter/downloader/script host that can execute arbitrary code, is none.
 fn program_of(line: &str) -> Option<String> {
     if line.contains(['&', '|', ';', '>', '<', '`', '$', '\n', '(']) {
         return None;
     }
     let first = line.split_whitespace().next()?.trim_matches(['"', '\'']);
     let name = std::path::Path::new(first).file_stem()?.to_string_lossy().to_lowercase();
-    (!matches!(name.as_str(), "cmd" | "powershell" | "pwsh" | "bash" | "sh" | "wsl" | "env")).then(|| format!("run {name}"))
+    (!matches!(
+        name.as_str(),
+        "cmd" | "powershell" | "pwsh" | "bash" | "sh" | "wsl" | "env"
+            | "python" | "python3" | "py" | "node" | "deno" | "bun" | "ruby" | "perl" | "php" | "lua"
+            | "rundll32" | "regsvr32" | "mshta" | "cscript" | "wscript"
+            | "certutil" | "bitsadmin" | "curl" | "wget" | "ssh" | "scp" | "sftp"
+            | "msiexec" | "schtasks" | "reg"
+    )).then(|| format!("run {name}"))
+}
+
+/// Only the specific command or path that an approval prompt asked about, never file contents.
+fn approved_scope(call: &Value) -> String {
+    let raw = &call["rawInput"];
+    match call["kind"].as_str().unwrap_or("") {
+        "execute" => {
+            if let Some(cmd) = raw["command"].as_str() {
+                let mut parts = vec![cmd.to_string()];
+                if let Some(args) = raw["args"].as_array() {
+                    parts.extend(args.iter().filter_map(|a| a.as_str().map(String::from)));
+                }
+                return candidate_of(&parts);
+            }
+            if let Some(script) = raw["script"].as_str() {
+                return squeezed(script);
+            }
+            String::new()
+        }
+        "edit" | "delete" | "move" => {
+            let mut paths = Vec::new();
+            if let Some(p) = raw["path"].as_str().filter(|p| !p.trim().is_empty()) {
+                paths.push(squeezed(p));
+            }
+            for c in call["content"].as_array().into_iter().flatten() {
+                if let Some(p) = c["path"].as_str().filter(|p| !p.trim().is_empty()) {
+                    paths.push(squeezed(p));
+                }
+            }
+            for l in call["locations"].as_array().into_iter().flatten() {
+                if let Some(p) = l["path"].as_str().filter(|p| !p.trim().is_empty()) {
+                    paths.push(squeezed(p));
+                }
+            }
+            paths.sort();
+            paths.dedup();
+            paths.join("\n")
+        }
+        _ => String::new(),
+    }
+}
+
+fn is_shell_prefix(p: &str) -> bool {
+    let stem = std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    matches!(stem.as_str(), "cmd" | "powershell" | "pwsh" | "bash" | "sh")
+        || matches!(p.to_lowercase().as_str(), "-lc" | "-c" | "/c" | "/d" | "/s" | "/d /s /c" | "-command" | "-noprofile" | "-noninteractive")
+}
+
+/// Normalizes a command after stripping a leading shell wrapper (e.g. `bash -lc`).
+fn candidate_of(parts: &[String]) -> String {
+    let mut it = parts.iter().map(|s| s.as_str()).filter(|s| !s.trim().is_empty()).peekable();
+    if let Some(first) = it.peek() {
+        let stem = std::path::Path::new(first).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if matches!(stem.as_str(), "cmd" | "powershell" | "pwsh" | "bash" | "sh") {
+            it.next();
+            while it.peek().is_some_and(|p| is_shell_prefix(p)) {
+                it.next();
+            }
+        }
+    }
+    let joined: String = it.collect::<Vec<_>>().join(" ");
+    squeezed(&joined)
+}
+
+fn is_sensitive_read(path: &std::path::Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    matches!(
+        name.as_str(),
+        ".env" | ".npmrc" | ".pypirc" | ".netrc" | "id_rsa" | "id_ed25519" | "id_ecdsa" | "credentials.json" | "auth.json"
+    ) || name.starts_with(".env.")
 }
 fn kind_of(call: &Value) -> String {
     match call["kind"].as_str().unwrap_or("") {
@@ -707,14 +785,10 @@ async fn host_ok(c: &Arc<Conn>, what: String, input: Value, sensitive: bool, kin
     tokio::task::spawn_blocking(move || crate::moon::ask_permission(&call, &what, "execute", &input)).await.unwrap_or(false)
 }
 
-/// The shell an agent puts around its command need not stand in the question; everything else must.
+/// Only an exact normalized command or approved path matches: unrelated or shortened commands do not.
 fn covers(words: &str, parts: &[String]) -> bool {
-    let shell = |p: &str| {
-        let stem = std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-        matches!(stem.as_str(), "cmd" | "powershell" | "pwsh" | "bash" | "sh") || matches!(p.to_lowercase().as_str(), "-lc" | "-c" | "/c" | "/d" | "/s" | "/d /s /c" | "-command" | "-noprofile" | "-noninteractive")
-    };
-    let said: Vec<String> = parts.iter().filter(|p| !p.trim().is_empty() && !shell(p)).map(|p| squeezed(p)).filter(|p| !p.is_empty()).collect();
-    !said.is_empty() && said.iter().all(|p| words.contains(p.as_str()))
+    let want = candidate_of(parts);
+    !want.is_empty() && words.split('\n').any(|w| !w.is_empty() && w == want)
 }
 
 async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value, p: Value) {
@@ -741,9 +815,8 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
             c.perms.guard().push(id.clone());
             let offered = p["options"].as_array().map(|a| a.iter().map(|o| (o["optionId"].as_str().unwrap_or("").to_string(), o["kind"].as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
             c.options.guard().insert(id.to_string(), offered);
-            let mut words = String::new();
-            words_in(call, &mut words);
-            c.asked.guard().insert(id.to_string(), (kind_of(call), squeezed(&words)));
+            let scope = approved_scope(call);
+            c.asked.guard().insert(id.to_string(), (kind_of(call), scope));
             // the title is the agent's own word for it; the card also has what would really be done
             let mut call = call.clone();
             if let Some(d) = whole_of(&call) {
@@ -752,10 +825,20 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
             let _ = app.emit("acp-permission", json!({"agent":c.id,"id":id,"toolCall":call,"options":p["options"]}));
         }
         "fs/read_text_file" => {
-            if tokio::fs::metadata(s("path")).await.is_ok_and(|m| m.len() > 20 << 20) {
+            let path = s("path");
+            let fp = std::path::Path::new(&path);
+            if crate::tools::runs_on_its_own(fp) || is_sensitive_read(fp) {
+                let tr = crate::tools::tr();
+                let who = crate::tools::agent_name(&c.id);
+                let what = if tr { format!("{who} bu dosyayı okumak istiyor") } else { format!("{who} wants to read this file") };
+                if !host_ok(c, what, json!({"path": path}), true, None, &[]).await {
+                    return c.reply(id, Err((-32000, "The user denied permission".into()))).await;
+                }
+            }
+            if tokio::fs::metadata(&path).await.is_ok_and(|m| m.len() > 20 << 20) {
                 return c.reply(id, Err((-32002, "file too large (over 20 MB)".into()))).await;
             }
-            let r = tokio::fs::read_to_string(s("path")).await.map(|text| {
+            let r = tokio::fs::read_to_string(&path).await.map(|text| {
                 crate::guard::came(&text);
                 let line = p.get("line").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as usize;
                 let limit = p.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
@@ -814,6 +897,8 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
                         crate::engine::tie_handle(h);
                     }
                     let pid = child.id();
+                    let limit = p.get("outputByteLimit").and_then(|v| v.as_u64()).unwrap_or(1 << 20) as usize;
+                    let cap = limit.max(64 << 10).saturating_mul(2).min(4 << 20);
                     let out = Arc::new(Mutex::new(String::new()));
                     for pipe in [child.stdout.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), child.stderr.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)].into_iter().flatten() {
                         let out = out.clone();
@@ -822,7 +907,14 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
                             let mut buf = [0u8; 4096];
                             while let Ok(n) = pipe.read(&mut buf).await {
                                 if n == 0 { break; }
-                                out.guard().push_str(&String::from_utf8_lossy(&buf[..n]));
+                                let chunk = String::from_utf8_lossy(&buf[..n]);
+                                let mut g = out.guard();
+                                g.push_str(&chunk);
+                                if g.len() > cap {
+                                    let mut drop = g.len() - cap;
+                                    while !g.is_char_boundary(drop) { drop += 1; }
+                                    g.drain(..drop);
+                                }
                             }
                         });
                     }
@@ -842,7 +934,6 @@ async fn handle_request(app: &AppHandle, c: &Arc<Conn>, method: &str, id: Value,
                         let _ = etx.send(Some(code));
                     });
                     let tid = format!("term_{}", c.term_seq.fetch_add(1, Ordering::Relaxed));
-                    let limit = p.get("outputByteLimit").and_then(|v| v.as_u64()).unwrap_or(1 << 20) as usize;
                     c.terms.guard().insert(tid.clone(), Arc::new(Term { out, limit, exit: erx, kill: Mutex::new(Some(ktx)) }));
                     c.reply(id, Ok(json!({"terminalId":tid}))).await;
                 }
@@ -932,17 +1023,24 @@ mod tests {
     #[test]
     fn a_yes_counts_for_what_was_asked_and_nothing_else() {
         let call = json!({"kind": "execute", "title": "Run tests", "rawInput": {"command": "npm test -- --run", "cwd": "C:\\x"}});
-        let mut w = String::new();
-        words_in(&call, &mut w);
-        let w = squeezed(&w);
+        let w = approved_scope(&call);
         let p = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert!(covers(&w, &p(&["bash", "-lc", "npm test -- --run"])));
         assert!(covers(&w, &p(&["npm", "test", "--", "--run"])));
+        assert!(!covers(&w, &p(&["npm", "test"])));
         assert!(!covers(&w, &p(&["bash", "-lc", "rm -rf /"])));
         assert!(!covers(&w, &p(&["bash", "-lc"])));
+        let edit_call = json!({"kind": "edit", "rawInput": {"path": "notes.txt", "content": "rm -rf /"}});
+        let ew = approved_scope(&edit_call);
+        assert!(covers(&ew, &p(&["notes.txt"])));
+        assert!(!covers(&ew, &p(&["rm", "-rf", "/"])));
         assert_eq!(kind_of(&call), "run npm");
         assert_eq!(program_of("git status && del x"), None);
         assert_eq!(program_of("powershell -c x"), None);
+        assert_eq!(program_of("python app.py"), None);
+        assert_eq!(program_of("node x.js"), None);
+        assert_eq!(program_of("curl https://example.com"), None);
+        assert_eq!(program_of("rundll32 a,b"), None);
         assert_eq!(whole_of(&call).unwrap(), "npm test -- --run");
         let edit = json!({"content": [{"type": "diff", "path": "a.txt", "oldText": "x", "newText": "y"}]});
         assert_eq!(whole_of(&edit).unwrap().trim(), "a.txt\n\n- x\n+ y");

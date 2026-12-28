@@ -912,19 +912,45 @@ pub async fn cloud_recover(email: String) -> Result<(), String> {
     work(move || ask("POST", "/auth/v1/recover", "", &json!({"email": email.trim()})).map(|_| ())).await
 }
 
+/// Keeps a freshly verified recovery session in memory so a rejected password or transient error
+/// does not burn the user's single-use email code on retry.
+static RECOVERY: Mutex<Option<(String, String, std::time::Instant, State)>> = Mutex::new(None);
+
 /// Sets a new password with the code that was emailed, and signs in with it.
 #[tauri::command]
 pub async fn cloud_reset(email: String, token: String, password: String) -> Result<Status, String> {
     work(move || {
         check(&email, &password)?; // looked at before the code is used up: it works once
         let pw = from_password(&email, &password)?;
+        let code = digits(&token)?;
+        let mail = email.trim().to_lowercase();
         *STEP.guard() = None;
-        let v = ask("POST", "/auth/v1/verify", "", &json!({"type": "recovery", "email": email.trim(), "token": digits(&token)?}))?;
-        let mut st = load();
-        out(&mut st);
-        enter(&mut st, &v);
+        let cached = {
+            let mut g = RECOVERY.guard();
+            match g.take() {
+                Some((m, c, at, st)) if m == mail && c == code && at.elapsed() < Duration::from_secs(300) => Some(st),
+                _ => None,
+            }
+        };
+        let mut st = match cached {
+            Some(st) => st,
+            None => {
+                let v = ask("POST", "/auth/v1/verify", "", &json!({"type": "recovery", "email": email.trim(), "token": &code}))?;
+                let mut st = load();
+                out(&mut st);
+                enter(&mut st, &v);
+                st
+            }
+        };
+        let keep = st.clone();
         st.lock = hex(&pw.1);
-        go_on(st, Some(pw.0))
+        match go_on(st, Some(pw.0)) {
+            Ok(status) => Ok(status),
+            Err(e) => {
+                *RECOVERY.guard() = Some((mail, code, std::time::Instant::now(), keep));
+                Err(e)
+            }
+        }
     })
     .await
 }

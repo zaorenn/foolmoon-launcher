@@ -26,12 +26,70 @@ const PER_ROOT: usize = 150_000;
 /// Left out of Everything's answers: Windows itself, program caches and build output.
 const NOISE: &str = r"!C:\Windows\ !\AppData\Local\ !\$Recycle.Bin\ !\node_modules\ !\.git\ !\target\debug\ !\target\release\";
 
+/// Compact index entry pointing into `Index::text`, avoiding two heap allocations per file.
 struct Entry {
-    path: String,
-    lower: String, // file name, lower-case
-    dir: bool,
     mtime: u64,
-    place: Place,
+    path_off: u32,
+    path_len: u32,
+    low_off: u32,
+    low_len: u16,
+    depth: u16,
+    flags: u8,
+}
+
+const FLAG_DIR: u8 = 1;
+const FLAG_TUCKED: u8 = 2;
+
+#[derive(Default)]
+struct Index {
+    text: String,
+    items: Vec<Entry>,
+}
+
+impl Index {
+    fn with_capacity(items: usize) -> Index {
+        Index { text: String::with_capacity(items.saturating_mul(64)), items: Vec::with_capacity(items) }
+    }
+    fn push(&mut self, path: &str, lower: &str, dir: bool, mtime: u64) {
+        let Ok(path_off) = u32::try_from(self.text.len()) else { return };
+        let Ok(path_len) = u32::try_from(path.len()) else { return };
+        let place = Place::of(path);
+        self.text.push_str(path);
+        let Ok(low_off) = u32::try_from(self.text.len()) else { return };
+        let low_slice = if lower.len() <= u16::MAX as usize {
+            lower
+        } else {
+            let mut n = u16::MAX as usize;
+            while !lower.is_char_boundary(n) {
+                n -= 1;
+            }
+            &lower[..n]
+        };
+        self.text.push_str(low_slice);
+        let flags = u8::from(dir) | if place.tucked { FLAG_TUCKED } else { 0 };
+        self.items.push(Entry { mtime, path_off, path_len, low_off, low_len: low_slice.len() as u16, depth: place.depth, flags });
+    }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+    fn clear(&mut self) {
+        self.text.clear();
+        self.items.clear();
+    }
+    fn path_of<'a>(&'a self, e: &Entry) -> &'a str {
+        let a = e.path_off as usize;
+        &self.text[a..a + e.path_len as usize]
+    }
+    fn lower_of<'a>(&'a self, e: &Entry) -> &'a str {
+        let a = e.low_off as usize;
+        &self.text[a..a + e.low_len as usize]
+    }
+    fn place_of(e: &Entry) -> Place {
+        Place { depth: e.depth, tucked: e.flags & FLAG_TUCKED != 0 }
+    }
+    fn is_dir(e: &Entry) -> bool {
+        e.flags & FLAG_DIR != 0
+    }
 }
 
 /// Where a file sits, as far as ranking cares: how deep, and whether it is tucked away in program
@@ -59,7 +117,7 @@ pub struct Hit {
     pub size: u64,
 }
 
-static INDEX: RwLock<Vec<Entry>> = RwLock::new(Vec::new());
+static INDEX: RwLock<Index> = RwLock::new(Index { text: String::new(), items: Vec::new() });
 pub static EXTRA: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static STARTED: OnceLock<()> = OnceLock::new();
 pub static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -120,11 +178,87 @@ fn hidden_system(e: &std::fs::DirEntry) -> bool {
     e.metadata().is_ok_and(|m| m.file_attributes() & HIDDEN_SYSTEM == HIDDEN_SYSTEM)
 }
 
+#[cfg(not(windows))]
 fn secs(t: std::io::Result<SystemTime>) -> u64 {
     t.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn walk(dir: &Path, depth: u32, out: &mut Vec<Entry>, until: usize) {
+#[cfg(windows)]
+fn filetime_secs(low: u32, high: u32) -> u64 {
+    let ft = ((high as u64) << 32) | (low as u64);
+    ft.saturating_sub(116_444_736_000_000_000) / 10_000_000
+}
+
+#[cfg(windows)]
+fn walk(dir: &Path, depth: u32, out: &mut Index, until: usize) {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows::Win32::Storage::FileSystem::{FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW, FIND_FIRST_EX_LARGE_FETCH, WIN32_FIND_DATAW};
+    const FILE_ATTRIBUTE_HIDDEN_SYSTEM: u32 = 0x2 | 0x4;
+    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+    if depth > 14 || out.len() >= until {
+        return;
+    }
+    let dir_s = dir.to_string_lossy();
+    let sep = if dir_s.ends_with('\\') { "" } else { "\\" };
+    let pattern: Vec<u16> = format!("{dir_s}{sep}*").encode_utf16().chain([0]).collect();
+    let mut data: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
+    let handle = match unsafe { FindFirstFileExW(PCWSTR(pattern.as_ptr()), FindExInfoBasic, (&mut data as *mut WIN32_FIND_DATAW).cast(), FindExSearchNameMatch, None, FIND_FIRST_EX_LARGE_FETCH) } {
+        Ok(h) if h != INVALID_HANDLE_VALUE => h,
+        _ => return,
+    };
+    let mut entries: Vec<(String, u32, u64)> = Vec::new();
+    let mut project = false;
+    loop {
+        let len = data.cFileName.iter().position(|&c| c == 0).unwrap_or(data.cFileName.len());
+        let name = String::from_utf16_lossy(&data.cFileName[..len]);
+        if name != "." && name != ".." {
+            if is_project(&name.to_lowercase()) {
+                project = true;
+            }
+            if !(name.starts_with('.') && name != ".config") {
+                let attrs = data.dwFileAttributes;
+                if attrs & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+                    let mtime = filetime_secs(data.ftLastWriteTime.dwLowDateTime, data.ftLastWriteTime.dwHighDateTime);
+                    entries.push((name, attrs, mtime));
+                }
+            }
+        }
+        if unsafe { FindNextFileW(handle, &mut data) }.is_err() {
+            break;
+        }
+    }
+    unsafe {
+        let _ = FindClose(handle);
+    }
+    let mut subdirs: Vec<PathBuf> = Vec::new();
+    for (name, attrs, mtime) in entries {
+        let lower = crate::text::loose(&name);
+        let is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY != 0;
+        if is_dir && (SKIP.contains(&lower.as_str()) || (project && BUILT.contains(&lower.as_str())) || attrs & FILE_ATTRIBUTE_HIDDEN_SYSTEM == FILE_ATTRIBUTE_HIDDEN_SYSTEM) {
+            continue;
+        }
+        let path_s = format!("{dir_s}{sep}{name}");
+        out.push(&path_s, &lower, is_dir, mtime);
+        if is_dir {
+            subdirs.push(PathBuf::from(path_s));
+        }
+        if out.len() >= until {
+            return;
+        }
+    }
+    for sub in subdirs {
+        walk(&sub, depth + 1, out, until);
+        if out.len() >= until {
+            return;
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn walk(dir: &Path, depth: u32, out: &mut Index, until: usize) {
     if depth > 14 || out.len() >= until {
         return;
     }
@@ -148,11 +282,11 @@ fn walk(dir: &Path, depth: u32, out: &mut Vec<Entry>, until: usize) {
                 continue;
             }
             let path_s = path.to_string_lossy().into_owned();
-            out.push(Entry { place: Place::of(&path_s), path: path_s, lower, dir: true, mtime });
+            out.push(&path_s, &lower, true, mtime);
             walk(&path, depth + 1, out, until);
         } else {
-            let path = path.to_string_lossy().into_owned();
-            out.push(Entry { place: Place::of(&path), path, lower, dir: false, mtime });
+            let path_s = path.to_string_lossy().into_owned();
+            out.push(&path_s, &lower, false, mtime);
         }
         if out.len() >= until {
             return;
@@ -161,7 +295,7 @@ fn walk(dir: &Path, depth: u32, out: &mut Vec<Entry>, until: usize) {
 }
 
 pub fn rebuild() {
-    let mut v = Vec::with_capacity(50_000);
+    let mut v = Index::with_capacity(50_000);
     for r in roots() {
         let until = CAP.min(v.len() + PER_ROOT);
         walk(&r, 0, &mut v, until);
@@ -275,18 +409,30 @@ fn from_index(q: &str, limit: usize) -> Vec<Hit> {
     from_entries(&INDEX.read().unwrap_or_else(|e| e.into_inner()), q, limit)
 }
 
-fn from_entries(idx: &[Entry], q: &str, limit: usize) -> Vec<Hit> {
+fn from_entries(idx: &Index, q: &str, limit: usize) -> Vec<Hit> {
     let words: Vec<&str> = q.split_whitespace().collect();
     let now = now();
-    let scored: Vec<(f64, &Entry)> = idx.iter().filter(|e| words.iter().all(|w| e.lower.contains(w))).map(|e| (rank(q, &words, &e.lower, e.mtime, now, e.place), e)).collect();
+    let scored: Vec<(f64, &Entry)> = idx
+        .items
+        .iter()
+        .filter(|e| {
+            let lower = idx.lower_of(e);
+            words.iter().all(|w| lower.contains(w))
+        })
+        .map(|e| (rank(q, &words, idx.lower_of(e), e.mtime, now, Index::place_of(e)), e))
+        .collect();
     best(scored, limit)
         .into_iter()
-        .map(|(_, e)| Hit {
-            name: Path::new(&e.path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-            size: if e.dir { 0 } else { std::fs::metadata(&e.path).map(|m| m.len()).unwrap_or(0) },
-            path: e.path.clone(),
-            dir: e.dir,
-            mtime: e.mtime,
+        .map(|(_, e)| {
+            let path = idx.path_of(e);
+            let dir = Index::is_dir(e);
+            Hit {
+                name: Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                size: if dir { 0 } else { std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) },
+                path: path.to_string(),
+                dir,
+                mtime: e.mtime,
+            }
         })
         .collect()
 }
@@ -449,11 +595,11 @@ mod tests {
     fn a_full_index_answers_every_keystroke_quickly() {
         let words = ["rapor", "fatura", "photo", "IMG", "setup", "notes", "budget", "taslak", "readme", "music", "video", "proje", "invoice", "backup", "draft"];
         let exts = ["docx", "pdf", "jpg", "png", "txt", "xlsx", "mp3", "mp4", "zip", "rs"];
-        let mut v = Vec::with_capacity(CAP);
+        let mut v = Index::with_capacity(CAP);
         for i in 0..CAP {
             let name = format!("{} {} {}.{}", words[i % words.len()], i, words[(i / 7) % words.len()], exts[i % exts.len()]);
             let path = format!(r"C:\Users\someone\Documents\folder {}\sub {}\{name}", i % 500, i % 37);
-            v.push(Entry { lower: crate::text::loose(&name), place: Place::of(&path), path, dir: false, mtime: 1_700_000_000 + i as u64 });
+            v.push(&path, &crate::text::loose(&name), false, 1_700_000_000 + i as u64);
         }
         *INDEX.write().unwrap() = v;
         for q in ["a", "re", "rap", "rapor", "rapor 12", "zzz"] {
@@ -521,7 +667,7 @@ mod tests {
             std::fs::create_dir_all(root.join(dir)).unwrap();
             std::fs::write(root.join(dir).join(file), b"x").unwrap();
         }
-        let mut idx = Vec::new();
+        let mut idx = Index::default();
         walk(&root, 0, &mut idx, usize::MAX);
         let find = |q: &str| from_entries(&idx, &crate::text::loose(q), 10).into_iter().map(|h| h.name).collect::<Vec<_>>();
         for q in ["butce", "bütçe", "BÜTÇE"] {

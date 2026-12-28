@@ -24,13 +24,77 @@ fn file() -> Option<std::path::PathBuf> {
     (cfg!(debug_assertions) && src.is_file()).then_some(src)
 }
 
+#[cfg(windows)]
+mod mmap {
+    use std::ffi::c_void;
+    use std::fs::File;
+    use std::os::windows::io::AsRawHandle;
+
+    type Handle = *mut c_void;
+    const PAGE_READONLY: u32 = 0x02;
+    const FILE_MAP_READ: u32 = 0x04;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateFileMappingW(file: Handle, attrs: *const c_void, protect: u32, max_hi: u32, max_lo: u32, name: *const u16) -> Handle;
+        fn MapViewOfFile(mapping: Handle, access: u32, off_hi: u32, off_lo: u32, bytes: usize) -> *const c_void;
+        fn UnmapViewOfFile(base: *const c_void) -> i32;
+        fn CloseHandle(h: Handle) -> i32;
+    }
+
+    pub struct Map {
+        ptr: *const u8,
+        len: usize,
+    }
+    unsafe impl Send for Map {}
+    unsafe impl Sync for Map {}
+    impl AsRef<[u8]> for Map {
+        fn as_ref(&self) -> &[u8] {
+            unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+        }
+    }
+    impl Drop for Map {
+        fn drop(&mut self) {
+            unsafe { UnmapViewOfFile(self.ptr.cast()) };
+        }
+    }
+
+    pub fn open(path: &std::path::Path) -> Option<Map> {
+        let file = File::open(path).ok()?;
+        let len = file.metadata().ok()?.len();
+        if len == 0 || len > usize::MAX as u64 {
+            return None;
+        }
+        unsafe {
+            let h = CreateFileMappingW(file.as_raw_handle().cast(), std::ptr::null(), PAGE_READONLY, 0, 0, std::ptr::null());
+            if h.is_null() {
+                return None;
+            }
+            let ptr = MapViewOfFile(h, FILE_MAP_READ, 0, 0, len as usize);
+            CloseHandle(h);
+            if ptr.is_null() {
+                return None;
+            }
+            Some(Map { ptr: ptr.cast(), len: len as usize })
+        }
+    }
+}
+
+fn load_model(path: &std::path::Path) -> Option<Model> {
+    #[cfg(windows)]
+    if let Some(m) = mmap::open(path) {
+        return Model::read_shared(Arc::new(m));
+    }
+    Model::read(&std::fs::read(path).ok()?)
+}
+
 fn held() -> Option<Arc<Model>> {
     let mut h = HELD.guard();
     if let Some((m, at)) = h.as_mut() {
         *at = Instant::now();
         return Some(m.clone());
     }
-    let m = Arc::new(Model::read(&std::fs::read(file()?).ok()?)?);
+    let m = Arc::new(load_model(&file()?)?);
     *h = Some((m.clone(), Instant::now()));
     std::thread::spawn(|| loop {
         std::thread::sleep(KEEP);

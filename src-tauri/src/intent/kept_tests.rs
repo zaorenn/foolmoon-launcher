@@ -87,8 +87,13 @@ fn spending_is_summed_by_day_by_what_and_by_money() {
     assert_eq!(d("bu hafta", true), Some(((2026, 12, 21), (2026, 12, 27), "Bu hafta".into())));
     assert_eq!(d("last week", false), Some(((2026, 12, 14), (2026, 12, 20), "Last week".into())));
     assert_eq!(d("geçen yıl", true), Some(((2025, 1, 1), (2025, 12, 31), "Geçen yıl".into())));
-    assert_eq!(d("salı", true), Some(((2026, 12, 22), (2026, 12, 22), "22 Aralık".into())));
-    assert_eq!(d("3 Aralık", true), Some(((2026, 12, 3), (2026, 12, 3), "3 Aralık".into())));
+    // a day by its name is read off the PC's own clock, so these two are asked from the real today
+    let now = today();
+    let (tue, to, _) = days_asked("salı", now, true).unwrap();
+    assert!(tue == to && weekday_of(tue) == 1 && (0..=7).contains(&(now - tue)));
+    let (dec, _, _) = days_asked("3 Aralık", now, true).unwrap();
+    let (_, m, dd) = civil_from_days(dec);
+    assert!((m, dd) == (12, 3) && dec <= now);
     // January looks back over the new year
     assert_eq!(days_asked("last month", days_from_civil(2027, 1, 4), false).map(|x| civil_from_days(x.0)), Some((2026, 12, 1)));
 }

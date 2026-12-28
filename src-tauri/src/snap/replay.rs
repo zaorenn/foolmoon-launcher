@@ -9,7 +9,7 @@ use super::sound::{samples, RATE};
 use super::t;
 use crate::Lock;
 use std::collections::VecDeque;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
@@ -164,15 +164,7 @@ impl Ring {
         let _free = Free(self);
         let shape = shape.filter(|_| !files.is_empty()).ok_or_else(|| t("Henüz tutulan bir görüntü yok.", "Nothing is held yet."))?;
         // where it begins: the last picture at or before that moment that stands by itself
-        let mut start = i64::MIN;
-        bits(files.first(), &mut |b| {
-            if let Bit::Picture { at, key: true, .. } = b {
-                if start == i64::MIN || at <= from {
-                    start = at;
-                }
-            }
-            Ok(())
-        })?;
+        let start = last_key_at(files.first(), from)?;
         for f in &files {
             bits(Some(f), &mut |b| match b {
                 Bit::Picture { at, .. } if at < start => Ok(()),
@@ -204,6 +196,26 @@ fn put(n: &mut Inside, kind: u8, at: i64, long: i64, data: &[u8]) {
         n.failed = true;
     }
 }
+/// Scans only packet headers to locate the last keyframe timestamp at or before `from`.
+fn last_key_at(path: Option<&PathBuf>, from: i64) -> Result<i64, String> {
+    let Some(path) = path else { return Ok(i64::MIN) };
+    let mut f = std::io::BufReader::with_capacity(64 << 10, std::fs::File::open(path).map_err(|e| e.to_string())?);
+    let mut head = [0u8; 21];
+    let mut start = i64::MIN;
+    while f.read_exact(&mut head).is_ok() {
+        let at = i64::from_le_bytes(head[1..9].try_into().unwrap_or_default());
+        let size = u32::from_le_bytes(head[17..].try_into().unwrap_or_default()) as usize;
+        let clamped = size.min(64 << 20);
+        if head[0] & 1 == 1 && head[0] & 2 != 0 && (start == i64::MIN || at <= from) {
+            start = at;
+        }
+        if f.seek(SeekFrom::Current(clamped as i64)).is_err() {
+            break;
+        }
+    }
+    Ok(start)
+}
+
 /// What one file of the ring holds, in its order. One that is still being written ends where it ends.
 fn bits(path: Option<&PathBuf>, take: &mut dyn FnMut(Bit) -> Result<(), String>) -> Result<(), String> {
     let Some(path) = path else { return Ok(()) };

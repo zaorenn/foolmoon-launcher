@@ -122,21 +122,28 @@ pub fn set_flag(name: &str, on: bool) -> io::Result<()> {
 }
 
 /// Held while a shared file is being changed.
-struct Lock(#[cfg(windows)] windows_sys::Win32::Foundation::HANDLE);
+struct Lock(
+    #[cfg(windows)] windows_sys::Win32::Foundation::HANDLE,
+    #[cfg(windows)] bool,
+);
 
 #[cfg(windows)]
 fn lock(path: &Path) -> Lock {
+    use windows_sys::Win32::Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
     // the same file has the same name in every app, whatever the case it was written in
     let key: String = path.to_string_lossy().to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
     let name = crate::system::wide(&format!("Local\\FoolMoon.{}", &key[key.char_indices().rev().nth(180).map_or(0, |x| x.0)..]));
     unsafe {
         let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        if !h.is_null() {
+        let owned = if !h.is_null() {
             // an app stuck in there must not stop the others for good
-            WaitForSingleObject(h, 3000);
-        }
-        Lock(h)
+            let rc = WaitForSingleObject(h, 3000);
+            rc == WAIT_OBJECT_0 || rc == WAIT_ABANDONED
+        } else {
+            false
+        };
+        Lock(h, owned)
     }
 }
 #[cfg(windows)]
@@ -145,7 +152,9 @@ impl Drop for Lock {
         use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::ReleaseMutex};
         if !self.0.is_null() {
             unsafe {
-                ReleaseMutex(self.0);
+                if self.1 {
+                    ReleaseMutex(self.0);
+                }
                 CloseHandle(self.0);
             }
         }
@@ -202,10 +211,19 @@ pub fn watch_in(dir: &Path, names: &[&str], mut changed: impl FnMut(&str) + Send
     let w = crate::system::wide(&dir.to_string_lossy());
     let (stop, find) = unsafe { (CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()), FindFirstChangeNotificationW(w.as_ptr(), 0, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE)) };
     if stop.is_null() || find == INVALID_HANDLE_VALUE {
-        return Err(io::Error::last_os_error());
+        let err = io::Error::last_os_error();
+        unsafe {
+            if !stop.is_null() {
+                CloseHandle(stop);
+            }
+            if find != INVALID_HANDLE_VALUE {
+                FindCloseChangeNotification(find);
+            }
+        }
+        return Err(err);
     }
     let both = (Event(stop), Event(find));
-    std::thread::Builder::new().name("foolmoon-shared".into()).stack_size(256 * 1024).spawn(move || {
+    let spawned = std::thread::Builder::new().name("foolmoon-shared".into()).stack_size(256 * 1024).spawn(move || {
         let both = both;
         let hs = [both.0 .0, both.1 .0];
         unsafe {
@@ -229,7 +247,14 @@ pub fn watch_in(dir: &Path, names: &[&str], mut changed: impl FnMut(&str) + Send
             FindCloseChangeNotification(hs[1]);
             CloseHandle(hs[0]);
         }
-    })?;
+    });
+    if let Err(e) = spawned {
+        unsafe {
+            FindCloseChangeNotification(find);
+            CloseHandle(stop);
+        }
+        return Err(e);
+    }
     Ok(Watch { stop: Event(stop) })
 }
 

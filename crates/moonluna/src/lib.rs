@@ -10,10 +10,10 @@ pub mod sum;
 mod read;
 mod words;
 
-use math::{Matrix, Pool};
+use math::{Matrix, Pool, Weights};
 use std::fs::File;
-use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 
 /// The kind of pack this engine can read. A pack made for a later one is not opened.
 pub const ENGINE: u32 = 1;
@@ -87,6 +87,7 @@ impl Labels {
 pub struct Model {
     /// How many of the processor's threads work on one question; four at most, half of what there is, unless set.
     pub hands: usize,
+    pool: Pool,
     dim: usize,
     heads: usize,
     look_heads: usize,
@@ -115,18 +116,96 @@ pub struct Model {
     part_down: Matrix,
 }
 
-/// Files read one after the other as if they were one.
+/// Read-only memory-mapped file on Windows, owned bytes elsewhere or if mapping fails.
+struct Chunk {
+    data: Arc<dyn AsRef<[u8]> + Send + Sync>,
+    pos: usize,
+}
+
+#[cfg(windows)]
+mod mmap {
+    use std::ffi::c_void;
+    use std::fs::File;
+    use std::os::windows::io::AsRawHandle;
+
+    type Handle = *mut c_void;
+    const PAGE_READONLY: u32 = 0x02;
+    const FILE_MAP_READ: u32 = 0x04;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateFileMappingW(file: Handle, attrs: *const c_void, protect: u32, max_hi: u32, max_lo: u32, name: *const u16) -> Handle;
+        fn MapViewOfFile(mapping: Handle, access: u32, off_hi: u32, off_lo: u32, bytes: usize) -> *const c_void;
+        fn UnmapViewOfFile(base: *const c_void) -> i32;
+        fn CloseHandle(h: Handle) -> i32;
+    }
+
+    pub struct Map {
+        ptr: *const u8,
+        len: usize,
+    }
+    unsafe impl Send for Map {}
+    unsafe impl Sync for Map {}
+    impl AsRef<[u8]> for Map {
+        fn as_ref(&self) -> &[u8] {
+            unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+        }
+    }
+    impl Drop for Map {
+        fn drop(&mut self) {
+            unsafe { UnmapViewOfFile(self.ptr.cast()) };
+        }
+    }
+
+    pub fn open(file: &File) -> Option<Map> {
+        let len = file.metadata().ok()?.len();
+        if len == 0 || len > usize::MAX as u64 {
+            return None;
+        }
+        unsafe {
+            let h = CreateFileMappingW(file.as_raw_handle().cast(), std::ptr::null(), PAGE_READONLY, 0, 0, std::ptr::null());
+            if h.is_null() {
+                return None;
+            }
+            let ptr = MapViewOfFile(h, FILE_MAP_READ, 0, 0, len as usize);
+            CloseHandle(h);
+            if ptr.is_null() {
+                return None;
+            }
+            Some(Map { ptr: ptr.cast(), len: len as usize })
+        }
+    }
+}
+
+fn load_chunk(path: &Path) -> Result<Chunk, String> {
+    let f = File::open(path).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if let Some(m) = mmap::open(&f) {
+        return Ok(Chunk { data: Arc::new(m), pos: 0 });
+    }
+    drop(f);
+    let b = std::fs::read(path).map_err(|e| e.to_string())?;
+    Ok(Chunk { data: Arc::new(b), pos: 0 })
+}
+
+/// Files read one after the other as if they were one, keeping full matrices zero-copy when mapped.
 struct Stream {
-    files: Vec<File>,
+    files: Vec<Chunk>,
 }
 impl Stream {
     fn fill(&mut self, mut to: &mut [u8]) -> Result<(), String> {
         while !to.is_empty() {
             let f = self.files.first_mut().ok_or("the pack is cut short")?;
-            match f.read(to).map_err(|e| e.to_string())? {
-                0 => drop(self.files.remove(0)),
-                n => to = &mut to[n..],
+            let bytes = f.data.as_ref().as_ref();
+            let avail = bytes.len() - f.pos;
+            if avail == 0 {
+                self.files.remove(0);
+                continue;
             }
+            let n = avail.min(to.len());
+            to[..n].copy_from_slice(&bytes[f.pos..f.pos + n]);
+            f.pos += n;
+            to = &mut to[n..];
         }
         Ok(())
     }
@@ -138,27 +217,39 @@ impl Stream {
         self.fill(&mut b)?;
         Ok(b)
     }
+    fn weights(&mut self, n: usize) -> Result<Weights, String> {
+        if n > 1 << 30 {
+            return Err("a size in the pack cannot be right".into());
+        }
+        while let Some(f) = self.files.first_mut() {
+            let len = f.data.as_ref().as_ref().len();
+            if f.pos == len {
+                self.files.remove(0);
+                continue;
+            }
+            if len - f.pos >= n {
+                let offset = f.pos;
+                f.pos += n;
+                return Ok(Weights::Shared { buf: Arc::clone(&f.data), offset, len: n });
+            }
+            break;
+        }
+        Ok(Weights::Owned(self.bytes(n)?.into_iter().map(|b| b as i8).collect()))
+    }
     fn floats(&mut self, n: usize) -> Result<Vec<f32>, String> {
         Ok(self.bytes(n * 4)?.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
     }
     fn matrix(&mut self, rows: usize, cols: usize, bias: bool) -> Result<Matrix, String> {
         let scale = self.floats(rows)?;
         let bias = if bias { Some(self.floats(rows)?) } else { None };
-        let w = self.bytes(rows * cols)?;
-        Ok(Matrix { rows, cols, scale, bias, w: w.into_iter().map(|b| b as i8).collect() })
+        let w = self.weights(rows * cols)?;
+        Ok(Matrix { rows, cols, scale, bias, w })
     }
     fn norm(&mut self, n: usize, bias: bool) -> Result<Norm, String> {
         Ok(Norm { w: self.floats(n)?, b: if bias { Some(self.floats(n)?) } else { None } })
     }
     fn done(&mut self) -> Result<bool, String> {
-        let mut one = [0u8];
-        while let Some(f) = self.files.first_mut() {
-            if f.read(&mut one).map_err(|e| e.to_string())? > 0 {
-                return Ok(false);
-            }
-            self.files.remove(0);
-        }
-        Ok(true)
+        Ok(self.files.iter().all(|f| f.pos >= f.data.as_ref().as_ref().len()))
     }
 }
 
@@ -173,8 +264,12 @@ impl Model {
             return Err("words.bin has more in it than it should".into());
         }
         let mut files = Vec::new();
-        while let Ok(f) = File::open(dir.join(format!("weights-{}.bin", files.len() + 1))) {
-            files.push(f);
+        loop {
+            let p = dir.join(format!("weights-{}.bin", files.len() + 1));
+            if !p.is_file() {
+                break;
+            }
+            files.push(load_chunk(&p)?);
         }
         let mut s = Stream { files };
         let (d, mid) = (h.dim, h.mid);
@@ -193,8 +288,10 @@ impl Model {
         }
         let (n, p) = (labels.classes.len(), labels.parts.len() + 1);
         let turn = |theta: f32| (0..d / h.heads / 2).map(|i| 1.0 / (theta as f64).powf(2.0 * i as f64 / (d / h.heads) as f64) as f32).collect();
+        let hands = Pool::usual();
         let m = Model {
-            hands: Pool::usual(),
+            hands,
+            pool: Pool::new(16, hands),
             dim: d,
             heads: h.heads,
             look_heads: h.look_heads,
@@ -250,9 +347,8 @@ impl Model {
         ids.push(self.words.end);
         ids.extend(past.iter().map(|p| p.id));
         ids.push(self.words.end);
-        let pool = Pool::new(ids.len(), self.hands);
-        let x = self.body(&ids, &pool);
-        read::answer(self, &say, &said, before, &x, ids.len(), &pool)
+        let x = self.body(&ids, &self.pool);
+        read::answer(self, &say, &said, before, &x, ids.len(), &self.pool)
     }
 
     /// Every piece of the sentence as `dim` numbers that hold what it means there.

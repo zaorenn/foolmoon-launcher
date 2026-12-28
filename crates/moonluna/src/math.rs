@@ -1,22 +1,27 @@
 //! The sums. Weights are whole numbers of one byte with a scale for each row; what runs through them are ordinary numbers.
 
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 type Task = Box<dyn FnOnce() + Send + 'static>;
 
-/// A few helpers that live for one question and are gone after it.
-pub struct Pool {
+struct PoolInner {
     work: Vec<Sender<Task>>,
     done: Receiver<bool>,
     hands: Vec<JoinHandle<()>>,
+}
+
+/// Persistent worker pool reused across questions so threads are not respawned per sentence.
+pub struct Pool {
+    inner: Mutex<PoolInner>,
 }
 impl Pool {
     /// How many hands are used when nobody says otherwise.
     pub fn usual() -> usize {
         std::thread::available_parallelism().map_or(1, |c| c.get() / 2).clamp(1, 4)
     }
-    /// `n` pieces of words: a short sentence needs no more than two hands.
+    /// Creates a reusable pool with up to `most` total threads (including the caller).
     pub fn new(n: usize, most: usize) -> Pool {
         let (tell, done) = channel();
         let (mut work, mut hands) = (Vec::new(), Vec::new());
@@ -37,17 +42,18 @@ impl Pool {
                 hands.push(hand);
             }
         }
-        Pool { work, done, hands }
+        Pool { inner: Mutex::new(PoolInner { work, done, hands }) }
     }
 
     /// Has `f` run once for each piece of `rows`, side by side, and gives back what they made, in order.
     fn split<T: Send>(&self, rows: usize, f: impl Fn(std::ops::Range<usize>) -> T + Sync) -> Vec<T> {
-        let k = (self.work.len() + 1).min(rows.max(1));
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let k = (inner.work.len() + 1).min(rows.max(1));
         let part = |i: usize| rows * i / k..rows * (i + 1) / k;
         let mut out: Vec<Option<T>> = (0..k).map(|_| None).collect();
         let (mine, theirs) = out.split_first_mut().expect("at least one");
         let (mut sent, mut back) = (0, Vec::new());
-        for (i, (o, give)) in theirs.iter_mut().zip(&self.work).enumerate() {
+        for (i, (o, give)) in theirs.iter_mut().zip(&inner.work).enumerate() {
             let f = &f;
             let t: Box<dyn FnOnce() + Send + '_> = Box::new(move || *o = Some(f(part(i + 1))));
             // SAFETY: the task leans on `f` and `out`, which outlive it: this function does not return, and does not unwind past
@@ -63,7 +69,7 @@ impl Pool {
             back.into_iter().for_each(|t| t());
             f(part(0))
         }));
-        let fine = (0..sent).fold(true, |a, _| self.done.recv().expect("a helper is gone") && a);
+        let fine = (0..sent).fold(true, |a, _| inner.done.recv().expect("a helper is gone") && a);
         match own {
             Ok(v) if fine => *mine = Some(v),
             _ => panic!("a helper failed"),
@@ -73,9 +79,30 @@ impl Pool {
 }
 impl Drop for Pool {
     fn drop(&mut self) {
-        self.work.clear();
-        for h in self.hands.drain(..) {
-            let _ = h.join();
+        if let Ok(inner) = self.inner.get_mut() {
+            inner.work.clear();
+            for h in inner.hands.drain(..) {
+                let _ = h.join();
+            }
+        }
+    }
+}
+
+/// Backing storage for quantized matrix weights: either a slice of a memory-mapped file or an owned buffer.
+pub enum Weights {
+    Owned(Vec<i8>),
+    Shared { buf: Arc<dyn AsRef<[u8]> + Send + Sync>, offset: usize, len: usize },
+}
+impl Weights {
+    pub fn as_slice(&self) -> &[i8] {
+        match self {
+            Weights::Owned(v) => v.as_slice(),
+            Weights::Shared { buf, offset, len } => {
+                let bytes = buf.as_ref().as_ref();
+                let s = &bytes[*offset..*offset + *len];
+                // SAFETY: `i8` has alignment 1 and identical layout to `u8`.
+                unsafe { std::slice::from_raw_parts(s.as_ptr().cast::<i8>(), s.len()) }
+            }
         }
     }
 }
@@ -85,23 +112,27 @@ pub struct Matrix {
     pub cols: usize,
     pub scale: Vec<f32>,
     pub bias: Option<Vec<f32>>,
-    pub w: Vec<i8>,
+    pub w: Weights,
 }
 impl Matrix {
     /// One row as it is.
     pub fn row(&self, r: usize, to: &mut [f32]) {
         let s = self.scale[r];
-        to.iter_mut().zip(&self.w[r * self.cols..(r + 1) * self.cols]).for_each(|(t, w)| *t = *w as f32 * s);
+        let w = self.w.as_slice();
+        to.iter_mut().zip(&w[r * self.cols..(r + 1) * self.cols]).for_each(|(t, w)| *t = *w as f32 * s);
     }
 
     /// `x` is `n` rows of what goes in; `n` rows of what comes out.
     pub fn on(&self, x: &[f32], n: usize, pool: &Pool) -> Vec<f32> {
         debug_assert_eq!(x.len(), n * self.cols);
+        if n == 0 || self.rows == 0 {
+            return vec![0f32; n * self.rows];
+        }
+        let w = self.w.as_slice();
         let some = |rows: std::ops::Range<usize>| {
             let mut out = vec![0f32; rows.len() * n];
-            let mut buf = vec![0f32; self.cols];
             for (r, out) in rows.zip(out.chunks_exact_mut(n)) {
-                line(&self.w[r * self.cols..(r + 1) * self.cols], self.scale[r], x, &mut buf, out);
+                line(&w[r * self.cols..(r + 1) * self.cols], self.scale[r], x, out);
                 if let Some(b) = &self.bias {
                     out.iter_mut().for_each(|o| *o += b[r]);
                 }
@@ -179,34 +210,27 @@ pub fn gelu(x: f32) -> f32 {
     0.5 * x * (1.0 + if x < 0.0 { -erf } else { erf })
 }
 
-/// One row of weights with every row of `x`; `buf` is room for the weights as ordinary numbers.
-fn line(w: &[i8], scale: f32, x: &[f32], buf: &mut [f32], out: &mut [f32]) {
-    assert!(buf.len() == w.len() && x.len() == out.len() * w.len());
+/// One row of weights with every row of `x`, converting `i8` weights directly inside registers.
+fn line(w: &[i8], scale: f32, x: &[f32], out: &mut [f32]) {
+    assert!(x.len() == out.len() * w.len());
     #[cfg(target_arch = "x86_64")]
     if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
         // SAFETY: the processor has what the function is built for, and the lengths were looked at just now.
-        return unsafe { line_wide(w, scale, x, buf, out) };
+        return unsafe { line_wide(w, scale, x, out) };
     }
-    buf.iter_mut().zip(w).for_each(|(b, w)| *b = *w as f32 * scale);
-    out.iter_mut().zip(x.chunks_exact(w.len())).for_each(|(o, x)| *o = dot(buf, x));
+    for (o, xr) in out.iter_mut().zip(x.chunks_exact(w.len())) {
+        *o = w.iter().zip(xr).map(|(&wi, &xi)| wi as f32 * xi).sum::<f32>() * scale;
+    }
 }
 
-/// The same, four rows of `x` at a time, eight numbers at once.
+/// Fused i8 -> f32 dot products with no scratch buffer: four rows of `x` at a time, 16 weights per step.
 /// # Safety
-/// `buf` is as long as `w`, `x` holds `out.len()` rows of that length, and the processor has AVX2 and FMA.
+/// `x` holds `out.len()` rows of length `w.len()`, and the processor has AVX2 and FMA.
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,fma")]
-unsafe fn line_wide(w: &[i8], scale: f32, x: &[f32], buf: &mut [f32], out: &mut [f32]) {
+unsafe fn line_wide(w: &[i8], scale: f32, x: &[f32], out: &mut [f32]) {
     use std::arch::x86_64::*;
     let (n, even) = (w.len(), w.len() / 16 * 16);
-    let s = _mm256_set1_ps(scale);
-    for i in (0..n / 8 * 8).step_by(8) {
-        // SAFETY: `i + 8` is not past the end of `w` or `buf`.
-        unsafe { _mm256_storeu_ps(buf.as_mut_ptr().add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(w.as_ptr().add(i).cast()))), s)) };
-    }
-    for i in n / 8 * 8..n {
-        buf[i] = w[i] as f32 * scale;
-    }
     let sum = |v: __m256| {
         let v = _mm_add_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps::<1>(v));
         let v = _mm_add_ps(v, _mm_movehl_ps(v, v));
@@ -220,23 +244,38 @@ unsafe fn line_wide(w: &[i8], scale: f32, x: &[f32], buf: &mut [f32], out: &mut 
         for i in (0..even).step_by(16) {
             // SAFETY: `i + 16` is within a row, and row `at + 3` is within `x`.
             unsafe {
-                let (p, q) = (_mm256_loadu_ps(buf.as_ptr().add(i)), _mm256_loadu_ps(buf.as_ptr().add(i + 8)));
+                let p = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(w.as_ptr().add(i).cast())));
+                let q = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(w.as_ptr().add(i + 8).cast())));
                 for k in 0..4 {
-                    let x = x.as_ptr().add((at + k) * n + i);
-                    a[k] = _mm256_fmadd_ps(p, _mm256_loadu_ps(x), a[k]);
-                    b[k] = _mm256_fmadd_ps(q, _mm256_loadu_ps(x.add(8)), b[k]);
+                    let xp = x.as_ptr().add((at + k) * n + i);
+                    a[k] = _mm256_fmadd_ps(p, _mm256_loadu_ps(xp), a[k]);
+                    b[k] = _mm256_fmadd_ps(q, _mm256_loadu_ps(xp.add(8)), b[k]);
                 }
             }
         }
         for (k, o) in four.iter_mut().enumerate() {
             let rest = (at + k) * n;
-            *o = sum(_mm256_add_ps(a[k], b[k])) + (even..n).map(|i| buf[i] * x[rest + i]).sum::<f32>();
+            let tail: f32 = (even..n).map(|i| w[i] as f32 * x[rest + i]).sum();
+            *o = (sum(_mm256_add_ps(a[k], b[k])) + tail) * scale;
         }
         at += 4;
     }
     for o in fours.into_remainder() {
-        // SAFETY: the processor has what is asked for.
-        *o = unsafe { dot_wide(buf, &x[at * n..(at + 1) * n]) };
+        let xr = &x[at * n..(at + 1) * n];
+        let mut a = _mm256_setzero_ps();
+        let mut b = _mm256_setzero_ps();
+        for i in (0..even).step_by(16) {
+            // SAFETY: `i + 16` is within both slices.
+            unsafe {
+                let p = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(w.as_ptr().add(i).cast())));
+                let q = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_loadl_epi64(w.as_ptr().add(i + 8).cast())));
+                let xp = xr.as_ptr().add(i);
+                a = _mm256_fmadd_ps(p, _mm256_loadu_ps(xp), a);
+                b = _mm256_fmadd_ps(q, _mm256_loadu_ps(xp.add(8)), b);
+            }
+        }
+        let tail: f32 = (even..n).map(|i| w[i] as f32 * xr[i]).sum();
+        *o = (sum(_mm256_add_ps(a, b)) + tail) * scale;
         at += 1;
     }
 }
@@ -275,12 +314,18 @@ mod tests {
 
     #[test]
     fn shared_work_is_the_same_as_work_done_alone() {
-        let m = Matrix { rows: 97, cols: 130, scale: (0..97).map(|i| 0.01 + i as f32 * 1e-4).collect(), bias: Some((0..97).map(|i| i as f32).collect()), w: (0..97 * 130).map(|i| (i * 31 % 255) as u8 as i8).collect() };
+        let raw: Vec<i8> = (0..97 * 130).map(|i| (i * 31 % 255) as u8 as i8).collect();
+        let m = Matrix { rows: 97, cols: 130, scale: (0..97).map(|i| 0.01 + i as f32 * 1e-4).collect(), bias: Some((0..97).map(|i| i as f32).collect()), w: Weights::Owned(raw.clone()) };
         let x: Vec<f32> = (0..40 * 130).map(|i| ((i * 7) % 13) as f32 - 6.0).collect();
-        let (many, out) = (Pool::new(40, 4), m.on(&x, 40, &Pool { work: vec![], done: channel().1, hands: vec![] }));
+        let (many, out) = (Pool::new(40, 4), m.on(&x, 40, &Pool { inner: Mutex::new(PoolInner { work: vec![], done: channel().1, hands: vec![] }) }));
         assert_eq!(m.on(&x, 40, &many), out);
-        let by_hand: f32 = (0..130).map(|c| m.w[5 * 130 + c] as f32 * m.scale[5] * x[3 * 130 + c]).sum::<f32>() + 5.0;
+        assert!(m.on(&[], 0, &many).is_empty());
+        let by_hand: f32 = (0..130).map(|c| raw[5 * 130 + c] as f32 * m.scale[5] * x[3 * 130 + c]).sum::<f32>() + 5.0;
         assert!((out[3 * 97 + 5] - by_hand).abs() < 0.01);
+        // Remainder rows (not divisible by 4) match scalar too.
+        let out3 = m.on(&x[..3 * 130], 3, &many);
+        let by_hand3: f32 = (0..130).map(|c| raw[7 * 130 + c] as f32 * m.scale[7] * x[2 * 130 + c]).sum::<f32>() + 7.0;
+        assert!((out3[2 * 97 + 7] - by_hand3).abs() < 0.01);
     }
 
     #[test]

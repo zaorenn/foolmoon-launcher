@@ -215,7 +215,12 @@ pub(crate) fn agent() -> ureq::Agent {
 
 /// Streams `url` into `dest`, reporting progress. Writes to a .part file first.
 pub(crate) fn download(app: &AppHandle, id: &str, url: &str, dest: &Path) -> Result<u64, String> {
-    let done = fetch(url, dest, &my_cancel(), &mut |done, total| {
+    download_sum(app, id, url, dest, None)
+}
+
+/// Streams `url` into `dest` using a known SHA-256 hex digest when the caller already fetched it.
+fn download_sum(app: &AppHandle, id: &str, url: &str, dest: &Path, known_sum: Option<&str>) -> Result<u64, String> {
+    let done = fetch_verified(url, dest, known_sum, &my_cancel(), &mut |done, total| {
         job_progress(done, total);
         let _ = app.emit("component-progress", json!({"id": id, "done": done, "total": total}));
     })?;
@@ -261,6 +266,23 @@ fn disk(e: std::io::Error) -> String {
     crate::tools::t(&format!("Diske yazılamadı ({e})."), &format!("Couldn't write to the disk ({e})."))
 }
 
+/// Old releases for which GitHub lists no sum: the sums of the files as they were on 2026-12-28.
+const PINNED_SUMS: [(&str, &str); 3] = [
+    ("https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip", "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea"),
+    ("https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx", "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"),
+    ("https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin", "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"),
+];
+
+fn pinned_sum(url: &str) -> Option<String> {
+    PINNED_SUMS.iter().find(|p| p.0 == url).map(|p| p.1.to_string())
+}
+
+/// Programs and model files are refused without a sum. Small text files have none on Hugging Face.
+fn needs_verified_sum(dest: &Path) -> bool {
+    let ext = dest.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    matches!(ext.as_str(), "exe" | "dll" | "msi" | "zip" | "gguf" | "onnx" | "bin" | "data")
+}
+
 /// Streams `url` into `dest` through a .part file, calling `progress(done, total)` a few times a
 /// second. A .part left by an earlier try is continued where it stopped when the server allows,
 /// so a big model does not start over after a dropped connection. Cancelling keeps the .part.
@@ -268,7 +290,18 @@ fn disk(e: std::io::Error) -> String {
 /// What came is held against the sum its home lists for it (GitHub for a release's file, Hugging Face for a model): a piece of another
 /// version, a broken disk or a copy changed on the way is thrown away.
 pub(crate) fn fetch(url: &str, dest: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<u64, String> {
-    let want = listed_sum(url);
+    fetch_verified(url, dest, None, cancel, progress)
+}
+
+pub(crate) fn fetch_verified(url: &str, dest: &Path, known_sum: Option<&str>, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<u64, String> {
+    let want = known_sum.filter(|s| is_sum(s)).map(str::to_string).or_else(|| pinned_sum(url)).or_else(|| listed_sum(url));
+    if want.is_none() && needs_verified_sum(dest) {
+        crate::logs::write("foolmoon", &format!("download refused, source did not provide a SHA-256 sum: {url}"));
+        return Err(crate::tools::t(
+            "İndirilen dosyanın doğrulama özeti (SHA-256) kaynaktan alınamadı; güvenlik için indirme durduruldu. Biraz sonra yeniden dene.",
+            "Could not obtain a SHA-256 checksum from the source; download stopped for safety. Try again later.",
+        ));
+    }
     let n = fetch_with(url, dest, &[], cancel, progress)?;
     if let Some(want) = want {
         let got = crate::updater::sha256_file(dest).map_err(|e| e.to_string())?;
@@ -465,17 +498,23 @@ fn cpu_asset_name() -> &'static str {
 /// The download link and name of the newest whisper.cpp build for Windows: the CUDA 12 build
 /// when `gpu`, else the processor one. The tagged releases ("v1.9.6") often carry no files; the
 /// builds ("b5907") next to them do, so the newest release that has the file wins.
-fn whisper_asset(releases: &Value, gpu: bool) -> Option<(String, String)> {
+fn whisper_asset_with_sum(releases: &Value, gpu: bool) -> Option<(String, String, Option<String>)> {
     let cpu = cpu_asset_name();
     let wanted = |name: &str| if gpu { name.starts_with("whisper-bin-win-cuda-12") && name.ends_with("-x64.zip") } else { name == cpu };
     let found = releases.as_array()?.iter().filter(|r| r["draft"].as_bool() != Some(true)).find_map(|r| {
         let a = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(wanted))?;
-        Some((a["browser_download_url"].as_str()?.to_string(), a["name"].as_str()?.to_string()))
+        let sum = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|s| is_sum(s)).map(str::to_string);
+        Some((a["browser_download_url"].as_str()?.to_string(), a["name"].as_str()?.to_string(), sum))
     });
     if found.is_none() && gpu {
-        return whisper_asset(releases, false);
+        return whisper_asset_with_sum(releases, false);
     }
     found
+}
+
+#[cfg(test)]
+fn whisper_asset(releases: &Value, gpu: bool) -> Option<(String, String)> {
+    whisper_asset_with_sum(releases, gpu).map(|(u, n, _)| (u, n))
 }
 
 fn install_whisper(app: &AppHandle) -> Result<(), String> {
@@ -484,7 +523,7 @@ fn install_whisper(app: &AppHandle) -> Result<(), String> {
         return Err(format!("GitHub HTTP {}", r.status().as_u16()));
     }
     let releases: Value = r.body_mut().read_json().map_err(|e| e.to_string())?;
-    let (asset, name) = whisper_asset(&releases, has_gpu()).ok_or_else(|| format!("{} was not found in the recent whisper.cpp releases", cpu_asset_name()))?;
+    let (asset, name, sum) = whisper_asset_with_sum(&releases, has_gpu()).ok_or_else(|| format!("{} was not found in the recent whisper.cpp releases", cpu_asset_name()))?;
     if !asset.starts_with("https://github.com/ggml-org/whisper.cpp/releases/download/") || name.contains(['/', '\\']) {
         return Err("unexpected download location".into());
     }
@@ -492,7 +531,7 @@ fn install_whisper(app: &AppHandle) -> Result<(), String> {
     // the warm server holds the old build's files open
     crate::whisper::stop();
     let zip = bin().join(&name);
-    download(app, "whisper", &asset, &zip)?;
+    download_sum(app, "whisper", &asset, &zip, sum.as_deref())?;
     let dir = bin().join("whisper");
     let _ = std::fs::remove_dir_all(&dir);
     let st = unzip(&zip, &dir);
@@ -683,6 +722,14 @@ pub fn remove(id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sum_is_needed_for_programs_and_models_only() {
+        let need = |name: &str| needs_verified_sum(Path::new(name));
+        assert!(need("voice.onnx") && need("ggml-base.bin") && need("a.GGUF") && need("x.exe"));
+        assert!(!need("voice.onnx.json") && !need("tokenizer.json") && !need("local.yaml"));
+        assert!(PINNED_SUMS.iter().all(|p| pinned_sum(p.0).is_some_and(|s| is_sum(&s))));
+    }
     use serde_json::json;
 
     #[test]

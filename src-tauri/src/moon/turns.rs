@@ -91,19 +91,38 @@ pub(super) fn live_context_line() -> Option<String> {
             }
         }
     }
-    if let Some(sp) = foolmoon_core::shared::read::<Value>(&foolmoon_core::shared::dir().join("spaces.json")) {
-        let active = sp["active"].as_str().unwrap_or("");
-        if let Some(name) = sp["list"]
-            .as_array()
-            .and_then(|a| a.iter().find(|s| s["id"].as_str() == Some(active)))
-            .and_then(|s| s["name"].as_str())
-        {
-            if !name.is_empty() {
-                parts.push(format!("Space: {name}"));
+    if let Some(name) = active_space_name() {
+        parts.push(format!("Space: {name}"));
+    }
+    (!parts.is_empty()).then(|| format!("[Active context: {}]", parts.join(" | ")))
+}
+
+fn active_space_name() -> Option<String> {
+    static CACHE: std::sync::Mutex<Option<(Option<std::time::SystemTime>, u64, String)>> = std::sync::Mutex::new(None);
+    let path = foolmoon_core::shared::dir().join("spaces.json");
+    let meta = std::fs::metadata(&path).ok()?;
+    let stamp = (meta.modified().ok(), meta.len());
+    if let Ok(g) = CACHE.lock() {
+        if let Some((m, l, name)) = g.as_ref() {
+            if *m == stamp.0 && *l == stamp.1 {
+                return (!name.is_empty()).then(|| name.clone());
             }
         }
     }
-    (!parts.is_empty()).then(|| format!("[Active context: {}]", parts.join(" | ")))
+    let name = foolmoon_core::shared::read::<Value>(&path)
+        .and_then(|sp| {
+            let active = sp["active"].as_str().unwrap_or("");
+            sp["list"]
+                .as_array()
+                .and_then(|a| a.iter().find(|s| s["id"].as_str() == Some(active)))
+                .and_then(|s| s["name"].as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    if let Ok(mut g) = CACHE.lock() {
+        *g = Some((stamp.0, stamp.1, name.clone()));
+    }
+    (!name.is_empty()).then_some(name)
 }
 
 /// What the user said at the start of this turn, without the notes FoolMoon puts before it.

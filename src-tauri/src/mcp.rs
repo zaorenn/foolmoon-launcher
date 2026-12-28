@@ -286,7 +286,7 @@ impl Server {
             return Err(if crate::tools::tr() { "Sunucu girişi kabul etmedi (token ya da adres yanlış ya da süresi dolmuş).".into() } else { "The server refused the sign-in (wrong or expired token or address).".into() });
         }
         if code >= 400 {
-            let t = body.read_to_string().unwrap_or_default();
+            let t = body.with_config().limit(256 << 10).read_to_string().unwrap_or_default();
             return Err(format!("HTTP {code}: {}", t.chars().take(200).collect::<String>()));
         }
         let Some(id) = id else { return Ok(Ok(Value::Null)) };
@@ -302,7 +302,11 @@ impl Server {
             for line in reader.lines() {
                 let line = line.map_err(|e| e.to_string())?;
                 if let Some(d) = line.strip_prefix("data:") {
-                    data.push_str(d.trim_start());
+                    let s = d.trim_start();
+                    if data.len().saturating_add(s.len()) > (16 << 20) {
+                        return Err("server event too large".into());
+                    }
+                    data.push_str(s);
                 } else if line.is_empty() && !data.is_empty() {
                     if let Some(r) = serde_json::from_str::<Value>(&data).ok().as_ref().and_then(pick) {
                         return Ok(r);
