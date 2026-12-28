@@ -620,7 +620,7 @@ mod tests {
         let evil = "https://tracker.invalid/".to_string();
         let own = "https://relay.example.org/";
         let ip = "203.0.113.10:4433".to_string();
-        let addr = ways(id, Helpers::Free, true, own, &[evil.clone(), own.to_string()], &[ip.clone()]);
+        let addr = ways(id, Helpers::Free, true, own, &[evil.clone(), own.to_string()], std::slice::from_ref(&ip));
         assert!(!addr.addrs.iter().any(|a| matches!(a, TransportAddr::Ip(_))));
         assert!(!addr.addrs.iter().any(|a| matches!(a, TransportAddr::Relay(u) if u.to_string().contains("tracker.invalid"))));
         assert!(addr.addrs.iter().any(|a| matches!(a, TransportAddr::Relay(u) if u.to_string().starts_with(own))));

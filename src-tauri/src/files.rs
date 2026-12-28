@@ -72,6 +72,7 @@ impl Index {
     fn len(&self) -> usize {
         self.items.len()
     }
+    #[cfg(test)]
     fn clear(&mut self) {
         self.text.clear();
         self.items.clear();

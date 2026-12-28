@@ -3,7 +3,7 @@
 //! Settings ▸ About shows the memory and processor time of FoolMoon itself, its windows (each a
 //! WebView2 page), and the engines it starts: the model server, Whisper for dictation, the neural
 //! voice and connected MCP services. Memory is counted the way Task Manager does (private working
-//! set), over FoolMoon and everything it started.
+//! set), over FoolMoon and everything it started for itself. Apps opened from the launcher are not counted.
 //!
 //! The heavy engines are stopped after a while unused, ten minutes unless Settings says otherwise,
 //! and start again on their own when they are needed: a neural voice can hold gigabytes while
@@ -138,8 +138,13 @@ fn kind_of(exe: &str, path: &str) -> &'static str {
     }
 }
 
-/// FoolMoon and every process it started, and theirs: (pid, program).
-fn family(me: u32, all: &[(u32, u32, String)]) -> Vec<(u32, String)> {
+/// Whether a process FoolMoon started directly is a part of it. An app opened from the launcher is the user's, and so is what it starts.
+fn part_of_us(pid: u32, exe: &str) -> bool {
+    ["msedgewebview2.exe", "foolmoon.exe", "conhost.exe", "moonfind.exe"].iter().any(|n| exe.eq_ignore_ascii_case(n)) || crate::engine::tied(pid)
+}
+
+/// FoolMoon, what it started for itself (`ours` says which of its children), and everything under those: (pid, program).
+fn family(me: u32, all: &[(u32, u32, String)], ours: impl Fn(u32, &str) -> bool) -> Vec<(u32, String)> {
     let mut out = vec![];
     let mut seen = vec![me];
     let mut i = 0;
@@ -149,7 +154,7 @@ fn family(me: u32, all: &[(u32, u32, String)]) -> Vec<(u32, String)> {
     while i < seen.len() {
         let parent = seen[i];
         for (pid, ppid, exe) in all {
-            if *ppid == parent && *pid != parent && !seen.contains(pid) {
+            if *ppid == parent && *pid != parent && !seen.contains(pid) && (parent != me || ours(*pid, exe)) {
                 seen.push(*pid);
                 out.push((*pid, exe.clone()));
             }
@@ -210,7 +215,7 @@ pub fn usage() -> Usage {
     let mut parts: Vec<Part> = ORDER.iter().map(|k| Part { kind: k, mb: 0, cpu: 0.0, procs: 0 }).collect();
     let mut last = LAST.guard();
     let since = last.as_ref().map(|(t, m)| (t.elapsed(), m)).filter(|(d, _)| *d < Duration::from_secs(30));
-    for (pid, exe) in family(me, &snapshot()) {
+    for (pid, exe) in family(me, &snapshot(), part_of_us) {
         let Some((mem, cpu, path)) = measure(pid) else { continue };
         now_cpu.insert(pid, cpu);
         let kind = if pid == me { "app" } else { kind_of(&exe, &path) };
@@ -275,8 +280,11 @@ mod tests {
             (13, 10, "python.exe".into()),
             (14, 13, "python.exe".into()),
             (20, 1, "notepad.exe".into()),
+            // opened from the launcher: neither it nor what it starts is FoolMoon's
+            (30, 10, "Antigravity.exe".into()),
+            (31, 30, "python.exe".into()),
         ];
-        let pids: Vec<u32> = family(10, &all).into_iter().map(|(p, _)| p).collect();
+        let pids: Vec<u32> = family(10, &all, |p, _| p != 30).into_iter().map(|(p, _)| p).collect();
         assert_eq!(pids, vec![10, 11, 13, 12, 14]);
     }
 

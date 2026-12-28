@@ -467,6 +467,20 @@ pub(crate) fn tie_handle(h: std::os::windows::io::RawHandle) {
     }
 }
 
+/// Whether FoolMoon started this process for itself: what it did is in its job, an app it only opened for the user is not.
+pub(crate) fn tied(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let Some(j) = job() else { return false };
+    unsafe {
+        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let mut yes = Default::default();
+        let asked = windows::Win32::System::JobObjects::IsProcessInJob(h, Some(HANDLE(j as *mut _)), &mut yes);
+        let _ = CloseHandle(h);
+        asked.is_ok() && yes.as_bool()
+    }
+}
+
 /// Ends a process and every process under it. Killing only `cmd.exe` or `powershell.exe` leaves
 /// the node.exe or python.exe it started running.
 pub(crate) fn kill_tree(pid: u32) {

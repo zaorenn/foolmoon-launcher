@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.0-beta.35
+### Safer
+- An agent's "always allow" no longer covers programs that can run anything, such as Python, Node or curl, and a yes counts only for the very command or file that was asked about. Files that hold passwords or keys are read only after you say yes.
+- A downloaded program or model is used only when its SHA-256 matches what its source lists, or, for the older Piper and Kokoro files, what FoolMoon carries itself.
+- MoonCall with your address hidden, or with your own helper only, no longer connects to helpers that others name.
+- A very large 3D file, or an oversized answer from a connected service, is refused instead of filling the memory.
+
+### Lighter
+- The file search keeps its list in less memory and reads folders faster.
+- Luna's and MoonAgent's models are read straight from their file instead of being copied into memory, and pictures are painted with less of it.
+
+### Fixed
+- Settings ▸ About counted the apps you opened from the launcher, and everything they started, as FoolMoon's "connected services". Only what FoolMoon started for itself is counted now.
+- A dock that hangs no longer holds the launcher.
+- Taken out of a group, you keep what was written there, and it does not come back as an invitation.
+- A password that is refused while you recover your account no longer uses up the code from the e-mail.
+
 ## 0.9.0-beta.34
 ### MoonAgent
 - A model on this PC is loaded once and stays: it was started again for the next question, for each tool and after FoolMoon itself was restarted. It gives the memory back after an hour without a question, or sooner when something else needs the graphics card.

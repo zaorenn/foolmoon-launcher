@@ -289,6 +289,7 @@ fn needs_verified_sum(dest: &Path) -> bool {
 ///
 /// What came is held against the sum its home lists for it (GitHub for a release's file, Hugging Face for a model): a piece of another
 /// version, a broken disk or a copy changed on the way is thrown away.
+#[cfg(test)]
 pub(crate) fn fetch(url: &str, dest: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<u64, String> {
     fetch_verified(url, dest, None, cancel, progress)
 }
