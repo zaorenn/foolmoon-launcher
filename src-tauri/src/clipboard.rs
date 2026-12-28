@@ -627,7 +627,14 @@ fn capture() {
             }
         }
         if let Some((c, png)) = entry {
+            let shot = (c.kind == "image").then(|| (c.id.clone(), c.w, c.h));
             hist.add(c, png);
+            // a picture just copied (a screenshot mostly) shows on the notch for a moment
+            if let Some((id, w, h)) = shot {
+                // the same picture again is kept under the id it had before
+                let id = hist.items.guard().iter().find(|o| o.kind == "image" && o.w == w && o.h == h).map_or(id, |o| o.id.clone());
+                let _ = hist.app.emit_to("notch", "shot", serde_json::json!({ "id": id, "w": w, "h": h }));
+            }
         }
     }
 }
@@ -644,6 +651,8 @@ pub fn start(app: AppHandle, dir: PathBuf) {
     let f = dir.join("history.json");
     let items: Vec<Clip> = crate::store::parse(&f, crate::vault::read(&f)).unwrap_or_default();
     let _ = std::fs::create_dir_all(&dir);
+    // pictures laid out to be dragged away last until the next start
+    let _ = std::fs::remove_dir_all(shots());
     let _ = HIST.set(History { dir, items: Mutex::new(items), app });
     // old entries go at start-up and then every hour, not only when something new is copied
     let _ = std::thread::Builder::new().name("foolmoon-clip-expiry".into()).spawn(|| loop {
@@ -828,6 +837,23 @@ pub fn image_shot(id: &str) -> Option<crate::computer::Shot> {
         bgra.extend_from_slice(&[p[2], p[1], p[0], 255]);
     }
     Some(crate::computer::Shot { w, h, bgra })
+}
+
+fn shots() -> PathBuf {
+    std::env::temp_dir().join("FoolMoon-shots")
+}
+
+/// A copied picture as a file, so that it can be dragged into another app. The history keeps its pictures locked; this
+/// one is written plain, and only when the user takes hold of it.
+pub fn image_file(id: &str) -> Option<String> {
+    let h = HIST.get()?;
+    let from = h.img(id);
+    let bytes = crate::vault::read(&from)?;
+    let dir = shots();
+    std::fs::create_dir_all(&dir).ok()?;
+    let to = dir.join(from.file_name()?);
+    std::fs::write(&to, bytes).ok()?;
+    Some(to.to_string_lossy().into_owned())
 }
 
 pub fn image_url(id: &str) -> Option<String> {

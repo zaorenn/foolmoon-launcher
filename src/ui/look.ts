@@ -56,6 +56,8 @@ export type Look = {
   font: number; // percent
   compact: boolean;
   width: number; // launcher width in px
+  /** Start and the open apps on the notch. */
+  taskbar?: boolean;
   notch: 'card' | 'pill' | 'glass' | 'frost' | 'paper' | 'minimal' | 'perch' | 'grain';
   /** The solid notch's colour; '' is the theme's own near-black. */
   notchColor: string;
@@ -106,7 +108,7 @@ export type Look = {
   /** The user's own AI commands for the launcher. */
   aiCmds: AiCmd[];
   /** Where the notch sits: a floating island, flush with the top edge, or just above the taskbar. */
-  place: 'island' | 'top' | 'bottom';
+  place: 'island' | 'top' | 'bottom' | 'taskbar';
   /** Keyboard mode: numbered results (Alt+1…9), a clear focus ring everywhere, and the notch on a
    *  shortcut of its own, so nothing needs the mouse. */
   keys: boolean;
@@ -166,7 +168,7 @@ export function tabsOf(l: Look): TabId[] {
 /** These tabs, in this order, and no others. */
 export const tabsPatch = (t: TabId[]): Partial<Look> => ({ tabs: t, shelf: t.includes('shelf'), weather: t.includes('weather'), sys: t.includes('sys'), inbox: t.includes('inbox'), friends: t.includes('friends'), loads: t.includes('loads') });
 
-export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: true, inbox: true, friends: true, loads: true, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'inbox', 'shelf', 'weather', 'clip', 'focus', 'sys'], tabsPlace: 'inside', tabOpen: 'smart' };
+export const LOOK: Look = { v: 2, accent: '', material: 'moonstone', stone: '', finish: {}, font: 100, compact: false, width: 750, taskbar: false, notch: 'card', notchColor: '', notchRadius: 18, notchScale: 1, anim: 'full', music: true, lyrics: true, musicTint: true, idleShow: 'clock', hoverOpen: true, wheel: true, fsHide: true, hideApps: true, shelf: true, weather: true, sys: true, inbox: true, friends: true, loads: true, sounds: false, aiCmds: [], place: 'island', keys: false, tabs: ['now', 'agent', 'inbox', 'shelf', 'weather', 'clip', 'focus', 'sys'], tabsPlace: 'inside', tabOpen: 'smart' };
 
 /** Colours offered for the stone: dark ones tint it, light ones are for ceramic and paper. */
 export const STONES = ['#1e1b1c', '#14181f', '#1b1a22', '#14201d', '#241614'];
@@ -206,7 +208,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'fx', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth', 'notchSay'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'taskbar', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'fx', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth', 'notchSay'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -243,6 +245,8 @@ export function toKind(l: Look, glass: boolean, onlyLook = false): Partial<Look>
   return usual;
 }
 
+/** Against the screen's lower edge and opening upwards: above the Windows taskbar, or in it. */
+export const atBottom = (place: Look['place']) => place === 'bottom' || place === 'taskbar';
 const parse = (raw: string | null): Look => {
   try { return oneKind({ ...LOOK, ...(raw ? upgrade(JSON.parse(raw)) : {}) }); } catch { return { ...LOOK }; }
 };
@@ -321,7 +325,7 @@ function paint() {
   // only what changed: setting a variable on the root makes the whole page look its styles up again
   for (const [k, v] of Object.entries(vars)) if (painted[k] !== v) r.style.setProperty(k, v);
   painted = vars;
-  const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', notch: l.notch, place: l.place, anim: (calm || game) && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
+  const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', notch: l.notch, place: l.place === 'taskbar' ? 'bottom' : l.place, anim: (calm || game) && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
   for (const [k, v] of Object.entries(data)) if (r.dataset[k] !== v) r.dataset[k] = v;
   r.style.colorScheme = x.tokens.light ? 'light' : 'dark';
   setPane(LIQUID.includes(x.material) && x.finish.clear > 0.01 ? x.glass : null);

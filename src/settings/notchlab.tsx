@@ -24,12 +24,13 @@ type Words = (typeof TEXT)['tr'];
 type Mat = Look['notch'];
 const MATS: Mat[] = ['card', 'pill', 'glass', 'frost', 'paper', 'minimal', 'perch', 'grain'];
 const PLACES: Look['place'][] = ['island', 'top', 'bottom'];
+// in the Windows taskbar looks the same on the small desk as above it, so it is picked by its button and not dropped there
 const IDLE: Look['idleShow'][] = ['clock', 'date', 'moon'];
 /** Paints beside the notch's own colours; one dropped on another mixes a new one. */
 const PAINTS = ['#a81f2b', '#d9632f', '#e0b23c', '#3f7d4e', '#1d6f78', '#2f55b0', '#6a3fa0', '#b8487a', '#f1efec', '#8a8f98'];
 const ICON: Record<TabId, string> = { now: 'moon', agent: 'sparkle', inbox: 'chats', friends: 'people', loads: 'down', shelf: 'box', weather: 'sun', clip: 'clip', focus: 'timer', sys: 'chip' };
 /** Where each place puts the small notch on the small desk, from its top (px). */
-const Y: Record<Look['place'], number> = { island: 34, top: 0, bottom: 128 };
+const Y: Record<Look['place'], number> = { island: 34, top: 0, bottom: 128, taskbar: 128 };
 
 /** The ready looks beside windows of liquid glass: the same dresses, on a notch of glass. */
 const inGlass: NotchLook[] = NOTCH_LOOKS.map(p => (notchFits(p.look.notch, true) ? p : { ...p, look: { ...p.look, notch: 'glass' } }));
@@ -229,7 +230,7 @@ export function NotchLab({ look, upd, L, brief = false, children }: { look: Look
       {!brief && <div className="nl-row nl-direct">
         <div className="nl-field full">
           <h4>{T.placeTitle}</h4>
-          <div className="seg">{PLACES.map(p => <button key={p} aria-pressed={look.place === p} className={look.place === p ? 'on' : ''} onClick={() => upd({ place: p })}>{T[p]}</button>)}</div>
+          <div className="seg">{([...PLACES, 'taskbar'] as const).map(p => <button key={p} aria-pressed={look.place === p} className={look.place === p ? 'on' : ''} onClick={() => upd({ place: p })}>{T[p]}</button>)}</div>
         </div>
         <div className="nl-field full">
           <h4>{T.idleTitle}</h4>

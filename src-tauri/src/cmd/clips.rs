@@ -129,3 +129,9 @@ pub async fn clip_clear() -> Result<(), String> {
 pub fn clip_set(text: String) -> bool {
     snippets::set_clipboard(&text)
 }
+
+/// A copied picture written out as a file, for dragging it off the notch.
+#[tauri::command]
+pub async fn clip_file(id: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || crate::clipboard::image_file(&id)).await.ok().flatten()
+}

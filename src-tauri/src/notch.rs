@@ -9,12 +9,14 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION};
+use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SetWindowPos, GWL_STYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_CAPTION};
 
 /// Pill rectangle in CSS pixels relative to the notch window: x, y, w, h.
 pub static HIT: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
 
 /// The small island of the call that goes on, beside the notch. Its buttons take clicks, but a pointer on it does not open the notch.
+/// The taskbar's islands, like `BESIDE`.
+pub static ISLES: Mutex<Vec<(f64, f64, f64, f64)>> = Mutex::new(Vec::new());
 pub static BESIDE: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
 
 /// Whether a point lies on a rectangle, or no more than `m` past its edge.
@@ -51,7 +53,11 @@ fn spot(win: &WebviewWindow) -> Option<(i32, i32)> {
     // In the main screen's own pixels: a logical position would be turned into pixels with the
     // scale of the screen the window is on now, which is off when the two screens differ.
     let x = pos.x as f64 + (size.width as f64 - W * s) / 2.0;
-    let y = if PLACE.guard().as_str() == "bottom" {
+    let at = PLACE.guard().clone();
+    let y = if at == "taskbar" {
+        // over the Windows taskbar, at the screen's very edge
+        pos.y as f64 + size.height as f64 - H * s
+    } else if at == "bottom" {
         let wa = m.work_area();
         wa.position.y as f64 + wa.size.height as f64 - H * s
     } else {
@@ -329,7 +335,16 @@ pub fn opened() {
 /// How long until the next look at the pointer. While it moves, at every frame of the screen: a quick hand is at the notch long
 /// before a tenth of a second is over. Lying still it can go nowhere, and a look now and then is enough. Pure.
 fn next_look(still: Duration, near: bool) -> Duration {
-    Duration::from_millis(if still < Duration::from_millis(400) { 12 } else if near { 45 } else { 100 })
+    Duration::from_millis(if still < Duration::from_millis(400) {
+        12
+    } else if near {
+        45
+    } else if still < Duration::from_secs(60) {
+        100
+    } else {
+        // nobody at the mouse for a minute: half as often
+        200
+    })
 }
 
 fn button_down() -> bool {
@@ -408,6 +423,7 @@ pub fn start(app: AppHandle) {
         // (the call's island beside it takes clicks as well)
         let mut clicks: Option<bool> = None;
         let mut last_check = Instant::now();
+        let mut raised = Instant::now();
         let mut full: Option<bool> = None;
         let mut front: &str = "";
         let mut at_edge = false;
@@ -509,7 +525,7 @@ pub fn start(app: AppHandle) {
             // While the notch has stepped aside for an ordinary app, the pointer at the screen's
             // edge brings it back. Never peek during a fullscreen game or video, so moving the
             // mouse to the top of the screen never opens the notch or steals clicks in-game.
-            let low = PLACE.guard().as_str() == "bottom";
+            let low = matches!(PLACE.guard().as_str(), "bottom" | "taskbar");
             let edge = !is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 3.0 } else { cy <= 2.0 };
             if edge != at_edge {
                 at_edge = edge;
@@ -534,7 +550,15 @@ pub fn start(app: AppHandle) {
             if within != inside || corners.counting() {
                 wait = Duration::from_millis(12);
             }
-            let beside = !away && !inside && lies_on(*BESIDE.guard(), cx, cy, if clicks == Some(true) { 4.0 } else { 1.0 });
+            let slack = if clicks == Some(true) { 4.0 } else { 1.0 };
+            let beside = !away && !inside && (lies_on(*BESIDE.guard(), cx, cy, slack) || ISLES.guard().iter().any(|r| lies_on(*r, cx, cy, slack)));
+            // the Windows taskbar is topmost too and comes above when clicked: the notch in it goes back on top
+            if raised.elapsed() >= Duration::from_millis(400) && PLACE.guard().as_str() == "taskbar" {
+                raised = Instant::now();
+                if full != Some(true) {
+                    let _ = unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+                }
+            }
             if beside {
                 wait = Duration::from_millis(12);
             }
@@ -598,6 +622,7 @@ mod tests {
         let ms = Duration::from_millis;
         assert!(next_look(ms(0), false) <= ms(16) && next_look(ms(300), true) <= ms(16));
         assert!(next_look(ms(2000), false) >= ms(90) && next_look(ms(2000), true) >= ms(40));
+        assert!(next_look(ms(90_000), false) >= ms(200) && next_look(ms(90_000), true) <= ms(45));
     }
 
     #[test]

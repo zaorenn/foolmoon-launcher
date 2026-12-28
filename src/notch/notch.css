@@ -23,7 +23,7 @@
 .pill.idle.bare{min-width:var(--n-w,0)}
 .pill.bare .bar{justify-content:center;padding:0 12px}
 /* away while a game or a video fills the screen */
-.stage.away .pill,.stage.away .side-pager{opacity:0;translate:0 -150%;pointer-events:none}
+.stage.away .pill,.stage.away .side-pager,.stage.away .tside{opacity:0;translate:0 -150%;pointer-events:none}
 /* the volume, while the wheel turns it */
 .pill.vol{width:260px;height:36px}
 .vbar{padding:0 14px}
@@ -661,7 +661,7 @@
 .fruns b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 
 /* ---- Card: the notch as a sheet of warm paper, set like a note in MoonNotes ---- */
-:root[data-notch=card] .pill{--ink:#2a2326;--ink2:#6f6368;--ink3:#a0949a;--line:rgb(60 40 45 / .1);--bump:rgb(60 40 45 / .06);--sunk:rgb(60 40 45 / .08);--raise-1:none;--raise-2:none;
+:root[data-notch=card] :is(.pill,.side-pager.tisle){--ink:#2a2326;--ink2:#6f6368;--ink3:#a0949a;--line:rgb(60 40 45 / .1);--bump:rgb(60 40 45 / .06);--sunk:rgb(60 40 45 / .08);--raise-1:none;--raise-2:none;
   color:var(--ink);background:linear-gradient(#fbf9f7f2,#f3efecf2);
   box-shadow:var(--n-glow,0 0 #0000),0 30px 60px -28px rgb(0 0 0 / .75),0 2px 6px -2px rgb(0 0 0 / .25),0 0 0 1px rgb(255 255 255 / .25),inset 0 1px 0 #fff}
 :root[data-notch=card] .pill.tinted{background:linear-gradient(color-mix(in srgb,var(--mc) 7%,#fbf9f7),#f3efec)}
@@ -793,3 +793,30 @@
 @keyframes fgrip-low{from{transform:translateY(100%)}}
 :root:is([data-anim=off],[data-anim=reduced]) :is(.fgrip,.fgrip i){animation:none;transition:none}
 :root[data-notch=minimal] .pill.idle .ndeco{display:none}
+
+/* The taskbar: islands of their own beside the notch, of the same stuff and height. The notch is as it was. */
+.tside{position:absolute;top:0;display:flex;gap:6px;pointer-events:none}
+.tside.before{right:calc(100% + 6px)}
+.tside.after{left:calc(100% + 6px)}
+.stage.low .tside{top:auto;bottom:0}
+.side-pager.tisle{position:relative;inset:auto;isolation:isolate;height:32px;gap:1px;padding:0 4px;font-family:var(--font)}
+.tisle button{position:relative;display:grid;place-items:center;flex:none;min-width:28px;height:26px;padding:0;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--ink2);cursor:pointer}
+.tisle button:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.tisle button.tstart{color:var(--ink)}
+.tisle img{width:18px;height:18px;transition:transform var(--d3) var(--spring)}
+.task:hover img{transform:translateY(-1px) scale(1.14)}
+.task:active img{transform:scale(.9)}
+.task::after{content:'';position:absolute;bottom:-1px;left:50%;width:3px;height:2px;margin-left:-1.5px;border-radius:2px;background:var(--ink3);opacity:.7;transition:width var(--d3) var(--spring),margin var(--d3) var(--spring),background var(--d2)}
+.tisle button.task.on{background:color-mix(in srgb,var(--ink) 14%,transparent);box-shadow:inset 0 1px 0 var(--rim-hi)}
+.task.on::after{width:12px;margin-left:-6px;background:var(--acc2);opacity:1}
+.task i{position:absolute;top:1px;right:1px;width:4px;height:4px;border-radius:50%;background:var(--acc2)}
+.ttray{display:flex;align-items:center;gap:1px}
+.ttray small{font:600 10px var(--font);margin-left:2px;font-variant-numeric:tabular-nums}
+.ttray button:has(small){display:flex;padding:0 5px}
+.tmore{font:500 var(--f3) var(--font);color:var(--ink3);padding:0 6px}
+.clook{height:96px;overflow:hidden;border-radius:var(--r2);background:var(--bump);padding:8px 10px}
+.clook pre{margin:0;font:500 var(--f2) var(--font);line-height:1.45;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.clook img{width:100%;height:100%;object-fit:contain}
+.bar .shot{flex:none;width:34px;height:24px;padding:0;border:0;border-radius:var(--r1);overflow:hidden;background:var(--bump);box-shadow:inset 0 0 0 1px var(--line);cursor:grab}
+.shot img{width:100%;height:100%;object-fit:cover;animation:shot-in var(--d4) var(--out)}
+@keyframes shot-in{from{opacity:0;transform:scale(1.8)}}

@@ -182,6 +182,12 @@ pub fn notch_hit(x: f64, y: f64, w: f64, h: f64) {
     *notch::HIT.guard() = (x, y, w, h);
 }
 
+/// Where the taskbar's islands are: they take clicks, but resting on them does not open the notch.
+#[tauri::command]
+pub fn notch_isles(rects: Vec<(f64, f64, f64, f64)>) {
+    *notch::ISLES.guard() = rects;
+}
+
 /// Where the call's own small island is; without a width there is none.
 #[tauri::command]
 pub fn notch_beside(x: f64, y: f64, w: f64, h: f64) {

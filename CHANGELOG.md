@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0-beta.36
+
+### New
+
+- Taskbar around the notch (Settings, Notch; off at first): Start on its left, the open apps on its right, then network, sound, battery and notifications, each on an island of the notch’s own stuff. A new position, In the taskbar, puts the notch in the middle of Windows’ taskbar.
+- A copied picture, a screenshot mostly, shows on the notch for a few seconds: drag it into an app or a folder, or click it to open it.
+- The notch’s clipboard tab shows the row under the pointer larger, and the arrows walk the rows.
+
+### Lighter
+
+- With the mouse untouched for a minute the notch looks for the pointer half as often.
+
 ## 0.9.0-beta.35
 ### Safer
 - An agent's "always allow" no longer covers programs that can run anything, such as Python, Node or curl, and a yes counts only for the very command or file that was asked about. Files that hold passwords or keys are read only after you say yes.

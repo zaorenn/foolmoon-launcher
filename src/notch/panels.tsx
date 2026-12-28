@@ -67,6 +67,8 @@ export function warmTabs(list: Panel[]) {
 export function ClipPanel({ on }: { on: boolean }) {
   const [list, setList] = useKept<Clip[] | null>('clips', null);
   const [done, setDone] = useState('');
+  /** The row the pointer or the keyboard is on; what it holds is shown under the list. */
+  const [at, setAt] = useState<Clip | null>(null);
   useEffect(() => {
     if (!on) return;
     let live = true;
@@ -76,13 +78,20 @@ export function ClipPanel({ on }: { on: boolean }) {
   const paste = (c: Clip) => { clips.paste(c.id).then(() => { setDone(c.id); setTimeout(() => setDone(''), 1200); }, () => {}); };
   const copy = (e: React.MouseEvent, c: Clip) => { e.stopPropagation(); clips.copy(c.id).then(() => { setDone(c.id); setTimeout(() => setDone(''), 1200); }, () => {}); };
   const what = (c: Clip) => (c.kind === 'image' ? T.clipImage(c.w, c.h) : c.kind === 'files' ? T.clipFiles(c.files.length) : c.text.replace(/\s+/g, ' ').trim());
+  const step = (e: React.KeyboardEvent<HTMLOListElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.crow')];
+    const i = rows.indexOf(document.activeElement as HTMLElement);
+    e.preventDefault();
+    rows[(i + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
+  };
   return (
     <motion.div className="clipp" key="clip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }} onClick={e => e.stopPropagation()}>
       <div className="ncap"><span>{T.clip}</span><span>{T.clipHint}</span></div>
       {list === null ? null : list.length === 0 ? <p className="cempty">{T.clipNone}</p> : (
-        <ol>
+        <ol onKeyDown={step} onMouseLeave={() => setAt(null)}>
           {list.map((c, i) => (
-            <li key={c.id}>
+            <li key={c.id} onMouseEnter={() => setAt(c)} onFocus={() => setAt(c)}>
               <button className={'crow' + (done === c.id ? ' ok' : '')} onClick={() => paste(c)} title={T.clipPaste}>
                 <i className="cn">{i + 1}</i>
                 {c.kind === 'color' ? <i className="csw" style={{ background: c.text }} /> : null}
@@ -94,8 +103,22 @@ export function ClipPanel({ on }: { on: boolean }) {
           ))}
         </ol>
       )}
+      {at && <ClipLook c={at} />}
     </motion.div>
   );
+}
+
+/** A copied thing larger: the text with its lines, the picture, or the files' names. */
+function ClipLook({ c }: { c: Clip }) {
+  const [img, setImg] = useState<{ id: string; src: string } | null>(null);
+  useEffect(() => {
+    if (c.kind !== 'image') return;
+    let live = true;
+    clips.image(c.id).then(src => { if (live && src) setImg({ id: c.id, src }); }, () => {});
+    return () => { live = false; };
+  }, [c.id, c.kind]);
+  if (c.kind === 'image') return img?.id === c.id ? <div className="clook"><img src={img.src} alt={T.clipImage(c.w, c.h)} /></div> : <div className="clook" />;
+  return <div className="clook"><pre>{c.kind === 'files' ? c.files.join('\n') : c.text.slice(0, 600)}</pre></div>;
 }
 
 // ---- Focus ----

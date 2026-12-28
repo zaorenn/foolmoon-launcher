@@ -130,6 +130,7 @@ mod postcard;
 mod preview;
 mod mcp;
 mod skills;
+mod taskbar;
 mod tray;
 mod voice;
 mod piper_own;
@@ -767,7 +768,7 @@ pub fn run() {
             cmd::launcher::timer_cancel, cmd::launcher::timer_extend, cmd::launcher::focus_default_sites, cmd::launcher::browser_search, cmd::launcher::browser_tab_go, cmd::launcher::browser_tab_close, cmd::launcher::snippets_list, cmd::launcher::snippet_save, cmd::launcher::snippet_delete,
             cmd::launcher::snippet_paste, cmd::launcher::snippet_preview, cmd::launcher::links_list, cmd::launcher::link_save,
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
-            cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
+            cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_file, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
             cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, play::play_open, callapp::own_apps, callapp::own_app_link, play::play_list, play::play_cover, play::play_picture, play::play_hero, play::play_do, play::play_mark, play::play_set, play::play_loads, play::play_saves, play::play_save, play::play_restore, play::play_save_drop, play::play_place, play::prices::play_prices, play::prices::play_gifts, play::shelf::play_shelf, play::shelf::play_search, play::shelf::play_fill, play::shelf::play_glance, play::shelf::play_film, play::prices::play_wish, play::prices::play_shop, loads::loads_list, loads::loads_do, loads::loads_add, day::day_today, desks::desks_list, desks::desk_now, desks::desk_save, desks::desk_open, desks::desk_back, desks::desk_change, desks::desk_lay, desks::desk_delete, awake::awake_state, awake::awake_set, waits::waits_list, waits::wait_drop, waits::wait_meant, waits::wait_make, waits::wait_add, waits::wait_off, waits::wait_choices, away::away_agent, away::away_again, afar::afar_ask, afar::afar_over, yesno::perm_open, yesno::perm_over, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
             postcard::postcard_qr, postcard::postcard_make, postcard::postcard_read, remake::remake_ways, remake::remake, remake::remake_stop, snap::snap_start, snap::replay_on, snap::snap_draw, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_private, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
@@ -800,7 +801,7 @@ pub fn run() {
             cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
             cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
-            cmd::notch_pet::notch_hit, cmd::notch_pet::notch_beside, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
+            taskbar::taskbar_set, taskbar::taskbar_click, taskbar::taskbar_start, taskbar::taskbar_tray, taskbar::taskbar_panel, cmd::notch_pet::notch_isles, cmd::notch_pet::notch_hit, cmd::notch_pet::notch_beside, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,

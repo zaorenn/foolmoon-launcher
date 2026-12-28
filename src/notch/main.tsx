@@ -11,13 +11,15 @@ import { Ic } from '../ui/icons';
 import { gather, release } from '../ui/drop';
 import { Speaker, type Line } from './speech';
 import { Hold } from './hold';
-import { onWorn, watchLook, motionMode, getLook, notchGlass, pref, type Look } from '../ui/look';
+import { onWorn, watchLook, motionMode, getLook, atBottom, notchGlass, pref, type Look } from '../ui/look';
 import { stir } from '../ui/ember';
 import { Pager, TabBoard } from './tabs';
 import { FxLayer, FxLine } from './fxlayer';
 import { fxOf } from '../ui/fx';
 import { useLuna } from '../ui/luna';
 import './fx.css';
+import { TaskIsles, useTasks } from './taskbar';
+import { ShotChip, useShot } from './shot';
 import { keepPrefs } from '../ui/prefs';
 import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
@@ -877,7 +879,7 @@ function Notch() {
   const spring = useMemo(() => { const s = springOf(look); return fx.speed === 1 ? s : { ...s, stiffness: s.stiffness * fx.speed ** 2, damping: s.damping * fx.speed }; }, [look.notchSpring, fx.speed]), dress = dressVars(look, paleNotch(look));
   const row = useRef<HTMLDivElement>(null), cords = useRef<SVGPathElement>(null);
   const waits = useWaits(), due = useDue();
-  const fling = useFling({ on: look.fling !== false, low: look.place === 'bottom', zoom, row, pill, cords, needed: !!perm || !!dict || !!calls.ring || !!due.d || live || kb || !!rang, pulled: () => { pulled.current = Date.now(); }, hover });
+  const fling = useFling({ on: look.fling !== false, low: atBottom(look.place), zoom, row, pill, cords, needed: !!perm || !!dict || !!calls.ring || !!due.d || live || kb || !!rang, pulled: () => { pulled.current = Date.now(); }, hover });
   flingRef.current = fling;
   const opens = (hover && !fling.flung && (look.hoverOpen || rolled)) || kb;
   const card = opens && musicSeen && look.music;
@@ -954,10 +956,11 @@ function Notch() {
   // Step aside for a fullscreen game or video, unless something needs to be seen.
   // While a fullscreen game/video is in front (and fsHide is on), edge-peek never brings the
   // notch back, so moving the mouse to the top of the screen cannot open it or steal clicks.
+  const copied = useShot();
   // For ordinary apps (hideApps), the pointer at the screen edge calls it back for a moment.
   // While MoonAgent sees the screen the notch stays, so that it always shows so.
   const fsHidden = look.fsHide && fs;
-  const away = !fling.pulling && (fling.away || (mode === 'idle' && !live && (fsHidden || (!peekOn && look.hideApps && front !== 'desk'))));
+  const away = !fling.pulling && (fling.away || (mode === 'idle' && !live && (fsHidden || (!peekOn && !copied.shot && look.hideApps && !look.taskbar && look.place !== 'taskbar' && front !== 'desk'))));
   // changing how it looks calls it back, or the change could not be seen
   const wears = DRESS_KEYS.map(k => look[k]).join('|');
   const wore = useRef(wears);
@@ -1095,6 +1098,7 @@ function Notch() {
   }, [wide, hist, answer, cards, steps, plan, perm, err, undoable, undoNote]);
   // The turn on screen is drawn live below the history, so the history leaves it out.
   const idle = ph === 'idle';
+  const tasks = useTasks(look.taskbar === true);
   const past = useMemo(() => {
     const want = prompt.trim();
     if (idle || !want) return hist;
@@ -1151,7 +1155,7 @@ function Notch() {
     if (big(from) && !big(mode)) {
       const handed = deliver.current;
       deliver.current = false;
-      return !handed || look.place === 'bottom' ? undefined : release(g, box, fill, getComputedStyle(el).getPropertyValue('--acc').trim() || '#E5383B', radius);
+      return !handed || atBottom(look.place) ? undefined : release(g, box, fill, getComputedStyle(el).getPropertyValue('--acc').trim() || '#E5383B', radius);
     }
     if (!big(from) && big(mode)) return gather(g, box, fill, radius);
   }, [mode]);
@@ -1172,7 +1176,7 @@ function Notch() {
   useLayoutEffect(() => {
     const g = grow.current;
     if (!g) return;
-    g.set = { spring, still: reduce === 'always', px: 1 / (zoom * (devicePixelRatio || 1)), low: look.place === 'bottom', topTabs: look.tabsPlace === 'top' };
+    g.set = { spring, still: reduce === 'always', px: 1 / (zoom * (devicePixelRatio || 1)), low: atBottom(look.place), topTabs: look.tabsPlace === 'top' };
     g.go();
   }, [mode, wide, lyrBig, reduce, zoom, look.place, look.tabsPlace, look.notchSpring, look.notch]);
 
@@ -1188,7 +1192,7 @@ function Notch() {
       if (fling.pulling || fling.grip || away) api.notchBeside(0, 0, 0, 0);
       if (fling.pulling || fling.grip) lay(el, notchGlass(look), null);
       if (fling.pulling) return api.notchHit(0, 0, innerWidth, innerHeight);
-      if (fling.grip) return api.notchHit(innerWidth / 2 - 56, look.place === 'bottom' ? innerHeight - 20 : 0, 112, 20);
+      if (fling.grip) return api.notchHit(innerWidth / 2 - 56, atBottom(look.place) ? innerHeight - 20 : 0, 112, 20);
       if (away) { lay(el, notchGlass(look), null); return api.notchHit(-1000, -1000, 0, 0); }
       // (offsets are in the page's own pixels; the notch's size setting zooms the page, so they are scaled to the window's)
       const z = notchZoom(look.notchScale);
@@ -1199,12 +1203,12 @@ function Notch() {
       };
       // flush with the edge of the screen the corners there are square: the glass goes on past it
       const under = ([l, t, r, b]: number[], h: number): Lain => {
-        const c = getComputedStyle(el), rd = Math.min(parseFloat(look.place === 'bottom' ? c.borderTopLeftRadius : c.borderBottomLeftRadius) || 0, h / 2) * z, over = look.place === 'top' ? rd : 0;
+        const c = getComputedStyle(el), rd = Math.min(parseFloat(atBottom(look.place) ? c.borderTopLeftRadius : c.borderBottomLeftRadius) || 0, h / 2) * z, over = look.place === 'top' ? rd : 0;
         return [l, t - over, r - l, b - t + over, rd];
       };
       glassBox.current = e => under(box(e), e.offsetHeight);
       let [pl, pt, pr, pb] = box(el);
-      const aim = grow.current?.aim, low = look.place === 'bottom';
+      const aim = grow.current?.aim, low = atBottom(look.place);
       // (it stays where its middle and its edge at the screen are)
       const dw = aim ? ((aim.w - el.offsetWidth) / 2) * z : 0, dh = aim ? (aim.h - el.offsetHeight) * z : 0;
       pl -= dw; pr += dw;
@@ -1214,12 +1218,15 @@ function Notch() {
       // the call's island goes along at its other side
       const il = isleRef.current;
       if (il) { const [a, y1, x2, y2] = box(il); api.notchBeside(a - dw, y1, x2 - a, y2 - y1); } else api.notchBeside(0, 0, 0, 0);
+      // the taskbar's islands take clicks too
+      const tasksBeside = [...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside > .tisle') ?? [])];
       const sd = sideRef.current;
       let l = pl, t = pt, r = pr, b = pb;
       if (sd) {
         const [sl, st, sr, sb] = box(sd);
         l = Math.min(l, sl + dw); t = Math.min(t, low ? st - dh : st); r = Math.max(r, sr + dw); b = Math.max(b, low ? sb : sb + dh);
       }
+      api.notchIsles(tasksBeside.map(i => { const [a, y1, x2, y2] = box(i); return [a, y1, x2 - a, y2 - y1] as const; }));
       lastBox.current = [l, t, r, b];
       lay(el, notchGlass(look), 'growing' in el.dataset ? glassBox.current(el) : under([pl, pt, pr, pb], h));
       const k = held.current;
@@ -1228,7 +1235,7 @@ function Notch() {
     };
     reportHit.current = report;
     report();
-    const beside = [sideRef.current, isleRef.current].filter(e => !!e);
+    const beside = [sideRef.current, isleRef.current, ...(pill.current?.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside > .tisle') ?? [])].filter(e => !!e);
     if (!beside.length) return;
     const ro = new ResizeObserver(report);
     beside.forEach(e => ro.observe(e));
@@ -1415,7 +1422,7 @@ function Notch() {
   return (
     // Motion measures in the window's pixels and moves in the page's; unscaled, the notch jumped off its place while it opened
     <MotionConfig reducedMotion={reduce} transformPagePoint={pt => ({ x: pt.x / zoom, y: pt.y / zoom })}>
-    <div className={'stage' + (away ? ' away' : '') + (fling.flung && !fling.pulling ? ' flung' : '') + (fling.pulling ? ' pulling' : '') + (look.place === 'bottom' ? ' low' : '')}>
+    <div className={'stage' + (away ? ' away' : '') + (fling.flung && !fling.pulling ? ' flung' : '') + (fling.pulling ? ' pulling' : '') + (atBottom(look.place) ? ' low' : '')}>
       <svg className="goo" aria-hidden="true">
         <defs><filter id="goo" x="-30%" y="-60%" width="160%" height="260%"><feGaussianBlur stdDeviation="4" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" /></filter></defs>
         <g ref={goo} filter="url(#goo)" />
@@ -1423,7 +1430,7 @@ function Notch() {
       <svg className="cords" aria-hidden="true"><path ref={cords} /></svg>
       {fling.grip && <button className="fgrip" onPointerDown={fling.gripDown} onClick={e => { if (e.detail === 0) fling.back(); }} title={T.flingBack} aria-label={T.flingBack}><i /></button>}
       <div className="notch-row" ref={row} style={fx.speed === 1 ? undefined : { ['--fxs' as string]: 1 / fx.speed }}>
-      <FxLayer fx={fx} pill={pill} song={music.track?.title ?? ''} playing={look.music && !!music.track?.playing && (mode === 'idle' || mode === 'peek' || mode === 'music')} voice={levels[levels.length - 1] ?? 0} listening={mode === 'dict' && dict?.state === 'listening'} idle={mode === 'idle'} away={away} place={look.place} tint={tint} />
+      <FxLayer fx={fx} pill={pill} song={music.track?.title ?? ''} playing={look.music && !!music.track?.playing && (mode === 'idle' || mode === 'peek' || mode === 'music')} voice={levels[levels.length - 1] ?? 0} listening={mode === 'dict' && dict?.state === 'listening'} idle={mode === 'idle'} away={away} place={look.place === 'taskbar' ? 'bottom' : look.place} tint={tint} />
       <div
         ref={pill}
         data-slide={slideDir.current}
@@ -1482,6 +1489,7 @@ function Notch() {
       <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
             {petNear && <span className="dockhint">{T.dockHere}</span>}
+            {copied.shot && !petNear && <ShotChip shot={copied.shot} hold={copied.hold} drop={copied.drop} tip={T.shotTip} />}
             {live && !petNear && (mode === 'peek'
               ? <button className="liveb" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i />{T.liveSees}</button>
               : <button className="livedot" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveSees + ' · ' + T.liveOff} aria-label={T.liveOff}><i /></button>)}
@@ -1675,6 +1683,9 @@ function Notch() {
         {boardOn || (!sideTabs && !topTabs && pager)}
         </div>
       </div>
+      {look.taskbar && (mode === 'idle' || mode === 'peek' || mode === 'vol' || mode === 'dict') && !petNear && (
+        <TaskIsles tasks={tasks} text={T.tray} both={!!(calls.call && desk)} deco={decoClass(look)} style={{ ...dress, borderRadius: look.place === 'top' ? undefined : cornerOf('idle', look.notchRadius) }} />
+      )}
       {calls.call && desk && <CallIsle c={calls.call} d={desk} box={isleRef} radius={look.place === 'top' ? 0 : Math.min(16, cornerOf('idle', look.notchRadius))} />}
       {sideTabs && pagerOn && (
         <motion.div
