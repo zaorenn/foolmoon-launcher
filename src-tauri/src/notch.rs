@@ -14,9 +14,9 @@ use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetCursorPos, GetFo
 /// Pill rectangle in CSS pixels relative to the notch window: x, y, w, h.
 pub static HIT: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
 
-/// The small island of the call that goes on, beside the notch. Its buttons take clicks, but a pointer on it does not open the notch.
 /// The taskbar's islands, like `BESIDE`.
 pub static ISLES: Mutex<Vec<(f64, f64, f64, f64)>> = Mutex::new(Vec::new());
+/// The small island of the call that goes on, beside the notch. Its buttons take clicks, but a pointer on it does not open the notch.
 pub static BESIDE: Mutex<(f64, f64, f64, f64)> = Mutex::new((0.0, 0.0, 0.0, 0.0));
 
 /// Whether a point lies on a rectangle, or no more than `m` past its edge.
@@ -29,6 +29,21 @@ pub const W: f64 = 1160.0;
 /// Tall enough for the assistant's whole conversation, even at 120% scale; everything outside the pill lets clicks through.
 pub const H: f64 = 660.0;
 
+/// With the taskbar's islands beside the open notch.
+const WIDE: f64 = 1500.0;
+static WITH_ISLES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The window's width for a screen this wide (both in page pixels).
+fn width(screen: f64) -> f64 {
+    if WITH_ISLES.load(std::sync::atomic::Ordering::Relaxed) { WIDE.min(screen).max(W) } else { W }
+}
+
+pub fn set_isles(win: &WebviewWindow, on: bool) {
+    if WITH_ISLES.swap(on, std::sync::atomic::Ordering::Relaxed) != on {
+        place(win);
+    }
+}
+
 /// Where the notch sits: "island" (floating at the top), "top" (flush with the top edge) or
 /// "bottom" (just above the taskbar, opening upwards).
 static PLACE: Mutex<String> = Mutex::new(String::new());
@@ -38,11 +53,19 @@ pub fn set_place(win: &WebviewWindow, place: &str) {
     self::place(win);
 }
 
+/// Windows leave room for a taskbar at the lower edge of the main screen.
+pub fn band(win: &WebviewWindow) -> bool {
+    let Ok(Some(m)) = win.primary_monitor() else { return false };
+    let wa = m.work_area();
+    (m.position().y + m.size().height as i32) - (wa.position.y + wa.size.height as i32) >= 24
+}
+
 pub fn place(win: &WebviewWindow) {
     let Some((x, y)) = spot(win) else { return };
     let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
     // sized after the move, once the window has the main screen's scale
-    let _ = win.set_size(tauri::LogicalSize::new(W, H));
+    let s = win.primary_monitor().ok().flatten().map_or(W, |m| m.size().width as f64 / m.scale_factor());
+    let _ = win.set_size(tauri::LogicalSize::new(width(s), H));
 }
 
 /// Where the notch belongs now: the middle of the main screen's top (or bottom), in its pixels.
@@ -52,7 +75,7 @@ fn spot(win: &WebviewWindow) -> Option<(i32, i32)> {
     let (size, pos) = (m.size(), m.position());
     // In the main screen's own pixels: a logical position would be turned into pixels with the
     // scale of the screen the window is on now, which is off when the two screens differ.
-    let x = pos.x as f64 + (size.width as f64 - W * s) / 2.0;
+    let x = pos.x as f64 + (size.width as f64 - width(size.width as f64 / s) * s) / 2.0;
     let at = PLACE.guard().clone();
     let y = if at == "taskbar" {
         // over the Windows taskbar, at the screen's very edge
@@ -507,6 +530,7 @@ pub fn start(app: AppHandle) {
             let (x, y, w, h) = *HIT.guard();
             let cx = (p.x - pos.left) as f64 / scale;
             let cy = (p.y - pos.top) as f64 / scale;
+            let wide = (pos.right - pos.left) as f64 / scale;
             let away = x < -500.0;
             let is_fs = full == Some(true);
             // Two edges, not one: the cursor comes in at the pill's own edge and goes out only a little way past it, after
@@ -526,7 +550,7 @@ pub fn start(app: AppHandle) {
             // edge brings it back. Never peek during a fullscreen game or video, so moving the
             // mouse to the top of the screen never opens the notch or steals clicks in-game.
             let low = matches!(PLACE.guard().as_str(), "bottom" | "taskbar");
-            let edge = !is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 3.0 } else { cy <= 2.0 };
+            let edge = !is_fs && away && (0.0..=wide).contains(&cx) && if low { cy >= H - 3.0 } else { cy <= 2.0 };
             if edge != at_edge {
                 at_edge = edge;
                 if edge {
@@ -534,7 +558,7 @@ pub fn start(app: AppHandle) {
                 }
             }
             // Only a rest there, not a click on a tab of a window that fills the screen.
-            if edge && (cx - W / 2.0).abs() <= 110.0 {
+            if edge && (cx - wide / 2.0).abs() <= 110.0 {
                 let since = *resting.get_or_insert_with(Instant::now);
                 if !gripped && since.elapsed() >= Duration::from_millis(260) {
                     gripped = true;
@@ -544,7 +568,8 @@ pub fn start(app: AppHandle) {
                 resting = None;
                 gripped = false;
             }
-            let near = near || (!is_fs && away && (0.0..=W).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
+            let near = near || (!away && ISLES.guard().iter().any(|r| lies_on(*r, cx, cy, 80.0)));
+            let near = near || (!is_fs && away && (0.0..=wide).contains(&cx) && if low { cy >= H - 60.0 } else { cy <= 60.0 });
             wait = next_look(moved.elapsed(), near);
             // (on its way in or out, or in a corner of the screen: the next look decides)
             if within != inside || corners.counting() {

@@ -313,6 +313,12 @@ fn plain(e: &str) -> String {
     if tr { "GitHub’a ulaşılamadı; internet bağlantısı yok gibi görünüyor.".into() } else { "Couldn’t reach GitHub; there seems to be no internet connection.".into() }
 }
 
+/// Whether pre-releases are looked at: with the beta channel on, or on a beta itself. Without the second somebody on a beta was
+/// never told of the next one, and heard nothing at all while no stable version was out. Pure.
+fn looks_at_betas(channel: bool, current: &str) -> bool {
+    channel || !split(current).1.is_empty()
+}
+
 /// Asks GitHub for the latest release; tells the windows when it is newer than this one. `asked`:
 /// the user pressed Check now (or changed the channel), so a gradual rollout does not hold it back.
 pub fn check(app: &AppHandle, asked: bool) -> Status {
@@ -322,7 +328,7 @@ pub fn check(app: &AppHandle, asked: bool) -> Status {
     });
     let _ = app.emit("update-status", status());
     let beta = crate::settings::stored().update_beta;
-    let got = if let Some(dir) = local_feed() { local_release(&dir) } else { github(beta) };
+    let got = if let Some(dir) = local_feed() { local_release(&dir) } else { github(looks_at_betas(beta, CURRENT)) };
     let found = got.map(|v| {
         let share = share(v["body"].as_str().unwrap_or(""), v["published_at"].as_str().and_then(iso_ms), now_ms());
         (pick(&v).filter(|u| newer(&u.version, CURRENT)), share)
@@ -706,6 +712,11 @@ mod tests {
         assert!(newer("1.3.0-rc.1", "1.3.0-beta.9"));
         assert!(newer("1.3.0-beta.1", "1.3.0-beta"));
         assert!(!newer("v1.3.0-beta.2+build5", "1.3.0-beta.2"));
+    }
+
+    #[test]
+    fn a_beta_hears_of_the_next_one_with_the_channel_off() {
+        assert!(looks_at_betas(false, "0.9.0-beta.34") && looks_at_betas(true, "1.0.0") && !looks_at_betas(false, "1.0.0"));
     }
 
     #[test]

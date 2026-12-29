@@ -106,6 +106,34 @@ pub(crate) fn put_panes(w: &WebviewWindow, glass: &Glass, dark: bool, panes: &[[
     fit(w, Some(lie));
     true
 }
+/// One place gets one glass with a shadow of its own, several get panes of one glass.
+pub(crate) fn put_under(w: &WebviewWindow, glass: &Glass, dark: bool, places: &[[f64; 5]]) -> bool {
+    if let [_, _, ..] = places {
+        return put_panes(w, glass, dark, places);
+    }
+    whole(w);
+    put(w, glass, dark, Lie::Rect(places.first().copied().unwrap_or_default()))
+}
+/// The same glass, in other places of its window.
+pub(crate) fn move_to(w: &WebviewWindow, places: &[[f64; 5]]) {
+    if let ([_, _, ..], Some(all)) = (places, around(places)) {
+        let Some(hwnd) = WINDOWS.guard().get(w.label()).map(|o| o.hwnd) else { return };
+        let s = w.scale_factor().unwrap_or(1.);
+        rf_glass::set_panes(hwnd, places.iter().map(|p| p.map(|v| (v * s) as f32)).collect());
+        fit(w, Some(Lie::Panes(all)));
+    } else {
+        whole(w);
+        fit(w, Some(Lie::Rect(places.first().copied().unwrap_or_default())));
+    }
+}
+/// No panes any more: the glass is one piece again.
+fn whole(w: &WebviewWindow) {
+    let hwnd = WINDOWS.guard().get(w.label()).filter(|o| matches!(o.lie, Lie::Panes(_))).map(|o| o.hwnd);
+    if let Some(h) = hwnd {
+        rf_glass::set_panes(h, Vec::new());
+    }
+}
+
 /// The rectangle that holds them all.
 pub(crate) fn around(panes: &[[f64; 5]]) -> Option<[f64; 4]> {
     let edge = |f: fn(&[f64; 5]) -> f64, pick: fn(f64, f64) -> f64| panes.iter().map(f).reduce(pick);

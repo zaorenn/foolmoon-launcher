@@ -32,7 +32,7 @@ for (const notch of ['glass', 'perch']) for (const place of ['island', 'top', 'b
     const seen = await page.evaluate(() => (window as unknown as { seen: { live: boolean; bare: boolean; w: number; h: number; moving: boolean }[] }).seen);
     expect(seen.filter(s => s.moving).length).toBeGreaterThan(5);
     expect(seen.filter(s => !s.live || !s.bare)).toEqual([]);
-    const at = (await w.calls()).slice(before).filter(c => c.cmd === 'notch_glass_at').map(c => (c.args as { rect: number[] }).rect);
+    const at = (await w.calls()).slice(before).filter(c => c.cmd === 'notch_glass_at').map(c => (c.args as { rects: number[][] }).rects[0]);
     // it was somewhere between the two sizes on the way, and lies under the whole notch at the end
     const end = await pill.evaluate(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
     const widths = new Set(at.map(r => Math.round(r[2])));

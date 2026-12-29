@@ -504,7 +504,7 @@
 :root[data-place=bottom][data-notch=minimal] .notch-row{margin-bottom:6px}
 :root[data-place=bottom] .pill{margin-top:0}
 :root[data-place=bottom][data-notch=minimal] .pill.idle{margin-top:0}
-:root[data-place=bottom] .stage.away .pill,:root[data-place=bottom] .stage.away .side-pager{translate:0 150%}
+:root[data-place=bottom] .stage.away .pill,:root[data-place=bottom] .stage.away :is(.side-pager,.tside){translate:0 150%}
 
 /* the ear: is "Hey Moon" listening; one click switches it */
 .bar .ear{width:24px;height:24px;border-radius:var(--r1);flex:none;background:none;box-shadow:none;color:var(--ink3)}
@@ -682,8 +682,10 @@
 :root[data-notch=grain] body.notch{--pane:var(--stone);
   --bump:linear-gradient(135deg,rgb(255 255 255 / .2),rgb(255 255 255 / .11));--sunk:color-mix(in srgb,var(--canvas) 48%,transparent);
   --raise-1:inset 0 0 0 1px rgb(255 255 255 / .07),inset 0 1px 0 rgb(255 255 255 / .1)}
-:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) .pill.pill[data-live]{background:none;backdrop-filter:none;box-shadow:var(--n-glow,0 0 #0000)}
-:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) .pill.pill[data-live]::before{display:none}
+:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) :is(.pill.pill,.side-pager.tisle)[data-live]{background:none;backdrop-filter:none;box-shadow:var(--n-glow,0 0 #0000)}
+:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) :is(.pill.pill,.side-pager.tisle)[data-live]::before{display:none}
+/* (one glass in several panes throws no shadow of its own) */
+:root .stage :is(.pill.pill,.side-pager.tisle)[data-live=panes]{box-shadow:var(--n-glow,0 0 #0000),0 4px 14px rgb(0 0 0 / .26)}
 
 /* ---- Perch: a dark liquid-glass island ---- */
 :root[data-notch=perch] .pill,:root[data-notch=perch] .side-pager{--ink:#f4f6fb;--ink2:#b4bcd0;--ink3:#7e879d;--line:rgb(255 255 255 / .11);--bump:rgb(255 255 255 / .1);--sunk:rgb(0 0 0 / .28);--raise-1:inset 0 1px 0 rgb(255 255 255 / .12);--raise-2:0 8px 20px -10px rgb(0 0 0 / .6);
@@ -797,23 +799,36 @@
 /* The taskbar: islands of their own beside the notch, of the same stuff and height. The notch is as it was. */
 .tside{position:absolute;top:0;display:flex;gap:6px;pointer-events:none}
 .tside.before{right:calc(100% + 6px)}
-.tside.after{left:calc(100% + 6px)}
+.tside.after{left:calc(100% + 6px);justify-content:flex-end}
 .stage.low .tside{top:auto;bottom:0}
-.side-pager.tisle{position:relative;inset:auto;isolation:isolate;height:32px;gap:1px;padding:0 4px;font-family:var(--font)}
+/* both sides are as wide as the wider one needs (taskbar.tsx): the island of apps takes what is over */
+.tside>.tisle.tapps,.tside.before>.tisle.tisle:only-child{flex:1;justify-content:center}
+.side-pager.tisle{box-sizing:border-box;flex:none;justify-content:center;position:relative;inset:auto;isolation:isolate;height:32px;gap:1px;padding:0 4px;font-family:var(--font)}
 .tisle button{position:relative;display:grid;place-items:center;flex:none;min-width:28px;height:26px;padding:0;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--ink2);cursor:pointer}
 .tisle button:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 12%,transparent)}
 .tisle button.tstart{color:var(--ink)}
 .tisle img{width:18px;height:18px;transition:transform var(--d3) var(--spring)}
 .task:hover img{transform:translateY(-1px) scale(1.14)}
 .task:active img{transform:scale(.9)}
-.task::after{content:'';position:absolute;bottom:-1px;left:50%;width:3px;height:2px;margin-left:-1.5px;border-radius:2px;background:var(--ink3);opacity:.7;transition:width var(--d3) var(--spring),margin var(--d3) var(--spring),background var(--d2)}
+.task.runs::after{content:'';position:absolute;bottom:-1px;left:50%;width:3px;height:2px;margin-left:-1.5px;border-radius:2px;background:var(--ink3);opacity:.7;transition:width var(--d3) var(--spring),margin var(--d3) var(--spring),background var(--d2)}
 .tisle button.task.on{background:color-mix(in srgb,var(--ink) 14%,transparent);box-shadow:inset 0 1px 0 var(--rim-hi)}
 .task.on::after{width:12px;margin-left:-6px;background:var(--acc2);opacity:1}
-.task i{position:absolute;top:1px;right:1px;width:4px;height:4px;border-radius:50%;background:var(--acc2)}
+/* two marks under it: more than one window */
+.task.many::after{margin-left:-4px;box-shadow:5px 0 0 var(--ink3)}
+.task i{position:absolute;bottom:-1px;left:50%;width:3px;height:2px;margin-left:5px;border-radius:2px;background:var(--ink3)}
+.task:not(.on) i{display:none}
+.task.many.on::after{width:10px;margin-left:-8px}
 .ttray{display:flex;align-items:center;gap:1px}
+.ttray .prog{min-width:24px}
+.ttray .prog img{width:16px;height:16px}
+.tarrow svg{transition:rotate var(--d3) var(--out);rotate:90deg}
+.tarrow.on svg{rotate:-90deg}
+.tisle b{font:650 11px var(--font)}
+.tmore{padding:0 6px 0 4px;font:600 10.5px var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
+.task:not(.runs) img{opacity:.82}
+.task:not(.runs):hover img{opacity:1}
 .ttray small{font:600 10px var(--font);margin-left:2px;font-variant-numeric:tabular-nums}
 .ttray button:has(small){display:flex;padding:0 5px}
-.tmore{font:500 var(--f3) var(--font);color:var(--ink3);padding:0 6px}
 .clook{height:96px;overflow:hidden;border-radius:var(--r2);background:var(--bump);padding:8px 10px}
 .clook pre{margin:0;font:500 var(--f2) var(--font);line-height:1.45;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
 .clook img{width:100%;height:100%;object-fit:contain}

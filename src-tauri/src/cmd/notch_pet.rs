@@ -161,12 +161,13 @@ pub async fn pet_undock(app: AppHandle) {
     let _ = tauri::async_runtime::spawn_blocking(move || pet::undock(&app)).await;
 }
 
-/// Where the notch sits ("island", "top" or "bottom"), from Settings ▸ Appearance.
+/// Where the notch sits ("island", "top", "bottom" or "taskbar"), from Settings ▸ Appearance. Says whether the main screen keeps room
+/// for a taskbar at its lower edge: in it the notch covers nothing.
 #[tauri::command]
-pub fn notch_place(app: AppHandle, place: String) {
-    if let Some(w) = app.get_webview_window("notch") {
-        notch::set_place(&w, &place);
-    }
+pub fn notch_place(app: AppHandle, place: String) -> bool {
+    let Some(w) = app.get_webview_window("notch") else { return false };
+    notch::set_place(&w, &place);
+    notch::band(&w)
 }
 
 /// Double-clicking the pet opens the launcher.
@@ -194,11 +195,12 @@ pub fn notch_beside(x: f64, y: f64, w: f64, h: f64) {
     *notch::BESIDE.guard() = (x, y, w, h);
 }
 
-/// The glass the notch lies on, and where (page pixels: x, y, w, h, radius); without a width nothing of it shows.
+/// The glass the notch lies on, and where (page pixels: x, y, w, h, radius): the notch, and with a taskbar around it every island.
+/// Without a width nothing of it shows.
 #[tauri::command]
-pub fn notch_glass(window: tauri::WebviewWindow, glass: Option<foolmoon_core::theme::Glass>, rect: [f64; 5]) -> bool {
+pub fn notch_glass(window: tauri::WebviewWindow, glass: Option<foolmoon_core::theme::Glass>, rects: Vec<[f64; 5]>) -> bool {
     match glass {
-        Some(g) if window.label() == "notch" => crate::liquid::put(&window, &g, true, crate::liquid::Lie::Rect(rect)),
+        Some(g) if window.label() == "notch" => crate::liquid::put_under(&window, &g, true, &rects),
         _ => {
             crate::liquid::take(&window);
             false
@@ -208,9 +210,9 @@ pub fn notch_glass(window: tauri::WebviewWindow, glass: Option<foolmoon_core::th
 
 /// The notch is on its way to another size and is drawn here now: its glass goes along.
 #[tauri::command]
-pub fn notch_glass_at(window: tauri::WebviewWindow, rect: [f64; 5]) {
+pub fn notch_glass_at(window: tauri::WebviewWindow, rects: Vec<[f64; 5]>) {
     if window.label() == "notch" {
-        crate::liquid::fit(&window, Some(crate::liquid::Lie::Rect(rect)));
+        crate::liquid::move_to(&window, &rects);
     }
 }
 

@@ -8,45 +8,50 @@ import type { Glass } from '../ui/material';
 /** x, y, width, height and corner in the window's pixels. */
 export type Lain = [number, number, number, number, number];
 
-const NONE: Lain = [0, 0, 0, 0, 0];
-let made = '', at = '', there = false, show = () => {};
-let want: Lain | null = null, busy = false;
+/** Nothing of it shows. */
+const NONE: Lain[] = [[0, 0, 0, 0, 0]];
+// (nothing is known of the glass at first: a page that was loaded again takes away what the one before it left)
+let made: string | null = null, at = '', there = false, show = () => {};
+let want: Lain[] | null = null, busy = false;
 on<boolean>('liquid', ok => { there = ok; if (!ok) made = ''; show(); });
 
 /** One place at a time goes out, and then the newest: a place that is already old is never drawn, and the last one always is. */
 function send() {
   if (busy || !want) return;
-  const rect = want;
+  const rects = want;
   want = null;
   busy = true;
-  invoke('notch_glass_at', { rect }).catch(() => {}).finally(() => { busy = false; send(); });
+  invoke('notch_glass_at', { rects }).catch(() => {}).finally(() => { busy = false; send(); });
 }
-const round = (b: Lain) => b.map(v => Math.round(v * 10) / 10) as Lain;
-function put(rect: Lain) {
-  const now = rect.join();
+const round = (l: Lain[]) => l.map(b => b.map(v => Math.round(v * 10) / 10) as Lain);
+function put(rects: Lain[]) {
+  const now = rects.join(';');
   if (now === at) return;
   at = now;
-  want = rect;
+  want = rects;
   send();
 }
 
-/** `box` is null while the notch is away or thrown; `glass` is null when the notch is of another material. */
-export function lay(pill: HTMLElement, glass: Glass | null, box: Lain | null) {
-  const live = !!glass && !!box;
-  show = () => { if (live && there) pill.dataset.live = ''; else delete pill.dataset.live; };
+/** `boxes` (the notch first, then the taskbar's islands) is null while the notch is away or thrown; `glass` is null when the notch is of
+ *  another material. */
+export function lay(pill: HTMLElement, isles: HTMLElement[], glass: Glass | null, boxes: Lain[] | null) {
+  const live = !!glass && !!boxes;
+  show = () => {
+    for (const e of [pill, ...isles]) if (live && there) e.dataset.live = isles.length ? 'panes' : ''; else delete e.dataset.live;
+  };
   show();
-  const rect = live ? round(box) : NONE, of = glass ? JSON.stringify(glass) : '';
+  const rects = live ? round(boxes) : NONE, of = glass ? JSON.stringify(glass) : '';
   // where there was none to be had it is asked for again when the notch comes to rest somewhere else
-  if (of !== made || (glass && !there && rect.join() !== at)) {
+  if (of !== made || (glass && !there && rects.join(';') !== at)) {
     made = of;
-    invoke('notch_glass', { glass, rect }).catch(() => {});
+    invoke('notch_glass', { glass, rects }).catch(() => {});
     at = '';
   }
-  if (glass) put(rect);
+  if (glass) put(rects);
   else { want = null; at = ''; }
 }
 
 /** The notch is on its way and has just been drawn here. */
-export function follow(pill: HTMLElement, box: () => Lain) {
-  if (there && 'live' in pill.dataset) put(round(box()));
+export function follow(pill: HTMLElement, boxes: () => Lain[]) {
+  if (there && 'live' in pill.dataset) put(round(boxes()));
 }

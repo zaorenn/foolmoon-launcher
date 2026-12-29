@@ -4,13 +4,18 @@
 
 ### New
 
-- Taskbar around the notch (Settings, Notch; off at first): Start on its left, the open apps on its right, then network, sound, battery and notifications, each on an island of the notch’s own stuff. A new position, In the taskbar, puts the notch in the middle of Windows’ taskbar.
+- Taskbar around the notch (Settings, Notch; off at first): Start and the first of your pinned and open apps on its left, the others and the system area on its right, each on an island of the notch’s own stuff, with the same live glass. The notch stays in the middle of the screen and both sides are equally wide, and the islands stay while the notch is open. The middle button opens another window of an app. A new position, In the taskbar, puts the notch in the middle of Windows’ taskbar.
+- With a MoonFiles newer than 1.4.0-beta.11, its dock leaves the main screen while the notch is the taskbar, and the programs’ own icons by the clock are on the notch’s island, the hidden ones behind an arrow.
 - A copied picture, a screenshot mostly, shows on the notch for a few seconds: drag it into an app or a folder, or click it to open it.
 - The notch’s clipboard tab shows the row under the pointer larger, and the arrows walk the rows.
 
 ### Lighter
 
 - With the mouse untouched for a minute the notch looks for the pointer half as often.
+
+### Fixed
+
+- On a beta you hear of the next beta without turning the beta channel on. Until now the app said it was up to date while only betas were out.
 
 ## 0.9.0-beta.35
 ### Safer

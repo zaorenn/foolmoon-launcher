@@ -298,7 +298,7 @@ pub fn open_start() {
 }
 
 /// A dock that hangs must not hang the launcher, so the write gives up after 400 ms.
-fn send_dock_pipe(cmd: &str) -> bool {
+pub(crate) fn send_dock_pipe(cmd: &str) -> bool {
     foolmoon_core::pipe::tell(&dock_pipe_name(), cmd, std::time::Duration::from_millis(400)).is_ok()
 }
 

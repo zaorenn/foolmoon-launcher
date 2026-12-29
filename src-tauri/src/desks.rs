@@ -201,7 +201,7 @@ fn app_id(pid: u32) -> String {
 }
 
 /// The id a window carries itself: a Store app's window belongs to a frame of Windows, not to the app's process.
-fn window_id(h: HWND) -> String {
+pub(crate) fn window_id(h: HWND) -> String {
     use windows::Win32::Foundation::PROPERTYKEY;
     use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
     const ID: PROPERTYKEY = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3), pid: 5 };

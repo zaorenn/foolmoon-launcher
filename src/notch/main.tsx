@@ -443,7 +443,7 @@ function Notch() {
   const lastBox = useRef<number[] | null>(null);
   const reportHit = useRef(() => {});
   /** Where the glass under the notch belongs while it is drawn at this size. */
-  const glassBox = useRef<(el: HTMLElement) => Lain>(() => [0, 0, 0, 0, 0]);
+  const glassBox = useRef<(el: HTMLElement) => Lain[]>(() => [[0, 0, 0, 0, 0]]);
   const inputRef = useRef<HTMLInputElement>(null);
   const sp = useRef<Speaker | null>(null);
   const answerRef = useRef('');
@@ -1190,10 +1190,11 @@ function Notch() {
     const report = () => {
       // held by the slingshot the whole window is its own; thrown away only the grip at the edge is
       if (fling.pulling || fling.grip || away) api.notchBeside(0, 0, 0, 0);
-      if (fling.pulling || fling.grip) lay(el, notchGlass(look), null);
+      const isles = [...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside > .tisle') ?? [])];
+      if (fling.pulling || fling.grip || away) { api.notchIsles([]); lay(el, isles, notchGlass(look), null); }
       if (fling.pulling) return api.notchHit(0, 0, innerWidth, innerHeight);
       if (fling.grip) return api.notchHit(innerWidth / 2 - 56, atBottom(look.place) ? innerHeight - 20 : 0, 112, 20);
-      if (away) { lay(el, notchGlass(look), null); return api.notchHit(-1000, -1000, 0, 0); }
+      if (away) return api.notchHit(-1000, -1000, 0, 0);
       // (offsets are in the page's own pixels; the notch's size setting zooms the page, so they are scaled to the window's)
       const z = notchZoom(look.notchScale);
       const box = (e: HTMLElement) => {
@@ -1206,7 +1207,10 @@ function Notch() {
         const c = getComputedStyle(el), rd = Math.min(parseFloat(atBottom(look.place) ? c.borderTopLeftRadius : c.borderBottomLeftRadius) || 0, h / 2) * z, over = look.place === 'top' ? rd : 0;
         return [l, t - over, r - l, b - t + over, rd];
       };
-      glassBox.current = e => under(box(e), e.offsetHeight);
+      const isleBoxes = () => isles.map(i => { const [a, y1, x2, y2] = box(i); return [a, y1, x2 - a, y2 - y1] as const; });
+      // (an island grows away from the notch while the notch grows: it is where it is drawn)
+      const stuff = (b: Lain): Lain[] => [b, ...isleBoxes().map(([x, y, w, h], n): Lain => { const over = look.place === 'top' ? 12 * z : 0; return [x, y - over, w, h + over, look.place === 'top' ? 12 * z : Math.min(parseFloat(getComputedStyle(isles[n]).borderTopLeftRadius) || 0, 16) * z]; })];
+      glassBox.current = e => stuff(under(box(e), e.offsetHeight));
       let [pl, pt, pr, pb] = box(el);
       const aim = grow.current?.aim, low = atBottom(look.place);
       // (it stays where its middle and its edge at the screen are)
@@ -1218,29 +1222,29 @@ function Notch() {
       // the call's island goes along at its other side
       const il = isleRef.current;
       if (il) { const [a, y1, x2, y2] = box(il); api.notchBeside(a - dw, y1, x2 - a, y2 - y1); } else api.notchBeside(0, 0, 0, 0);
-      // the taskbar's islands take clicks too
-      const tasksBeside = [...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside > .tisle') ?? [])];
       const sd = sideRef.current;
       let l = pl, t = pt, r = pr, b = pb;
       if (sd) {
         const [sl, st, sr, sb] = box(sd);
         l = Math.min(l, sl + dw); t = Math.min(t, low ? st - dh : st); r = Math.max(r, sr + dw); b = Math.max(b, low ? sb : sb + dh);
       }
-      api.notchIsles(tasksBeside.map(i => { const [a, y1, x2, y2] = box(i); return [a, y1, x2 - a, y2 - y1] as const; }));
+      // the taskbar's islands take clicks too, where they will be: they go with the notch's edges
+      const mid = (pl + pr) / 2, aimed = isleBoxes().map(([x, y, w, h]) => [x + w / 2 < mid ? x - dw : x + dw, y, w, h] as const);
+      api.notchIsles(aimed);
       lastBox.current = [l, t, r, b];
-      lay(el, notchGlass(look), 'growing' in el.dataset ? glassBox.current(el) : under([pl, pt, pr, pb], h));
+      lay(el, isles, notchGlass(look), 'growing' in el.dataset ? glassBox.current(el) : stuff(under([pl, pt, pr, pb], h)));
       const k = held.current;
       if (k) api.notchHit(Math.min(l, k[0]), Math.min(t, k[1]), Math.max(r, k[2]) - Math.min(l, k[0]), Math.max(b, k[3]) - Math.min(t, k[1]));
       else api.notchHit(l, t, r - l, b - t);
     };
     reportHit.current = report;
     report();
-    const beside = [sideRef.current, isleRef.current, ...(pill.current?.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside > .tisle') ?? [])].filter(e => !!e);
-    if (!beside.length) return;
+    const around = [sideRef.current, isleRef.current, ...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside') ?? [])].filter(e => !!e);
+    if (!around.length) return;
     const ro = new ResizeObserver(report);
-    beside.forEach(e => ro.observe(e));
+    around.forEach(e => ro.observe(e));
     return () => ro.disconnect();
-  }, [away, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, !!calls.call && !!desk, fling.pulling, fling.grip, look.notch, look.material, look.finish, look.stone]);
+  }, [away, look.taskbar, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, !!calls.call && !!desk, fling.pulling, fling.grip, look.notch, look.material, look.finish, look.stone]);
 
   /** The keyboard goes back to the window that had it; the notch closes as when the pointer leaves. */
   const leaveKeys = () => {
@@ -1340,7 +1344,8 @@ function Notch() {
   useEffect(() => { if (wide0 || opened.current) stir(pill.current, wide0 ? 'open' : 'close'); opened.current = wide0; }, [wide0]);
   const heard = mode === 'dict' && dict?.state === 'listening' ? 0.2 + 0.8 * Math.min(1, levels[levels.length - 1] ?? 0) : mode === 'dict' && dict?.state === 'transcribing' ? 0.5 : (mode === 'agent' || mode === 'say') && (ph === 'thinking' || ph === 'starting') ? 0.45 : mode === 'music' && playing ? 0.22 : 0;
   useEffect(() => { stir(pill.current, heard); }, [heard]);
-  const sideTabs = look.tabsPlace === 'side';
+  // (beside the notch the taskbar's islands stand: its tabs go inside)
+  const sideTabs = look.tabsPlace === 'side' && !look.taskbar;
   const topTabs = look.tabsPlace === 'top';
   const sideShape: 'icons' | 'col' = pillH < list.length * 28 + 32 ? 'icons' : 'col';
   // the board the tabs are arranged on; it goes with the notch
@@ -1683,8 +1688,8 @@ function Notch() {
         {boardOn || (!sideTabs && !topTabs && pager)}
         </div>
       </div>
-      {look.taskbar && (mode === 'idle' || mode === 'peek' || mode === 'vol' || mode === 'dict') && !petNear && (
-        <TaskIsles tasks={tasks} text={T.tray} both={!!(calls.call && desk)} deco={decoClass(look)} style={{ ...dress, borderRadius: look.place === 'top' ? undefined : cornerOf('idle', look.notchRadius) }} />
+      {look.taskbar && (
+        <TaskIsles tasks={tasks} text={T.tray} call={calls.call && desk ? isleRef : null} deco={decoClass(look)} zoom={zoom} style={{ ...dress, borderRadius: look.place === 'top' ? undefined : cornerOf('idle', look.notchRadius) }} />
       )}
       {calls.call && desk && <CallIsle c={calls.call} d={desk} box={isleRef} radius={look.place === 'top' ? 0 : Math.min(16, cornerOf('idle', look.notchRadius))} />}
       {sideTabs && pagerOn && (
