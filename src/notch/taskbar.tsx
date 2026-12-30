@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { on, system } from '../ui/bridge';
+import { on } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 
 export type Task = { key: string; app: string; titles: string[]; icon: string | null; active: boolean; pinned: boolean };
 type TrayIcon = { key: string; id: string; tip: string; png: string; hidden: boolean };
-type Tray = { volume: number; muted: boolean; battery: number | null; charging: boolean; icons: TrayIcon[]; panels: boolean };
+type Tray = { volume: number; muted: boolean; battery: number | null; charging: boolean; icons: TrayIcon[] };
 
 /** The pinned and the open apps while the notch is a taskbar; nothing is listened for otherwise. */
 export function useTasks(enabled: boolean) {
@@ -53,7 +53,7 @@ function useTray() {
   useEffect(() => {
     read();
     const id = window.setInterval(read, 30_000), net = () => setOnline(navigator.onLine);
-    const un = on<TrayIcon[]>('tray-icons', icons => setTray(t => (t ? { ...t, icons, panels: true } : t)));
+    const un = on<TrayIcon[]>('tray-icons', icons => setTray(t => (t ? { ...t, icons } : t)));
     addEventListener('online', net); addEventListener('offline', net);
     return () => { clearInterval(id); un.then(f => f()); removeEventListener('online', net); removeEventListener('offline', net); };
   }, []);
@@ -76,20 +76,18 @@ function Prog({ i }: { i: TrayIcon }) {
 
 function TrayIsle({ T, tray, online, read, all, setAll }: { T: TrayText; tray: Tray | null; online: boolean; read: () => void; all: boolean; setAll: (v: boolean) => void }) {
   const open = (which: 'quick' | 'notices') => () => { invoke('taskbar_panel', { which }).catch(() => {}); };
-  const mute = () => { system.run('mute').then(read, () => {}); };
   const button = (label: string, icon: string, click: () => void, extra?: React.ReactNode) => (
     <button key={icon} title={label} aria-label={label} onClick={click}><Ic n={icon} sw={2} size={15} />{extra}</button>
   );
-  const icons = tray?.icons ?? [], hidden = icons.some(i => i.hidden), panels = !!tray?.panels;
+  const icons = tray?.icons ?? [], hidden = icons.some(i => i.hidden);
   return (
     <span className="ttray" onWheel={e => { e.stopPropagation(); invoke('volume_step', { delta: e.deltaY < 0 ? 4 : -4 }).then(read, () => {}); }}>
       {hidden && <button className={'tarrow' + (all ? ' on' : '')} title={all ? T.less : T.more} aria-label={all ? T.less : T.more} aria-expanded={all} onClick={() => setAll(!all)}><Ic n="chevd" sw={2} size={13} /></button>}
       {icons.filter(i => all || !i.hidden).map(i => <Prog key={i.key} i={i} />)}
-      {/* without somebody to open quick settings only what is worth knowing stays, and the sound is turned off here */}
-      {(panels || !online) && button(online ? T.net : T.offline, online ? 'wifi' : 'x', open('quick'))}
-      {tray && button(T.sound(tray.muted ? 0 : tray.volume), tray.muted || !tray.volume ? 'mute' : 'vol', panels ? open('quick') : mute)}
+      {button(online ? T.net : T.offline, online ? 'wifi' : 'x', open('quick'))}
+      {tray && button(T.sound(tray.muted ? 0 : tray.volume), tray.muted || !tray.volume ? 'mute' : 'vol', open('quick'))}
       {tray?.battery != null && button(T.battery(tray.battery, tray.charging), 'batt', open('quick'), <small>{tray.battery}</small>)}
-      {panels && button(T.notices, 'bell', open('notices'))}
+      {button(T.notices, 'bell', open('notices'))}
     </span>
   );
 }

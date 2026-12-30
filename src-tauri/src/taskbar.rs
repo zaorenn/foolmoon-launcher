@@ -381,16 +381,45 @@ struct FromDock {
     icons: Vec<TrayIcon>,
 }
 
+/// The notch is the taskbar: said here, so that a thread that still tries for the pipe knows when to stop.
+static WANTED: AtomicBool = AtomicBool::new(false);
+
 fn dock_link(app: &AppHandle, on: bool) {
+    let was = WANTED.swap(on, Ordering::SeqCst);
     if !on {
-        if LINK.guard().take().is_some() {
+        LINK.guard().take();
+        if was {
             crate::winshell::send_dock_pipe("notch off");
         }
         DOCK.store(false, Ordering::Relaxed);
         TRAY.guard().clear();
         return;
     }
-    if LINK.guard().is_none() {
+    if !listen(app) && !was {
+        // right after an update the FoolMoon before this one may still hold the name
+        let app = app.clone();
+        std::thread::spawn(move || {
+            for _ in 0..40 {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                if !WANTED.load(Ordering::SeqCst) {
+                    return;
+                }
+                if listen(&app) {
+                    // (asked again, the dock tells the icons again)
+                    crate::winshell::send_dock_pipe("notch off");
+                    return aside();
+                }
+            }
+            crate::logs::write("foolmoon", "taskbar: another program holds the tray's pipe");
+        });
+    }
+    aside();
+}
+
+/// Listens to what the dock tells; false when another program has the name.
+fn listen(app: &AppHandle) -> bool {
+    let mut link = LINK.guard();
+    if link.is_none() {
         let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
         let app = app.clone();
         let made = foolmoon_core::pipe::serve(&format!(r"\\.\pipe\foolmoon-tray-{user}"), 2, move |line| {
@@ -404,12 +433,9 @@ fn dock_link(app: &AppHandle, on: bool) {
             let _ = app.emit_to("notch", "tray-icons", said.icons);
             String::new()
         });
-        match made {
-            Ok(s) => *LINK.guard() = Some(s),
-            Err(e) => crate::logs::write("foolmoon", &format!("taskbar: no pipe for the tray: {e}")),
-        }
+        *link = made.ok();
     }
-    aside();
+    link.is_some()
 }
 
 /// Asks the dock to leave the main screen to the notch until this program ends.
@@ -417,9 +443,16 @@ fn aside() {
     crate::winshell::send_dock_pipe(&format!("notch {}", std::process::id()));
 }
 
-/// Windows' own shell is there to open its panels.
+/// Windows' own shell is there to open its panels. The dock may have a window of the same class before Explorer's.
 fn explorer() -> bool {
-    unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.is_ok_and(|h| crate::procs::exe_of_window(h).is_some_and(|e| e.to_lowercase().ends_with(r"\explorer.exe")))
+    let mut at = None;
+    while let Ok(h) = unsafe { FindWindowExW(None, at, w!("Shell_TrayWnd"), None) } {
+        if crate::procs::exe_of_window(h).is_some_and(|e| e.to_lowercase().ends_with(r"\explorer.exe")) {
+            return true;
+        }
+        at = Some(h);
+    }
+    false
 }
 
 #[derive(serde::Serialize)]
@@ -429,8 +462,6 @@ pub struct Tray {
     battery: Option<u8>,
     charging: bool,
     icons: Vec<TrayIcon>,
-    /// Somebody can show quick settings and notifications.
-    panels: bool,
 }
 
 /// What the island by the clock shows.
@@ -439,19 +470,24 @@ pub async fn taskbar_tray() -> Option<Tray> {
     tauri::async_runtime::spawn_blocking(|| {
         let (volume, muted) = crate::system::volume().unwrap_or_default();
         let power = crate::procs::power();
-        Some(Tray { volume, muted, battery: power.map(|p| p.0), charging: power.is_some_and(|p| p.1), icons: TRAY.guard().clone(), panels: DOCK.load(Ordering::Relaxed) || explorer() })
+        Some(Tray { volume, muted, battery: power.map(|p| p.0), charging: power.is_some_and(|p| p.1), icons: TRAY.guard().clone() })
     })
     .await
     .ok()
     .flatten()
 }
 
-/// Quick settings or the notifications: the dock's where it is the taskbar, else Windows' own (Win+A, Win+N).
+/// Quick settings or the notifications: the dock's where it is the taskbar, else Windows' own (Win+A, Win+N), and without either
+/// the page of Windows' Settings.
 #[tauri::command]
 pub async fn taskbar_panel(which: String) {
     let notices = which == "notices";
     let _ = tauri::async_runtime::spawn_blocking(move || {
         if DOCK.load(Ordering::Relaxed) && crate::winshell::send_dock_pipe(if notices { "notifications" } else { "controls" }) {
+            return;
+        }
+        if !explorer() {
+            let _ = crate::shell::open(if notices { "ms-settings:notifications" } else { "ms-settings:network" }, "open");
             return;
         }
         crate::winkey::press_combo(windows::Win32::UI::Input::KeyboardAndMouse::MOD_WIN.0, if notices { b'N' } else { b'A' }.into());

@@ -281,10 +281,22 @@ fn moonfiles_dir() -> PathBuf {
         .join("MoonFiles")
 }
 
-/// Returns the named pipe path used by `moonfiles.exe --dock` in console/session 1.
+/// The pipe `moonfiles.exe --dock` answers in this Windows session. The dock puts the session's number into the name from the second
+/// one on (rf-win's single_instance.rs), and after signing out and in again a PC with one user is in the second.
 pub fn dock_pipe_name() -> String {
-    let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
-    format!(r"\\.\pipe\moonfiles-dock-{user}")
+    // a try-out has a dock of its own
+    #[cfg(debug_assertions)]
+    if let Ok(p) = std::env::var("FOOLMOON_DOCK_PIPE") {
+        return p;
+    }
+    let mut session = 0;
+    let _ = unsafe { windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(std::process::id(), &mut session) };
+    dock_pipe_in(&std::env::var("USERNAME").unwrap_or_else(|_| "user".into()), session)
+}
+
+fn dock_pipe_in(user: &str, session: u32) -> String {
+    let session = if session > 1 { format!("-s{session}") } else { String::new() };
+    format!(r"\\.\pipe\moonfiles-dock-{user}{session}")
 }
 
 /// Opens Start, or closes it when it is open: the dock's own where it runs and answers to this, else the launcher; Windows' only where it
@@ -1377,8 +1389,9 @@ mod tests {
 
     #[test]
     fn builds_valid_dock_pipe_name() {
-        let p = dock_pipe_name();
-        assert!(p.starts_with(r"\\.\pipe\moonfiles-dock-"), "unexpected pipe: {p}");
-        assert!(p.len() > r"\\.\pipe\moonfiles-dock-".len());
+        // the names rf-win's single_instance.rs gives them
+        assert_eq!(dock_pipe_in("ay", 0), r"\\.\pipe\moonfiles-dock-ay");
+        assert_eq!(dock_pipe_in("ay", 1), r"\\.\pipe\moonfiles-dock-ay");
+        assert_eq!(dock_pipe_in("ay", 2), r"\\.\pipe\moonfiles-dock-ay-s2");
     }
 }
