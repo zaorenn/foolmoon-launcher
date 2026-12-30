@@ -1,5 +1,6 @@
 //! Everything that comes in or goes out, in one list for the notch: MoonGet's downloads, the files friends send over MoonCall, and the
-//! games the shops are downloading (play/shops.rs; those can only be looked at, their shop does the rest).
+//! games the shops are downloading (play/shops.rs; those can only be looked at, their shop does the rest). What MoonBrowser saves by
+//! itself it tells in the shared `loads.moonbrowser.json` (never a private page's); that can be looked at and dragged out.
 //!
 //! A friend's file goes from PC to PC by MoonCall's own sealed way and never through MoonGet; while one moves, MoonGet is told how
 //! far it is (its `hd.guest`), so it stands in MoonGet's list as well, and a pause or a cancel pressed there is done here.
@@ -195,6 +196,12 @@ fn num(v: &Value) -> u64 {
     v.as_str().and_then(|s| s.parse().ok()).or_else(|| v.as_u64()).unwrap_or(0)
 }
 
+/// The file, or the folder a torrent of that name came in.
+fn whole(path: &str, name: &str) -> String {
+    let p = std::path::Path::new(path);
+    p.ancestors().find(|a| a.file_name().is_some_and(|f| f == name)).unwrap_or(p).display().to_string()
+}
+
 /// One of MoonGet's own, as the notch shows it.
 fn own(v: &Value) -> Option<Value> {
     if v["hdKind"] == "guest" {
@@ -211,7 +218,20 @@ fn own(v: &Value) -> Option<Value> {
         "active" if torrent && total > 0 && done >= total => "complete",
         s => s,
     };
-    Some(json!({"kind": "get", "id": v["gid"], "name": name, "total": total, "done": done, "speed": num(&v["downloadSpeed"]), "state": state, "choice": v["hdChoice"].as_bool().unwrap_or(false), "path": if torrent { "" } else { path }, "dir": v["dir"], "bad": v["errorMessage"]}))
+    Some(json!({"kind": "get", "id": v["gid"], "name": name, "total": total, "done": done, "speed": num(&v["downloadSpeed"]), "state": state, "choice": v["hdChoice"].as_bool().unwrap_or(false), "path": whole(path, &name), "dir": v["dir"], "bad": v["errorMessage"]}))
+}
+
+/// MoonBrowser's own, as it last wrote them. One that says it runs but is old was left by a browser that is gone.
+pub fn web(now: u64) -> Vec<Value> {
+    foolmoon_core::shared::read(&foolmoon_core::shared::path("loads.moonbrowser.json")).map(|v| fresh(&v, now)).unwrap_or_default()
+}
+fn fresh(v: &Value, now: u64) -> Vec<Value> {
+    let old = num(&v["at"]) + 15_000 < now;
+    let known = |s: &str| matches!(s, "active" | "paused" | "complete" | "error");
+    v["list"].as_array().into_iter().flatten().take(30).filter_map(|l| {
+        let state = l["state"].as_str().filter(|s| known(s) && (!old || *s == "complete"))?;
+        Some(json!({"kind": "web", "id": l["id"].as_str()?, "name": l["name"].as_str()?, "total": num(&l["total"]), "done": num(&l["done"]), "speed": num(&l["speed"]), "state": state, "path": l["path"].as_str().unwrap_or_default(), "at": num(&l["at"])}))
+    }).collect()
 }
 
 /// What is on its way, waits or has just come: `get` says whether MoonGet is installed ("none"), rests ("off") or runs ("on").
@@ -220,6 +240,7 @@ pub async fn loads_list() -> Value {
     tauri::async_runtime::spawn_blocking(|| {
         let mut list: Vec<Value> = files().iter().map(|f| json!({"kind": "call", "id": f["id"], "conv": f["conv"], "name": f["name"], "total": f["size"], "done": f["at"], "who": f["who"], "out": f["out"], "danger": f["danger"], "path": f["path"], "state": state(f).unwrap_or("offered")})).collect();
         list.extend(crate::play::loads().into_iter().map(|l| json!({"kind": "shop", "id": l.id, "name": l.name, "total": l.total, "done": l.done, "who": l.store, "state": l.state})));
+        list.extend(web(crate::notes::now()));
         let mut get = if crate::family::has_app("moonget") { "off" } else { "none" };
         if let Ok(a) = say("aria2.tellActive", vec![]) {
             get = "on";
@@ -306,6 +327,14 @@ mod tests {
         let seeds = json!({"gid": "2", "status": "active", "totalLength": "9", "completedLength": "9", "hdKind": "torrent", "hdTitle": "Film"});
         assert_eq!(own(&seeds).unwrap()["state"], "complete");
         assert!(own(&json!({"gid": "3", "status": "active", "hdKind": "guest"})).is_none(), "MoonCall says that one itself");
+    }
+
+    #[test]
+    fn what_the_browser_saves_is_seen_while_it_is_true() {
+        let v = json!({"at": 1000, "list": [{"id": "a", "name": "a.zip", "total": 10, "done": 4, "state": "active"}, {"id": "b", "name": "b.zip", "state": "complete", "path": r"C:\b.zip", "at": 900}, {"id": "c", "name": "c", "state": "odd"}, {"name": "d", "state": "active"}]});
+        let ids = |now| fresh(&v, now).iter().map(|l| l["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!((ids(2000), ids(60_000)), (vec!["a".into(), "b".into()], vec!["b".to_string()]));
+        assert_eq!((whole(r"C:\D\Film\1\a.mkv", "Film"), whole(r"C:\D\a.zip", "a.zip"), whole(r"C:\D\a.zip", "x")), (r"C:\D\Film".into(), r"C:\D\a.zip".into(), r"C:\D\a.zip".to_string()));
     }
 
     #[test]

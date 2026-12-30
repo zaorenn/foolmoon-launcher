@@ -6,6 +6,8 @@
 //! - Luna belongs to a FoolMoon account, and the server alone says whether it is open (cloud/schema.sql). A code becomes the first
 //!   account's that uses it; nobody else can use it after that. Only the one account that makes FoolMoon can have codes made.
 //! - What the server last said is kept here, sealed, so Luna stays open without the internet: for a month, for the account that was asked.
+//! - Once `PASS` names a key, that word is the payment gate's, signed for this account on this PC, and nothing unsigned opens Luna.
+//!   (This keeps out a made-up file or a made-up server. A changed build is something no check on the PC can stop.)
 
 use crate::{cloud::people, vault};
 use serde::{Deserialize, Serialize};
@@ -19,6 +21,11 @@ const DAY: u64 = 86_400;
 /// Without a word from the server Luna stays open for so long.
 const TRUST: u64 = 30 * DAY;
 const START: &str = "LUNA-";
+/// The public half of the key the gate signs with (hex). Empty until the gate stands: the account server's own answer is taken as it is.
+const PASS: &str = match option_env!("FOOLMOON_PASS_KEY") {
+    Some(k) => k,
+    None => "",
+};
 
 /// What the server last said, and to whom.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -40,11 +47,31 @@ struct Kept {
     asked: u64,
     /// The latest moment seen: a clock set back opens nothing again.
     seen: u64,
+    /// The gate's word as it was signed, and its signature.
+    word: String,
+    sign: String,
 }
 impl Kept {
+    /// What a word of the gate opens: only one signed with `key`, for this account on this PC.
+    fn signed(word: &str, sign: &str, key: &str, user: &str, pc: &str) -> Option<Kept> {
+        let (key, sig) = (crate::updater::unhex::<32>(key)?, crate::updater::unhex::<64>(sign)?);
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&key).ok()?;
+        key.verify_strict(format!("FoolMoon Luna\n{word}").as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig)).ok()?;
+        let v: Value = serde_json::from_str(word).ok()?;
+        let ours = !user.is_empty() && v["user"] == user && v["pc"] == pc;
+        ours.then(|| Kept { word: word.into(), sign: sign.into(), ..Kept::said(user, &v, v["at"].as_u64().unwrap_or(0)) })
+    }
+    /// What was kept, as far as it is to be believed: with a key, the signed word and nothing written beside it.
+    fn believed(self, key: &str, pc: impl Fn(&str) -> String) -> Kept {
+        if key.is_empty() {
+            return self;
+        }
+        let seen = self.seen;
+        Kept::signed(&self.word, &self.sign, key, &self.user, &pc(&self.user)).map(|k| Kept { seen: seen.max(k.seen), ..k }).unwrap_or_default()
+    }
     fn said(user: &str, v: &Value, now: u64) -> Kept {
         let left = v["left"].as_u64().unwrap_or(0);
-        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, trial: v["trial"] == true, paid: v["paid"] == true, asked: now, seen: now }
+        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, trial: v["trial"] == true, paid: v["paid"] == true, asked: now, seen: now, ..Kept::default() }
     }
     /// Seconds left of what a code opened, for `user` at `now`.
     fn left(&self, user: &str, now: u64) -> u64 {
@@ -68,7 +95,7 @@ fn now() -> u64 {
 }
 fn with<R>(f: impl FnOnce(&mut Kept) -> R) -> R {
     let mut g = KEPT.lock().unwrap_or_else(|e| e.into_inner());
-    let k = g.get_or_insert_with(|| vault::read(&file()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    let k = g.get_or_insert_with(|| vault::read(&file()).and_then(|b| serde_json::from_slice::<Kept>(&b).ok()).unwrap_or_default().believed(PASS, pc));
     let was = k.clone();
     let r = f(k);
     if *k != was {
@@ -91,6 +118,15 @@ fn show(code: &str) -> String {
 
 /// Asks the server what this account has.
 fn ask() -> Result<(), String> {
+    if !PASS.is_empty() {
+        let user = people::account();
+        let pc = pc(&user);
+        let (code, v) = gate("/v1/pass", Some(json!({ "pc": pc })))?;
+        let k = Kept::signed(v["word"].as_str().unwrap_or_default(), v["sign"].as_str().unwrap_or_default(), PASS, &user, &pc).ok_or_else(|| format!("no pass ({code})"))?;
+        // (an older word, played again, does not take the place of a newer one)
+        with(|was| if was.user != k.user || k.asked >= was.asked { *was = Kept { seen: k.seen.max(now()), ..k } });
+        return Ok(());
+    }
     let (user, v) = people::as_me("luna_mine", json!({}))?;
     with(|k| *k = Kept::said(&user, &v, now()));
     Ok(())
@@ -182,6 +218,12 @@ fn board(table: &[u8]) -> Option<&[u8]> {
         at = words.get(words.windows(2).position(|w| w == [0, 0])? + 2..)?;
     }
     None
+}
+/// What a pass is made out to: this PC for this account, as a hash that says nothing of either and is another one for every account.
+fn pc(user: &str) -> String {
+    let mut h = crate::updater::Sha256::new();
+    h.update(format!("FoolMoon pass\n{user}\n{}", crate::procs::reg(r"SOFTWARE\Microsoft\Cryptography", "MachineGuid")).as_bytes());
+    h.hex()
 }
 /// What the server knows this PC by for the free week: hashes, of the board's number and of Windows' own. The numbers themselves are not sent.
 fn marks() -> Vec<String> {
@@ -382,6 +424,29 @@ mod tests {
         assert!(board(&[]).is_none() && board(&table(&id)[..30]).is_none());
         let m = marks();
         assert!((1..=2).contains(&m.len()) && m.iter().all(|x| x.len() == 64 && x.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())) && m == marks());
+    }
+
+    #[test]
+    fn only_a_word_signed_for_this_account_on_this_pc_opens_luna() {
+        use ed25519_dalek::Signer;
+        let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let ours = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        let key = hex(ours.verifying_key().as_bytes());
+        let t = 1_800_000_000;
+        let word = json!({"user": "u1", "pc": "p1", "at": t, "left": 7 * DAY, "paid": true}).to_string();
+        let sign = |k: &ed25519_dalek::SigningKey, s: &str| hex(&k.sign(s.as_bytes()).to_bytes());
+        let good = sign(&ours, &format!("FoolMoon Luna\n{word}"));
+        let k = Kept::signed(&word, &good, &key, "u1", "p1").unwrap();
+        assert!(k.has("u1", t) && k.paid && !k.has("u1", t + 7 * DAY));
+        let other = sign(&ed25519_dalek::SigningKey::from_bytes(&[8; 32]), &format!("FoolMoon Luna\n{word}"));
+        for (w, s, u, p) in [(word.as_str(), other.as_str(), "u1", "p1"), (&word, &sign(&ours, &word), "u1", "p1"), (&word.replace("604800", "904800"), &good, "u1", "p1"), (&word, &good, "u2", "p1"), (&word, &good, "u1", "p2"), (&word, "", "u1", "p1"), ("", "", "", "")] {
+            assert!(Kept::signed(w, s, &key, u, p).is_none(), "{w} {u} {p}");
+        }
+        // a file somebody wrote themselves: whatever stands beside the word counts for nothing
+        let made_up = Kept { user: "u1".into(), forever: true, asked: t, ..Kept::default() };
+        assert!(!made_up.clone().believed(&key, |_| "p1".into()).has("u1", t) && made_up.clone().believed("", |_| "p1".into()).has("u1", t));
+        let mixed = Kept { word, sign: good, until: t + 900 * DAY, seen: t + DAY, ..made_up }.believed(&key, |_| "p1".into());
+        assert!(!mixed.forever && mixed.seen == t + DAY && mixed.left("u1", t) == 6 * DAY);
     }
 
     #[test]

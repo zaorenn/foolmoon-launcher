@@ -36,6 +36,7 @@ import { useHearing } from '../call/hear';
 import { HearRow, NudgeCard, PalsPanel, sendTo, useNudge } from './friends';
 import { usePals } from '../call/pals';
 import { say as palSay } from '../call/parts';
+import { useDragOut } from './dragout';
 import { LoadsPanel } from './loads';
 import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
@@ -253,7 +254,7 @@ function Reveal({ text }: { text: string }) {
 }
 
 /** MoonGet's downloads together, as it writes them to the shared downloads.json (src-tauri/src/notch.rs). */
-type Downloads = { at: number; active: number; done: number; total: number; speed: number; finished?: { name: string; at: number } | null };
+type Downloads = { at: number; active: number; done: number; total: number; speed: number; finished?: { name: string; at: number; path?: string } | null };
 
 /** MoonTask's quiet watch (the shared hog.json): a program keeping the processor busy for a long while. */
 type Busy = { at: number; hog: { pid: number; name: string; cpu: number; mem?: number } | null };
@@ -733,7 +734,7 @@ function Notch() {
     clearTimeout(msgTimer.current);
     msgTimer.current = window.setTimeout(() => setMsg(x => (x?.id === last.id ? null : x)), 12000);
   }, [focusOn]);
-  // A download that finished is named for six seconds; one that finished before the notch looked, or long ago, is not.
+  // A download that finished is named for ten seconds (long enough to be dragged away); one that finished before the notch looked, or long ago, is not.
   useEffect(() => {
     const f = dl?.finished;
     if (!f || f.at <= dlSeen.current) return;
@@ -741,7 +742,7 @@ function Notch() {
     if (Date.now() - f.at > 15000) return;
     setDlDone(f.name);
     if (!presenting.current) cue('got');
-    const t = setTimeout(() => setDlDone(''), 6000);
+    const t = setTimeout(() => setDlDone(''), 10000);
     return () => clearTimeout(t);
   }, [dl?.finished?.at]);
   // while one runs, a look every 5 s notices a MoonGet that went away without a word
@@ -1412,12 +1413,14 @@ function Notch() {
     </span>
   ) : null;
   const toLoads = () => { if (look.loads !== false) setPanel('loads'); else invoke('family_open', { id: 'moonget' }).catch(() => {}); };
+  const dlOut = useDragOut(dlDone ? dl?.finished?.path : null);
   const dlChip = !rang && !next && (dlDone || dlLive) ? (
     <span
-      className={'tmr dl' + (dlDone ? ' got' : '')}
+      className={'tmr dl' + (dlDone ? ' got' : '') + (dlOut.on ? ' drags' : '')}
+      {...dlOut.does}
       role="button"
       tabIndex={0}
-      style={{ cursor: 'pointer' }}
+      style={dlOut.on ? undefined : { cursor: 'pointer' }}
       title={dlDone ? `${T.downloaded}: ${dlDone}` : dlSpeed}
       onClick={e => { e.stopPropagation(); toLoads(); }}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toLoads(); } }}

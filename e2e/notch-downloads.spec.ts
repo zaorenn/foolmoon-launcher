@@ -15,9 +15,13 @@ test('the notch rings MoonGet\'s downloads and names the one that finishes', asy
   await expect(chip).toContainText('×2');
   // the last one ends: its name, for a few seconds, then the clock again
   const now = Date.now();
-  await w.emit('downloads', { at: now, active: 0, done: 0, total: 0, speed: 0, finished: { name: 'ubuntu.iso', at: now } });
+  await w.emit('downloads', { at: now, active: 0, done: 0, total: 0, speed: 0, finished: { name: 'ubuntu.iso', at: now, path: 'C:\\D\\ubuntu.iso' } });
   await expect(page.locator('.stage .tmr.dl.got').first()).toContainText('ubuntu.iso');
-  await page.clock.runFor(6500);
+  // taken by the mouse it goes wherever it is let go, and the list does not open for it
+  const got = page.locator('.stage .tmr.dl.got').first(), at = (await got.boundingBox())!;
+  await page.mouse.move(at.x + 8, at.y + 6); await page.mouse.down(); await page.mouse.move(at.x + 30, at.y + 30, { steps: 4 }); await page.mouse.up();
+  expect((await w.calls()).filter(c => c.cmd === 'shelf_drag').map(c => c.args)).toEqual([{ paths: ['C:\\D\\ubuntu.iso'] }]);
+  await page.clock.runFor(10500);
   await expect(page.locator('.stage .tmr.dl')).toHaveCount(0);
 });
 

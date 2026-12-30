@@ -23,6 +23,9 @@ test('downloads and files from friends stand in one list, with the same buttons'
   await expect(at('tatil')).toContainText('Elif');
   await page.waitForTimeout(500);
   await page.screenshot({ path: test.info().outputPath('loads.png') });
+  // what is here is dragged out; what is not yet, is not
+  for (const n of ['ubuntu', 'arsiv']) { await at(n).scrollIntoViewIfNeeded(); const b = (await at(n).boundingBox())!; await page.mouse.move(b.x + 60, b.y + 12); await page.mouse.down(); await page.mouse.move(b.x + 90, b.y + 30, { steps: 4 }); await page.mouse.up(); }
+  expect((await o.calls()).filter(c => c.cmd === 'shelf_drag').map(c => c.args)).toEqual([{ paths: ['C:\\D\\ubuntu-26.04.iso'] }]);
   const did = async () => (await o.calls()).filter(c => c.cmd === 'loads_do').map(c => c.args);
   await at('MoonBrowser').getByRole('button', { name: 'Pause' }).click();
   await at('tatil').getByRole('button', { name: 'Pause' }).click();

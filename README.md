@@ -1,64 +1,42 @@
 <p align="center">
-  <img src="assets/icon.svg" width="104" alt="">
+  <img src="assets/icon.svg" width="88" alt="">
 </p>
 
 <h1 align="center">FoolMoon</h1>
 
 <p align="center">
-  <b>One look, one search and one assistant for the whole Windows desktop.</b><br>
-  A launcher on the Windows key, a notch that lives, a taskbar you shape yourself, and an AI agent that runs on the model you choose.
+  <b>Your Windows desktop, under one moon.</b><br>
+  Search on the Windows key, a notch that lives, a taskbar you shape by hand, and an assistant that asks first.
 </p>
 
 <p align="center">
-  <a href="https://github.com/zaorenn/foolmoon-launcher/releases"><img src="https://img.shields.io/github/v/release/zaorenn/foolmoon-launcher?include_prereleases&label=beta&color=b8262d" alt="Latest beta release"></a>
-  <a href="https://github.com/zaorenn/foolmoon-launcher/actions/workflows/build.yml"><img src="https://github.com/zaorenn/foolmoon-launcher/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-555" alt="Windows 10 and 11">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-555" alt="AGPL-3.0 license"></a>
+  <a href="https://github.com/zaorenn/foolmoon-launcher/releases"><img src="https://img.shields.io/badge/Download_for_Windows-b8262d?style=for-the-badge" height="42" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> ·
+  Windows 10 and 11 · no account · no telemetry · no administrator rights · open source
+</p>
+
+<p align="center">
+  <img src="docs/hero.webp" width="100%" alt="FoolMoon on a desktop: MoonAgent in the notch asks before it deletes a file, and the launcher answers 5 km to mi as it is typed">
+</p>
+
+<p align="center">
   <a href="#what-you-get">What you get</a> ·
+  <a href="#install">Install</a> ·
   <a href="#the-apps">Apps</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-<p align="center">
-  <img src="docs/first-run.webp" width="880" alt="The setup: ten looks to choose from, what they are made of, and the FoolMoon mark in the chosen material">
-</p>
+## Why FoolMoon
 
-FoolMoon puts a search box on the Windows key and a small notch at the top of the screen, and dresses
-everything around them in the same material and colour: the taskbar, the Start menu, widgets, screenshots
-and six more apps. MoonAgent, the assistant inside, opens apps, sorts files, plays music, answers messages
-and works the mouse and keyboard when a task needs it, on a model on this PC, on another computer at home
-or in the cloud with your own key.
-
-It is written in Rust and TypeScript on [Tauri](https://tauri.app). No account is needed, there is no
-telemetry, and it speaks Turkish and English throughout.
-
-> [!NOTE]
-> FoolMoon is in beta. It updates itself, keeps your settings from one version to the next, and says what
-> changed in the [changelog](CHANGELOG.md).
-
-## Install
-
-1. Download the newest setup from [Releases](https://github.com/zaorenn/foolmoon-launcher/releases) and run it. It installs for your
-   Windows account only and asks for no administrator rights.
-2. On the first start, build your own FoolMoon: a look, a taskbar, a notch, a model for MoonAgent and how
-   private you want to be. Every step can be skipped and changed later.
-
-| | |
-| --- | --- |
-| **System** | Windows 11, or Windows 10 (1809 or later), 64-bit |
-| **Needed first** | Nothing. The setup brings WebView2 and the Visual C++ runtime if they are missing |
-| **Updates** | Settings ▸ About, or the notch. An update is installed only if its Ed25519 signature and SHA-256 are right |
-| **Removing it** | Windows Settings ▸ Apps. The uninstaller asks whether your settings should go too |
-
-Each release is tested on a fresh Windows machine before it is published: installed, updated from the version
-before it, and removed. Do not install a build from an unofficial mirror. The old 1.8.0 repository is not updated by the
-0.9 beta: uninstall that version first, and keep its settings if you want to carry them over.
+- **One thing instead of five.** A launcher, a notch, a taskbar, widgets and an assistant that know each other and wear the same look.
+- **Yours, by hand.** Drag, throw and mix the notch and the taskbar on a small desktop until they are right. Ready looks give you a start.
+- **An assistant with manners.** MoonAgent opens apps, sorts files and answers messages, on a model on this PC if you like. Deleting, closing
+  and sending always wait for your OK.
+- **Quiet about you.** It goes online only for what you ask for. [Every connection is written down](docs/privacy.md).
 
 ## What you get
 
@@ -112,6 +90,28 @@ is yours. Ready looks give each a start, and every part of it is there as an ord
 
 The [full tour](docs/features.md#a-quick-tour) shows the rest: waiting for a render, screen corners, desks, the clipboard, Lens
 and Moon Live.
+
+## Install
+
+> [!NOTE]
+> FoolMoon is in beta. It updates itself, keeps your settings from one version to the next, and says what
+> changed in the [changelog](CHANGELOG.md).
+
+1. Download the newest setup from [Releases](https://github.com/zaorenn/foolmoon-launcher/releases) and run it. It installs for your
+   Windows account only and asks for no administrator rights.
+2. On the first start, build your own FoolMoon: a look, a taskbar, a notch, a model for MoonAgent and how
+   private you want to be. Every step can be skipped and changed later.
+
+| | |
+| --- | --- |
+| **System** | Windows 11, or Windows 10 (1809 or later), 64-bit |
+| **Needed first** | Nothing. The setup brings WebView2 and the Visual C++ runtime if they are missing |
+| **Updates** | Settings ▸ About, or the notch. An update is installed only if its Ed25519 signature and SHA-256 are right |
+| **Removing it** | Windows Settings ▸ Apps. The uninstaller asks whether your settings should go too |
+
+Each release is tested on a fresh Windows machine before it is published: installed, updated from the version
+before it, and removed. Do not install a build from an unofficial mirror. The old 1.8.0 repository is not updated by the
+0.9 beta: uninstall that version first, and keep its settings if you want to carry them over.
 
 ## Choosing a model
 
@@ -180,8 +180,9 @@ the foot of each page; searching Settings finds them too.
 - Author, reviewer and approver of every release: [zaorenn](https://github.com/zaorenn). A release is approved by hand, one at a time.
 - FoolMoon does not transfer any information to other networked systems unless the user asks for it or has it switched on: see [Privacy](docs/privacy.md) for
   each case.
-- The updater accepts only setups signed with the project’s own key. The setup does not carry a Windows publisher certificate yet,
-  so Windows may say that the publisher is unknown.
+- We are applying for free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+  Until that is granted the setup carries no Windows publisher certificate, and Windows may say that the publisher is unknown.
+- The updater accepts only setups signed with the project’s own key.
 
 ## Taking part
 
@@ -191,7 +192,7 @@ thing to add: see [Packs](docs/packs.md).
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE), with the additional terms in [NOTICE](NOTICE): use it, change it and pass it on, also for money, but give the
+Written in Rust and TypeScript on [Tauri](https://tauri.app). [AGPL-3.0-or-later](LICENSE), with the additional terms in [NOTICE](NOTICE): use it, change it and pass it on, also for money, but give the
 source of what you pass on or run for others under the same licence, say in it that it is based on FoolMoon by zaorenn, mark what you changed,
 and give it a name and a logo of your own.
 Versions published before this change stay under the MIT License.

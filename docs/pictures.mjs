@@ -2,6 +2,8 @@
 // Needs ffmpeg on the PATH. Run it from the repository's root: node docs/pictures.mjs
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { chromium } from '@playwright/test';
 
 const FROM = 'test-results/shots';
 const one = { 'first-run': 1400, launcher: 1300, clipboard: 1300, keyboard: 1300, notch: 1600, dock: 1600, widgets: 1600, discover: 1600, 'settings-models': 1500, 'settings-server': 1500, voice: 1300, agent: 1300, mooncall: 1500, desks: 1600, waits: 1300, corners: 1500, keys: 1500 };
@@ -13,3 +15,11 @@ for (const [name, width] of Object.entries(one)) {
   const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', from, '-vf', `${cut}scale=${width}:-2:flags=lanczos`, '-c:v', 'libwebp', '-quality', '86', `docs/${name}.webp`], { stdio: 'inherit' });
   if (r.status) process.exitCode = 1;
 }
+// and the first picture, put together from two of them
+const browser = await chromium.launch({ channel: 'msedge', args: ['--disable-features=msWindowTabManagerPublic'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+await page.goto(pathToFileURL('docs/hero.html').href);
+await page.evaluate(() => Promise.all([...document.images].map(i => i.decode())));
+await page.screenshot({ path: `${FROM}/hero.png` });
+await browser.close();
+if (spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', `${FROM}/hero.png`, '-c:v', 'libwebp', '-quality', '90', 'docs/hero.webp'], { stdio: 'inherit' }).status) process.exitCode = 1;

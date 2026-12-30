@@ -175,7 +175,45 @@ pub(crate) fn front_kind() -> Option<&'static str> {
 
 /// MoonGet's downloads as it last wrote them (the shared `downloads.json`), for the notch's ring.
 fn downloads() -> Option<serde_json::Value> {
-    foolmoon_core::shared::read(&foolmoon_core::shared::path("downloads.json"))
+    let now = crate::notes::now();
+    together(foolmoon_core::shared::read(&foolmoon_core::shared::path("downloads.json")), &crate::loads::web(now), now)
+}
+/// MoonGet's and what the browser saves by itself, as one ring.
+fn together(get: Option<serde_json::Value>, web: &[serde_json::Value], now: u64) -> Option<serde_json::Value> {
+    if web.is_empty() {
+        return get;
+    }
+    let mut v = get.unwrap_or_else(|| serde_json::json!({"at": 0, "active": 0, "done": 0, "total": 0, "speed": 0, "finished": null}));
+    let runs: Vec<_> = web.iter().filter(|l| l["state"] == "active").collect();
+    if !runs.is_empty() {
+        // (a MoonGet that is gone counts no more)
+        let gone = v["at"].as_u64().unwrap_or(0) + 15_000 < now;
+        for k in ["active", "done", "total", "speed"] {
+            let sum: u64 = runs.iter().map(|l| if k == "active" { 1 } else { l[k].as_u64().unwrap_or(0) }).sum();
+            v[k] = (sum + if gone { 0 } else { v[k].as_u64().unwrap_or(0) }).into();
+        }
+        v["at"] = now.into();
+    }
+    if let Some(l) = web.iter().filter(|l| l["state"] == "complete").max_by_key(|l| l["at"].as_u64()).filter(|l| l["at"].as_u64() > v["finished"]["at"].as_u64()) {
+        v["finished"] = serde_json::json!({"name": l["name"], "at": l["at"], "path": l["path"]});
+    }
+    Some(v)
+}
+
+#[cfg(test)]
+#[test]
+fn the_ring_counts_moonget_and_the_browser_together() {
+    use serde_json::json;
+    let get = |at: u64| json!({"at": at, "active": 1, "done": 10, "total": 100, "speed": 5, "finished": {"name": "old", "at": 50}});
+    let web = [json!({"state": "active", "done": 20, "total": 40, "speed": 1, "at": 0}), json!({"state": "complete", "name": "new", "path": "C:\\new", "at": 60})];
+    let n = |v: &serde_json::Value| ["active", "done", "total", "speed"].map(|k| v[k].as_u64().unwrap());
+    assert_eq!(together(Some(get(100_000)), &[], 100_000), Some(get(100_000)));
+    let both = together(Some(get(100_000)), &web, 100_000).unwrap();
+    assert_eq!((n(&both), both["finished"]["name"].as_str()), ([2, 30, 140, 6], Some("new")));
+    // a MoonGet that is gone, or none at all
+    for g in [Some(get(1)), None] {
+        assert_eq!(n(&together(g, &web, 100_000).unwrap()), [1, 20, 40, 1]);
+    }
 }
 
 /// The notch asks once its page is up; after that each change of the file comes to it as `downloads`. Nothing runs in between:
@@ -315,7 +353,7 @@ fn over_said(d: &foolmoon_core::done::Done) -> String {
 }
 
 pub fn watch_downloads(app: AppHandle) {
-    match foolmoon_core::shared::watch(&["downloads.json", "hog.json", foolmoon_core::done::FILE], move |file| {
+    match foolmoon_core::shared::watch(&["downloads.json", "loads.moonbrowser.json", "hog.json", foolmoon_core::done::FILE], move |file| {
         if file == foolmoon_core::done::FILE {
             return over(&app);
         }

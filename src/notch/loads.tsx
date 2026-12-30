@@ -9,10 +9,11 @@ import { ask, Hold, type Move, moved, say, size, T as C } from '../call/parts';
 import { T as W } from '../i18n/notch/loads';
 import { L } from '../call/parts';
 import { FileName } from './friends';
+import { useDragOut } from './dragout';
 import './loads.css';
 
 const T = W[L];
-export type Load = { kind: 'get' | 'call' | 'shop'; id: string; conv?: string; name: string; total: number; done: number; speed?: number; state: 'offered' | 'active' | 'waiting' | 'paused' | 'complete' | 'error' | 'finishing'; who?: string; out?: boolean; danger?: boolean; choice?: boolean; path?: string | null; dir?: string; bad?: string };
+export type Load = { kind: 'get' | 'call' | 'shop' | 'web'; id: string; conv?: string; name: string; total: number; done: number; speed?: number; state: 'offered' | 'active' | 'waiting' | 'paused' | 'complete' | 'error' | 'finishing'; who?: string; out?: boolean; danger?: boolean; choice?: boolean; path?: string | null; dir?: string; bad?: string };
 type Loads = { get: 'none' | 'off' | 'on'; list: Load[] };
 
 /** What goes on comes first, then what waits for an answer, then what stands still, then what is done. */
@@ -39,6 +40,7 @@ function Row({ l, v, load }: { l: Load; v: number; load: () => void }) {
   const act = (what: string) => () => go(invoke('loads_do', { kind: l.kind, id: l.id, what }));
   const take = () => go(ask({ do: 'take', conv: l.conv, id: l.id }));
   const goes = l.state === 'active', waits = goes && l.kind === 'call' && !l.out && !v && !l.done;
+  const out = useDragOut(l.state === 'complete' ? l.path : null);
   const line = [
     l.who ? (l.out ? T.to(l.who) : l.who) : '',
     l.state === 'complete' || !l.total ? (l.total ? size(l.total) : '') : l.done ? T.of(size(l.done), size(l.total)) : size(l.total),
@@ -47,17 +49,17 @@ function Row({ l, v, load }: { l: Load; v: number; load: () => void }) {
   ].filter(Boolean).join(' · ');
   const B = (icon: string, label: string, f: () => void) => <button className="ib" title={label} aria-label={label} onClick={f}><Ic n={icon as never} sw={2} size={14} /></button>;
   return (
-    <motion.div layout="position" className={'palfile load ' + l.state} role="listitem" transition={{ duration: 0.16 }}>
-      <Ic n={l.danger && l.state !== 'complete' ? 'alert' : l.kind === 'call' ? 'people' : l.kind === 'shop' ? 'play' : 'down'} size={18} />
+    <motion.div layout="position" className={'palfile load ' + l.state + (out.on ? ' drags' : '')} role="listitem" title={out.on ? T.drag : undefined} {...out.does} transition={{ duration: 0.16 }}>
+      <Ic n={l.danger && l.state !== 'complete' ? 'alert' : l.kind === 'call' ? 'people' : l.kind === 'shop' ? 'play' : l.kind === 'web' ? 'globe' : 'down'} size={18} />
       <span className="pt"><FileName name={l.name || '…'} /><small role="status">{bad || line}</small></span>
       {l.state === 'offered' && (l.danger ? <Hold className="ichip" label={C.fHold} holding={C.fHolding} onDone={take} /> : <button className="ichip go" onClick={take}>{C.fTake}</button>)}
       {/* (a shop pauses and stops its own downloads; there is no way in from outside) */}
       {l.kind === 'shop' && B('ext', T.inShop(l.who ?? ''), () => go(invoke('loads_do', { kind: l.kind, id: l.id, what: 'show' })))}
-      {goes && l.kind !== 'shop' && !l.out && B('pause', T.pause, act('pause'))}
-      {l.kind !== 'shop' && (l.state === 'paused' || l.state === 'error') && B('play', T.resume, act('resume'))}
+      {goes && l.kind !== 'shop' && l.kind !== 'web' && !l.out && B('pause', T.pause, act('pause'))}
+      {l.kind !== 'shop' && l.kind !== 'web' && (l.state === 'paused' || l.state === 'error') && B('play', T.resume, act('resume'))}
       {l.choice && B('ext', T.inFiles, () => invoke('family_open', { id: 'moonget' }).catch(() => {}))}
       {l.state === 'complete' && (l.path || l.dir) && B('folder', C.fShow, () => api.reveal(l.path || l.dir!).catch(() => {}))}
-      {l.kind === 'shop' ? null : l.state === 'complete' ? l.kind === 'get' && B('x', T.forget, act('forget')) : B('x', l.state === 'offered' ? C.fNo : C.fCancel, act('cancel'))}
+      {l.kind === 'shop' || l.kind === 'web' ? null : l.state === 'complete' ? l.kind === 'get' && B('x', T.forget, act('forget')) : B('x', l.state === 'offered' ? C.fNo : C.fCancel, act('cancel'))}
       {goes && l.total > 0 && <i className="palbar" style={{ transform: `scaleX(${Math.min(1, l.done / l.total)})` }} />}
     </motion.div>
   );

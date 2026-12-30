@@ -3,7 +3,7 @@
 // launcher's own (src-tauri/icons), the picture on the pages of the installers and, for the repositories that
 // lie next to this one, the files those apps are built with. The browser of the UI tests does the painting.
 //
-//   node scripts/kit.mjs
+//   node scripts/kit.mjs [one app's id: only its icons, only in its repository]
 import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
 import { dirname, join } from 'node:path';
@@ -59,7 +59,7 @@ const pics = async id => { const l = []; for (const s of SIZES) l.push([s, await
 const mac = async id => { const l = []; for (const [n, s] of [['ic11', 32], ['ic12', 64], ['ic07', 128], ['ic08', 256], ['ic09', 512]]) l.push([n, s, await at(id, s)]); return icns(l); };
 const putPng = async (id, file, s) => writeFileSync(file, png(await at(id, s), s, s));
 
-const IDS = readdirSync(join(KIT, 'icons')).filter(f => /^[a-z]+\.svg$/.test(f)).map(f => f.slice(0, -4));
+const IDS = readdirSync(join(KIT, 'icons')).filter(f => /^[a-z]+\.svg$/.test(f)).map(f => f.slice(0, -4)).filter(id => !process.argv[2] || id === process.argv[2]);
 for (const id of IDS) {
   const all = await pics(id);
   if (id === 'launcher') {
@@ -100,6 +100,7 @@ const OF = {
   moonterm: ['assets/moonterm.ico', 'assets/moonterm.icns', 'assets/moonterm_icon.png', 'assets/moonterm_icon@1024px.png'],
 };
 for (const [app, files] of Object.entries(OF)) {
+  if (process.argv[2] && app !== process.argv[2]) continue;
   const repo = join(ROOT, '..', app);
   if (!existsSync(join(repo, 'foolmoon.json'))) continue;
   cpSync(KIT, join(repo, 'crates/foolmoon-core/kit'), { recursive: true });

@@ -43,7 +43,7 @@ fn signed_text(name: &str, sha: &str) -> String {
     format!("FoolMoon update\n{name}\n{sha}\n")
 }
 
-fn unhex<const N: usize>(s: &str) -> Option<[u8; N]> {
+pub(crate) fn unhex<const N: usize>(s: &str) -> Option<[u8; N]> {
     let s = s.trim();
     if s.len() != N * 2 || !s.is_ascii() {
         return None;

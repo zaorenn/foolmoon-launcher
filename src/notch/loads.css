@@ -3,6 +3,7 @@
 .loadp{display:flex;flex-direction:column;gap:9px}
 .loadl{display:flex;flex-direction:column;gap:6px;max-height:270px;margin:0 -4px;padding:0 4px;overflow-y:auto;scrollbar-width:thin}
 .load{flex:none}
+.load.drags,.tmr.dl.drags{cursor:grab}
 .load .pt small{font-variant-numeric:tabular-nums}
 .load.complete>svg{color:var(--ok)}
 .load.error .pt small,.loade.bad{color:var(--bad)}
