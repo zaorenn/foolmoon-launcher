@@ -8,6 +8,8 @@ import { COUNT, INKS, PARTS, PLAIN, SIZES, STARTS, TEMPERS, TRICKS, drawPet, pet
 import { bondOf } from './bond';
 import { PetSketch } from './sketchpad';
 import { figureOf } from './body/figure';
+import { askLuna, lunaOpen } from '../ui/look';
+import { toLuna } from '../ui/luna';
 import type { Layers } from './sketch';
 import * as i18n from '../i18n/pet/studio';
 import './studio.css';
@@ -19,7 +21,14 @@ type Group = keyof typeof GROUPS;
 export const SWATCHES = ['#4a4552', '#f7efe9', '#ee8342', '#8a5a3c', '#e9e2f4', '#d8493f', '#f5b7c8', '#8fc7ea', '#7fb069', '#ffd766', '#6d5bd0', '#20202a', '#ffe3d3', '#d9a27c', '#6f4631'];
 
 /** Keeps the pet as a pack and lets it live on this PC. */
+/** Anybody can try the studio; a companion moves in with Luna. Says so, and Settings opens its Luna page. */
+export async function needsLuna() {
+  if (lunaOpen('companion') || await askLuna()) return;
+  toLuna();
+  throw i18n.T[lang()].luna;
+}
 export async function adopt(name: string, recipe: Recipe | null, picture = '', layers?: Layers, bare = false) {
+  await needsLuna();
   const pic = (mood: Mood) => petPicture(recipe!, { mood, layers, bare }), idle = recipe ? pic('idle') : picture;
   const kept = await packs.saveLocal({ moonpack: 2, name: `${name} (pet)`, pet: { name, faces: 'right', moods: { idle: { frames: [idle], fps: 1 } }, ...(recipe ? { recipe: { ...recipe, ...(bare ? { bare: 1 } : {}) } } : {}), ...(layers ? { layers } : {}) } });
   await moveIn(kept.id);

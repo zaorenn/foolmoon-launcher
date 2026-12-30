@@ -504,6 +504,9 @@ It is careful by default:
 
 - Luna is a membership that is still being made; it is not on sale and nothing that is free today moves into it. Grain, and the notch's
   and the dictation's new animations, are the first things in it. All of them can be watched in Settings.
+- With Luna the pet can be one of your own: put together from parts, drawn by hand, or a VRoid character (VRM). It learns on this PC what
+  you do after what, and offers to do it; you can read, change and wipe what it learned. Anybody can try the studio. The Moon Pet, and pets
+  of pictures from a `.moonpack`, stay free.
 - Luna can be tried for 7 days without a card, once for each account, mailbox and PC, and five times a week from one network. The server
   decides (`luna_try` in `cloud/schema.sql`); for it the PC sends hashes made from its numbers, which are kept after the account is gone.
 - New things come to Luna first, and to everybody later (`EARLY` in `src/ui/look.ts` has the days).

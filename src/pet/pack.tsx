@@ -10,6 +10,7 @@ import { figureOf, type Figure } from './body/figure';
 
 const LiveFigure = lazy(() => import('./body/live').then(m => ({ default: m.LiveFigure })));
 import { useAnim } from '../ui/anim';
+import { useLuna } from '../ui/luna';
 
 /** Where a pack without a drawing for a mood borrows one; everything ends at idle. */
 const NEAR: Record<Mood, Mood[]> = {
@@ -71,9 +72,12 @@ export function sharePet(pet: PetPack | null) {
   invoke('pet_share', { name: pet?.name ?? '', moods: pet ? Object.fromEntries(ELSEWHERE.map(m => [m, pic(m)]).filter(([, v]) => v)) : {} }).catch(() => {});
 }
 
-/** The pack pet chosen in Settings, or null for the Moon Pet; follows changes from Settings. */
+/**
+ * The pack pet chosen in Settings, or null for the Moon Pet; follows changes from Settings. One made in the studio belongs to Luna:
+ * without it the Moon Pet stands in, and what was made is back when Luna is.
+ */
 export function usePetPack() {
-  const [pet, setPet] = useState<PetPack | null>(null);
+  const [pet, setPet] = useState<PetPack | null>(null), luna = useLuna('companion');
   useEffect(() => {
     let id: string | null = null;
     const load = () => settings.get().then(s => {
@@ -87,5 +91,5 @@ export function usePetPack() {
     const un = [on('settings-changed', load), on('packs-changed', () => { id = null; load(); })];
     return () => un.forEach(u => u.then(f => f()));
   }, []);
-  return pet;
+  return pet?.recipe && !luna ? null : pet;
 }

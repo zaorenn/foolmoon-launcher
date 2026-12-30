@@ -5,7 +5,7 @@ import { Ic } from '../../ui/icons';
 import * as i18n from '../../i18n/pet/studio';
 import { useBlink, type Mood } from '../face';
 import { TEMPERS, TRICKS, type Temper, type Trick } from '../made';
-import { SWATCHES, moveIn } from '../studio';
+import { SWATCHES, moveIn, needsLuna } from '../studio';
 import { ELSEWHERE } from '../pack';
 import { LiveFigure, figurePictures } from './live';
 import { readGltf } from './gltf';
@@ -27,6 +27,7 @@ export function FigureStudio({ from, name: named = '', done, small = false }: { 
   const keep = async () => {
     setErr(''); setBusy(true);
     try {
+      await needsLuna();
       const n = name.trim() || F.name, pics = await figurePictures(fig, ELSEWHERE).catch(() => { throw F.none; });
       const kept = await packs.saveLocal({ moonpack: 2, name: `${n} (pet)`, pet: { name: n, faces: 'right', moods: Object.fromEntries(Object.entries(pics).map(([m, p]) => [m as Mood, { frames: [p!], fps: 1 }])), recipe: fig } });
       await moveIn(kept.id); play('cheer'); done?.(n);

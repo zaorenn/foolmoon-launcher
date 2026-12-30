@@ -22,6 +22,7 @@ import { ModelAdvice } from '../settings/models';
 import { OfflineDictation } from '../settings/dictation';
 import { TEXT, type Part } from '../i18n/onboarding/main';
 import { TEXT as STUDIO_T, wordOf } from '../i18n/settings/studio';
+import { T as PET_T } from '../i18n/pet/studio';
 import { TEXT as LUNA_T } from '../i18n/settings/luna';
 import { T as PRIVACY_T } from '../i18n/settings/privacy';
 import { ballPic, paintOf, startForge, type Forge } from './forge';
@@ -70,7 +71,7 @@ function Setup() {
   const [veil, setVeil] = useState<Veil>('');
   const [star, setStar] = useState(0);
   const [code, setCode] = useState<string | null>(null), [codeErr, setCodeErr] = useState('');
-  const luna = useLuna();
+  const luna = useLuna(), pals = useLuna('companion');
   // follows the Look setting and Windows' own "less motion" while the setup is open
   const still = useAnim() !== 'full', stillNow = useRef(still);
   stillNow.current = still;
@@ -284,7 +285,7 @@ function Setup() {
       case 'win': return <WinStep {...common} on={winkey} set={chooseWin} press={d => { forge.current?.pose({ press: d ? 1 : 0 }); if (!d) forge.current?.pulse(0.765, 0.5, 0.42); }} tried={winTried} done={k => setWinTried(t => ({ ...t, [k]: true }))} />;
       case 'bar': return <BarStep {...common} look={look} fresh={!knows} />;
       case 'notch': return <NotchStep {...common} look={look} upd={upd} />;
-      case 'pet': return <><Rise text={T.petT} /><p className="sub">{petName ? T.petIs(petName) : T.petS}</p><PetStudio small done={setPetName} /></>;
+      case 'pet': return <><Rise text={T.petT} /><p className="sub">{petName ? T.petIs(petName) : T.petS}</p>{!pals && <p className="sub">{PET_T[L].luna}</p>}<PetStudio small done={setPetName} /></>;
       case 'tricks': return <Tricks {...common} look={look} grew={setStar} />;
       case 'private': return (
         <div className="pv" onClick={() => setTimeout(() => invoke<Veil | null>('veil_get').then(v => setVeil(v ?? ''), () => {}), 120)}>

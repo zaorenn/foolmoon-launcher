@@ -200,7 +200,8 @@ pub fn start(app: AppHandle) {
         let (mut asked, mut hour, mut busy_since, mut quiet_day) = (0u64, 99u32, 0u64, 0u32);
         loop {
             let got = rx.recv_timeout(Duration::from_secs(60));
-            if with(|d| (false, d.off)) {
+            // the companion belongs to Luna: without it nothing is learned and nothing is offered
+            if with(|d| (false, d.off)) || !crate::luna::has() {
                 continue;
             }
             let now = crate::notes::now();

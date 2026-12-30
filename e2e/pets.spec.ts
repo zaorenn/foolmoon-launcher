@@ -83,6 +83,40 @@ test('the 3D character is dressed in the studio and stands on the taskbar', asyn
   if (process.env.SHOTS) { await taskbar.waitForTimeout(3500); await taskbar.screenshot({ path: 'test-results/look/figbar.png' }); }
 });
 
+const NO = { has: false, maker: false, forever: false, left: 0, tried: false, account: true };
+test('without Luna a companion can be tried, not kept, and what was made waits', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 1000 });
+  const RECIPE = { body: 'chibi' }, SVG = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
+  const pack = (recipe?: object) => ({ id: 'p', name: 'P', pet: { name: 'P', faces: 'right', moods: { idle: { frames: [SVG], fps: 1 } }, ...(recipe ? { recipe } : {}) } });
+  const taskbar = async (has: boolean, recipe?: object) => { const p = await page.context().newPage(); await open(p, 'pet', { size: [220, 220], answers: { luna_state: { ...NO, has }, settings_get: { ...SETTINGS, pet_pack: 'p' }, pack_get: pack(recipe) } }); await p.waitForTimeout(700); return p; };
+  // the Moon Pet stands in for one made here; a pack of pictures is anybody's
+  await expect((await taskbar(false, RECIPE)).locator('.packpet')).toHaveCount(0);
+  await expect((await taskbar(true, RECIPE)).locator('.packpet')).toHaveCount(1);
+  await expect((await taskbar(false)).locator('.packpet')).toHaveCount(1);
+  for (const way of ['Put it together', '3D character']) {
+    const p = await page.context().newPage(), app = await open(p, 'settings', { size: [1100, 1000], answers: { luna_state: NO, routine_list: { on: true, list: [] } } });
+    await toPage(p, 'Appearance');
+    await expect(p.getByText('it moves in when Luna is open')).toBeVisible();
+    await p.getByRole('button', { name: 'Pet studio' }).click();
+    await p.getByRole('tab', { name: way }).click();
+    await p.getByRole('button', { name: 'This one is mine' }).click();
+    await expect(p.locator('.lunap')).toBeVisible();
+    await expect(p.locator('.lunap')).toContainText('A companion of your own');
+    expect((await app.calls()).some(c => c.cmd === 'pack_save_local')).toBe(false);
+  }
+});
+
+test('the setup says that a companion comes with Luna', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('ob.step', 'pet'));
+  const app = await open(page, 'onboarding', { size: [1080, 720], answers: { luna_state: NO } });
+  await page.waitForTimeout(3600);
+  await expect(page.getByText('it moves in when Luna is open')).toBeVisible();
+  await page.getByRole('button', { name: 'This one is mine' }).click();
+  await expect(page.getByRole('alert')).toContainText('part of Luna');
+  expect((await app.calls()).some(c => c.cmd === 'pack_save_local')).toBe(false);
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/ob-pet-luna.png' });
+});
+
 // FIGURE=<a VRM of one's own> npx playwright test pets -g "own VRM"
 test('a figure of one’s own VRM moves in', async ({ page }) => {
   const file = process.env.FIGURE; test.skip(!file, 'needs a VRM file');
