@@ -504,6 +504,8 @@ It is careful by default:
 
 - Luna is a membership that is still being made; it is not on sale and nothing that is free today moves into it. Grain, and the notch's
   and the dictation's new animations, are the first things in it. All of them can be watched in Settings.
+- Luna can be tried for 7 days without a card, once for each account, mailbox and PC, and five times a week from one network. The server
+  decides (`luna_try` in `cloud/schema.sql`); for it the PC sends hashes made from its numbers, which are kept after the account is gone.
 - New things come to Luna first, and to everybody later (`EARLY` in `src/ui/look.ts` has the days).
 - A code opens it for the FoolMoon account that uses it, and after that for nobody else. The server keeps only a hash of each code and
   decides alone (`cloud/schema.sql`); your PC remembers its answer for up to 30 days, so Luna stays open offline.

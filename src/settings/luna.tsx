@@ -25,6 +25,7 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
     try { setS(await invoke<LunaState>('luna_use', { code })); setCode(''); setSaid(T.opened); } catch (x) { setErr(String(x)); }
     setBusy(false);
   };
+  const free = async () => { setErr(''); setSaid(''); setBusy(true); try { setS(await invoke<LunaState>('luna_try')); setSaid(T.opened); } catch (x) { setErr(String(x)); } setBusy(false); };
   const make = async () => { setErr(''); setSaid(''); try { setMade(await invoke<string>('luna_code')); } catch (x) { setErr(String(x)); } };
   const copy = () => { navigator.clipboard.writeText(made).then(() => setSaid(T.copied), () => {}); };
   const left = s?.left ?? 0, time = left > 86_400 ? T.days(Math.ceil(left / 86_400)) : T.hours(Math.max(1, Math.ceil(left / 3600)));
@@ -37,6 +38,7 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
         {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : plans.length ? T.off : T.soon}</p>}</div></div>
       <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => { go(page); if (page === 'moon') setTimeout(() => document.querySelector('.acct')?.scrollIntoView({ block: 'center' }), 300); }}>{T.see}</button></li>)}</ul>
+      {s?.trial && <div className="luna-buy"><b>{T.tryT}</b><p>{T.trySub}</p><div><button type="button" className="btn" disabled={busy} onClick={free}>{T.tryT}</button></div></div>}
       {s && !s.forever && !s.paid && plans.length > 0 && (
         <section className="luna-buy" aria-label={T.buyT}>
           <b>{T.buyT}</b><p>{s.account ? T.buySub : <>{T.signInBuy} <button type="button" className="link" onClick={() => go('account')}>{T.toAccount}</button></>}</p>

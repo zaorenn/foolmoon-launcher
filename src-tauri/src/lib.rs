@@ -775,7 +775,7 @@ pub fn run() {
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
-            chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
+            chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_try, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,

@@ -188,3 +188,14 @@ test('from Turkey it is paid in lira, once', async ({ page }) => {
   expect((await w.calls()).filter(c => c.cmd === 'luna_pay').map(c => c.args)).toEqual([{ plan: 'tr-month' }]);
   if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/luna-tr.png' });
 });
+
+test('the free week is offered once, says what is sent, and opens without a card', async ({ page }) => {
+  const w = await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, trial: true }, luna_try: { ...NO, has: true, tried: true, trial: false, left: 7 * 86_400 } } });
+  await toPage(page, 'Luna');
+  await expect(page.locator('.lunap')).toContainText('a hash made from your PC');
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/luna-try.png' });
+  await page.getByRole('button', { name: 'Try it free for 7 days' }).click();
+  await expect(page.locator('.luna-is')).toContainText('7 days left');
+  await expect(page.getByRole('button', { name: 'Try it free for 7 days' })).toHaveCount(0);
+  expect((await w.calls()).filter(c => c.cmd === 'luna_try')).toHaveLength(1);
+});

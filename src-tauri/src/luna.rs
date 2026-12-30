@@ -32,6 +32,8 @@ struct Kept {
     owner: bool,
     /// Used a code before.
     tried: bool,
+    /// The free week is still there for it.
+    trial: bool,
     /// Paid for, not opened by a code.
     paid: bool,
     /// When the server said so.
@@ -42,7 +44,7 @@ struct Kept {
 impl Kept {
     fn said(user: &str, v: &Value, now: u64) -> Kept {
         let left = v["left"].as_u64().unwrap_or(0);
-        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, paid: v["paid"] == true, asked: now, seen: now }
+        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, trial: v["trial"] == true, paid: v["paid"] == true, asked: now, seen: now }
     }
     /// Seconds left of what a code opened, for `user` at `now`.
     fn left(&self, user: &str, now: u64) -> u64 {
@@ -103,7 +105,7 @@ fn state() -> Value {
             k.seen = t;
         }
         let mine = !user.is_empty() && k.user == user;
-        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "paid": mine && k.paid && k.left(&user, t) > 0, "account": !user.is_empty() })
+        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "trial": mine && k.trial, "paid": mine && k.paid && k.left(&user, t) > 0, "account": !user.is_empty() })
     })
 }
 
@@ -153,6 +155,64 @@ pub async fn luna_use(app: AppHandle, code: String) -> Result<Value, String> {
             Some("late") => return Err(t("Bu kodun süresi geçmiş.", "That code is too old to be used.")),
             Some("often") => return Err(t("Çok sık denedin. Bir saat sonra yeniden dene.", "That was tried too often. Try again in an hour.")),
             _ => return Err(wrong()),
+        }
+        ask()?;
+        Ok(state())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let _ = app.emit("luna", &got);
+    crate::mind::luna_changed();
+    Ok(got)
+}
+
+/* ---- the free week ---- */
+
+/// The number the PC's maker gave it, out of what the board says of itself; none where the maker left it blank or gave every PC the same.
+fn board(table: &[u8]) -> Option<&[u8]> {
+    let mut at = table.get(8..)?;
+    while at.len() > 4 && at[1] >= 4 {
+        let len = at[1] as usize;
+        if at[0] == 1 {
+            let id = at.get(..len)?.get(8..24)?;
+            return (id.iter().any(|b| *b != id[0]) && id != [0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9]).then_some(id);
+        }
+        // its words come after it, and end with two empty bytes
+        let words = at.get(len..)?;
+        at = words.get(words.windows(2).position(|w| w == [0, 0])? + 2..)?;
+    }
+    None
+}
+/// What the server knows this PC by for the free week: hashes, of the board's number and of Windows' own. The numbers themselves are not sent.
+fn marks() -> Vec<String> {
+    use windows::Win32::System::SystemInformation::{GetSystemFirmwareTable, RSMB};
+    let mut table = vec![0; unsafe { GetSystemFirmwareTable(RSMB, 0, None) } as usize];
+    unsafe { GetSystemFirmwareTable(RSMB, 0, Some(&mut table)) };
+    let windows = crate::procs::reg(r"SOFTWARE\Microsoft\Cryptography", "MachineGuid");
+    let hash = |id: &[u8]| {
+        let mut h = crate::updater::Sha256::new();
+        h.update(b"FoolMoon free week\n");
+        h.update(id);
+        h.hex()
+    };
+    board(&table).into_iter().chain((!windows.is_empty()).then_some(windows.as_bytes())).map(hash).collect()
+}
+
+/// Opens Luna for a week, once: the server decides, by the account, its mail address, this PC and the network.
+#[tauri::command]
+pub async fn luna_try(app: AppHandle) -> Result<Value, String> {
+    let got = tauri::async_runtime::spawn_blocking(|| {
+        let t = crate::tools::t;
+        if people::account().is_empty() {
+            return Err(t("Deneme hesabına bağlanır: önce Ayarlar ▸ Hesap'tan giriş yap.", "The trial is tied to your account: sign in first, in Settings ▸ Account."));
+        }
+        match people::as_me("luna_try", json!({ "pcs_": marks() }))?.1.as_str() {
+            Some("ok") => {}
+            Some("had") => return Err(t("Ücretsiz deneme bu hesapta, e-postada ya da bilgisayarda daha önce kullanıldı.", "The free trial was used before, with this account, mail address or PC.")),
+            Some("mail") => return Err(t("Önce e-posta adresini doğrula.", "Confirm your mail address first.")),
+            Some("many") => return Err(t("Bu ağdan kısa sürede çok deneme açıldı. Bir hafta sonra yeniden dene.", "Many trials were started from this network. Try again in a week.")),
+            Some("often") => return Err(t("Çok sık denedin. Bir saat sonra yeniden dene.", "That was tried too often. Try again in an hour.")),
+            _ => return Err(t("Deneme şu an açılamıyor. Biraz sonra yeniden dene.", "The trial cannot be opened right now. Try again in a while.")),
         }
         ask()?;
         Ok(state())
@@ -284,7 +344,7 @@ pub fn watch(app: AppHandle) {
                 }
             }
             let s = state();
-            if ["has", "maker", "forever", "account"].iter().any(|k| s[*k] != was[*k]) {
+            if ["has", "maker", "forever", "account", "trial"].iter().any(|k| s[*k] != was[*k]) {
                 was = s.clone();
                 let _ = app.emit("luna", &s);
                 crate::mind::luna_changed();
@@ -309,6 +369,19 @@ mod tests {
         for w in ["", "LUNA-", "LUNA-0123", "0123-4567-89AB-CDEF-GHJK", "LUNA-0123-4567-89AB-CDEF-GHJKM", "LUNA-0123-4567-89AB-CDEF-GHJU", "LUNA-0123-4567-89AB-CDEF-GHJé"] {
             assert_eq!(read(w), None, "{w}");
         }
+    }
+
+    #[test]
+    fn a_pc_is_known_by_its_own_number_and_not_by_one_many_share() {
+        let id: Vec<u8> = (1..17).collect();
+        let table = |id: &[u8]| [&[0u8; 8][..], &[0, 5, 0, 0, 9], b"Maker\0\0", &[1, 27, 1, 0, 1, 2, 3, 4], id, &[6, 1, 1], b"x\0\0"].concat();
+        assert_eq!(board(&table(&id)), Some(&id[..]));
+        for no in [[0; 16], [255; 16], [0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9]] {
+            assert_eq!(board(&table(&no)), None);
+        }
+        assert!(board(&[]).is_none() && board(&table(&id)[..30]).is_none());
+        let m = marks();
+        assert!((1..=2).contains(&m.len()) && m.iter().all(|x| x.len() == 64 && x.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())) && m == marks());
     }
 
     #[test]

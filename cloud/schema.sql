@@ -903,13 +903,83 @@ create index if not exists luna_orders_user on private.luna_orders (user_id);
 alter table private.luna_orders enable row level security;
 revoke all on private.luna_orders from public, anon, authenticated;
 
+-- A week for nothing, without a card, once: for one account, one mail address, one PC, and only so many from one network. What was used is kept
+-- as hashes with a secret of their own, and stays when the account is deleted; a new account is no new week.
+create table if not exists private.luna_secret (only_one boolean primary key default true check (only_one), salt uuid not null default gen_random_uuid());
+insert into private.luna_secret default values on conflict do nothing;
+create table if not exists private.luna_tries (mark bytea primary key, at timestamptz not null default now());
+create table if not exists private.luna_nets (net bytea not null, at timestamptz not null default now());
+alter table private.luna_secret enable row level security;
+alter table private.luna_tries enable row level security;
+alter table private.luna_nets enable row level security;
+revoke all on private.luna_secret, private.luna_tries, private.luna_nets from public, anon, authenticated;
+
+create or replace function private.luna_mark(kind_ text, what_ text) returns bytea
+  language sql stable security definer set search_path = '' as $$
+  select sha256(convert_to(s.salt::text || kind_ || ':' || what_, 'UTF8')) from private.luna_secret s
+$$;
+-- one mailbox, however it is written: what follows a + is dropped, and the dots Gmail does not look at
+create or replace function private.luna_mail(mail_ text) returns text
+  language sql immutable set search_path = '' as $$
+  select case when d in ('gmail.com', 'googlemail.com') then replace(n, '.', '') || '@gmail.com' else n || '@' || d end
+  from (select split_part(split_part(lower(btrim(mail_)), '@', 1), '+', 1) as n, split_part(lower(btrim(mail_)), '@', 2) as d) x
+$$;
+create or replace function private.luna_fresh(user_ uuid) returns boolean
+  language sql stable security definer set search_path = '' as $$
+  select not exists (select 1 from private.luna_members m where m.user_id = user_ and (m.used > 0 or m.forever or m.paid_at is not null or m.order_until is not null))
+$$;
+-- 'ok', or why not: 'had' (this account, mailbox or PC had its week), 'mail' (the address was never confirmed), 'many' (from this network), 'often'.
+-- `pcs_`: hashes the PC makes of its own numbers. Somebody who rewrites the app can make them up; the mailbox and the network are looked at here.
+create or replace function public.luna_try(pcs_ text[]) returns text
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me(); u auth.users; marks bytea[]; net_ bytea; ip inet;
+  h jsonb := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb;
+begin
+  if not private.may('luna_try', 5, interval '1 hour') then
+    return 'often';
+  end if;
+  if pcs_ is null or cardinality(pcs_) not between 1 and 2 or exists (select 1 from unnest(pcs_) p where p is null or p !~ '^[0-9a-f]{64}$') then
+    raise exception 'not a pc';
+  end if;
+  -- one after the other, so that two at the same moment are not both the first
+  perform pg_advisory_xact_lock(hashtextextended('luna_try', 0));
+  select * into u from auth.users x where x.id = me;
+  if u.email is null or u.email_confirmed_at is null then
+    return 'mail';
+  end if;
+  marks := array[private.luna_mark('user', me::text), private.luna_mark('mail', private.luna_mail(u.email))] || array(select distinct private.luna_mark('pc', p) from unnest(pcs_) p);
+  if not private.luna_fresh(me) or exists (select 1 from private.luna_tries t where t.mark = any (marks)) then
+    return 'had';
+  end if;
+  -- (a home has a whole /64 of the new addresses)
+  begin
+    ip := coalesce(h ->> 'cf-connecting-ip', btrim(split_part(h ->> 'x-forwarded-for', ',', 1)))::inet;
+  exception when others then
+    ip := null;
+  end;
+  net_ := private.luna_mark('net', host(network(set_masklen(ip, case family(ip) when 6 then 64 else 32 end))));
+  delete from private.luna_nets n where n.at < now() - interval '7 days';
+  if (select count(*) from private.luna_nets n where n.net = net_) >= 5 then
+    return 'many';
+  end if;
+  if net_ is not null then
+    insert into private.luna_nets (net) values (net_);
+  end if;
+  insert into private.luna_tries (mark) select unnest(marks);
+  insert into private.luna_members as m (user_id, until, used) values (me, now() + interval '7 days', 1)
+    on conflict (user_id) do update set until = excluded.until, used = 1;
+  return 'ok';
+end $$;
+revoke execute on function private.luna_mark(text, text), private.luna_mail(text), private.luna_fresh(uuid), public.luna_try(text[]) from public, anon, authenticated;
+grant execute on function public.luna_try(text[]) to authenticated;
+
 create or replace function public.luna_mine() returns jsonb
   language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := private.me(); m private.luna_members;
 begin
   select * into m from private.luna_members l where l.user_id = me;
   return jsonb_build_object('forever', coalesce(m.forever, false), 'left', greatest(0, coalesce(ceil(extract(epoch from greatest(m.until, m.paid_until, m.order_until) - now())), 0))::bigint,
-    'used', coalesce(m.used, 0), 'paid', coalesce(m.paid_until > now(), false), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
+    'trial', private.luna_fresh(me), 'used', coalesce(m.used, 0), 'paid', coalesce(m.paid_until > now(), false), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
 end $$;
 
 -- `until_` null: nothing is paid for (any more). `at_`: when the gate looked; what it saw before is not written over what it saw after.

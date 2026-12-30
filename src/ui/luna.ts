@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { lunaOpen, onWorn, type Early } from './look';
 
-export type LunaState = { has: boolean; /** This account can have codes made. */ maker: boolean; forever: boolean; /** Seconds left of a code. */ left: number; tried: boolean; /** Paid for by the month or the year. */ paid?: boolean; /** Signed in. */ account: boolean };
+export type LunaState = { has: boolean; /** This account can have codes made. */ maker: boolean; forever: boolean; /** Seconds left of a code. */ left: number; tried: boolean; /** The free week is still there. */ trial?: boolean; /** Paid for by the month or the year. */ paid?: boolean; /** Signed in. */ account: boolean };
 export const useLuna = (what: Early = 'grain') => useSyncExternalStore(onWorn, () => lunaOpen(what));
 /** Settings opens its Luna page. */
 export const toLuna = () => { window.dispatchEvent(new Event('luna-page')); };

@@ -3,6 +3,7 @@ export const TEXT = {
   tr: {
     page: 'Luna', title: 'Luna', sub: 'FoolMoon’un en özenli görünümleri, hareketleri ve yeni özellikleri.',
     soon: 'Luna henüz satışta değil. Kodun varsa buradan açabilirsin.',
+    tryT: '7 gün ücretsiz dene', trySub: 'Kart istemez, bitince kendiliğinden kapanır, para çekilmez. Bir kişi bir kez kullanabilir: bunu anlamak için sunucuya bilgisayarının numarası değil, ondan çıkarılan bir özet gider ve saklanır.',
     off: 'Luna kapalı.', buyT: 'Tek üyelik, hepsi içinde', buySub: 'Ödeme tarayıcında, ödeme kuruluşunun sayfasında yapılır; kart bilgin FoolMoon’a hiç gelmez.',
     trT: 'Türkiye’den, TL ile', trSub: 'PayTR’de bir kez ödersin, kendiliğinden yenilenmez. Süren varsa üstüne eklenir.', anyT: 'Her yerden, kartla', anySub: 'Polar’da abonelik. İstediğin an bırakırsın, dönemin sonuna kadar açık kalır.',
     oneMonth: (p: string) => `1 ay ${p}`, oneYear: (p: string) => `1 yıl ${p}`, signInBuy: 'Üyelik hesabına bağlanır. Önce giriş yap.',
@@ -30,6 +31,7 @@ export const TEXT = {
   en: {
     page: 'Luna', title: 'Luna', sub: 'FoolMoon’s most careful looks and movements, and what is new.',
     soon: 'Luna is not on sale yet. If you have a code, open it here.',
+    tryT: 'Try it free for 7 days', trySub: 'No card needed; it ends by itself and nothing is charged. Once for each person: to tell, a hash made from your PC’s number, not the number itself, is sent to the server and kept.',
     off: 'Luna is not open.', buyT: 'One membership, everything in it', buySub: 'You pay in your browser, on the payment service’s own page; your card never comes near FoolMoon.',
     trT: 'From Turkey, in lira', trSub: 'Paid once, on PayTR; it does not renew by itself, and is added to the time you have.', anyT: 'From anywhere, by card', anySub: 'A subscription with Polar. Stop whenever you like: it stays open to the end of what you paid for.',
     oneMonth: (p: string) => `1 month ${p}`, oneYear: (p: string) => `1 year ${p}`, signInBuy: 'A membership is tied to your account. Sign in first.',
