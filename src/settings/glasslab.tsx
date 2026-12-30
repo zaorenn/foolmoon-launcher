@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useGlass } from '../ui/glass';
 import { Ic } from '../ui/icons';
-import { choice, isGlass, readTheme, toKind, type Look } from '../ui/look';
+import { choice, readTheme, type Look } from '../ui/look';
 import { clearest, cssVars, finishOf, resolve, type Finish, type Glass, type MaterialId } from '../ui/material';
 import { TEXT } from '../i18n/settings/glasslab';
 import { useWallpaper } from './stage';
@@ -34,22 +34,6 @@ function Piece({ glass, className, children, style, ...rest }: { glass: Glass; c
 }
 
 const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
-
-/** Settings ▸ Appearance, first of all: a theme, or liquid glass. One leaves nothing of the other anywhere. */
-export function KindCard({ L, theme, look, onKind }: { L: 'tr' | 'en'; theme: string; look: Look; onKind: (glass: boolean) => void }) {
-  const T = TEXT[L], th = readTheme(theme), wall = useWallpaper(), on = isGlass(look);
-  const face = (glass: boolean) => cssVars(resolve(choice({ ...look, ...toKind(look, glass, true) }, th))) as CSSProperties;
-  return (
-    <section className="gk" role="radiogroup" aria-label={T.kind}>
-      {([false, true]).map(g => (
-        <button key={String(g)} type="button" role="radio" aria-checked={on === g} className={on === g ? 'on' : ''} onClick={() => { if (on !== g) onKind(g); }}>
-          <span className="gk-face" style={wall ? { backgroundImage: `url(${wall})` } : undefined} aria-hidden="true"><span className={g ? 'lq' : 'gk-stone'} style={face(g)} /></span>
-          <b>{g ? T.kindGlass : T.kindTheme}</b><small>{g ? T.kindGlassSub : T.kindThemeSub}</small>
-        </button>
-      ))}
-    </section>
-  );
-}
 
 export function GlassLab({ L, theme, look, onLook }: { L: 'tr' | 'en'; theme: string; look: Look; onLook: (patch: Partial<Look>) => void }) {
   const T = TEXT[L], th = readTheme(theme), wall = useWallpaper();

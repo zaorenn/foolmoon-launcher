@@ -72,12 +72,12 @@ test('the piece of glass is moved by hand and by the arrows, and stays in its pi
 
 test('a theme or liquid glass: one leaves nothing of the other, and each comes back as it was', async ({ page }) => {
   const look = { v: 2, material: 'ceramic', stone: '#efe2df', finish: { radius: 13 }, notch: 'card' };
-  await page.addInitScript(l => { if (!localStorage.getItem('fm.look')) localStorage.setItem('fm.look', l); }, JSON.stringify(look));
+  await page.addInitScript(l => { localStorage.setItem('fm.more.look', '1'); if (!localStorage.getItem('fm.look')) localStorage.setItem('fm.look', l); }, JSON.stringify(look));
   const w = await open(page, 'settings', { size: [1100, 1400], answers: { ...wall, winshell_status: { dock: { enabled: true, opaque: true } } } });
   await toPage(page, 'Appearance');
   const mats = page.locator('.st-mat'), kind = (n: RegExp) => page.getByRole('radio', { name: n });
-  await expect(kind(/^Themes/)).toHaveAttribute('aria-checked', 'true');
-  await expect(mats).toHaveCount(7);
+  await expect(kind(/^Stone/)).toHaveAttribute('aria-checked', 'true');
+  await expect(mats).toHaveCount(6);
   await shot(page, 'kind-theme', '.gk');
 
   await kind(/^Liquid glass/).click();
@@ -87,7 +87,7 @@ test('a theme or liquid glass: one leaves nothing of the other, and each comes b
   await page.locator('.gl').getByRole('button', { name: 'Frosted' }).click();
   await shot(page, 'kind-glass', '.gk');
 
-  await kind(/^Themes/).click();
+  await kind(/^Stone/).click();
   await expect.poll(() => saved(page)).toMatchObject(look);
   await expect(page.locator('.gl')).toHaveCount(0);
   await kind(/^Liquid glass/).click();

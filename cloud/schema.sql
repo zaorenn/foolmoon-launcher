@@ -827,15 +827,6 @@ create or replace function private.luna_hash(code_ text) returns bytea
 $$;
 revoke execute on function private.luna_hash(text) from public, anon, authenticated;
 
-create or replace function public.luna_mine() returns jsonb
-  language plpgsql stable security definer set search_path = '' as $$
-declare me uuid := private.me(); m private.luna_members;
-begin
-  select * into m from private.luna_members l where l.user_id = me;
-  return jsonb_build_object('forever', coalesce(m.forever, false), 'left', greatest(0, coalesce(ceil(extract(epoch from m.until - now())), 0))::bigint,
-    'used', coalesce(m.used, 0), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
-end $$;
-
 -- 'ok', or why not: 'no' (there is no such code), 'used', 'other' (made for another account), 'late', 'often'
 create or replace function public.luna_use(code_ text) returns text
   language plpgsql security definer set search_path = '' as $$
@@ -884,5 +875,46 @@ begin
   insert into private.luna_codes (hash, days, use_by) values (private.luna_hash(code), 7, now() + interval '30 days');
   return code;
 end $$;
-revoke execute on function public.luna_mine(), public.luna_use(text), public.luna_make() from public, anon;
-grant execute on function public.luna_mine(), public.luna_use(text), public.luna_make() to authenticated;
+revoke execute on function public.luna_use(text), public.luna_make() from public, anon;
+grant execute on function public.luna_use(text), public.luna_make() to authenticated;
+
+-- Luna paid for month by month. What was paid for is kept apart from what codes opened, so neither takes the other away. Only the payment
+-- gate may say so, with a key of which nothing but the hash is here, and all it can say is until when one account has Luna.
+alter table private.luna_members add column if not exists paid_until timestamptz;
+alter table private.luna_members add column if not exists paid_at timestamptz;
+create table if not exists private.luna_gate (
+  only_one boolean primary key default true check (only_one),
+  hash bytea not null check (octet_length(hash) = 32)
+);
+alter table private.luna_gate enable row level security;
+revoke all on private.luna_gate from public, anon, authenticated;
+
+create or replace function public.luna_mine() returns jsonb
+  language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := private.me(); m private.luna_members;
+begin
+  select * into m from private.luna_members l where l.user_id = me;
+  return jsonb_build_object('forever', coalesce(m.forever, false), 'left', greatest(0, coalesce(ceil(extract(epoch from greatest(m.until, m.paid_until) - now())), 0))::bigint,
+    'used', coalesce(m.used, 0), 'paid', coalesce(m.paid_until > now(), false), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
+end $$;
+
+-- `until_` null: nothing is paid for (any more). `at_`: when the gate looked; what it saw before is not written over what it saw after.
+create or replace function public.luna_paid(key_ text, user_ uuid, until_ timestamptz, at_ timestamptz) returns text
+  language plpgsql security definer set search_path = '' as $$
+begin
+  if key_ is null or length(key_) not between 32 and 200 or not exists (select 1 from private.luna_gate g where g.hash = sha256(convert_to(key_, 'UTF8'))) then
+    raise exception 'not allowed';
+  end if;
+  if at_ is null or at_ > now() + interval '5 minutes' or until_ > now() + interval '400 days' then
+    raise exception 'not a time';
+  end if;
+  if not exists (select 1 from auth.users u where u.id = user_) then
+    return 'nobody';
+  end if;
+  insert into private.luna_members as m (user_id, paid_until, paid_at) values (user_, until_, at_)
+    on conflict (user_id) do update set paid_until = excluded.paid_until, paid_at = excluded.paid_at where m.paid_at is null or m.paid_at < excluded.paid_at;
+  return 'ok';
+end $$;
+revoke execute on function public.luna_mine(), public.luna_paid(text, uuid, timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function public.luna_mine() to authenticated;
+grant execute on function public.luna_paid(text, uuid, timestamptz, timestamptz) to anon;

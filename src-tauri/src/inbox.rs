@@ -2,8 +2,8 @@
 //! and what can be done with each of them there: answered, its buttons pressed, opened, put away.
 //!
 //! A phone's are answered on the phone (MoonFiles' Ferry takes the words there, encrypted), a PC app's
-//! through the app itself (toast.rs), WhatsApp's and Discord's by their own search when they offer no
-//! other way (messages.rs). In memory only, the newest sixty, gone when FoolMoon closes.
+//! through the app itself (toast.rs). One that offers neither cannot be answered here, only opened: nothing
+//! is ever typed into another app for it. In memory only, the newest sixty, gone when FoolMoon closes.
 
 use crate::messages::Message;
 use crate::text::Fold;
@@ -17,8 +17,6 @@ use tauri::{AppHandle, Emitter};
 pub enum Way {
     #[default]
     None,
-    /// By the chat app's own search and keyboard.
-    Keys,
     /// A MoonCall conversation.
     Call(String),
     /// On the phone `peer`, where it is called `key`.
@@ -79,7 +77,6 @@ fn put(list: &mut VecDeque<Kept>, k: Kept) -> Added {
 fn rank(w: &Way) -> u8 {
     match w {
         Way::None => 0,
-        Way::Keys => 1,
         Way::Phone { .. } | Way::Ask(_) | Way::Sent | Way::Family(_) => 2,
         Way::App(..) => 3,
         Way::Call(_) => 4,
@@ -150,6 +147,11 @@ pub fn named(name: &str) -> Option<(String, String)> {
     app.or_else(|| l.iter().find(|k| { let f = k.m.from.fold(); f == n || f.split_whitespace().next() == Some(n.as_str()) }).map(|k| (k.m.app.clone(), k.m.from.clone())))
 }
 
+/// The newest message somebody wrote since `after` (Unix ms) that can be answered from here.
+pub fn newest(after: u64) -> Option<Message> {
+    LIST.guard().iter().map(|k| &k.m).find(|m| m.time > after && m.reply && !m.from.is_empty()).cloned()
+}
+
 /// Sends the answer the user wrote in the notch.
 #[tauri::command]
 pub async fn inbox_reply(app: AppHandle, id: u64, text: String) -> Result<(), String> {
@@ -161,7 +163,6 @@ pub async fn inbox_reply(app: AppHandle, id: u64, text: String) -> Result<(), St
     let words = text.clone();
     tauri::async_runtime::spawn_blocking(move || match &k.way {
         Way::Call(conv) => crate::call::reply(conv, &words).map(|_| ()),
-        Way::Keys => crate::messages::send(&k.m.app, &k.m.from, &words, crate::tools::tr()).map(|_| ()),
         Way::Phone { peer, key } => crate::phone::ask(peer, serde_json::json!({ "msg": { "type": "reply", "key": key, "text": words } })),
         Way::App(way, t) => {
             let b = way.reply(t).ok_or_else(|| said("Bu bildirim cevap almıyor.", "This notification takes no answer."))?;
@@ -265,13 +266,13 @@ mod tests {
     #[test]
     fn a_message_on_the_phone_and_on_the_pc_is_one() {
         let mut l = VecDeque::new();
-        assert_eq!(put(&mut l, Kept { m: m(1, "WhatsApp", "Ada", "geliyor musun?", 1_000, false), way: Way::Keys }), Added::New);
+        assert_eq!(put(&mut l, Kept { m: m(1, "WhatsApp", "Ada", "geliyor musun?", 1_000, false), way: Way::None }), Added::New);
         assert_eq!(put(&mut l, Kept { m: m(2, "WhatsApp", "ada", "geliyor musun? ", 9_000, true), way: on_phone("k") }), Added::Twin);
         assert_eq!(l.len(), 1);
-        // it can be answered on the phone now, without the keyboard
+        // it can be answered on the phone now
         assert_eq!((l[0].m.id, l[0].m.reply, &l[0].way), (1, true, &on_phone("k")));
         // the same words much later, or from somebody else, are news
-        assert_eq!(put(&mut l, Kept { m: m(3, "WhatsApp", "Ada", "geliyor musun?", 200_000, false), way: Way::Keys }), Added::New);
+        assert_eq!(put(&mut l, Kept { m: m(3, "WhatsApp", "Ada", "geliyor musun?", 200_000, false), way: Way::None }), Added::New);
         assert_eq!(put(&mut l, Kept { m: m(4, "WhatsApp", "Can", "geliyor musun?", 200_000, true), way: on_phone("c") }), Added::New);
     }
 

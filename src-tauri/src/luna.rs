@@ -1,6 +1,8 @@
 //! Luna: what is only for its members, and the codes that open it.
 //!
-//! - Luna is not sold yet. Until it is, a code opens it, and a copy built to be worked on has it.
+//! - A code opens it, a copy built to be worked on has it, and it is paid for by the month where the payment gate answers. Paying happens on
+//!   the page of the payment service (Polar), in the browser: no card number ever comes near FoolMoon, and what was paid the gate tells the
+//!   account server itself. This PC only asks.
 //! - Luna belongs to a FoolMoon account, and the server alone says whether it is open (cloud/schema.sql). A code becomes the first
 //!   account's that uses it; nobody else can use it after that. Only the one account that makes FoolMoon can have codes made.
 //! - What the server last said is kept here, sealed, so Luna stays open without the internet: for a month, for the account that was asked.
@@ -30,6 +32,8 @@ struct Kept {
     owner: bool,
     /// Used a code before.
     tried: bool,
+    /// Paid for, not opened by a code.
+    paid: bool,
     /// When the server said so.
     asked: u64,
     /// The latest moment seen: a clock set back opens nothing again.
@@ -38,7 +42,7 @@ struct Kept {
 impl Kept {
     fn said(user: &str, v: &Value, now: u64) -> Kept {
         let left = v["left"].as_u64().unwrap_or(0);
-        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, asked: now, seen: now }
+        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, paid: v["paid"] == true, asked: now, seen: now }
     }
     /// Seconds left of what a code opened, for `user` at `now`.
     fn left(&self, user: &str, now: u64) -> u64 {
@@ -99,7 +103,7 @@ fn state() -> Value {
             k.seen = t;
         }
         let mine = !user.is_empty() && k.user == user;
-        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "account": !user.is_empty() })
+        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "paid": mine && k.paid && k.left(&user, t) > 0, "account": !user.is_empty() })
     })
 }
 
@@ -160,6 +164,97 @@ pub async fn luna_use(app: AppHandle, code: String) -> Result<Value, String> {
     Ok(got)
 }
 
+/* ---- paying ---- */
+
+/// Where the payment gate is; a build can be given another, or an empty one: then nothing is sold.
+const GATE: &str = match option_env!("FOOLMOON_PAY_URL") {
+    Some(u) => u,
+    None => "https://luna-pay.foolmoon.workers.dev",
+};
+/// A page of the payment service, and nothing that only looks like one: whatever the gate says, no other address is opened.
+fn pay_page(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    url.len() < 2000 && url.bytes().all(|b| b.is_ascii_graphic() && !b"\\\"'<>^`{|}".contains(&b)) && host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.') && (host == "polar.sh" || host.ends_with(".polar.sh"))
+}
+/// Asks the gate; `body` none only looks at what is sold and says nothing of who asks.
+fn gate(path: &str, body: Option<Value>) -> Result<(u16, Value), String> {
+    if !GATE.starts_with("https://") {
+        return Ok((404, Value::Null));
+    }
+    let net: ureq::Agent = ureq::Agent::config_builder().middleware(crate::veil::gate).timeout_global(Some(Duration::from_secs(25))).timeout_connect(Some(Duration::from_secs(10))).max_redirects(0).max_redirects_will_error(false).http_status_as_error(false).build().into();
+    let url = format!("{}{path}", GATE.trim_end_matches('/'));
+    let mut r = match body {
+        None => net.get(url).call(),
+        Some(b) => net.post(url).header("authorization", format!("Bearer {}", people::pass()?)).send_json(b),
+    }
+    .map_err(crate::tools::unreached)?;
+    Ok((r.status().as_u16(), r.body_mut().with_config().limit(1 << 16).read_json().unwrap_or(Value::Null)))
+}
+
+/// What a month and a year cost, or nothing while Luna is not sold. The price is the payment service's own.
+#[tauri::command]
+pub async fn luna_plans() -> Value {
+    let got = tauri::async_runtime::spawn_blocking(|| gate("/v1/plans", None)).await;
+    match got {
+        Ok(Ok((200, v))) if v["plans"].is_array() => v["plans"].clone(),
+        _ => json!([]),
+    }
+}
+
+/// Opens the page where Luna is paid for (`plan`: "month" or "year"), or, with none, the one where it is ended or the card changed.
+#[tauri::command]
+pub async fn luna_pay(app: AppHandle, plan: Option<String>) -> Result<(), String> {
+    let t = crate::tools::t;
+    if people::account().is_empty() {
+        return Err(t("Üyelik hesabına bağlanır: önce Ayarlar ▸ Hesap'tan giriş yap.", "Membership is tied to your account: sign in first, in Settings ▸ Account."));
+    }
+    let buying = plan.is_some();
+    let (code, v) = tauri::async_runtime::spawn_blocking(move || match plan {
+        Some(p) => gate("/v1/buy", Some(json!({ "plan": p }))),
+        None => gate("/v1/manage", Some(json!({}))),
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let url = v["url"].as_str().unwrap_or_default();
+    match code {
+        200 if pay_page(url) => crate::cmd::launcher::open_target(url.into())?,
+        409 => {
+            follow(app);
+            return Err(t("Üyeliğin zaten açık; ikinci kez ödeme alınmadı.", "Your membership is already open; nothing was charged again."));
+        }
+        404 => return Err(t("Bu hesapta bir üyelik bulunamadı.", "No membership was found on this account.")),
+        _ => return Err(t("Ödeme sayfası şu an açılamıyor. Biraz sonra yeniden dene; para çekilmedi.", "The payment page cannot be opened right now. Try again in a while; nothing was charged.")),
+    }
+    if buying {
+        follow(app);
+    }
+    Ok(())
+}
+/// After the payment page was opened: looks now and then whether it was paid, for a quarter of an hour, once at a time.
+fn follow(app: AppHandle) {
+    static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::SeqCst;
+    if ON.swap(true, SeqCst) {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("luna-pay".into()).spawn(move || {
+        for i in 0..60 {
+            // the gate's own word comes with the payment; asking it to look again is for when that got lost
+            if i % 4 == 0 {
+                let _ = gate("/v1/sync", Some(json!({})));
+            }
+            if ask().is_ok() && state()["paid"] == true {
+                let _ = app.emit("luna", &state());
+                crate::mind::luna_changed();
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(15));
+        }
+        ON.store(false, SeqCst);
+    });
+}
+
 static WATCH: OnceLock<std::thread::Thread> = OnceLock::new();
 /// Somebody signed in or out: looked at again now.
 pub fn wake() {
@@ -208,6 +303,16 @@ mod tests {
         }
         for w in ["", "LUNA-", "LUNA-0123", "0123-4567-89AB-CDEF-GHJK", "LUNA-0123-4567-89AB-CDEF-GHJKM", "LUNA-0123-4567-89AB-CDEF-GHJU", "LUNA-0123-4567-89AB-CDEF-GHJé"] {
             assert_eq!(read(w), None, "{w}");
+        }
+    }
+
+    #[test]
+    fn only_the_payment_service_is_opened() {
+        for u in ["https://polar.sh/checkout/x", "https://buy.polar.sh/polar_c_abc?x=1", "https://sandbox.polar.sh/a"] {
+            assert!(pay_page(u), "{u}");
+        }
+        for u in ["", "http://polar.sh/x", "https://polar.sh.evil.com/x", "https://evilpolar.sh/", "https://polar.sh@evil.com/", "https://evil.com/?polar.sh", "https://evil.com#.polar.sh", "https://polar.sh:81/", "https://evil.com\\.polar.sh/", "https://polar.sh/a b", "https://polar.sh/\"&calc", "file:///c:/x.exe", "C:\\x.exe"] {
+            assert!(!pay_page(u), "{u}");
         }
     }
 

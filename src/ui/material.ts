@@ -20,11 +20,13 @@ export const MATERIALS: MaterialId[] = ['moonstone', 'glass', 'frost', 'obsidian
  * Glass is made of seven of them: `gloss` is what its rim reflects, `tint` how strongly it is coloured, `clear` how much comes
  * through, `blur` how soft that is, `refract` how far the edge bends it, `fringe` how far that parts red from blue, `shadow` what it throws under itself.
  */
-export type Finish = { depth: number; soft: number; gloss: number; grain: number; clear: number; blur: number; radius: number; angle: number; tint: number; refract: number; fringe: number; shadow: number };
+export type Finish = { depth: number; soft: number; gloss: number; grain: number; clear: number; blur: number; radius: number; angle: number; tint: number; refract: number; fringe: number; shadow: number; /** Only grain: which of SCENES its light makes. */ scene: number };
+/** What the light inside grain falls on, in the order of `scene` (ui/ember.ts draws them). */
+export const SCENES = ['silk', 'dunes', 'aurora', 'nebula', 'eclipse', 'ripples', 'reeds', 'calm'] as const;
 /** Liquid glass, by night and by day. */
 export const LIQUID: readonly MaterialId[] = ['glass', 'crystal'];
 
-type Recipe = Omit<Finish, 'tint' | 'refract' | 'fringe' | 'shadow'> & Partial<Finish> & {
+type Recipe = Omit<Finish, 'tint' | 'refract' | 'fringe' | 'shadow' | 'scene'> & Partial<Finish> & {
   /** Dark ink on a light surface. */
   light: boolean;
   /** Lightness and colour strength of the stone itself, when no colour was picked for it. */
@@ -51,7 +53,7 @@ const RECIPES: Record<MaterialId, Recipe> = {
   // black stone with the accent burning in one corner of it, in coarse grain like a pushed film
   grain: { light: false, l: 0.172, c: 0.012, sunk: -0.035, raise: 0.042, canvas: -0.018, depth: 0.28, soft: 0.6, gloss: 0.2, grain: 0.7, clear: 0, blur: 54, radius: 16, angle: 315, texture: 'film', glows: true },
 };
-export const finishOf = (m: MaterialId): Finish => { const { depth, soft, gloss, grain, clear, blur, radius, angle, tint = 0.5, refract = 0.5, fringe = LIQUID.includes(m) ? 0.35 : 0, shadow = 0.5 } = RECIPES[m]; return { depth, soft, gloss, grain, clear, blur, radius, angle, tint, refract, fringe, shadow }; };
+export const finishOf = (m: MaterialId): Finish => { const { depth, soft, gloss, grain, clear, blur, radius, angle, tint = 0.5, refract = 0.5, fringe = LIQUID.includes(m) ? 0.35 : 0, shadow = 0.5 } = RECIPES[m]; return { scene: 0, depth, soft, gloss, grain, clear, blur, radius, angle, tint, refract, fringe, shadow }; };
 /** How clear a material may be made: glass nearly all the way, stone only so far. */
 export const clearest = (m: MaterialId) => (LIQUID.includes(m) ? 0.95 : 0.6);
 
@@ -160,7 +162,7 @@ export type Glass = { sigma: number; saturate: number; gain: number; lift: numbe
  * The accent inside the stone: an ellipse of light round `at` (0 … 1 of the surface, or a little outside it), `reach` times as wide
  * and as high as the surface, coloured by `stops` from its middle (0) outwards (1), where nothing of it is left.
  */
-export type Wash = { at: [number, number]; reach: number; /** How much of the grain it takes: a light without a colour shows every speck. */ film: number; /** How much of what is behind the window comes through where the light is not. */ clear: number; stops: [number, string][] };
+export type Wash = { at: [number, number]; reach: number; /** How much of the grain it takes: a light without a colour shows every speck. */ film: number; /** How much of what is behind the window comes through where the light is not. */ clear: number; /** Which of SCENES; left out for the first. */ scene?: number; stops: [number, string][] };
 export type Resolved = {
   glass: Glass;
   /** Only grain has one. */
@@ -194,6 +196,7 @@ export function resolve(choice: Choice): Resolved {
     depth: num(f.depth, 0, 1, r.depth), soft: num(f.soft, 0, 1, r.soft), gloss: num(f.gloss, 0, 1, r.gloss), grain: num(f.grain, 0, 1, r.grain),
     clear: num(f.clear, 0, clearest(material), r.clear), blur: num(f.blur, 0, 60, r.blur), radius: num(f.radius, 0, 22, r.radius), angle: num(f.angle, 0, 360, r.angle),
     tint: num(f.tint, 0, 1, r.tint), refract: num(f.refract, 0, 1, r.refract), fringe: num(f.fringe, 0, 1, r.fringe), shadow: num(f.shadow, 0, 1, r.shadow),
+    scene: Math.round(num(f.scene, 0, SCENES.length - 1, 0)),
   };
 
   // the stone: a colour picked for a light material is taken as it is, for a dark one only tints it
@@ -209,6 +212,7 @@ export function resolve(choice: Choice): Resolved {
   // 0° is straight up, going round like a clock; shade falls to the other side
   const fall: [number, number] = [-Math.sin(rad), Math.cos(rad)];
   const wash = r.glows ? washOf(wanted, finish.tint, finish.clear, fall) : null;
+  if (wash && finish.scene) wash.scene = finish.scene;
   const at = (dl: number, k = 1) => hex(fromLch([L + dl, C * k, h]));
   const stone = at(0), raise = at(r.raise), sunk = at(r.sunk), canvas = at(r.canvas), float = at(light ? 0.03 : r.raise + 0.012);
 

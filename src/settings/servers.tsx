@@ -15,6 +15,7 @@ const PRESETS: { id: string; name: string; base: string; key: boolean; keys?: st
   { id: 'ollama', name: 'Ollama', base: 'http://192.168.1.', key: false },
   { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, keys: 'https://platform.openai.com/api-keys', prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/] },
   { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, keys: 'https://openrouter.ai/settings/keys', prefer: [/^glm-latest:free$/, /^gemma-\d+-31b-it:free$/, /^free$/, /^gemini-[\d.]+-flash$/] },
+  { id: 'nvidia', name: 'NVIDIA', base: 'https://integrate.api.nvidia.com/v1', key: true, keys: 'https://build.nvidia.com/settings/api-keys', prefer: [/^glm-[\d.]+-flash$/, /^qwen[\d.]+-35b/, /^nemotron-[\d.]+-lightning/] },
   { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', key: true, keys: 'https://console.groq.com/keys', prefer: [/^gpt-oss-120b$/, /^llama-3\.3-70b-versatile$/, /^llama-4/] },
   { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: true, keys: 'https://aistudio.google.com/apikey', prefer: [/^gemini-[\d.]+-flash$/, /^gemini-flash-latest$/] },
   { id: 'anthropic', name: 'Anthropic', base: 'https://api.anthropic.com/v1', key: true, keys: 'https://platform.claude.com/settings/keys', prefer: [/^claude-sonnet-[\d-]+$/, /^claude-haiku-[\d-]+$/] },
@@ -23,6 +24,9 @@ const PRESETS: { id: string; name: string; base: string; key: boolean; keys?: st
   { id: 'mistral', name: 'Mistral', base: 'https://api.mistral.ai/v1', key: true, keys: 'https://console.mistral.ai/api-keys', prefer: [/^mistral-medium-latest$/, /^mistral-large-latest$/, /^mistral-small-latest$/] },
   { id: 'other', name: '', base: 'https://', key: true },
 ];
+
+/** The service a key is of, where the key itself says so. */
+export const serviceOf = (key: string) => ([[/^nvapi-[\w-]{20,}$/, 'nvidia'], [/^sk-or-[\w-]{20,}$/, 'openrouter'], [/^sk-ant-[\w-]{20,}$/, 'anthropic'], [/^sk-proj-[\w-]{20,}$/, 'openai'], [/^gsk_\w{20,}$/, 'groq'], [/^AIza[\w-]{30,}$/, 'gemini'], [/^xai-[\w-]{20,}$/, 'xai']] as const).find(([re]) => re.test(key.trim()))?.[1];
 
 /** OpenRouter's models that cost nothing. */
 const free = (m: string) => m.endsWith(':free') || m === 'openrouter/free';
@@ -69,6 +73,7 @@ export function ServersCard({ L, providers, active, onUse, onChange }: { L: 'tr'
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [sure, setSure] = useState('');
+  const [odd, setOdd] = useState(false);
   const load = () => SV.list().then(setList, () => {});
   useEffect(() => { load(); }, [providers]);
 
@@ -79,15 +84,24 @@ export function ServersCard({ L, providers, active, onUse, onChange }: { L: 'tr'
     setDraft(d => d && { ...d, preset: id, name, base: p.base, model: '' });
     setProbe(null);
   };
-  const test = async () => {
-    if (!draft) return;
+  const test = async (it = draft) => {
+    if (!it) return;
     setBusy(true); setErr('');
-    const base = withPort(draft);
-    const r = await SV.probe(base, draft.key, draft.id).catch(e => ({ ok: false, models: [], error: String(e) }));
+    const base = withPort(it);
+    const r = await SV.probe(base, it.key, it.id).catch(e => ({ ok: false, models: [], error: String(e) }));
     setProbe(r);
-    if (r.ok && !draft.model && r.models.length) setDraft(d => d && { ...d, base, model: suggest(r.models, presetOf(d)?.prefer) });
+    if (r.ok && !it.model && r.models.length) setDraft(d => d && { ...d, base, model: suggest(r.models, presetOf(d)?.prefer) });
     else setDraft(d => d && { ...d, base });
     setBusy(false);
+  };
+  /** A key put in on its own: its service is known by its beginning, tried at once, and only that service gets it. */
+  const byKey = (v: string) => {
+    const key = v.trim(), p = PRESETS.find(x => x.id === serviceOf(key));
+    setOdd(!p && key.length > 12);
+    if (!p) return;
+    const d: Draft = { ...blank(), preset: p.id, name: p.name, base: p.base, key };
+    open(d);
+    test(d);
   };
   const save = async () => {
     if (!draft) return;
@@ -135,6 +149,11 @@ export function ServersCard({ L, providers, active, onUse, onChange }: { L: 'tr'
         );
       })}
       {list.some(s => s.problem) && <p className="muted note bad">{list.filter(s => s.problem).map(s => `${s.name || host(s.base)}: ${s.problem}`).join(' ')}</p>}
+      {!draft && <div className="srvkey">
+        <input className="inp mono" type="password" autoComplete="off" spellCheck={false} aria-label={T.quick} placeholder={T.quick} onChange={e => byKey(e.target.value)} />
+        <button className="btn ghost sm" type="button" title="build.nvidia.com" onClick={() => api.open(PRESETS.find(p => p.id === 'nvidia')!.keys!)}>{T.nvidiaKey}</button>
+      </div>}
+      {!draft && odd && <p className="muted note" role="status">{T.odd}</p>}
       {!draft && <button className="btn ghost" onClick={() => open(blank())}><Ic n="grow" sw={1.8} size={14} />{T.add}</button>}
       {draft && (
         <div className="card srvform">
@@ -158,10 +177,11 @@ export function ServersCard({ L, providers, active, onUse, onChange }: { L: 'tr'
           </label>
           <p className="muted note">{isCloud ? T.cloudHint : T.lanHint}</p>
           {host(draft.base) === 'openrouter.ai' && <p className="muted note">{T.freeHint}</p>}
+          {host(draft.base) === 'integrate.api.nvidia.com' && <p className="muted note">{T.nvidiaHint}</p>}
           {probe && <p className={'note ' + (probe.ok ? 'okt' : 'bad')}>{probe.ok ? T.ok(probe.models.length) : probe.error}{probe.ok && probe.error ? ' ' + probe.error : ''}</p>}
           {err && <p className="note bad">{err}</p>}
           <div className="srvbtns">
-            <button className="btn ghost sm" disabled={busy || draft.base.length < 10} onClick={test}>{busy ? T.testing : T.test}</button>
+            <button className="btn ghost sm" disabled={busy || draft.base.length < 10} onClick={() => test()}>{busy ? T.testing : T.test}</button>
             <span className="sp" />
             <button className="btn ghost sm" onClick={() => setDraft(null)}>{T.cancel}</button>
             <button className="btn sm" disabled={busy || draft.base.length < 10} onClick={save}>{T.save}</button>

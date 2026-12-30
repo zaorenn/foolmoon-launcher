@@ -9,8 +9,11 @@
 //! every other app's notifications too once the user allows all of them; in memory only, the
 //! newest 100, gone when FoolMoon closes or reading is turned off.
 //!
-//! Answering: there is no public API for sending as the user, so FoolMoon does what the user would
-//! do with the keyboard: bring the app forward, open the chat with the app's own search shortcut
+//! Answering a notification never touches the keyboard: it goes through the app itself (toast.rs), the paired phone or not at all
+//! (inbox.rs).
+//!
+//! Writing to somebody on request ("write to Ece on WhatsApp", MoonAgent only): there is no public API for sending as the user, so
+//! FoolMoon does what the user would do with the keyboard: bring the app forward, open the chat with the app's own search shortcut
 //! (Ctrl+F in WhatsApp, Ctrl+K in Discord), type the text and press Enter. MoonAgent always shows
 //! the exact text and chat in the notch and waits for the user to allow it. If the window in front
 //! changes on the way, it stops before sending anything.
@@ -187,9 +190,6 @@ fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh
                 way = crate::inbox::Way::App(w, t.clone());
             }
         }
-        if !m.reply {
-            by_keys(&mut m, &mut way);
-        }
         // a chat's message that just came is a card in the notch; the rest wait in its list
         let show = fresh && chat_app(&a).is_some() && crate::notes::now().saturating_sub(time) < 120_000;
         crate::notices::mark(&mut m);
@@ -200,14 +200,6 @@ fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh
             note_away(&m);
         }
         crate::inbox::add(handle, m, way, show);
-    }
-}
-
-/// WhatsApp and Discord can be answered with their own search when the notification itself takes no answer.
-pub(crate) fn by_keys(m: &mut Message, way: &mut crate::inbox::Way) {
-    if matches!(chat_app(&m.app), Some("WhatsApp" | "Discord")) && !m.from.is_empty() {
-        m.reply = true;
-        *way = crate::inbox::Way::Keys;
     }
 }
 
@@ -469,10 +461,8 @@ fn uia_loop(app: &tauri::AppHandle, gen: u64) {
                 std::thread::sleep(Duration::from_millis(250));
                 if let Ok(lines) = toast_lines(h) {
                     if let Some((a, from, text)) = parse_toast(&lines) {
-                        if let Some(mut m) = file(&a, &from, &text) {
-                            let mut way = crate::inbox::Way::None;
-                            by_keys(&mut m, &mut way);
-                            notify(app, m, way);
+                        if let Some(m) = file(&a, &from, &text) {
+                            notify(app, m, crate::inbox::Way::None);
                         }
                         last = Some(h.0 as isize);
                     }

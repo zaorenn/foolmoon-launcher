@@ -61,6 +61,7 @@ test('grain has the same clearness to pull as every other material', async ({ pa
   await wear(page);
   await open(page, 'settings', { size: [1000, 900] });
   await toPage(page, 'Appearance');
+  await page.getByRole('button', { name: 'Advanced' }).click();
   const s = page.locator('.st-slide', { hasText: 'Clear' }).locator('input');
   await expect(s).toHaveValue('0');
   await s.fill('40');

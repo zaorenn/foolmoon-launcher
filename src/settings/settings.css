@@ -475,6 +475,8 @@ nav>*:not(.liquidsel){position:relative;z-index:1}
 .srvform .inp{flex:1;min-width:0}
 .srvform .inp.mono{font:var(--f2) var(--mono)}
 .srvform .note{margin:2px 0}
+.srvkey{display:flex;gap:8px;margin:0 0 12px}
+.srvkey .inp{flex:1;min-width:0}
 .srvbtns{display:flex;align-items:center;gap:8px}
 .srvbtns .sp{flex:1}
 .okt{color:var(--ok)}

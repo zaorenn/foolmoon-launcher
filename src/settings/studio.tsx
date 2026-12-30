@@ -1,10 +1,8 @@
 import { toLuna, useLuna } from '../ui/luna';
-import { TEXT as LUNA_T } from '../i18n/settings/luna';
-import './luna.css';
 import { useRef, useState, type CSSProperties } from 'react';
 import { packs, store, type Pack } from '../ui/bridge';
-import { choice, isGlass, notchChoice, readTheme, themePack, type Look } from '../ui/look';
-import { LIQUID, MATERIALS, clearest, cssVars, finishOf, resolve, type Finish, type MaterialId, type Resolved } from '../ui/material';
+import { choice, kindOf, notchChoice, readTheme, themePack, type Look } from '../ui/look';
+import { MATERIALS, clearest, cssVars, finishOf, resolve, type Finish, type MaterialId, type Resolved } from '../ui/material';
 import { Ic } from '../ui/icons';
 import { Logo } from '../ui/logo';
 import { TEXT, wordOf } from '../i18n/settings/studio';
@@ -114,7 +112,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
   pickTheme: (v: string) => Promise<void>;
   flash: (t: string, bad?: boolean) => void;
 }) {
-  const T = TEXT[L], LT = LUNA_T[L], luna = useLuna();
+  const T = TEXT[L], luna = useLuna();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
@@ -143,19 +141,17 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
     <section className="studio" aria-label={T.title}>
       <div className="st-head"><h2>{T.title}</h2><p>{T.sub}</p></div>
 
-      <div className="st-mats" role="radiogroup" aria-label={T.title}>
-        {MATERIALS.filter(m => LIQUID.includes(m) === isGlass(look)).map(m => {
+      {kindOf(look) !== 'grain' && <div className="st-mats" role="radiogroup" aria-label={T.title}>
+        {MATERIALS.filter(m => kindOf({ material: m }) === kindOf(look)).map(m => {
           const x = resolve({ ...now, material: m, finish: { angle: look.finish.angle }, stone: m === look.material ? now.stone : '' });
-          const shut = m === 'grain' && !luna;
           return (
-            <button key={m} role="radio" aria-checked={look.material === m} className={'st-mat' + (look.material === m ? ' on' : '')} title={shut ? LT.locked : undefined} onClick={() => (shut ? toLuna() : pick(m))}>
-              <span className="st-chip" style={vars(x)}><i /></span><span>{T[wordOf(m)]}{shut && <i className="lunamark"><Ic n="moon" sw={2.4} size={9} /></i>}</span>
+            <button key={m} role="radio" aria-checked={look.material === m} className={'st-mat' + (look.material === m ? ' on' : '')} onClick={() => pick(m)}>
+              <span className="st-chip" style={vars(x)}><i /></span><span>{T[wordOf(m)]}</span>
             </button>
           );
         })}
-      </div>
+      </div>}
 
-      {look.material === 'grain' && !luna && <p className="muted">{LT.ended}</p>}
       <div className="st-tune">
         <Light value={Math.round(f.angle)} label={T.light} hint={T.lightSub} onChange={angle => set({ angle })} />
         <div className="st-slides">
@@ -175,7 +171,7 @@ export function StudioCard({ L, theme, look, onLook, pickTheme, flash }: {
 
       <div className="grp">{T.looks}</div>
       <div className="st-looks">
-        {PRESETS.filter(p => LIQUID.includes(p.look.material!) === isGlass(look)).map(p => {
+        {PRESETS.filter(p => kindOf(p.look as Look) === kindOf(look)).map(p => {
           const l = { ...look, ...p.look } as Look, x = resolve(choice(l, { base: p.base, colors: {} })), n = resolve(notchChoice(l, { base: p.base, colors: {} }));
           return (
             <button key={p.id} className="st-look" onClick={() => use(p)}>

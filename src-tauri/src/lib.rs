@@ -774,7 +774,7 @@ pub fn run() {
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
-            chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
+            chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
@@ -800,7 +800,7 @@ pub fn run() {
             cmd::agent::skills_import, cmd::agent::skills_folder, cmd::agent::agents_list, cmd::agent::agent_install, cmd::agent::agent_choose, cmd::agent::media_thumb, cmd::agent::agent_prompt, cmd::agent::agent_cancel,
             cmd::agent::agent_permission, cmd::agent::moon_detect, cmd::agent::moon_reset, cmd::agent::moon_warm, cmd::agent::voice_warm, cmd::agent::chats_list, cmd::agent::chats_find, cmd::agent::chat_pick, cmd::agent::chat_paste,
             cmd::agent::chat_open, cmd::agent::chat_new, cmd::agent::chat_delete, cmd::agent::chat_rename, cmd::agent::chat_pin, cmd::agent::chat_view,
-            cmd::agent::chat_window, cmd::agent::chat_take_back, cmd::agent::chat_export, cmd::agent::message_send, cmd::agent::messages_list,
+            cmd::agent::chat_window, cmd::agent::chat_take_back, cmd::agent::chat_export, cmd::agent::messages_list,
             inbox::inbox_list, inbox::inbox_reply, inbox::inbox_press, inbox::inbox_open, inbox::inbox_dismiss, inbox::inbox_clear, inbox::inbox_later, notices::notices, notices::notices_quiet, notices::notices_close, notices::notices_later, phone::phone_state, phone::phone_icons, phone::phone_send, phone::phone_ask, page::page_send, phone::device_do,
             cmd::agent::notes_list, cmd::agent::note_save, cmd::agent::note_delete, cmd::agent::todos_list, cmd::agent::todo_save,
             cmd::agent::todo_delete, cmd::agent::memory_list, cmd::agent::memory_delete, cmd::agent::memory_clear, cmd::agent::moon_intro,

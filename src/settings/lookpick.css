@@ -1,0 +1,24 @@
+/* The look in three questions: which moon, made of what, and what the light falls on */
+.lp{display:flex;flex-direction:column;gap:18px;margin:0 0 30px}
+.lp .seg{align-self:flex-start}
+.lp-q{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+.lp-q>b,.lp-h{font-size:var(--f3);font-weight:600}
+.gk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.gk>button{display:flex;flex-direction:column;gap:4px;padding:9px 9px 14px;border:0;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-1);text-align:left;outline-offset:3px}
+.gk>button.on{box-shadow:var(--raise-1),0 0 0 2px var(--acc)}
+.gk b{display:flex;align-items:center;gap:6px;margin:8px 7px 0;font-size:var(--f4);font-weight:600}
+.gk small{margin:0 7px;font-size:var(--f2);line-height:1.45;color:var(--ink2)}
+.gk-face{display:grid;place-items:center;height:112px;border-radius:calc(var(--r4) - 5px);overflow:hidden;background:#20304e center/cover no-repeat;background-image:radial-gradient(50% 80% at 78% 22%,#ff9a62,transparent 70%),radial-gradient(60% 90% at 18% 80%,#2f7ad0,transparent 72%)}
+.gk-face>span{width:64%;height:62px;border-radius:20px}
+.gk-stone{background:var(--sheen),var(--grain-img),var(--stone);box-shadow:inset 0 0 0 1px var(--line),0 6px 18px rgb(0 0 0 / .3)}
+.gk-film{box-shadow:inset 0 0 0 1px rgb(255 255 255 / .08),0 6px 18px rgb(0 0 0 / .3)}
+.lp-sc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.lp-sc button{display:flex;flex-direction:column;gap:7px;padding:0;border:0;background:none;font-size:var(--f2);color:var(--ink2);text-align:left}
+.lp-sc button:hover,.lp-sc .on{color:var(--ink)}
+.lp-sc .on{font-weight:600}
+.lp-sc i{display:block;width:100%;aspect-ratio:16/10;border-radius:var(--r3);box-shadow:inset 0 0 0 1px rgb(255 255 255 / .07);transition:box-shadow var(--d2) var(--out)}
+.lp-sc .on i{box-shadow:0 0 0 2px var(--stone),0 0 0 4px var(--acc)}
+.lp.brief{gap:9px;margin:0}
+.lp.brief .seg{align-self:stretch}
+.lp.brief .seg button{flex:1;justify-content:center}
+@media (max-width:760px){.gk{grid-template-columns:1fr}.lp-sc{grid-template-columns:repeat(2,minmax(0,1fr))}}

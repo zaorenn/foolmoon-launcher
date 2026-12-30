@@ -28,3 +28,9 @@
 .luna-load small{color:var(--ink2);font-size:var(--f3)}
 /* a small moon on what needs it */
 .lunamark{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:5px;border-radius:50%;background:var(--acc);color:var(--on-acc);vertical-align:-2px}
+.luna-buy{display:flex;flex-direction:column;gap:6px;margin:0 0 26px;padding:18px 20px;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-1)}
+.luna-buy>b{font-size:var(--f4);font-weight:600}
+.luna-buy p{margin:0;font-size:var(--f2);line-height:1.5;color:var(--ink2)}
+.luna-buy>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.luna-buy .btn{height:auto;min-height:40px;padding:9px 18px}
+.luna-buy .btn small{margin-left:8px;font-size:var(--f1,12px);opacity:.8}

@@ -118,9 +118,6 @@ fn read() -> Rules {
                 Way::None
             }
         };
-        if l.way == Way::None {
-            crate::messages::by_keys(&mut l.m, &mut l.way);
-        }
     }
     r
 }

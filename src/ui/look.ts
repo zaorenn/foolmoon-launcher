@@ -231,16 +231,23 @@ const GLASS_NOTCH: Look['notch'][] = ['glass', 'perch'];
 /** What the notch may be made of beside windows of glass, or of anything else. */
 export const notchFits = (n: Look['notch'], glass: boolean) => n === 'minimal' || GLASS_NOTCH.includes(n) === glass;
 export const oneKind = (l: Look): Look => (notchFits(l.notch, isGlass(l)) ? l : { ...l, notch: isGlass(l) ? 'glass' : 'pill' });
-/** What changes to go over to glass, or to a theme: what was worn there last, else its usual kind in the same tone. */
-export function toKind(l: Look, glass: boolean, onlyLook = false): Partial<Look> {
-  if (isGlass(l) === glass) return {};
-  const { material, stone, finish, notch, notchColor } = l;
-  if (!onlyLook) keep(glass ? 'kind.theme' : 'kind.glass', JSON.stringify({ material, stone, finish, notch, notchColor }));
+/** What everything is made of, as one is asked for it: stone (any solid material), liquid glass, or grain. */
+export type Kind = 'stone' | 'glass' | 'grain';
+export const KINDS: readonly Kind[] = ['stone', 'glass', 'grain'];
+export const kindOf = (l: Pick<Look, 'material'>): Kind => (isGlass(l) ? 'glass' : l.material === 'grain' ? 'grain' : 'stone');
+/** What changes to go over to another kind, the notch with it: what was worn there last, else the kind's usual in the same tone. */
+export function toKind(l: Look, kind: Kind, onlyLook = false): Partial<Look> {
+  const from = kindOf(l);
+  if (from === kind) return {};
+  const { material, stone, finish, notch, notchColor } = l, key = (k: Kind) => (k === 'stone' ? 'kind.theme' : 'kind.' + k);
+  if (!onlyLook) keep(key(from), JSON.stringify({ material, stone, finish, notch, notchColor }));
   const day = resolve({ base: 'blood', material, stone, finish }).tokens.light, angle = finish.angle === undefined ? {} : { angle: finish.angle };
-  const usual: Partial<Look> = glass ? { material: day ? 'crystal' : 'glass', stone: '', finish: angle, notch: 'glass' } : { material: day ? 'ceramic' : 'moonstone', stone: '', finish: angle, notch: LOOK.notch, notchColor: '' };
+  const usual: Partial<Look> = kind === 'glass' ? { material: day ? 'crystal' : 'glass', stone: '', finish: angle, notch: 'glass' }
+    : kind === 'grain' ? { material: 'grain', stone: '', finish: angle, notch: 'grain', notchColor: '' }
+    : { material: day ? 'ceramic' : 'moonstone', stone: '', finish: angle, notch: LOOK.notch, notchColor: '' };
   try {
-    const was = upgrade(JSON.parse(localStorage.getItem(glass ? 'fm.kind.glass' : 'fm.kind.theme') || 'null'));
-    if (was.material && LIQUID.includes(was.material) === glass) return { ...usual, ...was };
+    const was = upgrade(JSON.parse(localStorage.getItem('fm.' + key(kind)) || 'null'));
+    if (was.material && kindOf(was as Look) === kind) return { ...usual, ...was };
   } catch { /* nothing kept that can be read */ }
   return usual;
 }

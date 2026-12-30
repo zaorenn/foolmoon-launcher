@@ -2,7 +2,7 @@
 
 export const TEXT = {
   tr: {
-    change: 'Görünümü değiştir', looks: 'Hazır görünümler', often: 'Sık kullanılanlar', set: 'Ayarla', more: (t: string) => `${t}: bütün ayarları`,
+    change: 'Görünümü değiştir', often: 'Sık kullanılanlar', set: 'Ayarla', more: (t: string) => `${t}: bütün ayarları`,
     weight: 'FoolMoon ne kadar yer kaplasın?', uses: (mb: number) => `şu an ${mb} MB`,
     w: { light: 'Hafif', mid: 'Dengeli', full: 'Tam' } as Record<string, string>,
     wSub: {
@@ -18,7 +18,7 @@ export const TEXT = {
     rest: 'Diğer genel ayarlar',
   },
   en: {
-    change: 'Change the look', looks: 'Ready looks', often: 'Used most', set: 'Set up', more: (t: string) => `${t}: all settings`,
+    change: 'Change the look', often: 'Used most', set: 'Set up', more: (t: string) => `${t}: all settings`,
     weight: 'How much may FoolMoon take?', uses: (mb: number) => `${mb} MB now`,
     w: { light: 'Light', mid: 'Balanced', full: 'Full' } as Record<string, string>,
     wSub: {

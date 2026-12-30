@@ -1,16 +1,14 @@
-// Settings' first page: the desktop as it is now, ready looks one press away, how much FoolMoon may
+// Settings' first page: the desktop as it is now, its look in two questions, how much FoolMoon may
 // take of this PC, and the ten switches most people come here for. Everything else is one page further.
-import { toLuna } from '../ui/luna';
-import { lunaOpen } from '../ui/look';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, type DockLook, type PhoneState, type Settings } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { pref, readTheme, resolveLook, type Look } from '../ui/look';
+import { pref, readTheme, type Kind, type Look } from '../ui/look';
 import { TEXT } from '../i18n/settings/home';
 import { Toggle } from './field';
 import { DeskStage, useWallpaper } from './stage';
-import { PRESETS, type Preset } from './studio';
+import { LookBrief } from './lookpick';
 import './home.css';
 
 type Page = 'market' | 'look' | 'notch' | 'dock' | 'widgets' | 'call' | 'devices' | 'notices' | 'voice' | 'keys' | 'general';
@@ -30,9 +28,9 @@ export const weightOf = (s: Settings, look: Look): Weight | '' => (Object.keys(W
   return look.anim === w.anim && !s.pet_off === w.pet && !!s.widgets === w.widgets && (w.wake === null || !!s.wake_word === w.wake) && idle;
 }) ?? '';
 
-export function Home({ L, s, setS, save, look, upd, theme, pickTheme, winkey, setWinkey, go, flash }: {
+export function Home({ L, s, setS, save, look, upd, theme, pickTheme, wearKind, winkey, setWinkey, go, flash }: {
   L: 'tr' | 'en'; s: Settings; setS: (s: Settings) => void; save: (s: Settings) => unknown; look: Look; upd: (p: Partial<Look>) => void;
-  theme: string; pickTheme: (v: string) => Promise<void>; winkey: boolean; setWinkey: (v: boolean) => void; go: (p: Page) => void; flash: (t: string, bad?: boolean) => void;
+  theme: string; pickTheme: (v: string) => Promise<void>; wearKind: (k: Kind) => void; winkey: boolean; setWinkey: (v: boolean) => void; go: (p: Page) => void; flash: (t: string, bad?: boolean) => void;
 }) {
   const T = TEXT[L], wall = useWallpaper();
   const [ws, setWs] = useState<Ws | null>(null);
@@ -54,8 +52,6 @@ export function Home({ L, s, setS, save, look, upd, theme, pickTheme, winkey, se
     if (!!s.widgets !== w.widgets) invoke('widgets_show', { on: w.widgets }).catch(() => {});
     save({ ...s, pet_off: !w.pet, widgets: w.widgets, engines_idle: w.idle, ...(w.wake === null ? {} : { wake_word: w.wake }) });
   };
-  const wear = async (p: Preset) => { if (p.look.material === 'grain' && !lunaOpen()) { toLuna(); return; } await pickTheme(p.base); upd(p.look); };
-  const worn = (p: Preset) => theme === p.base && look.material === p.look.material && (look.accent || '') === (p.look.accent || '') && (look.stone || '') === (p.look.stone || '');
   const dock = (on: boolean) => { if (ws) setWs({ ...ws, dock: { ...ws.dock, enabled: on } }); invoke<Ws>('winshell_set_dock', { patch: { enabled: on } }).then(setWs, e => { flash(String(e), true); invoke<Ws>('winshell_status').then(setWs, () => {}); }); };
   const call = (on: boolean) => { setS({ ...s, call: on }); invoke('call_switch', { on }).catch(() => { setS({ ...s, call: !on }); flash(T.callFail, true); }); };
   const tile = (icon: string, title: string, sub: string, on: boolean | null, change: (v: boolean) => void, page: Page, off = false) => (
@@ -72,9 +68,7 @@ export function Home({ L, s, setS, save, look, upd, theme, pickTheme, winkey, se
           <span className="hm-chg"><Ic n="palette" sw={1.8} size={15} />{T.change}</span>
         </button>
         <div className="hm-side">
-          <div className="hm-looks" role="group" aria-label={T.looks}>
-            {PRESETS.map(p => { const c = resolveLook(p.look, p.base); return <button key={p.id} className={worn(p) ? 'on' : ''} aria-pressed={worn(p)} title={p.name} aria-label={p.name} onClick={() => wear(p)} style={{ ['--a' as string]: c.acc, ['--b' as string]: c.stone }}><i /></button>; })}
-          </div>
+          <LookBrief L={L} theme={theme} look={look} onMoon={pickTheme} onKind={wearKind} />
           <div className="hm-wt">
             <div className="hm-wh"><b>{T.weight}</b>{mb !== null && <small>{T.uses(mb)}</small>}</div>
             <div className="seg" role="radiogroup" aria-label={T.weight}>{(['light', 'mid', 'full'] as Weight[]).map(k => <button key={k} role="radio" aria-checked={now === k} className={now === k ? 'on' : ''} onClick={() => weigh(k)}>{T.w[k]}</button>)}</div>

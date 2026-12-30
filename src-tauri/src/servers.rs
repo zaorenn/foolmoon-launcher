@@ -1,5 +1,5 @@
 //! Model servers the user adds by address: LM Studio or Ollama on another computer in the house,
-//! or a hosted service with the user's own key (OpenAI, OpenRouter, Groq, Gemini, Anthropic,
+//! or a hosted service with the user's own key (OpenAI, OpenRouter, NVIDIA, Groq, Gemini, Anthropic,
 //! DeepSeek, Mistral, or anything else that speaks the OpenAI chat API).
 //!
 //! The list is kept in servers.json next to the settings. Keys are kept in Windows Credential
@@ -205,7 +205,7 @@ pub fn agent_for(base: &str, total: Duration) -> ureq::Agent {
 /// Chat models only: services list their speech, image and embedding models too.
 fn is_chat(id: &str) -> bool {
     let l = id.to_lowercase();
-    !["embed", "whisper", "rerank", "tts", "dall-e", "moderation", "audio", "realtime", "transcribe", "image", "imagen", "veo", "davinci", "babbage", "aqa"].iter().any(|w| l.contains(w))
+    !["embed", "whisper", "rerank", "tts", "dall-e", "moderation", "audio", "realtime", "transcribe", "image", "imagen", "veo", "davinci", "babbage", "aqa", "nvclip", "retriever", "guard", "-pii", "detector", "calibration", "riva-", "starcoder"].iter().any(|w| l.contains(w))
 }
 
 /// What a service's error answer says, without its JSON around it: OpenAI's, Anthropic's and
@@ -262,6 +262,18 @@ fn key_check(base: &str) -> Option<String> {
     base.contains("openrouter.ai").then(|| format!("{base}/key"))
 }
 
+/// Whether the key opens the service, where neither the list nor a page of its own says so: NVIDIA gives its list to anyone. A message
+/// with nothing in it is turned down for the key before it is for being empty, so nothing is used up.
+fn key_refused(base: &str, key: &str) -> Option<String> {
+    if !base.contains("integrate.api.nvidia.com") {
+        return None;
+    }
+    let body = serde_json::json!({ "model": "z-ai/glm-5.3-flash", "messages": [], "max_tokens": 1 });
+    let mut r = agent_for(base, Duration::from_secs(8)).post(&format!("{base}/chat/completions")).header("Authorization", &format!("Bearer {key}")).send_json(&body).ok()?;
+    let code = r.status().as_u16();
+    matches!(code, 401 | 403).then(|| probe_error(code, &r.body_mut().read_to_string().unwrap_or_default()))
+}
+
 /// Whether a listed model can call tools, where the service says so (OpenRouter does): without them MoonAgent can only talk.
 fn uses_tools(m: &Value) -> bool {
     m["supported_parameters"].as_array().is_none_or(|p| p.iter().any(|x| x == "tools"))
@@ -315,12 +327,16 @@ pub fn probe(base: &str, key: Option<&str>) -> Probe {
             models.sort();
             // what costs nothing first, so it is not lost among hundreds
             models.sort_by_key(|m| !costs_nothing(m));
-            if let Some(url) = key_check(&base) {
+            let nvidia = base.contains("integrate.api.nvidia.com");
+            if key_check(&base).is_some() || nvidia {
                 let Some(k) = key.filter(|k| !k.is_empty()) else {
                     return Probe { ok: false, models: vec![], error: t("Bu servis bir API anahtarı istiyor.", "This service needs an API key.") };
                 };
+                if let Some(error) = key_refused(&base, k) {
+                    return Probe { ok: false, models: vec![], error };
+                }
                 // only a refusal counts: a key check that can't be reached leaves the list as it is
-                if let Ok(mut r) = agent_for(&base, Duration::from_secs(8)).get(&url).header("Authorization", &format!("Bearer {k}")).call() {
+                if let Some(Ok(mut r)) = key_check(&base).map(|url| agent_for(&base, Duration::from_secs(8)).get(&url).header("Authorization", &format!("Bearer {k}")).call()) {
                     let code = r.status().as_u16();
                     if matches!(code, 401 | 403) {
                         let body = r.body_mut().read_to_string().unwrap_or_default();
@@ -485,6 +501,7 @@ mod tests {
     fn only_chat_models_are_listed() {
         assert!(is_chat("gpt-4.1-mini") && is_chat("qwen/qwen3-8b") && is_chat("claude-sonnet-4-5"));
         assert!(!is_chat("text-embedding-3-small") && !is_chat("whisper-1") && !is_chat("gpt-4o-mini-tts") && !is_chat("dall-e-3"));
+        assert!(is_chat("qwen/qwen4-35b-a3b") && !is_chat("nvidia/llama-3.2-nemoretriever-1b-vlm-embed-v1") && !is_chat("nvidia/llama-3.1-nemotron-safety-guard-8b-v3"));
     }
 
     #[test]
@@ -560,6 +577,7 @@ mod tests {
             ("xAI", "https://api.x.ai/v1", "grok-4"),
             ("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
             ("Mistral", "https://api.mistral.ai/v1", "mistral-medium-latest"),
+            ("NVIDIA", "https://integrate.api.nvidia.com/v1", "z-ai/glm-5.3-flash"),
         ];
         let mut wrong = Vec::new();
         for (name, base, model) in services {

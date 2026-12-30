@@ -3168,11 +3168,11 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
         }).ok_or_else(|| t("Not boş.", "Empty note."))),
         Intent::Reply(text) => {
             // Only right after a message came in; otherwise it is probably meant for the model.
-            let m = crate::messages::recent(None).into_iter().find(|m| m.time + 15 * 60_000 > crate::notes::now() && !m.from.is_empty())?;
+            let m = crate::inbox::newest(crate::notes::now().saturating_sub(15 * 60_000))?;
             let title = format!("{} → {}: “{}”", m.app, m.from, text);
             let args = serde_json::json!({"app": m.app, "chat": m.from, "text": text});
             let r = if crate::moon::ask_for("send_message", &format!("reply_{}", m.id), &title, "execute", &args) {
-                crate::messages::send(&m.app, &m.from, &text, tr)
+                tauri::async_runtime::block_on(crate::inbox::inbox_reply(app?.clone(), m.id, text)).map(|()| t("Gönderildi.", "Sent."))
             } else {
                 Err(t("Gönderilmedi.", "Not sent."))
             };

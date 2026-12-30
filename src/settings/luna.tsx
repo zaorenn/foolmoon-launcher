@@ -9,10 +9,17 @@ import { LunaModel } from './lunamodel';
 import { TEXT } from '../i18n/settings/luna';
 import './luna.css';
 
+type Plan = { plan: 'month' | 'year'; amount: number; currency: string };
+const price = (L: 'tr' | 'en', p: Plan, by = 1) => new Intl.NumberFormat(L === 'tr' ? 'tr-TR' : 'en-US', { style: 'currency', currency: p.currency }).format(p.amount / 100 / by);
+
 export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'moon' | 'account' | 'keys') => void }) {
   const T = TEXT[L];
   const [s, setS] = useState<LunaState | null>(null), [code, setCode] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState(false), [made, setMade] = useState('');
   useEffect(() => { invoke<LunaState>('luna_state').then(setS).catch(() => {}); const off = on<LunaState>('luna', setS); return () => { off.then(f => f()); }; }, []);
+  // what it costs is asked of whoever sells it; without an answer nothing is offered
+  const [plans, setPlans] = useState<Plan[]>([]), [paying, setPaying] = useState(false);
+  useEffect(() => { invoke<Plan[]>('luna_plans').then(p => { if (Array.isArray(p)) setPlans(p); }).catch(() => {}); }, []);
+  const pay = async (plan: string | null) => { setErr(''); setSaid(''); setPaying(true); try { await invoke('luna_pay', { plan }); setSaid(plan ? T.paying : ''); } catch (x) { setErr(String(x)); } setPaying(false); };
   const use = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setSaid(''); setBusy(true);
     try { setS(await invoke<LunaState>('luna_use', { code })); setCode(''); setSaid(T.opened); } catch (x) { setErr(String(x)); }
@@ -25,8 +32,15 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
   return (
     <div className="lunap">
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
-        {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : T.soon}</p>}</div></div>
+        {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : plans.length ? T.off : T.soon}</p>}</div></div>
       <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => { go(page); if (page === 'moon') setTimeout(() => document.querySelector('.acct')?.scrollIntoView({ block: 'center' }), 300); }}>{T.see}</button></li>)}</ul>
+      {s && !s.forever && !s.paid && plans.length > 0 && (
+        <section className="luna-buy" aria-label={T.buyT}>
+          <b>{T.buyT}</b><p>{s.account ? T.buySub : <>{T.signInBuy} <button type="button" className="link" onClick={() => go('account')}>{T.toAccount}</button></>}</p>
+          <div>{plans.map(p => <button key={p.plan} type="button" className={'btn' + (p.plan === 'year' ? '' : ' ghost')} disabled={paying || !s.account} onClick={() => pay(p.plan)}><b>{p.plan === 'year' ? T.yearly(price(L, p)) : T.monthly(price(L, p))}</b>{p.plan === 'year' && <small>{T.each(price(L, p, 12))}</small>}</button>)}</div>
+        </section>
+      )}
+      {s?.paid && <div className="luna-buy"><b>{T.member}</b><p>{T.memberSub}</p><div><button type="button" className="btn ghost" disabled={paying} onClick={() => pay(null)}>{T.manage}</button></div></div>}
       {s && <LunaModel L={L} has={s.has} />}
       {s && !s.forever && (
         <form className="luna-code" onSubmit={use}>

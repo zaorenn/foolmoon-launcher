@@ -7,11 +7,6 @@
 .hm-chg{position:absolute;right:12px;top:12px;display:flex;align-items:center;gap:7px;height:32px;padding:0 13px;border-radius:16px;background:rgb(12 10 12 / .72);color:#fff;font:600 var(--f2) var(--font);box-shadow:0 4px 16px rgb(0 0 0 / .35);transition:background var(--d2)}
 .hm-desk:hover .hm-chg{background:var(--acc);color:var(--on-acc)}
 .hm-side{display:flex;flex-direction:column;justify-content:space-between;gap:16px;min-width:0}
-.hm-looks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px}
-.hm-looks button{position:relative;aspect-ratio:1;max-width:46px;padding:0;border:0;border-radius:50%;background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--b) 72%,#fff) 0,var(--b) 58%);box-shadow:var(--raise-2);transition:transform var(--d2) var(--out)}
-.hm-looks button i{position:absolute;inset:0;border-radius:50%;background:var(--a);clip-path:circle(50% at 82% 50%);mask:radial-gradient(circle at 12% 50%,transparent 58%,#000 59%)}
-.hm-looks button:hover{transform:scale(1.13)}
-.hm-looks .on{box-shadow:0 0 0 2px var(--stone,#191617),0 0 0 4px var(--acc)}
 .hm-wt{display:flex;flex-direction:column;gap:10px}
 .hm-wh{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .hm-wh b{font:600 var(--fr) var(--font)}

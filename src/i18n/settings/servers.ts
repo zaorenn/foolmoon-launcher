@@ -3,7 +3,8 @@
 export const TEXT = {
   tr: {
     title: 'Başka bir bilgisayar ya da kendi API anahtarın',
-    lead: 'Evdeki başka bir bilgisayarda LM Studio ya da Ollama açıksa onun adresini yaz; OpenAI, Anthropic, Gemini, OpenRouter, Groq gibi bir servisi kullanmak için türünden onu seçip anahtarını gir.',
+    lead: 'Evdeki başka bir bilgisayarda LM Studio ya da Ollama açıksa onun adresini yaz; NVIDIA, OpenAI, Anthropic, Gemini, OpenRouter, Groq gibi bir servisi kullanmak için türünden onu seçip anahtarını gir.',
+    quick: 'API anahtarını buraya yapıştır, gerisi kendiliğinden olsun', nvidiaKey: 'NVIDIA’dan ücretsiz anahtar al', odd: 'Bu anahtarın hangi servisten olduğu yazılışından anlaşılmıyor. «Sunucu ekle»den türünü seç.', nvidiaHint: 'NVIDIA’nın ücretsiz anahtarı denemek içindir ve dakikadaki istek sayısı sınırlıdır; dolunca biraz bekle.',
     add: 'Sunucu ekle', kind: 'Tür', name: 'Ad', base: 'Adres', key: 'API anahtarı', keySaved: 'Kayıtlı (değiştirmek için yaz)', keyNone: 'Gerekmiyorsa boş bırak', keyPaste: 'Servisten aldığın anahtarı yapıştır', keyDrop: 'Anahtarı kaldır', keyDropped: 'Kaydedince kaldırılacak', getKey: 'Anahtar al',
     model: 'Model', modelAuto: 'Listeden seç ya da yaz', modelType: 'Model adını yaz', test: 'Bağlantıyı dene', testing: 'Deneniyor…', save: 'Kaydet', cancel: 'Vazgeç',
     ok: (n: number) => n ? `Bağlandı · ${n} model` : 'Bağlandı', use: 'Kullan', inUse: 'Kullanılıyor', edit: 'Düzenle', remove: 'Kaldır', sure: 'Kaldırılsın mı?',
@@ -15,7 +16,8 @@ export const TEXT = {
   },
   en: {
     title: 'Another computer, or your own API key',
-    lead: 'If LM Studio or Ollama runs on another computer at home, enter its endpoint; to use a service such as OpenAI, Anthropic, Gemini, OpenRouter or Groq, pick it under Type and enter your key.',
+    lead: 'If LM Studio or Ollama runs on another computer at home, enter its endpoint; to use a service such as NVIDIA, OpenAI, Anthropic, Gemini, OpenRouter or Groq, pick it under Type and enter your key.',
+    quick: 'Paste an API key here and the rest is done for you', nvidiaKey: 'Get a free key from NVIDIA', odd: 'Which service this key is from cannot be told by its looks. Pick the type under “Add a server”.', nvidiaHint: 'NVIDIA’s free key is meant for trying things out and allows only so many requests a minute; when it is full, wait a little.',
     add: 'Add a server', kind: 'Type', name: 'Name', base: 'Endpoint', key: 'API key', keySaved: 'Saved (type to replace)', keyNone: 'Leave empty if none is needed', keyPaste: 'Paste the key from the service', keyDrop: 'Remove the key', keyDropped: 'Removed when you save', getKey: 'Get a key',
     model: 'Model', modelAuto: 'Pick from the list or type', modelType: 'Type the model’s name', test: 'Test connection', testing: 'Testing…', save: 'Save', cancel: 'Cancel',
     ok: (n: number) => n ? `Connected · ${n} models` : 'Connected', use: 'Use', inUse: 'In use', edit: 'Edit', remove: 'Remove', sure: 'Remove it?',

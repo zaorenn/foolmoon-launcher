@@ -3,6 +3,8 @@ export const TEXT = {
   tr: {
     page: 'Luna', title: 'Luna', sub: 'FoolMoon’un en özenli görünümleri, hareketleri ve yeni özellikleri.',
     soon: 'Luna henüz satışta değil. Kodun varsa buradan açabilirsin.',
+    off: 'Luna kapalı.', buyT: 'Tek üyelik, hepsi içinde', buySub: 'Ödeme tarayıcında, Polar’ın sayfasında yapılır; kart bilgin FoolMoon’a hiç gelmez. İstediğin an bırakırsın, dönemin sonuna kadar açık kalır.', signInBuy: 'Üyelik hesabına bağlanır. Önce giriş yap.',
+    monthly: (p: string) => `Aylık ${p}`, yearly: (p: string) => `Yıllık ${p}`, each: (p: string) => `ayda ${p}`, paying: 'Ödeme sayfası tarayıcında açıldı. Bitince Luna burada kendiliğinden açılır.', member: 'Üyesin, teşekkürler', memberSub: 'Kartını değiştirmek, faturalarını görmek ya da üyeliği bırakmak için.', manage: 'Üyeliğimi yönet',
     on: 'Luna açık', forever: 'Luna hesabında süresiz açık.', days: (n: number) => `${n} gün kaldı`, hours: (n: number) => `${n} saat kaldı`, over: 'Denemen bitti. Seçtiklerin duruyor; Luna yeniden açılınca geri gelirler.',
     grain: 'Gren', grainSub: 'Siyah film dokusunun içinde yanan rengin. Pencereler, çentik ve logo.',
     notch: 'Çentik animasyonları', notchSub: 'Müzik, vuruş, şarj, açılış ve sekme geçişi.',
@@ -26,6 +28,8 @@ export const TEXT = {
   en: {
     page: 'Luna', title: 'Luna', sub: 'FoolMoon’s most careful looks and movements, and what is new.',
     soon: 'Luna is not on sale yet. If you have a code, open it here.',
+    off: 'Luna is not open.', buyT: 'One membership, everything in it', buySub: 'You pay in your browser, on Polar’s page; your card never comes near FoolMoon. Stop whenever you like: it stays open to the end of what you paid for.', signInBuy: 'A membership is tied to your account. Sign in first.',
+    monthly: (p: string) => `${p} a month`, yearly: (p: string) => `${p} a year`, each: (p: string) => `${p} a month`, paying: 'The payment page is open in your browser. Luna opens here by itself when you are done.', member: 'You are a member, thank you', memberSub: 'To change your card, see your invoices or stop the membership.', manage: 'Manage my membership',
     on: 'Luna is open', forever: 'Luna is open on your account, with no end.', days: (n: number) => `${n} ${n === 1 ? 'day' : 'days'} left`, hours: (n: number) => `${n} ${n === 1 ? 'hour' : 'hours'} left`, over: 'Your trial is over. What you chose is kept, and comes back when Luna opens again.',
     grain: 'Film grain', grainSub: 'Your colour burning inside black film. Windows, notch and logo.',
     notch: 'Notch animations', notchSub: 'Music, beats, charging, opening and going from tab to tab.',
