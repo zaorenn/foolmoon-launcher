@@ -3,7 +3,7 @@ import { test, expect, open } from './tauri';
 
 const t = (key: string, app: string, titles: string[], more = {}) => ({ key, app, titles, icon: null, active: false, pinned: false, ...more });
 const TASKS = [t('zen', 'Zen', [], { pinned: true }), t('edge', 'Edge', ['News', 'Mail'], { active: true }), t('note', 'Notepad', ['notes.txt'])];
-const TRAY = { volume: 40, muted: false, battery: 80, charging: false, panels: true, icons: [{ key: '7', id: 'exe:a|1', tip: 'Steam', png: '', hidden: false }, { key: '8', id: 'exe:b|1', tip: 'Discord', png: '', hidden: true }] };
+const TRAY = { volume: 40, muted: false, battery: 80, charging: false, icons: [{ key: '7', id: 'exe:a|1', tip: 'Steam', png: '', hidden: false }, { key: '8', id: 'exe:b|1', tip: 'Discord', png: '', hidden: true }] };
 const look = (more = {}) => JSON.stringify({ v: 2, taskbar: true, hoverOpen: false, place: 'taskbar', ...more });
 
 test('the apps, Start and the tray do what they say, and none of it opens the assistant', async ({ page }) => {
@@ -85,4 +85,43 @@ test('with the setting off there is no strip and nothing is listened for', async
   await expect(page.locator('.pill.idle')).toBeVisible();
   await expect(page.locator('.tisle')).toHaveCount(0);
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'taskbar_set').map(c => c.args?.on)).toEqual([false]);
+});
+
+test('two of the programs’ icons stand by the clock, the others open above everything and take clicks', async ({ page }) => {
+  await page.addInitScript(l => localStorage.setItem('fm.look', l), look({ place: 'island' }));
+  const icons = Array.from({ length: 9 }, (_, i) => ({ key: 'p' + i, id: 'exe:p' + i, tip: 'Prog ' + i, png: '', hidden: i === 0 }));
+  const w = await open(page, 'notch', { size: [1500, 420], answers: { taskbar_set: TASKS, taskbar_tray: { ...TRAY, icons } } });
+  await expect(page.locator('.ttray > .prog')).toHaveCount(2);
+  const wide = (await page.locator('.tside.after').boundingBox())!.width;
+  await page.getByRole('button', { name: 'Show hidden icons' }).click();
+  const pop = page.locator('.traypop');
+  await expect(pop.locator('.prog')).toHaveCount(7);
+  const b = (await pop.boundingBox())!;
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width).toBeLessThanOrEqual(1500);
+  expect((await page.locator('.tside.after').boundingBox())!.width).toBe(wide);
+  // the window lets clicks through everywhere else: the box has to be among what is told to it
+  const taken = async () => ((await w.calls()).filter(c => c.cmd === 'notch_isles').at(-1)?.args?.rects as number[][]).some(r => Math.abs(r[0] - b.x) < 3 && Math.abs(r[1] - b.y) < 3);
+  await expect.poll(taken).toBe(true);
+  await pop.getByRole('button', { name: 'Prog 5' }).click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'taskbar_icon').map(c => c.args?.key)).toEqual(['p5']);
+  await expect(pop).toHaveCount(0);
+  await expect.poll(taken).toBe(false);
+});
+
+test('an app’s windows are listed under it, and one of them is shown or closed', async ({ page }) => {
+  await page.addInitScript(l => localStorage.setItem('fm.look', l), look({ place: 'island' }));
+  const w = await open(page, 'notch', { size: [1500, 420], answers: { taskbar_set: [t('edge', 'Edge', ['News', 'Mail'], { windows: [11, 12] }), t('zen', 'Zen', [], { pinned: true, windows: [] })], taskbar_tray: TRAY } });
+  const edge = page.getByRole('button', { name: 'Edge', exact: true }), list = page.locator('.tpop');
+  await page.getByRole('button', { name: 'Zen' }).hover();
+  await page.waitForTimeout(400);
+  await expect(list).toHaveCount(0);
+  await edge.hover();
+  await expect(list.locator('.tpop-row')).toHaveCount(2);
+  await list.getByRole('button', { name: 'Mail', exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await page.mouse.move(750, 400);
+  await edge.hover();
+  await list.getByRole('button', { name: 'Close window: News' }).click();
+  await expect.poll(async () => (await w.calls()).filter(c => /taskbar_(focus|close|click)/.test(c.cmd)).map(c => [c.cmd, c.args?.hwnd])).toEqual([['taskbar_focus', 12], ['taskbar_close', 11]]);
 });

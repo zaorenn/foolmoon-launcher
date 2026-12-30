@@ -1,9 +1,17 @@
 //! The look chosen here, for the other FoolMoon apps (crates/foolmoon-core), and this app's entry
 //! in the list they find each other by.
 
+/// Grain belongs to Luna, also in the other apps.
+fn gated(mut t: foolmoon_core::Theme) -> foolmoon_core::Theme {
+    if !crate::luna::has() && t.choice.material == foolmoon_core::theme::Material::Grain {
+        t.choice.material = foolmoon_core::theme::Material::Moonstone;
+    }
+    t
+}
+
 /// Writes the look to `shared\\theme.json`; the colours in it are worked out there, not taken from the page.
 pub fn write(theme: serde_json::Value) -> Result<(), String> {
-    let t = foolmoon_core::Theme::read(&theme).ok_or("not a look")?;
+    let t = gated(foolmoon_core::Theme::read(&theme).ok_or("not a look")?);
     t.save().map_err(|e| {
         crate::logs::write("foolmoon", &format!("could not save theme.json: {e}"));
         e.to_string()
@@ -16,7 +24,7 @@ pub fn write_for(app: &str, theme: Option<serde_json::Value>) -> Result<(), Stri
         return Err("not an app".into());
     }
     let r = match theme {
-        Some(t) => foolmoon_core::Theme::read(&t).ok_or("not a look")?.save_for(app),
+        Some(t) => gated(foolmoon_core::Theme::read(&t).ok_or("not a look")?).save_for(app),
         None => foolmoon_core::Theme::forget_for(app),
     };
     r.map_err(|e| e.to_string())

@@ -246,6 +246,9 @@ fn spare_when_minimized(w: &tauri::WebviewWindow) {
         if matches!(e, WindowEvent::Resized(_)) {
             let now = page.is_minimized().unwrap_or(false);
             if away.swap(now, Ordering::Relaxed) != now {
+                if page.label() == "settings" {
+                    res::settings_away(now);
+                }
                 spare_memory(&page, now);
             }
         }
@@ -341,19 +344,34 @@ fn style_frame(w: &tauri::WebviewWindow, border: u32, caption: u32) {
     frame_as(w, border, caption, true);
 }
 
-/// The same, with the corners Windows rounds or without: a window that draws its own must not get
-/// them, as Windows' edge and shadow then follow another curve than what is drawn inside.
-fn frame_as(w: &tauri::WebviewWindow, border: u32, caption: u32, round: bool) {
+/// The same, with Windows 11 corner preference derived from the look's `radius` (px):
+/// `<= 2` sharp square, `<= 10` small rounded (4 px), otherwise normal rounded (8 px).
+pub(crate) fn frame_corner(w: &tauri::WebviewWindow, border: u32, caption: u32, radius: f64) {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND};
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DWMWCP_DONOTROUND, DWMWCP_ROUND, DWMWCP_ROUNDSMALL,
+    };
     let Ok(h) = w.hwnd() else { return };
     let h = HWND(h.0 as _);
-    let corner = if round { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
+    let corner = if radius <= 2.0 {
+        DWMWCP_DONOTROUND
+    } else if radius <= 10.0 {
+        DWMWCP_ROUNDSMALL
+    } else {
+        DWMWCP_ROUND
+    };
     unsafe {
         let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &corner as *const _ as _, 4);
         let _ = DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
         let _ = DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR, &caption as *const _ as _, 4);
     }
+}
+
+/// The same, with the corners Windows rounds or without: a window that draws its own must not get
+/// them, as Windows' edge and shadow then follow another curve than what is drawn inside.
+fn frame_as(w: &tauri::WebviewWindow, border: u32, caption: u32, round: bool) {
+    frame_corner(w, border, caption, if round { 12.0 } else { 0.0 });
 }
 
 /// The launcher draws its own edge, so Windows draws none (DWMWA_COLOR_NONE). Of clear stone it fills
@@ -655,7 +673,7 @@ pub fn run() {
             // (a neural voice is not loaded here: its gigabytes were read at every start and let go
             // unused minutes later. It loads when somebody starts to talk or write to MoonAgent.)
             std::thread::spawn(voice::clean_temp);
-            res::start();
+            res::start(handle.clone());
 
             if let Some(n) = app.get_webview_window("notch") {
                 glass::no_window_to_switch_to(&n);
@@ -787,7 +805,7 @@ pub fn run() {
             cmd::agent::notes_list, cmd::agent::note_save, cmd::agent::note_delete, cmd::agent::todos_list, cmd::agent::todo_save,
             cmd::agent::todo_delete, cmd::agent::memory_list, cmd::agent::memory_delete, cmd::agent::memory_clear, cmd::agent::moon_intro,
             cmd::agent::moon_preview,
-            cmd::engines::models_advice, cmd::engines::model_pull, cmd::engines::model_cancel, cmd::engines::resources, cmd::engines::engine_unload,
+            cmd::engines::models_advice, cmd::engines::model_pull, cmd::engines::model_cancel, cmd::engines::resources, cmd::engines::engine_unload, cmd::engines::engines_unload_idle,
             cmd::engines::model_remove, cmd::engines::models_move, cmd::engines::model_use, cmd::engines::sys_stats, cmd::engines::model_unload,
             cmd::engines::components_list, cmd::engines::component_install, cmd::engines::component_cancel, cmd::engines::component_remove, cmd::engines::components_leftovers, cmd::engines::components_clear,
             cmd::speech::dictation_status, cmd::speech::mic_test, cmd::speech::dictated, cmd::speech::dictated_forget, cmd::speech::tts_speak, cmd::speech::tts_stop, cmd::speech::tts_voices,
@@ -801,7 +819,7 @@ pub fn run() {
             cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
             cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
-            taskbar::taskbar_set, taskbar::taskbar_click, taskbar::taskbar_start, taskbar::taskbar_tray, taskbar::taskbar_panel, taskbar::taskbar_more, taskbar::taskbar_icon, cmd::notch_pet::notch_isles, cmd::notch_pet::notch_hit, cmd::notch_pet::notch_beside, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
+            taskbar::taskbar_set, taskbar::taskbar_click, taskbar::taskbar_focus, taskbar::taskbar_close, taskbar::taskbar_start, taskbar::taskbar_tray, taskbar::taskbar_panel, taskbar::taskbar_more, taskbar::taskbar_icon, cmd::notch_pet::notch_isles, cmd::notch_pet::notch_hit, cmd::notch_pet::notch_beside, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,
             cmd::app::keyboard_health, cmd::app::keyboard_off, cmd::app::settings_get, cmd::app::settings_set, cmd::app::settings_open,
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
@@ -845,6 +863,7 @@ pub fn run() {
                 if let Some(h) = clipboard::HIST.get() {
                     h.save();
                 }
+                clipboard::clear_shots();
                 call::stop();
                 engine::stop();
                 whisper::stop();

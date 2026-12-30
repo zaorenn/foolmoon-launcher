@@ -72,6 +72,12 @@ jobs:
           cargo clippy --manifest-path crates/moonfind/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/moonfind/Cargo.toml
 
+      # Local intent models (zero external runtime dependencies)
+      - name: MoonLuna and MoonMean
+        run: |
+          cargo test --manifest-path crates/moonluna/Cargo.toml
+          cargo test --manifest-path crates/moonmean/Cargo.toml
+
       # Known advisories in the Rust crates. A vulnerability in a crate that Windows builds use stops
       # the build (.cargo/audit.toml keeps it to Windows); unmaintained or yanked crates are only
       # reported. cargo-audit is fetched at a fixed version and checked against its checksum;

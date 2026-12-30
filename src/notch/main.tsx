@@ -1228,8 +1228,13 @@ function Notch() {
         const [sl, st, sr, sb] = box(sd);
         l = Math.min(l, sl + dw); t = Math.min(t, low ? st - dh : st); r = Math.max(r, sr + dw); b = Math.max(b, low ? sb : sb + dh);
       }
-      // the taskbar's islands take clicks too, where they will be: they go with the notch's edges
-      const mid = (pl + pr) / 2, aimed = isleBoxes().map(([x, y, w, h]) => [x + w / 2 < mid ? x - dw : x + dw, y, w, h] as const);
+      // the taskbar's islands (and any open tray/preview popovers) take clicks too
+      const mid = (pl + pr) / 2;
+      const pops = [...(el.parentElement?.querySelectorAll<HTMLElement>('.traypop, .tpop') ?? [])].map(p => {
+        const [a, y1, x2, y2] = box(p);
+        return [a, y1, x2 - a, y2 - y1] as const;
+      });
+      const aimed = [...isleBoxes().map(([x, y, w, h]) => [x + w / 2 < mid ? x - dw : x + dw, y, w, h] as const), ...pops];
       api.notchIsles(aimed);
       lastBox.current = [l, t, r, b];
       lay(el, isles, notchGlass(look), 'growing' in el.dataset ? glassBox.current(el) : stuff(under([pl, pt, pr, pb], h)));
@@ -1239,11 +1244,12 @@ function Notch() {
     };
     reportHit.current = report;
     report();
+    const onHit = () => report();
+    window.addEventListener('fm-notch-hit', onHit);
     const around = [sideRef.current, isleRef.current, ...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside') ?? [])].filter(e => !!e);
-    if (!around.length) return;
-    const ro = new ResizeObserver(report);
-    around.forEach(e => ro.observe(e));
-    return () => ro.disconnect();
+    const ro = around.length ? new ResizeObserver(report) : null;
+    around.forEach(e => ro?.observe(e));
+    return () => { window.removeEventListener('fm-notch-hit', onHit); ro?.disconnect(); };
   }, [away, look.taskbar, look.notchScale, look.place, look.tabsPlace, mode, petNear, opens, !!calls.call && !!desk, fling.pulling, fling.grip, look.notch, look.material, look.finish, look.stone]);
 
   /** The keyboard goes back to the window that had it; the notch closes as when the pointer leaves. */
@@ -1494,7 +1500,7 @@ function Notch() {
       <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
             {petNear && <span className="dockhint">{T.dockHere}</span>}
-            {copied.shot && !petNear && <ShotChip shot={copied.shot} hold={copied.hold} drop={copied.drop} tip={T.shotTip} />}
+            {copied.shot && !petNear && <ShotChip shot={copied.shot} hold={copied.hold} drop={copied.drop} tip={T.shotTip} ocrTip={T.shotOcr} />}
             {live && !petNear && (mode === 'peek'
               ? <button className="liveb" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i />{T.liveSees}</button>
               : <button className="livedot" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveSees + ' · ' + T.liveOff} aria-label={T.liveOff}><i /></button>)}

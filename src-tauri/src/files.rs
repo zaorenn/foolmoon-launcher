@@ -101,11 +101,18 @@ struct Place {
     tucked: bool,
 }
 
+fn contains_ascii_ci(hay: &[u8], needle: &[u8]) -> bool {
+    hay.len() >= needle.len() && hay.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle))
+}
+
 impl Place {
     fn of(path: &str) -> Place {
-        let low = path.fold();
-        let tucked = low.contains("\\program files") || low.contains("\\programdata\\") || low.contains("\\appdata\\");
-        Place { depth: path.matches('\\').count().min(u16::MAX as usize) as u16, tucked }
+        let bytes = path.as_bytes();
+        let tucked = contains_ascii_ci(bytes, b"\\program files")
+            || contains_ascii_ci(bytes, b"\\programdata\\")
+            || contains_ascii_ci(bytes, b"\\appdata\\");
+        let depth = bytes.iter().filter(|&&b| b == b'\\').count().min(u16::MAX as usize) as u16;
+        Place { depth, tucked }
     }
 }
 

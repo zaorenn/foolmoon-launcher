@@ -341,6 +341,10 @@ pub fn replay_on() -> bool {
 }
 /// The last `last` of the main screen as a file beside the other recordings.
 pub fn keep_last(last: Duration) -> Result<(PathBuf, Duration), String> {
+    if !crate::luna::has() {
+        replay::stop();
+        return Err(t("Son dakikaları hazır tutmak Luna'da.", "Holding the last minutes ready comes with Luna."));
+    }
     let r = replay::save(last, &films())?;
     crate::trophies::did("film", 1);
     Ok(r)

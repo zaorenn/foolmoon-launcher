@@ -246,6 +246,8 @@ pub struct Settings {
     pub replay: bool,
     /// Pre-releases are offered too (the beta channel).
     pub update_beta: bool,
+    /// While running a beta with `update_beta` off, wait for the next stable release instead of offering newer betas.
+    pub update_leave_beta: bool,
     /// The parts of Windows behind the launcher and the dock run in efficiency mode (quiet.rs).
     pub quiet_shell: bool,
 }

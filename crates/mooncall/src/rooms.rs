@@ -505,11 +505,14 @@ fn in_now(was: &Group, is: &Group, me: &str) -> Vec<String> {
     is.members.iter().filter(|m| m.joined && m.id != me && !was.members.iter().any(|o| o.id == m.id && o.joined)).map(|m| m.id.clone()).collect()
 }
 
-/// The group as others are told of it: where someone can be reached only when they said yes.
+/// The group as others are told of it: never redistribute raw member IPs to third parties, and share a relay URL only once they joined.
 fn shared(g: &Group) -> Group {
     let mut g = g.clone();
-    for m in g.members.iter_mut().filter(|m| !m.joined) {
-        (m.relay, m.addrs) = (None, vec![]);
+    for m in &mut g.members {
+        m.addrs.clear();
+        if !m.joined {
+            m.relay = None;
+        }
     }
     g
 }
@@ -593,6 +596,16 @@ mod tests {
         let clean = tidy(dirty);
         assert!(clean.members[0].relay.is_none());
         assert_eq!(clean.members[0].addrs, ["127.0.0.1:4433"]);
+        // shared() strips raw IP addresses for both joined and unjoined members while keeping relay only for joined members
+        let mut raw_group = group(&g, true, false);
+        raw_group.members[0].relay = Some("https://relay.example.org/".into());
+        raw_group.members[0].addrs = vec!["203.0.113.1:4433".into()];
+        raw_group.members[2].relay = Some("https://relay2.example.org/".into());
+        raw_group.members[2].addrs = vec!["198.51.100.2:4433".into()];
+        let out = shared(&raw_group);
+        assert!(out.members.iter().all(|m| m.addrs.is_empty()));
+        assert_eq!(out.members[0].relay.as_deref(), Some("https://relay.example.org/"));
+        assert!(out.members[2].relay.is_none());
         e.stop().await;
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -7,7 +7,7 @@
 use crate::Lock;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::SystemTime;
 use tauri::{AppHandle, Emitter, Manager};
@@ -27,7 +27,7 @@ pub struct Task {
     pub icon: Option<String>,
     pub active: bool,
     pub pinned: bool,
-    #[serde(skip)]
+    /// Its windows, in the order of `titles`.
     windows: Vec<isize>,
     #[serde(skip)]
     launch: String,
@@ -45,10 +45,13 @@ struct Pin {
 
 /// The thread that listens, 0 when there is none.
 static WATCHER: AtomicU32 = AtomicU32::new(0);
+/// Counts the starts and stops: a thread that was told to stop before it had its queue must not go on.
+static WATCHER_GEN: AtomicU64 = AtomicU64::new(0);
 /// The app window last in front. The notch takes the front when clicked, which must not count.
 static FRONT: AtomicIsize = AtomicIsize::new(0);
 static LAST: Mutex<Vec<Task>> = Mutex::new(Vec::new());
 static ICONS: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
+const MAX_ICONS_CACHE: usize = 256;
 static PINS: Mutex<Option<(SystemTime, Vec<Pin>)>> = Mutex::new(None);
 
 /// FoolMoon's windows that stand on a taskbar like any app's (the notch, the launcher and what floats do not).
@@ -59,7 +62,12 @@ fn icon(of: &str) -> Option<String> {
         return i.clone();
     }
     let i = crate::icons::render_name(of, 48, true).map(|p| crate::icons::data_url(&p));
-    ICONS.guard().get_or_insert_with(HashMap::new).insert(of.to_string(), i.clone());
+    let mut cache = ICONS.guard();
+    let map = cache.get_or_insert_with(HashMap::new);
+    if map.len() >= MAX_ICONS_CACHE {
+        map.clear();
+    }
+    map.insert(of.to_string(), i.clone());
     i
 }
 
@@ -202,9 +210,15 @@ fn read(app: &AppHandle) -> Vec<Task> {
     arrange(&old, pinned.into_iter().map(|p| p.1).collect(), others)
 }
 
-fn refresh(app: &AppHandle) {
+fn refresh(app: &AppHandle, gen: u64) {
+    if WATCHER_GEN.load(Ordering::SeqCst) != gen {
+        return;
+    }
     let now = read(app);
     let mut last = LAST.guard();
+    if WATCHER_GEN.load(Ordering::SeqCst) != gen {
+        return;
+    }
     if *last != now {
         *last = now.clone();
         drop(last);
@@ -236,6 +250,7 @@ unsafe extern "system" fn changed(_: HWINEVENTHOOK, event: u32, h: HWND, object:
 }
 
 fn stop() {
+    WATCHER_GEN.fetch_add(1, Ordering::SeqCst);
     let old = WATCHER.swap(0, Ordering::SeqCst);
     if old != 0 {
         let _ = unsafe { PostThreadMessageW(old, WM_QUIT, WPARAM(0), LPARAM(0)) };
@@ -244,7 +259,11 @@ fn stop() {
 
 fn start(app: AppHandle) {
     stop();
+    let gen = WATCHER_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = std::thread::Builder::new().name("foolmoon-taskbar".into()).spawn(move || unsafe {
+        if WATCHER_GEN.load(Ordering::SeqCst) != gen {
+            return;
+        }
         // the queue has to be there before anybody is told of the thread
         let mut m = MSG::default();
         let _ = PeekMessageW(&mut m, None, WM_USER, WM_USER, PM_NOREMOVE);
@@ -260,10 +279,10 @@ fn start(app: AppHandle) {
         .map(|(a, b)| SetWinEventHook(a, b, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT))
         .collect();
         note_front();
-        refresh(&app);
+        refresh(&app, gen);
         // a burst of events becomes one look, a moment after the first
         let (mut due, mut wait) = (0usize, 0);
-        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+        while WATCHER_GEN.load(Ordering::SeqCst) == gen && GetMessageW(&mut m, None, 0, 0).0 > 0 {
             if m.message == WM_APP {
                 // the sooner of the two waits holds
                 let ms = m.wParam.0 as u32;
@@ -276,10 +295,13 @@ fn start(app: AppHandle) {
             } else if m.message == WM_TIMER && due != 0 {
                 let _ = KillTimer(None, due);
                 due = 0;
-                refresh(&app);
+                refresh(&app, gen);
             } else {
                 DispatchMessageW(&m);
             }
+        }
+        if due != 0 {
+            let _ = KillTimer(None, due);
         }
         for h in hooks {
             let _ = UnhookWinEvent(h);
@@ -303,6 +325,7 @@ pub async fn taskbar_set(app: AppHandle, on: bool) -> Vec<Task> {
     if !on {
         stop();
         LAST.guard().clear();
+        *ICONS.guard() = None;
         return Vec::new();
     }
     note_front();
@@ -345,6 +368,27 @@ pub async fn taskbar_more(key: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::shell::open(&what, "open")).await.map_err(|e| e.to_string())?
 }
 
+/// Whether that is a window of an app on the taskbar: only those can be shown or closed from the list of an app's windows.
+fn listed(hwnd: isize) -> bool {
+    LAST.guard().iter().any(|t| t.windows.contains(&hwnd))
+}
+
+/// One window of an app comes to the front.
+#[tauri::command]
+pub async fn taskbar_focus(hwnd: isize) {
+    if listed(hwnd) {
+        crate::procs::bring_front(hwnd);
+    }
+}
+
+/// One window of an app is asked to close, as its own X does.
+#[tauri::command]
+pub async fn taskbar_close(hwnd: isize) {
+    if listed(hwnd) {
+        let _ = unsafe { PostMessageW(Some(HWND(hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    }
+}
+
 #[tauri::command]
 pub async fn taskbar_start() {
     let _ = tauri::async_runtime::spawn_blocking(crate::winshell::open_start).await;
@@ -356,6 +400,8 @@ pub async fn taskbar_start() {
 static DOCK: AtomicBool = AtomicBool::new(false);
 static TRAY: Mutex<Vec<TrayIcon>> = Mutex::new(Vec::new());
 static LINK: Mutex<Option<foolmoon_core::pipe::Server>> = Mutex::new(None);
+const MAX_TRAY_ICONS: usize = 64;
+const MAX_TRAY_PNG_LEN: usize = 64 * 1024;
 
 /// A program's icon in the notification area, as the dock tells it.
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -379,6 +425,19 @@ struct FromDock {
     hello: bool,
     #[serde(default)]
     icons: Vec<TrayIcon>,
+}
+
+fn sanitize_tray(mut icons: Vec<TrayIcon>) -> Vec<TrayIcon> {
+    icons.truncate(MAX_TRAY_ICONS);
+    for ic in &mut icons {
+        ic.key = ic.key.chars().take(128).collect();
+        ic.id = ic.id.chars().take(128).collect();
+        ic.tip = ic.tip.chars().take(256).collect();
+        if ic.png.len() > MAX_TRAY_PNG_LEN {
+            ic.png.clear();
+        }
+    }
+    icons
 }
 
 /// The notch is the taskbar: said here, so that a thread that still tries for the pipe knows when to stop.
@@ -424,13 +483,17 @@ fn listen(app: &AppHandle) -> bool {
         let app = app.clone();
         let made = foolmoon_core::pipe::serve(&format!(r"\\.\pipe\foolmoon-tray-{user}"), 2, move |line| {
             let Ok(said) = serde_json::from_str::<FromDock>(line) else { return String::new() };
+            if !WANTED.load(Ordering::SeqCst) {
+                return String::new();
+            }
             if said.hello {
                 std::thread::spawn(aside);
                 return String::new();
             }
+            let icons = sanitize_tray(said.icons);
             DOCK.store(true, Ordering::Relaxed);
-            *TRAY.guard() = said.icons.clone();
-            let _ = app.emit_to("notch", "tray-icons", said.icons);
+            *TRAY.guard() = icons.clone();
+            let _ = app.emit_to("notch", "tray-icons", icons);
             String::new()
         });
         *link = made.ok();
@@ -440,6 +503,9 @@ fn listen(app: &AppHandle) -> bool {
 
 /// Asks the dock to leave the main screen to the notch until this program ends.
 fn aside() {
+    if !WANTED.load(Ordering::SeqCst) {
+        return;
+    }
     crate::winshell::send_dock_pipe(&format!("notch {}", std::process::id()));
 }
 
@@ -547,5 +613,14 @@ mod tests {
         assert_eq!((p[0].exe.as_str(), p[0].launch.as_str()), (r"c:\zen\zen.exe", r"C:\p\Zen.lnk"));
         assert_eq!(p[1].launch, r"shell:AppsFolder\M_1!A");
         assert!(dock_pins(b"nonsense").is_empty());
+    }
+
+    #[test]
+    fn tray_icons_are_bounded() {
+        let mut many: Vec<TrayIcon> = (0..100).map(|i| TrayIcon { key: format!("k{i}"), id: "1".into(), tip: "t".repeat(400), png: "a".repeat(MAX_TRAY_PNG_LEN + 10), hidden: false }).collect();
+        many = sanitize_tray(many);
+        assert_eq!(many.len(), MAX_TRAY_ICONS);
+        assert_eq!(many[0].tip.chars().count(), 256);
+        assert!(many[0].png.is_empty());
     }
 }

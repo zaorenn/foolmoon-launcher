@@ -178,10 +178,20 @@ pub fn start(file: &Value) {
     SAID.store(file["said"].as_array().and_then(|a| a.iter().filter_map(|s| s["at"].as_u64()).max()).unwrap_or(0), Ordering::Relaxed);
 }
 
+/// A job that needs its own sentence is not done on a tap from a phone.
+fn allow_remote_yes(id: &Value, yes: bool) -> bool {
+    !yes || crate::phrase::get(id).is_none()
+}
+
 /// The phones' sentences and answers in `phone.json`, each done once.
-pub fn said(app: &AppHandle, file: &Value) {
-    for s in said_since(file, SAID.load(Ordering::Relaxed), crate::notes::now()) {
+/// `may_steer`: MoonFiles runs and steering from the phone is on; without it they are passed over.
+pub fn said(app: &AppHandle, file: &Value, may_steer: bool) {
+    let fresh = said_since(file, SAID.load(Ordering::Relaxed), crate::notes::now());
+    for s in fresh {
         SAID.fetch_max(s["at"].as_u64().unwrap_or(0), Ordering::Relaxed);
+        if !may_steer {
+            continue;
+        }
         let peer = s["peer"].as_str().unwrap_or_default().to_string();
         if let Some(text) = s["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
             *ASKED.guard() = Some((peer, text.to_string()));
@@ -189,7 +199,12 @@ pub fn said(app: &AppHandle, file: &Value) {
         } else if let Some(key) = s["key"].as_str() {
             let id = ASKS.guard().iter().find(|(k, _)| k == key).map(|(_, id)| id.clone());
             if let Some(id) = id {
-                let _ = app.emit("afar-allow", json!({ "id": id, "yes": s["yes"] == true }));
+                let yes = s["yes"] == true;
+                if !allow_remote_yes(&id, yes) {
+                    tell(&peer, "", "agent", &say("Bunu bilgisayardan onayla", "Allow this one at the PC"), &say("Geri alınamayan işler telefondan onaylanmaz.", "What cannot be undone is not allowed from a phone."));
+                    continue;
+                }
+                let _ = app.emit("afar-allow", json!({ "id": id, "yes": yes }));
             }
         }
     }
@@ -300,5 +315,17 @@ mod tests {
     fn the_battery_is_told_every_five_percent_and_when_it_is_plugged_in() {
         assert!(worth(None, (80, false)) && worth(Some((80, false)), (79, false)) && worth(Some((80, false)), (80, true)));
         assert!(!worth(Some((84, false)), (81, false)));
+    }
+
+    #[test]
+    fn dangerous_cards_cannot_be_auto_approved_remotely() {
+        let id = json!("afar-test-danger-card");
+        assert!(allow_remote_yes(&id, true));
+        assert!(allow_remote_yes(&id, false));
+        let p = crate::phrase::of("close_app", &json!({"name": "Discord"})).unwrap();
+        crate::phrase::put("afar-test-danger-card", p);
+        assert!(!allow_remote_yes(&id, true), "dangerous jobs must not auto-approve via remote boolean yes");
+        assert!(allow_remote_yes(&id, false), "remote deny remains allowed");
+        crate::phrase::over("afar-test-danger-card");
     }
 }

@@ -379,7 +379,13 @@ impl Engine {
     fn where_now(&self, st: &mut State) -> bool {
         let a = self.ep.addr();
         let relay = a.relay_urls().next().map(|u| u.to_string());
-        let addrs: Vec<String> = if st.hidden() { vec![] } else { a.ip_addrs().map(|a| a.to_string()).take(8).collect() };
+        let hidden = st.hidden();
+        let addrs: Vec<String> = if hidden { vec![] } else { a.ip_addrs().map(|a| a.to_string()).take(8).collect() };
+        if hidden {
+            for m in st.book.rooms.iter_mut().flat_map(|r| r.group.members.iter_mut()).filter(|m| m.id == self.me) {
+                m.addrs.clear();
+            }
+        }
         let new = relay != st.relay || addrs != st.addrs;
         st.relay = relay;
         st.addrs = addrs;
@@ -417,6 +423,11 @@ impl Engine {
 
     pub fn id(&self) -> &str {
         &self.me
+    }
+
+    /// True when direct IP addresses and mDNS are suppressed (relay-only mode).
+    pub fn is_hidden(&self) -> bool {
+        self.st().hidden()
     }
 
     pub fn set_me(&self, name: &str, hue: u16) {

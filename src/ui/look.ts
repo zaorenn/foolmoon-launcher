@@ -202,7 +202,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
     if (d !== undefined && d !== 9) finish.depth = Math.min(1, d / 18);
     if (s !== undefined && s !== 20) finish.soft = Math.min(1, s / 36);
   }
-  const r = n01(o.radius); if (r !== undefined && r !== 16) finish.radius = Math.min(22, Math.max(4, r));
+  const r = n01(o.radius); if (r !== undefined && r !== 16) finish.radius = Math.min(22, Math.max(0, r));
   if (o.grain === true) finish.grain = Math.max(0.5, finishOf(material).grain);
   const pale = material === 'paper' || material === 'ceramic';
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
@@ -361,7 +361,7 @@ function frameLook(x: Resolved) {
 }
 
 /** How round a window of the look is: the launcher's own frame (launcher.css, --frame-r), and the shine inside the edge of the others. */
-const frameRadius = (x: Resolved) => Math.min(24, Math.max(8, Math.round(x.finish.radius * 1.5)));
+const frameRadius = (x: Resolved) => Math.min(24, Math.max(0, Math.round(x.finish.radius * 1.5)));
 /** The PC could not draw the glass: this page does not ask again until it is loaded anew. */
 let refused = false;
 /** The glass behind this page is only frost, and the page goes on drawing its own light and grain. */
@@ -396,6 +396,9 @@ export const askLuna = () => invoke<{ has: boolean }>('luna_state').then(s => { 
 export function watchLuna() {
   on<{ has: boolean }>('luna', s => setLuna(s?.has === true));
   askLuna();
+  // a window left open for days hears of a membership that ran out when it is used again
+  let asked = Date.now();
+  addEventListener('focus', () => { if (Date.now() - asked > 60_000) { asked = Date.now(); askLuna(); } });
 }
 /** The look as it can be worn: grain belongs to Luna. What was chosen stays chosen, and is back when Luna is. */
 export const wearable = (l: Look, has = lunaOpen('grain')): Look => (has || (l.material !== 'grain' && l.notch !== 'grain') ? l

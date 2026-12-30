@@ -49,9 +49,15 @@ export function ResCard({ Field }: { Field: FieldT }) {
     setBusy(kind);
     invoke<boolean>('engine_unload', { kind }).finally(() => invoke<Usage | null>('resources').then(v => { if (v) setU(v); setBusy(''); }, () => setBusy('')));
   };
+  const unloadIdle = () => {
+    setBusy('idle');
+    invoke<number>('engines_unload_idle').finally(() => invoke<Usage | null>('resources').then(v => { if (v) setU(v); setBusy(''); }, () => setBusy('')));
+  };
   return (
     <>
-      <Field title={T.title} sub={u ? T.now(size(u.mb), pct(u.cpu)) : undefined}><span /></Field>
+      <Field title={T.title} sub={u ? T.now(size(u.mb), pct(u.cpu)) : undefined}>
+        <button className="btn ghost sm" disabled={busy === 'idle'} onClick={unloadIdle}>{T.freeIdle}</button>
+      </Field>
       {u && (
         <div className="card res" aria-live="off">
           {u.parts.map(p => (

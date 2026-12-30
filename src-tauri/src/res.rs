@@ -14,6 +14,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
 use windows::Win32::Foundation::{CloseHandle, FILETIME};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
@@ -55,15 +56,35 @@ fn idle_for(minutes: u32) -> Option<Duration> {
     }
 }
 
+/// How long Settings may lie minimized before its page goes. (Only Settings: a chat's page holds what is half written in it.)
+const SETTINGS_REST: Duration = Duration::from_secs(5 * 60);
+static SETTINGS_AWAY: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Settings went to the taskbar, or came back from it.
+pub fn settings_away(away: bool) {
+    *SETTINGS_AWAY.guard() = away.then(Instant::now);
+}
+
+fn close_settings_left_open(app: &AppHandle) {
+    if !SETTINGS_AWAY.guard().is_some_and(|t| t.elapsed() >= SETTINGS_REST) {
+        return;
+    }
+    settings_away(false);
+    if let Some(w) = app.get_webview_window("settings").filter(|w| w.is_minimized().unwrap_or(false)) {
+        let _ = w.close();
+    }
+}
+
 /// Stops the engines nobody has used for a while, once a minute. (The model server keeps its own
 /// clock, in engine.rs.)
-pub fn start() {
-    let _ = std::thread::Builder::new().name("foolmoon-idle".into()).spawn(|| loop {
+pub fn start(app: AppHandle) {
+    let _ = std::thread::Builder::new().name("foolmoon-idle".into()).spawn(move || loop {
         std::thread::sleep(Duration::from_secs(60));
         if let Some(d) = idle() {
             crate::voice::reap_worker(d);
             crate::whisper::reap();
         }
+        close_settings_left_open(&app);
     });
 }
 
@@ -235,6 +256,11 @@ pub fn usage() -> Usage {
     }
     let (mb, cpu) = parts.iter().fold((0, 0.0), |(m, c), p| (m + p.mb, c + p.cpu));
     Usage { parts: parts.into_iter().filter(|p| p.procs > 0).collect(), mb, cpu: (cpu * 10.0).round() / 10.0 }
+}
+
+/// Stops the neural voice on the graphics card and Whisper where nobody uses them now. Says how many went.
+pub fn unload_idle() -> u32 {
+    u32::from(crate::voice::stop_idle_gpu_worker()) + u32::from(crate::whisper::stop_idle())
 }
 
 /// Stops one of the engines now; it starts again when it is next needed.

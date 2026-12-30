@@ -279,13 +279,31 @@ fn shown(c: char) -> bool {
 /// The browser's words about a call without the addresses in them: a friend's PC is only ever
 /// reached through the engine, and a made-up address would make the browser send packets to it.
 pub fn no_addresses(mut data: serde_json::Value) -> serde_json::Value {
+    fn clean_sdp_line(raw: &str) -> Option<String> {
+        let low = raw.trim_start().to_ascii_lowercase();
+        if low.starts_with("a=candidate") || low.starts_with("a=remote-candidates") || low.starts_with("a=end-of-candidates") || low.starts_with("a=ice-lite") {
+            return None;
+        }
+        if low.starts_with("c=in ip4 ") || low.starts_with("c=in ip6 ") {
+            return Some("c=IN IP4 0.0.0.0".into());
+        }
+        if low.starts_with("o=") && (low.contains(" in ip4 ") || low.contains(" in ip6 ")) {
+            let parts: Vec<&str> = raw.split_whitespace().collect();
+            if parts.len() >= 6 {
+                return Some(format!("o=- {} {} IN IP4 0.0.0.0", parts[1], parts[2]));
+            }
+            return Some("o=- 0 0 IN IP4 0.0.0.0".into());
+        }
+        if low.starts_with("a=rtcp:") && (low.contains(" in ip4 ") || low.contains(" in ip6 ")) {
+            let port = raw.split_whitespace().next().unwrap_or("a=rtcp:9");
+            return Some(port.into());
+        }
+        Some(raw.into())
+    }
     fn walk(v: &mut serde_json::Value) {
         match v {
-            serde_json::Value::String(s) if s.contains("a=") => {
-                let kept: Vec<&str> = s.split("\r\n").flat_map(|l| l.split('\n')).filter(|l| {
-                    let l = l.trim_start().to_ascii_lowercase();
-                    !(l.starts_with("a=candidate") || l.starts_with("a=remote-candidates") || l.starts_with("a=end-of-candidates") || l.starts_with("a=ice-lite"))
-                }).collect();
+            serde_json::Value::String(s) if s.contains("v=0") || s.contains("a=") || s.contains("m=") || s.contains("c=IN ") || s.contains("o=") => {
+                let kept: Vec<String> = s.split("\r\n").flat_map(|l| l.split('\n')).filter_map(clean_sdp_line).collect();
                 *s = kept.join("\r\n");
             }
             serde_json::Value::Array(a) => a.iter_mut().for_each(walk),
@@ -331,8 +349,8 @@ mod tests {
 
     #[test]
     fn no_address_of_a_call_gets_through() {
-        let sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=candidate:1 1 udp 1 203.0.113.9 53 typ host\r\n A=Candidate:2 1 udp 1 203.0.113.9 53 typ host\r\na=mid:0\r\n";
+        let sdp = "v=0\r\no=alice 123 456 IN IP4 198.51.100.7\r\nc=IN IP6 2001:db8::1\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtcp:9 IN IP4 192.168.1.50\r\na=candidate:1 1 udp 1 203.0.113.9 53 typ host\r\n A=Candidate:2 1 udp 1 203.0.113.9 53 typ host\r\na=mid:0\r\n";
         let d = no_addresses(serde_json::json!({"type": "offer", "sdp": sdp, "candidate": "x", "more": [{"candidate": {"candidate": "y"}, "k": 1}]}));
-        assert_eq!(d, serde_json::json!({"type": "offer", "sdp": "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\n", "more": [{"k": 1}]}));
+        assert_eq!(d, serde_json::json!({"type": "offer", "sdp": "v=0\r\no=- 123 456 IN IP4 0.0.0.0\r\nc=IN IP4 0.0.0.0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtcp:9\r\na=mid:0\r\n", "more": [{"k": 1}]}));
     }
 }

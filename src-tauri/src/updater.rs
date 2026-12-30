@@ -313,10 +313,14 @@ fn plain(e: &str) -> String {
     if tr { "GitHub’a ulaşılamadı; internet bağlantısı yok gibi görünüyor.".into() } else { "Couldn’t reach GitHub; there seems to be no internet connection.".into() }
 }
 
-/// Whether pre-releases are looked at: with the beta channel on, or on a beta itself. Without the second somebody on a beta was
-/// never told of the next one, and heard nothing at all while no stable version was out. Pure.
+/// Whether pre-releases are looked at: with the beta channel on, or on a beta itself unless the user asked to wait for stable. Pure.
+fn looks_at_betas_with(channel: bool, current: &str, leave_beta: bool) -> bool {
+    channel || (!leave_beta && !split(current).1.is_empty())
+}
+
+#[cfg(test)]
 fn looks_at_betas(channel: bool, current: &str) -> bool {
-    channel || !split(current).1.is_empty()
+    looks_at_betas_with(channel, current, false)
 }
 
 /// Asks GitHub for the latest release; tells the windows when it is newer than this one. `asked`:
@@ -327,8 +331,10 @@ pub fn check(app: &AppHandle, asked: bool) -> Status {
         s.error.clear();
     });
     let _ = app.emit("update-status", status());
-    let beta = crate::settings::stored().update_beta;
-    let got = if let Some(dir) = local_feed() { local_release(&dir) } else { github(looks_at_betas(beta, CURRENT)) };
+    let stored = crate::settings::stored();
+    let beta = stored.update_beta;
+    let leave_beta = stored.update_leave_beta;
+    let got = if let Some(dir) = local_feed() { local_release(&dir) } else { github(looks_at_betas_with(beta, CURRENT, leave_beta)) };
     let found = got.map(|v| {
         let share = share(v["body"].as_str().unwrap_or(""), v["published_at"].as_str().and_then(iso_ms), now_ms());
         (pick(&v).filter(|u| newer(&u.version, CURRENT)), share)
@@ -717,6 +723,8 @@ mod tests {
     #[test]
     fn a_beta_hears_of_the_next_one_with_the_channel_off() {
         assert!(looks_at_betas(false, "0.9.0-beta.34") && looks_at_betas(true, "1.0.0") && !looks_at_betas(false, "1.0.0"));
+        assert!(!looks_at_betas_with(false, "0.9.0-beta.34", true));
+        assert!(looks_at_betas_with(true, "0.9.0-beta.34", true));
     }
 
     #[test]

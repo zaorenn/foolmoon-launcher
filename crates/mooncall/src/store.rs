@@ -110,7 +110,11 @@ pub enum Helpers {
     Off,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+fn default_hide() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Book {
     pub name: String,
@@ -118,6 +122,7 @@ pub struct Book {
     pub helpers: Helpers,
     pub own: String,
     /// Everything through a helper server, so friends never see this PC's address.
+    #[serde(default = "default_hide")]
     pub hide: bool,
     pub friends: Vec<Friend>,
     pub rooms: Vec<Room>,
@@ -153,6 +158,34 @@ pub struct Book {
     /// The messages that lie there for each of them already.
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub posted: HashMap<String, BTreeSet<String>>,
+}
+
+impl Default for Book {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            hue: 0,
+            helpers: Helpers::default(),
+            own: String::new(),
+            hide: true,
+            friends: Vec::new(),
+            rooms: Vec::new(),
+            invites: Vec::new(),
+            waiting: Vec::new(),
+            owed: HashMap::new(),
+            read: HashMap::new(),
+            room_codes: Vec::new(),
+            status: crate::wire::Status::default(),
+            pins: HashMap::new(),
+            unseen: false,
+            quiet_read: false,
+            fade: HashMap::new(),
+            fading: Vec::new(),
+            later: Vec::new(),
+            post: BTreeSet::new(),
+            posted: HashMap::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -515,6 +548,13 @@ mod tests {
         }
         assert_eq!(c.last, 3);
         let _ = std::fs::remove_dir_all(&disk.dir);
+    }
+
+    #[test]
+    fn book_hides_ip_by_default() {
+        assert!(Book::default().hide);
+        assert!(serde_json::from_str::<Book>("{}").unwrap().hide);
+        assert!(!serde_json::from_str::<Book>(r#"{"hide":false}"#).unwrap().hide);
     }
 
     #[test]

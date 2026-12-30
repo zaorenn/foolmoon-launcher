@@ -215,7 +215,7 @@ pub fn frame_look(window: tauri::WebviewWindow, light: bool, clear: bool, captio
     if own {
         room = style_launcher(&window, clear);
     } else if let (Some(b), Some(c)) = (color(&border), color(&caption)) {
-        style_frame(&window, b, c);
+        crate::frame_corner(&window, b, c, radius);
     }
     let effect = match window.label() {
         "launcher" => tauri::window::Effect::Acrylic,

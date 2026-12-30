@@ -67,6 +67,19 @@ thread_local! {
     static LAST: Cell<bool> = const { Cell::new(false) };
 }
 
+struct LastGuard;
+impl LastGuard {
+    fn enter() -> Self {
+        LAST.set(true);
+        Self
+    }
+}
+impl Drop for LastGuard {
+    fn drop(&mut self) {
+        LAST.set(false);
+    }
+}
+
 /// Every connection of the app is made with this (`.middleware(crate::veil::gate)`).
 pub fn gate(req: ureq::http::Request<ureq::SendBody>, next: ureq::middleware::MiddlewareNext) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
     if closed() && !LAST.get() && !req.uri().host().is_some_and(here) {
@@ -103,9 +116,10 @@ fn choose(app: &AppHandle, to: Level) -> Result<Value, String> {
     }
     let _ = app.emit("call", json!({"t": "state"}));
     let _ = app.emit("veil", to.word());
-    LAST.set(true);
-    let left = crate::cloud::people::follow(to).is_err();
-    LAST.set(false);
+    let left = {
+        let _last = LastGuard::enter();
+        crate::cloud::people::follow(to).is_err()
+    };
     Ok(json!({"level": to.word(), "left": left}))
 }
 
@@ -140,6 +154,18 @@ mod tests {
             assert!(!here(h), "{h}");
         }
         assert!(outward(" HTTPS://a.test") && outward("mailto:a@b.c") && !outward("C:\\a.txt") && !outward("ms-settings:privacy"));
+    }
+
+    #[test]
+    fn last_bypass_flag_resets_even_on_panic() {
+        assert!(!LAST.get());
+        let r = std::panic::catch_unwind(|| {
+            let _g = LastGuard::enter();
+            assert!(LAST.get());
+            panic!("boom");
+        });
+        assert!(r.is_err());
+        assert!(!LAST.get(), "LAST must never stay true after a panic");
     }
 
     /// Nothing new may go past the door.

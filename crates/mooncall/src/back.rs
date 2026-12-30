@@ -29,6 +29,7 @@ pub struct Back {
     key: String,
     keys: Keys,
     helpers: Helpers,
+    own: String,
     ep: Endpoint,
     sink: Sink,
     found: Mutex<BTreeMap<String, Arc<Found>>>,
@@ -53,8 +54,10 @@ impl Back {
     /// `own`: the helper server's address when it is one's own.
     pub async fn start(key: &str, helpers: Helpers, own: &str, sink: Sink) -> Result<Arc<Back>, String> {
         let keys = Keys::of(key).ok_or("key")?;
-        let ep = endpoint(keys.back.clone(), vec![boxes::ALPN.to_vec()], relay_mode(&Book { helpers, own: own.into(), ..Default::default() }), false).bind().await.map_err(|e| e.to_string())?;
-        let b = Arc::new(Back { key: key.trim().into(), keys, helpers, ep, sink, found: Default::default(), codes: Default::default(), wake: Notify::new(), over: watch::channel(false).0 });
+        let hide = helpers != Helpers::Off;
+        let own_s = own.trim().to_string();
+        let ep = endpoint(keys.back.clone(), vec![boxes::ALPN.to_vec()], relay_mode(&Book { helpers, own: own_s.clone(), ..Default::default() }), hide).bind().await.map_err(|e| e.to_string())?;
+        let b = Arc::new(Back { key: key.trim().into(), keys, helpers, own: own_s, ep, sink, found: Default::default(), codes: Default::default(), wake: Notify::new(), over: watch::channel(false).0 });
         tokio::spawn(b.clone().accept());
         tokio::spawn(b.clone().dial());
         Ok(b)
@@ -119,7 +122,7 @@ impl Back {
             let to: Vec<Code> = { let f = held(&self.found); held(&self.codes).iter().filter(|c| !f.contains_key(&hex(&c.id))).cloned().collect() };
             for c in to {
                 let Some(id) = endpoint_of(&hex(&c.id)) else { continue };
-                let to = link::ways(id, self.helpers, false, "", &c.relay.into_iter().collect::<Vec<_>>(), &c.addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+                let to = link::ways(id, self.helpers, self.helpers != Helpers::Off, &self.own, &c.relay.into_iter().collect::<Vec<_>>(), &c.addrs.iter().map(|a| a.to_string()).collect::<Vec<_>>());
                 let b = self.clone();
                 tokio::spawn(async move {
                     if let Ok(Ok(c)) = tokio::time::timeout(WAIT, b.ep.connect(to, boxes::ALPN)).await {

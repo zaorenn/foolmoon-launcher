@@ -18,22 +18,34 @@ export function useShot() {
   return { shot, hold, drop: () => setShot(null) };
 }
 
-/** Its small picture on the notch: drag it into an app or a folder, or click it to open it. */
-export function ShotChip({ shot, hold, drop, tip }: { shot: Shot; hold: (held: boolean) => void; drop: () => void; tip: string }) {
+/** Its small picture on the notch: drag it into an app or a folder, click to open, or run OCR to copy its text. */
+export function ShotChip({ shot, hold, drop, tip, ocrTip }: { shot: Shot; hold: (held: boolean) => void; drop: () => void; tip: string; ocrTip: string }) {
   const start = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  const [ocrBusy, setOcrBusy] = useState(false);
   const file = () => invoke<string | null>('clip_file', { id: shot.id });
+  const runOcr = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (ocrBusy) return;
+    setOcrBusy(true);
+    invoke<string>('clip_ocr', { id: shot.id }).then(() => drop(), () => setOcrBusy(false));
+  };
   return (
-    <button className="shot" title={tip} aria-label={tip}
-      onClick={e => e.stopPropagation()} onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)}
-      onPointerDown={e => { e.stopPropagation(); if (e.button === 0) start.current = { x: e.clientX, y: e.clientY, dragged: false }; }}
-      onPointerMove={e => {
-        const s = start.current;
-        if (!s || s.dragged || !(e.buttons & 1) || Math.hypot(e.clientX - s.x, e.clientY - s.y) <= 5) return;
-        s.dragged = true;
-        file().then(path => { if (path) return invoke('shelf_drag', { paths: [path] }); }).then(drop, () => {});
-      }}
-      onPointerUp={() => { const s = start.current; start.current = null; if (s && !s.dragged) file().then(path => { if (path) return api.open(path); }).then(drop, () => {}); }}>
-      <img src={shot.src} alt="" draggable={false} />
-    </button>
+    <span className="shotw" onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)}>
+      <button className="shot" title={tip} aria-label={tip}
+        onClick={e => e.stopPropagation()}
+        onPointerDown={e => { e.stopPropagation(); if (e.button === 0) start.current = { x: e.clientX, y: e.clientY, dragged: false }; }}
+        onPointerMove={e => {
+          const s = start.current;
+          if (!s || s.dragged || !(e.buttons & 1) || Math.hypot(e.clientX - s.x, e.clientY - s.y) <= 5) return;
+          s.dragged = true;
+          file().then(path => { if (path) return invoke('shelf_drag', { paths: [path] }); }).then(drop, () => {});
+        }}
+        onPointerUp={() => { const s = start.current; start.current = null; if (s && !s.dragged) file().then(path => { if (path) return api.open(path); }).then(drop, () => {}); }}>
+        <img src={shot.src} alt="" draggable={false} />
+      </button>
+      <button className="shot-ocr" title={ocrTip} aria-label={ocrTip} disabled={ocrBusy} onClick={runOcr}>
+        {ocrBusy ? '…' : 'T'}
+      </button>
+    </span>
   );
 }

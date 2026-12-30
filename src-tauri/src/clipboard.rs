@@ -146,11 +146,11 @@ impl History {
         let bytes = serde_json::to_vec(&*self.items.guard()).unwrap_or_default();
         let _ = crate::vault::write(&self.file(), &bytes);
     }
-    fn add(&self, mut c: Clip, png: Option<Vec<u8>>) {
+    fn add(&self, mut c: Clip, png: Option<Vec<u8>>) -> String {
         if let Some(p) = &png {
             (c.sum, c.size) = (sum_of(p), p.len() as u64);
         }
-        {
+        let chosen_id = {
             let mut items = self.items.guard();
             // pictures kept by an older version: of those with the same measures the sum is made once
             if c.kind == "image" {
@@ -169,11 +169,14 @@ impl History {
                 if !c.app.is_empty() {
                     o.app = c.app.clone();
                 }
+                let id = o.id.clone();
                 items.insert(0, o);
+                id
             } else {
                 if let Some(p) = &png {
                     let _ = crate::vault::write(&self.img(&c.id), p);
                 }
+                let id = c.id.clone();
                 c.copies = 1;
                 items.insert(0, c);
                 while items.len() > CAP {
@@ -191,11 +194,13 @@ impl History {
                     all -= old.size;
                     let _ = std::fs::remove_file(self.img(&old.id));
                 }
+                id
             }
-        }
+        };
         self.prune();
         self.save_soon();
         let _ = self.app.emit("clip-changed", ());
+        chosen_id
     }
     /// Forgets unpinned entries older than the days set in Settings. Returns whether any went.
     pub fn prune(&self) -> bool {
@@ -627,12 +632,10 @@ fn capture() {
             }
         }
         if let Some((c, png)) = entry {
-            let shot = (c.kind == "image").then(|| (c.id.clone(), c.w, c.h));
-            hist.add(c, png);
+            let shot = (c.kind == "image").then_some((c.w, c.h));
+            let id = hist.add(c, png);
             // a picture just copied (a screenshot mostly) shows on the notch for a moment
-            if let Some((id, w, h)) = shot {
-                // the same picture again is kept under the id it had before
-                let id = hist.items.guard().iter().find(|o| o.kind == "image" && o.w == w && o.h == h).map_or(id, |o| o.id.clone());
+            if let Some((w, h)) = shot {
                 let _ = hist.app.emit_to("notch", "shot", serde_json::json!({ "id": id, "w": w, "h": h }));
             }
         }
@@ -843,14 +846,30 @@ fn shots() -> PathBuf {
     std::env::temp_dir().join("FoolMoon-shots")
 }
 
+/// The pictures laid out to be dragged away go when FoolMoon ends.
+pub fn clear_shots() {
+    let _ = std::fs::remove_dir_all(shots());
+}
+
+fn prune_shots(dir: &std::path::Path, max_age: Duration) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > max_age);
+        if old {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 /// A copied picture as a file, so that it can be dragged into another app. The history keeps its pictures locked; this
-/// one is written plain, and only when the user takes hold of it.
+/// one is written plain only when the user takes hold of it, and those older than an hour go with the next.
 pub fn image_file(id: &str) -> Option<String> {
     let h = HIST.get()?;
     let from = h.img(id);
     let bytes = crate::vault::read(&from)?;
     let dir = shots();
     std::fs::create_dir_all(&dir).ok()?;
+    prune_shots(&dir, Duration::from_secs(3600));
     let to = dir.join(from.file_name()?);
     std::fs::write(&to, bytes).ok()?;
     Some(to.to_string_lossy().into_owned())

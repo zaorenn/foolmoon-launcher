@@ -51,6 +51,9 @@ export function UpdateCard({ s, save, Field, Toggle }: {
       <Field title={T.family} sub={T.familySub}><button className="btn ghost sm" onClick={() => { invoke('family_show').catch(() => {}); }}>{T.familyOpen}</button></Field>
       <Field title={T.auto} sub={T.autoSub}><Toggle on={!s.update_off} onChange={v => save({ ...s, update_off: !v })} /></Field>
       <Field title={T.beta} sub={T.betaSub}><Toggle on={!!s.update_beta} onChange={v => save({ ...s, update_beta: v })} /></Field>
+      {!s.update_beta && st.current.includes('-') && (
+        <Field title={T.leaveBeta} sub={T.leaveBetaSub}><Toggle on={!!s.update_leave_beta} onChange={v => save({ ...s, update_leave_beta: v })} /></Field>
+      )}
     </>
   );
 }

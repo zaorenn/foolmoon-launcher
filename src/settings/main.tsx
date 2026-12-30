@@ -137,7 +137,8 @@ function Pages({ nav, tab, off, go }: { nav: React.RefObject<HTMLElement | null>
     }
     g = t.group;
     if (t.group && t.group !== open) continue;
-    lines.push(<button key={t.id} data-k={t.id} aria-current={tab === t.id && !off ? 'page' : undefined} className={[tab === t.id && !off && 'on', t.part && 'part', t.group && 'in'].filter(Boolean).join(' ')} onClick={() => go(t.id)}>{!t.group && <Ic n={t.icon} sw={1.8} size={16} />}{T[t.id]}</button>);
+    if (t.part) lines.push(<div key="other-sep" className="nav-sep">{T.otherGrp}</div>);
+    lines.push(<button key={t.id} data-k={t.id} aria-current={tab === t.id && !off ? 'page' : undefined} className={[tab === t.id && !off && 'on', t.group && 'in'].filter(Boolean).join(' ')} onClick={() => go(t.id)}>{!t.group && <Ic n={t.icon} sw={1.8} size={16} />}{T[t.id]}</button>);
   }
   return <>{lines}</>;
 }
@@ -664,54 +665,56 @@ function App() {
               {packList.filter(p => p.theme).map(p => <button key={p.id} aria-pressed={theme === 'pack:' + p.id} className={theme === 'pack:' + p.id ? 'on' : ''} onClick={() => pickTheme('pack:' + p.id)}><span className="dotc pk" style={{ ['--c' as string]: p.swatch[0] ?? 'var(--acc)' }} />{p.name}</button>)}
             </div>
           </Field>
-          <Field title={T.setup} sub={T.setupSub}><button className="btn ghost sm" onClick={() => invoke('onboarding_open')}><Ic n="sparkle" sw={1.8} size={14} />{T.run}</button></Field>
-          <Field title={T.agent} sub={T.agentSub}>
-            {agents.length ? <select className="sel" value={agentId || agents[0].id} onChange={e => { setAgentId(e.target.value); pref.set('agent', e.target.value); }}>{agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <span className="muted">{T.noAgent}</span>}
-          </Field>
-          <Field title={T.clipSkip} sub={T.clipSkipSub}>
-            <input key={(s.clip_skip ?? []).join(',')} className="inp" defaultValue={(s.clip_skip ?? []).join(', ')} placeholder={T.clipSkipPh} spellCheck={false}
-              onBlur={e => { const v = e.target.value.split(',').map(x => x.trim()).filter(Boolean); if (v.join(',') !== (s.clip_skip ?? []).join(',')) save({ ...s, clip_skip: v }); }}
-              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-          </Field>
-          <Field title={T.clipDays} sub={T.clipDaysSub}>
-            <select className="sel" value={s.clip_days ?? 0} onChange={e => save({ ...s, clip_days: Number(e.target.value) })}>
-              {[0, 1, 7, 30, 90].map(d => <option key={d} value={d}>{d ? T.days(d) : T.forever}</option>)}
-            </select>
-          </Field>
-          <Field title={T.focusSites} sub={T.focusSitesSub}>
-            <div className="chip-ed">
-              <div className="wb-words">
-                {((s.focus_sites ?? focusDefaults) || []).map(d => (
-                  <span key={d} className="wb-word">{d}<button type="button" aria-label={T.clear} onClick={() => {
-                    const cur = s.focus_sites ?? focusDefaults;
-                    save({ ...s, focus_sites: cur.filter(x => x !== d) });
-                  }}><Ic n="x" sw={2} size={11} /></button></span>
-                ))}
-                <input className="wb-add" value={siteDraft} placeholder={T.focusSitesPh} spellCheck={false}
-                  onChange={e => setSiteDraft(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key !== 'Enter') return;
-                    const d = siteDraft.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
-                    setSiteDraft('');
-                    if (!d || !d.includes('.')) return;
-                    const cur = s.focus_sites ?? focusDefaults;
-                    if (!cur.includes(d)) save({ ...s, focus_sites: [...cur, d] });
-                  }} />
+          <More id="general">
+            <Field title={T.setup} sub={T.setupSub}><button className="btn ghost sm" onClick={() => invoke('onboarding_open')}><Ic n="sparkle" sw={1.8} size={14} />{T.run}</button></Field>
+            <Field title={T.agent} sub={T.agentSub}>
+              {agents.length ? <select className="sel" value={agentId || agents[0].id} onChange={e => { setAgentId(e.target.value); pref.set('agent', e.target.value); }}>{agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <span className="muted">{T.noAgent}</span>}
+            </Field>
+            <Field title={T.clipSkip} sub={T.clipSkipSub}>
+              <input key={(s.clip_skip ?? []).join(',')} className="inp" defaultValue={(s.clip_skip ?? []).join(', ')} placeholder={T.clipSkipPh} spellCheck={false}
+                onBlur={e => { const v = e.target.value.split(',').map(x => x.trim()).filter(Boolean); if (v.join(',') !== (s.clip_skip ?? []).join(',')) save({ ...s, clip_skip: v }); }}
+                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+            </Field>
+            <Field title={T.clipDays} sub={T.clipDaysSub}>
+              <select className="sel" value={s.clip_days ?? 0} onChange={e => save({ ...s, clip_days: Number(e.target.value) })}>
+                {[0, 1, 7, 30, 90].map(d => <option key={d} value={d}>{d ? T.days(d) : T.forever}</option>)}
+              </select>
+            </Field>
+            <Field title={T.focusSites} sub={T.focusSitesSub}>
+              <div className="chip-ed">
+                <div className="wb-words">
+                  {((s.focus_sites ?? focusDefaults) || []).map(d => (
+                    <span key={d} className="wb-word">{d}<button type="button" aria-label={T.clear} onClick={() => {
+                      const cur = s.focus_sites ?? focusDefaults;
+                      save({ ...s, focus_sites: cur.filter(x => x !== d) });
+                    }}><Ic n="x" sw={2} size={11} /></button></span>
+                  ))}
+                  <input className="wb-add" value={siteDraft} placeholder={T.focusSitesPh} spellCheck={false}
+                    onChange={e => setSiteDraft(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter') return;
+                      const d = siteDraft.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
+                      setSiteDraft('');
+                      if (!d || !d.includes('.')) return;
+                      const cur = s.focus_sites ?? focusDefaults;
+                      if (!cur.includes(d)) save({ ...s, focus_sites: [...cur, d] });
+                    }} />
+                </div>
+                {s.focus_sites != null && <button type="button" className="btn ghost sm" onClick={() => save({ ...s, focus_sites: null })}>{T.focusSitesReset}</button>}
               </div>
-              {s.focus_sites != null && <button type="button" className="btn ghost sm" onClick={() => save({ ...s, focus_sites: null })}>{T.focusSitesReset}</button>}
-            </div>
-          </Field>
-          <Field title={T.hogQuiet} sub={T.hogQuietSub}>
-            {hogQuiet.length ? (
-              <div className="wb-words">
-                {hogQuiet.map(name => (
-                  <span key={name} className="wb-word">{name}<button type="button" aria-label={T.clear} onClick={() => {
-                    invoke<string[]>('hog_quiet_remove', { name }).then(list => setHogQuiet(list ?? hogQuiet.filter(x => x !== name)), () => {});
-                  }}><Ic n="x" sw={2} size={11} /></button></span>
-                ))}
-              </div>
-            ) : <span className="muted">{T.hogQuietEmpty}</span>}
-          </Field>
+            </Field>
+            <Field title={T.hogQuiet} sub={T.hogQuietSub}>
+              {hogQuiet.length ? (
+                <div className="wb-words">
+                  {hogQuiet.map(name => (
+                    <span key={name} className="wb-word">{name}<button type="button" aria-label={T.clear} onClick={() => {
+                      invoke<string[]>('hog_quiet_remove', { name }).then(list => setHogQuiet(list ?? hogQuiet.filter(x => x !== name)), () => {});
+                    }}><Ic n="x" sw={2} size={11} /></button></span>
+                  ))}
+                </div>
+              ) : <span className="muted">{T.hogQuietEmpty}</span>}
+            </Field>
+          </More>
         </>}
         {tab === 'look' && <>
           <KindCard L={L} theme={theme} look={look} onKind={g => { upd(toKind(look, g)); dockKind(g); }} />
@@ -780,20 +783,23 @@ function App() {
                 </div>
               </Field>
             )}
-            <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
-            <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
-            <Field title={T.reach} sub={T.reachSub}><Toggle on={look.reach !== false} onChange={v => upd({ reach: v })} /></Field>
-            <Field title={T.recap} sub={T.recapSub}><Toggle on={look.recap !== false} onChange={v => upd({ recap: v })} /></Field>
-            <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
-            <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
             <Field title={T.taskbar} sub={T.taskbarSub}><Toggle on={look.taskbar === true} onChange={v => upd({ taskbar: v })} /></Field>
-            <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
-            <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => { upd({ sounds: v }); invoke('set_sounds', { on: v }).catch(() => {}); }} /></Field>
+            {look.taskbar === true && (
+              <p className="dock-note"><Ic n="shield" sw={1.8} size={14} />{T.dockAutoOff}</p>
+            )}
+            <Field title={T.hoverOpen} sub={T.hoverOpenSub}><Toggle on={look.hoverOpen} onChange={v => upd({ hoverOpen: v })} /></Field>
+            <Field title={T.fsHide} sub={T.fsHideSub}><Toggle on={look.fsHide} onChange={v => upd({ fsHide: v })} /></Field>
             <Field title={T.music} sub={T.musicSub}><Toggle on={look.music} onChange={v => upd({ music: v })} /></Field>
-            {look.music && <>
-              <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>
-              <Field title={T.musicTint} sub={T.musicTintSub}><Toggle on={look.musicTint} onChange={v => upd({ musicTint: v })} /></Field>
-            </>}
+            {look.music && <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>}
+            <More id="notch">
+              <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
+              <Field title={T.reach} sub={T.reachSub}><Toggle on={look.reach !== false} onChange={v => upd({ reach: v })} /></Field>
+              <Field title={T.recap} sub={T.recapSub}><Toggle on={look.recap !== false} onChange={v => upd({ recap: v })} /></Field>
+              <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
+              <Field title={T.hideApps} sub={T.hideAppsSub}><Toggle on={look.hideApps} onChange={v => upd({ hideApps: v })} /></Field>
+              <Field title={T.sounds} sub={T.soundsSub}><Toggle on={look.sounds} onChange={v => { upd({ sounds: v }); invoke('set_sounds', { on: v }).catch(() => {}); }} /></Field>
+              {look.music && <Field title={T.musicTint} sub={T.musicTintSub}><Toggle on={look.musicTint} onChange={v => upd({ musicTint: v })} /></Field>}
+            </More>
           </NotchLab>
         </>}
         {tab === 'moon' && s && <>

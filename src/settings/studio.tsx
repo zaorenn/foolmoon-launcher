@@ -60,7 +60,7 @@ function Light({ value, label, hint, onChange }: { value: number; label: string;
 const SLIDES: { k: Exclude<keyof Finish, 'angle'>; t: 'depth' | 'soft' | 'gloss' | 'grain' | 'clear' | 'blur' | 'corner' | 'glow'; min: number; max: number; show: (v: number) => string }[] = [
   { k: 'depth', t: 'depth', min: 0, max: 100, show: v => String(v) }, { k: 'soft', t: 'soft', min: 0, max: 100, show: v => String(v) },
   { k: 'gloss', t: 'gloss', min: 0, max: 100, show: v => String(v) }, { k: 'grain', t: 'grain', min: 0, max: 100, show: v => String(v) },
-  { k: 'tint', t: 'glow', min: 0, max: 100, show: v => String(v) }, { k: 'clear', t: 'clear', min: 0, max: 60, show: v => String(v) }, { k: 'radius', t: 'corner', min: 4, max: 22, show: v => v + ' px' },
+  { k: 'tint', t: 'glow', min: 0, max: 100, show: v => String(v) }, { k: 'clear', t: 'clear', min: 0, max: 60, show: v => String(v) }, { k: 'radius', t: 'corner', min: 0, max: 22, show: v => v + ' px' },
 ];
 
 /** The picture that goes with a shared look: the same window and notch, drawn as they are. */

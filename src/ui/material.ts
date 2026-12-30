@@ -192,7 +192,7 @@ export function resolve(choice: Choice): Resolved {
   const r = { ...RECIPES[material], ...finishOf(material) }, base = BASES[choice.base] ?? BASES.blood, f = choice.finish ?? {};
   const finish: Finish = {
     depth: num(f.depth, 0, 1, r.depth), soft: num(f.soft, 0, 1, r.soft), gloss: num(f.gloss, 0, 1, r.gloss), grain: num(f.grain, 0, 1, r.grain),
-    clear: num(f.clear, 0, clearest(material), r.clear), blur: num(f.blur, 0, 60, r.blur), radius: num(f.radius, 4, 22, r.radius), angle: num(f.angle, 0, 360, r.angle),
+    clear: num(f.clear, 0, clearest(material), r.clear), blur: num(f.blur, 0, 60, r.blur), radius: num(f.radius, 0, 22, r.radius), angle: num(f.angle, 0, 360, r.angle),
     tint: num(f.tint, 0, 1, r.tint), refract: num(f.refract, 0, 1, r.refract), fringe: num(f.fringe, 0, 1, r.fringe), shadow: num(f.shadow, 0, 1, r.shadow),
   };
 

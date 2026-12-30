@@ -98,6 +98,12 @@ pub async fn resources() -> Option<res::Usage> {
     tauri::async_runtime::spawn_blocking(res::usage).await.ok()
 }
 
+/// Stops idle background engines (voice GPU worker, idle Whisper) without interrupting active use.
+#[tauri::command]
+pub async fn engines_unload_idle() -> u32 {
+    tauri::async_runtime::spawn_blocking(res::unload_idle).await.unwrap_or(0)
+}
+
 /// Stops the model server, Whisper or the neural voice now ("model", "dictation", "voice").
 #[tauri::command]
 pub async fn engine_unload(kind: String) -> bool {

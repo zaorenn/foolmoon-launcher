@@ -98,7 +98,7 @@ pub fn watch(app: AppHandle) {
     if let Some(v) = &first {
         crate::afar::start(v);
     }
-    let mut shown = first.map(|v| state_of(&v)).unwrap_or_default();
+    let mut shown = first.map(|v| state_of(&v, ferry_runs(&v))).unwrap_or_default();
     crate::afar::phones(&shown);
     let mut asked: Vec<(String, u64)> = vec![];
     // Ferry leaves its questions to the notch while this program runs
@@ -133,8 +133,9 @@ pub fn watch(app: AppHandle) {
                 crate::inbox::add(&app, m, Way::Ask(key), true);
             }
         }
-        let state = state_of(&v);
-        crate::afar::said(&app, &v);
+        let state = state_of(&v, ferry_runs(&v));
+        let may_steer = state["on"] == true && state["remote"] == true;
+        crate::afar::said(&app, &v, may_steer);
         if state != shown {
             crate::afar::phones(&state);
             let _ = app.emit("phone", &state);
@@ -146,11 +147,15 @@ pub fn watch(app: AppHandle) {
     }
 }
 
-/// The devices, their batteries, the bridge's own state and what the phone plays, for the notch and Settings. Pure but for asking
-/// whether MoonFiles still runs.
-fn state_of(v: &Value) -> Value {
+/// The bridge that wrote this still runs. Its number alone is not enough: after a crash Windows gives it to another program.
+fn ferry_runs(v: &Value) -> bool {
+    let pid = v["ferry"]["pid"].as_u64().and_then(|p| u32::try_from(p).ok()).filter(|p| *p > 0);
+    pid.and_then(crate::procs::exe_path).is_some_and(|p| p.to_ascii_lowercase().ends_with("\\moonfiles.exe"))
+}
+
+/// The devices, their batteries, the bridge's own state and what the phone plays, for the notch and Settings. `runs`: the bridge does. Pure.
+fn state_of(v: &Value, runs: bool) -> Value {
     let ferry = v.get("ferry").cloned().unwrap_or_default();
-    let runs = ferry["pid"].as_u64().is_some_and(|p| crate::procs::alive(p as u32));
     let on = runs && ferry["on"] == true;
     let batteries = v.get("batteries").cloned().unwrap_or_default();
     let devices: Vec<Value> = v
@@ -296,7 +301,8 @@ fn picture(data: &str) -> Option<String> {
 
 #[tauri::command]
 pub fn phone_state() -> Value {
-    state_of(&read().unwrap_or_default())
+    let v = read().unwrap_or_default();
+    state_of(&v, ferry_runs(&v))
 }
 
 /// The user picks files for a device (`shell` is the window that asks); gives how many went.
@@ -414,10 +420,13 @@ mod tests {
     fn a_device_is_here_only_while_the_bridge_runs() {
         let mut f = json!({ "ferry": { "on": true, "pid": std::process::id(), "link": "foolmoon://pair?a=1", "remote": true }, "batteries": { "p1": { "percent": 41, "charging": false } },
             "devices": [{ "id": "p1", "name": "Pixel", "os": "android", "here": true }], "nearby": [] });
-        let st = state_of(&f);
+        let st = state_of(&f, true);
         assert_eq!((&st["on"], &st["devices"][0]["here"], &st["devices"][0]["battery"]["percent"]), (&json!(true), &json!(true), &json!(41)));
+        // another program has the number now, or nobody has
+        assert!(!ferry_runs(&f));
         f["ferry"]["pid"] = json!(u32::MAX - 5);
-        let st = state_of(&f);
+        assert!(!ferry_runs(&f));
+        let st = state_of(&f, false);
         assert_eq!((&st["on"], &st["devices"][0]["here"], &st["link"]), (&json!(false), &json!(false), &Value::Null));
     }
 }
