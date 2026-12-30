@@ -49,6 +49,8 @@ export function FigureStudio({ from, name: named = '', done, small = false }: { 
         {err && <p className="err" role="alert">{err}</p>}
       </div>
       <div className="psside">
+        <div className="psown"><span><b>{F.own}</b><small>{F.ownSub}</small></span>{file ? <button type="button" className="btn ghost sm" onClick={() => setFile('')}>{F.back}</button> : <button type="button" className="btn ghost sm" disabled={busy} aria-label={F.own} onClick={() => pick.current?.click()}><Ic n="folder" sw={1.8} size={13} />…</button>}
+          <input ref={pick} type="file" accept=".vrm,.glb" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) own(f); }} /></div>
         {!file && <>
           <div className="seg" role="radiogroup" aria-label={F.build}>{HERO.build.map(k => <button type="button" role="radio" key={k} aria-checked={h.build === k} className={h.build === k ? 'on' : ''} onClick={() => who(k)}>{F[k]}</button>)}</div>
           <div className="figopts"><label><input type="checkbox" checked={h.halo === 'yes'} onChange={e => setH({ ...h, halo: e.target.checked ? 'yes' : 'no' })} />{F.halo}</label>
@@ -58,8 +60,6 @@ export function FigureStudio({ from, name: named = '', done, small = false }: { 
             <input type="color" aria-label={F.inks[k]} value={h[k]} onChange={e => setH({ ...h, [k]: e.target.value })} /></div></div>)}</div>
         </>}
         <div className="pstempers" role="radiogroup" aria-label={T.groups.soul}>{TEMPERS.map(k => <button type="button" role="radio" key={k} aria-checked={temper === k} onClick={() => setTemper(k)}><b>{T.tempers[k][0]}</b><small>{T.tempers[k][1]}</small></button>)}</div>
-        <div className="psown"><span><b>{F.own}</b><small>{F.ownSub}</small></span>{file ? <button type="button" className="btn ghost sm" onClick={() => setFile('')}>{F.back}</button> : <button type="button" className="btn ghost sm" disabled={busy} aria-label={F.own} onClick={() => pick.current?.click()}><Ic n="folder" sw={1.8} size={13} />…</button>}
-          <input ref={pick} type="file" accept=".vrm,.glb" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) own(f); }} /></div>
         <p className="psbond">{F.cost}</p>
       </div>
     </section>

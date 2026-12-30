@@ -5,7 +5,7 @@ export const T = {
     figure: {
       sub: 'Üç boyutlu, canlı bir yoldaş.', build: 'Kim olsun', him: 'Erkek', her: 'Kız', halo: 'Halka', ears: 'Kedi kulağı', name: 'Luno',
       inks: { main: 'Ceket', suit: 'Pantolon ve iç giysi', cloth: 'Zırh ve yelek', trim: 'Metal', lining: 'Astar', locks: 'Saç', light: 'Işık' },
-      own: 'Kendi 3B karakterin', ownSub: 'VRM ya da GLB dosyası. Hazır iskeletli olmalı; yalnız bu bilgisayarda kalır, paketle paylaşılmaz.', back: 'Bizim karaktere dön', bad: 'Bu dosyada insan iskeleti bulunamadı ya da dosya okunamadı.', big: 'Dosya çok büyük (en çok 80 MB).', none: 'Bu bilgisayar 3B karakteri çizemedi.',
+      own: 'Kendi 3B karakterin', ownSub: 'VRoid Studio’dan dışa aktardığın VRM ya da iskeletli bir GLB dosyası; yalnız bu bilgisayarda kalır, paketle paylaşılmaz.', back: 'Bizim karaktere dön', bad: 'Bu dosyada insan iskeleti bulunamadı ya da dosya okunamadı.', big: 'Dosya çok büyük (en çok 80 MB).', none: 'Bu bilgisayar 3B karakteri çizemedi.',
       cost: 'Çizim petlerden daha çok bellek ve ekran kartı kullanır. Dururken yavaş çizilir; sen uzaktayken ve tam ekran uygulamada durur.',
     },
     title: 'Pet stüdyosu', open: 'Kendi petini yap', openSub: (n: string) => `Yalnız parçalarıyla ${n} farklı pet çıkar; renkler ve ölçüler ayrıca.`, edit: 'Petini değiştir',
@@ -24,7 +24,7 @@ export const T = {
     figure: {
       sub: 'A living companion in three dimensions.', build: 'Who', him: 'Boy', her: 'Girl', halo: 'Halo', ears: 'Cat ears', name: 'Luno',
       inks: { main: 'Coat', suit: 'Trousers and suit', cloth: 'Armour and vest', trim: 'Metal', lining: 'Lining', locks: 'Hair', light: 'Light' },
-      own: 'A 3D character of your own', ownSub: 'A VRM or GLB file with a skeleton. It stays on this PC and is not shared with the pack.', back: 'Back to our character', bad: 'This file has no human skeleton, or it could not be read.', big: 'The file is too large (80 MB at most).', none: 'This PC could not draw the 3D character.',
+      own: 'A 3D character of your own', ownSub: 'The VRM you export from VRoid Studio, or a GLB with a skeleton. It stays on this PC and is not shared with the pack.', back: 'Back to our character', bad: 'This file has no human skeleton, or it could not be read.', big: 'The file is too large (80 MB at most).', none: 'This PC could not draw the 3D character.',
       cost: 'It uses more memory and graphics power than a drawn pet. It is drawn slowly while it stands, and stops while you are away or an app fills the screen.',
     },
     title: 'Pet studio', open: 'Make a pet of your own', openSub: (n: string) => `Its parts alone make ${n} different pets; colours and sizes come on top.`, edit: 'Change your pet',

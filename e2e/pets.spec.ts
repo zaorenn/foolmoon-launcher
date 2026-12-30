@@ -82,3 +82,21 @@ test('the 3D character is dressed in the studio and stands on the taskbar', asyn
   await expect.poll(async () => { const h = await hit(); return h.y + h.h; }).toBeGreaterThan(300);
   if (process.env.SHOTS) { await taskbar.waitForTimeout(3500); await taskbar.screenshot({ path: 'test-results/look/figbar.png' }); }
 });
+
+// FIGURE=<a VRM of one's own> npx playwright test pets -g "own VRM"
+test('a figure of one’s own VRM moves in', async ({ page }) => {
+  const file = process.env.FIGURE; test.skip(!file, 'needs a VRM file');
+  const app = await open(page, 'settings', { size: [1100, 1000], answers: { pack_save_local: { id: 'own-pet', name: 'Own (pet)' } } });
+  await toPage(page, 'Appearance');
+  await page.getByRole('button', { name: 'Pet studio' }).click();
+  await page.getByRole('tab', { name: '3D character' }).click();
+  const st = page.locator('.figstudio');
+  await st.locator('input[type=file]').setInputFiles(file!);
+  await expect(st.getByRole('button', { name: 'Back to our character' })).toBeVisible({ timeout: 15000 });
+  await expect(st.locator('canvas')).toBeVisible(); await expect(st.getByRole('alert')).toHaveCount(0);
+  await page.waitForTimeout(3000); await st.screenshot({ path: `test-results/look/${file!.split(/[\\/]/).pop()}.png` });
+  await st.getByRole('button', { name: 'This one is mine' }).click();
+  const kept = async () => (await app.calls()).find(c => c.cmd === 'pack_save_local')?.args as { pack: { pet: { recipe: { file?: string }; moods: object } } } | undefined;
+  await expect.poll(async () => (await kept())?.pack.pet.recipe.file ?? '').not.toBe('');
+  expect(Object.keys((await kept())!.pack.pet.moods).length).toBe(7);
+});
