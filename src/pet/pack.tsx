@@ -1,11 +1,14 @@
 // A pet from a pack, drawn in place of the Moon Pet on the taskbar and in the notch.
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { on, packs, settings, type PetPack } from '../ui/bridge';
 import type { Mood } from './face';
 import { drawPet, petPicture, sound, type Trick } from './made';
 import type { Layers } from './sketch';
+import { figureOf, type Figure } from './body/figure';
+
+const LiveFigure = lazy(() => import('./body/live').then(m => ({ default: m.LiveFigure })));
 import { useAnim } from '../ui/anim';
 
 /** Where a pack without a drawing for a mood borrows one; everything ends at idle. */
@@ -19,8 +22,19 @@ const NEAR: Record<Mood, Mood[]> = {
  * The pet's drawing for `mood`, its frames played in a loop, mirrored when it walks the way its
  * drawings don't face. The pictures are plain images: nothing inside them can run.
  */
-export function PackPet({ pet, ...p }: { pet: PetPack; mood: Mood; trick?: Trick | ''; eye?: [number, number]; blink?: boolean; dir?: number; className?: string; style?: React.CSSProperties }) {
+/** Where a 3D figure has room to move; without it (the notch, the other apps) its pictures are shown. */
+export type Room = { still: boolean; tall: number; foot: number; width: number; height: number };
+export function PackPet({ pet, live, ...p }: { pet: PetPack; live?: Room; mood: Mood; trick?: Trick | ''; eye?: [number, number]; blink?: boolean; dir?: number; className?: string; style?: React.CSSProperties }) {
+  const figure = figureOf(pet.recipe);
+  if (figure) return live ? <Standing figure={figure} pet={pet} live={live} {...p} /> : <Frames pet={pet} {...p} />;
   return pet.recipe ? <MadePet recipe={pet.recipe} layers={pet.layers} {...p} /> : <Frames pet={pet} {...p} />;
+}
+/** Its pictures stand in while the figure is read, and stay if this PC cannot draw it. */
+function Standing({ figure, pet, live, ...p }: { figure: Figure; pet: PetPack; live: Room; mood: Mood; trick?: Trick | ''; eye?: [number, number]; blink?: boolean; dir?: number; className?: string; style?: React.CSSProperties }) {
+  const [bad, setBad] = useState(false), id = JSON.stringify(figure);
+  useEffect(() => setBad(false), [id]);
+  const flat = <Frames pet={pet} {...p} />;
+  return bad ? flat : <Suspense fallback={flat}><LiveFigure figure={figure} {...live} {...p} onFail={() => setBad(true)} /></Suspense>;
 }
 function Frames({ pet, mood, dir = 1, className, style }: { pet: PetPack; mood: Mood; dir?: number; className?: string; style?: React.CSSProperties }) {
   // a pack without an idle drawing still shows whatever it has
@@ -51,9 +65,9 @@ export function MadePet({ recipe, layers, mood, trick = '', eye, blink, dir = 1,
 }
 
 /** The pictures the other FoolMoon apps show: one for each thing that can happen there. The Moon Pet itself stays home. */
-const ELSEWHERE: Mood[] = ['idle', 'happy', 'sleep', 'think', 'look', 'dizzy', 'alarm'];
+export const ELSEWHERE: Mood[] = ['idle', 'happy', 'sleep', 'think', 'look', 'dizzy', 'alarm'];
 export function sharePet(pet: PetPack | null) {
-  const pic = (m: Mood) => (pet!.recipe ? petPicture(sound(pet!.recipe), { mood: m, layers: pet!.layers, bare: !!(pet!.recipe as { bare?: number }).bare }) : pet!.moods[m]?.frames[0]);
+  const pic = (m: Mood) => (pet!.recipe && !figureOf(pet!.recipe) ? petPicture(sound(pet!.recipe), { mood: m, layers: pet!.layers, bare: !!(pet!.recipe as { bare?: number }).bare }) : pet!.moods[m]?.frames[0]);
   invoke('pet_share', { name: pet?.name ?? '', moods: pet ? Object.fromEntries(ELSEWHERE.map(m => [m, pic(m)]).filter(([, v]) => v)) : {} }).catch(() => {});
 }
 

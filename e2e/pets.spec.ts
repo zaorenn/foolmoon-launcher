@@ -1,5 +1,5 @@
 // The pet's studio in Settings, and what the pet asks on the taskbar.
-import { test, expect, open, toPage } from './tauri';
+import { test, expect, open, toPage, SETTINGS } from './tauri';
 
 const HABIT = { key: 'app:MoonNotes|song:A – B', kind: 'song', what: 'A – B', after: 'app:MoonNotes'.slice(4), days: 4, state: 'ask' };
 
@@ -53,4 +53,32 @@ test('the pet asks, and only a yes does it', async ({ page }) => {
   await app.emit('pet-offer', offer);
   await page.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'routine_do').length).toBe(2);
+});
+
+test('the 3D character is dressed in the studio and stands on the taskbar', async ({ page }) => {
+  const app = await open(page, 'settings', { size: [1100, 1000], answers: { pack_save_local: { id: 'luno-pet', name: 'Luno (pet)' } } });
+  await toPage(page, 'Appearance');
+  await page.getByRole('button', { name: 'Pet studio' }).click();
+  await page.getByRole('tab', { name: '3D character' }).click();
+  const st = page.locator('.figstudio');
+  await expect(st.locator('canvas')).toBeVisible();
+  await st.getByRole('radio', { name: 'Girl' }).click(); await st.getByLabel('Lining #7fb069').click();
+  if (process.env.SHOTS) { await page.waitForTimeout(2800); await st.screenshot({ path: 'test-results/look/figstudio.png' }); }
+  // a file that is no figure is refused in words
+  await st.locator('input[type=file]').setInputFiles({ name: 'x.vrm', mimeType: 'model/gltf-binary', buffer: Buffer.from('not a figure at all') });
+  await expect(st.getByRole('alert')).toContainText('no human skeleton');
+  await st.getByRole('button', { name: 'This one is mine' }).click();
+  type Kept = { pack: { pet: { recipe: Record<string, unknown>; moods: Record<string, { frames: string[] }> } } };
+  const kept = async () => (await app.calls()).find(c => c.cmd === 'pack_save_local')?.args as Kept | undefined;
+  await expect.poll(kept).toMatchObject({ pack: { pet: { recipe: { hero: 1, build: 'her', lining: '#7fb069' } } } });
+  const pet = (await kept())!.pack.pet;
+  expect(Object.keys(pet.moods).length).toBe(7); expect(pet.moods.idle.frames[0]).toMatch(/^data:image\/webp/);
+  // what the pack keeps is within what the native side lets through (packs.rs)
+  for (const [k, v] of Object.entries(pet.recipe)) expect(k.length <= 12 && String(v).length <= 12, k).toBe(true);
+  const taskbar = await page.context().newPage();
+  const bar = await open(taskbar, 'pet', { size: [220, 340], answers: { settings_get: { ...SETTINGS, pet_pack: 'luno-pet' }, pack_get: { id: 'luno-pet', name: 'Luno', pet: { name: 'Luno', faces: 'right', ...pet } } } });
+  await expect(taskbar.locator('.figure canvas')).toBeVisible();
+  const hit = async () => (await bar.calls()).filter(c => c.cmd === 'pet_hit').at(-1)?.args as { y: number; h: number };
+  await expect.poll(async () => { const h = await hit(); return h.y + h.h; }).toBeGreaterThan(300);
+  if (process.env.SHOTS) { await taskbar.waitForTimeout(3500); await taskbar.screenshot({ path: 'test-results/look/figbar.png' }); }
 });

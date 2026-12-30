@@ -1,5 +1,5 @@
 // The pet's studio: put together from its parts, seen moving while it is made. In Settings and in the setup.
-import { useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { packs, settings, lang } from '../ui/bridge';
 import { Ic } from '../ui/icons';
@@ -7,22 +7,28 @@ import { useBlink, type Mood } from './face';
 import { COUNT, INKS, PARTS, PLAIN, SIZES, STARTS, TEMPERS, TRICKS, drawPet, petPicture, sound, started, surprise, type Part, type Recipe, type Trick } from './made';
 import { bondOf } from './bond';
 import { PetSketch } from './sketchpad';
+import { figureOf } from './body/figure';
 import type { Layers } from './sketch';
 import * as i18n from '../i18n/pet/studio';
 import './studio.css';
 
+const FigureStudio = lazy(() => import('./body/studio').then(m => ({ default: m.FigureStudio })));
+
 const GROUPS = { body: ['body', 'ears', 'coat', 'tail', 'wings'], face: ['eyes', 'mouth', 'cheeks'], wear: ['hair', 'outfit', 'hat', 'neck', 'aura'], colour: [], soul: [] } as const;
 type Group = keyof typeof GROUPS;
-const SWATCHES = ['#4a4552', '#f7efe9', '#ee8342', '#8a5a3c', '#e9e2f4', '#d8493f', '#f5b7c8', '#8fc7ea', '#7fb069', '#ffd766', '#6d5bd0', '#20202a', '#ffe3d3', '#d9a27c', '#6f4631'];
+export const SWATCHES = ['#4a4552', '#f7efe9', '#ee8342', '#8a5a3c', '#e9e2f4', '#d8493f', '#f5b7c8', '#8fc7ea', '#7fb069', '#ffd766', '#6d5bd0', '#20202a', '#ffe3d3', '#d9a27c', '#6f4631'];
 
 /** Keeps the pet as a pack and lets it live on this PC. */
 export async function adopt(name: string, recipe: Recipe | null, picture = '', layers?: Layers, bare = false) {
   const pic = (mood: Mood) => petPicture(recipe!, { mood, layers, bare }), idle = recipe ? pic('idle') : picture;
   const kept = await packs.saveLocal({ moonpack: 2, name: `${name} (pet)`, pet: { name, faces: 'right', moods: { idle: { frames: [idle], fps: 1 } }, ...(recipe ? { recipe: { ...recipe, ...(bare ? { bare: 1 } : {}) } } : {}), ...(layers ? { layers } : {}) } });
-  const s = await settings.get();
-  await settings.set({ ...s, pet_pack: kept.id });
-  await invoke('pet_show', { on: true }).catch(() => {});
+  await moveIn(kept.id);
   return kept;
+}
+/** The pack's pet lives on this PC from now on. */
+export async function moveIn(id: string) {
+  await settings.set({ ...(await settings.get()), pet_pack: id });
+  await invoke('pet_show', { on: true }).catch(() => {});
 }
 
 /** A picture of the user's own, small enough to keep; an animated GIF stays as it is. */
@@ -37,7 +43,7 @@ async function ownPicture(f: File): Promise<string> {
 
 export function PetStudio({ from, name: named = '', done, small = false }: { from?: unknown; name?: string; done?: (name: string) => void; small?: boolean }) {
   const T = i18n.T[lang()], file = useRef<HTMLInputElement>(null), blink = useBlink();
-  const [r, setR] = useState<Recipe>(() => (from ? sound(from) : PLAIN));
+  const [r, setR] = useState<Recipe>(() => (from && !figureOf(from) ? sound(from) : PLAIN));
   const [name, setName] = useState(named), [group, setGroup] = useState<Group>('body'), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [act, setAct] = useState<{ trick: Trick; n: number } | null>(null), t = useRef(0), [eye, setEye] = useState<[number, number]>([0, 0]);
   const put = (x: Partial<Recipe>) => setR(o => ({ ...o, ...x }));
@@ -49,8 +55,9 @@ export function PetStudio({ from, name: named = '', done, small = false }: { fro
     try { const [recipe, pic] = await make(), n = name.trim() || T.unnamed; await adopt(n, recipe, pic); if (recipe) play('cheer'); done?.(n); } catch (e) { setErr(String(e)); }
     setBusy(false);
   };
-  const bond = bondOf(), [way, setWay] = useState<'made' | 'drawn'>('made');
-  const ways = <div className="seg psways" role="tablist">{(['made', 'drawn'] as const).map(k => <button type="button" role="tab" key={k} aria-selected={way === k} className={way === k ? 'on' : ''} onClick={() => setWay(k)}>{T.ways[k]}</button>)}</div>;
+  const bond = bondOf(), [way, setWay] = useState<'figure' | 'made' | 'drawn'>(figureOf(from) ? 'figure' : 'made');
+  const ways = <div className="seg psways" role="tablist">{(['figure', 'made', 'drawn'] as const).map(k => <button type="button" role="tab" key={k} aria-selected={way === k} className={way === k ? 'on' : ''} onClick={() => setWay(k)}>{T.ways[k]}</button>)}</div>;
+  if (way === 'figure') return <>{ways}<Suspense fallback={null}><FigureStudio from={figureOf(from)} name={named} done={done} small={small} /></Suspense></>;
   if (way === 'drawn') return <>{ways}<PetSketch busy={busy} keep={(n, recipe, layers, bare) => { setErr(''); setBusy(true); adopt(n, recipe, '', layers, bare).then(() => done?.(n), e => setErr(String(e))).finally(() => setBusy(false)); }} />{err && <p className="err" role="alert">{err}</p>}</>;
   return (<>{ways}
     <section className={'petstudio' + (small ? ' small' : '')} aria-label={T.title}

@@ -1,9 +1,15 @@
 html,body{margin:0;background:transparent!important;overflow:hidden;user-select:none}
-body.pet{width:220px;height:220px;font-family:var(--font)}
-.stage{position:relative;width:220px;height:220px;--red:#f0444a}
+body.pet{width:220px;height:100vh;font-family:var(--font)}
+.stage{position:absolute;bottom:0;width:220px;height:220px;--red:#f0444a}
 /* a pet from a pack takes its sparks and z-s from the theme instead of the Moon Pet's red */
 .stage.pack{--red:var(--acc)}
 .petwrap{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);cursor:grab}
+/* a 3D figure: it moves by itself, so the page does not move it as well */
+.stage.tall{height:100vh}
+.figure{position:absolute!important;inset:auto!important;left:50%!important;bottom:-22px!important;margin-left:-110px;transform:none!important;animation:none!important;pointer-events:none}
+.stage.tall .hopper{animation:none!important;transform:none!important}
+.stage.tall .packpet:not(.figure){transform:none!important;animation:none!important}
+.stage.tall .part{top:12%}
 .petwrap:active{cursor:grabbing}
 /* The orb floats a little above its shadow. In the calm moods a slow clock in main.tsx moves the two
    of them: CSS animations would have the compositor draw every frame of the screen for as long as

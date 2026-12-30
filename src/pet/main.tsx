@@ -1,5 +1,5 @@
 import { mount } from '../ui/safe';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import '../ui/native';
@@ -11,6 +11,7 @@ import { PetFace, type Mood, type Said } from './face';
 import { PackPet, usePetPack } from './pack';
 import { useAnim } from '../ui/anim';
 import { watchLook } from '../ui/look';
+import { figureOf } from './body/figure';
 import { TRICKS, sound, type Trick } from './made';
 import { whatNext } from './life';
 import { bondOf, meet } from './bond';
@@ -36,6 +37,9 @@ const PREF0: PetPref = { size: 'M', wander: true, night: true };
 const readPref = (): PetPref => { try { return { ...PREF0, ...JSON.parse(localStorage.getItem('fm.pet') || '{}') }; } catch { return PREF0; } };
 const SIZES = { S: 78, M: 98, L: 124 };
 const W = 220;
+/** The window is this high (pet.rs); a 3D figure uses all of it, any other pet the lower 220. */
+const H = 340;
+const TALL = { S: 165, M: 205, L: 245 };
 
 /**
  * MoonAgent's answer as subtitles above the pet, lit word by word in time with the voice. The
@@ -166,7 +170,10 @@ function Pet() {
   const busy = useRef<{ agent: number; talk: boolean; listen: boolean; alarm: number; asleep: boolean }>({ agent: 0, talk: false, listen: false, alarm: 0, asleep: false });
   const bubbleT = useRef(0), lastDl = useRef(0);
   const nid = useRef(1);
-  const size = SIZES[pref.size];
+  const [away, setAway] = useState(false);
+  useEffect(() => { const un = on<boolean>('pet-away', setAway); return () => { un.then(f => f()); }; }, []);
+  const figure = !!figureOf(packPet?.recipe), size = figure ? TALL[pref.size] : SIZES[pref.size], broad = figure ? size * 0.5 : size;
+  const live = useMemo(() => ({ still: still || away, tall: size, foot: 24, width: W, height: H }), [still, away, size]);
 
   const say = useCallback((text: string, ms = 2600) => { setBubble(text); clearTimeout(bubbleT.current); bubbleT.current = window.setTimeout(() => setBubble(''), ms); }, []);
   const burst = useCallback((kind: Particle['kind'], n = 1) => {
@@ -188,10 +195,10 @@ function Pet() {
 
   // Report where the moon is, so clicks elsewhere fall through to the desktop.
   useEffect(() => {
-    if (menu || offer) { invoke('pet_hit', { x: 0, y: 0, w: W, h: W }).catch(() => {}); return; }
-    const top = W - size - 22;
-    invoke('pet_hit', { x: (W - size) / 2 - 4, y: top - 18, w: size + 8, h: size + 34 }).catch(() => {});
-  }, [size, menu, offer]);
+    if (menu || offer) { invoke('pet_hit', { x: 0, y: 0, w: W, h: window.innerHeight }).catch(() => {}); return; }
+    const top = window.innerHeight - size - 22;
+    invoke('pet_hit', { x: (W - broad) / 2 - 4, y: top - (figure ? 0 : 18), w: broad + 8, h: size + (figure ? 16 : 34) }).catch(() => {});
+  }, [size, broad, figure, menu, offer]);
 
   // Greeting.
   useEffect(() => {
@@ -369,14 +376,14 @@ function Pet() {
   };
 
   return (
-    <div ref={stage} className={'stage m-' + mood + (pref.size === 'S' ? ' small' : '') + (packPet ? ' pack' : '') + (music && CALM.has(mood) && mood !== 'sleep' ? ' groove' : '')} style={{ ['--lean' as string]: dir }} onContextMenu={e => { e.preventDefault(); setMenu(m => !m); }}
+    <div ref={stage} className={'stage m-' + mood + (pref.size === 'S' ? ' small' : '') + (packPet ? ' pack' : '') + (figure ? ' tall' : '') + (music && CALM.has(mood) && mood !== 'sleep' ? ' groove' : '')} style={{ ['--lean' as string]: dir }} onContextMenu={e => { e.preventDefault(); setMenu(m => !m); }}
       onPointerDown={e => { if (menu && !(e.target as HTMLElement).closest('.menu')) setMenu(false); }}>
       {offer ? <div className="offer" role="dialog" aria-label={T.ask}><p>{T.offers[offer.kind](offer.what, offer.after.startsWith('hour:') ? '' : offer.after)}</p><div><button className="yes" onClick={() => answer('yes')}>{T.yes}</button><button onClick={() => answer('no')}>{T.no}</button>{offer.key.includes('|') && <button onClick={() => answer('always')}>{T.always}</button>}<button onClick={() => answer('never')}>{T.never}</button></div></div> : sub ? <Sub key={sub.t0} said={sub} /> : bubble && <div className="bubble" key={bubble}>{bubble}</div>}
-      <div className="petwrap" style={{ width: size, height: size }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
+      <div className="petwrap" style={{ width: broad, height: size }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         <div className="ground" />
         <div className={'hopper'}>
           {packPet
-            ? <PackPet pet={packPet} mood={hover && free() && !trick ? 'happy' : mood} trick={trick} eye={eye} blink={blink} dir={dir} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />
+            ? <PackPet pet={packPet} live={live} mood={hover && free() && !trick ? 'happy' : mood} trick={trick} eye={eye} blink={blink} dir={dir} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />
             : <PetFace mood={mood} eye={eye} blink={blink} dir={dir} happy={hover && free()} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />}
           {mood === 'think' && <div className="orbit"><i /><i /><i /></div>}
           {mood === 'listen' && <div className="rings"><i /><i /></div>}

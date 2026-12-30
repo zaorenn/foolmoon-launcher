@@ -11060,3 +11060,9 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+VRoid Studio base bodies and hair (CC0 1.0)
+The bodies under the 3D character's clothes and part of its hair (public/hero/him.glb, her.glb) come from the
+sample models of VRoid Studio by pixiv Inc., given to everybody under CC0 1.0. The clothes, armour, mask, halo,
+pictures and movements are FoolMoon's own.

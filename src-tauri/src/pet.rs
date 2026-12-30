@@ -19,6 +19,8 @@ pub const LABEL: &str = "pet";
 /// Window size in CSS pixels; the moon itself is smaller, the rest is room for hops,
 /// speech bubbles and the menu.
 const SIZE: f64 = 220.0;
+/// Taller than wide: a figure stands on the taskbar with its words above its head. What is empty lets clicks through.
+const HIGH: f64 = 340.0;
 
 #[derive(Default)]
 struct State {
@@ -65,7 +67,7 @@ pub(crate) fn on_no_screen(x: f64, y: f64, w: f64, h: f64) -> bool {
 
 fn ground(win: &WebviewWindow) -> f64 {
     let scale = win.scale_factor().unwrap_or(1.0);
-    work_area().bottom as f64 - SIZE * scale + 6.0 * scale
+    work_area().bottom as f64 - HIGH * scale + 6.0 * scale
 }
 
 pub fn open(app: &AppHandle) {
@@ -75,7 +77,7 @@ pub fn open(app: &AppHandle) {
     }
     let built = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("pet.html".into()))
         .title("Moon Pet")
-        .inner_size(SIZE, SIZE)
+        .inner_size(SIZE, HIGH)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -235,7 +237,7 @@ pub fn start(app: AppHandle) {
             // Pulled out of the notch: the pet hangs from the cursor until it is let go.
             if FOLLOW.load(std::sync::atomic::Ordering::Relaxed) {
                 let (hx, hy, hw, hh) = with(|s| s.hit);
-                let (ax, ay) = if hw > 0.0 { (hx + hw / 2.0, hy + hh / 2.0) } else { (SIZE / 2.0, SIZE - 50.0) };
+                let (ax, ay) = if hw > 0.0 { (hx + hw / 2.0, hy + hh / 2.0) } else { (SIZE / 2.0, HIGH - 50.0) };
                 let to = PhysicalPosition::new(p.x - (ax * scale) as i32, p.y - (ay * scale) as i32);
                 if to != pos {
                     let _ = win.set_position(to);
@@ -312,7 +314,7 @@ pub fn start(app: AppHandle) {
             // On no screen at all (the one it was carried to taken away, or the resolution made
             // smaller), resting where nobody can see it: it comes back to the main one's taskbar. One
             // put on another screen on purpose stays there.
-            if !mouse_down && !falling && with(|s| s.target.is_none()) && on_no_screen(x, y, SIZE * scale, SIZE * scale) {
+            if !mouse_down && !falling && with(|s| s.target.is_none()) && on_no_screen(x, y + (HIGH - SIZE) * scale, SIZE * scale, SIZE * scale) {
                 let wa = work_area();
                 x = x.clamp(wa.left as f64, (wa.right as f64 - SIZE * scale).max(wa.left as f64));
             }
@@ -348,7 +350,7 @@ pub fn start(app: AppHandle) {
             let (hx, hy, hw, hh) = with(|s| s.hit);
             let cx = (p.x - x as i32) as f64 / scale;
             let cy = (p.y - y as i32) as f64 / scale;
-            near = cx > -160.0 && cx < SIZE + 160.0 && cy > -160.0 && cy < SIZE + 160.0;
+            near = cx > -160.0 && cx < SIZE + 160.0 && cy > -160.0 && cy < HIGH + 160.0;
             let inside = cx >= hx && cx <= hx + hw && cy >= hy && cy <= hy + hh;
             if through == inside && !mouse_down {
                 through = !inside;
@@ -361,7 +363,7 @@ pub fn start(app: AppHandle) {
             }
             was_down = mouse_down;
             // Eyes follow the cursor.
-            let rel = ((cx - SIZE / 2.0) as i32, (cy - SIZE / 2.0) as i32);
+            let rel = ((cx - SIZE / 2.0) as i32, (cy - HIGH + SIZE / 2.0) as i32);
             if (rel.0 - last_cursor.0).abs() > 3 || (rel.1 - last_cursor.1).abs() > 3 {
                 last_cursor = rel;
                 let _ = app.emit_to(LABEL, "pet-cursor", rel);
@@ -384,6 +386,8 @@ pub fn start(app: AppHandle) {
                 let away = crate::notch::fills_a_screen(false);
                 if with(|s| std::mem::replace(&mut s.away, away)) != away {
                     crate::glass::seen(&win, !away);
+                    // the page is not told by Windows that it cannot be seen, and would go on drawing
+                    let _ = app.emit_to(LABEL, "pet-away", away);
                 }
             }
         }
