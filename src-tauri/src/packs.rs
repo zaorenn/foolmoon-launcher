@@ -701,6 +701,15 @@ mod tests {
         assert!(clean_frame("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==").is_some());
     }
 
+    /// Pictures as the pet's studio makes them (src/pet/made.ts): put together, doing a trick, and drawn by hand.
+    #[test]
+    fn a_pet_from_the_studio_is_kept() {
+        let made: Vec<String> = serde_json::from_str(include_str!("testdata-pet.json")).unwrap();
+        for (i, f) in made.iter().enumerate() {
+            assert!(clean_frame(f).is_some(), "picture {i}");
+        }
+    }
+
     #[test]
     fn cleans_imports_lists_and_removes_packs() {
         let d = std::env::temp_dir().join(format!("foolmoon-packs-{}", std::process::id()));
