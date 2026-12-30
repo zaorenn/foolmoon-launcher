@@ -15,11 +15,13 @@ for (const [name, width] of Object.entries(one)) {
   const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', from, '-vf', `${cut}scale=${width}:-2:flags=lanczos`, '-c:v', 'libwebp', '-quality', '86', `docs/${name}.webp`], { stdio: 'inherit' });
   if (r.status) process.exitCode = 1;
 }
-// and the first picture, put together from two of them
+// and the two put together from them
 const browser = await chromium.launch({ channel: 'msedge', args: ['--disable-features=msWindowTabManagerPublic'] });
-const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-await page.goto(pathToFileURL('docs/hero.html').href);
-await page.evaluate(() => Promise.all([...document.images].map(i => i.decode())));
-await page.screenshot({ path: `${FROM}/hero.png` });
+for (const [name, height] of Object.entries({ hero: 900, luna: 800 })) {
+  const page = await browser.newPage({ viewport: { width: 1600, height } });
+  await page.goto(pathToFileURL(`docs/${name}.html`).href);
+  await page.evaluate(() => Promise.all([...document.images].map(i => i.decode())));
+  await page.screenshot({ path: `${FROM}/${name}.png` });
+  if (spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', `${FROM}/${name}.png`, '-c:v', 'libwebp', '-quality', '90', `docs/${name}.webp`], { stdio: 'inherit' }).status) process.exitCode = 1;
+}
 await browser.close();
-if (spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', `${FROM}/hero.png`, '-c:v', 'libwebp', '-quality', '90', 'docs/hero.webp'], { stdio: 'inherit' }).status) process.exitCode = 1;

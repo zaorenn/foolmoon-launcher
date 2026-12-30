@@ -26,6 +26,7 @@
   <a href="#install">Install</a> ·
   <a href="#the-apps">Apps</a> ·
   <a href="#documentation">Documentation</a> ·
+  <a href="#luna">Luna</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -90,6 +91,34 @@ is yours. Ready looks give each a start, and every part of it is there as an ord
 
 The [full tour](docs/features.md#a-quick-tour) shows the rest: waiting for a render, screen corners, desks, the clipboard, Lens
 and Moon Live.
+
+## Luna
+
+FoolMoon is free, and what is free today stays free. **Luna** is for those who want the most beautiful version of it, and an
+assistant that understands at once.
+
+<p align="center">
+  <img src="docs/luna.webp" width="100%" alt="The same notch and launcher twice: free in moonstone, and with Luna in film grain, your colour burning inside black film">
+</p>
+
+| | Free | Luna |
+| --- | :---: | :---: |
+| Launcher, notch, taskbar, widgets and all six apps | ✓ | ✓ |
+| MoonAgent with your own model or key, voice and dictation | ✓ | ✓ |
+| Eight materials in any colour, from moonstone to liquid glass | ✓ | ✓ |
+| **Film grain**: your colour burning inside black film, with eight backgrounds, on every window and the notch | | ✓ |
+| **Notch and dictation in motion**: animations for music, beats, charging, opening and your voice | | ✓ |
+| **Luna's own model**: up to three jobs in one sentence, understood on this PC, with no graphics card and nothing sent anywhere | | ✓ |
+| **The last 5 minutes, held ready**: say "save the last 30 seconds" and what just happened is a video | | ✓ |
+| **OpenRouter in one press**: a strong model of your choice for MoonAgent's work (OpenRouter bills its own use) | | ✓ |
+| New things | later | first |
+
+> "Turn it down to 40, open Spotify and remind me in ten minutes."
+
+One sentence, three jobs, done.
+
+**Try it free for 7 days, with no card.** It ends by itself and nothing is charged. Settings ▸ Luna has the trial and the price; you pay
+in your browser, on the payment service's own page, and your card never comes near FoolMoon.
 
 ## Install
 
@@ -157,13 +186,6 @@ FoolMoon goes online only for something you ask for or have switched on. Setting
 Full Moon, where everything is as you set it, to New Moon, where FoolMoon's connections may reach this PC alone.
 Chats, memory, clipboard history and notes are sealed on disk for your Windows account, and API keys are kept in
 Windows Credential Manager. [Every connection, one by one](docs/privacy.md).
-
-## Free, and Luna
-
-What is free today stays free, with no payment and no account. **Luna** is a membership that is still being made and is
-not on sale: the grain material and the notch's and dictation's new animations are the first things in it, and new
-things come to it first and to everybody later. What it costs and what is in it will be said before
-anybody can buy it.
 
 ## Stability
 

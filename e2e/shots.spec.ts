@@ -229,6 +229,24 @@ test.describe('readme', () => {
     await shot(page, 'readme-clipboard');
   });
 
+  // what Luna adds to the look, beside the same window without it
+  for (const [n, look] of Object.entries({ plain: { material: 'moonstone', notch: 'pill' }, luna: { material: 'grain', notch: 'grain' } })) test(`Luna: ${n}`, async ({ page, context }) => {
+    await page.addInitScript(l => { localStorage.setItem('fm.luna', '1'); localStorage.setItem('fm.look', JSON.stringify({ v: 2, anim: 'full', ...l })); }, look);
+    const answers = { ...RICH, luna_state: { has: true, left: 0, forever: true } };
+    await open(page, 'launcher', { size: [750, 474], answers });
+    await backed(page);
+    await page.locator('.sbar input').fill('5 km to mi');
+    await page.waitForTimeout(900);
+    await shot(page, `readme-${n}`);
+    const p2 = await context.newPage();
+    const w = await open(p2, 'notch', { size: [760, 300], answers });
+    await w.emit('dict-state', { state: 'listening', agent: false, engine: 'whisper', text: '' });
+    for (const l of [0.2, 0.5, 0.8, 0.4, 0.6, 0.3, 0.7, 0.5]) await w.emit('dict-level', l);
+    await w.emit('dict-text', { text: 'The meeting moved to Friday' });
+    await p2.waitForTimeout(500);
+    await shot(p2, `readme-${n}-notch`);
+  });
+
   test('keyboard mode', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ keys: true })));
     await open(page, 'launcher', { size: [750, 474], answers: RICH });
