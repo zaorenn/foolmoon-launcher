@@ -1,0 +1,42 @@
+// Settings ▸ Appearance ▸ Pet: the way into the pet's studio.
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { lang, packs, type PackInfo, type PetPack, type Settings } from '../ui/bridge';
+import { Field, Toggle } from './field';
+import { COUNT, STARTS, petPicture, started } from '../pet/made';
+import { T as TEXT } from '../i18n/pet/studio';
+
+const PetStudio = lazy(() => import('../pet/studio').then(m => ({ default: m.PetStudio })));
+
+type Habit = { key: string; kind: 'app' | 'song' | 'music' | 'focus' | 'break' | 'dark'; what: string; after: string; days: number; state: 'ask' | 'always' | 'never' };
+/** What the pet learned to offer (routine.rs): to read, to change and to wipe. */
+export function PetHabits() {
+  const T = TEXT[lang()].habits, [l, setL] = useState<{ on: boolean; list: Habit[] } | null>(null);
+  const load = () => invoke<{ on: boolean; list: Habit[] } | null>('routine_list').then(setL, () => {});
+  useEffect(() => { load(); }, []);
+  const set = (key: string, state: string) => invoke('routine_set', { key, state }).then(load, () => {});
+  if (!l) return null;
+  return <>
+    <Field title={T.title} sub={T.sub}><Toggle on={l.on} onChange={v => set('', v ? 'on' : 'off')} /></Field>
+    {l.on && <div className="pethabits">
+      {l.list.length ? <ul>{l.list.map(h => <li key={h.key}><span>{T.line[h.kind](h.what, h.after.startsWith('hour:') ? h.after.slice(5) + ':00' : h.after)}</span>
+        <select value={h.state} aria-label={T.state} onChange={e => set(h.key, e.target.value)}>{(['ask', 'always', 'never'] as const).map(k => <option key={k} value={k}>{T[k]}</option>)}</select>
+        {h.after && <button type="button" className="btn ghost sm" onClick={() => set(h.key, 'forget')}>{T.forget}</button>}</li>)}</ul> : <p className="muted">{T.none}</p>}
+      <button type="button" className="btn ghost sm" onClick={() => set('', 'wipe')}>{T.wipe}</button>
+    </div>}
+  </>;
+}
+
+export function PetMaker({ s, list, flash, changed }: { s: Settings; list: PackInfo[]; flash: (t: string) => void; changed: () => void }) {
+  const T = TEXT[lang()], [open, setOpen] = useState(false), [pet, setPet] = useState<PetPack | null>(null), id = s.pet_pack || '';
+  useEffect(() => { let on = true; setPet(null); if (id) packs.get(id).then(p => { if (on) setPet(p?.pet ?? null); }, () => {}); return () => { on = false; }; }, [id, list]);
+  const own = !!pet?.recipe && !pet.layers;
+  return (
+    <div className="petmaker">
+      <Field title={T.open} sub={T.openSub(COUNT.toLocaleString(lang() === 'tr' ? 'tr-TR' : 'en-US'))}>
+        <span className="petrow" aria-hidden="true">{Object.keys(STARTS).slice(0, 6).map(k => <img key={k} src={petPicture(started(k), {}, true)} alt="" />)}</span><button type="button" className="btn main sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? T.close : own ? T.edit : T.title}</button>
+      </Field>
+      {open && <Suspense fallback={null}><PetStudio key={id} from={own ? pet!.recipe : undefined} name={own ? pet!.name : ''} done={n => { flash(T.saved(n)); changed(); }} /></Suspense>}
+    </div>
+  );
+}

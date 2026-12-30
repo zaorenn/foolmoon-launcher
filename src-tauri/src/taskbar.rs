@@ -93,6 +93,37 @@ fn note_front() {
     }
 }
 
+/// Where the icon of the app `name` is on the taskbar: the middle of it, in physical pixels across. Windows' taskbar is asked;
+/// MoonFiles' dock tells nobody its places, so there it is worked out from the order of the pins.
+/// shortcut: apps running without a pin shift the dock's middle by half an icon each; let MoonFiles write its places down when that is not near enough.
+pub fn icon_at(name: &str) -> Option<f64> {
+    let want = name.trim().to_lowercase();
+    if want.chars().count() < 3 {
+        return None;
+    }
+    let same = |n: &str| {
+        let n = n.to_lowercase();
+        n.starts_with(&want) || n.contains(&want) || (n.chars().count() > 3 && want.contains(&n))
+    };
+    let dock = std::env::var_os("APPDATA").is_some_and(|d| PathBuf::from(d).join(r"MoonFiles\dock-pins.json").is_file()) && unsafe { windows::Win32::UI::WindowsAndMessaging::FindWindowW(windows::core::w!("Shell_TrayWnd"), None) }.map_or(true, |b| !unsafe { IsWindowVisible(b) }.as_bool());
+    if dock {
+        let (pins, screen) = (pins(), unsafe { windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CXSCREEN) } as f64);
+        let i = pins.iter().position(|p| same(&p.name))?;
+        let slot = 48.0 * unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f64 / 96.0;
+        return Some(screen / 2.0 + (i as f64 - (pins.len() as f64 - 1.0) / 2.0) * slot);
+    }
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId};
+    let _com = crate::com::Com::mta();
+    unsafe {
+        let bar = windows::Win32::UI::WindowsAndMessaging::FindWindowW(windows::core::w!("Shell_TrayWnd"), None).ok()?;
+        let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+        let cond = ua.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_ButtonControlTypeId.0.into()).ok()?;
+        let all = ua.ElementFromHandle(bar).ok()?.FindAll(TreeScope_Descendants, &cond).ok()?;
+        (0..all.Length().ok()?).filter_map(|i| all.GetElement(i).ok()).find(|e| e.CurrentName().is_ok_and(|n| same(&n.to_string()))).and_then(|e| e.CurrentBoundingRectangle().ok()).filter(|r| r.right > r.left).map(|r| (r.left + r.right) as f64 / 2.0)
+    }
+}
+
 /// The dock's own pins where it has any, else those of Windows' taskbar. Read again only when they changed.
 fn pins() -> Vec<Pin> {
     let Some(data) = std::env::var_os("APPDATA").map(PathBuf::from) else { return Vec::new() };

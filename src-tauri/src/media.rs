@@ -967,6 +967,7 @@ pub fn start(app: AppHandle) {
                     if t.playing && counted != t.key() && !(crate::player::is_ours(&t.app) && crate::player::in_ad()) {
                         counted = t.key();
                         crate::music::played(&t.artist, &t.title);
+                        crate::routine::song(&t.artist, &t.title, &t.app);
                     }
                     if changed {
                         *NOW.guard() = Some(t.clone());

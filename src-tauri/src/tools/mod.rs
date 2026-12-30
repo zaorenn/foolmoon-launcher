@@ -39,6 +39,7 @@ pub use shell::*;
 pub use files::by_ffmpeg;
 pub use sys::*;
 pub use web::*;
+pub(crate) use browser::browser_name;
 pub(crate) use music::*;
 use browser::*;
 pub(crate) use browser::is_browser;

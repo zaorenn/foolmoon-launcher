@@ -12,7 +12,7 @@ import './luna.css';
 type Plan = { plan: 'month' | 'year' | 'tr-month' | 'tr-year'; amount: number; currency: string };
 const price = (L: 'tr' | 'en', p: Plan, by = 1) => new Intl.NumberFormat(L === 'tr' ? 'tr-TR' : 'en-US', { style: 'currency', currency: p.currency }).format(p.amount / 100 / by);
 
-export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'moon' | 'account' | 'keys') => void }) {
+export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'account' | 'keys') => void }) {
   const T = TEXT[L];
   const [s, setS] = useState<LunaState | null>(null), [code, setCode] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState(false), [made, setMade] = useState('');
   useEffect(() => { invoke<LunaState>('luna_state').then(setS).catch(() => {}); const off = on<LunaState>('luna', setS); return () => { off.then(f => f()); }; }, []);
@@ -29,7 +29,7 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
   const make = async () => { setErr(''); setSaid(''); try { setMade(await invoke<string>('luna_code')); } catch (x) { setErr(String(x)); } };
   const copy = () => { navigator.clipboard.writeText(made).then(() => setSaid(T.copied), () => {}); };
   const left = s?.left ?? 0, time = left > 86_400 ? T.days(Math.ceil(left / 86_400)) : T.hours(Math.max(1, Math.ceil(left / 3600)));
-  const parts = [['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['link', T.router, T.routerSub, 'moon'], ['cam', T.replay, T.replaySub, 'keys']] as const;
+  const parts = [['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['cam', T.replay, T.replaySub, 'keys']] as const;
   // in lira, paid once; or from anywhere, renewed until it is stopped. Whoever reads Turkish sees the first one first.
   const lira = plans.filter(p => p.plan.startsWith('tr-')), world = plans.filter(p => !p.plan.startsWith('tr-'));
   const sold = ([['tr', T.trT, T.trSub, lira], ['any', T.anyT, T.anySub, world]] as const).slice().sort((a, b) => (L === 'tr' ? 0 : a[0] < b[0] ? -1 : 1));
@@ -37,7 +37,7 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
     <div className="lunap">
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
         {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : plans.length ? T.off : T.soon}</p>}</div></div>
-      <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => { go(page); if (page === 'moon') setTimeout(() => document.querySelector('.acct')?.scrollIntoView({ block: 'center' }), 300); }}>{T.see}</button></li>)}</ul>
+      <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => go(page)}>{T.see}</button></li>)}</ul>
       {s?.trial && <div className="luna-buy"><b>{T.tryT}</b><p>{T.trySub}</p><div><button type="button" className="btn" disabled={busy} onClick={free}>{T.tryT}</button></div></div>}
       {s && !s.forever && !s.paid && plans.length > 0 && (
         <section className="luna-buy" aria-label={T.buyT}>

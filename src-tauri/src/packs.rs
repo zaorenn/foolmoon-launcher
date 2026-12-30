@@ -220,6 +220,12 @@ pub struct Pet {
     #[serde(default)]
     pub faces: String,
     pub moods: BTreeMap<String, Anim>,
+    /// What a pet made in the studio is put together from (src/pet/made.ts reads it again before it draws): short words and numbers.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub recipe: BTreeMap<String, serde_json::Value>,
+    /// The parts of a pet drawn by hand, one picture each (src/pet/sketch.ts).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layers: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -336,7 +342,7 @@ fn svg_runs_code(svg: &str) -> bool {
 
 /// A frame as it is kept: an SVG given as plain text is checked and stored as base64 like every
 /// other picture; a raster picture must really be the kind it says it is.
-fn clean_frame(f: &str) -> Option<String> {
+pub fn clean_frame(f: &str) -> Option<String> {
     if !is_image(f) {
         return None;
     }
@@ -439,6 +445,11 @@ pub fn clean(mut p: Pack) -> Result<Pack, String> {
             pet.faces = "right".into();
         }
         pet.moods.retain(|k, _| MOODS.contains(&k.as_str()));
+        pet.recipe.retain(|k, v| k.len() <= 12 && (v.is_number() || v.as_str().is_some_and(|s| s.len() <= 12)));
+        pet.layers.retain(|k, v| ["body", "el", "er", "al", "ar", "fl", "fr", "tail"].contains(&k.as_str()) && !v.starts_with("data:image/svg") && clean_frame(v).is_some());
+        if pet.recipe.len() > 40 {
+            pet.recipe.clear();
+        }
         for a in pet.moods.values_mut() {
             a.frames = a.frames.iter().filter_map(|f| clean_frame(f)).collect();
             a.frames.truncate(MAX_FRAMES);

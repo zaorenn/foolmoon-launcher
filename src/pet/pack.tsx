@@ -1,8 +1,11 @@
 // A pet from a pack, drawn in place of the Moon Pet on the taskbar and in the notch.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { on, packs, settings, type PetPack } from '../ui/bridge';
 import type { Mood } from './face';
+import { drawPet, petPicture, sound, type Trick } from './made';
+import type { Layers } from './sketch';
 import { useAnim } from '../ui/anim';
 
 /** Where a pack without a drawing for a mood borrows one; everything ends at idle. */
@@ -16,7 +19,10 @@ const NEAR: Record<Mood, Mood[]> = {
  * The pet's drawing for `mood`, its frames played in a loop, mirrored when it walks the way its
  * drawings don't face. The pictures are plain images: nothing inside them can run.
  */
-export function PackPet({ pet, mood, dir = 1, className, style }: { pet: PetPack; mood: Mood; dir?: number; className?: string; style?: React.CSSProperties }) {
+export function PackPet({ pet, ...p }: { pet: PetPack; mood: Mood; trick?: Trick | ''; eye?: [number, number]; blink?: boolean; dir?: number; className?: string; style?: React.CSSProperties }) {
+  return pet.recipe ? <MadePet recipe={pet.recipe} layers={pet.layers} {...p} /> : <Frames pet={pet} {...p} />;
+}
+function Frames({ pet, mood, dir = 1, className, style }: { pet: PetPack; mood: Mood; dir?: number; className?: string; style?: React.CSSProperties }) {
   // a pack without an idle drawing still shows whatever it has
   const a = pet.moods[mood] ?? NEAR[mood].map(m => pet.moods[m]).find(Boolean) ?? pet.moods.idle ?? Object.values(pet.moods).find(m => m && m.frames.length);
   const [i, setI] = useState(0);
@@ -35,6 +41,20 @@ export function PackPet({ pet, mood, dir = 1, className, style }: { pet: PetPack
       <img src={a.frames[i % a.frames.length]} alt="" draggable={false} style={flip ? { transform: 'scaleX(-1)' } : undefined} />
     </div>
   );
+}
+
+/** A pet made in the studio, drawn live: it looks where the pointer is and does its tricks. */
+export function MadePet({ recipe, layers, mood, trick = '', eye, blink, dir = 1, id = 'kin', className, style }: { recipe: unknown; layers?: Layers; mood: Mood; trick?: Trick | ''; eye?: [number, number]; blink?: boolean; dir?: number; id?: string; className?: string; style?: React.CSSProperties }) {
+  const r = useMemo(() => sound(recipe), [recipe]), [ex, ey] = (eye ?? [0, 0]).map(v => Math.round(v * 6) / 6);
+  const svg = useMemo(() => drawPet(r, { mood, trick, eye: [ex * dir, ey], blink, id, layers, bare: !!(recipe as { bare?: number }).bare }), [r, layers, recipe, mood, trick, ex, ey, dir, blink, id]);
+  return <div className={'packpet madepet ' + (className ?? '')} style={style}><div style={{ width: '100%', height: '100%', transform: dir < 0 ? 'scaleX(-1)' : undefined }} dangerouslySetInnerHTML={{ __html: svg }} /></div>;
+}
+
+/** The pictures the other FoolMoon apps show: one for each thing that can happen there. The Moon Pet itself stays home. */
+const ELSEWHERE: Mood[] = ['idle', 'happy', 'sleep', 'think', 'look', 'dizzy', 'alarm'];
+export function sharePet(pet: PetPack | null) {
+  const pic = (m: Mood) => (pet!.recipe ? petPicture(sound(pet!.recipe), { mood: m, layers: pet!.layers, bare: !!(pet!.recipe as { bare?: number }).bare }) : pet!.moods[m]?.frames[0]);
+  invoke('pet_share', { name: pet?.name ?? '', moods: pet ? Object.fromEntries(ELSEWHERE.map(m => [m, pic(m)]).filter(([, v]) => v)) : {} }).catch(() => {});
 }
 
 /** The pack pet chosen in Settings, or null for the Moon Pet; follows changes from Settings. */

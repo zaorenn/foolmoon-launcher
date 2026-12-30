@@ -309,6 +309,14 @@ pub(crate) fn reg_subkeys(root: HKEY, key: &str) -> Vec<String> {
     out
 }
 
+/// The Start menu's name for the running program `exe`, which calls itself `name`; None for what is not in the menu.
+pub(crate) fn app_in_start(name: &str, exe: &str) -> Option<String> {
+    let app = crate::moon::app()?;
+    let apps = app.try_state::<Arc<crate::apps::Apps>>()?;
+    let stem = std::path::Path::new(exe).file_stem()?.to_string_lossy().into_owned();
+    apps.named(name).or_else(|| apps.named(&stem)).map(|a| a.name).filter(|n| !n.to_lowercase().starts_with("foolmoon"))
+}
+
 pub(crate) fn open_app_named(name: &str) -> Result<String, String> {
     open_app(name)
 }

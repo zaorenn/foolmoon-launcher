@@ -1374,6 +1374,7 @@ pub fn install(app: AppHandle) {
 /// Called between two messages of the hook's own thread.
 unsafe extern "system" fn front_changed(_: windows::Win32::UI::Accessibility::HWINEVENTHOOK, _: u32, front: windows::Win32::Foundation::HWND, _: i32, _: i32, _: u32, _: u32) {
     crate::settings::front_changed(front);
+    crate::routine::front(front);
     start_came(front);
 }
 

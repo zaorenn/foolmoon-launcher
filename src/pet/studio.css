@@ -1,0 +1,47 @@
+/* The pet's studio (studio.tsx) */
+.petstudio{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.5fr);gap:20px;align-items:start;padding:16px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1)}
+.psstage{position:sticky;top:12px;display:grid;justify-items:center;gap:10px}
+.pslive{all:unset;width:min(100%,260px);aspect-ratio:1;cursor:pointer;border-radius:var(--r3)}
+.pslive:focus-visible{outline:2px solid var(--acc)}
+.pslive svg{width:100%;height:100%;display:block;overflow:visible}
+.psname{text-align:center;font-weight:600;width:180px}
+.psbond{margin:0;color:var(--ink3);font-size:var(--f1)}
+.psacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.psside{display:grid;gap:12px;min-width:0}
+.psstarts{display:flex;flex-wrap:wrap;gap:4px}
+.psstarts button,.pstricks button{all:unset;width:46px;height:46px;border-radius:var(--r2);cursor:pointer}
+.psstarts img,.pstricks img,.pstiles img{width:100%;height:100%;display:block}
+.psstarts button:hover,.pstricks button:hover{background:var(--bump);box-shadow:var(--raise-1)}
+.psparts{display:grid;gap:10px;max-height:380px;overflow:auto;padding:2px 6px 6px 2px}
+.psparts h4{margin:0 0 6px;font-size:var(--f1);font-weight:600;color:var(--ink2)}
+.pstiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
+.pstiles button{all:unset;aspect-ratio:1;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-1);cursor:pointer;padding:3px}
+.pstiles button[aria-checked="true"],.pstempers button[aria-checked="true"]{box-shadow:var(--sink-1),0 0 0 2px var(--acc)}
+.petstudio button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.psinks{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.psinks button{all:unset;width:24px;height:24px;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px var(--edge)}
+.psinks button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--canvas),0 0 0 4px var(--acc)}
+.psinks input{width:32px;height:28px;padding:0;border:0;background:none}
+.pssize{display:grid;grid-template-columns:130px 1fr;align-items:center;font-size:var(--f2);color:var(--ink2)}
+.pstempers{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pstempers button{all:unset;display:grid;gap:2px;padding:10px 12px;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-1);cursor:pointer}
+.pstempers small,.psown small{color:var(--ink3);font-size:var(--f1);display:block}
+.pstricks{display:flex;flex-wrap:wrap;gap:4px}
+.psown{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid var(--line)}
+.petstudio.small .psparts{max-height:min(300px,34vh)}
+@media (max-width:760px){.petstudio{grid-template-columns:1fr}.psstage{position:static}}
+
+/* drawing one by hand (sketchpad.tsx) */
+.petsketch{display:grid;grid-template-columns:minmax(260px,1.15fr) minmax(240px,1fr);gap:18px;align-items:start;padding:16px;border-radius:var(--r3);background:var(--sunk);box-shadow:var(--sink-1)}
+.pkpage{position:relative;aspect-ratio:1;border-radius:var(--r3);background:#fbf8f3;overflow:clip;box-shadow:var(--raise-1)}
+.pkpage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.pkguide i{position:absolute;border:1.5px dashed #d3c6b8;border-radius:16px;font-style:normal;display:grid;place-items:center}
+.pkguide i.mid{border-radius:46%}
+.pkguide i.has{border-color:#7fb069}
+.pkguide b{font:500 11px var(--font);color:#9c8f82}
+.pkside{display:grid;gap:12px;min-width:0}
+.pktools{display:flex;flex-wrap:wrap;gap:6px}
+.pklive{border-radius:var(--r3);background:color-mix(in srgb,#fbf8f3 88%,var(--sunk));color:#5d5248;display:grid;place-items:center;min-height:200px}
+.pklive .pslive{width:200px}
+.pklive p{color:inherit;max-width:230px;text-align:center}
+@media (max-width:760px){.petsketch{grid-template-columns:1fr}}

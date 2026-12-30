@@ -139,6 +139,17 @@ pub fn walk(app: &AppHandle, x: f64, speed: f64) {
     with(|s| s.target = Some((tx, speed.clamp(10.0, 400.0))));
 }
 
+/// Walks until its middle is over `px`, a physical x on the screen.
+pub fn walk_to(app: &AppHandle, px: f64) {
+    let Some(w) = app.get_webview_window(LABEL) else { return };
+    let (half, wa) = (SIZE * w.scale_factor().unwrap_or(1.0) / 2.0, work_area());
+    let tx = (px - half).clamp(wa.left as f64, (wa.right as f64 - 2.0 * half).max(wa.left as f64));
+    with(|s| s.target = Some((tx, 190.0)));
+}
+pub fn arrived() -> bool {
+    with(|s| s.target.is_none())
+}
+
 pub fn stop() {
     with(|s| {
         s.target = None;
@@ -163,7 +174,7 @@ pub fn spot(app: &AppHandle) -> f64 {
 /// drawn twelve times a second is work for the graphics card that nobody is there to see.
 const STILL_AFTER_SECS: u64 = 600;
 
-fn idle_secs() -> u64 {
+pub(crate) fn idle_secs() -> u64 {
     unsafe {
         let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
         if GetLastInputInfo(&mut li).as_bool() {

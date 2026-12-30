@@ -42,7 +42,7 @@ import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
 import { ClipPanel, FocusPanel, type DaySum, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useAwake, useStats, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
-import { PackPet, usePetPack } from '../pet/pack';
+import { PackPet, sharePet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
 import { useFling } from './fling';
 import { RecapCard, useRecap } from './recap';
@@ -91,7 +91,7 @@ function NotchPet({ mood, size, pet }: { mood: Mood; size: number; pet: PetPack 
     loop();
     return () => clearTimeout(t);
   }, []);
-  if (pet) return <PackPet pet={pet} mood={mood} className={'npet m-' + mood} style={{ width: size, height: size }} />;
+  if (pet) return <PackPet pet={pet} mood={mood} eye={eye} blink={blink} className={'npet m-' + mood} style={{ width: size, height: size }} />;
   return <PetFace mood={mood} eye={eye} blink={blink} id="npet" bare className={'npet m-' + mood} style={{ width: size, height: size }} />;
 }
 
@@ -503,6 +503,8 @@ function Notch() {
   const atPet = !petCfg.off && petCfg.home !== 'notch' && petCfg.replies !== 'notch';
   const atPetRef = useRef(atPet);
   const packPet = usePetPack();
+  // the other FoolMoon apps show the same pet
+  useEffect(() => { sharePet(packPet); }, [packPet]);
   atPetRef.current = atPet;
   /** MoonAgent is getting to know the user: its questions stay up long enough to answer. */
   const intro = useRef(false);

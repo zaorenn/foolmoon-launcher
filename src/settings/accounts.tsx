@@ -4,8 +4,6 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, on as hear, servers as SV, type Server } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { askLuna } from '../ui/look';
-import { toLuna, useLuna } from '../ui/luna';
 import { suggestFor } from './servers';
 import { TEXT } from '../i18n/settings/accounts';
 import './accounts.css';
@@ -16,7 +14,7 @@ type Model = { slug: string; name: string };
 const dollars = (L: string, n: number) => new Intl.NumberFormat(L, { style: 'currency', currency: 'USD', maximumFractionDigits: n < 1 && n > 0 ? 3 : 2 }).format(n);
 
 export function AccountsCard({ L, flash, onUse, onChange }: { L: 'tr' | 'en'; flash: (t: string, bad?: boolean) => void; onUse: (kind: string, model: string) => void; onChange: () => void }) {
-  const T = TEXT[L], luna = useLuna('router');
+  const T = TEXT[L];
   const [router, setRouter] = useState<Stand | null>(null), [gpt, setGpt] = useState<Gpt | null>(null), [models, setModels] = useState<Model[]>([]);
   const [wait, setWait] = useState<'router' | 'gpt' | ''>(''), [err, setErr] = useState<{ of: string; text: string } | null>(null), [sure, setSure] = useState(false), [first, setFirst] = useState(false), [twice, setTwice] = useState(false);
   const look = () => invoke<Stand | null>('router_state').then(setRouter, () => {});
@@ -57,12 +55,12 @@ export function AccountsCard({ L, flash, onUse, onChange }: { L: 'tr' | 'en'; fl
     <>
       <div className="grp">{T.title}</div>
       <section className="acct" aria-label={T.router}>
-        <header><b>{T.router}</b>{!luna && <span className="badge">{T.luna}</span>}{router && <span className="acon"><i className={'dotc ' + (router.problem ? 'blood' : 'on')} />{router.problem ? '' : T.routerOn(router.model)}</span>}</header>
-        <p>{T.routerSub}{!luna && ' ' + T.lunaSub}</p>
+        <header><b>{T.router}</b>{router && <span className="acon"><i className={'dotc ' + (router.problem ? 'blood' : 'on')} />{router.problem ? '' : T.routerOn(router.model)}</span>}</header>
+        <p>{T.routerSub}</p>
         {sums && <p className="acs">{sums}</p>}
         {router?.problem && <p className="note bad">{router.problem}</p>}
         {wait !== 'router' && <div className="acb">
-          {(!router || router.problem) && <button type="button" className="btn sm" disabled={!!wait} onClick={async () => { if (luna || await askLuna()) joinRouter(); else toLuna(); }}>{!luna && <Ic n="lock" sw={2} size={13} />}{router ? T.again : T.routerGo}</button>}
+          {(!router || router.problem) && <button type="button" className="btn sm" disabled={!!wait} onClick={joinRouter}>{router ? T.again : T.routerGo}</button>}
           {router && <button type="button" className="btn ghost sm" onClick={() => api.open('https://openrouter.ai/settings/keys')}><Ic n="ext" sw={1.8} size={13} />{T.routerManage}</button>}
         </div>}
         {waiting('router')}{wrong('router')}

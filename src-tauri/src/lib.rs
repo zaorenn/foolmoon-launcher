@@ -109,6 +109,7 @@ mod undo;
 mod vault;
 mod veil;
 mod res;
+mod routine;
 mod grab;
 mod guard;
 mod hear;
@@ -736,6 +737,7 @@ pub fn run() {
             updater::start(handle.clone());
             mcp::start();
             pet::start(handle.clone());
+            routine::start(handle.clone());
             system::restore_timers(&handle);
             // after several crashes in a row FoolMoon comes back without what is not needed
             let plain = keeper::plain();
@@ -817,7 +819,7 @@ pub fn run() {
             cmd::playback::player_sign_in, cmd::playback::player_captions, cmd::playback::player_close,
             cmd::playback::youtube_search, cmd::playback::youtube_thumb, cmd::playback::youtube_play_now,
             cmd::notch_pet::pet_undock, cmd::notch_pet::notch_place, cmd::notch_pet::pet_hit, cmd::notch_pet::pet_walk, cmd::notch_pet::pet_stop,
-            cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::packs_list,
+            cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::pet_share, routine::routine_do, routine::routine_list, routine::routine_set, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
             cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
             taskbar::taskbar_set, taskbar::taskbar_click, taskbar::taskbar_focus, taskbar::taskbar_close, taskbar::taskbar_start, taskbar::taskbar_tray, taskbar::taskbar_panel, taskbar::taskbar_more, taskbar::taskbar_icon, cmd::notch_pet::notch_isles, cmd::notch_pet::notch_hit, cmd::notch_pet::notch_beside, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,

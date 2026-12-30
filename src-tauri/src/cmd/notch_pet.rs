@@ -149,6 +149,25 @@ pub async fn pet_show(app: AppHandle, on: bool) {
     .await;
 }
 
+/// What the other FoolMoon apps show of the pet: its name and a picture for each mood, in the folder they share. None: no pet.
+#[tauri::command]
+pub async fn pet_share(name: String, moods: std::collections::BTreeMap<String, String>) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let moods: std::collections::BTreeMap<String, String> = moods.into_iter().filter_map(|(k, v)| packs::clean_frame(&v).map(|v| (k, v))).collect();
+        let at = crate::store::shared_dir().join("pet.json");
+        if moods.is_empty() {
+            let _ = std::fs::remove_file(at);
+            return;
+        }
+        let name: String = name.chars().filter(|c| !c.is_control()).take(24).collect();
+        let bytes = serde_json::to_vec(&serde_json::json!({ "name": name, "moods": moods })).unwrap_or_default();
+        if std::fs::read(&at).ok().as_deref() != Some(&bytes) {
+            let _ = crate::store::write(&at, &bytes);
+        }
+    })
+    .await;
+}
+
 /// Moves the pet between the taskbar and the notch ("notch" docks it there).
 #[tauri::command]
 pub async fn pet_home(app: AppHandle, home: String) {

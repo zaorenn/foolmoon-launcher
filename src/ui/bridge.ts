@@ -422,7 +422,7 @@ export const settings = {
  */
 export type PackInfo = { id: string; name: string; author: string; theme: boolean; swatch: string[]; pet: string; preview: string };
 export type PackAnim = { frames: string[]; fps: number };
-export type PetPack = { name: string; faces: 'left' | 'right'; moods: Partial<Record<string, PackAnim>> };
+export type PetPack = { name: string; faces: 'left' | 'right'; moods: Partial<Record<string, PackAnim>>; /** made in the studio (src/pet/made.ts) */ recipe?: unknown; /** drawn by hand (src/pet/sketch.ts) */ layers?: Record<string, string> };
 export type ThemePack = {
   base: string;
   colors: Record<string, string>;

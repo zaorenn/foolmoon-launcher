@@ -11,6 +11,9 @@ import { PetFace, type Mood, type Said } from './face';
 import { PackPet, usePetPack } from './pack';
 import { useAnim } from '../ui/anim';
 import { watchLook } from '../ui/look';
+import { TRICKS, sound, type Trick } from './made';
+import { whatNext } from './life';
+import { bondOf, meet } from './bond';
 import * as i18n from '../i18n/pet/main';
 
 /*
@@ -71,6 +74,8 @@ function Sub({ said }: { said: Said & { t0: number } }) {
   return <div className="sub" ref={box}>{said.words.length ? parts : <span className="w on">{said.text}</span>}</div>;
 }
 
+/** What the pet asks (src-tauri/src/routine.rs). */
+type Offer = { key: string; kind: 'app' | 'song' | 'music' | 'focus' | 'break' | 'dark'; what: string; after: string; sure: boolean };
 type Particle = { id: number; kind: 'heart' | 'star' | 'note'; x: number; dx: number };
 
 /** Moods that only breathe: their loops run on a slow clock (see `useCalm`). */
@@ -149,6 +154,9 @@ function Pet() {
   useEffect(() => { invoke<{ track: { playing?: boolean } | null }>('media_now').then(s => setMusic(!!s.track?.playing), () => {}); }, []);
   const [pref, setPrefState] = useState<PetPref>(readPref);
   const packPet = usePetPack();
+  const temper = packPet?.recipe ? sound(packPet.recipe).temper : 'curious';
+  const [trick, setTrick] = useState<Trick | ''>(''), trickT = useRef(0);
+  const [offer, setOffer] = useState<Offer | null>(null), offerT = useRef(0);
   const moodRef = useRef(mood); moodRef.current = mood;
   const stage = useRef<HTMLDivElement>(null);
   // nobody at the PC for ten minutes (pet.rs): no breathing, no blinking until someone is back
@@ -156,7 +164,7 @@ function Pet() {
   useEffect(() => { const un = on<boolean>('pet-still', setStill); return () => { un.then(f => f()); }; }, []);
   useCalm(stage, mood, still);
   const busy = useRef<{ agent: number; talk: boolean; listen: boolean; alarm: number; asleep: boolean }>({ agent: 0, talk: false, listen: false, alarm: 0, asleep: false });
-  const bubbleT = useRef(0);
+  const bubbleT = useRef(0), lastDl = useRef(0);
   const nid = useRef(1);
   const size = SIZES[pref.size];
 
@@ -165,6 +173,11 @@ function Pet() {
     const add = Array.from({ length: n }, () => ({ id: nid.current++, kind, x: rand(-18, 18), dx: rand(-14, 14) }));
     setParts(o => [...o, ...add]);
     setTimeout(() => setParts(o => o.filter(x => !add.includes(x))), 1600);
+  }, []);
+  /** A trick, for a pet made in the studio; another one hops. */
+  const play = useCallback((k: Trick, ms = 2300) => {
+    clearTimeout(trickT.current); setTrick(''); requestAnimationFrame(() => setTrick(k));
+    trickT.current = window.setTimeout(() => setTrick(''), ms);
   }, []);
   const settle = useCallback(() => {
     const b = busy.current;
@@ -175,16 +188,18 @@ function Pet() {
 
   // Report where the moon is, so clicks elsewhere fall through to the desktop.
   useEffect(() => {
-    if (menu) { invoke('pet_hit', { x: 0, y: 0, w: W, h: W }).catch(() => {}); return; }
+    if (menu || offer) { invoke('pet_hit', { x: 0, y: 0, w: W, h: W }).catch(() => {}); return; }
     const top = W - size - 22;
     invoke('pet_hit', { x: (W - size) / 2 - 4, y: top - 18, w: size + 8, h: size + 34 }).catch(() => {});
-  }, [size, menu]);
+  }, [size, menu, offer]);
 
   // Greeting.
   useEffect(() => {
     const h = new Date().getHours();
-    setTimeout(() => say(h >= 5 && h < 11 ? T.morning : pick(T.hello)), 900);
-  }, [say]);
+    const was = bondOf(), b = meet();
+    const word = b.days !== was.days && [7, 30, 100, 365].includes(b.days) ? T.days(b.days) : h >= 5 && h < 11 ? T.morning : pick(T.hello);
+    setTimeout(() => { say(word, 3200); play(b.days !== was.days ? 'cheer' : 'wave'); }, 900);
+  }, [say, play]);
   // Blinking, while someone is there to see it.
   useEffect(() => {
     if (still) return;
@@ -249,6 +264,21 @@ function Pet() {
       }),
       on('tts-start', () => { busy.current.talk = true; clearTimeout(busy.current.agent); busy.current.agent = 0; settle(); }),
       on('tts-end', () => { busy.current.talk = false; setTimeout(settle, 250); }),
+      on<Offer>('pet-offer', o => {
+        busy.current.asleep = false;
+        if (o.sure) { say(T.asEver, 3000); invoke('routine_do', { key: o.key, said: 'yes' }).catch(() => {}); return; }
+        clearTimeout(offerT.current); setMenu(false); setBubble(''); setOffer(o); settle(); play('wave');
+        // not answered is no answer: it goes away by itself and nothing is learned from it
+        offerT.current = window.setTimeout(() => setOffer(null), 25000);
+      }),
+      on('pet-act', () => { setMood('hop'); play('flip', 1200); burst('star', 3); setTimeout(settle, 1300); }),
+      on<{ finished?: { at: number; name: string } | null }>('downloads', d => {
+        const f = d.finished;
+        if (!f || f.at === lastDl.current) return;
+        const first = !lastDl.current && Date.now() - f.at > 20000;
+        lastDl.current = f.at;
+        if (!first && free()) { say(T.downloaded(f.name.length > 34 ? f.name.slice(0, 32) + '…' : f.name), 4200); play('cheer'); burst('star', 3); }
+      }),
       on<{ app: string; from: string; text: string }>('message', m => {
         if (!free() && moodRef.current !== 'sleep') return;
         busy.current.asleep = false;
@@ -265,33 +295,35 @@ function Pet() {
       }),
     ];
     return () => subs.forEach(s => s.then(f => f()));
-  }, [settle, burst, say]);
+  }, [settle, burst, say, play]);
 
   // Its own little life: wander, sit, hop, look around, yawn, nap at night.
   useEffect(() => {
     let t = 0;
     const next = () => {
       t = window.setTimeout(async () => {
-        if (document.hidden || menu || hover || !free() || moodRef.current === 'walk') return next();
+        if (document.hidden || menu || offer || hover || !free() || moodRef.current === 'walk') return next();
         const h = new Date().getHours();
         const night = pref.night && (h >= 0 && h < 6);
-        const r = Math.random();
-        if (night && r < 0.6) { busy.current.asleep = true; setMood('sleep'); return next(); }
-        if (pref.wander && r < 0.45) {
+        const { doing, trick: k } = whatNext(temper, { walk: pref.wander, music });
+        if ((night && Math.random() < 0.6) || doing === 'nap') { busy.current.asleep = true; setMood('sleep'); return next(); }
+        if (doing === 'walk') {
           const here = await invoke<number>('pet_spot').catch(() => 0.5);
           const to = Math.min(0.98, Math.max(0.02, here + rand(-0.3, 0.3)));
           invoke('pet_walk', { x: to, speed: rand(42, 70) }).catch(() => {});
           if (Math.random() < 0.15) say(T.lines[4](phaseName(L), clock()));
-        } else if (r < 0.6) { setMood('hop'); setTimeout(settle, 700); }
-        else if (r < 0.75) { setMood('look'); setTimeout(settle, 2200); }
-        else if (r < 0.88) { setMood('sit'); setTimeout(settle, rand(4000, 9000)); }
+        } else if (doing === 'hop' || (doing === 'trick' && !packPet?.recipe)) { setMood('hop'); setTimeout(settle, 700); }
+        else if (doing === 'trick') play(k!);
+        else if (doing === 'chat') say(pick(T.tempers[temper]));
+        else if (doing === 'look') { setMood('look'); setTimeout(settle, 2200); }
+        else if (doing === 'sit') { setMood('sit'); setTimeout(settle, rand(4000, 9000)); }
         else { setMood('yawn'); setTimeout(settle, 1500); }
         next();
       }, rand(5000, 12000));
     };
     next();
     return () => clearTimeout(t);
-  }, [pref, menu, hover, settle, say]);
+  }, [pref, menu, offer, hover, settle, say, play, temper, music, packPet]);
 
   // Pointer: click to play, drag to carry, double-click for the launcher, right-click for a menu.
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -319,10 +351,17 @@ function Pet() {
     if (busy.current.alarm) { clearTimeout(busy.current.alarm); busy.current.alarm = 0; setBubble(''); settle(); return; }
     if (moodRef.current === 'sleep') { busy.current.asleep = false; setMood('yawn'); setTimeout(settle, 1400); return; }
     setMood('hop'); burst('heart', 2);
+    { const b = meet(true); if (b.pats % 5 === 0) play(b.pats % 10 ? 'love' : 'spin'); }
     if (Math.random() < 0.7) say(pick(T.lines.filter((_, i) => !(hookOff.current && i === 2)))(phaseName(L), clock()));
     setTimeout(settle, 700);
   };
 
+  const answer = (said: string) => {
+    const o = offer; clearTimeout(offerT.current); setOffer(null);
+    if (!o) return;
+    if (said === 'yes' || said === 'always') { say(T.watch, 3000); invoke('routine_do', { key: o.key, said }).catch(e => { say(String(e).slice(0, 60), 4000); setMood('dizzy'); setTimeout(settle, 1500); }); }
+    else { invoke('routine_do', { key: o.key, said }).catch(() => {}); say(said === 'never' ? T.neverOk : T.noOk); }
+  };
   const setPref = (n: Partial<PetPref>) => {
     const v = { ...pref, ...n };
     setPrefState(v);
@@ -332,12 +371,12 @@ function Pet() {
   return (
     <div ref={stage} className={'stage m-' + mood + (pref.size === 'S' ? ' small' : '') + (packPet ? ' pack' : '') + (music && CALM.has(mood) && mood !== 'sleep' ? ' groove' : '')} style={{ ['--lean' as string]: dir }} onContextMenu={e => { e.preventDefault(); setMenu(m => !m); }}
       onPointerDown={e => { if (menu && !(e.target as HTMLElement).closest('.menu')) setMenu(false); }}>
-      {sub ? <Sub key={sub.t0} said={sub} /> : bubble && <div className="bubble" key={bubble}>{bubble}</div>}
+      {offer ? <div className="offer" role="dialog" aria-label={T.ask}><p>{T.offers[offer.kind](offer.what, offer.after.startsWith('hour:') ? '' : offer.after)}</p><div><button className="yes" onClick={() => answer('yes')}>{T.yes}</button><button onClick={() => answer('no')}>{T.no}</button>{offer.key.includes('|') && <button onClick={() => answer('always')}>{T.always}</button>}<button onClick={() => answer('never')}>{T.never}</button></div></div> : sub ? <Sub key={sub.t0} said={sub} /> : bubble && <div className="bubble" key={bubble}>{bubble}</div>}
       <div className="petwrap" style={{ width: size, height: size }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         <div className="ground" />
         <div className={'hopper'}>
           {packPet
-            ? <PackPet pet={packPet} mood={hover && free() ? 'happy' : mood} dir={dir} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />
+            ? <PackPet pet={packPet} mood={hover && free() && !trick ? 'happy' : mood} trick={trick} eye={eye} blink={blink} dir={dir} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />
             : <PetFace mood={mood} eye={eye} blink={blink} dir={dir} happy={hover && free()} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />}
           {mood === 'think' && <div className="orbit"><i /><i /><i /></div>}
           {mood === 'listen' && <div className="rings"><i /><i /></div>}
@@ -350,6 +389,8 @@ function Pet() {
       {menu && <div className="menu">
         <button onClick={() => { setMenu(false); invoke('pet_action', { action: 'launcher' }).catch(() => {}); }}>{T.launcher}</button>
         <button onClick={() => { setMenu(false); if (mood === 'sleep') { busy.current.asleep = false; settle(); } else { busy.current.asleep = true; setMood('sleep'); } }}>{mood === 'sleep' ? T.wake : T.sleep}</button>
+        {packPet?.recipe != null && <button onClick={() => { setMenu(false); play(pick([...TRICKS])); }}>{T.trick}</button>}
+        <button onClick={() => { setMenu(false); play('work', 4000); say(T.focusOn); invoke('timer_start', { duration: '25m', label: T.focusLabel }).catch(() => {}); }}>{T.focus}</button>
         <button onClick={() => { setPref({ wander: !pref.wander }); setMenu(false); }}>{pref.wander ? T.walkOff : T.walkOn}</button>
         <button onClick={() => { setMenu(false); invoke<boolean>('wake_toggle').then(setEars, () => {}); }}>{ears ? T.earsOff : T.earsOn}</button>
         <button onClick={() => { setMenu(false); settings.open(); }}>{T.settings}</button>

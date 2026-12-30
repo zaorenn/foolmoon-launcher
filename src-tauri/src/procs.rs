@@ -56,6 +56,12 @@ fn stem(exe: &str) -> String {
     Path::new(exe).file_stem().map(|s| s.to_string_lossy().fold()).unwrap_or_default()
 }
 
+pub(crate) fn pid_of_window(h: HWND) -> u32 {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    pid
+}
+
 /// The program a window belongs to, as its full path.
 pub(crate) fn exe_of_window(h: HWND) -> Option<String> {
     let mut pid = 0u32;

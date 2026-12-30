@@ -136,3 +136,13 @@ html[data-anim="reduced"] .hopper,html[data-anim="reduced"] .glow,html[data-anim
 @media (forced-colors: active){
   .sub .w.on{color:Highlight !important}
 }
+
+/* the pet asks something (routine.rs) */
+.offer{position:absolute;left:4px;right:4px;top:2px;z-index:3;padding:9px 10px 8px;border-radius:14px;background:var(--panel,#17151c);color:var(--ink,#fff);box-shadow:0 6px 18px rgb(0 0 0 / .35),inset 0 0 0 1px var(--edge,rgb(255 255 255 / .1));animation:offer .28s cubic-bezier(.3,1.5,.5,1)}
+.offer p{margin:0 0 7px;font:500 11.5px/1.35 var(--font);text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.offer div{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.offer button{border:0;border-radius:9px;padding:4px 8px;font:600 10.5px var(--font);cursor:pointer;color:inherit;background:color-mix(in srgb,currentColor 12%,transparent)}
+.offer .yes{background:var(--acc);color:var(--on-acc,#fff)}
+.offer button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@keyframes offer{from{opacity:0;transform:translateY(8px) scale(.94)}}
+.madepet svg{display:block;width:100%;height:100%;overflow:visible}

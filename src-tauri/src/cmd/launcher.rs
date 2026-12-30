@@ -318,6 +318,9 @@ pub fn timers_list() -> Vec<system::Timer> {
 #[tauri::command]
 pub fn timer_start(app: AppHandle, duration: String, label: String) -> Result<system::Timer, String> {
     let secs = system::parse_duration(&duration).ok_or("bad-duration")?;
+    if matches!(label.as_str(), "Odak" | "Focus") {
+        crate::routine::focus();
+    }
     Ok(system::start_timer(&app, secs, &label))
 }
 

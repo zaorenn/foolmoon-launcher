@@ -78,6 +78,11 @@ pub(super) fn names_browser(name: &str) -> bool {
         || browsers().iter().any(|b| b.name.fold() == n)
 }
 
+/// The browser links open in, by the name it goes by on the taskbar.
+pub(crate) fn browser_name() -> String {
+    default_browser().map(|b| b.name).unwrap_or_default()
+}
+
 pub(super) fn default_browser() -> Option<Browser> {
     let prog = reg_str(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", Some("ProgId"))?;
     let exe = exe_of(&reg_str(HKEY_CLASSES_ROOT, &format!(r"{prog}\shell\open\command"), None)?)?;

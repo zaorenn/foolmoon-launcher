@@ -958,3 +958,11 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .ws-st-song b{overflow:hidden;font-size:9.5px;font-weight:600;white-space:nowrap}
 .ws-st-song small{overflow:hidden;font-size:8.5px;opacity:.7;white-space:nowrap}
 .ws-stage.pos-right .ws-st-song span,.ws-stage.pos-right .ws-st-song svg{display:none}
+
+.petmaker{display:grid;gap:10px}
+.petrow{display:inline-flex;margin-right:10px}
+.petrow img{width:38px;height:38px;margin-left:-6px}
+.psways{justify-self:start}
+.pethabits ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.pethabits li{display:flex;align-items:center;gap:8px}
+.pethabits li span{flex:1;min-width:0;overflow-wrap:anywhere}

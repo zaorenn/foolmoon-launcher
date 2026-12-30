@@ -58,9 +58,6 @@ fn mine() -> Option<Server> {
 /// Opens the browser and waits for it to come back. `null`: the wait was given up.
 #[tauri::command]
 pub async fn router_connect(app: AppHandle) -> Result<Option<Joined>, String> {
-    if !crate::luna::has() {
-        return Err(t("OpenRouter tek tık bağlantı Luna'da.", "One-click OpenRouter connection comes with Luna."));
-    }
     let r = tauri::async_runtime::spawn_blocking(|| {
         crate::veil::shut()?;
         let door = Door::open().map_err(|e| e.to_string())?;

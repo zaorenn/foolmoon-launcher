@@ -1,4 +1,4 @@
-// Accounts connected with one press: OpenRouter for MoonAgent's work (Luna), ChatGPT only to talk (open to everybody).
+// Accounts connected with one press: OpenRouter for MoonAgent's work, ChatGPT only to talk; both are open to everybody.
 import { test, expect, open, toPage } from './tauri';
 
 const NO = { has: false, maker: false, forever: false, left: 0, tried: false, account: true };
@@ -6,17 +6,8 @@ const off = { on: false, email: '', model: '' };
 const joined = { server: { id: 'or1', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: '' }, models: ['google/gemma-5-31b-it:free', 'z-ai/glm-latest:free', 'openai/gpt-x'] };
 const size: [number, number] = [1000, 900];
 
-test('a member who presses before the app knows of Luna is connected all the same', async ({ page }) => {
-  const w = await open(page, 'settings', { size, answers: { luna_state: { __wait: 'known' }, router_state: null, chatgpt_state: off, router_connect: joined, server_save: { ...joined.server, model: 'z-ai/glm-latest:free' } } });
-  await toPage(page, 'MoonAgent');
-  await page.getByRole('region', { name: 'OpenRouter' }).getByRole('button', { name: 'Connect OpenRouter' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('MoonAgent');
-  await w.emit('known', { has: true });
-  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'settings_set').at(-1)?.args).toMatchObject({ value: { moon_provider: 'custom:or1' } });
-});
-
 test('OpenRouter is connected with one press, and MoonAgent works with it from then on', async ({ page }) => {
-  const w = await open(page, 'settings', { size, answers: { router_state: null, chatgpt_state: off, router_connect: joined, server_save: { ...joined.server, model: 'z-ai/glm-latest:free' } } });
+  const w = await open(page, 'settings', { size, answers: { luna_state: NO, router_state: null, chatgpt_state: off, router_connect: joined, server_save: { ...joined.server, model: 'z-ai/glm-latest:free' } } });
   await toPage(page, 'MoonAgent');
   await page.getByRole('region', { name: 'OpenRouter' }).getByRole('button', { name: 'Connect OpenRouter' }).click();
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'server_save').at(-1)?.args).toMatchObject({ server: { id: 'or1', model: 'z-ai/glm-latest:free' }, key: null });
@@ -36,7 +27,7 @@ test('what was spent stands beside it, and a key that was ended says so', async 
   await expect(box.getByRole('button', { name: 'Connect again' })).toBeEnabled();
 });
 
-test('without Luna OpenRouter leads to the Luna page, and ChatGPT is open all the same', async ({ page }) => {
+test('ChatGPT is used and signed out of without Luna', async ({ page }) => {
   const w = await open(page, 'settings', { size, answers: { luna_state: NO, router_state: null, chatgpt_state: off, chatgpt_connect: { on: true, email: 'a@example.com', model: '', first: true }, chatgpt_models: [{ slug: 'm1', name: 'Model One' }, { slug: 'm2', name: 'Model Two' }], chatgpt_leave: true } });
   await toPage(page, 'MoonAgent');
   const gpt = page.getByRole('region', { name: 'ChatGPT' });
@@ -55,17 +46,6 @@ test('without Luna OpenRouter leads to the Luna page, and ChatGPT is open all th
   await expect(gpt).toContainText('a@example.com');
   await gpt.getByRole('button', { name: 'Another account' }).click();
   expect((await w.calls()).filter(c => c.cmd === 'chatgpt_connect').at(-1)?.args).toMatchObject({ other: true });
-
-  await page.getByRole('region', { name: 'OpenRouter' }).getByRole('button', { name: 'Connect OpenRouter' }).click();
-  await expect(page.locator('.lunap')).toBeVisible();
-  expect((await w.calls()).some(c => c.cmd === 'router_connect')).toBe(false);
-});
-
-test('the Luna page leads to where OpenRouter is connected', async ({ page }) => {
-  await open(page, 'settings', { size });
-  await toPage(page, 'Luna');
-  await page.locator('.luna-parts li', { hasText: 'OpenRouter' }).getByRole('button').click();
-  await expect(page.getByRole('region', { name: 'OpenRouter' })).toBeInViewport();
 });
 
 test('ChatGPT is there in the notch as soon as it is connected, and says whose plan is used', async ({ page }) => {
