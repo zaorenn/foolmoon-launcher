@@ -28,6 +28,7 @@ mod calls;
 mod context;
 mod events;
 mod history;
+pub(crate) mod lend;
 mod ollama;
 pub(crate) mod order;
 pub(crate) mod outside;

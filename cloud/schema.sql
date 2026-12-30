@@ -889,12 +889,26 @@ create table if not exists private.luna_gate (
 alter table private.luna_gate enable row level security;
 revoke all on private.luna_gate from public, anon, authenticated;
 
+-- What was bought once, for so many days, and does not renew by itself (the way that is there for Turkey). Kept order by order, so that the
+-- same news twice counts once, and what is paid back is taken off again.
+alter table private.luna_members add column if not exists order_until timestamptz;
+create table if not exists private.luna_orders (
+  id text primary key check (id ~ '^[A-Za-z0-9]{1,64}$'),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  days int not null check (days between 1 and 400),
+  at timestamptz not null,
+  back boolean not null default false
+);
+create index if not exists luna_orders_user on private.luna_orders (user_id);
+alter table private.luna_orders enable row level security;
+revoke all on private.luna_orders from public, anon, authenticated;
+
 create or replace function public.luna_mine() returns jsonb
   language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := private.me(); m private.luna_members;
 begin
   select * into m from private.luna_members l where l.user_id = me;
-  return jsonb_build_object('forever', coalesce(m.forever, false), 'left', greatest(0, coalesce(ceil(extract(epoch from greatest(m.until, m.paid_until) - now())), 0))::bigint,
+  return jsonb_build_object('forever', coalesce(m.forever, false), 'left', greatest(0, coalesce(ceil(extract(epoch from greatest(m.until, m.paid_until, m.order_until) - now())), 0))::bigint,
     'used', coalesce(m.used, 0), 'paid', coalesce(m.paid_until > now(), false), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
 end $$;
 
@@ -915,6 +929,47 @@ begin
     on conflict (user_id) do update set paid_until = excluded.paid_until, paid_at = excluded.paid_at where m.paid_at is null or m.paid_at < excluded.paid_at;
   return 'ok';
 end $$;
-revoke execute on function public.luna_mine(), public.luna_paid(text, uuid, timestamptz, timestamptz) from public, anon, authenticated;
+-- until when the orders of one account reach: each begins where the one before it ends
+create or replace function private.luna_count(user_ uuid) returns void
+  language plpgsql security definer set search_path = '' as $$
+declare until_ timestamptz; o record;
+begin
+  for o in select l.at, l.days from private.luna_orders l where l.user_id = user_ and not l.back order by l.at, l.id loop
+    until_ := greatest(until_, o.at) + make_interval(days => o.days);
+  end loop;
+  update private.luna_members m set order_until = until_ where m.user_id = user_;
+end $$;
+-- one that was paid back; said by hand, in the SQL page
+create or replace function private.luna_back(order_ text) returns text
+  language plpgsql security definer set search_path = '' as $$
+declare u uuid;
+begin
+  update private.luna_orders l set back = true where l.id = order_ returning l.user_id into u;
+  if u is null then return 'no such order'; end if;
+  perform private.luna_count(u);
+  return 'ok';
+end $$;
+revoke execute on function private.luna_count(uuid), private.luna_back(text) from public, anon, authenticated;
+
+create or replace function public.luna_order(key_ text, user_ uuid, order_ text, days_ int, at_ timestamptz) returns text
+  language plpgsql security definer set search_path = '' as $$
+begin
+  if key_ is null or length(key_) not between 32 and 200 or not exists (select 1 from private.luna_gate g where g.hash = sha256(convert_to(key_, 'UTF8'))) then
+    raise exception 'not allowed';
+  end if;
+  if at_ is null or at_ not between now() - interval '1 day' and now() + interval '5 minutes' then
+    raise exception 'not a time';
+  end if;
+  if not exists (select 1 from auth.users u where u.id = user_) then
+    return 'nobody';
+  end if;
+  insert into private.luna_members (user_id) values (user_) on conflict (user_id) do nothing;
+  -- one at a time for one account
+  perform 1 from private.luna_members m where m.user_id = user_ for update;
+  insert into private.luna_orders (id, user_id, days, at) values (order_, user_, days_, at_) on conflict (id) do nothing;
+  perform private.luna_count(user_);
+  return 'ok';
+end $$;
+revoke execute on function public.luna_mine(), public.luna_paid(text, uuid, timestamptz, timestamptz), public.luna_order(text, uuid, text, int, timestamptz) from public, anon, authenticated;
 grant execute on function public.luna_mine() to authenticated;
-grant execute on function public.luna_paid(text, uuid, timestamptz, timestamptz) to anon;
+grant execute on function public.luna_paid(text, uuid, timestamptz, timestamptz), public.luna_order(text, uuid, text, int, timestamptz) to anon;

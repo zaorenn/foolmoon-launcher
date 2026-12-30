@@ -653,6 +653,7 @@ pub fn run() {
             clipboard::start(handle.clone(), data.join("clipboard"));
             if !cfg!(debug_assertions) {
                 std::thread::spawn(clipboard::serve);
+                std::thread::spawn(moon::lend::serve);
             }
             files::start();
             // search inside files: a small program of its own, low in the queue, gone when FoolMoon goes

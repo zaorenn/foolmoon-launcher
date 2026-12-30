@@ -101,8 +101,8 @@ pub async fn pack_share_import(code: String) -> Result<packs::Info, String> {
 
 /// Writes the active theme & Notch palette to `%APPDATA%\FoolMoon\shared\theme.json` for all ecosystem apps.
 #[tauri::command]
-pub fn theme_sync_write(theme: Value) -> Result<(), String> {
-    theme_sync::write(theme)
+pub fn theme_sync_write(theme: Value, picture: Option<String>) -> Result<(), String> {
+    theme_sync::write(theme, picture.as_deref())
 }
 
 /// One app's own look (`theme` null: back to the shared one).

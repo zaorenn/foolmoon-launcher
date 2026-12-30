@@ -9,7 +9,7 @@ import { LunaModel } from './lunamodel';
 import { TEXT } from '../i18n/settings/luna';
 import './luna.css';
 
-type Plan = { plan: 'month' | 'year'; amount: number; currency: string };
+type Plan = { plan: 'month' | 'year' | 'tr-month' | 'tr-year'; amount: number; currency: string };
 const price = (L: 'tr' | 'en', p: Plan, by = 1) => new Intl.NumberFormat(L === 'tr' ? 'tr-TR' : 'en-US', { style: 'currency', currency: p.currency }).format(p.amount / 100 / by);
 
 export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'moon' | 'account' | 'keys') => void }) {
@@ -29,6 +29,9 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
   const copy = () => { navigator.clipboard.writeText(made).then(() => setSaid(T.copied), () => {}); };
   const left = s?.left ?? 0, time = left > 86_400 ? T.days(Math.ceil(left / 86_400)) : T.hours(Math.max(1, Math.ceil(left / 3600)));
   const parts = [['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['link', T.router, T.routerSub, 'moon'], ['cam', T.replay, T.replaySub, 'keys']] as const;
+  // in lira, paid once; or from anywhere, renewed until it is stopped. Whoever reads Turkish sees the first one first.
+  const lira = plans.filter(p => p.plan.startsWith('tr-')), world = plans.filter(p => !p.plan.startsWith('tr-'));
+  const sold = ([['tr', T.trT, T.trSub, lira], ['any', T.anyT, T.anySub, world]] as const).slice().sort((a, b) => (L === 'tr' ? 0 : a[0] < b[0] ? -1 : 1));
   return (
     <div className="lunap">
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
@@ -37,7 +40,13 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
       {s && !s.forever && !s.paid && plans.length > 0 && (
         <section className="luna-buy" aria-label={T.buyT}>
           <b>{T.buyT}</b><p>{s.account ? T.buySub : <>{T.signInBuy} <button type="button" className="link" onClick={() => go('account')}>{T.toAccount}</button></>}</p>
-          <div>{plans.map(p => <button key={p.plan} type="button" className={'btn' + (p.plan === 'year' ? '' : ' ghost')} disabled={paying || !s.account} onClick={() => pay(p.plan)}><b>{p.plan === 'year' ? T.yearly(price(L, p)) : T.monthly(price(L, p))}</b>{p.plan === 'year' && <small>{T.each(price(L, p, 12))}</small>}</button>)}</div>
+          {sold.map(([k, name, sub, list]) => list.length > 0 && (
+            <section key={k} aria-label={name}>
+              {sold.every(x => x[3].length > 0) && <h4>{name}</h4>}
+              <div>{list.map(p => { const year = p.plan.endsWith('year'); return <button key={p.plan} type="button" className={'btn' + (year ? '' : ' ghost')} disabled={paying || !s.account} onClick={() => pay(p.plan)}><b>{k === 'tr' ? (year ? T.oneYear(price(L, p)) : T.oneMonth(price(L, p))) : year ? T.yearly(price(L, p)) : T.monthly(price(L, p))}</b>{year && <small>{T.each(price(L, p, 12))}</small>}</button>; })}</div>
+              <p>{sub}</p>
+            </section>
+          ))}
         </section>
       )}
       {s?.paid && <div className="luna-buy"><b>{T.member}</b><p>{T.memberSub}</p><div><button type="button" className="btn ghost" disabled={paying} onClick={() => pay(null)}>{T.manage}</button></div></div>}

@@ -421,7 +421,13 @@ let syncTimer = 0;
  */
 export function syncSharedTheme(l: Look = getLook()) {
   clearTimeout(syncTimer);
-  syncTimer = window.setTimeout(() => { invoke('theme_sync_write', { theme: themePayload(l) }).catch(() => {}); }, 150);
+  syncTimer = window.setTimeout(() => { invoke('theme_sync_write', { theme: themePayload(l), picture: pictureOf(l) }).catch(() => {}); }, 150);
+}
+
+/** The light inside grain as it is drawn here, for an app that cannot draw it itself (MoonBrowser); '' for any other look. */
+function pictureOf(l: Look): string {
+  const x = resolve(choice(wearable(l), readTheme(pref.get('theme', 'blood'))));
+  return (x.wash && /^url\("(data:image\/webp;base64,[\w+/=]+)"\)/.exec(silk(x.wash, x.tokens.canvas, false))?.[1]) || '';
 }
 
 /** The look as the other apps read it: what was chosen, with the theme it was chosen on. */

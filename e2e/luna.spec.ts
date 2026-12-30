@@ -175,3 +175,16 @@ test('nothing is offered while nothing is sold, and a price needs an account to 
   await toPage(page, 'Luna');
   await expect(page.locator('.luna-buy').getByRole('button', { name: '$4.99 a month' })).toBeDisabled();
 });
+
+test('from Turkey it is paid in lira, once', async ({ page }) => {
+  const plans = [{ plan: 'tr-month', amount: 14900, currency: 'TRY' }, { plan: 'tr-year', amount: 119900, currency: 'TRY' }, { plan: 'month', amount: 499, currency: 'USD' }];
+  const w = await open(page, 'settings', { size: [1000, 1000], answers: { luna_state: NO, luna_plans: plans, luna_pay: null } });
+  await toPage(page, 'Luna');
+  const lira = page.getByRole('region', { name: 'From Turkey, in lira' });
+  await expect(lira).toContainText('does not renew by itself');
+  await expect(page.getByRole('region', { name: 'From anywhere, by card' }).getByRole('button')).toHaveCount(1);
+  await lira.getByRole('button', { name: /^1 month/ }).click();
+  await expect(page.locator('.luna-said')).toContainText('open in your browser');
+  expect((await w.calls()).filter(c => c.cmd === 'luna_pay').map(c => c.args)).toEqual([{ plan: 'tr-month' }]);
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/luna-tr.png' });
+});

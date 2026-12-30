@@ -31,6 +31,9 @@
 .luna-buy{display:flex;flex-direction:column;gap:6px;margin:0 0 26px;padding:18px 20px;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-1)}
 .luna-buy>b{font-size:var(--f4);font-weight:600}
 .luna-buy p{margin:0;font-size:var(--f2);line-height:1.5;color:var(--ink2)}
-.luna-buy>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.luna-buy>div,.luna-buy section>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.luna-buy section+section{margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
+.luna-buy h4{margin:0;font-size:var(--f3);font-weight:600}
+.luna-buy section p{margin-top:8px;color:var(--ink3)}
 .luna-buy .btn{height:auto;min-height:40px;padding:9px 18px}
 .luna-buy .btn small{margin-left:8px;font-size:var(--f1,12px);opacity:.8}

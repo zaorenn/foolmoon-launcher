@@ -874,10 +874,10 @@ test('Home has the looks, how much FoolMoon may take, and the switches used most
   // hearing a wake word is not switched on by asking for more
   await page.getByRole('radio', { name: 'Full', exact: true }).click();
   await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ pet_off: false, widgets: true, wake_word: false, engines_idle: 10 });
-  // a ready look is on with one press, and one step back
-  await page.getByRole('button', { name: 'Harbour' }).click();
-  await expect(page.getByRole('button', { name: 'Harbour' })).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fm.look')!).material)).toBe('titanium');
+  // what it is made of is on with one press
+  await page.getByRole('radio', { name: 'Liquid glass' }).click();
+  await expect(page.getByRole('radio', { name: 'Liquid glass' })).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fm.look')!).material)).toBe('glass');
   // a tile's switch does it there; its name opens the page with all of it
   await page.getByRole('switch', { name: 'Messages in the notch' }).click();
   await expect.poll(async () => (await saved()).at(-1)).toMatchObject({ msg_watch: true });

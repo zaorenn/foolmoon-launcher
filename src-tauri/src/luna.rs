@@ -177,6 +177,10 @@ fn pay_page(url: &str) -> bool {
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
     url.len() < 2000 && url.bytes().all(|b| b.is_ascii_graphic() && !b"\\\"'<>^`{|}".contains(&b)) && host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.') && (host == "polar.sh" || host.ends_with(".polar.sh"))
 }
+/// A page made for one payment by the service for Turkey: an address with nothing in it but the page's own name.
+fn lira_page(url: &str) -> bool {
+    url.strip_prefix("https://www.paytr.com/link/").is_some_and(|n| !n.is_empty() && n.len() <= 40 && n.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
 /// Asks the gate; `body` none only looks at what is sold and says nothing of who asks.
 fn gate(path: &str, body: Option<Value>) -> Result<(u16, Value), String> {
     if !GATE.starts_with("https://") {
@@ -202,7 +206,7 @@ pub async fn luna_plans() -> Value {
     }
 }
 
-/// Opens the page where Luna is paid for (`plan`: "month" or "year"), or, with none, the one where it is ended or the card changed.
+/// Opens the page where Luna is paid for (`plan`: "month" or "year", or the same with "tr-" before it: paid once, in lira), or, with none, the one where it is ended or the card changed.
 #[tauri::command]
 pub async fn luna_pay(app: AppHandle, plan: Option<String>) -> Result<(), String> {
     let t = crate::tools::t;
@@ -218,7 +222,7 @@ pub async fn luna_pay(app: AppHandle, plan: Option<String>) -> Result<(), String
     .map_err(|e| e.to_string())??;
     let url = v["url"].as_str().unwrap_or_default();
     match code {
-        200 if pay_page(url) => crate::cmd::launcher::open_target(url.into())?,
+        200 if pay_page(url) || lira_page(url) => crate::cmd::launcher::open_target(url.into())?,
         409 => {
             follow(app);
             return Err(t("Üyeliğin zaten açık; ikinci kez ödeme alınmadı.", "Your membership is already open; nothing was charged again."));
@@ -238,13 +242,14 @@ fn follow(app: AppHandle) {
     if ON.swap(true, SeqCst) {
         return;
     }
+    let was = state()["left"].as_u64().unwrap_or(0);
     let _ = std::thread::Builder::new().name("luna-pay".into()).spawn(move || {
         for i in 0..60 {
             // the gate's own word comes with the payment; asking it to look again is for when that got lost
             if i % 4 == 0 {
                 let _ = gate("/v1/sync", Some(json!({})));
             }
-            if ask().is_ok() && state()["paid"] == true {
+            if ask().is_ok() && (state()["paid"] == true || state()["left"].as_u64().unwrap_or(0) > was + DAY) {
                 let _ = app.emit("luna", &state());
                 crate::mind::luna_changed();
                 break;
@@ -313,6 +318,10 @@ mod tests {
         }
         for u in ["", "http://polar.sh/x", "https://polar.sh.evil.com/x", "https://evilpolar.sh/", "https://polar.sh@evil.com/", "https://evil.com/?polar.sh", "https://evil.com#.polar.sh", "https://polar.sh:81/", "https://evil.com\\.polar.sh/", "https://polar.sh/a b", "https://polar.sh/\"&calc", "file:///c:/x.exe", "C:\\x.exe"] {
             assert!(!pay_page(u), "{u}");
+        }
+        assert!(lira_page("https://www.paytr.com/link/NB2Zlz3"));
+        for u in ["https://www.paytr.com/link/", "https://www.paytr.com/odeme", "https://www.paytr.com/link/a?x=1", "https://www.paytr.com.evil.com/link/a", "http://www.paytr.com/link/a", "https://www.paytr.com/link/../a"] {
+            assert!(!lira_page(u) && !pay_page(u), "{u}");
         }
     }
 
