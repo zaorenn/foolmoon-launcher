@@ -28,6 +28,8 @@ import { ballPic, paintOf, startForge, type Forge } from './forge';
 import { OPENING, STEPS, WIDE, filmTo, leaving as goodbye, opening, sceneOf, type Step } from './film';
 import { Rise, Switch, TopNotch, type L2 } from './parts';
 
+const PetStudio = lazy(() => import('../pet/studio').then(m => ({ default: m.PetStudio })));
+
 const load = () => import('./steps');
 const WinStep = lazy(() => load().then(m => ({ default: m.WinStep })));
 const BarStep = lazy(() => load().then(m => ({ default: m.BarStep })));
@@ -46,7 +48,7 @@ function Setup() {
   const T = TEXT[L], ST = STUDIO_T[L], LT = LUNA_T[L];
   const [i, setI] = useState(() => { const n = STEPS.indexOf(sessionStorage.getItem('ob.step') as Step); sessionStorage.removeItem('ob.step'); return Math.max(0, n); });
   const [dir, setDir] = useState(1);
-  const step: Step = STEPS[i];
+  const step: Step = STEPS[i], [petName, setPetName] = useState('');
   const [s, setS] = useState<Settings | null>(null);
   /** Saves one choice over the settings as they are now, so a change made in the Settings window meanwhile stays. */
   const change = (part: Partial<Settings>) => S.get().then(cur => { const n = { ...cur, ...part }; setS(n); return S.set(n); }).catch(e => uiLog('first run settings: ' + String(e)));
@@ -282,6 +284,7 @@ function Setup() {
       case 'win': return <WinStep {...common} on={winkey} set={chooseWin} press={d => { forge.current?.pose({ press: d ? 1 : 0 }); if (!d) forge.current?.pulse(0.765, 0.5, 0.42); }} tried={winTried} done={k => setWinTried(t => ({ ...t, [k]: true }))} />;
       case 'bar': return <BarStep {...common} look={look} fresh={!knows} />;
       case 'notch': return <NotchStep {...common} look={look} upd={upd} />;
+      case 'pet': return <><Rise text={T.petT} /><p className="sub">{petName ? T.petIs(petName) : T.petS}</p><PetStudio small done={setPetName} /></>;
       case 'tricks': return <Tricks {...common} look={look} grew={setStar} />;
       case 'private': return (
         <div className="pv" onClick={() => setTimeout(() => invoke<Veil | null>('veil_get').then(v => setVeil(v ?? ''), () => {}), 120)}>

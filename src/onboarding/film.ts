@@ -1,10 +1,10 @@
 // What the picture shows at each step of the setup, and the small films that lead from one to the next.
 import type { Cue, Pose } from './pose';
 
-export const STEPS = ['hello', 'look', 'win', 'bar', 'notch', 'agent', 'voice', 'private', 'tricks', 'done'] as const;
+export const STEPS = ['hello', 'look', 'win', 'bar', 'notch', 'agent', 'voice', 'private', 'tricks', 'pet', 'done'] as const;
 export type Step = (typeof STEPS)[number];
 /** Steps that need the whole width; the mark waits small in the corner meanwhile. */
-export const WIDE: readonly Step[] = ['bar', 'notch', 'tricks'];
+export const WIDE: readonly Step[] = ['bar', 'notch', 'tricks', 'pet'];
 /** How long the first film is before the words come (s). */
 export const OPENING = 3.1;
 
@@ -37,6 +37,7 @@ export function sceneOf(step: Step, { veil, star, w, h }: Now): Pose {
     voice: { yaw: -0.24, x: 0.785, s: big * 0.76, flood: 0.20, fx: 0.80, fy: 0.5, rings: 0.92, halo: 0.36 },
     private: { yaw: 0.10, x: 0.785, s: big * 0.76, open: v.open, sx: v.sun[0], sy: v.sun[1], sz: v.sun[2], halo: 0.66, flood: v.flood, fx: 0.55, fy: 0.95, silk: v.flood * 0.8, stars: 1 - v.flood },
     tricks: { floor: 0.8, hor: 0.47, fx: 0.42, fy: 0.47, flood: 0, silk: 0.45, stars: 0.6 },
+    pet: { floor: 0.7, hor: 0.4, fx: 0.3, fy: 0.5, flood: 0.16, silk: 0.4, stars: 0.5 },
     done: { yaw: -0.12, x: 0.775, y: 0.53, s: big * 0.72, flood: 0.36, fx: 0.80, fy: 0.22, floor: 0.8, hor: 0.20, silk: 0.40, rays: 0.6, halo: 0.6, stars: 0.35, dim: 0.6 },
   };
   return { ...all, ...here[step] };

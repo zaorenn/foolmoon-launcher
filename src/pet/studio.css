@@ -32,6 +32,7 @@
 @media (max-width:760px){.petstudio{grid-template-columns:1fr}.psstage{position:static}}
 
 .figstudio .pslive{aspect-ratio:260/440;display:grid;place-items:center;overflow:clip}
+.figstudio.small .pslive{aspect-ratio:260/280}
 .figopts{display:flex;gap:18px;flex-wrap:wrap;font-size:var(--f2)}
 .figopts label{display:flex;gap:7px;align-items:center;cursor:pointer}
 

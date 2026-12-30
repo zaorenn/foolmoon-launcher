@@ -43,7 +43,7 @@ export function FigureStudio({ from, name: named = '', done, small = false }: { 
     <section className={'petstudio figstudio' + (small ? ' small' : '')} aria-label={T.title}
       onPointerMove={e => { const b = e.currentTarget.querySelector('.pslive')!.getBoundingClientRect(), x = (e.clientX - b.x - b.width / 2) / 260, y = (e.clientY - b.y - b.height / 4) / 260, d = Math.max(1, Math.hypot(x, y)); setEye([Math.round(x / d * 8) / 8, Math.round(y / d * 8) / 8]); }}>
       <div className="psstage">
-        <button type="button" className="pslive" aria-label={name || F.name} onClick={() => play(TRICKS[Math.floor(Math.random() * TRICKS.length)])}><LiveFigure figure={fig} mood="idle" trick={trick} eye={eye} blink={blink} dir={0} tall={330} foot={26} width={260} height={440} onFail={() => setErr(F.none)} /></button>
+        <button type="button" className="pslive" aria-label={name || F.name} onClick={() => play(TRICKS[Math.floor(Math.random() * TRICKS.length)])}><LiveFigure figure={fig} mood="idle" trick={trick} eye={eye} blink={blink} dir={0} tall={small ? 215 : 330} foot={small ? 14 : 26} width={260} height={small ? 280 : 440} onFail={() => setErr(F.none)} /></button>
         <input className="inp psname" value={name} maxLength={24} placeholder={F.name} aria-label={T.name} spellCheck={false} onChange={e => setName(e.target.value)} />
         <button type="button" className="btn main sm" disabled={busy} onClick={keep}>{T.save}</button>
         {err && <p className="err" role="alert">{err}</p>}

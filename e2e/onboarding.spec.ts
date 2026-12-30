@@ -1,7 +1,7 @@
 import { test, expect, open, SETTINGS } from './tauri';
 import type { Page } from '@playwright/test';
 
-const STEPS = ['Start', 'Look', 'Windows key', 'Taskbar', 'Notch', 'MoonAgent', 'Dictation', 'Privacy', 'Practice', 'Ready'];
+const STEPS = ['Start', 'Look', 'Windows key', 'Taskbar', 'Notch', 'MoonAgent', 'Dictation', 'Privacy', 'Practice', 'Companion', 'Ready'];
 const first = (more: Record<string, unknown> = {}) => ({ size: [1200, 780] as [number, number], answers: { settings_get: { ...SETTINGS, onboarded: false }, ...more } });
 const top = (page: Page) => page.locator('.topn');
 /** To a step by the small notch at the top, as anybody can. */
@@ -144,4 +144,17 @@ test('the picture rests when nothing happens', async ({ page }) => {
   const n = () => page.evaluate(() => (window as unknown as { frames: number }).frames), was = await n();
   await page.waitForTimeout(2000);
   expect(await n() - was).toBeLessThan(5);
+});
+
+test('a companion is made during the setup, and nobody has to', async ({ page }) => {
+  const app = await open(page, 'onboarding', { size: [1080, 720], answers: { pack_save_local: { id: 'mochi-pet', name: 'Mochi (pet)' } } });
+  await page.waitForTimeout(3600);
+  for (const name of STEPS.slice(1, -1)) { await page.locator('.obf .btn.main').click(); await expect(top(page)).toContainText(name); await page.waitForTimeout(150); }
+  await expect(page.locator('.petstudio')).toBeVisible();
+  if (process.env.SHOTS) { await page.waitForTimeout(1500); await page.screenshot({ path: 'test-results/look/ob-pet.png' }); }
+  await page.getByRole('tab', { name: '3D character' }).click(); await expect(page.locator('.figstudio canvas')).toBeVisible();
+  if (process.env.SHOTS) { await page.waitForTimeout(1500); await page.screenshot({ path: 'test-results/look/ob-fig.png' }); }
+  expect((await app.calls()).some(c => c.cmd === 'pack_save_local')).toBe(false);
+  await page.getByRole('button', { name: 'This one is mine' }).click();
+  await expect(page.getByText('Luno is waiting on your taskbar.')).toBeVisible();
 });

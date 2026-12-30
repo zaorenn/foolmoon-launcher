@@ -47,6 +47,9 @@ list.push('MASSIVE 1.1 by Amazon, sentences Luna\'s own model learned from | CC-
 list.push('Bricolage Grotesque | OFL-1.1 | https://github.com/ateliertriay/bricolage');
 texts.set(flat(readFileSync('src/onboarding/fonts/OFL.txt', 'utf8')), ['Bricolage Grotesque']);
 
+// the 3D companion (public/hero)
+list.push('VRoid Studio sample bodies and hair, under the 3D companion\'s clothes | CC0-1.0 | https://opengameart.org/content/vroid-studio-cc0-models');
+
 const line = '-'.repeat(100);
 writeFileSync('THIRD_PARTY.txt', [
   'FoolMoon is made with the work of others. These are the parts inside the app, each with its licence;',

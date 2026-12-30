@@ -8,7 +8,7 @@ export const TEXT = {
   tr: {
     rightAlt: 'Sağ Alt', rightCtrl: 'Sağ Ctrl', off: 'Kapalı',
     next: 'Devam', back: 'Geri', finish: 'FoolMoon’u aç', close: 'Kapat', steps: 'Kurulumun adımları',
-    names: { hello: 'Başlangıç', look: 'Görünüm', win: 'Windows tuşu', bar: 'Görev çubuğu', notch: 'Çentik', agent: 'MoonAgent', voice: 'Dikte', private: 'Gizlilik', tricks: 'Alıştırma', done: 'Hazır' },
+    names: { hello: 'Başlangıç', look: 'Görünüm', win: 'Windows tuşu', bar: 'Görev çubuğu', notch: 'Çentik', agent: 'MoonAgent', voice: 'Dikte', private: 'Gizlilik', tricks: 'Alıştırma', pet: 'Yoldaş', done: 'Hazır' },
     helloT: 'Bilgisayarını kendin kur.', helloS: 'Rengini, tuşunu, görev çubuğunu ve çentiğini burada deneyerek yaparsın. Hiçbiri kalıcı değil: hepsi sonra Ayarlar’dan değişir.',
     thisLang: 'Türkçe', langName: 'Dil', langSys: 'Sistem', begin: 'Başla', quick: 'Olduğu gibi kur', quickKeep: 'Her şey olduğu gibi kalsın',
     newT: 'FoolMoon yenilendi.', newS: 'Neler yapabildiğini burada dene. Ayarların ve bilgilerin duruyor; yalnız burada değiştirdiğin şey değişir.',
@@ -28,6 +28,7 @@ export const TEXT = {
     voiceT: 'Bas, konuş, bırak.', voiceS: 'Söylediğin, imlecin olduğu yere yazılır. Shift ile birlikte tutarsan MoonAgent’a sorulur.', voiceKey: 'Tuşun',
     tryIt: 'Buraya tıkla, tuşu basılı tut ve konuş', saidVoice: 'Seni duydum', voiceNote: 'Whisper yoksa Windows’un konuşma tanıması kullanılır; onun için Windows ayarlarında çevrimiçi konuşma tanıma açık olmalı.',
     pvT: 'Seni kim görsün?', pvS: 'Ay ne kadar saklanırsa sen de o kadar saklanırsın.', pvNote: 'Hesap gerekmez. FoolMoon seni izlemez, ne yaptığını kimseye göndermez.',
+    petT: 'Yanında kim olsun?', petS: 'Görev çubuğunda yaşayan bir yoldaş yap. İstemezsen devam et; sonra Ayarlar’dan da yaparsın.', petIs: (n: string) => `${n} görev çubuğunda seni bekliyor.`,
     tricksT: 'Şimdi biraz oyna.', tricksS: 'Bu küçük masaüstünde dördünü de dene. Her biri yıldızı biraz büyütür.',
     deskName: 'Alıştırma masaüstü', tFile: 'Dosyayı sürükle, açılan rafa bırak', tSnap: 'Pencereyi başlığından tutup kenara çek', tLyric: 'Şarkı sözünü çentikten aşağı çek', tFind: 'Aramaya bir hesap yaz',
     file: 'tatil.jpg', shelf: 'Rafa bırak', held: 'Rafta 1 dosya', lyric: 'Gece uzun, yol bizim', winName: 'Notlar', winLines: ['Süt al', 'Annemi ara', 'Cuma: sinema'], ask: '12 × 8 ya da 10 km to mi', saidStep: ['Raf seni duyar duymaz açıldı', 'Pencere yarım ekrana oturdu', 'Söz artık masaüstünde', 'Hesap makinesine gerek yok'],
@@ -45,7 +46,7 @@ export const TEXT = {
   en: {
     rightAlt: 'Right Alt', rightCtrl: 'Right Ctrl', off: 'Off',
     next: 'Continue', back: 'Back', finish: 'Open FoolMoon', close: 'Close', steps: 'Steps of the setup',
-    names: { hello: 'Start', look: 'Look', win: 'Windows key', bar: 'Taskbar', notch: 'Notch', agent: 'MoonAgent', voice: 'Dictation', private: 'Privacy', tricks: 'Practice', done: 'Ready' },
+    names: { hello: 'Start', look: 'Look', win: 'Windows key', bar: 'Taskbar', notch: 'Notch', agent: 'MoonAgent', voice: 'Dictation', private: 'Privacy', tricks: 'Practice', pet: 'Companion', done: 'Ready' },
     helloT: 'Build your own PC.', helloS: 'You make its color, its key, its taskbar and its notch right here, by trying them. Nothing is final: all of it can be changed later in Settings.',
     thisLang: 'English', langName: 'Language', langSys: 'System', begin: 'Begin', quick: 'Set it up as it is', quickKeep: 'Keep everything as it is',
     newT: 'FoolMoon is new again.', newS: 'Try what it can do now. Your settings and your data are all still here; only what you change here changes.',
@@ -65,6 +66,7 @@ export const TEXT = {
     voiceT: 'Hold, speak, let go.', voiceS: 'What you say is typed where the cursor is. Hold Shift too and it goes to MoonAgent.', voiceKey: 'Your key',
     tryIt: 'Click here, hold the key and speak', saidVoice: 'I heard you', voiceNote: 'Without Whisper, Windows speech recognition is used; it needs online speech recognition turned on in Windows settings.',
     pvT: 'Who gets to see you?', pvS: 'The more the moon hides, the more you do.', pvNote: 'You need no account. FoolMoon does not track you and tells nobody what you do.',
+    petT: 'Who keeps you company?', petS: 'Make a companion that lives on your taskbar. Or just go on; Settings can make one later.', petIs: (n: string) => `${n} is waiting on your taskbar.`,
     tricksT: 'Now play a little.', tricksS: 'Try all four on this little desktop. Each one makes the star grow.',
     deskName: 'Practice desktop', tFile: 'Drag the file and drop it on the shelf that opens', tSnap: 'Pull the window by its title to a side', tLyric: 'Pull the lyric down out of the notch', tFind: 'Type a sum into search',
     file: 'holiday.jpg', shelf: 'Drop it here', held: '1 file on the shelf', lyric: 'Long is the night, the road is ours', winName: 'Notes', winLines: ['Buy milk', 'Call mom', 'Friday: movie'], ask: '12 × 8 or 10 km to mi', saidStep: ['The shelf opened the moment you dragged', 'The window took half the screen', 'The lyric stays on your desktop', 'No calculator needed'],
