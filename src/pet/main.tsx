@@ -369,6 +369,13 @@ function Pet() {
     if (said === 'yes' || said === 'always') { say(T.watch, 3000); invoke('routine_do', { key: o.key, said }).catch(e => { say(String(e).slice(0, 60), 4000); setMood('dizzy'); setTimeout(settle, 1500); }); }
     else { invoke('routine_do', { key: o.key, said }).catch(() => {}); say(said === 'never' ? T.neverOk : T.noOk); }
   };
+  // anywhere in the window: above the pet there is room that belongs to nothing
+  useEffect(() => {
+    if (!menu) return;
+    const off = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.('.menu')) setMenu(false); };
+    window.addEventListener('pointerdown', off);
+    return () => window.removeEventListener('pointerdown', off);
+  }, [menu]);
   const setPref = (n: Partial<PetPref>) => {
     const v = { ...pref, ...n };
     setPrefState(v);
@@ -376,8 +383,7 @@ function Pet() {
   };
 
   return (
-    <div ref={stage} className={'stage m-' + mood + (pref.size === 'S' ? ' small' : '') + (packPet ? ' pack' : '') + (figure ? ' tall' : '') + (music && CALM.has(mood) && mood !== 'sleep' ? ' groove' : '')} style={{ ['--lean' as string]: dir }} onContextMenu={e => { e.preventDefault(); setMenu(m => !m); }}
-      onPointerDown={e => { if (menu && !(e.target as HTMLElement).closest('.menu')) setMenu(false); }}>
+    <div ref={stage} className={'stage m-' + mood + (pref.size === 'S' ? ' small' : '') + (packPet ? ' pack' : '') + (figure ? ' tall' : '') + (music && CALM.has(mood) && mood !== 'sleep' ? ' groove' : '')} style={{ ['--lean' as string]: dir }} onContextMenu={e => { e.preventDefault(); setMenu(m => !m); }}>
       {offer ? <div className="offer" role="dialog" aria-label={T.ask}><p>{T.offers[offer.kind](offer.what, offer.after.startsWith('hour:') ? '' : offer.after)}</p><div><button className="yes" onClick={() => answer('yes')}>{T.yes}</button><button onClick={() => answer('no')}>{T.no}</button>{offer.key.includes('|') && <button onClick={() => answer('always')}>{T.always}</button>}<button onClick={() => answer('never')}>{T.never}</button></div></div> : sub ? <Sub key={sub.t0} said={sub} /> : bubble && <div className="bubble" key={bubble}>{bubble}</div>}
       <div className="petwrap" style={{ width: broad, height: size }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         <div className="ground" />

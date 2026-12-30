@@ -224,7 +224,7 @@ test('the first run leads to adding a service with your own key, picks it on ret
   await expect(page.locator('.prov', { hasText: 'Anthropic' }).locator('.model.on')).toHaveText('claude-sonnet-4-5-20250929');
   // something else is changed in Settings later, while the first run stays open
   await w.answer('settings_get', { ...first, moon_provider: 'custom:ab', moon_model: 'claude-sonnet-4-5-20250929', wake_in_games: true });
-  await onward(page, 4);
+  await onward(page, 5);
   await page.locator('.obf .btn.main', { hasText: 'Open FoolMoon' }).click();
   await expect.poll(async () => (await w.calls()).some(c => c.cmd === 'onboarding_done')).toBe(true);
   const saved = (await w.calls()).filter(c => c.cmd === 'settings_set').pop()?.args as { value: typeof first };
@@ -233,7 +233,7 @@ test('the first run leads to adding a service with your own key, picks it on ret
 
 test('the first run finishes once, however quickly Open FoolMoon is pressed twice', async ({ page }) => {
   const w = await open(page, 'onboarding', { size: [1000, 680], answers: { settings_get: { ...SETTINGS, onboarded: false } } });
-  await onward(page, 9);
+  await onward(page, 10);
   const open_ = page.locator('.obf .btn.main', { hasText: 'Open FoolMoon' });
   await open_.dblclick();
   await page.keyboard.press('Enter');
