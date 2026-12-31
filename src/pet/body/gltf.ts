@@ -5,12 +5,12 @@ type J = Record<string, any>;
 /** The names VRM gives a person's bones, and ours. */
 const VRM: Record<string, Role> = { hips: 'hips', spine: 'spine', chest: 'chest', neck: 'neck', head: 'head', leftEye: 'eyeL', rightEye: 'eyeR', ...Object.fromEntries((['left', 'right'] as const).flatMap(s => { const k = s === 'left' ? 'L' : 'R'; return [['Shoulder', 'shoulder'], ['UpperArm', 'arm'], ['LowerArm', 'fore'], ['Hand', 'hand'], ['UpperLeg', 'thigh'], ['LowerLeg', 'shin'], ['Foot', 'foot']].map(([a, b]) => [s + a, (b + k) as Role]); })) };
 /** What a face can do, by the names files use for it. */
-const FACES: Record<string, string> = { blink: 'blink', joy: 'smile', happy: 'smile', fun: 'fun', relaxed: 'fun', a: 'mouth', aa: 'mouth', angry: 'angry', sorrow: 'sad', sad: 'sad', surprised: 'wow' };
+export const FACES: Record<string, string> = { blink: 'blink', joy: 'smile', happy: 'smile', fun: 'fun', relaxed: 'fun', a: 'mouth', aa: 'mouth', angry: 'angry', sorrow: 'sad', sad: 'sad', surprised: 'wow', eyeblinkleft: 'blink', eyeblinkright: 'blink', jawopen: 'mouth', eye_close: 'blink', mth_a: 'mouth', all_joy: 'smile', all_fun: 'fun', all_angry: 'angry', all_sorrow: 'sad', all_surprised: 'wow' };
 /** A bone's place by its name, for files that do not say: VRoid's, Mixamo's, Unity's and Blender's ways of naming. */
 export function roleOf(name: string): Role | undefined {
   const n = name.replace(/^.*[:|]/, '').replace(/^J_Bip_|^mixamorig|^Bip\d*|^DEF-|^ValveBiped/i, ''), low = n.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (/end$|twist|roll|index|middle|ring|little|pinky|thumb|toe|finger/.test(low)) return undefined;
-  const one: Record<string, Role> = { hips: 'hips', chips: 'hips', pelvis: 'hips', spine: 'spine', cspine: 'spine', spine1: 'chest', chest: 'chest', cchest: 'chest', neck: 'neck', cneck: 'neck', head: 'head', chead: 'head', lampl: 'eyeL', lampr: 'eyeR', lefteye: 'eyeL', righteye: 'eyeR', eyel: 'eyeL', eyer: 'eyeR', halo: 'halo' };
+  const one: Record<string, Role> = { hips: 'hips', chips: 'hips', pelvis: 'hips', spine: 'spine', cspine: 'spine', spine1: 'chest', spine01: 'spine', spine02: 'chest', chest: 'chest', cchest: 'chest', neck: 'neck', cneck: 'neck', head: 'head', chead: 'head', lampl: 'eyeL', lampr: 'eyeR', lefteye: 'eyeL', righteye: 'eyeR', eyel: 'eyeL', eyer: 'eyeR', halo: 'halo' };
   if (one[low]) return one[low];
   const side = /left/i.test(n) || /(^|[^a-z])l([^a-z]|$)/i.test(n) ? 'L' : /right/i.test(n) || /(^|[^a-z])r([^a-z]|$)/i.test(n) ? 'R' : ''; if (!side) return undefined;
   const bare = low.replace(/left|right/, '').replace(/^[lr](?=shoulder|clavicle|upper|lower|hand|foot|arm|fore|thigh|calf|shin|leg|up)/, '').replace(/[lr]$/, '');
@@ -19,7 +19,7 @@ export function roleOf(name: string): Role | undefined {
 }
 const SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 type M4 = ArrayLike<number>;
-const mat = (a: M4, b: M4): number[] => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
+export const mat = (a: M4, b: M4): number[] => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
 const put = (m: M4, v: V3, w = 1): V3 => [0, 1, 2].map(r => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * w) as V3;
 const local = (n: J): number[] => {
   if (n.matrix) return n.matrix;

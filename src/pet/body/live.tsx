@@ -32,7 +32,7 @@ export async function figurePictures(f: Figure, moods: readonly Mood[], w = 200,
   p.end(); return out;
 }
 
-/** Moods that hardly move: half as many pictures a second are enough. */
+/** Moods that hardly move: thirty pictures a second are enough, everything else gets sixty. */
 const CALM = new Set<string>(['idle', 'sit', 'sleep', 'look', 'think', 'listen', 'read']);
 export type LiveProps = { figure: Figure; mood: Mood; trick?: Trick | ''; eye?: [number, number]; blink?: boolean; dir?: number; /** nobody is there: it holds its pose */ still?: boolean; /** the figure's height within the canvas, and how far its feet are from the lower edge, in pixels */ tall: number; foot: number; width: number; height: number; className?: string; style?: React.CSSProperties; onFail?: () => void };
 
@@ -58,7 +58,7 @@ export function LiveFigure({ figure: f, still = false, tall, foot, width, height
       const t = performance.now(), dt = Math.min(0.1, (t - was) / 1000); was = t;
       // small steps keep cloth calm however rarely it is drawn
       for (let left = dt; left > 0.001; left -= 1 / 30) step(Math.min(left, 1 / 30));
-      draw(); const n = said.current; id = window.setTimeout(tick, !n.trick && CALM.has(n.mood) ? 66 : 33);
+      draw(); const n = said.current; id = window.setTimeout(tick, n.trick || !CALM.has(n.mood) ? 15 : 33);
     };
     const go = () => { stop(); if (document.hidden) return; if (still || animLevel() !== 'full') { const n = said.current; b.still({ mood: n.mood, trick: '', look: [0, 0], blink: false, dir: 0 }, 1.2); draw(); return; } was = performance.now(); tick(); };
     // a new mood is seen at once, also between two pictures

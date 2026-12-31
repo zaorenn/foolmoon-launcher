@@ -12,7 +12,7 @@ import { PackPet, usePetPack } from './pack';
 import { useAnim } from '../ui/anim';
 import { watchLook } from '../ui/look';
 import { figureOf } from './body/figure';
-import { TRICKS, sound, type Trick } from './made';
+import { TRICKS, sound, trickMs, type Trick } from './made';
 import { whatNext } from './life';
 import { bondOf, meet } from './bond';
 import * as i18n from '../i18n/pet/main';
@@ -162,6 +162,15 @@ function Pet() {
   const [trick, setTrick] = useState<Trick | ''>(''), trickT = useRef(0);
   const [offer, setOffer] = useState<Offer | null>(null), offerT = useRef(0);
   const moodRef = useRef(mood); moodRef.current = mood;
+  // woken: for a moment the air around it cracks open, as in a drawn film
+  const [jolt, setJolt] = useState(false), slept = useRef(false);
+  useEffect(() => {
+    const up = slept.current && mood !== 'sleep'; slept.current = mood === 'sleep';
+    if (!up) return;
+    setJolt(true);
+    const t = window.setTimeout(() => setJolt(false), 340);
+    return () => { clearTimeout(t); setJolt(false); };
+  }, [mood]);
   const stage = useRef<HTMLDivElement>(null);
   // nobody at the PC for ten minutes (pet.rs): no breathing, no blinking until someone is back
   const [still, setStill] = useState(false);
@@ -182,7 +191,7 @@ function Pet() {
     setTimeout(() => setParts(o => o.filter(x => !add.includes(x))), 1600);
   }, []);
   /** A trick, for a pet made in the studio; another one hops. */
-  const play = useCallback((k: Trick, ms = 2300) => {
+  const play = useCallback((k: Trick, ms = trickMs(k)) => {
     clearTimeout(trickT.current); setTrick(''); requestAnimationFrame(() => setTrick(k));
     trickT.current = window.setTimeout(() => setTrick(''), ms);
   }, []);
@@ -391,6 +400,7 @@ function Pet() {
           {packPet
             ? <PackPet pet={packPet} live={live} mood={hover && free() && !trick ? 'happy' : mood} trick={trick} eye={eye} blink={blink} dir={dir} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />
             : <PetFace mood={mood} eye={eye} blink={blink} dir={dir} happy={hover && free()} className={'moon' + (squash ? ' squash' : '')} style={{ ['--sq' as string]: squash }} />}
+          {jolt && <div className="jolt" />}
           {mood === 'think' && <div className="orbit"><i /><i /><i /></div>}
           {mood === 'listen' && <div className="rings"><i /><i /></div>}
           {mood === 'sleep' && <div className="zzz"><b>z</b><b>z</b><b>Z</b></div>}

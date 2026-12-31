@@ -39,3 +39,8 @@ test('a temper chooses, and a day together is counted once', () => {
   b = met(b, new Date(2026, 0, 1, 23), true); b = met(b, new Date(2026, 0, 2));
   assert.deepEqual([b.days, b.pats], [2, 1]);
 });
+
+test('every part and trick has a name in both languages', async () => {
+  const { T } = await import('../src/i18n/pet/studio');
+  for (const l of ['tr', 'en'] as const) for (const v of [...Object.values(PARTS).flat(), ...TRICKS]) assert.ok(T[l].words[v], `${l}: ${v}`);
+});

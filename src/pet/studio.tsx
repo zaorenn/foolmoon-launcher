@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { packs, settings, lang } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { useBlink, type Mood } from './face';
-import { COUNT, INKS, PARTS, PLAIN, SIZES, STARTS, TEMPERS, TRICKS, drawPet, petPicture, sound, started, surprise, type Part, type Recipe, type Trick } from './made';
+import { COUNT, INKS, PARTS, PLAIN, SIZES, STARTS, TEMPERS, TRICKS, drawPet, petPicture, sound, started, surprise, trickMs, type Part, type Recipe, type Trick } from './made';
 import { bondOf } from './bond';
 import { PetSketch } from './sketchpad';
 import { figureOf } from './body/figure';
@@ -56,7 +56,7 @@ export function PetStudio({ from, name: named = '', done, small = false }: { fro
   const [name, setName] = useState(named), [group, setGroup] = useState<Group>('body'), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [act, setAct] = useState<{ trick: Trick; n: number } | null>(null), t = useRef(0), [eye, setEye] = useState<[number, number]>([0, 0]);
   const put = (x: Partial<Recipe>) => setR(o => ({ ...o, ...x }));
-  const play = (trick: Trick) => { clearTimeout(t.current); setAct(a => ({ trick, n: (a?.n ?? 0) + 1 })); t.current = window.setTimeout(() => setAct(null), 2300); };
+  const play = (trick: Trick) => { clearTimeout(t.current); setAct(a => ({ trick, n: (a?.n ?? 0) + 1 })); t.current = window.setTimeout(() => setAct(null), trickMs(trick)); };
   const live = useMemo(() => drawPet(r, { id: 'live', trick: act?.trick ?? '', eye, blink }), [r, act, eye, blink]);
   const person = r.body === 'chibi', parts = (GROUPS[group] as readonly Part[]).filter(p => (p === 'hair' || p === 'outfit' ? person : p === 'coat' ? !person : true));
   const keep = async (make: () => Promise<[Recipe | null, string]>) => {
@@ -86,7 +86,7 @@ export function PetStudio({ from, name: named = '', done, small = false }: { fro
         <div className="seg" role="tablist">{(Object.keys(GROUPS) as Group[]).map(g => <button type="button" role="tab" key={g} aria-selected={group === g} className={group === g ? 'on' : ''} onClick={() => setGroup(g)}>{T.groups[g]}</button>)}</div>
         <div className="psparts">
           {parts.map(p => <div key={p}><h4>{T.parts[p]}</h4><div className="pstiles" role="radiogroup" aria-label={T.parts[p]}>
-            {PARTS[p].map(v => <button type="button" role="radio" key={v} title={v} aria-label={v} aria-checked={r[p] === v} onClick={() => put({ [p]: v })}><img src={petPicture({ ...r, [p]: v } as Recipe, {}, true)} alt="" draggable={false} /></button>)}
+            {PARTS[p].map(v => <button type="button" role="radio" key={v} title={T.words[v]} aria-label={T.words[v]} aria-checked={r[p] === v} onClick={() => put({ [p]: v })}><img src={petPicture({ ...r, [p]: v } as Recipe, {}, true)} alt="" draggable={false} /></button>)}
           </div></div>)}
           {group === 'colour' && <>
             {INKS.filter(k => k !== 'mane' || person).map(k => <div key={k}><h4>{T.inks[k]}</h4><div className="psinks">
@@ -98,7 +98,7 @@ export function PetStudio({ from, name: named = '', done, small = false }: { fro
           {group === 'soul' && <>
             <div className="pstempers" role="radiogroup" aria-label={T.groups.soul}>{TEMPERS.map(k => <button type="button" role="radio" key={k} aria-checked={r.temper === k} onClick={() => { put({ temper: k }); play(({ calm: 'love', playful: 'dance', curious: 'peek', sleepy: 'stretch', cheeky: 'flip' } as const)[k]); }}><b>{T.tempers[k][0]}</b><small>{T.tempers[k][1]}</small></button>)}</div>
             <h4>{T.tricks}</h4>
-            <div className="pstricks">{TRICKS.map(k => <button type="button" key={k} title={k} aria-label={k} onClick={() => play(k)}><img src={petPicture(r, { trick: k }, true)} alt="" draggable={false} /></button>)}</div>
+            <div className="pstricks">{TRICKS.map(k => <button type="button" key={k} title={T.words[k]} aria-label={T.words[k]} onClick={() => play(k)}><img src={petPicture(r, { trick: k }, true)} alt="" draggable={false} /></button>)}</div>
           </>}
         </div>
         <div className="psown"><span><b>{T.own}</b><small>{T.ownSub}</small></span><button type="button" className="btn ghost sm" disabled={busy} onClick={() => file.current?.click()}><Ic n="folder" sw={1.8} size={13} />…</button>

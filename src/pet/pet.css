@@ -84,6 +84,11 @@ html[data-anim="reduced"] .groove .moon{animation:none}
 @keyframes wobble{from{transform:translateY(-3px) rotate(-5deg)}to{transform:translateY(-3px) rotate(5deg)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* woken: speed lines around it, three drawings in a third of a second */
+.jolt{position:absolute;inset:-34%;pointer-events:none;background:repeating-conic-gradient(var(--red) 0 3deg,transparent 3deg 13deg,#fff 13deg 14.5deg,transparent 14.5deg 24deg);-webkit-mask:radial-gradient(closest-side,transparent 62%,#000 66% 88%,transparent);mask:radial-gradient(closest-side,transparent 62%,#000 66% 88%,transparent);animation:jolt .34s forwards}
+@keyframes jolt{0%{transform:scale(.8);animation-timing-function:step-end}33%{transform:scale(.95) rotate(7deg);animation-timing-function:step-end}66%{transform:scale(1.08) rotate(-4deg);opacity:.6;animation-timing-function:step-end}100%{opacity:0}}
+html[data-anim="reduced"] .jolt,html[data-anim="off"] .jolt{display:none}
+
 /* thinking: three red points circle over it */
 .orbit{position:absolute;left:50%;top:4%;width:56px;height:14px;margin-left:-28px;pointer-events:none}
 .orbit i{position:absolute;top:5px;width:5px;height:5px;border-radius:50%;background:var(--red);opacity:.35;animation:dot 1.2s var(--beat) infinite;will-change:transform,opacity}

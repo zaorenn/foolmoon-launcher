@@ -134,3 +134,15 @@ test('a figure of one’s own VRM moves in', async ({ page }) => {
   await expect.poll(async () => (await kept())?.pack.pet.recipe.file ?? '').not.toBe('');
   expect(Object.keys((await kept())!.pack.pet.moods).length).toBe(7);
 });
+
+test('woken, the pet cracks the air around it for a moment', async ({ page }) => {
+  const app = await open(page, 'pet', { size: [220, 220] });
+  await page.waitForTimeout(500);
+  await app.emit('pet-idle', true);
+  await expect(page.locator('.m-sleep')).toBeVisible();
+  await expect(page.locator('.jolt')).toHaveCount(0);
+  await app.emit('pet-idle', false);
+  await page.locator('.jolt').waitFor({ state: 'attached', timeout: 2000 });
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/petjolt.png' });
+  await expect(page.locator('.jolt')).toHaveCount(0);
+});
