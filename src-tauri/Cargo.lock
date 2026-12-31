@@ -1359,6 +1359,7 @@ dependencies = [
  "mooncall",
  "moonluna",
  "moonmean",
+ "moonwho",
  "png",
  "qrcode",
  "rf-glass",
@@ -3062,6 +3063,10 @@ version = "0.1.0"
 
 [[package]]
 name = "moonmean"
+version = "0.1.0"
+
+[[package]]
+name = "moonwho"
 version = "0.1.0"
 
 [[package]]

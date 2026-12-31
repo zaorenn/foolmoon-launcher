@@ -286,6 +286,29 @@ pub fn opening(from: &Path, to: &Path, secs: u32) -> Result<(), String> {
     }
 }
 
+/// Speech at `from` (a mono WAV) as a small .m4a at `to`: 48 kbit a second, about 20 MB an hour.
+pub fn speech(from: &Path, to: &Path) -> Result<(), String> {
+    let _com = crate::com::Com::mta();
+    let go = || -> windows::core::Result<bool> {
+        let src = StorageFile::GetFileFromPathAsync(&HSTRING::from(from.as_os_str()))?.get()?;
+        let profile = MediaEncodingProfile::CreateM4a(AudioEncodingQuality::Low)?;
+        profile.SetAudio(&windows::Media::MediaProperties::AudioEncodingProperties::CreateAac(16_000, 1, 48_000)?)?;
+        let dir = StorageFolder::GetFolderFromPathAsync(&HSTRING::from(to.parent().unwrap_or(Path::new(".")).as_os_str()))?.get()?;
+        let dst = dir.CreateFileAsync(&HSTRING::from(to.file_name().unwrap_or_default()), CreationCollisionOption::ReplaceExisting)?.get()?;
+        let r = MediaTranscoder::new()?.PrepareFileTranscodeAsync(&src, &dst, &profile)?.get()?;
+        if !r.CanTranscode()? {
+            return Ok(false);
+        }
+        r.TranscodeAsync()?.get()?;
+        Ok(true)
+    };
+    match go() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("no codec".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /* ---------- all of it ---------- */
 
 /// One kind of new file from one or more files. `at` hears how far it is, from 0 to 1.

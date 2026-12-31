@@ -18,7 +18,7 @@
 mod card;
 mod dim;
 mod draw;
-mod film;
+pub(crate) mod film;
 mod hush;
 mod letters;
 pub mod marks;
@@ -28,7 +28,7 @@ pub mod replay;
 mod scene;
 pub mod shots;
 mod signs;
-mod sound;
+pub(crate) mod sound;
 
 use crate::Lock;
 use foolmoon_core::paint::Pic;

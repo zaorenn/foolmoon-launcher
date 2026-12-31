@@ -73,6 +73,9 @@ something you ask for:
   them. The newest 100 are kept in memory, never written to disk, and go only to the model you use
   when you ask MoonAgent about them.
 - **"Hey Moon"** listens on your PC only. Nothing is recorded to disk or sent anywhere.
+- **Sound recordings** run only from when you start one until you end it, and the notch shows it all that time. Voices are told apart
+  and words written down on this PC; what was said is sealed like your notes, the sound lies beside it as an ordinary file in
+  `%APPDATA%\app.foolmoon\meet` until you delete the recording. A summary goes to the model you use, only when you ask for one.
 - **Screenshots** for computer use are kept in memory for the current task and go only to the
   model you use. So do the pictures Lens hands to MoonAgent and the ones Moon Live takes with each
   message: never written to disk, gone after that message.

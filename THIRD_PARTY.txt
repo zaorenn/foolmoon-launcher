@@ -447,6 +447,7 @@ scheduler 0.28.0 | MIT | https://github.com/react/react
 paraphrase-multilingual-MiniLM-L12-v2, trained further and made smaller by FoolMoon (moon-meaning.bin) | Apache-2.0 | https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
 Gemma 4 E4B by Google and Qwen3.5 9B by Alibaba, which wrote and checked sentences moon-meaning.bin learned from; neither is part of FoolMoon | Apache-2.0 | https://huggingface.co/google/gemma-4-E4B-it
 MASSIVE 1.1 by Amazon, sentences moon-meaning.bin learned from | CC-BY-4.0 | https://github.com/alexa/massive
+Voice encoder by Resemble AI (after Corentin Jemine's Resemblyzer), made smaller by FoolMoon (moon-who.bin) | MIT | https://github.com/resemble-ai/chatterbox
 mmBERT by Johns Hopkins University, trained further and made smaller by FoolMoon (Luna's own model, downloaded by the app for members) | MIT | https://huggingface.co/jhu-clsp/mmBERT-base
 MASSIVE 1.1 by Amazon, sentences Luna's own model learned from | CC-BY-4.0 | https://github.com/alexa/massive
 Bricolage Grotesque | OFL-1.1 | https://github.com/ateliertriay/bricolage

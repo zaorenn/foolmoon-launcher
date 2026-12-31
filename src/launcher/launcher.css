@@ -320,5 +320,21 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 .tlrow .tls{font-size:var(--f1);color:var(--ink3);white-space:nowrap}
 .tlrow .tlc{font-size:var(--f1);color:var(--ink3);text-align:right;font-variant-numeric:tabular-nums}
 .tlrow.flat .tlt{color:var(--ink2)}
+/* Kayıtlar */
+.mtgo{display:flex;align-items:center;gap:8px;flex:none;height:30px;padding:0 13px;border:0;border-radius:15px;background:var(--bump);box-shadow:var(--raise-1);color:var(--ink);font:500 var(--f2) var(--font);font-variant-numeric:tabular-nums;cursor:default}
+.mtgo:hover:not(:disabled),.mtgo:focus-visible{box-shadow:var(--raise-2);outline:0}
+.mtgo i{width:9px;height:9px;border-radius:50%;background:#e5484d}
+.mtgo.on i{border-radius:2px}
+.mtacts{flex-wrap:wrap}
+.mtacts .tlday{display:flex;align-items:center;gap:7px;color:var(--ink)}
+.mtacts .tlkeep:disabled{opacity:.5}
+.mtdot{width:8px;height:8px;border-radius:50%}
+.mtname{width:120px;background:var(--sunk);box-shadow:var(--sink-1);outline:0;color:var(--ink)}
+.mtbody{outline:0;user-select:text}
+.mtturn{margin:0;padding:7px 14px;display:grid;grid-template-columns:auto 1fr;gap:2px 9px;align-items:baseline;line-height:1.5;color:var(--ink)}
+.mtturn b{font-weight:600;font-size:var(--f2)}
+.mtturn time{font-size:var(--f1);color:var(--ink3);font-variant-numeric:tabular-nums}
+.mtturn span{grid-column:1/-1}
+.mtsum{margin:6px 12px 8px;padding:11px 14px;border-radius:var(--r1);background:var(--sunk);box-shadow:var(--sink-1);white-space:pre-wrap;line-height:1.5;color:var(--ink)}
 .tlsay{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);padding:6px 12px;border-radius:12px;background:var(--bump);box-shadow:var(--raise-2);font-size:var(--f2)}
 .row .yt-th{width:46px;height:26px;flex:none;border-radius:5px;object-fit:cover;background:var(--sunk);box-shadow:0 0 0 1px var(--line)}

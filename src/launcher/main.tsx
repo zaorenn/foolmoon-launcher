@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, oneLanguage, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type InsideHit, type HabitSnapshot } from '../ui/bridge';
+import { api, oneLanguage, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, meet, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type InsideHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm, DeskForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -25,6 +25,8 @@ import { type Pal, usePals } from '../call/pals';
 import { ask as callDo, doing, Face, RoomIcon, say as callWhy, T as CT } from '../call/parts';
 import { listen } from '../call/hear';
 import { TimeView } from './views/time';
+import { MeetView } from './views/meet';
+import { useMeet } from '../ui/meet';
 import { WM } from './wmcmds';
 import { Logo } from '../ui/logo';
 import { FirstTour, Tour, useTour } from '../ui/tour';
@@ -45,7 +47,7 @@ const L = lang();
 const T = i18n.T[L];
 const PV = PVT[L]; const VF = VFT[L];
 
-type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
+type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'meets' } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; pal?: Pal; thumb?: string; acts: Act[] };
 
 const norm = loose;
@@ -208,7 +210,7 @@ function Launcher() {
     const unWho = on('agents-changed', who);
     const retry = setInterval(() => { api.apps().then(a => { if (a.length) { setApps(a); clearInterval(retry); } }); }, 800);
     const unHide = on('launcher-hide', reset);
-    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'time') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
+    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'meets' || v === 'time') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
     const unPref = on<{ k: string; v: string }>('fm-pref', ({ k, v }) => { if (k === 'theme') { setTheme(v); applyTheme(v); } if (k === 'winkey') setWinkey(v === '1'); if (k === 'agent') setAgentId(v); });
     const unTm = on<Timer[]>('timers', setTmr);
     // the clear room around it (launcher.css) looks like the desktop: a click there is a click beside the launcher
@@ -234,6 +236,8 @@ function Launcher() {
     const unDictState = on<{ state: string; agent: boolean }>('dict-state', p => setDict(d => (!p.agent && (p.state === 'listening' || p.state === 'transcribing') ? { state: p.state, heard: d?.heard ?? '' } : null)));
     const unDictText = on<{ text: string }>('dict-text', p => setDict(d => (d ? { ...d, heard: p.text } : d)));
     const un = on('launcher-show', () => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { stir(document.querySelector<HTMLElement>('.lch'), 'open'); input.current?.focus(); invoke<string>('launcher_typed').then(t => { if (t) setQ(q => t + q); }, () => {}); }); });
+    // only now can it be told to show: a page made by the press of its key waits for this (nap.rs)
+    Promise.all([un, unType, unOpen]).then(() => invoke('launcher_ready')).catch(() => {});
     return () => { clearInterval(retry); removeEventListener('mousedown', beside); [un, unType, unDict, unDictState, unDictText, unHide, unOpen, unPref, unLook, unTm, unWho].forEach(p => p.then(f => f())); };
   }, []);
 
@@ -242,6 +246,7 @@ function Launcher() {
   const [devs, setDevs] = useState<Device[]>([]);
   const [desks, setDesks] = useState<{ id: string; name: string; seats: unknown[] }[]>([]);
   const [awake, setAwake] = useState(false);
+  const met = useMeet();
   const pals = usePals();
   useEffect(() => {
     const get = () => { invoke<typeof desks>('desks_list').then(l => { if (Array.isArray(l)) setDesks(l); }, () => {}); };
@@ -481,6 +486,8 @@ function Launcher() {
       cmd('c-color', T.colorCmd, 'drop', '#9c1d2a', () => { snap.start('snap:color'); }, 'snap:color'),
       cmd('c-full', T.fullCmd, 'full', '#9c1d2a', () => { snap.start('snap:full'); }, 'snap:full'),
       cmd('c-film', T.filmCmd, 'cam', '#9c1d2a', () => { snap.start('snap:film'); }, 'snap:film'),
+      cmd('c-meet', met.since ? T.meetStop : T.meetCmd, 'mic', '#1f8f5a', () => { meet.toggle().then(hide, e => say(String(e))); }, 'meet', met.since ? T.run : T.start),
+      cmd('c-meets', T.meetsCmd, 'mic', '#1f8f5a', () => setView({ k: 'meets' }), 'meets'),
       cmd('c-draw', T.drawCmd, 'pen', '#9c1d2a', () => { snap.start('snap:draw'); }, 'snap:draw'),
       cmd('c-shots', T.shotsCmd, 'image', '#9c1d2a', () => setView({ k: 'shots' }), 'shots'),
       cmd('c-time', T.timeCmd, 'timer', '#3f4650', () => setView({ k: 'time' }), 'time'),
@@ -938,6 +945,7 @@ function Launcher() {
   if (view.k === 'link') return <div className="lch slab rimmed"><LinkForm item={view.item} onDone={back} /></div>;
   if (view.k === 'clip') return <><ClipboardView onBack={back} hide={hide} /><FirstTour id="clip" /></>;
   if (view.k === 'shots') return <><ShotsView onBack={back} hide={hide} /><FirstTour id="shots" /></>;
+  if (view.k === 'meets') return <MeetView onBack={back} />;
   if (view.k === 'time') return <TimeView onBack={back} hide={hide} initial={view.back} />;
   if (view.k === 'emoji') return <EmojiView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'notes') return <NotesView onBack={back} initial={view.tab} key={view.tab} />;

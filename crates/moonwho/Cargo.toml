@@ -1,0 +1,18 @@
+[package]
+name = "moonwho"
+version = "0.1.0"
+description = "Says who speaks when in a recording: where there is speech, and which stretches of it are the same voice."
+license = "AGPL-3.0-or-later"
+edition = "2021"
+publish = false
+
+# leans on nothing
+[dependencies]
+
+[workspace]
+
+# the sums are slow to try without this
+[profile.dev]
+opt-level = 3
+[profile.test]
+opt-level = 3

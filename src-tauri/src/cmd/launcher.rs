@@ -114,6 +114,8 @@ pub fn app_quit(app: AppHandle, sure: bool) -> String {
         crate::tools::t("Görüşme sürüyor", "A call is going on")
     } else if crate::snap::filming() {
         crate::tools::t("Ekran kaydı sürüyor", "The screen is being recorded")
+    } else if crate::meet::recording() {
+        crate::tools::t("Ses kaydı sürüyor", "Sound is being recorded")
     } else if !crate::jobs::list().is_empty() {
         crate::tools::t("Bir indirme sürüyor", "A download is going on")
     } else {

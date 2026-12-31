@@ -39,6 +39,9 @@ list.push('paraphrase-multilingual-MiniLM-L12-v2, trained further and made small
 list.push('Gemma 4 E4B by Google and Qwen3.5 9B by Alibaba, which wrote and checked sentences moon-meaning.bin learned from; neither is part of FoolMoon | Apache-2.0 | https://huggingface.co/google/gemma-4-E4B-it');
 list.push('MASSIVE 1.1 by Amazon, sentences moon-meaning.bin learned from | CC-BY-4.0 | https://github.com/alexa/massive');
 
+// the model that tells voices apart (crates/moonwho)
+list.push('Voice encoder by Resemble AI (after Corentin Jemine\'s Resemblyzer), made smaller by FoolMoon (moon-who.bin) | MIT | https://github.com/resemble-ai/chatterbox');
+
 // Luna's own model: no part of the installer, but the app downloads it for those with Luna
 list.push('mmBERT by Johns Hopkins University, trained further and made smaller by FoolMoon (Luna\'s own model, downloaded by the app for members) | MIT | https://huggingface.co/jhu-clsp/mmBERT-base');
 list.push('MASSIVE 1.1 by Amazon, sentences Luna\'s own model learned from | CC-BY-4.0 | https://github.com/alexa/massive');

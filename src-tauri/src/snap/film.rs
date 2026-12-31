@@ -55,7 +55,7 @@ impl Talk {
 }
 
 /// The PC's clock in steps of 100 ns, as frames and sound are stamped with it.
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     let (mut c, mut f) = (0, 0);
     unsafe {
         let _ = QueryPerformanceCounter(&mut c);

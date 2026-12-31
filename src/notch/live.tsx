@@ -3,7 +3,8 @@
 
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { on, lang, type PhoneState } from '../ui/bridge';
+import { on, lang, meet, type PhoneState } from '../ui/bridge';
+import { useNow, type useMeet } from '../ui/meet';
 import { Ic } from '../ui/icons';
 import * as i18n from '../i18n/notch/live';
 
@@ -34,6 +35,14 @@ export function FilmChip({ since }: { since: number }) {
   useEffect(() => { const t = setInterval(() => set(Date.now()), 1000); return () => clearInterval(t); }, []);
   return <button className="tmr filmc" title={T.stop} aria-label={T.stop} onClick={e => { e.stopPropagation(); invoke('snap_start', { cmd: 'snap:film' }).catch(() => {}); }}><i />{clock(now - since)}</button>;
 }
+
+/** Sound is being recorded (a press ends it), or what was recorded is being written down. */
+export function MeetChip({ m }: { m: ReturnType<typeof useMeet> }) {
+  if (m.failed) return <span className="tmr bsc no" role="alert" title={m.failed}><Ic n="mic" sw={2} size={12} />{T.meetFailed}</span>;
+  if (m.since != null) return <button className="tmr filmc" title={T.meetStop} aria-label={T.meetStop} onClick={e => { e.stopPropagation(); meet.toggle().catch(() => {}); }}><i /><Ic n="mic" sw={2} size={12} /><Since at={m.since} /></button>;
+  return m.work && <span className="tmr" role="status" title={T.meetWork}><Ic n="mic" sw={2} size={12} />{T.pct(Math.round(m.work[1] * 100))}</span>;
+}
+const Since = ({ at }: { at: number }) => <>{clock(useNow() - at)}</>;
 
 /** The PC the pointer is on, or for a few seconds why it did not get in. */
 export function useBeside(phone: PhoneState): NonNullable<PhoneState['beside']> | null {

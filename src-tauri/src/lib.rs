@@ -73,6 +73,8 @@ mod meant;
 mod style;
 mod media;
 mod memory;
+mod meet;
+mod nap;
 mod inbox;
 mod notices;
 mod messages;
@@ -222,6 +224,7 @@ fn hide_launcher(w: &tauri::WebviewWindow) {
         size_launcher(w);
     }
     let _ = w.emit("launcher-hide", ());
+    nap::used(false);
     preview::forget();
     spare_memory(w, true);
 }
@@ -257,12 +260,24 @@ fn spare_when_minimized(w: &tauri::WebviewWindow) {
 }
 
 pub fn toggle_launcher(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("launcher") else { return };
-    if w.is_visible().unwrap_or(false) {
+    if let Some(w) = app.get_webview_window("launcher").filter(|w| w.is_visible().unwrap_or(false)) {
         winkey::cancel_opening();
         hide_launcher(&w);
         return;
     }
+    if nap::take_back() {
+        winkey::cancel_opening();
+        winkey::LAUNCHER_UP.store(false, Ordering::Release);
+        return;
+    }
+    winkey::begin_opening();
+    winkey::LAUNCHER_UP.store(true, Ordering::Release);
+    if let Some(w) = nap::wake(app) {
+        show_launcher(app, &w);
+    }
+}
+
+pub(crate) fn show_launcher(app: &AppHandle, w: &tauri::WebviewWindow) {
     // On the display the pointer is on, placed in that display's pixels: a logical position is
     // worked out with the scale of the display the window is on now, which is wrong when the two
     // displays differ.
@@ -280,10 +295,11 @@ pub fn toggle_launcher(app: &AppHandle) {
     }
     winkey::begin_opening();
     winkey::LAUNCHER_UP.store(true, Ordering::Release);
-    spare_memory(&w, false);
+    nap::used(true);
+    spare_memory(w, false);
     let _ = w.show();
-    liquid::shown(&w);
-    force_foreground(&w);
+    liquid::shown(w);
+    force_foreground(w);
     let _ = app.emit_to("launcher", "launcher-show", ());
 }
 
@@ -385,6 +401,39 @@ pub(crate) fn style_launcher(w: &tauri::WebviewWindow, clear: bool) -> u32 {
         size_launcher(w);
     }
     room
+}
+
+/// A launcher window that was just made: its frame as it was last, and gone when another app comes to the front.
+pub(crate) fn dress_launcher(l: &tauri::WebviewWindow) {
+    style_launcher(l, LAUNCHER_ROOM.load(Ordering::Relaxed) == 0);
+    size_launcher(l);
+    let l2 = l.clone();
+    l.on_window_event(move |e| {
+        if matches!(e, WindowEvent::Resized(_)) {
+            liquid::fit(&l2, None);
+        }
+        // Focus bounces between the window and its webview while it opens, so a single
+        // "lost focus" is not enough: wait a moment and hide only if another app
+        // really is in front.
+        if let WindowEvent::Focused(false) = e {
+            let w = l2.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(140));
+                // Dictating into it: stay until the words are in (they bring it back
+                // to the front), then look again.
+                let t0 = std::time::Instant::now();
+                while (dictation::holding() || GRABBING.load(Ordering::SeqCst)) && t0.elapsed() < std::time::Duration::from_secs(120) {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                let w2 = w.clone();
+                let _ = w.run_on_main_thread(move || {
+                    if !launcher_in_front(&w2) {
+                        hide_launcher(&w2);
+                    }
+                });
+            });
+        }
+    });
 }
 
 /// Puts the calling thread into background mode: low CPU, disk and memory priority. Chores that
@@ -553,6 +602,7 @@ fn stage(app: &AppHandle, what: &str) {
                 liquid::shown(&w);
             }
             "widgets" => widgets::open(app),
+            "nap" => nap::time_it(app),
             "setup" => open_onboarding(app),
             "moon" => moon::init(app.clone()),
             "keys" => winkey::install(app.clone()),
@@ -675,6 +725,7 @@ pub fn run() {
             // (a neural voice is not loaded here: its gigabytes were read at every start and let go
             // unused minutes later. It loads when somebody starts to talk or write to MoonAgent.)
             std::thread::spawn(voice::clean_temp);
+            std::thread::spawn(meet::resume);
             res::start(handle.clone());
 
             if let Some(n) = app.get_webview_window("notch") {
@@ -684,34 +735,7 @@ pub fn run() {
                 let _ = n.show();
             }
             if let Some(l) = app.get_webview_window("launcher") {
-                style_launcher(&l, true);
-                let l2 = l.clone();
-                l.on_window_event(move |e| {
-                    if matches!(e, WindowEvent::Resized(_)) {
-                        liquid::fit(&l2, None);
-                    }
-                    // Focus bounces between the window and its webview while it opens, so a single
-                    // "lost focus" is not enough: wait a moment and hide only if another app
-                    // really is in front.
-                    if let WindowEvent::Focused(false) = e {
-                        let w = l2.clone();
-                        std::thread::spawn(move || {
-                            std::thread::sleep(std::time::Duration::from_millis(140));
-                            // Dictating into it: stay until the words are in (they bring it back
-                            // to the front), then look again.
-                            let t0 = std::time::Instant::now();
-                            while (dictation::holding() || GRABBING.load(Ordering::SeqCst)) && t0.elapsed() < std::time::Duration::from_secs(120) {
-                                std::thread::sleep(std::time::Duration::from_millis(100));
-                            }
-                            let w2 = w.clone();
-                            let _ = w.run_on_main_thread(move || {
-                                if !launcher_in_front(&w2) {
-                                    hide_launcher(&w2);
-                                }
-                            });
-                        });
-                    }
-                });
+                dress_launcher(&l);
             }
             let h = handle.clone();
             foolmoon_core::system::on_battery_saver(move |on| {
@@ -778,7 +802,7 @@ pub fn run() {
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
             chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_try, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
-            cmd::launcher::launcher_typed, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
+            cmd::launcher::launcher_typed, nap::launcher_ready, meet::meet_state, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
             cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::open_link, cmd::launcher::launcher_hide,
@@ -927,6 +951,15 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
         snap::start(app, cmd);
         return;
     }
+    if cmd == "meet" {
+        std::thread::spawn(|| {
+            if let Err(e) = meet::toggle() {
+                logs::write("foolmoon", &format!("recording: {e}"));
+                moon::emit("meet-failed", serde_json::json!(e));
+            }
+        });
+        return;
+    }
     // another FoolMoon app; Windows' own when it will not open
     if let Some(id) = cmd.strip_prefix("app:") {
         let id = id.to_string();
@@ -968,12 +1001,10 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
     let a = app.clone();
     let view = cmd.to_string();
     let _ = app.run_on_main_thread(move || {
-        if let Some(w) = a.get_webview_window("launcher") {
-            if !w.is_visible().unwrap_or(false) {
-                toggle_launcher(&a);
-            }
+        if !a.get_webview_window("launcher").is_some_and(|w| w.is_visible().unwrap_or(false)) && !nap::coming() {
+            toggle_launcher(&a);
         }
-        let _ = a.emit_to("launcher", "launcher-open", view);
+        nap::view(&a, view);
     });
 }
 

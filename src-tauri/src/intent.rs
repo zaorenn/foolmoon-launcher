@@ -3390,7 +3390,7 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
     const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out", "desktop", "tasks", "screen-off"];
-    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:last", "snap:last5", "snap:draw"];
+    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "meet", "meets", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:last", "snap:last5", "snap:draw"];
     id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || id.starts_with("desk:") || VIEWS.contains(&id)
 }
 

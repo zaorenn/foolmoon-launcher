@@ -294,6 +294,24 @@ export const notes = {
 
 /** Something a FoolMoon app did lately (src-tauri/src/seen.rs, foolmoon_core::recent). */
 export type SeenHit = { app: string; kind: string; title: string; sub: string; at: number; opens: boolean };
+/** Recordings written down person by person (src-tauri/src/meet.rs). */
+export type MeetState = { since: number | null; work: [string, number] | null };
+export type MeetBrief = { id: string; at: number; secs: number; title: string; people: number; first: string };
+export type Meet = { id: string; at: number; secs: number; title: string; names: string[]; turns: { who: number; from: number; to: number; text: string }[]; sum: string; no_words: boolean };
+export const meet = {
+  state: () => invoke<MeetState>('meet_state'),
+  toggle: () => invoke<void>('meet_toggle'),
+  list: () => invoke<MeetBrief[]>('meet_list'),
+  get: (id: string) => invoke<Meet>('meet_get', { id }),
+  name: (id: string, who: number, name: string) => invoke<Meet>('meet_name', { id, who, name }),
+  title: (id: string, title: string) => invoke<Meet>('meet_title', { id, title }),
+  del: (id: string) => invoke<void>('meet_delete', { id }),
+  play: (id: string) => invoke<void>('meet_play', { id }),
+  text: (id: string) => invoke<string>('meet_text', { id }),
+  note: (id: string) => invoke<void>('meet_note', { id }),
+  sum: (id: string) => invoke<Meet>('meet_sum', { id }),
+};
+
 export const seen = {
   find: (query: string) => invoke<SeenHit[]>('seen_find', { query }),
   since: (since: number) => invoke<SeenHit[]>('seen_since', { since }),

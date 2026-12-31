@@ -205,6 +205,9 @@ it unused for 20 minutes, and it stops.
   `20% of 150`, and `port 3000` to see (and end) the program holding a port.
 - Screen recording (Win+Shift+R) of a window, a part or the whole screen, with sound and the
   microphone, on the graphics card; the film can go into a chat as a GIF right away.
+- Sound recordings written down person by person: a meeting, a lesson, a talk. The microphone and what
+  the PC plays are kept apart, voices are told apart on this PC, and Whisper writes each turn. People
+  can be given names; the text can be summarised, copied or put into MoonNotes.
 - Drawing over the live screen (Win+Shift+D): pen, marker, arrow, box, circle and a light that goes
   out by itself. Those who watch in a call see it, and a wobbly circle held still becomes a round one.
 - Screenshots the moment the keys are pressed, text copied from anything on the screen, and a list

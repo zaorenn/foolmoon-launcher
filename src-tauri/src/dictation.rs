@@ -686,6 +686,12 @@ fn whisper(samples: &[f32]) -> Result<String, String> {
     whisper_cli(samples)
 }
 
+/// What was said in a recording of somebody (meet.rs); "" when it was no speech.
+pub fn words(samples: &[f32]) -> Result<String, String> {
+    crate::whisper::warm();
+    whisper(samples)
+}
+
 /// A short piece of what somebody else says, for the captions of a call: quick, or not at all.
 pub fn caption(samples: &[f32]) -> Option<String> {
     // (over silence Whisper writes a word of its own)
