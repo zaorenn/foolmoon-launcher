@@ -374,6 +374,17 @@ test('files that say the words inside come under those named so, with the passag
   expect((await w.calls()).filter(c => c.cmd === 'files_inside').map(c => (c.args as { query: string }).query)).not.toContain('bu');
 });
 
+test('a picture is found from the first list by the words seen in it', async ({ page }) => {
+  const seen = { path: 'C:\\Users\\me\\Pictures\\IMG_2041.jpg', name: 'IMG_2041.jpg', mtime: 1764590400, size: 20480, before: 'Harbour ', match: 'Coffee', after: ' Total 11.60' };
+  const w = await open(page, 'launcher', { size: SIZE, answers: { files_inside: [seen] } });
+  await page.locator('.sbar input').fill('coffee');
+  const row = page.locator('.row', { hasText: 'IMG_2041.jpg' });
+  await expect(row).toContainText('Harbour Coffee Total 11.60');
+  await expect(page.locator('.sec', { hasText: 'Says it inside' })).toHaveCount(1);
+  await row.click();
+  await expect.poll(() => w.calls().then(c => c.find(x => x.cmd === 'open_target')?.args)).toEqual({ target: seen.path });
+});
+
 test('a file that could not go to the Recycle Bin stays in the list and says why', async ({ page }) => {
   const hit = { path: 'C:\\Users\\me\\Documents\\report.pdf', name: 'report.pdf', dir: false, mtime: 1764590400, size: 1572864 };
   const w = await open(page, 'launcher', { size: SIZE, answers: { files_status: { ready: true, count: 3, everything: false }, files_search: [hit], file_trash: { __err: 'trash failed (32)' } } });

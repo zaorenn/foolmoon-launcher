@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, oneLanguage, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type HabitSnapshot } from '../ui/bridge';
+import { api, oneLanguage, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type InsideHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm, DeskForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -37,12 +37,13 @@ import { Menu, Keys, comboOf, matches, altDigit, firstInView, type Act } from '.
 import { pref, applyTheme, watchLook, getLook, setKeyboardMode } from '../ui/look';
 import { Preview, facts, usePreview } from './preview';
 import { T as PVT } from '../i18n/launcher/preview';
+import { T as VFT } from '../i18n/launcher/views/files';
 import * as i18n from '../i18n/launcher/main';
 import { UNIT_NAMES } from '../i18n/launcher/units';
 
 const L = lang();
 const T = i18n.T[L];
-const PV = PVT[L];
+const PV = PVT[L]; const VF = VFT[L];
 
 type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; pal?: Pal; thumb?: string; acts: Act[] };
@@ -170,6 +171,7 @@ function Launcher() {
   const [agentId, setAgentId] = useState(pref.get('agent', 'moon'));
   const [toast, setToast] = useState('');
   const [fileHits, setFileHits] = useState<FileHit[]>([]);
+  const [insideHits, setInsideHits] = useState<InsideHit[]>([]);
   /** MoonNotes is installed: notes go there and its documents are searched. Asked again each time the bar is empty. */
   const [mnHere, setMnHere] = useState(false);
   const [noteHits, setNoteHits] = useState<NoteHit[]>([]);
@@ -290,6 +292,18 @@ function Launcher() {
       const want = top.map(x => x.path).filter(p => !fileIcons[p]);
       if (want.length) files.icons(want).then(m => live && setFileIcons(o => ({ ...o, ...m })));
     }), 90);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, ai, onlySnips]);
+  // Files and pictures that say the words, for somebody who remembers what was in one and not its name.
+  useEffect(() => {
+    const raw = q.trim();
+    if (ai || onlySnips || raw.length < 3) { setInsideHits([]); return; }
+    let live = true;
+    const t = setTimeout(() => files.inside(raw).then(h => {
+      if (!live) return;
+      setInsideHits(h.slice(0, 8));
+      if (h.length) files.icons(h.slice(0, 8).map(x => x.path)).then(m => live && setFileIcons(o => ({ ...o, ...m })), () => {});
+    }, () => {}), 140);
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, onlySnips]);
 
@@ -768,14 +782,18 @@ function Launcher() {
       acts.push({ id: 'copy', title: T.copyText, icon: 'copy', keys: acts.length ? ['Ctrl', 'Shift', 'C'] : ['↵'], run: () => copyAndClose(h.kind === 'page' ? h.sub : h.title) });
       out.push({ key: 'fam' + h.app + h.at, sec: T.famSec, title: h.title, sub: (T.famKind[h.kind] ?? h.kind) + (h.sub ? ' · ' + h.sub.replace(/^C:\\Users\\[^\\]+/i, '~') : ''), tag: name, icon, color: '#3f4650', acts });
     });
-    if (fileHits.length) {
+    const named = new Set(fileHits.map(f => f.path));
+    const said = insideHits.filter(f => !named.has(f.path)).slice(0, 3);
+    if (fileHits.length || said.length) {
       const often = (f: FileHit) => hb('f' + f.path);
-      [...fileHits].sort((a, b) => often(b) - often(a)).forEach(f => out.push({ key: 'f' + f.path, sec: T.filesSec, title: f.name, sub: f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~'), tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
+      const row = (f: FileHit, sec: string, sub: string) => out.push({ key: 'f' + f.path, sec, title: f.name, sub, tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', img: fileIcons[f.path], acts: [
         { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(f.path); hide(); } },
         { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(f.path).catch(e => { setToast(String(e) === 'missing' ? PV.noPeek : String(e)); setTimeout(() => setToast(''), 4000); }); } },
         { id: 'reveal', title: T.reveal, icon: 'folder', keys: ['Ctrl', '↵'], run: () => { files.reveal(f.path); hide(); } },
         { id: 'path', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => copyAndClose(f.path) },
-      ] }));
+      ] });
+      [...fileHits].sort((a, b) => often(b) - often(a)).forEach(f => row(f, T.filesSec, f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~')));
+      said.forEach(f => row({ ...f, dir: false }, VF.inside, f.before + f.match + f.after));
       out.push({ ...cmds.find(c => c.key === 'c-files')!, key: 'f-more', sec: T.filesSec, title: T.moreFiles(raw.length > 24 ? raw.slice(0, 24) + '…' : raw), acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => setView({ k: 'files', q: raw }) }] });
     }
 
@@ -787,7 +805,7 @@ function Launcher() {
     if (snips.length) out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake, pals, deed]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, insideHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake, pals, deed]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {
@@ -839,7 +857,7 @@ function Launcher() {
   const acts: Act[] = ai ? [] : value !== null && sel === 0 ? calcActs : (current?.acts ?? []).map(a => ({ ...a, run: () => use(current, a) }));
   // The file picked shows beside the list. Only a row that is a file: "focus" and "f-more" start
   // with an f as well. This sits above the other views' early returns, where a hook has to be.
-  const activeFile = !ai && view.k === 'root' && current ? fileHits.find(x => 'f' + x.path === current.key) ?? null : null;
+  const activeFile = !ai && view.k === 'root' && current ? [...fileHits, ...insideHits.map(f => ({ ...f, dir: false }))].find(x => 'f' + x.path === current.key) ?? null : null;
   const activePath = activeFile?.path;
   const activePv = usePreview(activePath);
   const actTitle = value !== null && sel === 0 ? T.result : current?.title ?? '';

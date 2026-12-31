@@ -5,6 +5,7 @@
 ### New
 - A pet of your own (Settings, Appearance, Pet studio): put it together from parts, draw it by hand, or bring a 3D character. A VRM from VRoid Studio works, and so does a GLB or FBX with a skeleton; an FBX may keep its pictures beside it, TGA ones too. The file stays on your PC. Keeping a companion of your own is part of Luna; trying the studio, the Moon Pet and picture packs stay free.
 - With Luna, the companion notices what you do one thing after another, such as playing the same song when you write, and offers to do the next part. It learns on this PC only, asks before it does anything, and can be read, turned off or wiped in the settings.
+- A picture is found by the words seen in it: a screenshot, a receipt, a sign. Windows' own text recogniser reads them on this PC and nothing is sent. What documents and pictures say is in the launcher's first list too.
 - The setup asks who keeps you company, and the look is chosen in three questions.
 - Film grain has eight backgrounds.
 - The notch as a taskbar lists an app's windows under it, holds your pinned apps and has glass of its own; the tray folds behind an arrow.

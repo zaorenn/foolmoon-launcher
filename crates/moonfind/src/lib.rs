@@ -1,8 +1,9 @@
-//! MoonFind: search inside files. An index of what the user's own documents say (Desktop, Documents, Downloads, OneDrive and any folder
+//! MoonFind: search inside files. An index of what the user's own documents say (Desktop, Documents, Downloads, Pictures, OneDrive and any folder
 //! added), kept up to date by walking them now and then and reading only what changed. A search names the files that say the words,
 //! with the passage that says them.
 //!
-//! Lean by design: no models, no OCR, one writer thread with the smallest heap the engine allows, and the writer is let go once a walk
+//! Pictures are read last, by the recogniser in Windows.
+//! Lean by design: no models of its own, one writer thread with the smallest heap the engine allows, and the writer is let go once a walk
 //! is over, so between walks only the index's mapped files and a reader remain.
 
 pub mod extract;
@@ -177,6 +178,8 @@ impl Find {
         let mut pending = 0usize;
         let mut stack: Vec<PathBuf> = roots.iter().filter(|r| r.is_dir()).cloned().collect();
         let mut done = std::collections::HashSet::new();
+        // a picture takes a hundred times as long as a page: they wait until every document is in
+        let mut pictures = Vec::new();
         while let Some(dir) = stack.pop() {
             if stop.load(Ordering::Relaxed) {
                 break;
@@ -203,47 +206,18 @@ impl Find {
                 if !extract::wanted(&ext) || name.starts_with("~$") {
                     continue;
                 }
-                let Ok(m) = e.metadata() else { continue };
-                let big = if matches!(ext.as_str(), "pdf" | "docx" | "pptx" | "xlsx" | "odt" | "ods" | "odp" | "epub") { BIG } else { BIG_TEXT };
-                if m.len() > big {
-                    continue;
-                }
-                w.seen += 1;
-                let path = e.path().to_string_lossy().into_owned();
-                let t = mtime_of(&m);
-                if known.remove(&path) == Some(t) {
-                    continue;
-                }
-                let wr = match &mut writer {
-                    Some(x) => x,
-                    None => writer.insert(self.index.writer_with_num_threads(1, 15_000_000)?),
-                };
-                wr.delete_term(Term::from_field_text(self.f.path, &path));
-                match extract::text(&e.path(), &ext, READ) {
-                    Some(text) => {
-                        let mut keep = text.clone();
-                        extract::cut(&mut keep, KEEP);
-                        wr.add_document(doc!(
-                            self.f.path => path.as_str(), self.f.name => name.as_str(), self.f.body => loose(&text), self.f.keep => keep,
-                            self.f.ext => ext.as_str(), self.f.mtime => t, self.f.size => m.len(),
-                        ))?;
-                        w.read += 1;
-                    }
-                    None => {
-                        // nothing to read in it: kept by its time alone, so it is not read again until it changes
-                        wr.add_document(doc!(self.f.path => path.as_str(), self.f.name => name.as_str(), self.f.ext => ext.as_str(), self.f.mtime => t, self.f.size => m.len()))?;
-                        w.failed += 1;
-                    }
-                }
-                pending += 1;
-                if pending >= 256 {
-                    if let Some(x) = &mut writer {
-                        x.commit()?;
-                    }
-                    self.reader.reload()?;
-                    pending = 0;
+                if extract::picture(&ext) {
+                    pictures.push((e.path(), name, ext));
+                } else {
+                    self.take(&e.path(), &name, &ext, &mut known, &mut w, &mut writer, &mut pending)?;
                 }
             }
+        }
+        for (path, name, ext) in &pictures {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            self.take(path, name, ext, &mut known, &mut w, &mut writer, &mut pending)?;
         }
         // what was not seen again is gone, unless the walk was cut short
         if !stop.load(Ordering::Relaxed) && !known.is_empty() {
@@ -262,6 +236,50 @@ impl Find {
         }
         self.reader.reload()?;
         Ok(w)
+    }
+
+    /// Reads one file into the index, unless it is there as it is now.
+    #[allow(clippy::too_many_arguments)]
+    fn take(&self, at: &Path, name: &str, ext: &str, known: &mut HashMap<String, u64>, w: &mut Walked, writer: &mut Option<tantivy::IndexWriter>, pending: &mut usize) -> tantivy::Result<()> {
+        let Ok(m) = std::fs::metadata(at) else { return Ok(()) };
+        let big = if extract::picture(ext) || matches!(ext, "pdf" | "docx" | "pptx" | "xlsx" | "odt" | "ods" | "odp" | "epub") { BIG } else { BIG_TEXT };
+        if m.len() > big {
+            return Ok(());
+        }
+        w.seen += 1;
+        let path = at.to_string_lossy().into_owned();
+        let t = mtime_of(&m);
+        if known.remove(&path) == Some(t) {
+            return Ok(());
+        }
+        let wr = match writer {
+            Some(x) => x,
+            None => writer.insert(self.index.writer_with_num_threads(1, 15_000_000)?),
+        };
+        wr.delete_term(Term::from_field_text(self.f.path, &path));
+        match extract::text(at, ext, READ) {
+            Some(text) => {
+                let mut keep = text.clone();
+                extract::cut(&mut keep, KEEP);
+                wr.add_document(doc!(
+                    self.f.path => path.as_str(), self.f.name => name, self.f.body => loose(&text), self.f.keep => keep,
+                    self.f.ext => ext, self.f.mtime => t, self.f.size => m.len(),
+                ))?;
+                w.read += 1;
+            }
+            None => {
+                // nothing to read in it: kept by its time alone, so it is not read again until it changes
+                wr.add_document(doc!(self.f.path => path.as_str(), self.f.name => name, self.f.ext => ext, self.f.mtime => t, self.f.size => m.len()))?;
+                w.failed += 1;
+            }
+        }
+        *pending += 1;
+        if *pending >= 256 {
+            wr.commit()?;
+            self.reader.reload()?;
+            *pending = 0;
+        }
+        Ok(())
     }
 
     /// The files whose text says every word of `q` (the last one may be the start of a word), best first. `ext:pdf` keeps to one kind.
@@ -375,14 +393,14 @@ pub fn passage(text: &str, terms: &[String]) -> (String, String, String) {
     (tidy(&before) + lead, text[s..e].to_string(), trail.to_string() + &tidy(&after))
 }
 
-/// The user's own folders: Desktop, Documents and Downloads where Windows keeps them (they can be moved), and OneDrive.
+/// The user's own folders: Desktop, Documents, Downloads and Pictures where Windows keeps them (they can be moved), and OneDrive.
 pub fn own_folders() -> Vec<PathBuf> {
     let mut v = Vec::new();
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::System::Com::CoTaskMemFree;
-        use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, SHGetKnownFolderPath};
-        for id in [&FOLDERID_Desktop, &FOLDERID_Documents, &FOLDERID_Downloads] {
+        use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, SHGetKnownFolderPath};
+        for id in [&FOLDERID_Desktop, &FOLDERID_Documents, &FOLDERID_Downloads, &FOLDERID_Pictures] {
             let mut p = std::ptr::null_mut();
             if SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut p) == 0 && !p.is_null() {
                 let n = (0..).take_while(|&i| *p.add(i) != 0).count();

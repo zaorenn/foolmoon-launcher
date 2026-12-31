@@ -63,7 +63,8 @@ fn reads_documents_and_finds_them_by_what_they_say() {
     std::fs::write(docs.join("foto.jpg"), [0xFF, 0xD8, 0xFF]).unwrap();
     let f = Find::open(&home).unwrap();
     let w = f.walk(std::slice::from_ref(&docs), &AtomicBool::new(false)).unwrap();
-    assert_eq!((w.seen, w.read, w.gone), (3, 3, 0));
+    // (the broken picture is seen and says nothing)
+    assert_eq!((w.seen, w.read, w.failed, w.gone), (4, 3, 1, 0));
 
     // typed without the Turkish letters, in capitals, or as written
     for q in ["butce", "BÜTÇE", "bütçe raporu", "INTERNET"] {
@@ -79,6 +80,21 @@ fn reads_documents_and_finds_them_by_what_they_say() {
     assert_eq!(names(&f.search("trees ext:pdf", 10)), ["scan.pdf"]);
     assert!(f.search("trees ext:docx", 10).is_empty());
     assert!(f.search("   ", 10).is_empty());
+    let _ = std::fs::remove_dir_all(&home);
+    let _ = std::fs::remove_dir_all(&docs);
+}
+
+#[test]
+fn a_picture_is_found_by_the_words_seen_in_it() {
+    let home = place("home-p");
+    let docs = place("docs-p");
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/receipt.png"), docs.join("IMG_2041.png")).unwrap();
+    let f = Find::open(&home).unwrap();
+    let w = f.walk(std::slice::from_ref(&docs), &AtomicBool::new(false)).unwrap();
+    assert_eq!((w.seen, w.read), (1, 1));
+    let h = f.search("harbour coffee", 5);
+    assert_eq!(names(&h), ["IMG_2041.png"]);
+    assert!(h[0].after.to_lowercase().contains("coffee"), "{h:?}");
     let _ = std::fs::remove_dir_all(&home);
     let _ = std::fs::remove_dir_all(&docs);
 }

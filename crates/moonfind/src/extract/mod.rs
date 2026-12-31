@@ -2,6 +2,8 @@
 
 pub mod office;
 mod pdf;
+#[cfg(windows)]
+mod photo;
 
 use std::io::Read;
 use std::path::Path;
@@ -14,8 +16,15 @@ pub const KINDS: &[&str] = &[
     "eml",
 ];
 
+/// Pictures: the words seen in them (a screenshot, a receipt, a sign) are read by the recogniser in Windows, on this PC.
+pub const PICTURES: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "heic"];
+
 pub fn wanted(ext: &str) -> bool {
-    KINDS.contains(&ext)
+    KINDS.contains(&ext) || picture(ext)
+}
+
+pub fn picture(ext: &str) -> bool {
+    cfg!(windows) && PICTURES.contains(&ext)
 }
 
 /// Cuts a text at most `max` bytes long, at a letter's edge.
@@ -41,6 +50,8 @@ pub fn text(path: &Path, ext: &str, max: usize) -> Option<String> {
         "eml" => mail(path, max),
         "html" | "htm" | "xml" => plain(path, max).map(|s| untag(&s)),
         "rtf" => plain(path, max).map(|s| unrtf(&s)),
+        #[cfg(windows)]
+        e if picture(e) => photo::text(path),
         _ => plain(path, max),
     }?;
     let mut t = t;

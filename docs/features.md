@@ -192,6 +192,8 @@ it unused for 20 minutes, and it stops.
   voidtools: one click installs it from the Files view or Settings ▸ File Search, and one that is
   installed but not running is started (to the tray) when a search needs it. Without it, FoolMoon
   keeps its own index of your folders and your other drives.
+- Files by what they say: type a few words from inside a document, or words seen in a photo or a screenshot, and the file is in the
+  first list with the line that says them. Pictures are read by Windows' own text recogniser, on this PC.
 - A calculator and conversions: `5 km to mi`, `72 f in c`, `100 usd to try`, `time in tokyo`,
   `3pm london in tokyo`, `150+20%`.
 - Text jobs on the text selected in any app: `düzelt` (fix), `kısalt` (shorten), `resmi`

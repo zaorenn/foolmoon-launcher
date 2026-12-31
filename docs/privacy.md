@@ -76,6 +76,8 @@ something you ask for:
 - **Screenshots** for computer use are kept in memory for the current task and go only to the
   model you use. So do the pictures Lens hands to MoonAgent and the ones Moon Live takes with each
   message: never written to disk, gone after that message.
+- **Search inside files** reads your documents and the words in your pictures on this PC, the pictures with Windows' own text
+  recogniser, and keeps its index here; nothing of it is sent.
 - **Everything** (voidtools) answers file searches on your PC. FoolMoon installs it with winget
   only when you press the button for it.
 - **Connected MCP services** get what MoonAgent sends them, and only while they are switched on.
