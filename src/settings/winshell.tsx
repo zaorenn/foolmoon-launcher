@@ -15,7 +15,7 @@ const T = ALL_T[L];
 
 /** The dock's plain switches (src-tauri/src/winshell.rs `DOCK_SWITCHES`). */
 const SWITCHES = {
-  look: ['wearTheme', 'showDesktop', 'clockSeconds', 'clockLine', 'clockPlate', 'batteryLevel', 'appBadges', 'sideTall', 'handle', 'thinWhenMaximized', 'minimizeFlight'],
+  look: ['wearTheme', 'showDesktop', 'clockSeconds', 'clockLine', 'clockPlate', 'batteryLevel', 'appBadges', 'sideTall', 'handle', 'onePiece', 'thinWhenMaximized', 'minimizeFlight'],
   items: ['media', 'hidePlaces', 'hideDownloads', 'hideRecycleBin', 'pinsLeft', 'lockIcons', 'trayAllIcons', 'trayTwoRows'],
   use: ['hoverPreviews', 'scrollVolume', 'allMonitors', 'performance'],
   start: ['startBand', 'startNames', 'startPlates', 'startRecommended', 'startPhone', 'startAppOverview', 'startGrow', 'startMainOnly'],
@@ -81,7 +81,7 @@ export type DockSettings = {
 
 /** What an older dock does not draw (src-tauri/src/winshell.rs `DOCK_NEWER`), as it looks there. */
 const NEWER: Record<string, unknown> = {
-  rightCentre: false, handle: false, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot',
+  rightCentre: false, handle: false, onePiece: false, float: 4, rim: 0, iconStyle: 'own', runningMark: 'dot',
   wearTheme: false, media: false, startNames: true, startBand: false, startPlates: false, startCols: 6, startIcons: 100, startHeight: 100,
   startHeadings: true, startPhone: true, panelCards: false, panelEdge: false, sliderThick: false, mediaCover: false, calDense: false, calBar: false, clockLine: false, clockPlate: false,
   startLayout: 0, startPlaces: 0, panelCorner: 255, panelForm: 0, trayCols: 6, iconPlate: 0,
