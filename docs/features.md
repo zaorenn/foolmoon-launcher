@@ -456,7 +456,7 @@ It is careful by default:
   game fills the screen unless you allow it.
 - Only my voice (Settings ▸ Dictation): say four sentences, and what is said without a key ("Hey Moon", a conversation, talking over an
   answer, a spoken yes or no) is answered only when it is you. A held key asks nobody's voice, and "stop" is heard from everybody. It
-  works on your PC, needs Whisper, and is a filter, not a lock.
+  works on your PC, needs Whisper, knows you better the more you talk, and is a filter, not a lock.
 - Conversations with MoonAgent are kept, up to 1000 of them, and one you pin stays on top and is never cleared away.
 - One window for every conversation, whoever answered: MoonAgent with the model you pick, ChatGPT, Hermes Agent, OpenCode and the others. Choose who
   answers beside the writing box, search in everything that was said, give it files, and type `/` for the skills.

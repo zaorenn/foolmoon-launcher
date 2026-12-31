@@ -73,8 +73,8 @@ something you ask for:
   them. The newest 100 are kept in memory, never written to disk, and go only to the model you use
   when you ask MoonAgent about them.
 - **"Hey Moon"** listens on your PC only. Nothing is recorded to disk or sent anywhere.
-- **Only my voice** (Settings ▸ Dictation) learns your voice from four sentences. They stay in memory until it is learned; 512 numbers
-  that describe the voice are kept, sealed on this PC in `%APPDATA%\app.foolmoon\myvoice.bin`, and "Delete my voice" removes them.
+- **Only my voice** (Settings ▸ Dictation) learns your voice from four sentences. They stay in memory until it is learned; 385 numbers
+  that describe the voice are kept (they are made more exact by what is surely you), sealed on this PC in `%APPDATA%\app.foolmoon\myvoice.bin`, and "Delete my voice" removes them.
 - **Sound recordings** run only from when you start one until you end it, and the notch shows it all that time. Voices are told apart
   and words written down on this PC; what was said is sealed like your notes, the sound lies beside it as an ordinary file in
   `%APPDATA%\app.foolmoon\meet` until you delete the recording. A summary goes to the model you use, only when you ask for one.

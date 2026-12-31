@@ -7,7 +7,7 @@
 - With Luna, the companion notices what you do one thing after another, such as playing the same song when you write, and offers to do the next part. It learns on this PC only, asks before it does anything, and can be read, turned off or wiped in the settings.
 - A picture is found by the words seen in it: a screenshot, a receipt, a sign. Windows' own text recogniser reads them on this PC and nothing is sent. What documents and pictures say is in the launcher's first list too.
 - With Luna, sound recordings: start one from the launcher, and when it ends who said what is written down person by person. Voices are told apart on this PC, nothing is sent, and the sound goes straight to the disk, so a long meeting needs no more memory than a short one.
-- Only my voice (Settings, Dictation): say four sentences, and what is said without a key is answered only when it is you. It works on this PC and keeps numbers, never the sound. It keeps other people and the television out; it is not a lock.
+- Only my voice (Settings, Dictation): say four sentences, and what is said without a key is answered only when it is you. It works on this PC, keeps numbers and never the sound, and knows you better the more you talk. It keeps other people and the television out; it is not a lock.
 - The launcher's page rests when it is not used for a while, which gives its memory back.
 - One piece, one more look beside the others (Settings, Taskbar): MoonFiles' own notch shows the time, the song and a moon that fills as a download goes on, and unfolds into the search panel, with what is inside a file shown beside it.
 - The setup asks who keeps you company, and the look is chosen in three questions.

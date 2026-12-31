@@ -1,6 +1,6 @@
 //! "Only answer me": the user's voice, learned from a few sentences, and whether something said is theirs (crates/moonwho). What was
-//! said to teach it stays in memory until it is learned; only numbers are kept, sealed on this PC. It keeps other people and the
-//! television out. It is no lock: a recording of the voice passes.
+//! said to teach it stays in memory until it is learned; only numbers are kept, sealed on this PC, and they grow with what is surely
+//! the user. The model is run by Windows itself. It keeps other people and the television out. It is no lock: a recording passes.
 
 use crate::Lock;
 use moonwho::Known;
@@ -9,6 +9,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use windows::core::{h, Interface};
+use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference};
+use windows::AI::MachineLearning::{LearningModel, LearningModelBinding, LearningModelDevice, LearningModelDeviceKind, LearningModelSession, LearningModelSessionOptions, TensorFloat};
 
 const RATE: usize = moonwho::RATE;
 /// How many sentences are asked for.
@@ -34,14 +37,41 @@ fn file() -> PathBuf {
 }
 
 fn pack(m: &Mine) -> Vec<u8> {
-    json!({ "on": m.on, "least": m.known.least, "sound": m.known.sound.numbers() }).to_string().into_bytes()
+    json!({ "on": m.on, "sound": m.known.numbers() }).to_string().into_bytes()
 }
 fn unpack(b: &[u8]) -> Option<Mine> {
     let v: Value = serde_json::from_slice(b).ok()?;
     let n: Vec<f32> = v["sound"].as_array()?.iter().map(|x| x.as_f64().map(|x| x as f32)).collect::<Option<_>>()?;
-    let least = |i: usize| v["least"][i].as_f64().filter(|l| *l > 0.).map(|l| l as f32);
-    let least = [least(0)?, least(1)?];
-    Some(Mine { on: v["on"] == true, known: Known { sound: moonwho::Sound::read(&n)?, least } })
+    Some(Mine { on: v["on"] == true, known: Known::read(&n)? })
+}
+
+/// The model in memory, for as long as this is held.
+struct Model(LearningModelSession);
+impl Model {
+    fn open() -> windows::core::Result<Model> {
+        let s = InMemoryRandomAccessStream::new()?;
+        let w = DataWriter::CreateDataWriter(&s)?;
+        w.WriteBytes(moonwho::OWNER)?;
+        w.StoreAsync()?.get()?;
+        w.DetachStream()?;
+        let m = LearningModel::LoadFromStream(&RandomAccessStreamReference::CreateFromStream(&s)?)?;
+        // (the graphics card would have to wake up for it)
+        let on = LearningModelDevice::Create(LearningModelDeviceKind::Cpu)?;
+        let o = LearningModelSessionOptions::new()?;
+        o.SetCloseModelOnSessionCreation(true)?;
+        Ok(Model(LearningModelSession::CreateFromModelOnDeviceWithSessionOptions(&m, &on, &o)?))
+    }
+    fn run(&self, x: &[f32]) -> windows::core::Result<Vec<f32>> {
+        let b = LearningModelBinding::CreateFromSession(&self.0)?;
+        b.Bind(h!("x"), &TensorFloat::CreateFromShapeArrayAndDataArray(&[1, x.len() as i64], x)?)?;
+        let y: TensorFloat = self.0.Evaluate(&b, h!(""))?.Outputs()?.Lookup(h!("y"))?.cast()?;
+        Ok(y.GetAsVectorView()?.into_iter().collect())
+    }
+}
+impl Drop for Model {
+    fn drop(&mut self) {
+        let _ = self.0.Close();
+    }
 }
 
 fn with<R>(f: impl FnOnce(&mut Option<Mine>) -> R) -> R {
@@ -56,9 +86,53 @@ pub fn on() -> bool {
 /// Whether this may be answered: always, unless only one voice is; then only what is surely long enough, and theirs.
 pub fn mine(sound: &[f32]) -> bool {
     let Some(known) = with(|m| m.as_ref().filter(|m| m.on).map(|m| m.known.clone())) else { return true };
-    // (the model is in memory for this moment only: it takes 15 ms to read)
-    let Some(v) = moonwho::own() else { return false };
-    known.is(&v, &moonwho::others(), &whole(sound)) == Some(true)
+    let heard = model(|v| known.hear(&|x| v.run(x).ok(), &whole(sound))).unwrap_or_else(|e| {
+        crate::logs::write("foolmoon", &format!("voice model: {e}"));
+        None
+    });
+    let Some(heard) = heard else { return false };
+    if let Some(better) = heard.better {
+        // (unless it was taught anew or forgotten meanwhile)
+        let kept = with(|m| m.as_mut().filter(|m| m.known == known).map(|m| { m.known = better; pack(m) }));
+        if let (Some(b), false) = (kept, cfg!(test)) {
+            let _ = crate::vault::write_sealed(&file(), &b);
+        }
+    }
+    heard.score >= 1.
+}
+
+/// Reading the model takes a third of a second and it holds about 80 MB. So it is read while somebody begins to speak, and goes when
+/// nothing was asked of it for a while.
+static HELD: Mutex<Option<(Model, Instant)>> = Mutex::new(None);
+const STAYS: Duration = Duration::from_secs(8);
+
+fn model<R>(ask: impl FnOnce(&Model) -> R) -> windows::core::Result<R> {
+    let mut held = HELD.guard();
+    let (m, _) = match held.take() {
+        Some(h) => h,
+        None => {
+            let new = (Model::open()?, Instant::now());
+            std::thread::spawn(|| loop {
+                std::thread::sleep(Duration::from_secs(2));
+                let mut h = HELD.guard();
+                if h.as_ref().is_none_or(|(_, asked)| asked.elapsed() > STAYS) {
+                    *h = None;
+                    return;
+                }
+            });
+            new
+        }
+    };
+    let r = ask(&m);
+    *held = Some((m, Instant::now()));
+    Ok(r)
+}
+
+/// Somebody begins to speak: whose voice it is will be asked in a moment.
+pub fn soon() {
+    if on() {
+        std::thread::spawn(|| model(|_| ()));
+    }
 }
 
 fn whole(s: &[f32]) -> Vec<i16> {
@@ -103,8 +177,9 @@ fn sentence(gen: u64) -> Result<Vec<i16>, String> {
 
 /// What was said in all steps becomes the voice that is known.
 fn learn(said: &[Vec<i16>]) -> Result<Known, String> {
-    let v = moonwho::own().ok_or("the voice model does not read")?;
-    Known::learn(&v, &moonwho::others(), said).ok_or_else(|| t("Cümleler birbirine yeterince benzemedi. Sessiz bir yerde, yalnız sen konuşarak yeniden dene.", "The sentences did not sound enough alike. Try again in a quiet place, with only you speaking."))
+    model(|v| Known::learn(&|x| v.run(x).ok(), said))
+        .map_err(|e| t(&format!("Ses tanıma bu Windows'ta çalışmadı: {e}"), &format!("Telling voices apart does not work on this Windows: {e}")))?
+        .ok_or_else(|| t("Cümleler birbirine yeterince benzemedi. Sessiz bir yerde, yalnız sen konuşarak yeniden dene.", "The sentences did not sound enough alike. Try again in a quiet place, with only you speaking."))
 }
 
 fn keep(m: Option<Mine>) -> Result<(), String> {
@@ -188,11 +263,12 @@ pub async fn myvoice_forget() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::{BTreeMap, HashMap};
 
     #[test]
     fn what_is_kept_reads_back_and_a_damaged_file_is_nobody() {
-        let n: Vec<f32> = (0..512).map(|i| i as f32 / 512.).collect();
-        let m = Mine { on: true, known: Known { sound: moonwho::Sound::read(&n).unwrap(), least: [0.05, 0.07] } };
+        let n: Vec<f32> = (0..385).map(|i| i as f32 / 512.).collect();
+        let m = Mine { on: true, known: Known::read(&n).unwrap() };
         let b = unpack(&pack(&m)).unwrap();
         assert!(b.on && b.known == m.known);
         assert!(unpack(b"{}").is_none() && unpack(&pack(&m)[..200]).is_none());
@@ -200,22 +276,70 @@ mod tests {
         assert!(!on() && mine(&[]));
     }
 
-    /// `FOOLMOON_HEY=<folder of name-eN.wav and name-tN.wav, 24 kHz>`: the whole way, from what the microphone gives to yes or no.
+    /// The same sound through the model it was made from (its own program, in Python) gave these.
+    #[test]
+    fn windows_runs_the_model_as_it_was_made() {
+        let x: Vec<f32> = (0..moonwho::WINDOW)
+            .map(|i| {
+                let (t, w) = (i as f64 / 16_000., std::f64::consts::TAU);
+                (0.3 * (w * (140. * t + 30. * t * t)).sin() + if (w * 3. * t).sin() > 0. { 0.15 * (w * 700. * t).sin() } else { 0. }) as f32
+            })
+            .collect();
+        let got = Model::open().unwrap().run(&x).unwrap();
+        let long = got.iter().map(|v| v * v).sum::<f32>().sqrt();
+        let want = [0.06928, -0.0865, -0.05937, -0.00364, 0.09516, -0.03525, 0.17287, -0.02295, -0.03267, 0.00053, -0.02862, -0.04568];
+        for (got, want) in got.iter().step_by(16).zip(want) {
+            assert!((got / long - want).abs() < 0.02, "{} {want}", got / long);
+        }
+    }
+
+    /// `FOOLMOON_HEY=<folder of name-eN.wav (four sentences to teach) and name-tN.wav (what is said later)>`: the whole way for
+    /// everybody in it, from what the microphone gives to yes or no.
     #[test]
     #[ignore = "needs a folder of voices"]
     fn only_the_voice_that_was_taught_is_answered() {
         let dir = PathBuf::from(std::env::var("FOOLMOON_HEY").unwrap());
-        let read = |n: &str| {
-            let b = std::fs::read(dir.join(n)).unwrap();
+        let mut all: BTreeMap<String, [Vec<Vec<i16>>; 2]> = BTreeMap::new();
+        let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.path()).collect();
+        files.sort();
+        for f in files {
+            let b = std::fs::read(&f).unwrap();
             let x: Vec<f32> = b[44..].chunks_exact(2).map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.).collect();
-            crate::dictation::to_16k(&x, 24_000)
+            let name = f.file_stem().unwrap().to_string_lossy().into_owned();
+            let (who, what) = name.rsplit_once('-').unwrap();
+            let rate = u32::from_le_bytes(b[24..28].try_into().unwrap());
+            all.entry(who.into()).or_default()[usize::from(what.starts_with('t'))].push(whole(&crate::dictation::to_16k(&x, rate)));
+        }
+        let (v, seen) = (Model::open().unwrap(), Mutex::new(HashMap::<Vec<u32>, Vec<f32>>::new()));
+        let run = |x: &[f32]| {
+            let key: Vec<u32> = x.iter().step_by(7).map(|v| v.to_bits()).collect();
+            if let Some(y) = seen.guard().get(&key) {
+                return Some(y.clone());
+            }
+            let y = v.run(x).ok()?;
+            seen.guard().insert(key, y.clone());
+            Some(y)
         };
-        let known = learn(&(0..STEPS).map(|i| whole(&read(&format!("bm_george-e{i}.wav")))).collect::<Vec<_>>()).unwrap();
-        with(|m| *m = unpack(&pack(&Mine { on: true, known })));
-        let t0 = Instant::now();
-        let got: Vec<bool> = ["bm_george", "am_michael", "bf_emma", "af_heart"].iter().flat_map(|n| [0, 4, 5].map(|i| mine(&read(&format!("{n}-t{i}.wav"))))).collect();
-        println!("{got:?}, {:.0?} each", t0.elapsed() / got.len() as u32);
-        assert!(got[..3].iter().all(|y| *y) && got[3..].iter().filter(|y| **y).count() <= 1);
+        let mut n = [0usize; 5];
+        for (who, [taught, _]) in &all {
+            let Some(k) = Known::learn(&run, taught) else { n[4] += 1; println!("{who} was not learned"); continue };
+            for (other, [_, later]) in &all {
+                for yes in later.iter().filter_map(|x| k.hear(&run, x)).map(|h| h.score >= 1.) {
+                    if who == other { n[0] += usize::from(!yes); n[1] += 1 } else { n[2] += usize::from(yes); n[3] += 1 }
+                }
+            }
+        }
+        println!("{} voices, {} not learned: turned away {} of {}, let in {} of {}", all.len(), n[4], n[0], n[1], n[2], n[3]);
+        assert!(n[0] * 20 <= n[1] && n[2] * 16 <= n[3] && n[4] * 10 <= all.len());
+        // and as the program asks: how long it takes from nothing
+        let (_, [taught, later]) = all.iter().next().unwrap();
+        with(|m| *m = unpack(&pack(&Mine { on: true, known: learn(taught).unwrap() })));
+        let said: Vec<f32> = later[later.len() - 1].iter().map(|v| f32::from(*v) / 32768.).collect();
+        for _ in 0..3 {
+            let t0 = Instant::now();
+            assert!(mine(&said));
+            println!("answered after {:.0?}", t0.elapsed());
+        }
         // nothing heard is nobody, while only one voice is answered
         assert!(!mine(&[]));
         with(|m| *m = None);

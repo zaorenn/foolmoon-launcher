@@ -950,6 +950,9 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
         let in_flight = Arc::new(AtomicBool::new(false));
         let mut fed = 0usize;
         emit_state(&app, "listening", hands || to_agent, eng, "");
+        if hands {
+            crate::myvoice::soon();
+        }
         // Stream the level to the notch until the key comes back up, or, hands-free, until the
         // speaker pauses.
         let has_level = rec.is_some();

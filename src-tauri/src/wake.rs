@@ -478,6 +478,7 @@ fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
                 above = if level > thr { above + 1 } else { 0 };
                 if above >= 3 {
                     speaking = true;
+                    crate::myvoice::soon();
                     began = Instant::now().checked_sub(Duration::from_millis(100)).unwrap_or_else(Instant::now);
                     below = 0;
                     seg = pre.drain(..).collect();

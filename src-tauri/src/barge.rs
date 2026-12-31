@@ -219,6 +219,7 @@ fn hear() -> bool {
                 above = if level > thr { above + 1 } else { 0 };
                 if above >= 4 {
                     (speaking, below) = (true, 0);
+                    crate::myvoice::soon();
                     seg = pre.drain(..).collect();
                     prev.clear();
                 }

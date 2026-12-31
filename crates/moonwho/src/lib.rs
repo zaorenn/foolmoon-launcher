@@ -6,7 +6,7 @@
 
 mod known;
 mod voice;
-pub use known::{others, speech_only, Known, Sound};
+pub use known::{speech_only, Known, Match, Run, OWNER, WINDOW};
 pub use voice::{Print, Voice};
 
 /// The model that comes with it; read where it lies in the program, and into memory only while it is held.

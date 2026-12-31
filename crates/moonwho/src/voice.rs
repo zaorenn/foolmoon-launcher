@@ -30,7 +30,7 @@ pub struct Voice {
     turn: Vec<(f32, f32)>,
 }
 
-pub(crate) fn half(b: [u8; 2]) -> f32 {
+fn half(b: [u8; 2]) -> f32 {
     let v = u16::from_le_bytes(b);
     let (sign, e, m) = (if v >> 15 == 1 { -1. } else { 1. }, (v >> 10 & 31) as i32, (v & 1023) as f32);
     sign * if e == 0 { m * 2f32.powi(-24) } else { (1. + m / 1024.) * 2f32.powi(e - 15) }

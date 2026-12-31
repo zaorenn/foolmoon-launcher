@@ -41,6 +41,7 @@ list.push('MASSIVE 1.1 by Amazon, sentences moon-meaning.bin learned from | CC-B
 
 // the model that tells voices apart (crates/moonwho)
 list.push('Voice encoder by Resemble AI (after Corentin Jemine\'s Resemblyzer), made smaller by FoolMoon (moon-who.bin) | MIT | https://github.com/resemble-ai/chatterbox');
+list.push('ReDimNet2-B3 by Palabra.ai, made smaller by FoolMoon (known.onnx, tells the user\'s voice from others) | MIT | https://github.com/PalabraAI/redimnet2');
 
 // Luna's own model: no part of the installer, but the app downloads it for those with Luna
 list.push('mmBERT by Johns Hopkins University, trained further and made smaller by FoolMoon (Luna\'s own model, downloaded by the app for members) | MIT | https://huggingface.co/jhu-clsp/mmBERT-base');

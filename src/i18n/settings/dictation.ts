@@ -55,14 +55,14 @@ export const W = {
 export const M = {
   tr: {
     title: 'Yalnız benim sesim', sub: 'Dört cümle söyle, sesini tanısın. Sonra tuşa basmadan söylenenlerde yalnız sana cevap verir.',
-    note: 'Sesin kaydedilmez; yalnız onu tarif eden sayılar bu bilgisayarda şifreli durur. Bu bir kilit değil: sesine çok benzeyen biri ya da sesinin kaydı geçebilir. “Dur” herkesten dinlenir.',
+    note: 'Sesin kaydedilmez; yalnız onu tarif eden sayılar bu bilgisayarda şifreli durur ve konuştukça seni daha iyi tanır. Bu bir kilit değil: sesine çok benzeyen biri ya da sesinin kaydı geçebilir. “Dur” herkesten dinlenir.',
     teach: 'Sesimi tanıt', again: 'Yeniden tanıt', forget: 'Sesimi sil', sure: 'Silmek için yeniden bas', stop: 'Vazgeç', retry: 'Yeniden dene',
     step: (n: number, of: number) => `${n} / ${of} · Şimdi bunu söyle`, learning: 'Sesin öğreniliyor…', done: 'Sesini tanıdım. Artık yalnız sana cevap veririm.', other: 'Başkasının sesi',
     say: ['Hey Moon, bugün hava nasıl olacak?', 'Hey Moon, müziği aç ve sesini biraz yükselt.', 'Hey Moon, akşam annemi aramamı hatırlat.', 'Hey Moon, şimdi söyleyeceklerimi yaz.'],
   },
   en: {
     title: 'Only my voice', sub: 'Say four sentences and it knows your voice. After that, what is said without a key is answered only when it is you.',
-    note: 'Your voice is not recorded; only numbers that describe it are kept, encrypted on this PC. It is no lock: somebody who sounds much like you, or a recording of you, may pass. “Stop” is heard from everybody.',
+    note: 'Your voice is not recorded; only numbers that describe it are kept, encrypted on this PC, and it knows you better the more you talk. It is no lock: somebody who sounds much like you, or a recording of you, may pass. “Stop” is heard from everybody.',
     teach: 'Teach it my voice', again: 'Teach again', forget: 'Delete my voice', sure: 'Press again to delete', stop: 'Cancel', retry: 'Try again',
     step: (n: number, of: number) => `${n} of ${of} · Say this now`, learning: 'Learning your voice…', done: 'I know your voice now. I answer only you.', other: 'Somebody else’s voice',
     say: ['Hey Moon, what will the weather be like today?', 'Hey Moon, open my music and turn it up a little.', 'Hey Moon, remind me to call my mother in the evening.', 'Hey Moon, write down what I am about to say.'],
