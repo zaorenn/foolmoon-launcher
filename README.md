@@ -23,8 +23,8 @@
 
 <p align="center">
   <a href="#what-you-get">What you get</a> ·
-  <a href="#install">Install</a> ·
   <a href="#the-apps">Apps</a> ·
+  <a href="#install">Install</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#luna">Luna</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -89,28 +89,66 @@ is yours. Ready looks give each a start, and every part of it is there as an ord
   </tr>
 </table>
 
+### Beautiful without paying
+
+Eight materials, any colour, two moons: glass, crystal, frost, ceramic, paper, titanium and more. All of them are free, and the
+launcher, the notch, the taskbar and the apps wear the one you pick.
+
+<p align="center">
+  <img src="docs/looks.webp" width="100%" alt="The launcher in six free looks: liquid glass, ceramic, frost, paper, crystal and titanium, each in a colour of its own">
+</p>
+
 The [full tour](docs/features.md#a-quick-tour) shows the rest: waiting for a render, screen corners, desks, the clipboard, Lens
 and Moon Live.
 
+## The apps
+
+FoolMoon is a whole family. Six apps, all free and open source, each installed, updated and removed from FoolMoon's Apps page. Every one
+also works alone.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonfiles"><img src="docs/moonfiles.webp" alt="MoonFiles: a map of what fills a folder"></a><br><b><a href="https://github.com/zaorenn/moonfiles">MoonFiles</a></b><br>A file manager that never waits. Space shows any file, archives open like folders, and a map shows where the space went.</td>
+    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonbrowser"><img src="docs/moonbrowser.webp" alt="MoonBrowser: its start page, offering to bring what you had in another browser"></a><br><b><a href="https://github.com/zaorenn/moonbrowser">MoonBrowser</a></b><br>The Firefox engine with tabs at the side, spaces, ad blocking and Tor built in. Brings your bookmarks, history and passwords from Chrome, Edge, Brave, Opera and Vivaldi.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonnotes"><img src="docs/moonnotes.webp" alt="MoonNotes: a folder of notes shown as stacks of cards"></a><br><b><a href="https://github.com/zaorenn/moonnotes">MoonNotes</a></b><br>Quiet notes in your own folders, with a whiteboard and a drawing studio inside.</td>
+    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonterm"><img src="docs/moonterm.webp" alt="MoonTerm: a terminal in neon colours"></a><br><b><a href="https://github.com/zaorenn/moonterm">MoonTerm</a></b><br>A fast terminal with tabs, splits, screen effects and a picture of yours behind the text.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moontask"><img src="docs/moontask.webp" alt="MoonTask: running programs with processor, memory, disk, network and graphics card"></a><br><b><a href="https://github.com/zaorenn/moontask">MoonTask</a></b><br>A task manager that keeps answering while the PC is busy.</td>
+    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonget"><img src="docs/moonget.webp" alt="MoonGet: downloads in the notch, with their speed"></a><br><b><a href="https://github.com/zaorenn/moonget">MoonGet</a></b><br>Downloads over many connections, torrents, and video you watch before it is finished.</td>
+  </tr>
+</table>
+
+**Together they are more than six apps:**
+
+- **One look.** Change the colour or the material once and every window follows, that moment.
+- **One search.** The launcher finds your files through MoonFiles' index and your open tabs and history through MoonBrowser.
+- **One notch.** Downloads from MoonBrowser and MoonGet run there, a finished file is dragged out of it to wherever you want it, and
+  MoonTask says there which program keeps the PC busy.
+- **Hand in hand.** Lines you select in MoonTerm go to MoonNotes, and MoonBrowser hands big downloads to MoonGet.
+
 ## Luna
 
-FoolMoon is free, and what is free today stays free. **Luna** is for those who want the most beautiful version of it, and an
-assistant that understands at once.
+Everything above is free, and stays free. **Luna** is a membership for those who want a little more: a look of its own, more movement,
+and an assistant that understands at once.
 
 <p align="center">
-  <img src="docs/luna.webp" width="100%" alt="The same notch and launcher twice: free in moonstone, and with Luna in film grain, your colour burning inside black film">
+  <img src="docs/luna.webp" width="100%" alt="The same notch and launcher twice: free in liquid glass, and with Luna in film grain, your colour burning inside black film">
 </p>
 
 | | Free | Luna |
 | --- | :---: | :---: |
 | Launcher, notch, taskbar, widgets and all six apps | ✓ | ✓ |
-| MoonAgent with your own model or key, voice and dictation | ✓ | ✓ |
+| MoonAgent on a model on this PC, with your own key, or with OpenRouter in one press | ✓ | ✓ |
+| "Hey Moon", dictation into any app and natural voices | ✓ | ✓ |
 | Eight materials in any colour, from moonstone to liquid glass | ✓ | ✓ |
 | **Film grain**: your colour burning inside black film, with eight backgrounds, on every window and the notch | | ✓ |
+| **A companion of your own**: put together from parts, drawn by you, or your own VRoid character. It lives on your taskbar, learns your habits on this PC and offers the next thing | | ✓ |
 | **Notch and dictation in motion**: animations for music, beats, charging, opening and your voice | | ✓ |
 | **Luna's own model**: up to three jobs in one sentence, understood on this PC, with no graphics card and nothing sent anywhere | | ✓ |
 | **The last 5 minutes, held ready**: say "save the last 30 seconds" and what just happened is a video | | ✓ |
-| **OpenRouter in one press**: a strong model of your choice for MoonAgent's work (OpenRouter bills its own use) | | ✓ |
 | New things | later | first |
 
 > "Turn it down to 40, open Spotify and remind me in ten minutes."
@@ -154,19 +192,6 @@ MoonAgent works with any chat model; one trained for tool use does best.
 | ChatGPT, only to talk | Your own ChatGPT account |
 
 How to set up each of them: [Choosing a model](docs/models.md).
-
-## The apps
-
-Each is installed, updated and removed from FoolMoon's Apps page, wears the same look, and also works alone.
-
-| App | What it is |
-| --- | --- |
-| [MoonFiles](https://github.com/zaorenn/moonfiles) | A file manager that never waits, with Peek previews (Space on a file) and the taskbar |
-| [MoonBrowser](https://github.com/zaorenn/moonbrowser) | The Firefox engine as Mozilla builds it, in a window of its own, with spaces |
-| [MoonTerm](https://github.com/zaorenn/moonterm) | A terminal with tabs, splits, screen effects and a picture of yours behind the text |
-| [MoonNotes](https://github.com/zaorenn/moonnotes) | Quiet notes in your own folders, with a whiteboard and a drawing studio inside |
-| [MoonTask](https://github.com/zaorenn/moontask) | A task manager that keeps answering while the PC is busy |
-| [MoonGet](https://github.com/zaorenn/moonget) | Downloads over many connections, torrents, and video you watch before it is finished |
 
 ## Documentation
 

@@ -51,6 +51,13 @@ something you ask for:
   tag, the account server is asked for the short list of who really may, at most once a day and without saying who asks.
 - **The store** is asked for when you open it. What you put in is public, with your username beside it. The server counts likes and uses of
   signed-in people.
+- **Luna**: with an account, the account server or the payment gate is asked whether it is open. Starting the free week sends hashes made from
+  this PC's numbers, never the numbers; they are kept after the account is gone, so that a week is given once. What Luna costs is asked for
+  without saying who asks. Paying happens in your browser, on the payment service's own page: no card number comes near FoolMoon.
+- **What the pet learned** of your habits (with Luna) stays on this PC, sealed. No model is asked about it and nothing of it is sent. You can
+  read it, turn it off and wipe it in Settings ▸ Appearance.
+- **MoonBrowser** may ask FoolMoon's model something, over a pipe inside this PC. It gets words back, never a key, and is told whether the
+  model runs here or online.
 - **Moon Bridge** (Settings ▸ Devices) stays on your home network: devices you paired talk to each other directly, encrypted. The
   address of the page in your browser is read only when you ask to open it on another device.
 - A web search asks DuckDuckGo, and Bing only when that gives nothing.

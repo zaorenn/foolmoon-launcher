@@ -1,5 +1,23 @@
 # Changelog
 
+## Next
+
+### New
+- A pet of your own (Settings, Appearance, Pet studio): put it together from parts, draw it by hand, or bring a 3D character. A VRM from VRoid Studio works, and so does a GLB or FBX with a skeleton; an FBX may keep its pictures beside it, TGA ones too. The file stays on your PC. Keeping a companion of your own is part of Luna; trying the studio, the Moon Pet and picture packs stay free.
+- With Luna, the companion notices what you do one thing after another, such as playing the same song when you write, and offers to do the next part. It learns on this PC only, asks before it does anything, and can be read, turned off or wiped in the settings.
+- The setup asks who keeps you company, and the look is chosen in three questions.
+- Film grain has eight backgrounds.
+- The notch as a taskbar lists an app's windows under it, holds your pinned apps and has glass of its own; the tray folds behind an arrow.
+- A finished download is dragged straight out of the notch, and MoonBrowser's own downloads are listed there too.
+- An API key finds the service it belongs to by itself, and OpenRouter is free for everybody.
+- MoonBrowser may borrow the model MoonAgent thinks with. It gets words back, never a key.
+
+### Fixed
+- Answering from a notification never types into another app.
+- The dock is found in every Windows session, and the tray's icons come back after an update.
+- A click above the pet closes its menu.
+- The parts and tricks in the pet studio have their names in Turkish too.
+
 ## 0.9.0-beta.36
 
 ### New

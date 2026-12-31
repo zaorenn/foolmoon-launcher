@@ -15,9 +15,9 @@ for (const [name, width] of Object.entries(one)) {
   const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', from, '-vf', `${cut}scale=${width}:-2:flags=lanczos`, '-c:v', 'libwebp', '-quality', '86', `docs/${name}.webp`], { stdio: 'inherit' });
   if (r.status) process.exitCode = 1;
 }
-// and the two put together from them
+// and the ones put together from them
 const browser = await chromium.launch({ channel: 'msedge', args: ['--disable-features=msWindowTabManagerPublic'] });
-for (const [name, height] of Object.entries({ hero: 900, luna: 800 })) {
+for (const [name, height] of Object.entries({ hero: 900, luna: 800, looks: 800 })) {
   const page = await browser.newPage({ viewport: { width: 1600, height } });
   await page.goto(pathToFileURL(`docs/${name}.html`).href);
   await page.evaluate(() => Promise.all([...document.images].map(i => i.decode())));

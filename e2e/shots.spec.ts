@@ -229,8 +229,8 @@ test.describe('readme', () => {
     await shot(page, 'readme-clipboard');
   });
 
-  // what Luna adds to the look, beside the same window without it
-  for (const [n, look] of Object.entries({ plain: { material: 'moonstone', notch: 'pill' }, luna: { material: 'grain', notch: 'grain' } })) test(`Luna: ${n}`, async ({ page, context }) => {
+  // the free looks, and what Luna adds to them
+  for (const [n, look] of Object.entries({ plain: { material: 'glass', notch: 'glass', accent: '#5B8DEF' }, ceramic: { material: 'ceramic', notch: 'card', accent: '#C9518B' }, frost: { material: 'frost', notch: 'glass', accent: '#2FA38F' }, paper: { material: 'paper', notch: 'card', accent: '#D9662B' }, crystal: { material: 'crystal', notch: 'glass', accent: '#7C5CE0' }, titanium: { material: 'titanium', notch: 'card', accent: '#C99A3B' }, luna: { material: 'grain', notch: 'grain' } })) test(`Luna: ${n}`, async ({ page, context }) => {
     await page.addInitScript(l => { localStorage.setItem('fm.luna', '1'); localStorage.setItem('fm.look', JSON.stringify({ v: 2, anim: 'full', ...l })); }, look);
     const answers = { ...RICH, luna_state: { has: true, left: 0, forever: true } };
     await open(page, 'launcher', { size: [750, 474], answers });
@@ -245,6 +245,19 @@ test.describe('readme', () => {
     await w.emit('dict-text', { text: 'The meeting moved to Friday' });
     await p2.waitForTimeout(500);
     await shot(p2, `readme-${n}-notch`);
+  });
+
+  test('downloads', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ v: 2, notch: 'pill' })));
+    const row = (id: string, name: string, total: number, done: number, o = {}) => ({ kind: 'get', id, name, total, done, speed: 0, state: 'active', path: null, ...o });
+    const w = await open(page, 'notch', { size: [800, 500], answers: { ...RICH, loads_list: { get: 'on', list: [
+      row('1', 'ubuntu-26.04.iso', 5e9, 3.1e9, { speed: 41e6 }), row('2', 'holiday-film.mp4', 640e6, 210e6, { speed: 12e6 }), row('3', 'textures.zip', 9e8, 3e8, { state: 'paused' }), row('4', 'slides.pdf', 2.4e6, 2.4e6, { state: 'complete', path: 'C:\\D\\slides.pdf' }),
+    ] } } });
+    await backed(page);
+    await w.emit('notch-hover', true);
+    await page.locator('.pager').getByRole('button', { name: 'Downloads' }).click();
+    await page.waitForTimeout(700);
+    await shot(page, 'readme-downloads');
   });
 
   test('keyboard mode', async ({ page }) => {
