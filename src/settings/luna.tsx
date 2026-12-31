@@ -29,7 +29,7 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
   const make = async () => { setErr(''); setSaid(''); try { setMade(await invoke<string>('luna_code')); } catch (x) { setErr(String(x)); } };
   const copy = () => { navigator.clipboard.writeText(made).then(() => setSaid(T.copied), () => {}); };
   const left = s?.left ?? 0, time = left > 86_400 ? T.days(Math.ceil(left / 86_400)) : T.hours(Math.max(1, Math.ceil(left / 3600)));
-  const parts = [['smile', T.pet, T.petSub, 'look'], ['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['cam', T.replay, T.replaySub, 'keys']] as const;
+  const parts = [['smile', T.pet, T.petSub, 'look'], ['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['cam', T.replay, T.replaySub, 'keys'], ['people', T.meet, T.meetSub, 'keys']] as const;
   // in lira, paid once; or from anywhere, renewed until it is stopped. Whoever reads Turkish sees the first one first.
   const lira = plans.filter(p => p.plan.startsWith('tr-')), world = plans.filter(p => !p.plan.startsWith('tr-'));
   const sold = ([['tr', T.trT, T.trSub, lira], ['any', T.anyT, T.anySub, world]] as const).slice().sort((a, b) => (L === 'tr' ? 0 : a[0] < b[0] ? -1 : 1));

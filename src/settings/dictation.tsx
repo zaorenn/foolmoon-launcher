@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { api, components as C, dec, dictation, on, pct as pctOf, type Component, type DictStatus, type Settings } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { brief, deviceNames } from '../ui/text';
+import { Toggle } from './field';
 import * as i18n from '../i18n/settings/dictation';
 
 const T = i18n.T;
@@ -167,7 +168,7 @@ export function DictStatusCard({ L, comps, prog, errors, install, s, save }: { L
 }
 
 type WakeStatus = { on: boolean; listening: boolean; engine: string; names: string[]; problem: string };
-type Heard = { text: string; woke: boolean; rest: string };
+type Heard = { text: string; woke: boolean; rest: string; mine?: boolean };
 
 const W = i18n.W;
 
@@ -201,13 +202,76 @@ export function WakeCard({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save: (n
         {testing && <div className="heard">
           {!heard.length && <span className="muted"><span className="spin" />{t.listening}</span>}
           {heard.map((h, i) => <span key={i + h.text} className={h.woke ? 'ok' : 'no'}>
-            <Ic n={h.woke ? 'check' : 'x'} sw={2.2} size={11} /><em>“{h.text}”</em><b>{h.woke ? t.woke : t.no}</b>{h.woke && h.rest && <small>{t.then(h.rest)}</small>}
+            <Ic n={h.woke ? 'check' : 'x'} sw={2.2} size={11} /><em>“{h.text}”</em><b>{h.mine === false ? i18n.M[L].other : h.woke ? t.woke : t.no}</b>{h.woke && h.rest && <small>{t.then(h.rest)}</small>}
           </span>)}
         </div>}
       </div>
       <div className="fc"><button className={'btn sm' + (testing ? ' ghost' : '')} onClick={() => setTesting(v => !v)}><Ic n={testing ? 'stop' : 'mic'} sw={1.8} size={13} />{testing ? t.stop : t.start}</button></div>
     </div>
   </>;
+}
+
+type Mine = { known: boolean; on: boolean; steps: number; said: number };
+
+/** Settings ▸ Dictation: a few sentences teach it the user's voice, and then only that one is answered (src-tauri/src/myvoice.rs). */
+export function MyVoice({ L }: { L: 'tr' | 'en' }) {
+  const t = i18n.M[L];
+  const [st, setSt] = useState<Mine | null>(null);
+  const [step, setStep] = useState<number | null>(null);
+  const [lv, setLv] = useState(0);
+  const [err, setErr] = useState('');
+  const [said, setSaid] = useState('');
+  const [sure, setSure] = useState(false);
+  // which teaching is the current one: an answer to one that was stopped changes nothing
+  const run = useRef(0);
+  useEffect(() => {
+    invoke<Mine>('myvoice_state').then(setSt, () => {});
+    const u = on<number>('myvoice-level', setLv);
+    return () => { u.then(f => f()); if (run.current) { run.current = -1; invoke('myvoice_stop').catch(() => {}); } };
+  }, []);
+  const stop = () => { run.current++; setStep(null); setErr(''); invoke('myvoice_stop').catch(() => {}); };
+  const hear = async (from: number) => {
+    const me = ++run.current;
+    setErr(''); setSaid('');
+    for (let i = from; ; ) {
+      setStep(i); setLv(0);
+      try {
+        const s = await invoke<Mine>('myvoice_hear', { step: i });
+        if (run.current !== me) return;
+        setSt(s);
+        // after the last one it is learned
+        if (!s.said) { setStep(null); setSaid(t.done); return; }
+        i = s.said;
+      } catch (e) {
+        const s = await invoke<Mine>('myvoice_state').catch(() => null);
+        if (run.current === me) { if (s) setSt(s); setErr(String(e)); }
+        return;
+      }
+    }
+  };
+  const set = (cmd: string, args?: Record<string, unknown>) => invoke<Mine>(cmd, args).then(s => { setSt(s); setSaid(''); }, e => setErr(String(e)));
+  const forget = () => { if (sure) { setSure(false); set('myvoice_forget'); } else { setSure(true); setTimeout(() => setSure(false), 3000); } };
+  if (!st) return null;
+  return (
+    <div className="field wake">
+      <div className="ft"><b>{t.title}</b><small>{t.sub}</small>
+        {step != null && !err && <div className="mvsay" role="status"><small>{t.step(step + 1, st.steps)}</small><b>{lv < 0 ? t.learning : `“${t.say[step]}”`}</b><i><u style={{ transform: `scaleX(${Math.max(0, lv)})` }} /></i></div>}
+        {err && <small className="bad" role="alert">{err}</small>}
+        {said && <small role="status">{said}</small>}
+        <small>{t.note}</small>
+      </div>
+      <div className="fc mvbtns">
+        {step != null ? <>
+          {err && <button className="btn sm" onClick={() => hear(st.said)}>{t.retry}</button>}
+          <button className="btn sm ghost" onClick={stop}>{t.stop}</button>
+        </> : <>
+          {st.known && <Toggle on={st.on} label={t.title} onChange={v => set('myvoice_on', { on: v })} />}
+          <button className={'btn sm' + (st.known ? ' ghost' : '')} onClick={() => hear(0)}><Ic n="mic" sw={1.8} size={13} />{st.known ? t.again : t.teach}</button>
+          {st.known && <button className="btn sm ghost" onClick={forget}>{sure ? t.sure : t.forget}</button>}
+        </>}
+      </div>
+    </div>
+  );
 }
 
 /** The user's word book: words added by typing them, removed by their ×. */

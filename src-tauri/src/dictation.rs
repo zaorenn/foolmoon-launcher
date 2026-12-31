@@ -1033,6 +1033,8 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
             continue;
         };
         emit_state(&app, "transcribing", agent, eng, "");
+        // what is said without a key may be anybody's; whoever holds the key is here
+        let mine = !hands || crate::myvoice::mine(samples.as_deref().unwrap_or_default());
         let text = if windows {
             Ok(win.as_ref().map(|(w, _)| w.end()).unwrap_or_default())
         } else {
@@ -1046,6 +1048,11 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
             }
         };
         match text {
+            Ok(t) if !mine && !t.trim().is_empty() => {
+                crate::logs::write("foolmoon", "voice: not the voice that is answered");
+                emit_problem(&app, eng, &problem("Sesini tanıyamadım. Bir daha söyle ya da tuşu basılı tut.", "That did not sound like you. Say it again, or hold the key.", ""));
+                talk_end();
+            }
             Ok(t) if !crate::dictpolish::polish(t.trim()).trim().is_empty() => {
                 let t = crate::dictpolish::polish(t.trim()).trim().to_string();
                 crate::dictpolish::remember(&t, agent, eng);

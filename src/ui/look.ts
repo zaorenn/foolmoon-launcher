@@ -386,7 +386,7 @@ let luna = typeof localStorage !== 'undefined' && localStorage.getItem('fm.luna'
  * New things come to Luna first. Each is here with the day it opens for everybody ("2027-03-01"); '' while no day is set. When its day
  * has come nothing asks for Luna any more, with no update needed.
  */
-export const EARLY = { grain: '', notch: '', voice: '', replay: '', companion: '' };
+export const EARLY = { grain: '', notch: '', voice: '', replay: '', companion: '', meet: '' };
 export type Early = keyof typeof EARLY;
 export const free = (day: string, now = Date.now()) => !!day && now >= Date.parse(day + 'T00:00:00Z');
 export const lunaOpen = (what: Early = 'grain') => luna || free(EARLY[what]);

@@ -27,6 +27,7 @@ import { listen } from '../call/hear';
 import { TimeView } from './views/time';
 import { MeetView } from './views/meet';
 import { useMeet } from '../ui/meet';
+import { withLuna } from '../ui/luna';
 import { WM } from './wmcmds';
 import { Logo } from '../ui/logo';
 import { FirstTour, Tour, useTour } from '../ui/tour';
@@ -486,7 +487,7 @@ function Launcher() {
       cmd('c-color', T.colorCmd, 'drop', '#9c1d2a', () => { snap.start('snap:color'); }, 'snap:color'),
       cmd('c-full', T.fullCmd, 'full', '#9c1d2a', () => { snap.start('snap:full'); }, 'snap:full'),
       cmd('c-film', T.filmCmd, 'cam', '#9c1d2a', () => { snap.start('snap:film'); }, 'snap:film'),
-      cmd('c-meet', met.since ? T.meetStop : T.meetCmd, 'mic', '#1f8f5a', () => { meet.toggle().then(hide, e => say(String(e))); }, 'meet', met.since ? T.run : T.start),
+      cmd('c-meet', met.since ? T.meetStop : T.meetCmd, 'mic', '#1f8f5a', () => { const go = () => meet.toggle().then(hide, e => say(String(e))); met.since ? go() : withLuna('meet', go); }, 'meet', met.since ? T.run : T.start),
       cmd('c-meets', T.meetsCmd, 'mic', '#1f8f5a', () => setView({ k: 'meets' }), 'meets'),
       cmd('c-draw', T.drawCmd, 'pen', '#9c1d2a', () => { snap.start('snap:draw'); }, 'snap:draw'),
       cmd('c-shots', T.shotsCmd, 'image', '#9c1d2a', () => setView({ k: 'shots' }), 'shots'),

@@ -25,6 +25,7 @@ export const ANSWERS: Record<string, unknown> = {
   keyboard_health: { on: true, user_off: false, game: '', drops: 0, slow: 0, worst_ms: 0 },
   models_advice: { pc: { gpu: 'NVIDIA GeForce RTX 4070', vram_mb: 12282, ram_mb: 32768, cores: 16 }, agent: '', vision: '', dir: 'D:\\models', free: 2e11, pulling: [], loaded: null, models: [] },
   dictation_status: { windows: ['tr-TR', 'en-US'], whisper: false, mic: null, mics: [{ id: 'mic1', name: 'Microphone', default: true }], engine: '', lang: 'en', problem: null },
+  myvoice_state: { known: false, on: false, steps: 4, said: 0 },
   wake_status: { on: false, listening: false, engine: '', names: ['Hey Moon'], problem: '' },
   voice_hardware: { gpu: '', vram_mb: 0, ram_mb: 32768, cores: 16, suggest: 'windows' },
   tts_check: { engine: 'windows', ok: true, ms: 0, took_ms: 0, error: '' },

@@ -106,6 +106,10 @@ fn start() -> Result<(), String> {
     if live.is_some() {
         return Ok(());
     }
+    // what was recorded before stays to be read, heard and deleted
+    if !crate::luna::has() {
+        return Err(t("Ses kaydı Luna'da.", "Sound recordings come with Luna."));
+    }
     let at = crate::chats::now_ms();
     let id = at.to_string();
     let d = folder(&id)?;

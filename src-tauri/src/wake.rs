@@ -166,6 +166,8 @@ struct Heard {
     text: String,
     woke: bool,
     rest: String,
+    /// Said by whoever may be answered (myvoice.rs).
+    mine: bool,
 }
 
 /// Words that are a whole request on their own after the name, besides the quick commands
@@ -276,6 +278,12 @@ const HEAD: usize = RATE * 5 / 2;
 /// yes or a no, which needs no name.
 fn check(samples: &[f32], began: Instant) -> Option<String> {
     let app = app()?;
+    let test = TEST.load(Ordering::Relaxed);
+    // Somebody else, when only one voice is answered: not even read. Whoever says the name says it at the start.
+    let mine = crate::myvoice::mine(&samples[..samples.len().min(HEAD)]);
+    if !mine && !test {
+        return None;
+    }
     let names = names();
     // a prompt with the names helps Whisper spell them
     let prompt = format!("Hey {}.", names.join(", "));
@@ -284,7 +292,6 @@ fn check(samples: &[f32], began: Instant) -> Option<String> {
         Some(Ok(t)) => Some(t.trim().to_string()).filter(|t| !t.is_empty()),
         _ => None,
     };
-    let test = TEST.load(Ordering::Relaxed);
     // The start of a long piece tells whether the name is in it; only then is the whole read. Talk
     // that is not for FoolMoon (a call, people in the room) costs a third as much that way. The
     // test in Settings shows everything that was heard.
@@ -310,7 +317,7 @@ fn check(samples: &[f32], began: Instant) -> Option<String> {
     }
     let found = found.and_then(|rest| real_request(&rest, &names, samples.len() as f32 / RATE as f32));
     if test {
-        let _ = app.emit("wake-heard", Heard { text, woke: found.is_some(), rest: found.unwrap_or_default() });
+        let _ = app.emit("wake-heard", Heard { text, woke: found.is_some() && mine, rest: found.unwrap_or_default(), mine });
         return None;
     }
     if found.is_none() && samples.len() <= HEAD {
@@ -541,7 +548,7 @@ fn win_build() -> Result<WinListener, String> {
                 if r.Status()? == SpeechRecognitionResultStatus::Success && (conf == SpeechRecognitionConfidence::High || conf == SpeechRecognitionConfidence::Medium) {
                     if TEST.load(Ordering::Relaxed) {
                         if let Some(app) = app() {
-                            let _ = app.emit("wake-heard", Heard { text: r.Text()?.to_string(), woke: true, rest: String::new() });
+                            let _ = app.emit("wake-heard", Heard { text: r.Text()?.to_string(), woke: true, rest: String::new(), mine: true });
                         }
                     } else {
                         woke(String::new());
@@ -568,6 +575,9 @@ fn win_build() -> Result<WinListener, String> {
 }
 
 fn win_start() -> Result<(), String> {
+    if crate::myvoice::on() {
+        return Err(if crate::tools::tr() { "Yalnız senin sesine cevap vermesi için Whisper gerekli (Ayarlar ▸ Bileşenler)." } else { "Answering only your voice needs Whisper (Settings ▸ Components)." }.into());
+    }
     let mut g = WIN.guard();
     if g.is_none() {
         *g = Some(win_build()?);

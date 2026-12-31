@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { lang, meet, store, type Meet, type MeetBrief } from '../../ui/bridge';
 import { useMeet, useNow } from '../../ui/meet';
+import { useLuna, withLuna } from '../../ui/luna';
 import { loose } from '../../ui/text';
 import { Ic } from '../../ui/icons';
 import * as i18n from '../../i18n/launcher/views/meet';
@@ -35,7 +36,7 @@ export function MeetView({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const { since, work, failed } = useMeet();
+  const { since, work, failed } = useMeet(), luna = useLuna('meet');
   const load = () => meet.list().then(l => setList(l ?? []), () => setList([]));
   // again whenever one is written down
   useEffect(() => { if (!work) load(); }, [!work]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -60,7 +61,7 @@ export function MeetView({ onBack }: { onBack: () => void }) {
         {open
           ? <input key={open.id} aria-label={T.untitled} defaultValue={open.title} placeholder={day(open.at)} spellCheck={false} onBlur={e => { if (e.target.value.trim() !== open.title) meet.title(open.id, e.target.value).then(setOpen, wrong); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           : <input ref={input} autoFocus value={q} placeholder={T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} />}
-        {!open && <button type="button" className={'mtgo' + (since != null ? ' on' : '')} disabled={since == null && !!work} onClick={() => meet.toggle().catch(wrong)}><i />{since != null ? <Going since={since} /> : work ? T.writing(Math.round(work[1] * 100)) : T.start}</button>}
+        {!open && <button type="button" className={'mtgo' + (since != null ? ' on' : '')} disabled={since == null && !!work} onClick={() => { const go = () => meet.toggle().catch(wrong); since != null ? go() : withLuna('meet', go); }}><i />{since != null ? <Going since={since} /> : work ? T.writing(Math.round(work[1] * 100)) : T.start}{since == null && !work && !luna && <em className="mtluna">Luna</em>}</button>}
       </div>
       {open ? (
         <>

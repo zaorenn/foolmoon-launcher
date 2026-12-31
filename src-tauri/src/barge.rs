@@ -240,7 +240,8 @@ fn hear() -> bool {
             let Some(Ok(text)) = crate::whisper::transcribe_with(&piece, lang, true, Duration::from_secs(2), "") else { continue };
             let text = crate::dictation::clean_whisper(&text);
             let strict = !TALK.load(Ordering::SeqCst) || crate::media::now().is_some_and(|m| m.playing);
-            if classify(&text, &said_lately(), strict, &names) == Heard::User {
+            // ("stop" is for everybody: a short word says little about a voice, and nothing is lost by it)
+            if classify(&text, &said_lately(), strict, &names) == Heard::User && (just_stop(&text) || crate::myvoice::mine(&piece)) {
                 let mut start = std::mem::take(&mut prev);
                 start.extend(piece);
                 start.append(&mut pending);
@@ -282,7 +283,7 @@ fn take_over(rec: &crate::dictation::Recording, mut audio: Vec<f32>, thr: f32) {
     let named = crate::wake::find(&text, &crate::wake::names()).filter(|r| !r.is_empty());
     let called = named.is_some();
     let text = named.unwrap_or(text);
-    if text.is_empty() {
+    if text.is_empty() || (!just_stop(&text) && !crate::myvoice::mine(&audio)) {
         dict_state(&app, "idle", "");
     } else if just_stop(&text) && !(called && crate::yesno::answers(&text)) {
         dict_state(&app, "done", &text);

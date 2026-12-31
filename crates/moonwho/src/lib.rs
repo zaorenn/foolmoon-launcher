@@ -4,7 +4,9 @@
 //!
 //! It knows nobody: the people are 0, 1, 2… in the order they first speak, and nothing about a voice is kept.
 
+mod known;
 mod voice;
+pub use known::{others, speech_only, Known, Sound};
 pub use voice::{Print, Voice};
 
 /// The model that comes with it; read where it lies in the program, and into memory only while it is held.

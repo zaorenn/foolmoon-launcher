@@ -42,3 +42,14 @@ test('the button and the notch say that it records, how far the writing is and w
   await w.emit('meet-failed', 'The disk is full');
   await expect(page.locator('.tlsay')).toHaveText('The disk is full');
 });
+
+test('a recording is started with Luna; without it the button leads there, and what was recorded stays to be read', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: SIZE, answers: { luna_state: { has: false, maker: false, forever: false, left: 0, tried: false, account: true }, meet_list: [brief], meet_state: { since: null, work: null }, meet_get: one, settings_open: null } });
+  await expect(async () => { await w.emit('launcher-open', 'meets'); await expect(page.locator('.meets'), { timeout: 300 }).toBeVisible(); }).toPass();
+  await expect(page.locator('.mtgo')).toContainText('Luna');
+  await page.locator('.mtgo').click();
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'settings_open').map(c => c.args)).toEqual([{ page: 'luna' }]);
+  expect((await w.calls()).some(c => c.cmd === 'meet_toggle')).toBe(false);
+  await page.locator('.tlrow').click();
+  await expect(page.locator('.mtturn')).toHaveCount(3);
+});

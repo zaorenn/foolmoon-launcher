@@ -205,7 +205,7 @@ it unused for 20 minutes, and it stops.
   `20% of 150`, and `port 3000` to see (and end) the program holding a port.
 - Screen recording (Win+Shift+R) of a window, a part or the whole screen, with sound and the
   microphone, on the graphics card; the film can go into a chat as a GIF right away.
-- Sound recordings written down person by person: a meeting, a lesson, a talk. The microphone and what
+- With Luna, sound recordings written down person by person: a meeting, a lesson, a talk. The microphone and what
   the PC plays are kept apart, voices are told apart on this PC, and Whisper writes each turn. People
   can be given names; the text can be summarised, copied or put into MoonNotes.
 - Drawing over the live screen (Win+Shift+D): pen, marker, arrow, box, circle and a light that goes
@@ -454,6 +454,9 @@ It is careful by default:
   finish (the pause is set in Settings ▸ Dictation), answers once and stops listening. Switch it
   on and off from the ear in the notch, the tray, the pet's menu or a key. It keeps quiet while a
   game fills the screen unless you allow it.
+- Only my voice (Settings ▸ Dictation): say four sentences, and what is said without a key ("Hey Moon", a conversation, talking over an
+  answer, a spoken yes or no) is answered only when it is you. A held key asks nobody's voice, and "stop" is heard from everybody. It
+  works on your PC, needs Whisper, and is a filter, not a lock.
 - Conversations with MoonAgent are kept, up to 1000 of them, and one you pin stays on top and is never cleared away.
 - One window for every conversation, whoever answered: MoonAgent with the model you pick, ChatGPT, Hermes Agent, OpenCode and the others. Choose who
   answers beside the writing box, search in everything that was said, give it files, and type `/` for the skills.

@@ -382,6 +382,11 @@ nav>*:not(.liquidsel){position:relative;z-index:1}
 .pkexp .inp{width:170px}
 .dotc.pk{background:var(--c)}
 .field.wake .ft{min-width:0}
+.mvbtns{flex-wrap:wrap;justify-content:flex-end;max-width:240px}
+.mvsay{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.mvsay b{font-size:var(--f3,15px)}
+.mvsay i{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.mvsay u{display:block;height:100%;background:var(--acc2);transform-origin:left;transition:transform .08s}
 .heard{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .heard>span{display:flex;align-items:center;gap:6px;font-size:var(--f2);flex-wrap:wrap}
 .heard em{font-style:normal;color:var(--ink)}

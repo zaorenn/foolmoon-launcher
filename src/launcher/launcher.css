@@ -325,6 +325,7 @@ img.pvic{width:80px;height:80px;margin:auto;background:none !important}
 .mtgo:hover:not(:disabled),.mtgo:focus-visible{box-shadow:var(--raise-2);outline:0}
 .mtgo i{width:9px;height:9px;border-radius:50%;background:#e5484d}
 .mtgo.on i{border-radius:2px}
+.mtluna{padding:1px 7px;border-radius:8px;background:color-mix(in srgb,var(--acc2) 22%,transparent);font-style:normal}
 .mtacts{flex-wrap:wrap}
 .mtacts .tlday{display:flex;align-items:center;gap:7px;color:var(--ink)}
 .mtacts .tlkeep:disabled{opacity:.5}
