@@ -1026,11 +1026,15 @@ fn open_onboarding(app: &AppHandle) {
         let s = m.size().to_logical::<f64>(m.scale_factor());
         (s.width - 48.0, s.height - 96.0)
     });
+    let (width, height) = (room.0.clamp(900.0, 1200.0), room.1.clamp(600.0, 780.0));
     let built = tauri::WebviewWindowBuilder::new(app, "onboarding", tauri::WebviewUrl::App("onboarding.html".into()))
         .title("FoolMoon")
-        .inner_size(room.0.clamp(900.0, 1200.0), room.1.clamp(600.0, 780.0))
+        .inner_size(width, height)
+        // one size, but not `resizable(false)`: Windows then paints the frame around the page, white, instead of leaving it clear
+        .min_inner_size(width, height)
+        .max_inner_size(width, height)
+        .maximizable(false)
         .center()
-        .resizable(false)
         .decorations(false)
         .theme(Some(tauri::Theme::Dark))
         .background_color(tauri::window::Color(14, 11, 12, 255))
