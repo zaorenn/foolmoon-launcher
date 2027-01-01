@@ -9,6 +9,7 @@
 - With Luna, sound recordings: start one from the launcher, and when it ends who said what is written down person by person. Voices are told apart on this PC, nothing is sent, and the sound goes straight to the disk, so a long meeting needs no more memory than a short one.
 - Only my voice (Settings, Dictation): say four sentences, and what is said without a key is answered only when it is you. It works on this PC, keeps numbers and never the sound, and knows you better the more you talk. It keeps other people and the television out; it is not a lock.
 - The launcher's page rests when it is not used for a while, which gives its memory back.
+- MoonCall in pieces: no window any more, only the list, the picture, the conversation and the buttons, each of real glass on your desktop. Small, a call is one bar. The whole window is still there, one press away (MoonCall, Customize).
 - One piece, one more look beside the others (Settings, Taskbar): MoonFiles' own notch shows the time, the song and a moon that fills as a download goes on, and unfolds into the search panel, with what is inside a file shown beside it.
 - The setup asks who keeps you company, and the look is chosen in three questions.
 - Film grain has eight backgrounds.

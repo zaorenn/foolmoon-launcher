@@ -83,6 +83,7 @@ mod moon;
 mod notch;
 mod notes;
 mod packs;
+mod panes;
 mod page;
 mod pet;
 mod procs;
@@ -606,6 +607,9 @@ fn stage(app: &AppHandle, what: &str) {
             "nap" => nap::time_it(app),
             "setup" => open_onboarding(app),
             "moon" => moon::init(app.clone()),
+            "call" => {
+                let _ = call::open(app, None);
+            }
             "keys" => winkey::install(app.clone()),
             "lyrics" => {
                 media::pretend();
@@ -852,7 +856,7 @@ pub fn run() {
             cmd::app::onboarding_done, cmd::app::onboarding_open, cmd::app::data_dir, cmd::app::ui_log, cmd::app::update_status, cmd::app::update_check,
             cmd::app::update_install, cmd::app::hotkeys_check, cmd::app::hotkey_try, cmd::app::backup_export, cmd::app::backup_import,
             cmd::app::winkey_enable, cmd::app::winkey_lesson,
-            call::call_do, holdkey::call_hold, board::board_list, slow::slow_why, movein::movein_widgets, slow::slow_close, slow::family_health, board::board_add, board::board_sound, board::board_remove, call::call_back_start, call::call_back_state, call::call_back_code, call::call_back_take, call::call_back_stop, call::call_gif, call::call_state, call::call_small, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
+            call::call_do, panes::call_panes, holdkey::call_hold, board::board_list, slow::slow_why, movein::movein_widgets, slow::slow_close, slow::family_health, board::board_add, board::board_sound, board::board_remove, call::call_back_start, call::call_back_state, call::call_back_code, call::call_back_take, call::call_back_stop, call::call_gif, call::call_state, call::call_small, call::call_ready, call::call_switch, call::call_ways, call::call_media, call::call_mark, call::call_open, call::call_paste, call::call_thumb, call::call_pick,
             cmd::family::family_show, cmd::family::family_page, cmd::family::family_check, cmd::family::family_install, cmd::family::family_open,
             appsets::appsets, appsets::appset, appsets::appset_wish, appsets::appset_open,
             cmd::family::family_close, cmd::family::family_remove, cmd::family::family_key, cmd::family::family_task_key,

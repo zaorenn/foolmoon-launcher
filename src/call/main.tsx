@@ -35,6 +35,7 @@ import { Restore } from './backup';
 import { Info, Invite, Join, NewRoom } from './sheets';
 import { List, Me } from './side';
 import { Dress, useArrange } from './dress';
+import { usePieces } from './pieces';
 import { Grip, styleOf, useSizes } from './size';
 import { Stage } from './stage';
 import { useTalks } from './talks';
@@ -115,7 +116,7 @@ function Window() {
   const [moving, setMoving] = useState<Record<string, Move>>({});
   const [over, setOver] = useState(false);
   const [bad, setBad] = useState('');
-  const { arr, arrange } = useArrange();
+  const { arr, arrange } = useArrange(), pieces = usePieces(arr.look);
   /** The window is being arranged. */
   const [dress, setDress] = useState(false);
   /** The window is small and stands over all others, with nothing but the call in it. */
@@ -232,7 +233,7 @@ function Window() {
   const want = useRef(false);
   // the whole screen is the call's: the conversation steps aside for it (its button brings it back) and is as it was afterwards
   const fullTo = (yes: boolean) => { if (yes) tinyTo(false); if (yes !== full) setChat(yes ? false : kept('call.chat', true)); setFull(was => { if (was !== yes) getCurrentWindow().setFullscreen(yes).catch(() => {}); return yes; }); };
-  const tinyTo = (yes: boolean) => { if (yes === tiny) return; if (yes) { fullTo(false); setSheet(null); setDress(false); } document.documentElement.toggleAttribute('data-tiny', yes); setTiny(yes); invoke('call_small', { on: yes }).catch(() => {}); };
+  const tinyTo = (yes: boolean) => { if (yes === tiny) return; if (yes) { fullTo(false); setSheet(null); setDress(false); } document.documentElement.toggleAttribute('data-tiny', yes); setTiny(yes); invoke('call_small', { on: yes, bar: pieces }).catch(() => {}); };
   useEffect(() => { document.documentElement.toggleAttribute('data-full', full || tiny); }, [full, tiny]);
   const keys = useRef((_: KeyboardEvent) => {});
   keys.current = e => {
@@ -536,7 +537,7 @@ function Window() {
       </main>
       {side && !bigNow && here && joined && !tiny && <Grip k="people" after label={T.zPeople} value={sizes.people} onSize={sizeTo} />}
       {side && !bigNow && here && joined && !tiny && <Who msgs={msgs} arr={arr} onDress={() => setDress(true)} x={here} me={me.id} hue={me.hue} hearing={hearing} onBad={setBad} when={when} onInfo={() => setSheet({ k: 'info', id: here.group?.id ?? here.id })} onPool={() => setPool(true)} />}
-      {dress && <Dress arr={arr} arrange={arrange} words={words} onWords={n => { setWords(n); localStorage.setItem('call.words', String(n)); }} onSizes={sizesBack} onClose={() => setDress(false)} />}
+      {dress && <Dress arr={arr} pieces={pieces} arrange={arrange} words={words} onWords={n => { setWords(n); localStorage.setItem('call.words', String(n)); }} onSizes={sizesBack} onClose={() => setDress(false)} />}
 
       {nudged && <div className={'nudged ' + nudged.kind} key={nudged.n} role="status"><i aria-hidden="true">{pushSign(nudged.kind)}</i><span><Face hue={nudged.hue} on size={26} /><b>{T.pushed[nudged.kind]?.(nudged.name) ?? nudged.name}</b></span></div>}
       <FirstTour id="call" ready={!sheet && !ringing && !c} />

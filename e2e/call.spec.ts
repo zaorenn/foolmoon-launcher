@@ -856,6 +856,54 @@ test('the window is arranged while one looks at it, and stays so', async ({ page
   expect(await page.locator('.side').evaluate(e => Math.round(e.getBoundingClientRect().width))).toBe(308);
 });
 
+test('in pieces the window is no window: each part is told to Windows as glass of its own, and it is one whole again when that is chosen', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO, call_panes: true, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
+  const root = page.locator('html'), last = async () => ((await o.calls()).filter(c => c.cmd === 'call_panes').map(c => c.args) as { panes: number[][]; ask: boolean }[]).filter(a => !a.ask).at(-1)?.panes;
+  await expect(root).toHaveAttribute('data-pieces', 'glass');
+  await page.locator('.who', { hasText: 'Elif' }).click();
+  // the list, the conversation, the person, and the window's buttons on the corner of the last one
+  await expect.poll(async () => (await last())?.length).toBe(4);
+  const [list, talk, who, top] = (await last())!;
+  expect(list[0]).toBe(14);
+  expect(talk[0] - list[0] - list[2]).toBe(14);
+  expect(who[0] + who[2]).toBe(1180 - 14);
+  expect(top[0] + top[2]).toBeLessThan(who[0] + who[2]);
+  // nothing that can be pressed lies under those buttons
+  const under = () => page.evaluate(() => { const t = document.querySelector('.tbar')!.getBoundingClientRect(); return [...document.querySelectorAll('.cw button:not(.tpick)')].filter(b => { const r = b.getBoundingClientRect(); return r.width && r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom; }).map(b => b.getAttribute('aria-label') || b.textContent); });
+  expect(await under()).toEqual([]);
+  const call = { id: 'c', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() };
+  await o.answer('call_state', { ...SNAP, call });
+  await o.emit('call', { t: 'call', call, ringing: null });
+  // the faces are no glass: the list, the conversation, the buttons of the call and of the window
+  await expect(page.locator('.stage .ctl')).toBeVisible();
+  await expect.poll(async () => (await last())?.length).toBe(4);
+  expect(await under()).toEqual([]);
+  // the call over the whole window, without the conversation: still a way to everything
+  await page.locator('.stage').getByRole('button', { name: 'Hide the chat' }).click();
+  await expect.poll(async () => (await last())?.length).toBe(3);
+  expect(await under()).toEqual([]);
+  await page.locator('.stage').getByRole('button', { name: 'Show the chat' }).click();
+  // small: one bar
+  await page.locator('.stage').getByRole('button', { name: 'Small window, always on top' }).click();
+  await page.setViewportSize({ width: 460, height: 116 });
+  await expect.poll(last).toEqual([[12, 12, 436, 92, 24]]);
+  for (const b of [/^Turn the microphone/, 'Leave the call', 'Back to the full window']) await expect(page.locator('.stage').getByRole('button', { name: b })).toBeInViewport({ ratio: 1 });
+  await page.locator('.stage').getByRole('button', { name: 'Back to the full window' }).click();
+  await page.setViewportSize({ width: 1180, height: 760 });
+  await o.answer('call_state', SNAP);
+  await o.emit('call', { t: 'call', call: null, ringing: null });
+  await page.getByRole('button', { name: 'Customize' }).click();
+  const box = page.getByRole('dialog', { name: 'Customize the layout' });
+  await expect(box.getByRole('radio', { name: 'Pieces' })).toBeChecked();
+  await box.getByRole('radio', { name: 'Whole' }).click();
+  await expect(root).not.toHaveAttribute('data-pieces');
+  await expect.poll(last).toEqual([]);
+  expect(await clear(page)).toEqual([]);
+  await page.reload();
+  await expect(page.locator('.side')).toBeVisible();
+  await expect(root).not.toHaveAttribute('data-pieces');
+});
+
 test('a call goes on, heard and in sight, while another conversation is open; and in a small window of its own', async ({ page }) => {
   const o = await open(page, 'call', { answers: { call_state: { ...SNAP, call: { id: 'c', conv: ELIF, peers: [ELIF], asked: [], since: Date.now() } }, call_do: DO, call_media: ['127.0.0.1', 9] }, size: [1180, 760] });
   // the call and the chat are both there
@@ -887,7 +935,7 @@ test('a call goes on, heard and in sight, while another conversation is open; an
   await page.locator('.stage').getByRole('button', { name: 'Back to the full window' }).click();
   await page.setViewportSize({ width: 1180, height: 760 });
   await expect(page.locator('.side')).toBeVisible();
-  expect((await o.calls()).filter(c => c.cmd === 'call_small').map(c => c.args)).toEqual([{ on: true }, { on: false }]);
+  expect((await o.calls()).filter(c => c.cmd === 'call_small').map(c => c.args)).toEqual([{ on: true, bar: false }, { on: false, bar: false }]);
   // over, it is gone, and the window is whole again
   await page.locator('.stage').getByRole('button', { name: 'Small window, always on top' }).click();
   await o.answer('call_state', SNAP);

@@ -1,0 +1,132 @@
+/* MoonCall in pieces (pieces.ts): no ground and no frame, only the pieces, each of glass with one corner (--isl-r), a step apart.
+   Under each of them Windows blurs the desktop; here it is tinted, lit at its rim and given its shadow. */
+html:root[data-pieces]{--pc:color-mix(in srgb,var(--canvas) 62%,transparent);--pcr:#ffffff29;--pct:#ffffff3d;--pcs:0 10px 22px -12px #000000b3,0 1px 5px #0000002e;--pcf:0 0 0/.2;--pci:#fff;--pci2:#ffffffd1}
+html:root[data-pieces][data-light="1"]{--pc:color-mix(in srgb,color-mix(in srgb,var(--canvas) 30%,#fff) 60%,transparent);--pcr:#ffffff66;--pct:#ffffffd9;--pcs:0 10px 22px -12px #33201d73,0 1px 5px #33201d1f;--pcf:255 255 255/.42;--pci:#2a1d1b;--pci2:#2a1d1bd1}
+/* (Windows does not blur here) */
+html:root[data-pieces=stone]{--pc:var(--canvas)}
+html:root[data-pieces] body{background:none!important}
+html:root[data-pieces] .cw{--step:14px;--isl-r:24px;--isl:rgb(var(--pcf));--in0:rgb(var(--pcf));--in1:rgb(var(--pcf));--stone:var(--canvas);padding:14px}
+html:root[data-pieces] .cw.tight{--step:8px;--isl-r:18px;padding:8px}
+html:root[data-pieces] .cw:not(:has(>.side)){padding:0;margin:14px;height:calc(100% - 28px);border-radius:24px}
+html:root[data-pieces] :is(.cw:not(:has(>.side)),.side,.cw:not(:has(.stage:not(.mini)))>main,.whos,.stage:not(.mini)>.ctl,.stage.shows:not(.mini)>.tiles,.tbar){background:var(--sheen,none),var(--pc)!important;box-shadow:inset 0 1px 0 var(--pct),inset 0 0 0 1px var(--pcr),var(--pcs)!important}
+html:root[data-pieces] .cw>:is(.side,main,.whos,.dress){border-radius:var(--isl-r)}
+/* what was an island on the ground is a place on the glass now */
+html:root[data-pieces] :is(.side>*,.whos>.isl,.fpage){background:none!important;box-shadow:none!important;border-radius:0}
+html:root[data-pieces] .side{gap:0;overflow:clip}
+html:root[data-pieces] .whos{gap:0}
+html:root[data-pieces] .whos>.isl.card{margin:0}
+html:root[data-pieces] .bigav{box-shadow:none;background:none}
+html:root[data-pieces] .composer,html:root[data-pieces] .bubbles .bub:not(.jumbo,:has(>.file,>.gift)){box-shadow:inset 0 0 0 1px var(--pcr)}
+html:root[data-pieces][data-light="1"] .bubbles .mine .bub:not(.jumbo,:has(>.file,>.gift)){background:color-mix(in oklab,var(--ink) 92%,var(--acc));color:#fff}
+html:root[data-pieces][data-light="1"] .bubbles .mine .bub .lnk{color:#a9d2ff}
+html:root[data-pieces] .cw>main{min-width:0}
+html:root[data-pieces] .cw:not(:has(.stage:not(.mini)))>main{padding:10px 14px 8px}
+html:root[data-pieces] .cw:not(:has(.stage:not(.mini)))>main:has(>.fpage){padding-bottom:0}
+html:root[data-pieces] .note{margin-bottom:0}
+
+/* the window's buttons are a small piece over the corner of the last one */
+html:root[data-pieces] .tbar{position:fixed;top:24px;right:24px;height:30px;overflow:clip;border-radius:15px}
+html:root[data-pieces] .tbar span{display:none}
+html:root[data-pieces] .tbar button{width:36px}
+html:root[data-pieces] .cw:not(.flip):not(:has(>:is(.whos,.dress)))>main>header,html:root[data-pieces] .cw:not(.flip):not(:has(>.dress))>main:is(.incall:not(.large),.nochat) .stage:not(.mini)>.sthead{padding-right:126px}
+html:root[data-pieces] .cw.incall:not(.flip)>main>header{padding-right:6px}
+html:root[data-pieces] .flip>.side{padding-top:44px}
+html:root[data-pieces] .dress{top:14px;right:14px;bottom:14px;padding-top:36px}
+html:root[data-pieces] .flip>.dress{left:14px}
+html:root[data-pieces] .whos:not(:has(>.card:first-child)){padding-top:34px}
+
+/* ── in a call: the picture, who is there, the buttons, the conversation ── */
+html:root[data-pieces] .stage:not(.mini){background:none;padding:0;gap:var(--step);border-radius:0;overflow:visible;--ink:#fff;--ink2:#ffffffd1}
+html:root[data-pieces] .stage:not(.mini)>:is(.ctl,.sthead,.tiles){color:var(--pci);--ink:var(--pci);--ink2:var(--pci2)}
+html:root[data-pieces] main:has(>.stage:not(.mini)){gap:0}
+/* (above or beside, the conversation is one piece: its head lies on it) */
+html:root[data-pieces] main:has(>.stage:not(.mini))>header{order:2;height:58px;padding:8px 14px 4px;border-radius:var(--isl-r) var(--isl-r) 0 0;background:var(--pc);box-shadow:inset 0 1px 0 var(--pct)}
+html:root[data-pieces] main:has(>.stage:not(.mini))>:is(.under,.fpage,.asked){order:3;margin:0;padding:0 12px 8px;border-radius:0 0 var(--isl-r) var(--isl-r)!important;background:var(--pc)!important;box-shadow:0 14px 22px -14px #0009!important}
+html:root[data-pieces] main:has(>.stage:not(.mini)):not(.large)>.stage{order:0}
+html:root[data-pieces] main:has(>.stage:not(.mini)):not(.large)>.grip.flat{order:1}
+html:root[data-pieces] main.large{grid-template-rows:58px minmax(0,1fr)}
+html:root[data-pieces] main.large>header{grid-area:1/3}
+html:root[data-pieces] main.large>.stage:not(.mini){grid-area:1/1/3/2}
+html:root[data-pieces] main.large>.grip{grid-area:1/2/3/3}
+html:root[data-pieces] main.large.nochat>header{display:none}
+html:root[data-pieces] main.large>header :is(.ttl2 small,.ttl2 .av2,.ttl2 .room){display:none}
+html:root[data-pieces] main.large>header>.hb:last-child{display:none}
+/* the buttons: one piece, each with its name */
+html:root[data-pieces] .stage:not(.mini)>.ctl{align-self:center;gap:2px;height:76px;padding:7px;border-radius:24px;align-items:stretch}
+html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn{width:auto;min-width:68px;height:62px;padding:0 9px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:18px;background:none;color:var(--pci)}
+html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn[data-n]::after{content:attr(data-n);position:static;width:auto;height:auto;border-radius:0;background:none;box-shadow:none;rotate:none;font:500 12px/1 var(--font);white-space:nowrap}
+html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn:hover{background:rgb(var(--pcf))}
+html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn.on{background:#fff;color:#2a1d1b}
+html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn.off{background:#fff;color:#a81c26}
+html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn.leave{background:#c8323a;color:#fff}
+html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn.leave:hover{background:#d8434b}
+html:root[data-pieces] .stage:not(.mini) .devs{bottom:76px}
+@container stage (max-width:560px){
+  html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn{min-width:46px;padding:0 6px;height:46px}
+  html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn[data-n]::after{content:none}
+  html:root[data-pieces] .stage:not(.mini)>.ctl .cbtn:is(.shoff,.nodraw)::after{content:"";position:absolute;width:24px;height:2px;background:currentColor;rotate:45deg}
+  html:root[data-pieces] .stage:not(.mini)>.ctl{height:60px}
+}
+@container stage (max-width:800px){
+  html:root[data-pieces] .stage.shows:not(.mini)>.ctl .cbtn{min-width:46px;padding:0 6px;height:46px}
+  html:root[data-pieces] .stage.shows:not(.mini)>.ctl .cbtn[data-n]::after{content:none}
+  html:root[data-pieces] .stage.shows:not(.mini)>.ctl .cbtn:is(.shoff,.nodraw)::after{content:"";position:absolute;width:24px;height:2px;background:currentColor;rotate:45deg}
+  html:root[data-pieces] .stage.shows:not(.mini)>.ctl{height:60px}
+}
+/* the call's name lies on what is at the top */
+html:root[data-pieces] .stage:not(.mini)>.sthead{position:absolute;z-index:3;inset:0 0 auto;padding:12px 12px 30px 22px;color:#fff;--ink:#fff;--ink2:#ffffffd9;border-radius:var(--isl-r) var(--isl-r) 0 0;pointer-events:none}
+html:root[data-pieces] .stage:not(.mini)>.sthead>*{pointer-events:auto}
+html:root[data-pieces] .stage:not(.mini)>:is(.ptt,p.bad){position:absolute;z-index:3;left:0;right:0;bottom:104px;width:fit-content;max-width:min(560px,90%);margin:0 auto;padding:7px 14px;border-radius:14px;background:#000000a6;color:#fff}
+/* only faces: each is a piece */
+html:root[data-pieces] .stage:not(.mini) :is(.tile,.scr){border-radius:var(--isl-r);box-shadow:var(--pcs)}
+html:root[data-pieces] .stage:not(.mini,.shows)>.tiles{gap:var(--step)}
+html:root[data-pieces] .stage:not(.mini,.shows) .tile::before{content:"";position:absolute;z-index:1;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 #ffffff4d,inset 0 0 0 1px #ffffff1c}
+html:root[data-pieces] .stage:not(.mini) .tn{left:14px;bottom:14px}
+html:root[data-pieces] .stage:not(.mini) .tvol{top:auto;bottom:46px}
+/* a picture: the call's name lies on it, and those who are there stand under it beside the buttons */
+html:root[data-pieces] .stage.shows:not(.mini){display:grid;grid-template:minmax(0,1fr) 76px/minmax(0,1fr) auto}
+html:root[data-pieces] .stage.shows:not(.mini)>.scr{grid-area:1/1/2/3}
+html:root[data-pieces] .stage.shows:not(.mini)>.sthead{background:linear-gradient(#000000a6,transparent)}
+html:root[data-pieces] .stage.shows:not(.mini)>.tiles{grid-area:2/1;height:76px;padding:8px 12px;border-radius:24px;overflow-x:auto;grid-auto-columns:56px;justify-content:safe center;gap:4px}
+html:root[data-pieces] .stage.shows:not(.mini)>.tiles .tile{border-radius:50%;box-shadow:none;background:none}
+html:root[data-pieces] .stage.shows:not(.mini)>.tiles .tile :is(.tn,.tvol){display:none}
+html:root[data-pieces] .stage.shows:not(.mini)>.tiles .tile .face{width:52px!important;height:52px!important}
+html:root[data-pieces] .stage.shows:not(.mini)>.ctl{grid-area:2/2}
+html:root[data-pieces] .stage:not(.mini)>.caps{bottom:112px;padding:0 20px;background:none;font:500 24px/1.3 var(--font-display);text-shadow:0 1px 3px #000c,0 0 18px #000b}
+html:root[data-pieces] .stage:not(.mini)>.caps b{display:block;margin:6px 0 -2px;font:600 13px/1.4 var(--font);color:#ffffffd9}
+html:root[data-pieces] .stage:not(.mini)>.caps:is(.needs,:has(>small)){padding:10px 16px;border-radius:16px;background:#000000a6;font:500 var(--f3)/1.45 var(--font);text-shadow:none}
+
+/* the whole screen, and the small window */
+html:root[data-pieces][data-full] body{background:#101013!important}
+html:root[data-pieces] .cw.wide{padding:0}
+html:root[data-pieces][data-tiny] body{background:none!important}
+html:root[data-pieces] .cw.tiny{padding:12px}
+html:root[data-pieces] .cw.tiny>main{display:block;padding:0!important;background:none!important;box-shadow:none!important}
+html:root[data-pieces] .stage.mini{border-radius:20px}
+html:root[data-pieces] .stage.tiny{border-radius:24px;grid-area:auto;box-shadow:inset 0 0 0 1px #ffffff29,var(--pcs)}
+/* small, it is one bar: what is seen, whose call it is, the buttons. Pulled taller it is the small window it always was. */
+@media (max-height:190px){
+  html:root[data-pieces] .stage.tiny{display:flex;flex-direction:row;align-items:center;gap:14px;padding:0 12px 0 10px;background:var(--pc);color:var(--pci);--ink:var(--pci);--ink2:var(--pci2);box-shadow:inset 0 1px 0 var(--pct),inset 0 0 0 1px var(--pcr),var(--pcs)}
+  html:root[data-pieces] .stage.tiny .sthead{order:1;flex:1;min-width:0;display:grid;grid-template:auto auto/minmax(0,1fr) auto;gap:0 8px;cursor:grab}
+  html:root[data-pieces] .stage.tiny .sthead b{font-size:15px}
+  html:root[data-pieces] .stage.tiny .sthead small{grid-area:2/1}
+  html:root[data-pieces] .stage.tiny .sthead .grow{display:none}
+  html:root[data-pieces] .stage.tiny .sthead .ib{grid-area:1/2/3/3;align-self:center}
+  html:root[data-pieces] .stage.tiny .scr{flex:none;width:118px;height:70px;border-radius:16px}
+  html:root[data-pieces] .stage.tiny .scr .face{width:48px!important;height:48px!important}
+  html:root[data-pieces] .stage.tiny:not(.shows) .tiles{flex:none;display:flex;gap:0;height:52px;max-width:150px;overflow:clip;padding:2px}
+  html:root[data-pieces] .stage.tiny .tile{width:48px;height:48px;border-radius:50%;background:none;overflow:visible}
+  html:root[data-pieces] .stage.tiny .tile+.tile{margin-left:-12px}
+  html:root[data-pieces] .stage.tiny .tile :is(.face,video){width:48px!important;height:48px!important;border-radius:50%}
+  html:root[data-pieces] .stage.tiny .tile :is(.tn,.tvol,.tpick){display:none}
+  html:root[data-pieces] .stage.tiny .ctl{order:2;gap:6px;padding:0}
+  html:root[data-pieces] .stage.tiny .ctl .cbtn{width:44px;height:44px;border-radius:50%;background:rgb(var(--pcf));color:var(--pci)}
+  html:root[data-pieces] .stage.tiny .ctl .cbtn.off{background:#fff;color:#a81c26}
+  html:root[data-pieces] .stage.tiny .ctl .cbtn.on{background:#fff;color:#2a1d1b}
+  html:root[data-pieces] .stage.tiny .ctl .cbtn.leave{background:#c8323a;color:#fff}
+  html:root[data-pieces] .stage.tiny .ctl>:not(:nth-child(-n+2),.leave),html:root[data-pieces] .stage.tiny p.bad{display:none}
+}
+/* a sheet darkens nothing that is not there */
+html:root[data-pieces] .veil{background:none}
+html:root[data-pieces] .sheet{box-shadow:0 0 0 1px var(--line),0 24px 60px #000000a6}
+@media (forced-colors:active){html:root[data-pieces] .cw>*{border:1px solid CanvasText}}

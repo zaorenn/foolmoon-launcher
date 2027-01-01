@@ -495,6 +495,7 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
             let _ = w2.hide();
         }
         tauri::WindowEvent::Destroyed => {
+            crate::panes::gone();
             *EARLY.guard() = Some(vec![]);
             *WAS.guard() = None;
         }
@@ -516,9 +517,10 @@ pub fn open(app: &AppHandle, conv: Option<String>) -> Result<(), String> {
 type Was = (tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>, bool);
 static WAS: std::sync::Mutex<Option<Was>> = std::sync::Mutex::new(None);
 
-/// The window with nothing but the call in it, small in the corner of its screen and over all others; and back as it was.
+/// The window with nothing but the call in it, small in the corner of its screen and over all others; and back as it was. `bar`:
+/// lower, one line with the picture, the name and the buttons (a window of pieces: call/pieces.css).
 #[tauri::command]
-pub async fn call_small(app: AppHandle, on: bool) -> Result<(), String> {
+pub async fn call_small(app: AppHandle, on: bool, bar: Option<bool>) -> Result<(), String> {
     let Some(w) = app.get_webview_window(LABEL) else { return Ok(()) };
     let e = |e: tauri::Error| e.to_string();
     if !on {
@@ -539,12 +541,14 @@ pub async fn call_small(app: AppHandle, on: bool) -> Result<(), String> {
     let was = (w.outer_position().map_err(e)?, w.inner_size().map_err(e)?, whole);
     let k = w.scale_factor().map_err(e)?;
     *WAS.guard() = Some(was);
-    w.set_min_size(Some(tauri::LogicalSize::new(280.0, 190.0))).map_err(e)?;
-    w.set_size(tauri::LogicalSize::new(420.0, 280.0)).map_err(e)?;
+    // (from 190 on it is the small window again)
+    let (wide, high, least) = if bar == Some(true) { (460.0, 116.0, (400.0, 116.0)) } else { (420.0, 280.0, (280.0, 190.0)) };
+    w.set_min_size(Some(tauri::LogicalSize::new(least.0, least.1))).map_err(e)?;
+    w.set_size(tauri::LogicalSize::new(wide, high)).map_err(e)?;
     w.set_always_on_top(true).map_err(e)?;
     if let Some(m) = w.current_monitor().map_err(e)? {
         let a = m.work_area();
-        let (ww, wh, gap) = ((420.0 * k) as i32, (280.0 * k) as i32, (18.0 * k) as i32);
+        let (ww, wh, gap) = ((wide * k) as i32, (high * k) as i32, (18.0 * k) as i32);
         w.set_position(tauri::PhysicalPosition::new(a.position.x + a.size.width as i32 - ww - gap, a.position.y + a.size.height as i32 - wh - gap)).map_err(e)?;
     }
     Ok(())

@@ -161,24 +161,24 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
       {cap && !mini && !tiny && peers.length > 0 && <Captions call={call} people={people} />}
       {trouble && <p className="bad" role="alert">{trouble}</p>}
       <div className="ctl">
-        <button className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => onMic(!mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
-        <button className={'cbtn' + (cam ? ' on' : '')} aria-pressed={!!cam} title={cam ? T.camOff : T.camOn} aria-label={cam ? T.camOff : T.camOn} onClick={() => call.cam(!cam)}><Ic n="cam" size={18} /></button>
-        <button className={'cbtn' + (scr ? ' on' : '')} aria-pressed={!!scr} title={scr ? T.scrOff : T.scrOn} aria-label={scr ? T.scrOff : T.scrOn} onClick={() => call.screen(!scr)}><Ic n="screen" size={18} /></button>
-        {canPen && <button className={'cbtn' + (pen ? ' on' : '')} aria-pressed={pen} title={pen ? T.penOff : T.penOn} aria-label={pen ? T.penOff : T.penOn} onClick={() => setPen(p => !p)}><Ic n="pen" size={18} /></button>}
-        {shown && <button className="cbtn shoff" title={T.shLeaveSub} aria-label={T.shLeave} onClick={() => leaveScreen(shown.id)}><Ic n="screen" size={18} /></button>}
-        {scr && <button className={'cbtn' + (call.pointing ? ' on' : ' nodraw')} aria-pressed={call.pointing} title={call.pointing ? T.drawYes : T.drawNo} aria-label={T.drawMay} onClick={() => call.allow(!call.pointing)}><Ic n="scribble" size={18} /></button>}
-        {scr?.label.startsWith('screen:') && <button className="cbtn" title={T.drawOn} aria-label={T.drawOn} onClick={() => { const { width: w = 0, height: h = 0 } = scr.getSettings(); invoke('snap_draw', { on: { label: scr.label, w, h } }).catch(() => {}); }}><Ic n="pen" size={18} /></button>}
-        <button className={'cbtn cap' + (cap ? ' on' : '')} aria-pressed={cap} title={cap ? M.capOff : `${M.capOn}. ${M.capSub}`} aria-label={cap ? M.capOff : M.capOn} onClick={() => { setCap(!cap); localStorage.setItem('call.captions', cap ? '0' : '1'); }}><Ic n="type" size={18} /></button>
+        <button data-n={T.sMic} className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => onMic(!mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
+        <button data-n={T.sCam} className={'cbtn' + (cam ? ' on' : '')} aria-pressed={!!cam} title={cam ? T.camOff : T.camOn} aria-label={cam ? T.camOff : T.camOn} onClick={() => call.cam(!cam)}><Ic n="cam" size={18} /></button>
+        <button data-n={T.sScr} className={'cbtn' + (scr ? ' on' : '')} aria-pressed={!!scr} title={scr ? T.scrOff : T.scrOn} aria-label={scr ? T.scrOff : T.scrOn} onClick={() => call.screen(!scr)}><Ic n="screen" size={18} /></button>
+        {canPen && <button data-n={T.sPen} className={'cbtn' + (pen ? ' on' : '')} aria-pressed={pen} title={pen ? T.penOff : T.penOn} aria-label={pen ? T.penOff : T.penOn} onClick={() => setPen(p => !p)}><Ic n="pen" size={18} /></button>}
+        {shown && <button data-n={T.sOff} className="cbtn shoff" title={T.shLeaveSub} aria-label={T.shLeave} onClick={() => leaveScreen(shown.id)}><Ic n="screen" size={18} /></button>}
+        {scr && <button data-n={T.sAim} className={'cbtn' + (call.pointing ? ' on' : ' nodraw')} aria-pressed={call.pointing} title={call.pointing ? T.drawYes : T.drawNo} aria-label={T.drawMay} onClick={() => call.allow(!call.pointing)}><Ic n="scribble" size={18} /></button>}
+        {scr?.label.startsWith('screen:') && <button data-n={T.sPen} className="cbtn" title={T.drawOn} aria-label={T.drawOn} onClick={() => { const { width: w = 0, height: h = 0 } = scr.getSettings(); invoke('snap_draw', { on: { label: scr.label, w, h } }).catch(() => {}); }}><Ic n="pen" size={18} /></button>}
+        <button data-n={T.sCap} className={'cbtn cap' + (cap ? ' on' : '')} aria-pressed={cap} title={cap ? M.capOff : `${M.capOn}. ${M.capSub}`} aria-label={cap ? M.capOff : M.capOn} onClick={() => { setCap(!cap); localStorage.setItem('call.captions', cap ? '0' : '1'); }}><Ic n="type" size={18} /></button>
         <Board call={call} />
         <span className="devw" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); }} onKeyDown={e => { if (e.key === 'Escape') setMenu(false); }}>
-          <button className="cbtn" aria-expanded={menu} title={T.devices} aria-label={T.devices} onClick={() => setMenu(m => !m)}><Ic n="tune" size={18} /></button>
+          <button data-n={T.sMore} className="cbtn" aria-expanded={menu} title={T.devices} aria-label={T.devices} onClick={() => setMenu(m => !m)}><Ic n="tune" size={18} /></button>
           {menu && <span className="devs" role="group" aria-label={T.devices}>
             <DeviceRows call={call} focus />
             <ShareRows call={call} />
             <label className="devsw"><input type="checkbox" checked={call.pointing} onChange={e => call.allow(e.target.checked)} /><span>{T.pointMe}</span></label>
           </span>}
         </span>
-        <button className="cbtn leave" title={T.leave} aria-label={T.leave} onClick={onLeave}><Ic n="hang" size={20} /></button>
+        <button data-n={T.sLeave} className="cbtn leave" title={T.leave} aria-label={T.leave} onClick={onLeave}><Ic n="hang" size={20} /></button>
       </div>
     </section>
   );

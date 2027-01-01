@@ -354,6 +354,8 @@ function frameLook(x: Resolved) {
   // what is clear enough to see through is frosted by the same engine, without the bending
   frosted = own && !liquid && x.finish.clear >= THROUGH && !calm && !refused;
   const f = { light: x.tokens.light, clear: x.finish.clear > 0.01 && !own, caption: x.tokens.canvas, border: x.tokens.raise, glass: frosted ? frost(x.glass) : glass, radius: frameRadius(x) };
+  // (MoonCall in pieces has no frame, and its glass is told where it stands by the page: call/pieces.ts)
+  if (document.documentElement.dataset.pieces) { frame = ''; delete document.documentElement.dataset.liquid; return; }
   const key = JSON.stringify([f, calm]);
   if (key === frame) return;
   frame = key;
@@ -366,6 +368,8 @@ function frameLook(x: Resolved) {
     else { delete r.dataset.frame; r.style.removeProperty('--room'); }
   }, () => {});
 }
+
+export const reframe = () => paint();
 
 /** How round a window of the look is: the launcher's own frame (launcher.css, --frame-r), and the shine inside the edge of the others. */
 const frameRadius = (x: Resolved) => Math.min(24, Math.max(0, Math.round(x.finish.radius * 1.5)));

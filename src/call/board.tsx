@@ -41,7 +41,7 @@ export function Board({ call }: { call: Call }) {
   );
   return (
     <span className="devw" ref={box} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); box.current?.querySelector('button')?.focus(); } }}>
-      <button className={'cbtn' + (plays ? ' on' : '')} aria-expanded={open} title={T.sbTitle} aria-label={T.sbTitle} onClick={() => setOpen(o => !o)}><Ic n="note" size={18} /></button>
+      <button className={'cbtn' + (plays ? ' on' : '')} data-n={T.sSnd} aria-expanded={open} title={T.sbTitle} aria-label={T.sbTitle} onClick={() => setOpen(o => !o)}><Ic n="note" size={18} /></button>
       {open && <span className="devs board" role="group" aria-label={T.sbTitle}>
         <span className="sbg">{MADE.map(id => key(id, T.sbMade[id]))}{own.map(o => key(o.id, o.name, true))}</span>
         <button type="button" className="act" onClick={add}><Ic n="plus" sw={2} size={13} />{T.sbAdd}</button>
