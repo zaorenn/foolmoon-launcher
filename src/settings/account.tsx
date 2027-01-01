@@ -11,6 +11,7 @@ import { Toggle } from './field';
 import { Handle } from '../call/people';
 import { M, room, type Snap, Face } from '../call/parts';
 import { learn } from '../call/looks';
+import { ProfileCard } from './lunacard';
 
 const L = lang();
 const T = ALL_T[L];
@@ -170,6 +171,7 @@ export function AccountTab({ onRestored }: { onRestored?: () => void }) {
           <button type="button" className="btn ghost sm" disabled={busy} onClick={() => signOut()}>{T.signOut}</button>
         </div>
 
+        {!st.again && <ProfileCard who={(mooncall?.name || st.name || '').split(' ')[0]} />}
         {!st.again && <div className="acct-card of"><Handle /></div>}
 
         {st.again && (

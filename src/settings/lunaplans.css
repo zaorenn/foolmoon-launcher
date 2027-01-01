@@ -1,0 +1,36 @@
+/* Settings ▸ Luna: the card and what Luna costs (lunaplans.tsx) */
+.luna-buy{--slow:cubic-bezier(.4,0,.2,1);display:flex;flex-direction:column;gap:14px}
+.lpn-stage{display:flex;flex-direction:column;align-items:center;gap:16px;padding:24px 26px 26px}
+.lpn-stage header{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:42px}
+.lpn-stage h3{margin:0;font:600 25px/1.15 "Bricolage Grotesque",var(--font-display);letter-spacing:-.03em;color:#fff;text-shadow:0 1px 14px rgb(0 0 0 / .45)}
+.lpn-sw{position:relative;display:grid;grid-template-columns:repeat(var(--n),1fr);padding:4px;border-radius:24px;background:rgb(10 6 7 / .55);box-shadow:inset 0 1px 3px rgb(0 0 0 / .6),0 1px 0 rgb(255 255 255 / .1);isolation:isolate}
+.lpn-sw::before{content:"";position:absolute;z-index:-1;inset:4px auto 4px 4px;width:calc((100% - 8px)/var(--n));border-radius:20px;background:linear-gradient(rgb(255 255 255 / .26),rgb(255 255 255 / .14));box-shadow:inset 0 1px 0 rgb(255 255 255 / .22),0 2px 8px rgb(0 0 0 / .4);transform:translateX(calc(100%*var(--i)));transition:transform .55s var(--spring)}
+.lpn-sw button{padding:8px 18px;border:0;border-radius:20px;background:none;color:rgb(255 255 255 / .74);font:600 var(--f3)/1.3 var(--font);white-space:nowrap;cursor:pointer;transition:color .35s}
+.lpn-sw [aria-checked=true]{color:#fff}
+.lpn-pair{position:relative;z-index:1;display:grid;grid-template-columns:.72fr 1fr;align-items:end;width:100%;margin-top:6px;color:#f5eeee}
+.lpn-pair h4{display:flex;align-items:center;gap:9px;margin:0 0 10px;font:600 17px/1.2 "Bricolage Grotesque",var(--font-display);letter-spacing:-.015em}
+.lpn-pair h4 i{padding:3px 9px;border-radius:20px;background:rgb(255 255 255 / .13);font:600 var(--f1)/1.3 var(--font);letter-spacing:0}
+.lpn-pair b{font:600 46px/1 "Bricolage Grotesque",var(--font-display);letter-spacing:-.05em}
+.lpn-pair p{margin:9px 0 0;color:rgb(245 238 238 / .74);font-size:var(--f2);line-height:1.5;text-wrap:pretty}
+.lpn-free{min-height:182px;padding:20px 22px;border-radius:18px 0 0 18px;background:rgb(12 8 9 / .78);box-shadow:inset 0 1px 0 rgb(255 255 255 / .08)}
+.lpn-free b{color:rgb(245 238 238 / .78)}
+.lpn-luna{display:flex;flex-direction:column;min-height:206px;padding:20px 22px 22px;border-radius:18px;background:linear-gradient(150deg,rgb(54 43 41 / .97),rgb(28 22 21 / .98));box-shadow:inset 0 1px 0 rgb(255 255 255 / .2),0 18px 40px rgb(0 0 0 / .5)}
+.lpn-sum{animation:lpn-in .45s var(--slow)}
+@keyframes lpn-in{from{opacity:0;transform:translateY(9px);filter:blur(4px)}}
+.lpn-sum span{margin-left:8px;color:rgb(245 238 238 / .74);font-size:var(--f3)}
+.lpn-go{width:100%;min-height:46px;margin-top:auto;padding:10px 18px;border:0;border-radius:13px;background:#f1e7dc;color:#221a18;font:650 15.5px/1.25 var(--font);box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgb(0 0 0 / .2),0 0 0 1px rgb(0 0 0 / .5),0 6px 20px rgb(0 0 0 / .4);cursor:pointer;transition:background .2s,transform .12s}
+.lpn-go:hover{background:#fff}.lpn-go:active{transform:scale(.985)}.lpn-go:disabled{opacity:.55;cursor:default}
+.lpn-sum+.lpn-go,.lpn-first+.lpn-go{margin-top:14px}
+.lpn-pair .lpn-first{margin-top:10px;color:#f5eeee}
+.lpn-note{display:flex;gap:9px;margin:0;color:var(--ink2);font-size:var(--f3);line-height:1.5}.lpn-note svg{flex:none;margin-top:2px;color:var(--acc2)}
+.lpn-sure{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:4px 0 0;padding:0;list-style:none;color:var(--ink2);font-size:var(--f2);line-height:1.45}
+.lpn-sure li{display:flex;gap:9px;align-items:flex-start}
+.lpn-sure svg{flex:none;margin-top:1px;color:var(--acc2)}
+/* it has opened: the light comes up round the card, once */
+.lpn-stage.born::before{animation:lpn-born 2.4s var(--slow)}
+.lpn-stage.born .lnc{animation:lpn-rise 1.1s var(--slow)}
+@keyframes lpn-born{35%{filter:brightness(1.9) saturate(1.15)}}
+@keyframes lpn-rise{40%{transform:translateY(-10px) scale(1.05)}}
+:root:not([data-anim=full]) .lpn-stage *,:root:not([data-anim=full]) .lpn-stage::before{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){.lpn-stage *,.lpn-stage::before,.lpn-stage::after{animation:none!important;transition:none!important}}
+@media (max-width:760px){.lpn-stage{padding:18px 16px}.lpn-stage header{flex-wrap:wrap}.lpn-pair{grid-template-columns:1fr;gap:10px}.lpn-free{order:2;min-height:0;border-radius:18px}.lpn-sure{grid-template-columns:1fr}}

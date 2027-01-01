@@ -1,0 +1,52 @@
+/* The Luna card, the light it lies in and its workshop (lunacard.tsx) */
+@font-face{font-family:"Bricolage Grotesque";src:url(../onboarding/fonts/BricolageGrotesque96pt-SemiBold.otf);font-weight:600;font-display:swap}
+.lc-light{position:relative;border-radius:var(--r4);overflow:hidden;isolation:isolate;background:#120c0d;box-shadow:inset 0 1px 0 rgb(255 255 255 / .1),0 16px 44px rgb(0 0 0 / .38)}
+.lc-light::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--lc-film)}
+.lc-light::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--lc-specks);pointer-events:none}
+.lc-light.over::before{filter:grayscale(.9) brightness(.5)}
+.lnc{width:430px;max-width:100%;aspect-ratio:430/271;perspective:1100px;touch-action:pan-y}
+.lc-body{position:relative;width:100%;height:100%;transform-style:preserve-3d;will-change:transform;filter:drop-shadow(0 22px 26px rgb(0 0 0 / .55))}
+.lnc canvas{display:block;width:100%;height:100%}
+.lc-plain{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;margin:0;padding:26px 28px;border-radius:20px;background:#2a1113;color:#f5eeee}.lc-plain b{font-size:38px}
+.lc-acts{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+.lc-acts>button{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border:0;border-radius:20px;background:rgb(10 6 7 / .5);color:#f5eeee;font:600 var(--f2)/1.3 var(--font);cursor:pointer;transition:background .2s}
+.lc-acts>button:hover{background:rgb(10 6 7 / .74)}.lc-acts>button[aria-expanded=true]{background:#f1e7dc;color:#221a18}
+.lc-acts>span{color:#f5eeee;font-size:var(--f2)}
+.lc-mine{display:flex;flex-direction:column;gap:12px}.lc-mine>.lc-light{display:flex;flex-direction:column;align-items:center;gap:16px;padding:30px 24px 20px}
+.lc-mine>p{margin:0;color:var(--ink2);font-size:var(--f3);line-height:1.5}
+/* as a picture (sharecard.css holds its size) */
+.lc-light.lc-pic{position:absolute;inset:0;display:grid;place-items:center;border-radius:0;box-shadow:none}.lc-pic .lnc{width:540px}
+
+.lc-shop{display:flex;flex-direction:column;gap:0;padding:6px 20px 16px;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-1);animation:lc-open .42s cubic-bezier(.4,0,.2,1)}
+@keyframes lc-open{from{opacity:0;transform:translateY(-8px)}}
+.lc-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.lc-row h4{margin:7px 0 0;font:600 var(--f3)/1.4 var(--font);color:var(--ink)}
+.lc-row p{margin:9px 0 0;color:var(--ink2);font-size:var(--f2);line-height:1.5}
+.lc-of{display:flex;flex-wrap:wrap;gap:6px}
+.lc-of button{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:7px 12px;border:0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink2);font:550 var(--f2)/1.3 var(--font);cursor:pointer}
+.lc-of button:hover{color:var(--ink)}
+.lc-of [aria-checked=true]{background:var(--float);box-shadow:inset 0 0 0 1.5px var(--acc2);color:var(--ink)}
+.lc-of.metal,.lc-of.scene{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.lc-of.metal button,.lc-of.scene button{flex-direction:column;align-items:flex-start;gap:0;padding:7px 8px 9px;text-align:left}
+.lc-of :is(.metal,.scene) i,.lc-of i{display:block;width:100%;height:42px;margin-bottom:7px;border-radius:7px;box-shadow:inset 0 1px 0 rgb(255 255 255 / .22)}
+.lc-of small{display:flex;align-items:center;gap:4px;margin-top:2px;color:var(--ink2);font-size:var(--f1);font-weight:500}
+.lc-m-ceramic{background:linear-gradient(150deg,color-mix(in srgb,var(--k),#fff 14%),color-mix(in srgb,var(--k),#000 34%))}
+.lc-m-silver{background:linear-gradient(115deg,#8d8b8d,#f0eeec 38%,#9a989b 55%,#55545a)}
+.lc-m-blood{background:linear-gradient(115deg,#141011,color-mix(in srgb,var(--k),#000 48%) 46%,#181213 72%)}
+.lc-m-glass{background:linear-gradient(115deg,color-mix(in srgb,var(--k),#fff 62%),color-mix(in srgb,var(--k),#fff 20%));opacity:.72}
+.lc-m-liquid{background:linear-gradient(112deg,#1d1b20,#f5f4f6 24%,#2c2a31 40%,#d5dff0 58%,#242228 76%,#efeaf0)}
+.lc-m-ember{background:radial-gradient(90% 130% at 82% 0,color-mix(in srgb,var(--k),#ffb56b 60%),var(--k) 38%,#150b0c 88%)}
+.lc-m-eclipse{background:radial-gradient(circle at 62% 62%,#080607 29%,color-mix(in srgb,var(--k),#ffc08a 50%) 31%,color-mix(in srgb,var(--k),#000 45%) 40%,#080607 66%)}
+.lc-m-moonstone{background:linear-gradient(115deg,#c9ccd6,#8fb2f2 44%,#eceaf0 70%)}
+.lc-inks{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lc-of+.lc-inks{margin-top:12px}
+.lc-inks button,.lc-inks label{position:relative;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 1px 0 rgb(255 255 255 / .25);cursor:pointer}
+.lc-inks [aria-pressed=true]{box-shadow:0 0 0 2px var(--stone),0 0 0 4px var(--ink)}
+.lc-inks label{background:var(--sunk);color:var(--ink2);overflow:hidden}.lc-inks input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.lc-inks label:focus-within{outline:2px solid var(--acc2);outline-offset:2px}
+.lc-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lc-of+.lc-two{margin-top:12px}.lc-two .inp{width:100%;min-width:0;box-sizing:border-box}
+.lc-slide{display:flex;flex-direction:column;gap:5px;color:var(--ink2);font-size:var(--f2)}.lc-slide input{width:100%}
+.lc-sign{position:relative;height:92px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1)}
+.lc-sign svg{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}.lc-sign polyline{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.lc-sign>small{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink2);font-size:var(--f2);pointer-events:none}.lc-sign .btn{position:absolute;right:8px;top:8px;margin:0}
+.lc-any{align-self:flex-start;margin:14px 0 0}
+@media (max-width:760px){.lc-row{grid-template-columns:1fr;gap:8px}.lc-of.metal,.lc-of.scene{grid-template-columns:repeat(2,1fr)}.lc-two{grid-template-columns:1fr}}

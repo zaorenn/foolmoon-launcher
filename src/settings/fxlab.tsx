@@ -20,7 +20,7 @@ function watch(f: (now: number) => void) {
   return () => { seen.delete(f); if (!seen.size) { clearInterval(clock); clock = 0; } };
 }
 
-function Pic({ draw, sound, fx, wide }: { draw: Draw; sound: (t: number) => number; fx: Fx; wide?: boolean }) {
+export function Pic({ draw, sound, fx, wide }: { draw: Draw; sound: (t: number) => number; fx: Fx; wide?: boolean }) {
   const cv = useRef<HTMLCanvasElement>(null), full = useAnim() === 'full', of = useRef(draw);
   of.current = draw;
   useEffect(() => {

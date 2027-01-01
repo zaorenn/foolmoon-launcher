@@ -1,16 +1,10 @@
 /* Settings ▸ Luna (luna.tsx) */
-.lunap{display:flex;flex-direction:column;gap:22px;max-width:640px}
+.lunap{display:flex;flex-direction:column;gap:30px;max-width:720px}
 .luna-top{display:flex;align-items:center;gap:22px}
 .luna-top p{margin:6px 0 0;color:var(--ink2);font-size:var(--f4);line-height:1.45}
 .luna-top .luna-say{margin:0;color:var(--ink);font-size:21px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
 .luna-top .luna-is{font-size:var(--f3)}
 .luna-top .luna-is.on{color:var(--acc2);font-weight:600}
-.luna-parts{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.luna-parts li{display:flex;align-items:center;gap:14px;padding:13px 2px;border-bottom:1px solid var(--line)}
-.luna-parts li>svg{flex:none;color:var(--acc2)}
-.luna-parts span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.luna-parts b{font-weight:600}
-.luna-parts small{color:var(--ink2);font-size:var(--f3)}
 .luna-code{display:flex;flex-direction:column;gap:9px}
 .luna-code label,.luna-code>b{font-weight:600}
 .luna-code p{margin:0;color:var(--ink2);font-size:var(--f3);line-height:1.5}
@@ -19,6 +13,8 @@
 .luna-code input{flex:1;min-width:0;height:36px;padding:0 12px;border:0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);font:500 var(--f3) "Cascadia Mono",Consolas,monospace}
 .luna-made{display:block;padding:11px 13px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);font:500 12px/1.55 "Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere;user-select:text}
 .luna-said{margin:0;color:var(--ok)}
+/* what came of a press is in sight wherever the button was */
+.lunap>:is(.luna-said,.err){position:sticky;bottom:14px;z-index:2;margin:0;padding:12px 16px;border-radius:var(--r3);background:var(--float);box-shadow:var(--lift);font-size:var(--f3);line-height:1.45}
 .luna-model>span{flex-wrap:wrap}
 .luna-model .luna-has{color:var(--ink)}
 .luna-load{display:flex;flex-direction:column;gap:6px}
@@ -28,11 +24,15 @@
 .luna-load small{color:var(--ink2);font-size:var(--f3)}
 /* a small moon on what needs it */
 .lunamark{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:5px;border-radius:50%;background:var(--acc);color:var(--on-acc);vertical-align:-2px}
-.luna-buy{display:flex;flex-direction:column;gap:6px;margin:0 0 26px;padding:18px 20px;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-1)}
-.luna-buy>b{font-size:var(--f4);font-weight:600}
-.luna-buy p{margin:0;font-size:var(--f2);line-height:1.5;color:var(--ink2)}
 .luna-full{margin:0 0 18px;color:var(--ink2);font-size:var(--f3);line-height:1.5}
-.luna-buy>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-.luna-buy p.luna-launch{margin-top:4px;color:var(--ink)}
-.luna-buy .btn{margin:0;height:auto;min-height:40px;padding:9px 18px}
-.luna-buy .btn small{margin-left:8px;font-size:var(--f1,12px);opacity:.8}
+.luna-mine{display:flex;flex-direction:column;gap:6px;padding:18px 20px;border-radius:var(--r4);background:var(--bump);box-shadow:var(--raise-1)}
+.luna-mine>b{font-size:var(--f4);font-weight:600}
+.luna-mine p{margin:0;font-size:var(--f2);line-height:1.5;color:var(--ink2)}
+.luna-mine>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.luna-mine .btn{margin:0;height:auto;min-height:40px;padding:9px 18px}
+/* before paying, a week of it: as easy to find as the price */
+.luna-try{display:flex;align-items:center;gap:20px;padding:18px 20px;border-radius:var(--r4);background:var(--sunk);box-shadow:var(--sink-1)}
+.luna-try>div{flex:1;min-width:0}
+.luna-try b{font-size:var(--f4);font-weight:600}
+.luna-try p{margin:5px 0 0;color:var(--ink2);font-size:var(--f2);line-height:1.5}
+.luna-try .btn{flex:none;margin:0;height:42px;padding:0 20px;font-size:var(--fr)}

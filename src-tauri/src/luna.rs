@@ -48,6 +48,10 @@ struct Kept {
     back: u64,
     /// Open on as many PCs as one account may have, and not on this one.
     full: bool,
+    /// Days of Luna in all, up to when the server was asked.
+    days: u64,
+    /// Bought in the first month it was sold.
+    first: bool,
     /// When the server said so.
     asked: u64,
     /// The latest moment seen: a clock set back opens nothing again.
@@ -76,7 +80,15 @@ impl Kept {
     }
     fn said(user: &str, v: &Value, now: u64) -> Kept {
         let left = v["left"].as_u64().unwrap_or(0);
-        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, trial: v["trial"] == true, paid: v["paid"] == true, back: v["back"].as_u64().filter(|b| *b > 0).map_or(0, |b| now + b), full: v["full"] == true, asked: now, seen: now, ..Kept::default() }
+        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, trial: v["trial"] == true, paid: v["paid"] == true, back: v["back"].as_u64().filter(|b| *b > 0).map_or(0, |b| now + b), full: v["full"] == true, days: v["days"].as_u64().unwrap_or(0).min(36_500), first: v["first"] == true, asked: now, seen: now, ..Kept::default() }
+    }
+    /// Days of Luna up to `now`: what the server counted, and those gone by since while it was open.
+    fn lived(&self, user: &str, now: u64) -> u64 {
+        if user.is_empty() || self.user != user {
+            return 0;
+        }
+        let end = if self.forever { now } else { now.min(self.until) };
+        self.days + end.saturating_sub(self.asked) / DAY
     }
     /// Seconds left of what a code opened, for `user` at `now`.
     fn left(&self, user: &str, now: u64) -> u64 {
@@ -146,7 +158,7 @@ fn state() -> Value {
             k.seen = t;
         }
         let mine = !user.is_empty() && k.user == user;
-        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "trial": mine && k.trial, "paid": mine && k.paid, "back": if mine && k.paid { k.back.saturating_sub(t) } else { 0 }, "full": mine && k.full, "account": !user.is_empty(), "second": !user.is_empty() && people::second() })
+        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "trial": mine && k.trial, "paid": mine && k.paid, "back": if mine && k.paid { k.back.saturating_sub(t) } else { 0 }, "full": mine && k.full, "days": k.lived(&user, t), "first": mine && k.first, "card": card(&user), "account": !user.is_empty(), "second": !user.is_empty() && people::second() })
     })
 }
 
@@ -223,6 +235,15 @@ fn board(table: &[u8]) -> Option<&[u8]> {
         at = words.get(words.windows(2).position(|w| w == [0, 0])? + 2..)?;
     }
     None
+}
+/// The number of an account's own card, which its markings grow out of: eight digits of a hash, none of the account's own.
+fn card(user: &str) -> String {
+    if user.is_empty() {
+        return String::new();
+    }
+    let mut h = crate::updater::Sha256::new();
+    h.update(format!("FoolMoon card\n{user}").as_bytes());
+    h.hex()[..8].into()
 }
 /// What a pass is made out to: this PC for this account, as a hash that says nothing of either and is another one for every account.
 fn pc(user: &str) -> String {
@@ -484,6 +505,19 @@ mod tests {
         assert!(!made_up.clone().believed(&key, |_| "p1".into()).has("u1", t) && made_up.clone().believed("", |_| "p1".into()).has("u1", t));
         let mixed = Kept { word, sign: good, until: t + 900 * DAY, seen: t + DAY, ..made_up }.believed(&key, |_| "p1".into());
         assert!(!mixed.forever && mixed.seen == t + DAY && mixed.left("u1", t) == 6 * DAY);
+    }
+
+    #[test]
+    fn a_card_counts_the_days_it_was_open_and_is_one_s_own() {
+        let t = 1_800_000_000;
+        let k = Kept::said("u1", &json!({"left": 7 * DAY, "days": 40, "first": true, "paid": true}), t);
+        assert!(k.first);
+        // it goes on while it is open, and stands still afterwards
+        assert_eq!([t, t + 3 * DAY, t + 7 * DAY, t + 90 * DAY].map(|now| k.lived("u1", now)), [40, 43, 47, 47]);
+        assert_eq!((k.lived("u2", t), k.lived("", t), Kept::default().lived("", t)), (0, 0, 0));
+        let k = Kept::said("u1", &json!({"forever": true, "days": 10}), t);
+        assert_eq!(k.lived("u1", t + 5 * DAY), 15);
+        assert!(card("u1").len() == 8 && card("u1") == card("u1") && card("u1") != card("u2") && card("").is_empty());
     }
 
     #[test]
