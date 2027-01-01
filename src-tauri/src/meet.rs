@@ -404,7 +404,9 @@ fn squeeze(files: &mut [std::fs::File], len: usize, d: &Path) -> Result<(), Stri
 
 fn save(m: &Meet) -> Result<(), String> {
     let p = folder(&m.id)?.join("said.json");
-    crate::vault::write(&p, &serde_json::to_vec(m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    // (what was said in a call is never plain, as its messages are not)
+    let put = if m.call { crate::vault::write_sealed } else { crate::vault::write };
+    put(&p, &serde_json::to_vec(m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 fn load(id: &str) -> Option<Meet> {
     let p = folder(id).ok()?.join("said.json");
