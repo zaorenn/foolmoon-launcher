@@ -1006,3 +1006,19 @@ test('words typed in capitals on a Turkish keyboard, and the names people use fo
   await input.fill('color picker');
   await expect(page.getByRole('option').first()).toContainText('Pick a Color from the Screen');
 });
+
+test('clipboard history: two copied texts are held against each other', async ({ page }) => {
+  const of = (id: string, text: string, time: number) => ({ id, kind: 'text', text, files: [], w: 0, h: 0, app: 'Word', time, pinned: false, copies: 1 });
+  const w = await open(page, 'launcher', { size: SIZE, answers: { clip_list: [of('1', 'The meeting is at 3, in the hall', Date.now()), of('2', 'The meeting is at 4, in the small hall', Date.now() - 1000)] } });
+  await expect(async () => { await w.emit('launcher-open', 'clip'); await expect(page.locator('.chip')).toHaveText('Clipboard History', { timeout: 300 }); }).toPass();
+  await page.keyboard.press('Control+d');
+  await expect(page.getByText('Pick the other text')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.cmp del')).toHaveText(['3']);
+  await expect(page.locator('.cmp ins')).toHaveText(['4', 'small ']);
+  await page.screenshot({ path: test.info().outputPath('compare.png') });
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Control+d');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.cmp')).toHaveCount(0);
+});

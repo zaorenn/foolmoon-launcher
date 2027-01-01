@@ -127,6 +127,13 @@ fn current() -> u64 {
 
 /// Writes down a change of the running task.
 pub fn record(what: &str, op: Op) {
+    record_all(vec![(what.to_string(), op)]);
+}
+/// The same for many at once, written in one go.
+pub fn record_all(ops: Vec<(String, Op)>) {
+    if ops.is_empty() {
+        return;
+    }
     // (tests run side by side, and there is one journal)
     #[cfg(test)]
     if BY.guard().is_some_and(|t| t != std::thread::current().id()) {
@@ -139,7 +146,7 @@ pub fn record(what: &str, op: Op) {
             log.push(Entry { task, title, at: crate::notes::now(), ops: Vec::new() });
         }
         if let Some(e) = log.last_mut() {
-            e.ops.push((what.to_string(), op));
+            e.ops.extend(ops);
         }
     });
 }

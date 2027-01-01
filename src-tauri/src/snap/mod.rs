@@ -13,6 +13,9 @@
 //! | `dim.rs` | a screen that Windows makes darker, measured, so that pictures of it are not |
 //! | `draw.rs` | drawing over the live screen |
 //! | `marks.rs` | what friends point at on a shared screen |
+//! | `long.rs` | a page longer than the screen, scrolled and joined |
+//! | `spot.rs` | a place that is watched until it changes |
+//! | `mini.rs` | a window kept small and alive over the others |
 //! | `shots.rs` | the screenshots on this PC, found by what is written on them |
 
 mod card;
@@ -21,6 +24,8 @@ mod draw;
 pub(crate) mod film;
 mod hush;
 mod letters;
+mod long;
+mod mini;
 pub mod marks;
 mod over;
 pub mod read;
@@ -28,6 +33,7 @@ pub mod replay;
 mod scene;
 pub mod shots;
 mod signs;
+pub mod spot;
 pub(crate) mod sound;
 
 use crate::Lock;
@@ -87,12 +93,45 @@ fn run(app: &AppHandle, cmd: &str) {
             }
             return;
         }
+        "snap:mini" => {
+            scene::WHY.store(scene::KEEP, Relaxed);
+            Mode::Place
+        }
+        "snap:long" => {
+            scene::WHY.store(scene::LONG, Relaxed);
+            Mode::Place
+        }
+        _ if cmd == "snap:watch" || cmd.starts_with("snap:watch:") => return watch(app, cmd.strip_prefix("snap:watch:").unwrap_or_default().trim(), crate::waits::Then::Tell),
         "snap:text" => Mode::Text,
         "snap:color" => Mode::Color,
         _ => Mode::Area,
     };
-    match over::run(mode) {
+    did(app, over::run(mode));
+}
+
+/// A place on the screen is chosen and then watched until it changes, or until `word` stands there.
+pub fn watch(app: &AppHandle, word: &str, then: crate::waits::Then) {
+    scene::WHY.store(scene::WATCH, Relaxed);
+    match over::run(Mode::Place) {
+        over::Got::Place(at) => said(crate::waits::watch(spot::place(at), word, then).unwrap_or_else(|e| e), None),
+        // something else was taken instead
+        got => did(app, got),
+    }
+}
+
+fn did(app: &AppHandle, got: over::Got) {
+    match got {
         over::Got::Nothing => {}
+        over::Got::Place(at) if scene::WHY.load(Relaxed) == scene::LONG => match long::run(at) {
+            Some(pic) => taken(app, pic, "", ((at.left + at.right) / 2, (at.top + at.bottom) / 2)),
+            None => said(t("Burası kaymıyor", "This does not scroll"), None),
+        },
+        over::Got::Place(at) => {
+            tell(t("Sürükle, tekerlekle boyutla, çift tıkla git, sağ tıkla kapat", "Drag it, wheel to size, double click to go there, right click to close"));
+            if !mini::run(at) {
+                said(t("Orada bir pencere yok", "There is no window there"), None);
+            }
+        }
         over::Got::Picture { pic, app: from, at } => {
             let mid = (at.0 + pic.w / 2, at.1 + pic.h / 2);
             taken(app, pic, &from, mid);
@@ -135,6 +174,11 @@ pub fn snap_draw(app: AppHandle, on: marks::Shown) {
 
 fn busy() -> String {
     t("Pano şu an kullanılamıyor", "The clipboard is busy right now")
+}
+
+/// The same from elsewhere, without waiting for it to go.
+pub fn tell(s: String) {
+    std::thread::spawn(move || said(s, None));
 }
 
 /// A word next to the pointer, gone in a moment.

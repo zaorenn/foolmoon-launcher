@@ -199,6 +199,13 @@ it unused for 20 minutes, and it stops.
   `3pm london in tokyo`, `3pm london`, `150+20%`, `5'11"`, `2h 30m in minutes`.
 - Days: `days until christmas`, `100 days from now`, `today + 6 weeks`, `days between 1 march and 5 june`, `3 hours from now`,
   `age 15 march 1995`. In Turkish as people say it: `29 ekime kaç gün`, `1 marttan 5 hazirana kaç gün`.
+- A calculation page (`calculation page`, or a key of its own): `rent = $1200`, `groceries: $350`, `total`, `total + 20%`, worked
+  out line by line as you type, with names, units and exchange rates. It is there again the next time.
+- `y = x^2` or `y = sin x` draws the function beside the list: the wheel zooms, a drag moves it, the pointer reads values off it.
+- The open app's own buttons, tabs, links and menus, found by typing (**Search Buttons and Menus in the Open App**) and pressed
+  with Enter. Only you press there; MoonAgent has no way to it.
+- **Tidy the Downloads Folder**: pictures, documents, films, music, archives and programs each go to a folder of their own inside
+  Downloads. You see what goes where first, nothing is written over, and one press brings it all back.
 - Text jobs on the text selected in any app: `düzelt` (fix), `kısalt` (shorten), `resmi`
   (formal), `türkçe`, `ingilizce`, `özetle` (summarise), `açıkla` (explain). Enter writes the
   result over the selection. `yanıtla` (reply) writes an answer to a message you selected, ready
@@ -215,9 +222,11 @@ it unused for 20 minutes, and it stops.
   out by itself. Those who watch in a call see it, and a wobbly circle held still becomes a round one.
 - Screenshots the moment the keys are pressed, text copied from anything on the screen, and a list
   that finds a screenshot by the words on it. Windows reads the words, on this PC; no model does.
+- A screenshot longer than the screen (**Take a Long Screenshot**): choose what scrolls, and FoolMoon scrolls it to its end and joins
+  the whole page or list into one picture, with a fixed heading in it only once. Move the mouse to stop earlier.
 - Previews beside the results: folders, archives, documents, PDF pages, pictures, code and 3D models
   that turn under the pointer.
-- Clipboard history for text, links and images, with pinning, and an emoji picker in Turkish and
+- Clipboard history for text, links and images, with pinning, two copied texts compared word by word (Ctrl+D), and an emoji picker in Turkish and
   English.
 - Snippets that expand as you type in any app, and quicklinks that open a URL with whatever you
   type after them.
@@ -228,6 +237,11 @@ it unused for 20 minutes, and it stops.
   as the key that opens the search.
 - The waiting pocket: "when Blender is done, shut the PC down", "tell me when pixelfox comes online". It waits for a render, a
   download, a song, a friend, a message, the battery or your phone, and gives you a minute to stop it before the PC goes off.
+- It watches the screen for you too: choose a part of a window, and the notch says when it changes or when a word stands there, also
+  while the window lies behind others. `watch for done`, "tell me when the screen says finished", "when this changes, shut the PC down".
+  The picture stays in memory for that one look and is never kept or sent.
+- A window, or a part of one, kept small and live over everything else (**Keep a Window Small and Live**): drag it, size it with the
+  wheel, double click to go to the real one, right click to close.
 - System commands: lock, sleep, restart, shut down, sign out, empty the Recycle Bin, dark mode,
   volume (`vol 40`) and media keys.
 - Timers (`timer 10m tea`) that count down in the notch and speak when they finish, and focus

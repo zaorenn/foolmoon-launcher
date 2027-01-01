@@ -1028,6 +1028,27 @@ const KEYS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// Windows and pages of FoolMoon's own, by the command that opens them.
+const OWN_PAGES: &[(&str, &[&str])] = &[
+    (
+        "snap:long",
+        &[
+            "uzun ekran goruntusu al", "uzun ekran goruntusu", "kaydirmali ekran goruntusu al", "kaydirarak ekran goruntusu al", "tum sayfanin goruntusunu al", "sayfanin tamaminin goruntusunu al", "butun sayfanin goruntusunu al",
+            "take a long screenshot", "long screenshot", "take a scrolling screenshot", "scrolling screenshot", "screenshot the whole page", "capture the whole page",
+        ],
+    ),
+    (
+        "snap:mini",
+        &["bir pencereyi kucuk ve canli tut", "1 pencereyi kucuk ve canli tut", "pencereyi kucuk ve canli tut", "bu pencereyi kucuk ve canli tut", "pencerenin kucugunu ustte tut", "kucuk canli pencere ac", "keep a window small and live", "keep a small live window", "keep a small copy of a window on top"],
+    ),
+    ("sheet", &["hesap sayfasini ac", "hesap sayfasi ac", "hesap sayfasi", "open the calculation page", "open calculation page", "calculation page"]),
+    ("controls", &["bu uygulamada dugme ara", "uygulamada dugme ara", "dugme ara", "menulerde ara", "search the buttons of this app", "find a button in this app", "search the menus", "find a button"]),
+    (
+        "tidy",
+        &["indirilenleri duzenle", "indirilenleri duzenler misin", "indirilenlerimi duzenle", "indirilenler klasorunu duzenle", "indirilenleri topla", "indirilenler klasorunu topla", "indirilenleri toparla", "tidy downloads", "tidy up downloads", "tidy downloads folder", "clean up downloads folder", "organize downloads"],
+    ),
+];
+
 /// What is asked of a paired device, by the word `phone::asked` knows it by; true: of the other PC.
 const DEVICE_ASKS: &[(&str, bool, &[&str])] = &[
     (
@@ -1120,7 +1141,7 @@ fn said_intent(t: &[String]) -> Option<Intent> {
     if let Some(open) = last_download_asked(s) {
         return Some(Intent::LastDownload(open));
     }
-    if let Some((k, _)) = KEYS.iter().find(|(_, l)| l.contains(&s)) {
+    if let Some((k, _)) = KEYS.iter().chain(OWN_PAGES).find(|(_, l)| l.contains(&s)) {
         return Some(Intent::Keys(k));
     }
     win_page_asked(s).map(Intent::WinSettings)
@@ -1220,6 +1241,11 @@ fn win_page(key: &str, tr: bool) -> (&'static str, String, String, String) {
 fn keys_said(combo: &str, tr: bool) -> (String, String, String) {
     let t = |a: &str, b: &str| if tr { a.to_string() } else { b.to_string() };
     match combo {
+        "snap:long" => (t("Uzun ekran görüntüsü", "Long screenshot"), t("Kayan yeri seç; sonuna kadar kaydırıp tek resim yaparım.", "Choose what scrolls; I scroll it to its end and make one picture of it."), t("Bir sayfayı kaydırıp tek resim yapar", "Scrolls a page and makes one picture of it")),
+        "snap:mini" => (t("Küçük canlı pencere", "Small live window"), t("Küçük kalacak yeri seç.", "Choose what to keep in sight."), t("Bir pencereyi küçük ve canlı tutar", "Keeps a window small and live")),
+        "sheet" => (t("Hesap sayfası", "Calculation page"), t("Hesap sayfası açık.", "The calculation page is open."), t("Hesap sayfasını açar", "Opens the calculation page")),
+        "controls" => (t("Düğmeler", "Buttons"), t("Aradığın düğmeyi yaz.", "Type the button you look for."), t("Öndeki uygulamanın düğmelerinde arar", "Searches the buttons of the app in front")),
+        "tidy" => (t("İndirilenler", "Downloads"), t("Neyin nereye gideceği ekranda; onaylarsan yerleştiririm.", "What goes where is on the screen; I put it away when you say so."), t("İndirilenleri türüne göre yerleştirir, önce gösterir", "Puts Downloads in order by kind, shown first")),
         "win+d" => (t("Masaüstü", "Desktop"), t("Masaüstü gösterildi.", "Here's the desktop."), t("Masaüstünü gösterir (Win+D)", "Shows the desktop (Win+D)")),
         "screen-off" => (t("Ekran", "Screen"), t("Ekran kapanıyor; fareyi oynatınca açılır.", "The screen goes off; move the mouse and it is back."), t("Ekranı kapatır, bilgisayar çalışmaya devam eder", "Turns the screen off; the PC goes on")),
         "win+shift+r" => (
@@ -3408,6 +3434,10 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
                 crate::fg::restore();
                 std::thread::sleep(std::time::Duration::from_millis(180));
             }
+            if known_command(combo) {
+                crate::run_command(crate::moon::app()?, combo);
+                return Some((title, Ok(said)));
+            }
             let done = if combo == "screen-off" { crate::system::run(combo) } else { crate::computer::hotkey(combo) };
             (title, done.map(|_| said))
         }
@@ -3445,7 +3475,7 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
     const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out", "desktop", "tasks", "screen-off"];
-    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "meet", "meets", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:last", "snap:last5", "snap:draw"];
+    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "meet", "meets", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:last", "snap:last5", "snap:draw", "snap:watch", "snap:mini", "snap:long", "sheet", "controls", "tidy"];
     id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || id.starts_with("desk:") || VIEWS.contains(&id)
 }
 
@@ -3818,6 +3848,9 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
             ("Üstte tutmak, uyanık tutmak", "Keeping on top, keeping awake", &["bu pencereyi üstte tut", "bilgisayarı iki saat uyanık tut", "artık uyuyabilirsin"], &["keep this window on top", "keep the PC awake for 2 hours", "you can sleep now"]),
             ("Yeniden başlatma, kapatma, uyku (önce sorar)", "Restart, shut down, sleep (asks first)", &["bilgisayarı yeniden başlat", "bilgisayarı kapat", "bilgisayarı uyku moduna al"], &["restart the computer", "shut down the computer", "put the computer to sleep"]),
             ("Windows ayarları", "Windows settings", &["bluetooth'u aç", "wifi'yi kapat", "rahatsız etme modunu aç", "parlaklığı artır", "gece ışığını aç"], &["turn on bluetooth", "turn off wifi", "turn on do not disturb", "brightness up", "turn on night light"]),
+            ("Uzun görüntü, küçük pencere, düğmeler", "Long screenshots, small windows, buttons", &["uzun ekran görüntüsü al", "bir pencereyi küçük ve canlı tut", "bu uygulamada düğme ara"], &["take a long screenshot", "keep a window small and live", "find a button in this app"]),
+            ("Hesap sayfası, İndirilenler", "Calculation page, Downloads", &["hesap sayfasını aç", "indirilenleri düzenle"], &["open the calculation page", "tidy my downloads"]),
+            ("Ekranın bir yerini gözlemek", "Watching a part of the screen", &["burası değişince haber ver", "ekranda tamamlandı yazınca haber ver"], &["tell me when this changes", "tell me when the screen says finished"]),
             ("Ekran görüntüsü ve listeler", "Screenshot and lists", &["ekran görüntüsü al", "ekrana çiz", "notlarımı oku", "yapılacaklar listemde ne var", "hangi uygulamalar açık"], &["take a screenshot", "draw on the screen", "read my notes", "what's on my to-do list", "what apps are open"]),
         ],
     ),
@@ -4285,6 +4318,10 @@ mod tests {
             // each says what it does itself, and only the capture speaks of the snipping tool
             assert_eq!(keys_said(k, false).0 == "Screenshot", k == "win+shift+s", "{s}");
         }
+        for (s, k) in [("uzun ekran görüntüsü al", "snap:long"), ("take a long screenshot", "snap:long"), ("Bu uygulamada düğme ara", "controls"), ("indirilenleri düzenler misin", "tidy"), ("tidy up my downloads", "tidy"), ("hesap sayfasını aç", "sheet"), ("keep a window small and live", "snap:mini")] {
+            assert_eq!(parse(s), Some(Intent::Keys(k)), "{s}");
+        }
+        assert!(OWN_PAGES.iter().all(|(k, _)| known_command(k) && keys_said(k, false).0 != "Screenshot"));
         for (s, a) in [
             ("bilgisayarı yeniden başlat", "restart"), ("restart the computer", "restart"), ("bilgisayarı kapat", "shutdown"), ("shut down the computer", "shutdown"),
             ("bilgisayarı uyku moduna al", "sleep"), ("put the computer to sleep", "sleep"), ("oturumu kapat", "sign-out"),

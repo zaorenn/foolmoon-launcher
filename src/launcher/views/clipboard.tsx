@@ -5,6 +5,7 @@ import { loose } from '../../ui/text';
 import { daysAgo } from '../../ui/time';
 import { Split, Dropdown, type Item } from './split';
 import type { Act } from '../menu';
+import { diff } from '../diff';
 import * as i18n from '../../i18n/launcher/views/clipboard';
 
 const L = lang();
@@ -13,6 +14,7 @@ const T = i18n.T[L];
 const norm = loose;
 /** How much of a long text the preview draws: all of a copied log froze the launcher. */
 const PREVIEW = 20_000;
+const words = (c: Clip) => c.kind === 'text' || c.kind === 'code' || c.kind === 'link';
 const countChars = (s: string) => { let n = 0; for (const _ of s) n++; return n; };
 const countWords = (s: string) => { let n = 0; for (const _ of s.matchAll(/\S+/g)) n++; return n; };
 const icon: Record<string, string> = { text: 'doc', link: 'link', code: 'term', color: 'palette', image: 'app', files: 'doc' };
@@ -26,6 +28,8 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
   const [kind, setKind] = useState('all');
   const [img, setImg] = useState<Record<string, string>>({});
   const [armed, setArmed] = useState(false);
+  // the text the others are held against
+  const [mark, setMark] = useState('');
   const load = () => clip.list().then(setItems);
   // while paused nothing copied is kept: for passwords, or a screen share
   const [until, setUntil] = useState(0);
@@ -69,6 +73,7 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
       { id: 'copy', title: T.copy, icon: 'copy', keys: ['Ctrl', '↵'], run: () => { clip.copy(c.id).then(hide, failed); } },
     ];
     if (c.kind === 'link') a.push({ id: 'open', title: T.openLink, icon: 'ext', keys: ['Ctrl', 'O'], run: () => { api.open(/^https?:/.test(c.text.trim()) ? c.text.trim() : 'https://' + c.text.trim()); hide(); } });
+    if (words(c)) a.push({ id: 'diff', title: mark === c.id ? T.diffEnd : T.diff, icon: 'tune', keys: ['Ctrl', 'D'], run: () => { setMark(mark === c.id ? '' : c.id); setNote(mark === c.id ? '' : T.diffNow); } });
     if (c.kind === 'image') a.push({ id: 'ocr', title: T.ocr, icon: 'doc', keys: ['Ctrl', 'T'], run: () => readText(c) });
     if (c.kind === 'files') a.push(
       { id: 'open', title: T.openFile, icon: 'ext', keys: ['Ctrl', 'O'], run: () => { api.open(c.files[0]); hide(); } },
@@ -88,7 +93,7 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
     section: c.pinned ? T.pinned : dayOf(c.time),
     icon: c.kind === 'color' ? <span className="ic sw" style={{ background: c.text.trim() }} /> : <span className="ic glyph"><Ic n={icon[c.kind]} sw={1.8} /></span>,
     title: titleOf(c),
-    accessory: c.pinned ? <Ic n="star" sw={1.8} size={12} /> : undefined,
+    accessory: c.id === mark ? <Ic n="tune" sw={1.8} size={12} /> : c.pinned ? <Ic n="star" sw={1.8} size={12} /> : undefined,
     acts: actsFor(c),
   }));
 
@@ -100,6 +105,7 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
   const detail = (it: Item) => {
     const c = items.find(x => x.id === it.key);
     if (!c) return null;
+    const held = mark !== c.id && words(c) ? items.find(x => x.id === mark) : undefined;
     const meta: [string, string][] = [[T.source, c.app || '—'], [T.type, ({ text: T.text, link: T.link, code: T.code, color: T.color, image: T.image, files: T.files } as Record<string, string>)[c.kind]]];
     if (c.kind === 'text' || c.kind === 'link' || c.kind === 'code') meta.push([T.chars, String(countChars(c.text))], [T.words, String(countWords(c.text))]);
     if (c.kind === 'image') meta.push([T.size, `${c.w}×${c.h}`]);
@@ -108,7 +114,8 @@ export function ClipboardView({ onBack, hide }: { onBack: () => void; hide: () =
     return (
       <>
         <div className="pv">
-          {c.kind === 'image' ? (img[c.id] ? <img src={img[c.id]} alt="" /> : null)
+          {held ? <pre className="code cmp">{(held.text === c.text ? [{ t: 'same', s: T.diffSame }] : diff(held.text.slice(0, PREVIEW), c.text.slice(0, PREVIEW))).map((p, i) => p.t === 'in' ? <ins key={i}>{p.s}</ins> : p.t === 'out' ? <del key={i}>{p.s}</del> : p.s)}</pre>
+            : c.kind === 'image' ? (img[c.id] ? <img src={img[c.id]} alt="" /> : null)
             : c.kind === 'color' ? <div className="swatch" style={{ background: c.text.trim() }}><span>{c.text.trim()}</span></div>
             : c.kind === 'files' ? <ul className="flist">{c.files.map(f => <li key={f}><Ic n="doc" sw={1.7} size={14} />{f}</li>)}</ul>
             : <pre className={c.kind === 'code' ? 'code' : undefined}>{c.text.length > PREVIEW ? c.text.slice(0, PREVIEW) + ' …' : c.text}</pre>}

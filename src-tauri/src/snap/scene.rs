@@ -21,11 +21,18 @@ pub enum Mode {
     Color,
     /// A part of the screen, a window, or all of it, as a film.
     Film,
+    /// A part of the screen or a window that is watched, kept small and alive, or scrolled; `WHY` says which.
+    Place,
 }
+/// What the place being chosen is for: to be watched, kept in sight, or taken whole while it is scrolled.
+pub const WATCH: u8 = 0;
+pub const KEEP: u8 = 1;
+pub const LONG: u8 = 2;
+pub static WHY: AtomicU8 = AtomicU8::new(WATCH);
 impl Mode {
     /// Something with edges is being taken.
     fn cuts(self) -> bool {
-        matches!(self, Mode::Area | Mode::Film)
+        matches!(self, Mode::Area | Mode::Film | Mode::Place)
     }
 }
 
@@ -48,6 +55,7 @@ pub enum Do {
     Close,
     Take { at: Rect, app: String },
     Film(Rect),
+    Place(Rect),
     /// Text for the clipboard; the scene stays.
     Copy(String),
     /// Text for the clipboard, and that was it: a colour, or words copied with a key.
@@ -311,7 +319,7 @@ impl Scene {
                     self.mark(Rect::new(p.0 - 1., p.1 - 1., 2., 2.).grow(170. * k));
                 }
             }
-            Mode::Area | Mode::Film => {
+            Mode::Area | Mode::Film | Mode::Place => {
                 if let Some(d) = self.down {
                     if !self.drag && (d.0 - x).hypot(d.1 - y) > 4. * k {
                         self.drag = true;
@@ -371,7 +379,7 @@ impl Scene {
                 let c = self.color();
                 self.out.push_back(Do::Last(written(c), Some(c)));
             }
-            Mode::Area | Mode::Film => self.down = Some(self.ptr),
+            Mode::Area | Mode::Film | Mode::Place => self.down = Some(self.ptr),
             Mode::Text => {
                 self.unpick();
                 self.on = self.screen();
@@ -394,7 +402,7 @@ impl Scene {
         let Some(d) = self.down.take() else { return };
         let drag = std::mem::take(&mut self.drag);
         match self.mode {
-            Mode::Area | Mode::Film => {
+            Mode::Area | Mode::Film | Mode::Place => {
                 let (at, app) = if drag && self.lit.w >= 3. && self.lit.h >= 3. { (self.lit, self.app_at(&self.lit)) } else { self.target() };
                 self.take(at, app);
             }
@@ -442,7 +450,11 @@ impl Scene {
         self.take(at, String::new());
     }
     fn take(&mut self, at: Rect, app: String) {
-        self.out.push_back(if self.mode == Mode::Film { Do::Film(at) } else { Do::Take { at, app } });
+        self.out.push_back(match self.mode {
+            Mode::Film => Do::Film(at),
+            Mode::Place => Do::Place(at),
+            _ => Do::Take { at, app },
+        });
     }
 
     /// The wheel: another way to write the colour.
@@ -504,7 +516,7 @@ impl Scene {
         let k = self.k();
         let mut moving = false;
         let light = match self.mode {
-            Mode::Area | Mode::Film => 0.5,
+            Mode::Area | Mode::Film | Mode::Place => 0.5,
             Mode::Text => 0.4,
             Mode::Color => 1.,
         };
@@ -582,6 +594,9 @@ impl Scene {
             Mode::Color => t("Rengi kopyalamak için tıkla", "Click to copy the colour"),
             Mode::Text => t("Yazının üstünde sürükle", "Drag over the words"),
             Mode::Film => t("Filme alınacak yeri seç", "Choose what to record"),
+            Mode::Place if WHY.load(Ordering::Relaxed) == KEEP => t("Küçük kalacak yeri seç", "Choose what to keep in sight"),
+            Mode::Place if WHY.load(Ordering::Relaxed) == LONG => t("Kayan yeri seç; fareyi oynatınca biter", "Choose what scrolls; moving the mouse ends it"),
+            Mode::Place => t("Gözlenecek yeri seç", "Choose what to watch"),
         }
     }
     fn hint(&self) -> String {
@@ -604,7 +619,7 @@ impl Scene {
     fn lay_bar(&mut self) {
         let s = self.screens[self.screen()];
         let k = s.k;
-        let hint = [Mode::Area, Mode::Text, Mode::Color, Mode::Film].map(|m| self.width(&Scene::hints(m), 13. * k, 400)).into_iter().fold(0., f32::max);
+        let hint = [Mode::Area, Mode::Text, Mode::Color, Mode::Film, Mode::Place].map(|m| self.width(&Scene::hints(m), 13. * k, 400)).into_iter().fold(0., f32::max);
         let cells = (BAR_CELL * 6. + 5. * 2. + 14. * 2.) * k;
         // on a narrow screen the words on it give way, never the buttons
         let w = cells + hint.min((s.at.w - 24. * k - cells).max(0.));
@@ -683,7 +698,7 @@ impl Scene {
     pub fn paint(&self, c: &mut Canvas, time: f32) {
         c.dimmed(&self.pic, (self.light * 256.) as u32);
         match self.mode {
-            Mode::Area | Mode::Film => self.paint_area(c),
+            Mode::Area | Mode::Film | Mode::Place => self.paint_area(c),
             Mode::Text => self.paint_words(c),
             Mode::Color => {}
         }
@@ -723,7 +738,7 @@ impl Scene {
         let out = r.grow(1.5 * k);
         c.relief(&out, rad + 1.5 * k, &[Shade { inset: false, x: 0., y: 3., blur: 18., color: Color::BLACK.with_alpha(0.4 * self.lit_a as f64) }], k);
         // what will be a film is framed in red
-        let rim = if self.mode == Mode::Film { self.look.tokens.accent } else { Color::WHITE };
+        let rim = if matches!(self.mode, Mode::Film | Mode::Place) { self.look.tokens.accent } else { Color::WHITE };
         c.ring(&out, rad + 1.5 * k, 1.5 * k, rim.with_alpha(0.95 * self.lit_a as f64));
         if !self.drag {
             return;

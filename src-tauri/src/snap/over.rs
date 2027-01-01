@@ -48,6 +48,8 @@ pub enum Got {
     Picture { pic: Pic, app: String, at: (i32, i32) },
     /// This part of the desktop is to be filmed.
     Film(RECT),
+    /// This one is to be watched, or kept in sight.
+    Place(RECT),
     Text(String, Option<Color>),
     Search(String),
     Open(String),
@@ -287,6 +289,12 @@ unsafe fn show(mode: Mode) -> Option<Got> {
     Some(got)
 }
 
+/// A part of the picture as it lies on the desktop.
+fn whole(at: &Rect, o: (i32, i32)) -> RECT {
+    let (l, t) = (o.0 + at.x.round() as i32, o.1 + at.y.round() as i32);
+    RECT { left: l, top: t, right: l + at.w.round() as i32, bottom: t + at.h.round() as i32 }
+}
+
 type Words = (usize, Result<read::Page, String>);
 type Dim = Vec<([i32; 4], super::dim::Left)>;
 
@@ -331,10 +339,8 @@ unsafe fn turn(hwnd: HWND, o: (i32, i32), t0: Instant) -> Got {
                     let pic = STATE.with_borrow(|s| s.as_ref().and_then(|s| s.scene.pic.crop(&at)));
                     return pic.map_or(Got::Nothing, |pic| Got::Picture { pic, app, at: (o.0 + at.x as i32, o.1 + at.y as i32) });
                 }
-                Do::Film(at) => {
-                    let (l, t) = (o.0 + at.x.round() as i32, o.1 + at.y.round() as i32);
-                    return Got::Film(RECT { left: l, top: t, right: l + at.w.round() as i32, bottom: t + at.h.round() as i32 });
-                }
+                Do::Film(at) => return Got::Film(whole(&at, o)),
+                Do::Place(at) => return Got::Place(whole(&at, o)),
                 Do::Copy(s) => {
                     crate::snippets::set_clipboard(&s);
                 }
@@ -480,7 +486,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             with(&mut |s| b.take().into_iter().flatten().for_each(|(at, l)| s.scene.lift(at, l)));
         }
         WM_MODE => with(&mut |s| {
-            let m = [Mode::Area, Mode::Text, Mode::Color, Mode::Film][wp.0.min(3)];
+            let m = [Mode::Area, Mode::Text, Mode::Color, Mode::Film, Mode::Place][wp.0.min(4)];
             if s.scene.mode() == m {
                 s.done = true;
             } else {
@@ -590,6 +596,7 @@ mod tests {
         // C while taking a part: a colour instead
         assert!(matches!(drive(Mode::Area, &[b'C' as u16, 0x0D]), Got::Text(_, Some(_))));
         assert!(matches!(drive(Mode::Area, &[0x0D]), Got::Picture { pic, .. } if pic.w > 100));
+        assert!(matches!(drive(Mode::Place, &[0x0D]), Got::Place(r) if r.right - r.left > 100));
         assert!(matches!(drive(Mode::Film, &[0x0D]), Got::Film(r) if r.right - r.left > 100));
         // a word that something was copied goes by itself, and a pinned picture when it is told to
         std::thread::scope(|s| {

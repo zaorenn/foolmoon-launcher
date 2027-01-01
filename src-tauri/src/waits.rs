@@ -47,6 +47,8 @@ pub enum When {
     Offline,
     /// The paired phone is near again.
     Phone,
+    /// A place on the screen changes, or `word` stands there (`snap/spot.rs`).
+    Spot { hwnd: i64, at: [i32; 4], word: String },
     /// The clock: unix ms, and how much before it begins (the PC goes off at the minute that was said, after its last call).
     Time { at: u64, early: u64 },
 }
@@ -88,6 +90,8 @@ pub enum What {
     Net,
     Offline,
     Phone,
+    /// A place that is still to be chosen: until it changes (""), or until this stands there.
+    Spot(String),
     Time(u64),
 }
 
@@ -105,6 +109,11 @@ const ENDS: &[(&str, &[&str])] = &[
     ("write", &["yazinca", "yazdiginda", "yazdigi zaman", "mesaj atinca", "mesaj attiginda", "mesaj gonderince", "mesaj yazinca", "cevap verince", "cevap yazinca"]),
     ("at", &["olunca", "oldugunda", "dusunce", "dustugunde", "ulasinca", "ulastiginda", "gelince", "geldiginde"]),
     ("full", &["dolunca", "doldugunda"]),
+    ("changed", &["degisince", "degistiginde", "degistigi zaman"]),
+];
+const PLACES: &[&str] = &[
+    "burasi", "bura", "ekran", "ekranim", "ekranda bir sey", "ekranda bir yer", "ekranin bir yeri", "ekrandaki bir yer", "burada bir sey", "buradaki", "sayfa", "bu sayfa", "here", "this", "this place", "this spot", "the screen", "my screen", "screen", "something here",
+    "something on the screen", "something on my screen", "a part of the screen", "part of the screen", "this page", "the page",
 ];
 const WORK: &[&str] = &["render", "export", "disa aktarma", "derleme", "build", "isleme", "donusturme", "sikistirma", "kurulum", "yukleme", "hesaplama", "is"];
 const LOADS: &[&str] = &["indirme", "indirmeler", "indirmem", "indirmelerim", "download", "downloads", "the download", "the downloads", "my download", "my downloads", "dosya", "oyun"];
@@ -139,6 +148,7 @@ pub fn meant(text: &str) -> Option<Ask> {
         What::Closed(n) => What::Closed(n.into_iter().map(typed).collect()),
         What::Quiet(n) => What::Quiet(n.into_iter().map(typed).collect()),
         What::Message(who) if !who.is_empty() => What::Message(titled(&typed(who))),
+        What::Spot(word) if !word.is_empty() => What::Spot(typed(word)),
         w => w,
     };
     let then = then.or_else(|| {
@@ -189,6 +199,7 @@ const ENDS_EN: &[(&str, &[&str])] = &[
     ("come", &[" comes online", " is online", " is back", " comes back", " is here", " connects", " gets online", " is back online", " comes on"]),
     ("write", &[" writes", " messages", " texts", " replies", " answers", " writes to"]),
     ("full", &[" is full", " is charged", " is fully charged"]),
+    ("changed", &[" changes", " has changed"]),
 ];
 
 /// "tell me when <thing> <ends>", "when <thing> <ends>, <what to do>", "<what to do> when <thing> <ends>".
@@ -209,6 +220,12 @@ fn english(low: &str) -> Option<(What, Option<Then>, String)> {
     };
     let e = event.trim_end_matches('.').trim();
     let e = e.strip_suffix(" me").unwrap_or(e);
+    // "the screen says done"
+    let word = ["the screen says ", "my screen says ", "the page says ", "it says "].iter().find_map(|w| e.strip_prefix(w)).filter(|w| w.chars().count() >= 2);
+    if let Some(w) = word {
+        let tell = TELL_EN.contains(&act.as_str());
+        return (tell || !act.is_empty()).then(|| (What::Spot(w.to_string()), tell.then_some(Then::Tell), act));
+    }
     let hit = ENDS_EN.iter().flat_map(|(k, l)| l.iter().map(move |w| (*k, *w))).filter_map(|(k, w)| e.strip_suffix(w).map(|t| (k, t))).min_by_key(|(_, t)| t.len());
     let what = match hit {
         Some((k, t)) => thing_of(k, t.trim())?,
@@ -258,6 +275,9 @@ fn thing_of(kind: &str, thing: &str) -> Option<What> {
         return None; // "10 dakika bitince" is a timer's
     }
     match kind {
+        "changed" => is(PLACES).then(|| What::Spot(String::new())),
+        // "ekranda tamamlandı yazınca"
+        "write" if ["ekranda ", "ekranimda ", "burada ", "sayfada "].iter().any(|p| thing.starts_with(p)) => thing.split_once(' ').map(|(_, w)| What::Spot(w.to_string())),
         "gone" if is(NETS) => Some(What::Offline),
         // ("when the file is down")
         "gone" if is(LOADS) || matches!(thing, "the file" | "my file") => Some(What::Download),
@@ -366,6 +386,8 @@ pub fn said_when(w: &When) -> String {
         When::Net => t("İnternet gelince", "When the internet is back"),
         When::Offline => t("İnternet gidince", "When the internet goes down"),
         When::Phone => t("Telefonun gelince", "When your phone is near"),
+        When::Spot { word, .. } if word.is_empty() => t("Seçtiğin yer değişince", "When the place you chose changes"),
+        When::Spot { word, .. } => t(&format!("Seçtiğin yerde “{word}” yazınca"), &format!("When the place you chose says “{word}”")),
         When::Time { at, .. } => match crate::intent::local_text(*at).rsplit_once(' ') {
             None => t(&format!("Saat {} olunca", crate::intent::local_text(*at)), &format!("At {}", crate::intent::local_text(*at))),
             Some((day, hm)) => t(&format!("{} {hm} olunca", titled(day)), &format!("{} at {hm}", titled(day))),
@@ -399,6 +421,9 @@ fn said_done(w: &When, more: &str) -> String {
         When::Net => t("İnternet geldi", "The internet is back"),
         When::Offline => t("İnternet gitti", "The internet is down"),
         When::Phone => t("Telefonun geldi", "Your phone is near"),
+        When::Spot { .. } if !more.is_empty() => t("Gözlediğim pencere kapandı", "The window I watched was closed"),
+        When::Spot { word, .. } if word.is_empty() => t("Gözlediğim yer değişti", "The place I watched has changed"),
+        When::Spot { word, .. } => t(&format!("Ekranda “{word}” yazıyor"), &format!("The screen says “{word}”")),
         When::Time { at, early: 0 } => t(&format!("Saat {}", crate::intent::local_text(*at)), &format!("It's {}", crate::intent::local_text(*at))),
         When::Time { at, .. } => t(&format!("Saat {} oluyor", crate::intent::local_text(*at)), &format!("It's almost {}", crate::intent::local_text(*at))),
     }
@@ -418,6 +443,8 @@ struct Seen {
     work: Option<(u64, u64)>,
     peak: f64,
     hard: u8,
+    /// How the watched place looked at the first look.
+    print: Vec<u8>,
 }
 
 struct Held {
@@ -488,6 +515,7 @@ fn kind(w: &When) -> &'static str {
         When::Battery { .. } => "battery",
         When::Net | When::Offline => "net",
         When::Phone => "phone",
+        When::Spot { .. } => "spot",
         When::Time { .. } => "time",
     }
 }
@@ -581,6 +609,8 @@ fn settle(w: What) -> Option<Result<When, String>> {
         What::Offline => sure(When::Offline),
         What::Phone if near(&crate::phone::phone_state()) => Some(Err(t("Telefonun zaten yanında.", "Your phone is near already."))),
         What::Phone => sure(When::Phone),
+        // `run` has the place chosen first
+        What::Spot(_) => None,
         What::Time(at) => sure(When::Time { at, early: 0 }),
     }
 }
@@ -696,6 +726,8 @@ struct Look {
     power: Option<(u8, bool)>,
     net: bool,
     phone: bool,
+    /// The watched places that could be seen.
+    spots: Vec<(When, crate::snap::spot::Saw)>,
 }
 
 fn look(all: &[When], loads: &mut Loads) -> Look {
@@ -730,6 +762,7 @@ fn look(all: &[When], loads: &mut Loads) -> Look {
     }
     l.net = has(|w| matches!(w, When::Net | When::Offline)) && online();
     l.phone = has(|w| matches!(w, When::Phone)) && near(&crate::phone::phone_state());
+    l.spots = all.iter().filter_map(|w| if let When::Spot { hwnd, at, word } = w { Some((w.clone(), crate::snap::spot::look(*hwnd, *at, word)?)) } else { None }).collect();
     l
 }
 
@@ -785,6 +818,20 @@ fn over(w: &When, s: &mut Seen, l: &Look) -> bool {
         When::Net => l.net,
         When::Offline => twice(s, !l.net),
         When::Phone => l.phone,
+        When::Spot { word, .. } => {
+            let Some((_, saw)) = l.spots.iter().find(|(x, _)| x == w) else { return false };
+            if saw.gone {
+                return true;
+            }
+            if !word.is_empty() {
+                return saw.says;
+            }
+            // (a window that was made larger shows another part: it begins anew)
+            if !crate::snap::spot::same_size(&s.print, &saw.print) {
+                s.print.clone_from(&saw.print);
+            }
+            twice(s, crate::snap::spot::differs(&s.print, &saw.print))
+        }
         When::Time { at, early } => l.now + early >= *at,
     }
 }
@@ -814,15 +861,17 @@ fn go() {
                 }
                 let yes = over(&h.w.when, &mut h.seen, &l);
                 if yes {
-                    due.push(h.w.clone());
+                    let gone = l.spots.iter().any(|(w, s)| s.gone && *w == h.w.when);
+                    due.push((h.w.clone(), if gone { "gone" } else { "" }));
                 }
                 !yes
             });
             if old || !due.is_empty() {
                 changed();
             }
-            for w in due {
-                happened(w, "");
+            for (w, more) in due {
+                // what was to follow the word does not follow the window being closed
+                happened(if more.is_empty() { w } else { Wait { then: Then::Tell, ..w } }, more);
             }
             std::thread::sleep(LOOK);
         }
@@ -968,6 +1017,7 @@ pub fn says(a: &Ask) -> String {
         What::Net => said_when(&When::Net),
         What::Offline => said_when(&When::Offline),
         What::Phone => said_when(&When::Phone),
+        What::Spot(word) => said_when(&When::Spot { hwnd: 0, at: [0; 4], word: word.clone() }),
         What::Time(at) => said_when(&When::Time { at: *at, early: 0 }),
     };
     format!("{when}: {}", said_then(&a.then))
@@ -980,6 +1030,12 @@ pub fn run(a: Ask) -> Option<Result<String, String>> {
             return Some(Err(crate::intent::off_note()));
         }
     }
+    if let What::Spot(word) = a.what {
+        let app = APP.get()?.clone();
+        let then = a.then;
+        let _ = std::thread::Builder::new().name("foolmoon-capture".into()).spawn(move || crate::snap::watch(&app, &word, then));
+        return Some(Ok(t("Gözlememi istediğin yeri seç.", "Choose the place I should watch.")));
+    }
     let when = match settle(a.what)? {
         Ok(When::Time { at, .. }) => When::Time { at, early: if matches!(&a.then, Then::Power { act } if act != "lock") { LAST_CALL * 1000 } else { 0 } },
         Ok(w) => w,
@@ -988,6 +1044,19 @@ pub fn run(a: Ask) -> Option<Result<String, String>> {
     let said = format!("{}: {}.", said_when(&when), said_then(&a.then));
     let idle = when == When::Download && Loads::default().look(0, halves(), moonget(crate::notes::now())) == 0 && halves().is_empty();
     Some(add(when, a.then).map(|_| if idle { format!("{said} {}", t("Şu an inen bir şey görmüyorum; başlayınca beklerim.", "Nothing is downloading right now; I'll wait once something does.")) } else { said }))
+}
+
+/// A place that was chosen on the screen is watched from now on; what it says to that.
+pub fn watch((hwnd, at): (i64, [i32; 4]), word: &str, then: Then) -> Result<String, String> {
+    if at[2] < 8 || at[3] < 8 {
+        return Err(t("Bu yer gözlemek için çok küçük.", "That place is too small to watch."));
+    }
+    if !word.is_empty() && crate::snap::spot::look(hwnd, at, word).is_some_and(|s| s.says) {
+        return Err(t(&format!("Orada zaten “{word}” yazıyor."), &format!("It says “{word}” there already.")));
+    }
+    let when = When::Spot { hwnd, at, word: word.into() };
+    let said = format!("{}: {}", said_when(&when), said_then(&then));
+    add(when, then).map(|_| said)
 }
 
 pub fn list_text() -> String {
@@ -1048,6 +1117,10 @@ pub async fn wait_add(when: When, then: String) -> Result<(), String> {
         };
         if matches!(then, Then::Power { .. }) && crate::perms::mode("system_power") == crate::perms::Mode::Off {
             return Err(crate::intent::off_note());
+        }
+        // the place is chosen on the screen now
+        if let When::Spot { word, .. } = when {
+            return run(Ask { what: What::Spot(word.trim().into()), then }).unwrap_or_else(|| Err(String::new())).map(|_| ());
         }
         add(when, then)
     })
@@ -1325,6 +1398,37 @@ mod tests {
         assert!(over(&When::Battery { at: 100, up: true }, &mut s, &p(99, true)));
         assert!(over(&When::Friend { id: "1".into(), name: "Elif".into() }, &mut s, &Look { here: set(&["1"]), ..at(0) }));
         assert!(same("ada", "ada su") && same("ada su", "ada su") && !same("ada", "adalet") && !same("ada su", "ada"));
+    }
+
+    #[test]
+    fn a_place_on_the_screen_is_watched() {
+        for (s, word, then) in [
+            ("ekranda Tamamlandı yazınca haber ver", "Tamamlandı", Then::Tell),
+            ("ekranın bir yeri değişince haber ver", "", Then::Tell),
+            ("burası değişince bilgisayarı kapat", "", Then::Power { act: "shutdown".into() }),
+            ("tell me when the screen says Build finished", "Build finished", Then::Tell),
+            ("tell me when this changes", "", Then::Tell),
+        ] {
+            assert_eq!(meant(s), Some(Ask { what: What::Spot(word.into()), then }), "{s}");
+        }
+        assert_eq!(meant("hava değişince haber ver"), None);
+
+        use crate::snap::spot::Saw;
+        let spot = |word: &str| When::Spot { hwnd: 7, at: [0, 0, 80, 80], word: word.into() };
+        let see = |w: &When, saw: Saw| Look { spots: vec![(w.clone(), saw)], ..at(0) };
+        let was = [[10, 10].to_vec(), vec![200; 100]].concat();
+        let mut other = was.clone();
+        other[20..40].fill(90);
+        let (w, mut s) = (spot(""), Seen::default());
+        let p = |print: &Vec<u8>| Saw { print: print.clone(), ..Saw::default() };
+        assert!(!over(&w, &mut s, &see(&w, p(&was))) && !over(&w, &mut s, &see(&w, p(&was))));
+        // one look may fall into a flicker, two do not; while it cannot be seen nothing is said
+        assert!(!over(&w, &mut s, &see(&w, p(&other))) && !over(&w, &mut s, &at(0)) && over(&w, &mut s, &see(&w, p(&other))));
+        let w = spot("bitti");
+        assert!(!over(&w, &mut Seen::default(), &see(&w, p(&other))));
+        assert!(over(&w, &mut Seen::default(), &see(&w, Saw { says: true, ..Saw::default() })));
+        assert!(over(&w, &mut Seen::default(), &see(&w, Saw { gone: true, ..Saw::default() })));
+        assert!(!lasts(&Wait { id: 1, when: w, then: Then::Tell, since: 1_000 }, 2_000), "the window is another one after a restart");
     }
 
     #[test]

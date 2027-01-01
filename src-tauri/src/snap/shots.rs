@@ -7,7 +7,7 @@
 
 use super::{read, t};
 use crate::Lock;
-use foolmoon_core::paint::Pic;
+use foolmoon_core::paint::{Pic, Rect};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -132,7 +132,26 @@ pub fn load(p: &Path) -> Option<Pic> {
 
 /// The words on a picture, in the order they are read.
 pub fn words(pic: &Pic) -> Result<String, String> {
-    Ok(whole(&read::read(pic, || true, |_| {})?))
+    let mut all = Vec::new();
+    for (a, b) in bands(pic) {
+        let part = pic.crop(&Rect::new(0., a as f32, pic.w as f32, (b - a) as f32)).ok_or("empty")?;
+        all.push(whole(&read::read(&part, || true, |_| {})?));
+    }
+    Ok(all.join("\n"))
+}
+/// A picture longer than Windows reads at once, in parts that end where nothing is written.
+fn bands(pic: &Pic) -> Vec<(usize, usize)> {
+    const PART: usize = 2000;
+    let (w, h) = (pic.w as usize, pic.h as usize);
+    let (mut out, mut a) = (Vec::new(), 0);
+    while h - a > PART + 400 {
+        let clear = |y: &usize| { let r = &pic.px[y * w..(y + 1) * w]; r.iter().all(|c| *c == r[0]) };
+        let b = (a + PART - 300..a + PART).rev().find(clear).unwrap_or(a + PART);
+        out.push((a, b));
+        a = b;
+    }
+    out.push((a, h));
+    out
 }
 fn whole(page: &read::Page) -> String {
     page.text(&(0..page.words.len()).collect::<Vec<_>>(), false)
@@ -268,5 +287,15 @@ mod tests {
         let n = name("a/b: \"c\"?.");
         assert!(n.starts_with("ab c ") && n.ends_with(".png") && n.len() == "ab c 2026-12-17 02.14.33.png".len(), "{n}");
         assert!(name("").starts_with(&t("Ekran", "Screen")));
+    }
+
+    #[test]
+    fn a_long_picture_is_read_in_parts_that_cut_no_line() {
+        // lines of 30 rows with 10 empty ones between them
+        let pic = Pic { w: 50, h: 7000, px: (0..50 * 7000).map(|i| if i / 50 % 40 < 30 && i % 3 == 0 { 0xFF00_0000 } else { 0xFFFF_FFFF }).collect() };
+        let all = bands(&pic);
+        assert!(all.len() > 2 && all[0].0 == 0 && all.last().unwrap().1 == 7000);
+        assert!(all.windows(2).all(|p| p[0].1 == p[1].0 && p[0].1 % 40 >= 30), "{all:?}");
+        assert_eq!(bands(&Pic { w: 50, h: 1080, px: vec![0; 50 * 1080] }), [(0, 1080)]);
     }
 }

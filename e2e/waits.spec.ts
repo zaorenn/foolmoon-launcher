@@ -122,3 +122,22 @@ test('with the language left to Windows the focus tab opens too', async ({ page 
   await expect(page.getByRole('list', { name: 'Waiting' }).locator('li')).toHaveCount(2);
   await expect(page.locator('.crash, .oops')).toHaveCount(0);
 });
+
+test('a part of the screen is waited for, with a word or without', async ({ page }) => {
+  const w = await open(page, 'notch', { size: SIZE, answers: { waits_list: WAITS, wait_choices: { ...CHOICES, net: true }, wait_add: null } });
+  await focusTab(page, w);
+  await page.getByRole('button', { name: 'Wait for something' }).click();
+  const make = page.locator('.wt-make');
+  await expect(make.locator('.wt-kinds button')).toHaveCount(10);
+  // every way in is on the notch, none under its edge
+  const box = (await make.boundingBox())!, last = (await make.locator('.wt-kinds button').last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(box.y + box.height + 1);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: test.info().outputPath('kinds.png') });
+  await make.getByRole('button', { name: 'The screen changes' }).click();
+  await expect(make.locator('.wt-end')).toContainText('When the place you choose changes');
+  await make.getByLabel(/Which word/).fill('Done');
+  await expect(make.locator('.wt-end')).toContainText('When the place you choose says “Done”');
+  await make.getByRole('button', { name: 'Wait', exact: true }).click();
+  await expect.poll(() => did(w, 'wait_add')).toEqual([{ when: { on: 'spot', hwnd: 0, at: [0, 0, 0, 0], word: 'Done' }, then: '' }]);
+});

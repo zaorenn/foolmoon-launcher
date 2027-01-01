@@ -43,6 +43,11 @@ import { Menu, Keys, comboOf, matches, altDigit, firstInView, type Act } from '.
 import { pref, applyTheme, watchLook, getLook, setKeyboardMode } from '../ui/look';
 import { Preview, facts, usePreview } from './preview';
 import { qrText } from './devtools';
+import { curve, graphOf, plot, spanOf } from './sheet';
+import { Graph } from './graph';
+import { SheetView } from './views/sheet';
+import { ControlsView } from './views/controls';
+import { TidyView } from './views/tidy';
 import { Qr } from '../ui/qr';
 import { T as PVT } from '../i18n/launcher/preview';
 import { T as VFT } from '../i18n/launcher/views/files';
@@ -53,7 +58,7 @@ const L = lang();
 const T = i18n.T[L];
 const PV = PVT[L]; const VF = VFT[L];
 
-type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'meets' } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number };
+type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'meets' } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number } | { k: 'sheet' } | { k: 'controls' } | { k: 'tidy' };
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; pal?: Pal; thumb?: string; acts: Act[] };
 
 const norm = loose;
@@ -216,7 +221,7 @@ function Launcher() {
     const unWho = on('agents-changed', who);
     const retry = setInterval(() => { api.apps().then(a => { if (a.length) { setApps(a); clearInterval(retry); } }); }, 800);
     const unHide = on('launcher-hide', reset);
-    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'meets' || v === 'time') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
+    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'meets' || v === 'time' || v === 'sheet' || v === 'controls' || v === 'tidy') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
     const unPref = on<{ k: string; v: string }>('fm-pref', ({ k, v }) => { if (k === 'theme') { setTheme(v); applyTheme(v); } if (k === 'winkey') setWinkey(v === '1'); if (k === 'agent') setAgentId(v); });
     const unTm = on<Timer[]>('timers', setTmr);
     // the clear room around it (launcher.css) looks like the desktop: a click there is a click beside the launcher
@@ -498,6 +503,12 @@ function Launcher() {
       cmd('c-meets', T.meetsCmd, 'mic', '#1f8f5a', () => setView({ k: 'meets' }), 'meets'),
       cmd('c-draw', T.drawCmd, 'pen', '#9c1d2a', () => { snap.start('snap:draw'); }, 'snap:draw'),
       cmd('c-shots', T.shotsCmd, 'image', '#9c1d2a', () => setView({ k: 'shots' }), 'shots'),
+      cmd('c-long', T.longCmd, 'below', '#9c1d2a', () => { snap.start('snap:long'); }, 'snap:long'),
+      cmd('c-watch', T.watchCmd, 'eye', '#9c1d2a', () => { snap.start('snap:watch'); }, 'snap:watch'),
+      cmd('c-mini', T.miniCmd, 'tiny', '#9c1d2a', () => { snap.start('snap:mini'); }, 'snap:mini'),
+      cmd('c-controls', T.controlsCmd, 'square', '#4b5563', () => setView({ k: 'controls' }), 'controls'),
+      cmd('c-sheet', T.sheetCmd, 'calc', '#3f4650', () => setView({ k: 'sheet' }), 'sheet'),
+      cmd('c-tidy', T.tidyCmd, 'down', '#2f7d5b', () => setView({ k: 'tidy' }), 'tidy'),
       cmd('c-time', T.timeCmd, 'timer', '#3f4650', () => setView({ k: 'time' }), 'time'),
       cmd('c-notes', T.notesCmd, 'pen', '#9c1d2a', () => setView({ k: 'notes', tab: 'notes' }), 'notes'),
       cmd('c-todo', T.todoCmd, 'check', '#9c1d2a', () => setView({ k: 'notes', tab: 'todo' }), 'todo'),
@@ -695,6 +706,13 @@ function Launcher() {
       });
       out.push({ ...cmds.find(c => c.key === 'c-emoji')!, key: 'e-more', sec: T.results, title: T.emojiAll(em[1]), acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => setView({ k: 'emoji', q: em[1] }) }] });
     }
+    const gr = graphOf(raw);
+    if (gr && curve(gr)) out.push({ key: 'graph', sec: T.results, title: raw, sub: T.graphSub, tag: T.graph, icon: 'pulse', color: '#4b5563', acts: [
+      { id: 'table', title: T.graphCopy, icon: 'copy', keys: ['↵'], run: () => { const s = spanOf(gr); copyAndClose(['x\ty', ...plot(curve(gr)!, -s, s, 40).pts.flatMap(p => (p ? [p.map(v => +v.toPrecision(10)).map(v => (L === 'tr' ? String(v).replace('.', ',') : v)).join('\t')] : []))].join('\n')); } },
+    ] });
+    // "gözle tamamlandı", "watch done": a place on the screen, until that stands there
+    const eye = /^(?:gözle|watch\s+for)\s+(.{2,40})$/i.exec(raw)?.[1].trim();
+    if (eye) out.push({ ...cmd('watch-for', T.watchFor(eye), 'eye', '#9c1d2a', () => { snap.start('snap:watch:' + eye); }), sec: T.results });
     const code = qrText(raw);
     if (code) out.push({ key: 'qr', sec: T.results, title: T.qrOf(code), tag: 'QR', icon: 'image', color: '#4b5563', acts: [
       { id: 'pic', title: T.qrCopy, icon: 'image', keys: ['↵'], run: () => { invoke<boolean>('qr_copy', { text: code }).then(ok => { say(ok ? T.copied : T.qrLong); if (ok) setTimeout(hide, 650); }, () => {}); } },
@@ -738,8 +756,9 @@ function Launcher() {
     pals.forEach(p => { const s = score(p.name, qq); if (s >= 2) ranked.push({ r: palRow(p, T.results), s: s + (p.on ? 0.3 : 0) + hb('pal-' + p.id), sure: true }); });
     links.forEach(x => { const s = score(x.name + ' ' + x.keyword, qq); if (s >= 2 && !out.some(r => r.key === 'l' + x.id)) ranked.push({ r: linkRow(x, ''), s: s + hb('l' + x.id), sure: true }); });
     snips.forEach(x => { const s = Math.max(score(x.name, qq), x.keyword && norm(x.keyword).startsWith(qq) ? 4 : 0); if (s) ranked.push({ r: snipRow(x, T.results), s: s + hb('s' + x.id), sure: true }); });
-    // one letter or two start a dozen commands ("e" is Ekran… eight times): the ones never used wait behind the apps
-    const shy = (k: string) => (qq.length < 3 && !hb(k) ? 1.5 : 0);
+    // one letter or two start a dozen commands ("e" is Ekran… eight times): the ones never used wait behind the apps;
+    // and “calc” or “hesap” is the calculator, until the calculation page was opened by it
+    const shy = (k: string) => ((qq.length < 3 || k === 'c-sheet') && !hb(k) ? 1.5 : 0);
     // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
     const byAlias = (c: Row) => !!aliasHit && c.cid === aliasHit;
     cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : T.cmdWords[c.key] && qq.length >= 2 ? score(T.cmdWords[c.key], qq) - 0.5 : c.key.includes('desk') && qq.length >= 3 ? score(T.deskWords, qq) - 0.5 : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key) - shy(c.key), sure: true }); });
@@ -902,6 +921,7 @@ function Launcher() {
     if (qr) invoke<string[] | null>('qr_rows', { text: qr }).then(r => { if (live) setQrRows(r ?? []); }, () => {});
     return () => { live = false; };
   }, [qr]);
+  const graph = !ai && view.k === 'root' && current?.key === 'graph' ? graphOf(q) : null;
   const activePv = usePreview(activePath);
   const actTitle = value !== null && sel === 0 ? T.result : current?.title ?? '';
 
@@ -982,6 +1002,9 @@ function Launcher() {
   if (view.k === 'clip') return <><ClipboardView onBack={back} hide={hide} /><FirstTour id="clip" /></>;
   if (view.k === 'shots') return <><ShotsView onBack={back} hide={hide} /><FirstTour id="shots" /></>;
   if (view.k === 'meets') return <MeetView onBack={back} />;
+  if (view.k === 'sheet') return <SheetView onBack={back} />;
+  if (view.k === 'controls') return <ControlsView onBack={back} />;
+  if (view.k === 'tidy') return <TidyView onBack={back} />;
   if (view.k === 'time') return <TimeView onBack={back} hide={hide} initial={view.back} />;
   if (view.k === 'emoji') return <EmojiView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'notes') return <NotesView onBack={back} initial={view.tab} key={view.tab} />;
@@ -1002,7 +1025,7 @@ function Launcher() {
       </div>
       {/* how many were found, read out by a screen reader as the words are typed */}
       <span className="vh" role="status">{ai || !q.trim() ? '' : total ? T.found(total) : T.none}</span>
-      <div className={activeFile || qr ? 'fm-pv-split' : 'fm-pv-single'}>
+      <div className={activeFile || qr || graph ? 'fm-pv-split' : 'fm-pv-single'}>
       <div className="list" id="lres" role={ai ? undefined : 'listbox'} aria-label={T.results} ref={list} onScroll={findTop}>
         <LiquidSelect host={list} dep={`${sel}|${rev}|${q}`} find={() => list.current?.querySelector<HTMLElement>(`.row[data-n="${sel}"]`) ?? null} still={getLook().anim !== 'full'} />
         {ai && <div className="aihint"><Ic n="sparkle" sw={1.6} /><p>{agent ? T.aiHint(agent.name) : T.noAgent}</p></div>}
@@ -1037,6 +1060,7 @@ function Launcher() {
         })}
         {!ai && !total && <div className="empty">{apps.length ? T.none : T.indexing}</div>}
       </div>
+      {graph && <aside className="fm-pv-pane" aria-label={T.graph}><div className="fm-pv-body"><Graph src={graph} label={q.trim()} none={T.none} /></div></aside>}
       {qr && <aside className="fm-pv-pane" aria-label={T.qrOf(qr)}><div className="fm-pv-body">{qrRows && (qrRows.length ? <Qr className="fm-qr" rows={qrRows} label={T.qrOf(qr)} /> : <span className="pvno">{T.qrLong}</span>)}</div></aside>}
       {activeFile && (
         <aside className="fm-pv-pane" aria-label={PV.pane}>

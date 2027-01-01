@@ -11,14 +11,14 @@ import './waits.css';
 
 const T = i18n.T[lang()];
 
-type Kind = 'closed' | 'quiet' | 'download' | 'song' | 'friend' | 'message' | 'battery' | 'net' | 'phone';
+type Kind = 'closed' | 'quiet' | 'download' | 'song' | 'friend' | 'message' | 'battery' | 'net' | 'phone' | 'spot';
 /** What is asked for in words can also wait for the clock; the maker leaves that to a sentence. */
 type Any = Kind | 'time';
 export type Shown = { id: number; when: string; then: string; kind: Any; since: number };
 export type Due = { id: number; kind: Any; title: string; text: string; secs: number; act: string };
 type Choices = { downloads: boolean; song: string | null; programs: { exe: string; name: string }[]; friends: { id: string; name: string }[]; battery: number | null; plugged: boolean; net: boolean; phone: boolean };
 
-const ICON: Record<Any, string> = { closed: 'x', quiet: 'chip', download: 'down', song: 'note', friend: 'people', message: 'chats', battery: 'batt', net: 'globe', phone: 'mobile', time: 'timer' };
+const ICON: Record<Any, string> = { closed: 'x', quiet: 'chip', download: 'down', song: 'note', friend: 'people', message: 'chats', battery: 'batt', net: 'globe', phone: 'mobile', time: 'timer', spot: 'eye' };
 /** Nobody looked at it for this long: it goes by itself. */
 const STAYS = 14_000;
 
@@ -98,7 +98,7 @@ export function WaitLines({ l }: { l: Shown[] }) {
 /** The maker is open: for anything, or for one thing chosen already. */
 export type Making = '' | 'any' | Kind;
 
-const NEEDS: Kind[] = ['closed', 'quiet', 'friend', 'message', 'battery'];
+const NEEDS: Kind[] = ['closed', 'quiet', 'friend', 'message', 'battery', 'spot'];
 
 /** Something put in the pocket by hand: what happens, to whom, and what is done then. */
 export function WaitMaker({ back, first }: { back: () => void; first?: Kind }) {
@@ -116,18 +116,18 @@ export function WaitMaker({ back, first }: { back: () => void; first?: Kind }) {
   }, []);
   // what may come about on this PC now, the likeliest first
   const kinds = ([
-    c?.downloads && 'download', c?.song && 'song', c?.net && 'net', 'closed', 'quiet', c?.friends.length && 'friend', 'message', c?.battery != null && 'battery', c?.phone && 'phone', !c?.downloads && 'download',
+    c?.downloads && 'download', c?.song && 'song', c?.net && 'net', 'closed', 'quiet', 'spot', c?.friends.length && 'friend', 'message', c?.battery != null && 'battery', c?.phone && 'phone', !c?.downloads && 'download',
   ] as (Kind | false | 0 | null | undefined | '')[]).filter((k): k is Kind => !!k);
   const up = c?.battery != null && pct > c.battery;
   const prog = c?.programs.find(p => p.exe === thing), friend = c?.friends.find(f => f.id === thing);
   const when = kind === 'closed' || kind === 'quiet' ? prog && { on: kind, exe: prog.exe, name: prog.name }
     : kind === 'friend' ? friend && { on: kind, id: friend.id, name: friend.name }
-      : kind === 'message' ? { on: kind, who: thing.trim() }
+      : kind === 'spot' ? { on: kind, hwnd: 0, at: [0, 0, 0, 0], word: thing.trim() } : kind === 'message' ? { on: kind, who: thing.trim() }
         : kind === 'battery' ? { on: kind, at: pct, up }
           : kind === 'song' ? c?.song && { on: kind, title: c.song }
             : kind && { on: kind };
   const said = !kind ? '' : kind === 'closed' || kind === 'quiet' ? (prog ? T.said[kind](prog.name) : T[kind])
-    : kind === 'friend' ? (friend ? T.said.friend(friend.name) : T.friend) : kind === 'message' ? T.said.message(thing.trim()) : kind === 'battery' ? T.said.battery(pct, up) : kind === 'song' ? T.said.song(c?.song ?? '…') : T[kind];
+    : kind === 'friend' ? (friend ? T.said.friend(friend.name) : T.friend) : kind === 'message' ? T.said.message(thing.trim()) : kind === 'spot' ? T.said.spot(thing.trim()) : kind === 'battery' ? T.said.battery(pct, up) : kind === 'song' ? T.said.song(c?.song ?? '…') : T[kind];
   const add = () => {
     if (!when || (other !== null && !other.trim())) return;
     setErr('');
@@ -147,7 +147,7 @@ export function WaitMaker({ back, first }: { back: () => void; first?: Kind }) {
             <div className="wt-things">
               {(kind === 'closed' || kind === 'quiet') && (c && !c.programs.length ? <small>{T.none}</small> : c?.programs.map(p => <button key={p.exe} aria-pressed={thing === p.exe} className={thing === p.exe ? 'on' : ''} onClick={() => setThing(p.exe)}>{p.name}</button>))}
               {kind === 'friend' && c?.friends.map(f => <button key={f.id} aria-pressed={thing === f.id} className={thing === f.id ? 'on' : ''} onClick={() => setThing(f.id)}>{f.name}</button>)}
-              {kind === 'message' && <input value={thing} placeholder={T.who} aria-label={T.who} onFocus={() => api.notchFocus()} onChange={e => setThing(e.target.value)} />}
+              {(kind === 'message' || kind === 'spot') && <input value={thing} placeholder={kind === 'spot' ? T.word : T.who} aria-label={kind === 'spot' ? T.word : T.who} onFocus={() => api.notchFocus()} onChange={e => setThing(e.target.value)} />}
               {kind === 'battery' && <label><input type="range" min={5} max={100} step={5} value={pct} style={{ '--v': (pct - 5) / 95 } as React.CSSProperties} aria-label={T.battery} onChange={e => setPct(+e.target.value)} /></label>}
             </div>
           )}

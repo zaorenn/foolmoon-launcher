@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.5-beta.3
+
+### New
+- FoolMoon watches a place on the screen for you: choose a part of a window, and the notch says when it changes, or when a word you gave stands there. It works while the window lies behind others. “watch for done” in the launcher, or as a sentence: “tell me when the screen says finished”, “ekranda tamamlandı yazınca bilgisayarı kapat”. The picture is looked at on this PC and never kept.
+- Long screenshots: choose what scrolls, and the whole page or list is scrolled and joined into one picture, a fixed heading in it only once.
+- A window, or a part of one, kept small and live over everything else. Drag it, size it with the wheel, double click to go to the real one, right click to close. Windows draws it, so FoolMoon spends no processor time on it.
+- The buttons, tabs, links and menus of the app you are in are found by typing and pressed with Enter.
+- A calculation page: “rent = $1200”, “groceries: $350”, “total”, “total + 20%”, worked out line by line with names, units and exchange rates, and kept for the next time.
+- “y = x^2” in the launcher draws the graph beside it. The wheel zooms, a drag moves it, and Enter copies the values as a table.
+- Two copied texts are compared word by word: Ctrl+D on one in the clipboard history, then pick the other.
+- Tidy the Downloads folder: you see what goes where, one press puts it away, another brings it all back. Nothing is written over.
+- All of them can have a key of their own (Settings, Shortcuts) or a voice command of yours.
+
+### Fixed
+- The rows of the timeline show which one the pointer is on.
+- On a PC without a graphics card a 3D companion no longer asks for the next picture before the last one is done.
+
 ## 0.9.5-beta.2
 
 ### New

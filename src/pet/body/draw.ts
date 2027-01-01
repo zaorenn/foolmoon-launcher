@@ -30,7 +30,7 @@ void main(){ vec4 c=vec4(color,alpha); float shine=0.,mt=0.,ring=0.; if(has){ ve
 export type Shot = { /** the bones, sixteen numbers each */ bones: Float32Array; turn?: number; face?: string; morphs?: Record<string, number>; zoom?: number; up?: number };
 
 export class Painter {
-  private gl: WebGL2RenderingContext; private prog: WebGLProgram; private u: Record<string, WebGLUniformLocation | null> = {}; private vao: WebGLVertexArrayObject; private boneTex: WebGLTexture; private tex: (WebGLTexture | null)[]; private morph: Float32Array | null = null; private mbuf: WebGLBuffer | null = null; private was = ''; private buffer: Float32Array; private rows: number;
+  private sync: WebGLSync | null = null; private gl: WebGL2RenderingContext; private prog: WebGLProgram; private u: Record<string, WebGLUniformLocation | null> = {}; private vao: WebGLVertexArrayObject; private boneTex: WebGLTexture; private tex: (WebGLTexture | null)[]; private morph: Float32Array | null = null; private mbuf: WebGLBuffer | null = null; private was = ''; private buffer: Float32Array; private rows: number;
   canvas: HTMLCanvasElement; private m: Model;
   constructor(canvas: HTMLCanvasElement, m: Model, rim: V3 = [0.95, 0.25, 0.3]) {
     this.canvas = canvas; this.m = m;
@@ -77,6 +77,10 @@ export class Painter {
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
     const px = Math.min(3.2, Math.max(0.8, (H * Math.min(1, zoom)) / 380)) * (2 / H);
     for (const x of seen) if (x.line) one(x, px * x.line);
+    if (this.sync) gl.deleteSync(this.sync);
+    this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   }
+  /** Whether the last picture is finished. Without a graphics card one takes longer than the next is waited for, and they would pile up. */
+  done() { return !this.sync || this.gl.getSyncParameter(this.sync, this.gl.SYNC_STATUS) === this.gl.SIGNALED; }
   end() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
