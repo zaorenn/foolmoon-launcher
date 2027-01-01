@@ -229,6 +229,18 @@ test('everything in Luna can be watched on its page before it is paid for, one a
 const ST = { configured: true, signedIn: true, step: false, email: 'ada@example.com', name: 'Ada Moon', second: true, locked: false, again: false, hasCode: true, backup: '2026-12-01T10:00:00Z', newer: false, call: false, callHere: false, callKnown: false, lastSyncMs: 0 };
 const cardOf = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.lunacard') ?? 'null'));
 
+test('Luna that was given with a code makes a card like any other, for as long as it lasts', async ({ page }) => {
+  // (nothing was paid; `days` and `card` are the first day's)
+  await open(page, 'settings', { size: [1000, 1060], answers: { luna_state: { ...NO, has: true, tried: true, left: 2 * 86_400, days: 0, card: '7f3a22c1' }, luna_plans: [], cloud_status: ST } });
+  await toPage(page, 'Luna');
+  await page.getByRole('button', { name: 'Design your card' }).first().click();
+  const shop = page.getByRole('region', { name: 'Design your card' });
+  await shop.getByRole('tab', { name: 'Dye' }).click();
+  const c = (await shop.locator('.lc-tray').getByRole('button', { name: 'Blue', exact: true }).boundingBox())!, b = (await shop.getByRole('group', { name: /^On the card/ }).boundingBox())!;
+  await page.mouse.move(c.x + c.width / 2, c.y + 18); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.5, { steps: 6 }); await page.mouse.up();
+  expect(await cardOf(page)).toMatchObject({ ink: '#4F7FC2' });
+});
+
 test('a card is designed before it is paid for; what opens later can be tried, and only what one may wear is on the profile', async ({ page }) => {
   await open(page, 'settings', { size: [1000, 1060], answers: { luna_state: { ...NO, has: true, paid: true, left: 9e6, days: 95, card: '7f3a22c1', first: true }, luna_plans: [], cloud_status: ST } });
   await toPage(page, 'Luna');

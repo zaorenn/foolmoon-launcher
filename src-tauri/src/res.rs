@@ -83,7 +83,7 @@ pub fn start(app: AppHandle) {
         if let Some(d) = idle() {
             crate::voice::reap_worker(d);
             crate::whisper::reap();
-            // (its page comes back in a fifth of a second, an engine in seconds: it need not wait as long)
+            // (its page is there again at once, an engine in seconds: it need not wait as long)
             crate::nap::rest(&app, d.min(Duration::from_secs(300)));
             crate::doze::rest(&app, d.min(Duration::from_secs(120)));
         }

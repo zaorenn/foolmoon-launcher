@@ -303,7 +303,7 @@ pub(crate) fn show_launcher(app: &AppHandle, w: &tauri::WebviewWindow) {
     }
     winkey::begin_opening();
     winkey::LAUNCHER_UP.store(true, Ordering::Release);
-    nap::used(true);
+    nap::up(w);
     spare_memory(w, false);
     let _ = w.show();
     liquid::shown(w);
@@ -616,12 +616,7 @@ fn stage(app: &AppHandle, what: &str) {
                 notch::start(app.clone());
                 doze::time_it(app);
             }
-            // the same with no other page there: the browser itself starts anew each time
             "taskbar" => winshell::mind_taskbar(),
-            "cold" => {
-                let _ = app.get_webview_window("notch").map(|w| w.destroy());
-                nap::time_it(app);
-            }
             "setup" => open_onboarding(app),
             "moon" => moon::init(app.clone()),
             "call" => {

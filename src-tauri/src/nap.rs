@@ -1,6 +1,7 @@
-//! The launcher's page is a browser page, and one that nobody looks at still costs about 46 MB (84 MB set aside). So it goes after
-//! a while unused and is made anew by the next press of its key. What is typed meanwhile is held back by the keyboard hook
-//! (winkey.rs) and handed to the search box, as at every opening, so no letter is lost.
+//! The launcher's page is a browser page, and one that nobody looks at still costs about 46 MB. So it sleeps after a while unused: it
+//! stays made, runs nothing and gives its memory back, and is there again at once. (It was let go and made anew before: a fifth of a
+//! second on a PC with nothing to do, and close to a whole one on a busy one, each time its key was pressed after a while.)
+//! What is typed before it listens is held back by the keyboard hook (winkey.rs) and handed to the search box, so no letter is lost.
 
 use crate::Lock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,6 +95,27 @@ pub fn launcher_ready(app: AppHandle) {
     let _ = app.run_on_main_thread(move || show_wanted(&a));
 }
 
+/// Puts its page to sleep, or has it run again. (Shown, a page that sleeps wakes by itself.)
+fn sleep(w: &WebviewWindow, yes: bool) {
+    use webview2_com::{Microsoft::Web::WebView2::Win32::ICoreWebView2_3, TrySuspendCompletedHandler};
+    use windows_core::Interface;
+    let _ = w.with_webview(move |page| unsafe {
+        let c = page.controller();
+        let _ = c.SetIsVisible(!yes);
+        if yes {
+            if let Ok(v) = c.CoreWebView2().and_then(|v| v.cast::<ICoreWebView2_3>()) {
+                let _ = v.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))));
+            }
+        }
+    });
+}
+
+/// It shows now: whatever it was, it is awake.
+pub fn up(w: &WebviewWindow) {
+    used(true);
+    sleep(w, false);
+}
+
 /// It was opened (true) or put away.
 pub fn used(open: bool) {
     *AWAY.guard() = (!open).then(Instant::now);
@@ -103,7 +125,7 @@ fn due(away: Option<Instant>, after: Duration) -> bool {
     away.is_some_and(|t| t.elapsed() >= after)
 }
 
-/// Lets the page go when nobody has opened it for `after`.
+/// The page sleeps when nobody has opened it for `after`.
 pub fn rest(app: &AppHandle, after: Duration) {
     if !due(*AWAY.guard(), after) {
         return;
@@ -115,14 +137,12 @@ pub fn rest(app: &AppHandle, after: Duration) {
             return;
         }
         let Some(w) = a.get_webview_window("launcher").filter(|w| !w.is_visible().unwrap_or(true)) else { return };
-        READY.store(false, Ordering::Release);
-        crate::liquid::take(&w);
-        let _ = w.destroy();
+        sleep(&w, true);
         *AWAY.guard() = None;
     });
 }
 
-/// `FOOLMOON_STAGE=nap`: lets the page go and makes it again a few times, unseen, and logs how long it takes to listen.
+/// `FOOLMOON_STAGE=nap`: puts the page to sleep and wakes it a few times, unseen, and logs how long it takes to answer; then sleeps longer and opens.
 #[cfg(debug_assertions)]
 pub fn time_it(app: &AppHandle) {
     let a = app.clone();
@@ -132,13 +152,25 @@ pub fn time_it(app: &AppHandle) {
             *AWAY.guard() = Some(Instant::now());
             rest(&a, Duration::ZERO);
             std::thread::sleep(Duration::from_secs(3));
+            READY.store(false, Ordering::Release);
             let (b, t) = (a.clone(), Instant::now());
-            let _ = a.run_on_main_thread(move || drop(window(&b)));
+            let _ = a.run_on_main_thread(move || {
+                if let Some(w) = window(&b) {
+                    sleep(&w, false);
+                    let _ = w.eval("window.__TAURI_INTERNALS__.invoke('launcher_ready')");
+                }
+            });
             while !READY.load(Ordering::Acquire) && t.elapsed() < PATIENCE {
                 std::thread::sleep(Duration::from_millis(1));
             }
             crate::logs::write("foolmoon", &format!("nap: there after {} ms", t.elapsed().as_millis()));
         }
+        // and once out of a longer sleep as its key opens it, to be looked at
+        *AWAY.guard() = Some(Instant::now());
+        rest(&a, Duration::ZERO);
+        std::thread::sleep(Duration::from_secs(25));
+        let b = a.clone();
+        let _ = a.run_on_main_thread(move || crate::toggle_launcher(&b));
     });
 }
 
