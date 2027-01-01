@@ -9,10 +9,10 @@ import { LunaModel } from './lunamodel';
 import { TEXT } from '../i18n/settings/luna';
 import './luna.css';
 
-type Plan = { plan: 'month' | 'year' | 'tr-month' | 'tr-year'; amount: number; currency: string };
-const price = (L: 'tr' | 'en', p: Plan, by = 1) => new Intl.NumberFormat(L === 'tr' ? 'tr-TR' : 'en-US', { style: 'currency', currency: p.currency }).format(p.amount / 100 / by);
+type Plan = { plan: 'once' | 'tr-once'; amount: number; currency: string };
+const price = (L: 'tr' | 'en', p: Plan) => new Intl.NumberFormat(L === 'tr' ? 'tr-TR' : 'en-US', { style: 'currency', currency: p.currency }).format(p.amount / 100);
 
-export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'account' | 'keys') => void }) {
+export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch' | 'account' | 'keys' | 'call') => void }) {
   const T = TEXT[L];
   const [s, setS] = useState<LunaState | null>(null), [code, setCode] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState(false), [made, setMade] = useState('');
   useEffect(() => { invoke<LunaState>('luna_state').then(setS).catch(() => {}); const off = on<LunaState>('luna', setS); return () => { off.then(f => f()); }; }, []);
@@ -29,26 +29,20 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: 'look' | 'notch'
   const make = async () => { setErr(''); setSaid(''); try { setMade(await invoke<string>('luna_code')); } catch (x) { setErr(String(x)); } };
   const copy = () => { navigator.clipboard.writeText(made).then(() => setSaid(T.copied), () => {}); };
   const left = s?.left ?? 0, time = left > 86_400 ? T.days(Math.ceil(left / 86_400)) : T.hours(Math.max(1, Math.ceil(left / 3600)));
-  const parts = [['smile', T.pet, T.petSub, 'look'], ['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['cam', T.replay, T.replaySub, 'keys'], ['people', T.meet, T.meetSub, 'keys']] as const;
-  // in lira, paid once; or from anywhere, renewed until it is stopped. Whoever reads Turkish sees the first one first.
-  const lira = plans.filter(p => p.plan.startsWith('tr-')), world = plans.filter(p => !p.plan.startsWith('tr-'));
-  const sold = ([['tr', T.trT, T.trSub, lira], ['any', T.anyT, T.anySub, world]] as const).slice().sort((a, b) => (L === 'tr' ? 0 : a[0] < b[0] ? -1 : 1));
+  const parts = [['smile', T.pet, T.petSub, 'look'], ['palette', T.grain, T.grainSub, 'look'], ['notch', T.notch, T.notchSub, 'notch'], ['mic', T.voice, T.voiceSub, 'notch'], ['cam', T.replay, T.replaySub, 'keys'], ['people', T.meet, T.meetSub, 'keys'], ['past', T.calls, T.callsSub, 'call']] as const;
+  // whoever reads Turkish sees the price in lira first
+  const sold = plans.filter(p => p.plan in T.ways).sort((a, b) => (a.plan === 'tr-once' ? -1 : 1) * (a.plan === b.plan ? 0 : L === 'tr' ? 1 : -1));
   return (
     <div className="lunap">
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
         {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : plans.length ? T.off : T.soon}</p>}</div></div>
       <ul className="luna-parts">{parts.map(([icon, name, sub, page]) => <li key={name}><Ic n={icon as never} sw={1.8} size={20} /><span><b>{name}</b><small>{sub}</small></span><button type="button" className="btn ghost sm" onClick={() => go(page)}>{T.see}</button></li>)}</ul>
+      {s?.full && <p className="luna-full" role="status">{T.full}</p>}
       {s?.trial && <div className="luna-buy"><b>{T.tryT}</b><p>{T.trySub}</p><div><button type="button" className="btn" disabled={busy} onClick={free}>{T.tryT}</button></div></div>}
-      {s && !s.forever && !s.paid && plans.length > 0 && (
+      {s && !s.forever && !s.paid && sold.length > 0 && (
         <section className="luna-buy" aria-label={T.buyT}>
           <b>{T.buyT}</b><p>{s.account ? T.buySub : <>{T.signInBuy} <button type="button" className="link" onClick={() => go('account')}>{T.toAccount}</button></>}</p>
-          {sold.map(([k, name, sub, list]) => list.length > 0 && (
-            <section key={k} aria-label={name}>
-              {sold.every(x => x[3].length > 0) && <h4>{name}</h4>}
-              <div>{list.map(p => { const year = p.plan.endsWith('year'); return <button key={p.plan} type="button" className={'btn' + (year ? '' : ' ghost')} disabled={paying || !s.account} onClick={() => pay(p.plan)}><b>{k === 'tr' ? (year ? T.oneYear(price(L, p)) : T.oneMonth(price(L, p))) : year ? T.yearly(price(L, p)) : T.monthly(price(L, p))}</b>{year && <small>{T.each(price(L, p, 12))}</small>}</button>; })}</div>
-              <p>{sub}</p>
-            </section>
-          ))}
+          <div>{sold.map((p, i) => <button key={p.plan} type="button" className={'btn' + (i ? ' ghost' : '')} disabled={paying || !s.account} onClick={() => pay(p.plan)}><b>{price(L, p)}</b><small>{T.ways[p.plan]}</small></button>)}</div>
         </section>
       )}
       {s?.paid && <div className="luna-buy"><b>{T.member}</b><p>{T.memberSub}</p><div><button type="button" className="btn ghost" disabled={paying} onClick={() => pay(null)}>{T.manage}</button></div></div>}

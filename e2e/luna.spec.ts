@@ -149,21 +149,30 @@ test('a model that could not be brought says why in the notch, and can be asked 
   await expect(card.getByRole('button', { name: 'Update' })).toBeVisible();
 });
 
-test('where Luna is sold its prices are shown, the browser opens to pay, and a member finds the way out', async ({ page }) => {
-  const plans = [{ plan: 'month', amount: 499, currency: 'USD' }, { plan: 'year', amount: 3999, currency: 'USD' }];
+test('where Luna is sold it is paid for once, the browser opens to pay, and whoever bought it finds the receipt', async ({ page }) => {
+  const plans = [{ plan: 'tr-once', amount: 149900, currency: 'TRY' }, { plan: 'once', amount: 3900, currency: 'USD' }, { plan: 'month', amount: 499, currency: 'USD' }];
   const w = await open(page, 'settings', { size: [1000, 900], answers: { luna_state: NO, luna_plans: plans, luna_pay: null } });
   await toPage(page, 'Luna');
   const buy = page.locator('.luna-buy');
-  await expect(buy.getByRole('button', { name: '$4.99 a month', exact: true })).toBeVisible();
+  await expect(buy).toContainText('No subscription');
+  // nothing that is paid again and again is ever offered
+  await expect(buy.getByRole('button')).toHaveText([/^\$39\.00/, /^TRY\s?1,499\.00/]);
   if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/luna.png' });
-  await buy.getByRole('button', { name: /\$39\.99 a year/ }).click();
+  await buy.getByRole('button', { name: /\$39\.00/ }).click();
   const paid = async () => (await w.calls()).filter(c => c.cmd === 'luna_pay').map(c => c.args);
-  expect(await paid()).toEqual([{ plan: 'year' }]);
+  expect(await paid()).toEqual([{ plan: 'once' }]);
   await expect(page.locator('.luna-said')).toContainText('open in your browser');
-  await w.emit('luna', { ...NO, has: true, paid: true, left: 368 * 86_400 });
-  await expect(buy.getByRole('button', { name: /a year/ })).toHaveCount(0);
-  await buy.getByRole('button', { name: 'Manage my membership' }).click();
-  await expect.poll(paid).toEqual([{ plan: 'year' }, { plan: null }]);
+  await w.emit('luna', { ...NO, has: true, paid: true, forever: true });
+  await expect(page.locator('.luna-is')).toContainText('no end');
+  await expect(buy.getByRole('button', { name: /\$/ })).toHaveCount(0);
+  await buy.getByRole('button', { name: 'Show my receipt' }).click();
+  await expect.poll(paid).toEqual([{ plan: 'once' }, { plan: null }]);
+});
+
+test('on one PC too many it says so, and how a place comes free', async ({ page }) => {
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, full: true }, luna_plans: [] } });
+  await toPage(page, 'Luna');
+  await expect(page.locator('.luna-full')).toContainText('5 PCs');
 });
 
 test('nothing is offered while nothing is sold, and a price needs an account to be paid', async ({ page }) => {
@@ -171,22 +180,9 @@ test('nothing is offered while nothing is sold, and a price needs an account to 
   await toPage(page, 'Luna');
   await expect(page.locator('.luna-is')).toContainText('not on sale yet');
   await expect(page.locator('.luna-buy')).toHaveCount(0);
-  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, account: false }, luna_plans: [{ plan: 'month', amount: 499, currency: 'USD' }] } });
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, account: false }, luna_plans: [{ plan: 'once', amount: 3900, currency: 'USD' }] } });
   await toPage(page, 'Luna');
-  await expect(page.locator('.luna-buy').getByRole('button', { name: '$4.99 a month' })).toBeDisabled();
-});
-
-test('from Turkey it is paid in lira, once', async ({ page }) => {
-  const plans = [{ plan: 'tr-month', amount: 14900, currency: 'TRY' }, { plan: 'tr-year', amount: 119900, currency: 'TRY' }, { plan: 'month', amount: 499, currency: 'USD' }];
-  const w = await open(page, 'settings', { size: [1000, 1000], answers: { luna_state: NO, luna_plans: plans, luna_pay: null } });
-  await toPage(page, 'Luna');
-  const lira = page.getByRole('region', { name: 'From Turkey, in lira' });
-  await expect(lira).toContainText('does not renew by itself');
-  await expect(page.getByRole('region', { name: 'From anywhere, by card' }).getByRole('button')).toHaveCount(1);
-  await lira.getByRole('button', { name: /^1 month/ }).click();
-  await expect(page.locator('.luna-said')).toContainText('open in your browser');
-  expect((await w.calls()).filter(c => c.cmd === 'luna_pay').map(c => c.args)).toEqual([{ plan: 'tr-month' }]);
-  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/luna-tr.png' });
+  await expect(page.locator('.luna-buy').getByRole('button', { name: /\$39\.00/ })).toBeDisabled();
 });
 
 test('the free week is offered once, says what is sent, and opens without a card', async ({ page }) => {

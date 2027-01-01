@@ -1,11 +1,11 @@
 //! Luna: what is only for its members, and the codes that open it.
 //!
-//! - A code opens it, a copy built to be worked on has it, and it is paid for by the month where the payment gate answers. Paying happens on
+//! - A code opens it, a copy built to be worked on has it, and it is paid for once, and open for good, where the payment gate answers. Paying happens on
 //!   the page of the payment service (Polar), in the browser: no card number ever comes near FoolMoon, and what was paid the gate tells the
 //!   account server itself. This PC only asks.
 //! - Luna belongs to a FoolMoon account, and the server alone says whether it is open (cloud/schema.sql). A code becomes the first
 //!   account's that uses it; nobody else can use it after that. Only the one account that makes FoolMoon can have codes made.
-//! - What the server last said is kept here, sealed, so Luna stays open without the internet: for a month, for the account that was asked.
+//! - What the server last said is kept here, sealed, so Luna stays open without the internet: for a month, or a year when it was bought, for the account that was asked.
 //! - Once `PASS` names a key, that word is the payment gate's, signed for this account on this PC, and nothing unsigned opens Luna.
 //!   (This keeps out a made-up file or a made-up server. A changed build is something no check on the PC can stop.)
 
@@ -18,8 +18,9 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 const DAY: u64 = 86_400;
-/// Without a word from the server Luna stays open for so long.
+/// Without a word from the server Luna stays open for so long; what was bought for good, for a year.
 const TRUST: u64 = 30 * DAY;
+const TRUST_BOUGHT: u64 = 365 * DAY;
 const START: &str = "LUNA-";
 /// The public half of the key the gate signs with (hex). Empty until the gate stands: the account server's own answer is taken as it is.
 const PASS: &str = match option_env!("FOOLMOON_PASS_KEY") {
@@ -43,6 +44,8 @@ struct Kept {
     trial: bool,
     /// Paid for, not opened by a code.
     paid: bool,
+    /// Open on as many PCs as one account may have, and not on this one.
+    full: bool,
     /// When the server said so.
     asked: u64,
     /// The latest moment seen: a clock set back opens nothing again.
@@ -71,7 +74,7 @@ impl Kept {
     }
     fn said(user: &str, v: &Value, now: u64) -> Kept {
         let left = v["left"].as_u64().unwrap_or(0);
-        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, trial: v["trial"] == true, paid: v["paid"] == true, asked: now, seen: now, ..Kept::default() }
+        Kept { user: user.into(), until: if left > 0 { now + left } else { 0 }, forever: v["forever"] == true, owner: v["owner"] == true, tried: v["used"].as_u64().unwrap_or(0) > 0, trial: v["trial"] == true, paid: v["paid"] == true, full: v["full"] == true, asked: now, seen: now, ..Kept::default() }
     }
     /// Seconds left of what a code opened, for `user` at `now`.
     fn left(&self, user: &str, now: u64) -> u64 {
@@ -81,7 +84,7 @@ impl Kept {
         self.known(user, now) && self.forever || self.left(user, now) > 0
     }
     fn known(&self, user: &str, now: u64) -> bool {
-        !user.is_empty() && self.user == user && now.max(self.seen) < self.asked + TRUST
+        !user.is_empty() && self.user == user && now.max(self.seen) < self.asked + if self.forever { TRUST_BOUGHT } else { TRUST }
     }
 }
 
@@ -141,7 +144,7 @@ fn state() -> Value {
             k.seen = t;
         }
         let mine = !user.is_empty() && k.user == user;
-        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "trial": mine && k.trial, "paid": mine && k.paid && k.left(&user, t) > 0, "account": !user.is_empty() })
+        json!({ "has": cfg!(debug_assertions) || k.has(&user, t), "maker": mine && k.owner, "forever": mine && k.forever, "left": k.left(&user, t), "tried": mine && k.tried, "trial": mine && k.trial, "paid": mine && k.paid, "full": mine && k.full, "account": !user.is_empty() })
     })
 }
 
@@ -298,22 +301,22 @@ fn gate(path: &str, body: Option<Value>) -> Result<(u16, Value), String> {
     Ok((r.status().as_u16(), r.body_mut().with_config().limit(1 << 16).read_json().unwrap_or(Value::Null)))
 }
 
-/// What a month and a year cost, or nothing while Luna is not sold. The price is the payment service's own.
+/// What Luna costs, or nothing while it is not sold. The price is the payment service's own.
 #[tauri::command]
 pub async fn luna_plans() -> Value {
-    let got = tauri::async_runtime::spawn_blocking(|| gate("/v1/plans", None)).await;
+    let got = tauri::async_runtime::spawn_blocking(|| gate("/v1/price", None)).await;
     match got {
         Ok(Ok((200, v))) if v["plans"].is_array() => v["plans"].clone(),
         _ => json!([]),
     }
 }
 
-/// Opens the page where Luna is paid for (`plan`: "month" or "year", or the same with "tr-" before it: paid once, in lira), or, with none, the one where it is ended or the card changed.
+/// Opens the page where Luna is paid for (`plan`: "once", or "tr-once" in lira), or, with none, the one with the receipt.
 #[tauri::command]
 pub async fn luna_pay(app: AppHandle, plan: Option<String>) -> Result<(), String> {
     let t = crate::tools::t;
     if people::account().is_empty() {
-        return Err(t("Üyelik hesabına bağlanır: önce Ayarlar ▸ Hesap'tan giriş yap.", "Membership is tied to your account: sign in first, in Settings ▸ Account."));
+        return Err(t("Luna hesabına bağlanır: önce Ayarlar ▸ Hesap'tan giriş yap.", "Luna is tied to your account: sign in first, in Settings ▸ Account."));
     }
     let buying = plan.is_some();
     let (code, v) = tauri::async_runtime::spawn_blocking(move || match plan {
@@ -327,9 +330,9 @@ pub async fn luna_pay(app: AppHandle, plan: Option<String>) -> Result<(), String
         200 if pay_page(url) || lira_page(url) => crate::cmd::launcher::open_target(url.into())?,
         409 => {
             follow(app);
-            return Err(t("Üyeliğin zaten açık; ikinci kez ödeme alınmadı.", "Your membership is already open; nothing was charged again."));
+            return Err(t("Luna zaten senin; ikinci kez ödeme alınmadı.", "Luna is already yours; nothing was charged again."));
         }
-        404 => return Err(t("Bu hesapta bir üyelik bulunamadı.", "No membership was found on this account.")),
+        404 => return Err(t("Bu hesapta bir satın alma bulunamadı.", "No purchase was found on this account.")),
         _ => return Err(t("Ödeme sayfası şu an açılamıyor. Biraz sonra yeniden dene; para çekilmedi.", "The payment page cannot be opened right now. Try again in a while; nothing was charged.")),
     }
     if buying {
@@ -344,14 +347,13 @@ fn follow(app: AppHandle) {
     if ON.swap(true, SeqCst) {
         return;
     }
-    let was = state()["left"].as_u64().unwrap_or(0);
     let _ = std::thread::Builder::new().name("luna-pay".into()).spawn(move || {
         for i in 0..60 {
             // the gate's own word comes with the payment; asking it to look again is for when that got lost
             if i % 4 == 0 {
                 let _ = gate("/v1/sync", Some(json!({})));
             }
-            if ask().is_ok() && (state()["paid"] == true || state()["left"].as_u64().unwrap_or(0) > was + DAY) {
+            if ask().is_ok() && state()["forever"] == true {
                 let _ = app.emit("luna", &state());
                 crate::mind::luna_changed();
                 break;
@@ -386,7 +388,7 @@ pub fn watch(app: AppHandle) {
                 }
             }
             let s = state();
-            if ["has", "maker", "forever", "account", "trial"].iter().any(|k| s[*k] != was[*k]) {
+            if ["has", "maker", "forever", "account", "trial", "paid", "full"].iter().any(|k| s[*k] != was[*k]) {
                 was = s.clone();
                 let _ = app.emit("luna", &s);
                 crate::mind::luna_changed();
@@ -438,6 +440,8 @@ mod tests {
         let good = sign(&ours, &format!("FoolMoon Luna\n{word}"));
         let k = Kept::signed(&word, &good, &key, "u1", "p1").unwrap();
         assert!(k.has("u1", t) && k.paid && !k.has("u1", t + 7 * DAY));
+        let bought = Kept { forever: true, ..k };
+        assert!(bought.has("u1", t + 364 * DAY) && !bought.has("u1", t + 365 * DAY) );
         let other = sign(&ed25519_dalek::SigningKey::from_bytes(&[8; 32]), &format!("FoolMoon Luna\n{word}"));
         for (w, s, u, p) in [(word.as_str(), other.as_str(), "u1", "p1"), (&word, &sign(&ours, &word), "u1", "p1"), (&word.replace("604800", "904800"), &good, "u1", "p1"), (&word, &good, "u2", "p1"), (&word, &good, "u1", "p2"), (&word, "", "u1", "p1"), ("", "", "", "")] {
             assert!(Kept::signed(w, s, &key, u, p).is_none(), "{w} {u} {p}");
@@ -473,7 +477,7 @@ mod tests {
         assert!(!Kept { seen: t + 7 * DAY, ..k }.has("u1", t));
         // without an end, but not for ever without a word from the server
         let k = Kept::said("u1", &json!({"left": 0, "forever": true, "owner": true}), t);
-        assert!(k.owner && k.has("u1", t + 29 * DAY) && !k.has("u1", t + 30 * DAY));
+        assert!(k.owner && k.has("u1", t + 364 * DAY) && !k.has("u1", t + 365 * DAY));
         // nothing, or nonsense, opens nothing
         for v in [json!({"left": 0, "forever": false}), Value::Null, json!("ok"), json!({"forever": "yes", "left": -5})] {
             assert!(!Kept::said("u1", &v, t).has("u1", t), "{v}");

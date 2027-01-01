@@ -878,9 +878,9 @@ end $$;
 revoke execute on function public.luna_use(text), public.luna_make() from public, anon;
 grant execute on function public.luna_use(text), public.luna_make() to authenticated;
 
--- Luna paid for month by month. What was paid for is kept apart from what codes opened, so neither takes the other away. Only the payment
--- gate may say so, with a key of which nothing but the hash is here, and all it can say is until when one account has Luna.
-alter table private.luna_members add column if not exists paid_until timestamptz;
+-- Luna paid for once, and open for good. What was paid for is kept apart from what codes opened, so neither takes the other away. Only the
+-- payment gate may say so, with a key of which nothing but the hash is here, and all it can say is that one account paid, or got it back.
+alter table private.luna_members add column if not exists paid boolean not null default false;
 alter table private.luna_members add column if not exists paid_at timestamptz;
 create table if not exists private.luna_gate (
   only_one boolean primary key default true check (only_one),
@@ -889,13 +889,10 @@ create table if not exists private.luna_gate (
 alter table private.luna_gate enable row level security;
 revoke all on private.luna_gate from public, anon, authenticated;
 
--- What was bought once, for so many days, and does not renew by itself (the way that is there for Turkey). Kept order by order, so that the
--- same news twice counts once, and what is paid back is taken off again.
-alter table private.luna_members add column if not exists order_until timestamptz;
+-- What was bought in Turkey, order by order, so that what is paid back is taken off again and nothing else with it.
 create table if not exists private.luna_orders (
   id text primary key check (id ~ '^[A-Za-z0-9]{1,64}$'),
   user_id uuid not null references auth.users(id) on delete cascade,
-  days int not null check (days between 1 and 400),
   at timestamptz not null,
   back boolean not null default false
 );
@@ -926,7 +923,8 @@ create or replace function private.luna_mail(mail_ text) returns text
 $$;
 create or replace function private.luna_fresh(user_ uuid) returns boolean
   language sql stable security definer set search_path = '' as $$
-  select not exists (select 1 from private.luna_members m where m.user_id = user_ and (m.used > 0 or m.forever or m.paid_at is not null or m.order_until is not null))
+  select not exists (select 1 from private.luna_members m where m.user_id = user_ and (m.used > 0 or m.forever or m.paid_at is not null))
+    and not exists (select 1 from private.luna_orders o where o.user_id = user_)
 $$;
 -- 'ok', or why not: 'had' (this account, mailbox or PC had its week), 'mail' (the address was never confirmed), 'many' (from this network), 'often'.
 -- `pcs_`: hashes the PC makes of its own numbers. Somebody who rewrites the app can make them up; the mailbox and the network are looked at here.
@@ -978,50 +976,38 @@ create or replace function public.luna_mine() returns jsonb
 declare me uuid := private.me(); m private.luna_members;
 begin
   select * into m from private.luna_members l where l.user_id = me;
-  return jsonb_build_object('forever', coalesce(m.forever, false), 'left', greatest(0, coalesce(ceil(extract(epoch from greatest(m.until, m.paid_until, m.order_until) - now())), 0))::bigint,
-    'trial', private.luna_fresh(me), 'used', coalesce(m.used, 0), 'paid', coalesce(m.paid_until > now(), false), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
+  return jsonb_build_object('forever', coalesce(m.forever or m.paid, false) or exists (select 1 from private.luna_orders o where o.user_id = me and not o.back),
+    'left', greatest(0, coalesce(ceil(extract(epoch from m.until - now())), 0))::bigint,
+    'trial', private.luna_fresh(me), 'used', coalesce(m.used, 0), 'paid', coalesce(m.paid, false), 'owner', exists (select 1 from private.luna_owner o where o.user_id = me));
 end $$;
 
--- `until_` null: nothing is paid for (any more). `at_`: when the gate looked; what it saw before is not written over what it saw after.
-create or replace function public.luna_paid(key_ text, user_ uuid, until_ timestamptz, at_ timestamptz) returns text
+-- `paid_` false: it was never paid for, or the money went back. `at_`: when the gate looked; what it saw before is not written over what it saw after.
+create or replace function public.luna_paid(key_ text, user_ uuid, paid_ boolean, at_ timestamptz) returns text
   language plpgsql security definer set search_path = '' as $$
 begin
   if key_ is null or length(key_) not between 32 and 200 or not exists (select 1 from private.luna_gate g where g.hash = sha256(convert_to(key_, 'UTF8'))) then
     raise exception 'not allowed';
   end if;
-  if at_ is null or at_ > now() + interval '5 minutes' or until_ > now() + interval '400 days' then
+  if paid_ is null or at_ is null or at_ > now() + interval '5 minutes' then
     raise exception 'not a time';
   end if;
   if not exists (select 1 from auth.users u where u.id = user_) then
     return 'nobody';
   end if;
-  insert into private.luna_members as m (user_id, paid_until, paid_at) values (user_, until_, at_)
-    on conflict (user_id) do update set paid_until = excluded.paid_until, paid_at = excluded.paid_at where m.paid_at is null or m.paid_at < excluded.paid_at;
+  insert into private.luna_members as m (user_id, paid, paid_at) values (user_, paid_, at_)
+    on conflict (user_id) do update set paid = excluded.paid, paid_at = excluded.paid_at where m.paid_at is null or m.paid_at < excluded.paid_at;
   return 'ok';
-end $$;
--- until when the orders of one account reach: each begins where the one before it ends
-create or replace function private.luna_count(user_ uuid) returns void
-  language plpgsql security definer set search_path = '' as $$
-declare until_ timestamptz; o record;
-begin
-  for o in select l.at, l.days from private.luna_orders l where l.user_id = user_ and not l.back order by l.at, l.id loop
-    until_ := greatest(until_, o.at) + make_interval(days => o.days);
-  end loop;
-  update private.luna_members m set order_until = until_ where m.user_id = user_;
 end $$;
 -- one that was paid back; said by hand, in the SQL page
 create or replace function private.luna_back(order_ text) returns text
   language plpgsql security definer set search_path = '' as $$
-declare u uuid;
 begin
-  update private.luna_orders l set back = true where l.id = order_ returning l.user_id into u;
-  if u is null then return 'no such order'; end if;
-  perform private.luna_count(u);
-  return 'ok';
+  update private.luna_orders l set back = true where l.id = order_;
+  return case when found then 'ok' else 'no such order' end;
 end $$;
-revoke execute on function private.luna_count(uuid), private.luna_back(text) from public, anon, authenticated;
+revoke execute on function private.luna_back(text) from public, anon, authenticated;
 
-create or replace function public.luna_order(key_ text, user_ uuid, order_ text, days_ int, at_ timestamptz) returns text
+create or replace function public.luna_order(key_ text, user_ uuid, order_ text, at_ timestamptz) returns text
   language plpgsql security definer set search_path = '' as $$
 begin
   if key_ is null or length(key_) not between 32 and 200 or not exists (select 1 from private.luna_gate g where g.hash = sha256(convert_to(key_, 'UTF8'))) then
@@ -1033,13 +1019,33 @@ begin
   if not exists (select 1 from auth.users u where u.id = user_) then
     return 'nobody';
   end if;
-  insert into private.luna_members (user_id) values (user_) on conflict (user_id) do nothing;
-  -- one at a time for one account
-  perform 1 from private.luna_members m where m.user_id = user_ for update;
-  insert into private.luna_orders (id, user_id, days, at) values (order_, user_, days_, at_) on conflict (id) do nothing;
-  perform private.luna_count(user_);
+  insert into private.luna_orders (id, user_id, at) values (order_, user_, at_) on conflict (id) do nothing;
   return 'ok';
 end $$;
-revoke execute on function public.luna_mine(), public.luna_paid(text, uuid, timestamptz, timestamptz), public.luna_order(text, uuid, text, int, timestamptz) from public, anon, authenticated;
+revoke execute on function public.luna_mine(), public.luna_paid(text, uuid, boolean, timestamptz), public.luna_order(text, uuid, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.luna_mine() to authenticated;
-grant execute on function public.luna_paid(text, uuid, timestamptz, timestamptz), public.luna_order(text, uuid, text, int, timestamptz) to anon;
+grant execute on function public.luna_paid(text, uuid, boolean, timestamptz), public.luna_order(text, uuid, text, timestamptz) to anon;
+-- Where Luna is open: one account, five PCs. One that was not used for thirty days gives its place back. The PC is told apart by a hash that is
+-- made with the account's own number, so it says nothing about the PC to anybody, and not that two accounts use the same one.
+create table if not exists private.luna_pcs (user_id uuid not null references auth.users(id) on delete cascade, pc bytea not null check (octet_length(pc) = 32), seen timestamptz not null default now(), primary key (user_id, pc));
+alter table private.luna_pcs enable row level security;
+revoke all on private.luna_pcs from public, anon, authenticated;
+create or replace function public.luna_seat(pc_ text) returns boolean
+  language plpgsql security definer set search_path = '' as $$
+declare me uuid := private.me(); h bytea;
+begin
+  if pc_ is null or pc_ !~ '^[0-9a-f]{64}$' then
+    raise exception 'not a pc';
+  end if;
+  h := decode(pc_, 'hex');
+  -- one after the other for one account, so that two new PCs do not both take the last place
+  perform pg_advisory_xact_lock(hashtextextended('luna_seat' || me::text, 0));
+  delete from private.luna_pcs p where p.user_id = me and p.seen < now() - interval '30 days';
+  update private.luna_pcs p set seen = now() where p.user_id = me and p.pc = h;
+  if found then return true; end if;
+  if (select count(*) from private.luna_pcs p where p.user_id = me) >= 5 then return false; end if;
+  insert into private.luna_pcs (user_id, pc) values (me, h);
+  return true;
+end $$;
+revoke execute on function public.luna_seat(text) from public, anon, authenticated;
+grant execute on function public.luna_seat(text) to authenticated;
