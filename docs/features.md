@@ -194,7 +194,7 @@ it unused for 20 minutes, and it stops.
   keeps its own index of your folders and your other drives.
 - Files by what they say: type a few words from inside a document, or words seen in a photo or a screenshot, and the file is in the
   first list with the line that says them. Pictures are read by Windows' own text recogniser, on this PC.
-- The pages of Windows' settings (`bluetooth`, `brightness`, `dark mode`) and of FoolMoon's own, by a page's name or by what you would look for there: `badge`, `theme`, `notch settings`.
+- The pages of Windows' settings (`bluetooth`, `brightness`, `dark mode`), its places (`recycle bin`, `device manager`) and of FoolMoon's own, by a page's name or by what you would look for there: `badge`, `theme`, `notch settings`.
 - A calculator and conversions: `5 km to mi`, `72 f in c`, `100 usd to try`, `time in tokyo`,
   `3pm london in tokyo`, `3pm london`, `150+20%`, `5'11"`, `2h 30m in minutes`.
 - Days: `days until christmas`, `100 days from now`, `today + 6 weeks`, `days between 1 march and 5 june`, `3 hours from now`,

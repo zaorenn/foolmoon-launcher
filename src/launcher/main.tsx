@@ -31,7 +31,7 @@ import { withLuna } from '../ui/luna';
 import { WM } from './wmcmds';
 import { pagesFor, type Page } from './pages';
 import { S as PG } from '../i18n/launcher/pages';
-import { S as WP, WIN } from '../i18n/launcher/winpages';
+import { S as WP, PLACES, WIN } from '../i18n/launcher/winpages';
 import { Logo } from '../ui/logo';
 import { FirstTour, Tour, useTour } from '../ui/tour';
 import { LiquidSelect } from '../ui/liquid';
@@ -528,7 +528,9 @@ function Launcher() {
     ] });
     const pageRow = (id: Page): Row => ({ ...cmd('pg-' + id, PG[L].page[id], 'moon', '#4b5563', () => { hide(); settings.open(id).catch(() => {}); }), tag: PG[L].tag });
     const winRow = (id: string, title: string): Row => ({ ...cmd('pgw-' + id, title, 'win', '#3b5bd8', () => { hide(); api.open('ms-settings:' + id); }), tag: WP[L].tag });
+    const placeRow = (id: string, title: string): Row => ({ ...cmd('pgp-' + id, title, id === 'trash' ? 'trash' : 'folder', '#3b5bd8', () => { hide(); system.run('open:' + id).catch(() => {}); }), tag: WP[L].place });
     const byKey = (k: string) => {
+      if (k.startsWith('pgp-')) { const w = PLACES.find(w => w[0] === k.slice(4)); return w && { ...placeRow(w[0], w[L === 'tr' ? 1 : 2]), sec: T.favs }; }
       if (k.startsWith('pgw-')) { const w = WIN.find(w => w[0] === k.slice(4)); return w && { ...winRow(w[0], w[L === 'tr' ? 1 : 2]), sec: T.favs }; }
       if (k.startsWith('pg-')) { const id = k.slice(3) as Page; return id in PG[L].page ? { ...pageRow(id), sec: T.favs } : undefined; }
       if (k.startsWith('a')) { const a = apps.find(x => 'a' + x.id === k); return a && appRow(a, T.favs); }
@@ -627,7 +629,8 @@ function Launcher() {
       ] });
     }
     const nt = /^(?:note|not)\s+(.+)$/i.exec(raw);
-    if (nt) {
+    // ("not defteri" is an app, not a note that says "defteri")
+    if (nt && !apps.some(a => loose(a.name).startsWith(loose(raw)))) {
       const text = nt[1].trim();
       const local = () => { Nt.save({ text }).then(() => setView({ k: 'notes', tab: 'notes' }), () => {}); };
       out.push({ key: 'note-new', sec: T.results, title: mnHere ? T.addNoteMn(text) : T.addNote(text), tag: mnHere ? 'MoonNotes' : T.notesCmd, icon: 'pen', color: '#9c1d2a', acts: [
@@ -733,6 +736,7 @@ function Launcher() {
     // FoolMoon's own settings, by a page's name or by what is looked for on it
     const pages = pagesFor(raw, L);
     pages.ours.forEach(p => ranked.push({ r: { ...pageRow(p.id as Page), sec: T.results }, s: p.s - 0.2 + hb('pg-' + p.id), sure: true }));
+    pages.places.forEach(p => ranked.push({ r: { ...placeRow(p.id, p.title), sec: T.results }, s: p.s - 0.1 + hb('pgp-' + p.id), sure: true }));
     pages.windows.forEach(p => ranked.push({ r: { ...winRow(p.id, p.title), sec: T.results }, s: p.s - 0.3 + hb('pgw-' + p.id), sure: true }));
     if (outs.length > 1) outs.forEach(o => {
       const s = Math.max(match(keyed(o.name), qq)?.s ?? 0, aka(keyed(T.outWords), qq));

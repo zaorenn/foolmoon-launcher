@@ -372,8 +372,29 @@ pub fn run(action: &str) -> Result<(), String> {
             let (_, m) = volume()?;
             set_mute(!m)
         }
-        other => media_key(other),
+        other => match other.strip_prefix("open:") {
+            Some(place) => crate::shell::open(place_of(place).ok_or("unknown place")?, "open"),
+            None => media_key(other),
+        },
     }
+}
+
+/// The places of Windows the launcher opens by name (PLACES in src/i18n/launcher/winpages.ts).
+fn place_of(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "trash" => "shell:RecycleBinFolder",
+        "pc" => "shell:MyComputerFolder",
+        "downloads" => "shell:Downloads",
+        "documents" => "shell:Personal",
+        "desktop" => "shell:Desktop",
+        "pictures" => "shell:My Pictures",
+        "music" => "shell:My Music",
+        "videos" => "shell:My Video",
+        "devices" => "devmgmt.msc",
+        "disks" => "diskmgmt.msc",
+        "adapters" => "ncpa.cpl",
+        _ => return None,
+    })
 }
 
 /* ---------- timers ---------- */

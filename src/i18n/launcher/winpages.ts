@@ -2,7 +2,7 @@
 // Turkish and in English, and other words people look for it with, in either language. Windows 11 has every one of them; an older Windows opens its
 // first page for one it does not know.
 
-export const S = { tr: { tag: 'Windows ayarı' }, en: { tag: 'Windows setting' } };
+export const S = { tr: { tag: 'Windows ayarı', place: 'Windows' }, en: { tag: 'Windows setting', place: 'Windows' } };
 
 export const WIN: [string, string, string, string][] = [
   ['display', 'Ekran', 'Display', 'parlaklık brightness çözünürlük resolution ölçek scale monitör monitor hdr yön orientation'],
@@ -76,4 +76,19 @@ export const WIN: [string, string, string, string][] = [
   ['troubleshoot', 'Sorun giderme', 'Troubleshoot', 'sorun problem'],
   ['activation', 'Etkinleştirme', 'Activation', 'lisans licence license ürün anahtarı product key'],
   ['developers', 'Geliştiriciler için', 'For developers', 'geliştirici modu developer mode'],
+];
+
+/** Places of Windows that are neither an app nor a page of its Settings; `place_of` in system.rs says what each one opens. */
+export const PLACES: [string, string, string, string][] = [
+  ['trash', 'Geri Dönüşüm Kutusu', 'Recycle Bin', 'çöp kutusu trash can silinen silinmiş deleted'],
+  ['pc', 'Bu bilgisayar', 'This PC', 'bilgisayarım my computer sürücüler drives'],
+  ['downloads', 'İndirilenler klasörü', 'Downloads folder', 'indirdiklerim indirmeler'],
+  ['documents', 'Belgeler klasörü', 'Documents folder', 'belgelerim dokümanlar'],
+  ['desktop', 'Masaüstü klasörü', 'Desktop folder', ''],
+  ['pictures', 'Resimler klasörü', 'Pictures folder', 'resimlerim fotoğraflar photos'],
+  ['music', 'Müzik klasörü', 'Music folder', 'müziğim şarkılar songs'],
+  ['videos', 'Videolar klasörü', 'Videos folder', 'videolarım'],
+  ['devices', 'Aygıt Yöneticisi', 'Device Manager', 'sürücü driver donanım hardware devmgmt'],
+  ['disks', 'Disk Yönetimi', 'Disk Management', 'bölüm partition biçimlendir format diskmgmt'],
+  ['adapters', 'Ağ Bağlantıları', 'Network Connections', 'ağ bağdaştırıcısı adapter ncpa dns'],
 ];
