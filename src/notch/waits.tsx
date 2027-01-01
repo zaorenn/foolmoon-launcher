@@ -12,11 +12,13 @@ import './waits.css';
 const T = i18n.T[lang()];
 
 type Kind = 'closed' | 'quiet' | 'download' | 'song' | 'friend' | 'message' | 'battery' | 'net' | 'phone';
-export type Shown = { id: number; when: string; then: string; kind: Kind; since: number };
-export type Due = { id: number; kind: Kind; title: string; text: string; secs: number; act: string };
+/** What is asked for in words can also wait for the clock; the maker leaves that to a sentence. */
+type Any = Kind | 'time';
+export type Shown = { id: number; when: string; then: string; kind: Any; since: number };
+export type Due = { id: number; kind: Any; title: string; text: string; secs: number; act: string };
 type Choices = { downloads: boolean; song: string | null; programs: { exe: string; name: string }[]; friends: { id: string; name: string }[]; battery: number | null; plugged: boolean; net: boolean; phone: boolean };
 
-const ICON: Record<Kind, string> = { closed: 'x', quiet: 'chip', download: 'down', song: 'note', friend: 'people', message: 'chats', battery: 'batt', net: 'globe', phone: 'mobile' };
+const ICON: Record<Any, string> = { closed: 'x', quiet: 'chip', download: 'down', song: 'note', friend: 'people', message: 'chats', battery: 'batt', net: 'globe', phone: 'mobile', time: 'timer' };
 /** Nobody looked at it for this long: it goes by itself. */
 const STAYS = 14_000;
 

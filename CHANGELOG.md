@@ -12,6 +12,7 @@
 - The notch says which program uses your camera or your microphone: a green or amber sign, with its name when it begins. A press leads to Windows' switch for it. One that begins behind your back makes the notch show itself.
 - “qr” and anything after it in the launcher makes a QR code of it, to be read off the screen with a phone or copied as a picture.
 - What one leaves to luck in the launcher: “flip a coin”, “roll a dice”, “2d6”, “random 1-100”, “pick tea, coffee”. And a price with its VAT or without it: “100 vat 21”, “1200 kdv dahil”.
+- Something done at a time, typed, written or said: “shut down the computer in half an hour”, “pause the music at 23:30”, “yarım saat sonra bilgisayarı kapat”. No model is asked, it stands among what the notch waits for, and the PC can be kept on until the last minute.
 - The weather of a city as one types it, “istanbul weather”, and “last download” shows the file that came last.
 - The launcher works out days and times: days until christmas, 100 days from now, 3 hours from now, an age, the days between two dates, 3pm in London told in your own time. Numbers in other bases, heights such as 5'11" and sums like 2 million / 12 too.
 - The launcher finds the pages of Windows' settings as the Start menu does (bluetooth, brightness, printer, uninstall), its places such as the Recycle Bin, Downloads and Device Manager, and those of FoolMoon's own by name or by what you would look for there: badge, theme, dictation, grain.
@@ -32,6 +33,7 @@
 - MoonBrowser may borrow the model MoonAgent thinks with. It gets words back, never a key.
 
 ### Fixed
+- Letters typed at once after the launcher's key are kept also while its page is still being made, and also when a remote desktop or a program that moves keys about sends them.
 - What is typed with Caps Lock on a Turkish keyboard is understood: “100 DOLAR KAÇ LİRA”, “ŞİFRE 20”, “EMOJİ KALP”.
 - File results leave out the shortcuts Windows keeps to what was opened.
 - “%18 250” in the launcher is 45, not 182.5.

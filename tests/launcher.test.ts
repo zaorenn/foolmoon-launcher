@@ -239,7 +239,7 @@ test('a microphone is called what tells it apart', () => {
 test('days are worked out the way people ask for them', () => {
   // (the PC's own zone: noon on Friday 1 January 2027)
   const now = new Date(2027, 0, 1, 12).getTime(), tr = (q: string) => devTool(q, 'tr', now), en = (q: string) => devTool(q, 'en', now);
-  for (const [q, v] of [['29 ekime kaç gün', '301'], ["29 Ekim'e kaç gün kaldı", '301'], ['yılbaşına kaç gün', '0'], ['cumaya kaç gün', '7'], ['15 ağustosa kaç gün', '226'], ['5 aralığa kaç gün', '338'], ['1.1.2026 beri kaç gün', '365'],
+  for (const [q, v] of [['29 ekime kaç gün', '301'], ['kalan gün 29 ekim', '301'], ['29 ekime kalan gün', '301'], ["29 Ekim'e kaç gün kaldı", '301'], ['yılbaşına kaç gün', '0'], ['cumaya kaç gün', '7'], ['15 ağustosa kaç gün', '226'], ['5 aralığa kaç gün', '338'], ['1.1.2026 beri kaç gün', '365'],
     ['1 marttan 5 hazirana kaç gün', '96'], ['1 mart ile 5 haziran arası', '96'], ['100 gün sonra', '11 Nisan 2027'], ['2 hafta önce', '18 Aralık 2026'], ['yarın + 1 ay', '2 Şubat 2027'], ['31.01.2027 + 1 ay', '28 Şubat 2027'], ['15.03.1995 yaş', '31'], ['1 Ocak 1990 kaç yaşında', '37'], ['3 saat sonra', '15:00'], ['29 ekim hangi gün', '29 Ekim 2027']]) assert.equal(tr(q)?.copy, v, q);
   for (const [q, v] of [['days until christmas', '358'], ['how many days until friday', '7'], ['days since july 4', '181'], ['days between 1/2/2027 and 2/1/2027', '30'], ['today + 6 weeks', 'February 12, 2027'], ['2028-02-29 + 1 year', 'February 28, 2029'], ['1 year ago', 'January 1, 2026'], ['days until 29 february', '424'], ['from december 30 to january 2', '3'], ['age march 15 1995', '31']]) assert.equal(en(q)?.copy, v, q);
   // what is no day stays a search
@@ -282,7 +282,7 @@ test('FoolMoon\'s own settings are found by a page\'s name and by what is looked
 
 test('what is typed with Caps Lock on, or with a capital first, is understood like the small letters', () => {
   const all = (q: string) => JSON.stringify([calc(q), convert(q, 'tr')?.to, convert(q, 'tr')?.kind, devTool(q, 'tr', 1.8e12)?.l1, textTask(q)?.tasks]);
-  for (const q of ["250'nin %18'i", '2 milyon / 12', '100 dolar kaç lira', 'şifre 20', 'ingilizce merhaba', 'resmi yaz', 'açıkla', 'özetle', 'uuid', '1010 ikilik', '5 mil kaç km', '3 iş günü sonra', 'ai', 'seçili']) {
+  for (const q of ["250'nin %18'i", '2 milyon / 12', '100 dolar kaç lira', 'şifre 20', 'parola oluştur', 'generate a password 24', 'ingilizce merhaba', 'resmi yaz', 'açıkla', 'özetle', 'uuid', '1010 ikilik', '5 mil kaç km', '3 iş günü sonra', 'ai', 'seçili']) {
     assert.equal(all(q.toLocaleUpperCase('tr')), all(q), q);
     assert.equal(all(q[0].toLocaleUpperCase('tr') + q.slice(1)), all(q), q);
   }

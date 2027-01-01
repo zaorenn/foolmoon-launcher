@@ -234,6 +234,41 @@ fn weekday_of(day: i64) -> i64 {
     (day + 3).rem_euclid(7)
 }
 
+/// "30 dakika sonra bilgisayarı kapat", "23:30'da müziği durdur", "lock the pc in 10 minutes": when, in unix ms, and what is left of the
+/// sentence. A number that is no time ("sesi 20'ye çek") and what comes again and again ("her gün") are not this.
+pub(crate) fn later(text: &str) -> Option<(u64, String)> {
+    let t = tokens(text);
+    let n: Vec<String> = t.iter().map(|w| norm(w)).collect();
+    if n.iter().any(|w| matches!(w.as_str(), "her" | "every" | "each" | "daily")) {
+        return None;
+    }
+    let (at, mut used) = match duration(&t) {
+        Some((secs, mut used)) => {
+            let word = n.iter().position(|w| w == "sonra").or_else(|| used[0].checked_sub(1).filter(|&i| n[i] == "in"))?;
+            used.push(word);
+            (crate::notes::now() + secs * 1000, used)
+        }
+        None => {
+            let a = time_of_day(&t).filter(|a| a.weekday.is_none())?;
+            let hour = |i: usize| {
+                n[i].contains(':') || n[i].starts_with("yarisi") || matches!(n[i].as_str(), "midnight" | "noon" | "am" | "pm") || n[i].split_once('\'').is_some_and(|(_, s)| matches!(s, "de" | "da" | "te" | "ta")) || (i > 0 && matches!(n[i - 1].as_str(), "at" | "saat"))
+            };
+            if !a.used.iter().any(|&i| hour(i)) {
+                return None;
+            }
+            let mut used = a.used;
+            used.extend((0..n.len()).filter(|&i| matches!(n[i].as_str(), "at" | "saat" | "sabah" | "aksam" | "gece" | "ogleden" | "tonight" | "morning" | "evening")));
+            (resolve(a.day, None, a.h, a.m, a.twelve), used)
+        }
+    };
+    used.sort_unstable();
+    // the words as they were typed, where none of them was put together with another
+    let raw: Vec<&str> = text.split_whitespace().collect();
+    let kept = |i: &usize| used.binary_search(i).is_err();
+    let rest: Vec<&str> = (0..t.len()).filter(kept).map(|i| if raw.len() == t.len() { raw[i].trim_matches(',') } else { t[i].as_str() }).collect();
+    (!rest.is_empty() && at < crate::notes::now() + 6 * 86_400_000).then(|| (at, rest.join(" ")))
+}
+
 /// The local moment an alarm rings, `now` in local ms: the next time the clock shows h:m, on
 /// the day asked for. The weekday it is today means today while h:m is still ahead. An hour that
 /// may be morning or evening (`twelve`) is the sooner of the two, as "5'te hatırlat" said at two
@@ -3718,7 +3753,7 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
         &[
             ("Zamanlayıcı", "Timer", &["10 dakika sonra hatırlat", "5 dakikalık zamanlayıcı kur", "yarım saat sonra çayı hatırlat"], &["remind me in 10 minutes", "set a timer for 5 minutes", "timer 25 minutes"]),
             ("Alarm ve hatırlatma", "Alarm and reminder", &["yarın 7'de uyandır", "cuma 9'da toplantıyı hatırlat", "akşam 8'de ilacımı hatırlat"], &["wake me up at 7 am", "remind me at 9 pm to call mom", "set an alarm for 6:30"]),
-            ("Bir şeyi beklemek", "Waiting for something", &["indirme bitince bilgisayarı kapat", "film bitince bilgisayarı uyut", "pil yüzde 80 olunca haber ver", "biri yazınca haber ver", "neyi bekliyorsun"], &["shut down the computer when the download is done", "tell me when the movie is over", "tell me when the battery is at 80%", "tell me when someone writes", "what are you waiting for"]),
+            ("Bir şeyi beklemek", "Waiting for something", &["indirme bitince bilgisayarı kapat", "film bitince bilgisayarı uyut", "pil yüzde 80 olunca haber ver", "biri yazınca haber ver", "yarım saat sonra bilgisayarı kapat", "23:30'da müziği durdur", "neyi bekliyorsun"], &["shut down the computer when the download is done", "tell me when the movie is over", "tell me when the battery is at 80%", "tell me when someone writes", "shut down the computer in half an hour", "pause the music at 23:30", "what are you waiting for"]),
             ("Kronometre", "Stopwatch", &["kronometre başlat", "kronometre kaç oldu", "kronometreyi durdur"], &["start a stopwatch", "check the stopwatch", "stop the stopwatch"]),
             ("Bakmak ve iptal etmek", "Checking and cancelling", &["zamanlayıcılar ne durumda", "hatırlatıcılarımı listele", "çay zamanlayıcısını iptal et"], &["what timers are running", "list my reminders", "cancel the tea timer"]),
         ],

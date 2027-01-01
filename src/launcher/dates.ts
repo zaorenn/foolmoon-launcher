@@ -92,7 +92,7 @@ export function dateSum(q: string, lang: Lang, now = Date.now()): Dev | null {
   // since a day, and until one
   m = /^(?:how many )?days since (.+)$/.exec(s) ?? /^(.+?) (?:beri )?kac gun (?:oldu|gecti)$/.exec(s) ?? /^(.+?) beri(?: kac gun)?$/.exec(s);
   if (m && (a = day(m[1], lang, today, true)) && a.at <= today) return count(a.at, today, long(a.at), T.since(weekday(a.at)));
-  m = /^(?:how many )?days? (?:until|till|to|left until|left to) (.+)$/.exec(s) ?? /^(.+?) kac gun(?: (?:kaldi|var))?$/.exec(s) ?? /^kac gun (?:kaldi|var) (.+)$/.exec(s);
+  m = /^(?:how many )?days? (?:until|till|to|left until|left to) (.+)$/.exec(s) ?? /^(.+?) kac gun(?: (?:kaldi|var))?$/.exec(s) ?? /^kac gun (?:kaldi|var) (.+)$/.exec(s) ?? /^(?:kalan gun) (.+)$/.exec(s) ?? /^(.+?) (?:icin )?kalan gun$/.exec(s);
   if (m && (a = day(m[1], lang, today))) return count(today, a.at, long(a.at), a.at < today ? T.since(weekday(a.at)) : T.until(weekday(a.at)));
 
   // how old, and on which day of the week

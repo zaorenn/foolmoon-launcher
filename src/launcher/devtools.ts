@@ -64,7 +64,7 @@ export function password(n: number) {
   return out.join('');
 }
 function pass(s: string, t: T): Dev | null {
-  const m = /^(pass|password|pw|şifre|sifre|parola)(?:\s+(\d{1,3}))?$/i.exec(s);
+  const m = /^(?:(?:new|make|generate|yeni) (?:a )?)?(pass|password|pw|şifre|sifre|parola)(?:\s+(?:oluştur|olustur|üret|uret|yap))?(?:\s+(\d{1,3}))?$/i.exec(s);
   if (!m) return null;
   const n = Math.min(128, Math.max(8, m[2] ? parseInt(m[2], 10) : 20));
   const v = keep('pass' + n, () => password(n));

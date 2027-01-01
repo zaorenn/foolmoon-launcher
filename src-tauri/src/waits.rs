@@ -47,6 +47,8 @@ pub enum When {
     Offline,
     /// The paired phone is near again.
     Phone,
+    /// The clock: unix ms, and how much before it begins (the PC goes off at the minute that was said, after its last call).
+    Time { at: u64, early: u64 },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -86,6 +88,7 @@ pub enum What {
     Net,
     Offline,
     Phone,
+    Time(u64),
 }
 
 /* ---------- what was said ---------- */
@@ -121,7 +124,7 @@ pub fn meant(text: &str) -> Option<Ask> {
         return None;
     }
     let low = low.strip_prefix("lutfen ").or_else(|| low.strip_prefix("please ")).unwrap_or(low);
-    let (what, then, raw_then) = turkish(low).or_else(|| english(low))?;
+    let Some((what, then, raw_then)) = turkish(low).or_else(|| english(low)) else { return timed(text) };
     let mut raw: Vec<&str> = text.split_whitespace().collect();
     if raw.first().is_some_and(|w| matches!(norm(w).as_str(), "lutfen" | "please")) {
         raw.remove(0);
@@ -144,6 +147,21 @@ pub fn meant(text: &str) -> Option<Ask> {
         action(&words.join(" "))
     })?;
     Some(Ask { what, then })
+}
+
+/// "30 dakika sonra bilgisayarı kapat", "pause the music in 20 minutes", "23:30'da uyut". To be told at a time is a timer's or an alarm's.
+fn timed(text: &str) -> Option<Ask> {
+    use crate::intent::Intent as I;
+    const TOLD: &[&str] = &["hatirlat", "uyandir", "haber", "alarm", "zamanlayici", "sayac", "remind", "wake", "timer", "tell", "notify"];
+    let low = norm(text);
+    if low.split_whitespace().any(|w| TOLD.iter().any(|x| w.starts_with(x))) {
+        return None;
+    }
+    let (at, rest) = crate::intent::later(text)?;
+    let then = action(&rest)?;
+    let does = matches!(then, Then::Power { .. })
+        || matches!(crate::intent::parse(&rest), Some(I::Media(_) | I::Volume(_) | I::OpenUrl(_) | I::OpenApp(_) | I::CloseApp(_) | I::Tool(..) | I::ToolWith(..) | I::Own(_) | I::Device(..) | I::Desk { .. } | I::Awake(_) | I::Keys(_)));
+    does.then_some(Ask { what: What::Time(at), then })
 }
 
 /// "<thing> <ends> <what to do>".
@@ -348,6 +366,10 @@ pub fn said_when(w: &When) -> String {
         When::Net => t("İnternet gelince", "When the internet is back"),
         When::Offline => t("İnternet gidince", "When the internet goes down"),
         When::Phone => t("Telefonun gelince", "When your phone is near"),
+        When::Time { at, .. } => match crate::intent::local_text(*at).rsplit_once(' ') {
+            None => t(&format!("Saat {} olunca", crate::intent::local_text(*at)), &format!("At {}", crate::intent::local_text(*at))),
+            Some((day, hm)) => t(&format!("{} {hm} olunca", titled(day)), &format!("{} at {hm}", titled(day))),
+        },
     }
 }
 /// "haber ver".
@@ -376,7 +398,9 @@ fn said_done(w: &When, more: &str) -> String {
         When::Battery { at, .. } => t(&format!("Pil %{at}"), &format!("The battery is at {at}%")),
         When::Net => t("İnternet geldi", "The internet is back"),
         When::Offline => t("İnternet gitti", "The internet is down"),
-        When::Phone => t("Telefonun geldi", "Your phone is near")
+        When::Phone => t("Telefonun geldi", "Your phone is near"),
+        When::Time { at, early: 0 } => t(&format!("Saat {}", crate::intent::local_text(*at)), &format!("It's {}", crate::intent::local_text(*at))),
+        When::Time { at, .. } => t(&format!("Saat {} oluyor", crate::intent::local_text(*at)), &format!("It's almost {}", crate::intent::local_text(*at))),
     }
 }
 
@@ -414,9 +438,14 @@ fn file() -> std::path::PathBuf {
 
 /// What may still happen after FoolMoon was closed and started again: a program or a download that was waited for is another by then.
 fn lasts(w: &Wait, now: u64) -> bool {
-    matches!(w.when, When::Friend { .. } | When::Message { .. } | When::Battery { .. } | When::Net | When::Offline | When::Phone) && now < w.since + KEEP_MS
+    matches!(w.when, When::Friend { .. } | When::Message { .. } | When::Battery { .. } | When::Net | When::Offline | When::Phone | When::Time { .. }) && !stale(w, now)
         // (nobody expects the PC to go off days later, for something said before it was last started)
         && !matches!(&w.then, Then::Power { act } if act != "lock")
+}
+
+/// Too old to happen still: waited for a week, or a moment that went by while the PC slept (nobody wants it to go off as it is opened in the morning).
+fn stale(w: &Wait, now: u64) -> bool {
+    now > w.since + KEEP_MS || matches!(w.when, When::Time { at, .. } if now > at + 5 * 60_000)
 }
 
 pub fn init(app: AppHandle) {
@@ -459,6 +488,7 @@ fn kind(w: &When) -> &'static str {
         When::Battery { .. } => "battery",
         When::Net | When::Offline => "net",
         When::Phone => "phone",
+        When::Time { .. } => "time",
     }
 }
 fn shown() -> Vec<Shown> {
@@ -551,6 +581,7 @@ fn settle(w: What) -> Option<Result<When, String>> {
         What::Offline => sure(When::Offline),
         What::Phone if near(&crate::phone::phone_state()) => Some(Err(t("Telefonun zaten yanında.", "Your phone is near already."))),
         What::Phone => sure(When::Phone),
+        What::Time(at) => sure(When::Time { at, early: 0 }),
     }
 }
 
@@ -754,6 +785,7 @@ fn over(w: &When, s: &mut Seen, l: &Look) -> bool {
         When::Net => l.net,
         When::Offline => twice(s, !l.net),
         When::Phone => l.phone,
+        When::Time { at, early } => l.now + early >= *at,
     }
 }
 
@@ -776,7 +808,7 @@ fn go() {
             let l = look(&all, &mut loads);
             let (mut due, mut old) = (Vec::new(), false);
             ALL.guard().retain_mut(|h| {
-                if l.now > h.w.since + KEEP_MS {
+                if stale(&h.w, l.now) {
                     old = true;
                     return false;
                 }
@@ -936,6 +968,7 @@ pub fn says(a: &Ask) -> String {
         What::Net => said_when(&When::Net),
         What::Offline => said_when(&When::Offline),
         What::Phone => said_when(&When::Phone),
+        What::Time(at) => said_when(&When::Time { at: *at, early: 0 }),
     };
     format!("{when}: {}", said_then(&a.then))
 }
@@ -948,6 +981,7 @@ pub fn run(a: Ask) -> Option<Result<String, String>> {
         }
     }
     let when = match settle(a.what)? {
+        Ok(When::Time { at, .. }) => When::Time { at, early: if matches!(&a.then, Then::Power { act } if act != "lock") { LAST_CALL * 1000 } else { 0 } },
         Ok(w) => w,
         Err(e) => return Some(Err(e)),
     };
@@ -1153,6 +1187,38 @@ mod tests {
         ] {
             assert_eq!(meant(s).map(|a| a.then), Some(w), "{s}");
         }
+    }
+
+    #[test]
+    fn something_is_done_at_a_time() {
+        let now = crate::notes::now();
+        for (s, mins, then) in [
+            ("yarım saat sonra bilgisayarı kapat", 30, power("shutdown")),
+            ("bilgisayarı 30 dakika sonra kapat", 30, power("shutdown")),
+            ("bilgisayari 1 saat sonra uyut", 60, power("sleep")),
+            ("shut down the computer in half an hour", 30, power("shutdown")),
+            ("in 10 minutes lock the computer", 10, power("lock")),
+            ("10 dakika sonra müziği durdur", 10, Then::Say { text: "müziği durdur".into() }),
+            ("2 saat sonra Spotify'ı aç", 120, Then::Say { text: "Spotify'ı aç".into() }),
+        ] {
+            let a = meant(s).unwrap_or_else(|| panic!("{s}"));
+            assert_eq!(a.then, then, "{s}");
+            assert!(matches!(a.what, What::Time(at) if at.abs_diff(now + mins * 60_000) < 5_000), "{s}: {:?}", a.what);
+        }
+        for s in ["23:30'da müziği durdur", "gece yarısı bilgisayarı kapat", "akşam 8'de Spotify'ı aç", "pause the music at 23:30", "saat 11'de bilgisayarı uyut"] {
+            assert!(matches!(meant(s), Some(Ask { what: What::Time(at), .. }) if at > now && at < now + 86_400_000), "{s}: {:?}", meant(s));
+        }
+        // a level, a question, a timer, something that comes every day
+        for s in [
+            "sesi 20'ye çek", "parlaklığı 10'a indir", "sesi 40 yap", "5 dakika sonra haber ver", "10 dakika sonra hatırlat", "yarın 7'de uyandır", "akşam 8'de ilacımı hatırlat", "her gün 8'de müziği aç", "2 saat sonra hava nasıl", "3 gün sonra ne günü", "müziği 10 saniye ileri sar",
+            "remind me in 10 minutes", "set a timer for 5 minutes", "what time is it in Tokyo",
+        ] {
+            assert_eq!(meant(s), None, "{s}");
+        }
+        let w = |at| Wait { id: 1, when: When::Time { at, early: 0 }, then: Then::Tell, since: now };
+        let mut s = Seen::default();
+        assert!(!over(&When::Time { at: 100_000, early: 60_000 }, &mut s, &at(39_999)) && over(&When::Time { at: 100_000, early: 60_000 }, &mut s, &at(40_000)));
+        assert!(lasts(&w(now + 1), now) && !stale(&w(now), now + 60_000) && stale(&w(now), now + 3_600_000), "slept through");
     }
 
     #[test]

@@ -271,7 +271,8 @@ static KEYS: OnceLock<std::sync::mpsc::Sender<KeyEv>> = OnceLock::new();
 /// from Alt+Space reads as Alt+letter), so until the launcher says it is ready they are held back
 /// here and handed to its search box. Tick count until which this lasts, 0 when not opening.
 static OPENING_UNTIL: AtomicU32 = AtomicU32::new(0);
-const OPENING_MS: u32 = 1500;
+/// (longer than a page that has to be made anew may take, `PATIENCE` in nap.rs)
+const OPENING_MS: u32 = 2800;
 static TYPED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 /// Keys whose key-down was held back; their key-up is held back too.
 static SWALLOWED: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 256];
@@ -1112,7 +1113,9 @@ unsafe fn hook_inner(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
             return LRESULT(1);
         }
         let is_win = ENABLED.load(Ordering::Relaxed) && any_win;
-        if !injected && !any_win && !HELD.load(Ordering::Relaxed) && !PASSED.load(Ordering::Relaxed) && hold_for_launcher(vk, down, up, kb) {
+        // (a letter from another program is typed as well: a remote desktop, PowerToys, a program that moves keys about)
+        let typed = !injected || (kb.dwExtraInfo != OURS && matches!(vk, 0x20 | 0x30..=0x5A | 0x60..=0x6F | 0xBA..=0xE2));
+        if typed && !any_win && !HELD.load(Ordering::Relaxed) && !PASSED.load(Ordering::Relaxed) && hold_for_launcher(vk, down, up, kb) {
             return LRESULT(1);
         }
         if !injected {
