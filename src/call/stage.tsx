@@ -41,7 +41,11 @@ const vols = () => { try { return JSON.parse(localStorage.getItem('call.vol') ??
 type Pick = null | 'all' | `${'cam' | 'screen'}:${string}`;
 
 /** How many tiles stand in a row, in a wide room and in a tall one. */
-const columns = (n: number) => ({ '--n': n < 3 ? n : n < 5 ? 2 : n < 10 ? 3 : 4, '--tall': n < 4 ? 1 : n < 9 ? 2 : 3 }) as React.CSSProperties;
+const columns = (n: number) => {
+  const wide = n < 3 ? n : n < 5 ? 2 : n < 10 ? 3 : 4, rest = n % wide;
+  // a last row that is not full stands in the middle
+  return { 'data-rest': rest || undefined, style: { '--n': wide, '--tall': n < 4 ? 1 : n < 9 ? 2 : 3, '--push': (wide - rest) / 2 } as React.CSSProperties };
+};
 
 /** How loud everybody is together (settings), and how loud this one is. */
 const heard = (all: number, one = 1) => Math.min(1, all * one);
@@ -141,7 +145,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
           const s = own ? mine.cam : p?.shows.cam && p.state === 'on' ? p.streams[LINE.CAM] : null;
           return <div key={front} className="scr one" data-talk={fCam} style={{ ['--hue' as string]: hue }} onDoubleClick={onFull}>{s ? <Video s={s} mirror={own} /> : <Face who={fCam} hue={hue} on={own || p?.state === 'on'} size={168} />}<button type="button" className="ib scrbig" title={bigSay} aria-label={bigSay} onDoubleClick={e => e.stopPropagation()} onClick={onFull}><Ic n="full" size={16} /></button><small>{nameOf(fCam)}</small></div>;
         })()}
-      <div className="tiles" style={columns(peers.length + c.asked.length + 1 + screens.filter(id => id !== fScreen).length + away.length)}>
+      <div className="tiles" {...columns(peers.length + c.asked.length + 1 + screens.filter(id => id !== fScreen).length + away.length)}>
         {peers.map(p => {
           const w = people.get(p.id);
           return (

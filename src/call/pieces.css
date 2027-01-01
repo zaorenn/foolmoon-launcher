@@ -79,7 +79,7 @@ html:root[data-pieces] .stage:not(.mini)>.sthead>*{pointer-events:auto}
 html:root[data-pieces] .stage:not(.mini)>:is(.ptt,p.bad){position:absolute;z-index:3;left:0;right:0;bottom:104px;width:fit-content;max-width:min(560px,90%);margin:0 auto;padding:7px 14px;border-radius:14px;background:#000000a6;color:#fff}
 /* only faces: each is a piece */
 html:root[data-pieces] .stage:not(.mini) :is(.tile,.scr){border-radius:var(--isl-r);box-shadow:var(--pcs)}
-html:root[data-pieces] .stage:not(.mini,.shows)>.tiles{gap:var(--step)}
+html:root[data-pieces] .stage:not(.mini,.shows)>.tiles{--tg:var(--step)}
 html:root[data-pieces] .stage:not(.mini,.shows) .tile::before{content:"";position:absolute;z-index:1;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 #ffffff4d,inset 0 0 0 1px #ffffff1c}
 html:root[data-pieces] .stage:not(.mini) .tn{left:14px;bottom:14px}
 html:root[data-pieces] .stage:not(.mini) .tvol{top:auto;bottom:46px}
