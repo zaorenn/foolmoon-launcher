@@ -49,6 +49,9 @@ pub struct Seat {
     pub at: [i32; 4],
     #[serde(default)]
     pub stands: Stands,
+    /// What was open in it: a browser's tabs, a program's file, Explorer's folder (deskopen.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open: Vec<String>,
 }
 
 /// What else changes when the desk is set up. What is None is left as it is.
@@ -97,6 +100,9 @@ pub struct Desk {
     pub others: bool,
     #[serde(default)]
     pub mood: Mood,
+    /// Words the user left for the next time; shown when it is set up.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
     #[serde(default)]
     pub made: u64,
 }
@@ -155,7 +161,7 @@ fn who(s: &Seat) -> String {
 }
 
 /// How alike two titles are: the same, or how much of their words they share. Pure.
-fn alike(a: &str, b: &str) -> i32 {
+pub(crate) fn alike(a: &str, b: &str) -> i32 {
     if a == b {
         return 100;
     }
@@ -163,6 +169,11 @@ fn alike(a: &str, b: &str) -> i32 {
     let (a, b) = (words(a), words(b));
     let all = a.union(&b).count();
     (a.intersection(&b).count() * 90).checked_div(all).unwrap_or(0) as i32
+}
+
+/// The open window of a seat's program that is most like it. Pure.
+pub(crate) fn best<'a>(s: &Seat, open: &'a [(isize, Seat)]) -> Option<&'a (isize, Seat)> {
+    open.iter().filter(|o| who(s) == who(&o.1)).min_by_key(|o| -alike(&s.title, &o.1.title))
 }
 
 /// Which open window goes to which seat: the same program's, the one with the most similar title first. A window goes to one
@@ -210,7 +221,7 @@ pub(crate) fn window_id(h: HWND) -> String {
 }
 
 /// The open windows as they stand, front first.
-fn open_now() -> Vec<(isize, Seat)> {
+pub(crate) fn open_now() -> Vec<(isize, Seat)> {
     let screens = crate::wm::screens();
     let mut ids: HashMap<u32, String> = HashMap::new();
     crate::procs::windows()
@@ -239,7 +250,7 @@ fn open_now() -> Vec<(isize, Seat)> {
             let screen = screens.iter().position(|s| mid.0 >= s.left && mid.0 < s.right && mid.1 >= s.top && mid.1 < s.bottom).unwrap_or(0);
             let stands = if down { Stands::Down } else if full { Stands::Full } else { Stands::Free };
             let name = if exe.ends_with("applicationframehost.exe") { w.title.clone() } else { crate::procs::app_name(&w.exe) };
-            Some((w.hwnd, Seat { app, name, title: w.title, screen, at: share(r, *screens.get(screen)?), stands, exe: w.exe }))
+            Some((w.hwnd, Seat { app, name, title: w.title, screen, at: share(r, *screens.get(screen)?), stands, exe: w.exe, open: vec![] }))
         })
         .collect()
 }
@@ -287,7 +298,10 @@ fn put(h: isize, s: &Seat, screens: &[RECT]) -> Result<bool, String> {
     }
 }
 
-fn start(app: &AppHandle, s: &Seat) -> Result<(), String> {
+pub(crate) fn start(app: &AppHandle, s: &Seat) -> Result<(), String> {
+    if crate::deskopen::start(s)? {
+        return Ok(());
+    }
     if !s.app.is_empty() {
         return crate::shell::app(&s.app, false);
     }
@@ -312,7 +326,22 @@ pub fn open(app: &AppHandle, id: &str) -> Result<String, String> {
     let desk = with(|d| d.iter().find(|d| d.id == id).cloned()).ok_or_else(|| crate::tools::t("Bu masa artık yok.", "That desk is gone."))?;
     let said = arrange(&desk, |s| start(app, s));
     feel(app, &desk.mood);
+    if !desk.note.is_empty() {
+        note(&desk);
+    }
     Ok(said)
+}
+
+/// What the user left written on the desk, as a paper at the right edge; only one at a time.
+fn note(desk: &Desk) {
+    use crate::snap::paper::{self, At, Cut, Say, Told};
+    static UP: Mutex<Option<Arc<Told>>> = Mutex::new(None);
+    let told = Told::new(Say { head: desk.name.clone(), text: desk.note.clone(), ..Default::default() });
+    if let Some(old) = UP.guard().replace(told.clone()) {
+        old.away();
+    }
+    let on = crate::wm::screens().first().copied().unwrap_or_default();
+    std::thread::spawn(move || paper::show(told, Cut { wide: 270., rows: 0, size: 14., buttons: &[paper::CLOSE], beat: 300 }, At::Right(on.right - 24, on.top + 90), |_| true));
 }
 
 /// The sound, the light, the look and the focus of a desk; what was before is kept for `back`.
@@ -357,7 +386,10 @@ fn arrange(desk: &Desk, start: impl Fn(&Seat) -> Result<(), String>) -> String {
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     let screens = crate::wm::screens();
     let open: Vec<Seat> = before.iter().map(|b| b.1.clone()).collect();
-    let to = seated(&desk.seats, &open);
+    let mut to = seated(&desk.seats, &open);
+    for (s, j) in desk.seats.iter().zip(&mut to) {
+        *j = j.filter(|j| crate::deskopen::suits(s, &open[*j]));
+    }
     *BACK.guard() = before.clone();
     if !desk.others {
         let used: HashSet<usize> = to.iter().flatten().copied().collect();
@@ -385,10 +417,15 @@ fn arrange(desk: &Desk, start: impl Fn(&Seat) -> Result<(), String>) -> String {
     if let Some(h) = front {
         crate::procs::bring_front(h);
     }
+    // what was open in the windows that are up; slow to ask, so beside everything else
+    let fill: Vec<_> = desk.seats.iter().zip(&to).filter(|(s, _)| !s.open.is_empty()).filter_map(|(s, j)| j.map(|j| (before[j].clone(), s.clone()))).collect();
+    if !fill.is_empty() {
+        std::thread::spawn(move || fill.into_iter().for_each(|((h, now), s)| crate::deskopen::fill(h, &now, &s)));
+    }
     // each program is started once; one that opens a single window fills a single seat
     let (mut asked, mut opening) = (HashSet::new(), vec![]);
     for s in &coming {
-        if asked.insert(who(s)) {
+        if asked.insert((who(s), s.open.clone())) {
             match start(s) {
                 Ok(()) => opening.push(s.name.clone()),
                 Err(e) => bad.push(format!("{} ({})", s.name, e.trim_end_matches('.'))),
@@ -475,22 +512,48 @@ pub fn back() -> Result<String, String> {
 }
 
 /// The windows as they stand become the desk by this name; one of that name is written over.
-pub fn save(app: &AppHandle, name: &str) -> Result<String, String> {
+pub fn save(app: &AppHandle, name: &str, note: Option<String>) -> Result<String, String> {
     let name: String = name.trim().chars().take(40).collect();
     if name.is_empty() {
         return Err(crate::tools::t("Masaya bir ad ver.", "Give the desk a name."));
     }
-    let seats: Vec<Seat> = open_now().into_iter().map(|w| w.1).filter(|s| s.stands != Stands::Down).take(MOST).collect();
+    let mut wins: Vec<_> = open_now().into_iter().filter(|w| w.1.stands != Stands::Down).take(MOST).collect();
+    crate::deskopen::gather(&mut wins);
+    let seats: Vec<Seat> = wins.into_iter().map(|w| w.1).collect();
     if seats.is_empty() {
         return Err(crate::tools::t("Açık bir pencere yok.", "No window is open."));
     }
     let (n, screens) = (seats.len(), crate::wm::screens().len());
     with(|d| match d.iter_mut().find(|d| crate::text::fold(&d.name) == crate::text::fold(&name)) {
-        Some(d) => (d.seats, d.screens, d.made) = (seats, screens, crate::notes::now()),
-        None => d.push(Desk { id: format!("{:x}", crate::notes::now()), name: name.clone(), seats, screens, made: crate::notes::now(), ..Default::default() }),
+        Some(d) => {
+            (d.seats, d.screens, d.made) = (seats, screens, crate::notes::now());
+            if let Some(n) = note {
+                d.note = clean_note(&n);
+            }
+        }
+        None => d.push(Desk { note: clean_note(&note.unwrap_or_default()), id: format!("{:x}", crate::notes::now()), name: name.clone(), seats, screens, made: crate::notes::now(), ..Default::default() }),
     });
     keep(app);
     Ok(if crate::tools::tr() { format!("{name} masası kaydedildi: {n} pencere.") } else { format!("The {name} desk is saved: {n} window{}.", if n == 1 { "" } else { "s" }) })
+}
+
+fn clean_note(n: &str) -> String {
+    n.trim().chars().take(600).collect()
+}
+
+/// The desk of a sentence that only names what one goes back to: "ödevime dön" is the desk "Ödev". `w` is the word as `norm` leaves it.
+pub fn homeward(w: &str) -> Option<String> {
+    with(|d| own_word(d, w).map(|d| d.name.clone()))
+}
+
+/// The desk whose name this is with an ending on it. Pure.
+fn own_word<'a>(desks: &'a [Desk], w: &str) -> Option<&'a Desk> {
+    const ENDS: [&str; 22] = ["", "e", "a", "ye", "ya", "ime", "ima", "ume", "uma", "me", "ma", "imize", "imiza", "umuze", "umuza", "lerime", "larima", "i", "u", "imi", "umu", "mi"];
+    desks.iter().find(|d| {
+        let n = crate::intent::norm(&d.name);
+        // (kitap: "kitabıma" is not followed; a desk can be called as one likes)
+        w.strip_prefix(n.as_str()).is_some_and(|end| ENDS.contains(&end.trim_start_matches('\'')))
+    })
 }
 
 /// The desk somebody means by what they said. Pure.
@@ -506,7 +569,7 @@ fn meant<'a>(desks: &'a [Desk], said: &str) -> Option<&'a Desk> {
 /// Said to MoonAgent: "open", "save" or "back".
 pub fn said(app: &AppHandle, what: &str, name: &str) -> Result<String, String> {
     match what {
-        "save" => save(app, name),
+        "save" => save(app, name, None),
         "back" => back(),
         _ => {
             let (id, all) = with(|d| (meant(d, name).map(|d| d.id.clone()), d.iter().map(|d| d.name.clone()).collect::<Vec<_>>()));
@@ -560,10 +623,12 @@ pub struct SeatView {
     screen: usize,
     at: [i32; 4],
     stands: Stands,
+    open: Vec<String>,
 }
 
 #[derive(Serialize)]
 pub struct DeskView {
+    note: String,
     id: String,
     name: String,
     screens: usize,
@@ -588,8 +653,8 @@ fn icon(s: &Seat) -> Option<String> {
 }
 
 fn view(d: Desk) -> DeskView {
-    let seats = d.seats.iter().map(|s| SeatView { name: s.name.clone(), icon: icon(s), screen: s.screen, at: s.at, stands: s.stands }).collect();
-    DeskView { id: d.id, name: d.name, screens: d.screens.max(1), areas: crate::wm::screens().iter().map(|r| [r.left, r.top, r.right, r.bottom]).collect(), start: d.start, others: d.others, mood: d.mood, seats }
+    let seats = d.seats.iter().map(|s| SeatView { name: s.name.clone(), icon: icon(s), screen: s.screen, at: s.at, stands: s.stands, open: s.open.clone() }).collect();
+    DeskView { note: d.note, id: d.id, name: d.name, screens: d.screens.max(1), areas: crate::wm::screens().iter().map(|r| [r.left, r.top, r.right, r.bottom]).collect(), start: d.start, others: d.others, mood: d.mood, seats }
 }
 
 async fn off<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Result<R, String> {
@@ -608,8 +673,8 @@ pub async fn desk_now() -> Result<DeskView, String> {
 }
 
 #[tauri::command]
-pub async fn desk_save(app: AppHandle, name: String) -> Result<String, String> {
-    off(move || save(&app, &name)).await?
+pub async fn desk_save(app: AppHandle, name: String, note: Option<String>) -> Result<String, String> {
+    off(move || save(&app, &name, note)).await?
 }
 
 #[tauri::command]
@@ -624,13 +689,16 @@ pub async fn desk_back() -> Result<String, String> {
 
 /// A desk's name and its two switches. Only one desk is set up at the start.
 #[tauri::command]
-pub fn desk_change(app: AppHandle, id: String, name: String, start: bool, others: bool, mood: Option<Mood>) {
+pub fn desk_change(app: AppHandle, id: String, name: String, start: bool, others: bool, mood: Option<Mood>, note: Option<String>) {
     with(|d| {
         for x in d.iter_mut() {
             if x.id == id {
                 (x.start, x.others) = (start, others);
                 if let Some(m) = &mood {
                     x.mood = m.clone().clean();
+                }
+                if let Some(n) = &note {
+                    x.note = clean_note(n);
                 }
                 if !name.trim().is_empty() {
                     x.name = name.trim().chars().take(40).collect();
@@ -674,6 +742,13 @@ pub fn desk_lay(app: AppHandle, id: String, seats: Vec<Laid>) {
             }
         }
     });
+    keep(&app);
+}
+
+/// A tab or a file that is not to be opened with the desk any more.
+#[tauri::command]
+pub fn desk_forget(app: AppHandle, id: String, what: String) {
+    with(|d| d.iter_mut().filter(|x| x.id == id).flat_map(|x| &mut x.seats).for_each(|s| s.open.retain(|o| *o != what)));
     keep(&app);
 }
 
@@ -741,6 +816,10 @@ mod tests {
         assert_eq!(meant(&all, "OYUN").unwrap().name, "Oyun");
         assert_eq!(meant(&all, "oyu").unwrap().name, "Oyun");
         assert!(meant(&all, "o").is_none() && meant(&all, "ev").is_none());
+        let all = [d("Ödev"), d("Work")];
+        for (w, n) in [("odevime", Some("Ödev")), ("odeve", Some("Ödev")), ("odevimi", Some("Ödev")), ("work", Some("Work")), ("odevli", None), ("worker", None)] {
+            assert_eq!(own_word(&all, w).map(|d| d.name.as_str()), n, "{w}");
+        }
     }
 
     #[test]

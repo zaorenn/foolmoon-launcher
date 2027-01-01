@@ -286,6 +286,37 @@ pub fn opening(from: &Path, to: &Path, secs: u32) -> Result<(), String> {
     }
 }
 
+/// The sound of a video or a recording as a mono 16 kHz WAV at `to`, for Whisper. `at` hears how far it is and says whether to go on.
+pub fn sound(from: &Path, to: &Path, at: &mut dyn FnMut(f32) -> bool) -> Result<(), String> {
+    let _com = crate::com::Com::mta();
+    let mut go = || -> windows::core::Result<bool> {
+        let src = StorageFile::GetFileFromPathAsync(&HSTRING::from(from.as_os_str()))?.get()?;
+        let profile = MediaEncodingProfile::CreateWav(AudioEncodingQuality::High)?;
+        profile.SetAudio(&windows::Media::MediaProperties::AudioEncodingProperties::CreatePcm(16_000, 1, 16)?)?;
+        let dir = StorageFolder::GetFolderFromPathAsync(&HSTRING::from(to.parent().unwrap_or(Path::new(".")).as_os_str()))?.get()?;
+        let dst = dir.CreateFileAsync(&HSTRING::from(to.file_name().unwrap_or_default()), CreationCollisionOption::ReplaceExisting)?.get()?;
+        let r = MediaTranscoder::new()?.PrepareFileTranscodeAsync(&src, &dst, &profile)?.get()?;
+        if !r.CanTranscode()? {
+            return Ok(false);
+        }
+        let go = r.TranscodeAsync()?;
+        while go.Status()? == windows_future::AsyncStatus::Started {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if !at(0.5) {
+                go.Cancel()?;
+                return Ok(false);
+            }
+        }
+        go.GetResults()?;
+        Ok(true)
+    };
+    match go() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("no codec".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// Speech at `from` (a mono WAV) as a small .m4a at `to`: 48 kbit a second, about 20 MB an hour.
 pub fn speech(from: &Path, to: &Path) -> Result<(), String> {
     let _com = crate::com::Com::mta();

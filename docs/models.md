@@ -9,6 +9,7 @@ and switch between them in Settings ▸ MoonAgent.
 | --- | --- |
 | Built in | Nothing. Download a model in Settings ▸ MoonAgent and it runs on FoolMoon's own llama.cpp engine. The page suggests the models that fit your graphics card and memory. |
 | [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) on this PC | The app and a model. FoolMoon finds it and, when MoonAgent uses it, starts its server in the background, without its window. |
+| [Strata](https://github.com/Niko1221/Strata) on this PC (optional) | The app and a model started in it. See [Strata](#strata). |
 | LM Studio or Ollama on another computer | Its server shared on your home network. See below. |
 | An online service | An API key. There are presets for OpenAI, OpenRouter, Groq, Gemini, Anthropic, DeepSeek and Mistral, and any other OpenAI-compatible endpoint works too. OpenRouter's free models come first in the list and never fall over to a paid one. With Luna, OpenRouter is connected in one press, on its own page, with no key to copy. |
 | ChatGPT, only to talk | Your own ChatGPT account and a plan that OpenAI lets other apps use. Settings ▸ MoonAgent ▸ **Continue with ChatGPT**, then choose ChatGPT in the notch. It has no tools and sees nothing of your PC but the pictures and text files you give it; it needs no Luna; the sign-in is kept encrypted on this PC. |
@@ -26,6 +27,17 @@ often. The steps after a tool's result, and a job on a piece of text from the la
 for thinking. **Think before answering** in Settings ▸ MoonAgent ▸ Advanced turns it off for
 FoolMoon's engine, LM Studio and Ollama, for quicker answers that are less reliable; hosted
 services keep their own setting.
+
+## Strata
+
+[Strata](https://github.com/Niko1221/Strata) is a separate open-source program (MIT) that runs models on NVIDIA and recent AMD graphics
+cards, large ones too that do not fit in the card's memory. FoolMoon neither installs nor starts it, and never picks it by itself.
+
+1. Install it: `winget install Niko1221.Strata`, or the setup on its page.
+2. Open it. The first time it downloads the engine for your graphics card; then pick a model and start it.
+3. In FoolMoon, open Settings ▸ MoonAgent ▸ **Add a server** and pick **Strata (this PC)**. The address is filled in
+   (`http://127.0.0.1:8080/v1`); change the 8080 if you gave Strata another port.
+4. Press **Test connection**, then **Save**. Strata has to stay open while MoonAgent uses it.
 
 ## A model on another computer
 

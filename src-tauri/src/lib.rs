@@ -12,7 +12,10 @@ mod afar;
 mod away;
 mod awake;
 mod day;
+mod describe;
+mod dues;
 mod desks;
+mod deskopen;
 mod outputs;
 mod flow;
 mod chats;
@@ -37,12 +40,15 @@ mod components;
 mod dialog;
 mod computer;
 mod controls;
+mod inside;
+mod point;
 mod convert;
 mod corners;
 mod dictation;
 mod dictpolish;
 mod whisper;
 mod engine;
+mod errors;
 mod fg;
 mod games;
 mod files;
@@ -143,6 +149,9 @@ mod postcard;
 mod preview;
 mod mcp;
 mod skills;
+mod sticky;
+mod subs;
+mod teach;
 mod taskbar;
 mod tray;
 mod voice;
@@ -775,6 +784,8 @@ pub fn run() {
             uses::start(handle.clone());
             desks::init(handle.clone());
             waits::init(handle.clone());
+            sticky::init(handle.clone());
+            dues::init(handle.clone());
             day::init(handle.clone());
             flow::watch(handle.clone());
             appsets::start(handle.clone());
@@ -831,6 +842,7 @@ pub fn run() {
         })
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
+            sticky::sticky_look, sticky::sticky_file, sticky::sticky_save, describe::describe_find, describe::describe_think, describe::describe_open, point::point_show, inside::inside_list, inside::inside_start, inside::inside_stop, inside::inside_forget, inside::inside_find, inside::inside_think, inside::inside_open, teach::teach_list, teach::teach_watch, teach::teach_run, teach::teach_change, teach::teach_delete,
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
             chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_try, luna::luna_refund, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, nap::launcher_ready, doze::notch_rest, doze::notch_ready, myvoice::myvoice_state, myvoice::myvoice_hear, myvoice::myvoice_stop, myvoice::myvoice_on, myvoice::myvoice_forget, meet::meet_state, meet::meet_said, meet::meet_find, meet::meet_ask, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
@@ -846,7 +858,7 @@ pub fn run() {
             cmd::launcher::link_delete, cmd::launcher::link_open, cmd::launcher::link_url,
             cmd::clips::clip_list, cmd::clips::clip_image, cmd::clips::clip_file, cmd::clips::clip_copy, cmd::clips::clip_paste, cmd::clips::clip_delete,
             cmd::clips::clip_pin, cmd::clips::clip_clear, cmd::clips::clip_pause, cmd::clips::clip_paused, cmd::clips::clip_ocr, cmd::clips::clip_set,
-            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, play::play_open, callapp::own_apps, callapp::own_app_link, play::play_list, play::play_cover, play::play_picture, play::play_hero, play::play_do, play::play_mark, play::play_set, play::play_loads, play::play_saves, play::play_save, play::play_restore, play::play_save_drop, play::play_place, play::prices::play_prices, play::prices::play_gifts, play::shelf::play_shelf, play::shelf::play_search, play::shelf::play_fill, play::shelf::play_glance, play::shelf::play_film, play::prices::play_wish, play::prices::play_shop, loads::loads_list, loads::loads_do, loads::loads_add, day::day_today, desks::desks_list, desks::desk_now, desks::desk_save, desks::desk_open, desks::desk_back, desks::desk_change, desks::desk_lay, desks::desk_delete, awake::awake_state, awake::awake_set, waits::waits_list, waits::wait_drop, waits::wait_meant, waits::wait_make, waits::wait_add, waits::wait_off, waits::wait_choices, away::away_agent, away::away_again, afar::afar_ask, afar::afar_over, yesno::perm_open, yesno::perm_over, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
+            cmd::finder::folder_pick, cmd::finder::path_is_dir, cmd::finder::files_search, cmd::finder::files_inside, notch::notch_downloads, play::play_open, callapp::own_apps, callapp::own_app_link, play::play_list, play::play_cover, play::play_picture, play::play_hero, play::play_do, play::play_mark, play::play_set, play::play_loads, play::play_saves, play::play_save, play::play_restore, play::play_save_drop, play::play_place, play::prices::play_prices, play::prices::play_gifts, play::shelf::play_shelf, play::shelf::play_search, play::shelf::play_fill, play::shelf::play_glance, play::shelf::play_film, play::prices::play_wish, play::prices::play_shop, loads::loads_list, loads::loads_do, loads::loads_add, day::day_today, desks::desks_list, desks::desk_now, desks::desk_save, desks::desk_open, desks::desk_back, desks::desk_change, desks::desk_lay, desks::desk_forget, desks::desk_delete, awake::awake_state, awake::awake_set, waits::waits_list, waits::wait_drop, waits::wait_meant, waits::wait_make, waits::wait_add, waits::wait_off, waits::wait_choices, away::away_agent, away::away_again, afar::afar_ask, afar::afar_over, yesno::perm_open, yesno::perm_over, outputs::outputs_list, outputs::output_choose, system::focus_kind_set, system::focus_kind_get, seen::seen_find, seen::seen_since, seen::seen_open, seen::seen_keep, clean::clean_scan, clean::clean_run, flow::flow_list, flow::flow_open, notch::set_sounds, notch::notch_hog, notch::hog_close, notch::hog_quiet, notch::hog_quiet_list, notch::hog_quiet_remove, moonnotes::moonnotes_here, moonnotes::moonnotes_capture, moonnotes::moonnotes_find, moonnotes::moonnotes_open, moonnotes::moonnotes_move_all, cmd::finder::files_status, cmd::finder::everything_install, lens::lens_open, lens::lens_shot, lens::lens_ready, lens::lens_close, lens::lens_act,
             postcard::postcard_qr, postcard::qr_rows, postcard::qr_copy, postcard::postcard_make, postcard::postcard_read, remake::remake_ways, remake::remake, remake::remake_stop, controls::controls_list, controls::controls_press, tidy::tidy_look, tidy::tidy_do, tidy::tidy_back, snap::snap_start, snap::replay_on, snap::snap_draw, snap::shots_wish, snap::shots_list, snap::shots_watch, snap::shot_thumb, snap::shot_image, snap::shot_copy, snap::shot_paste, snap::shot_words, snap::shot_private, snap::shot_pin, snap::shot_delete, snap::shot_save, snap::shot_mark, snap::mark_path, snap::mark_close, combos::win_keys,
             cmd::agent::live_set, cmd::agent::live_get, cmd::agent::live_start, cmd::finder::files_reindex,
             cmd::finder::file_preview, cmd::finder::file_model, cmd::finder::file_icons, cmd::finder::file_reveal, cmd::finder::file_peek, cmd::finder::file_trash, cmd::finder::file_copy,
@@ -968,6 +980,27 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
             let r = id.map_or_else(desks::back, |id| desks::open(&a, &id));
             if let Err(e) = r {
                 logs::write("foolmoon", &format!("shortcut desk: {e}"));
+            }
+        });
+        return;
+    }
+    // where to press in the app in front
+    if let Some(goal) = cmd.strip_prefix("point:") {
+        point::show(app, goal.to_string());
+        return;
+    }
+    // the captions, a job that is shown or done again
+    if matches!(cmd, "subs" | "subs:on" | "subs:off") || cmd.starts_with("teach:") {
+        let (a, c) = (app.clone(), cmd.to_string());
+        std::thread::spawn(move || {
+            let r = match c.as_str() {
+                "subs" => subs::toggle(),
+                "subs:on" | "subs:off" => subs::set(c == "subs:on"),
+                "teach:new" => teach::toggle(&a),
+                c => teach::run(&a, &c[6..]),
+            };
+            if let Err(e) = r {
+                snap::tell(e);
             }
         });
         return;

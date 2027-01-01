@@ -169,6 +169,9 @@ pub fn rewrite_all() {
     crate::clipboard::resave();
     crate::undo::resave();
     crate::habits::resave();
+    crate::sticky::resave();
+    crate::teach::resave();
+    crate::inside::resave();
 }
 
 #[cfg(test)]

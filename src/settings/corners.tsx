@@ -14,7 +14,7 @@ export type Cmd = { id: string; title: string; icon: string };
 const AT = ['tl', 'tr', 'bl', 'br'] as const;
 type At = (typeof AT)[number];
 const SCREEN = ['sys:desktop', 'sys:tasks', 'sys:lock', 'sys:screen-off', 'sys:sleep', 'sys:dark-mode', 'sys:mute', 'sys:play-pause'];
-const MOON = ['launcher', 'clip', 'snap', 'snap:draw', 'snap:film', 'snap:mini', 'sheet', 'notes', 'todo', 'emoji', 'files', 'shots', 'call', 'notch', 'live', 'lens'];
+const MOON = ['launcher', 'clip', 'snap', 'snap:draw', 'snap:film', 'snap:mini', 'sheet', 'sticky', 'subs', 'describe', 'point', 'inside', 'notes', 'todo', 'emoji', 'files', 'shots', 'call', 'notch', 'live', 'lens'];
 /** Not tried from here: they would take the page away. */
 const RISKY = ['sys:lock', 'sys:sleep', 'sys:screen-off'];
 const WAITS = [120, 250, 600];

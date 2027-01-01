@@ -52,6 +52,8 @@ pub enum Act {
     Pause,
     Stop,
     Gif,
+    /// A paper's own button, by its number.
+    Button(usize),
 }
 
 pub trait Face {

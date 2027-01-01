@@ -115,6 +115,22 @@ unsafe extern "system" fn collect(h: HWND, lp: LPARAM) -> BOOL {
     true.into()
 }
 
+/// Every window of a program that shows, menus and dialogs too, front first.
+pub fn tops(exe: &str) -> Vec<HWND> {
+    unsafe extern "system" fn each(h: HWND, lp: LPARAM) -> BOOL {
+        if IsWindowVisible(h).as_bool() {
+            (*(lp.0 as *mut Vec<HWND>)).push(h);
+        }
+        true.into()
+    }
+    let mut v: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut v as *mut Vec<HWND> as isize));
+    }
+    v.retain(|h| exe_of_window(*h).is_some_and(|e| e.eq_ignore_ascii_case(exe)));
+    v
+}
+
 /// What stands in a window's title bar.
 pub fn title_of(h: HWND) -> String {
     let mut buf = [0u16; 512];

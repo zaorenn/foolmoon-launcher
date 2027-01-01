@@ -16,7 +16,7 @@ pub(super) fn read(p: &Path) -> Option<Result<String, String>> {
     Some(match ext.as_str() {
         "docx" | "docm" | "odt" | "odp" | "ods" | "pptx" => crate::preview::words_of(p, &ext, ENOUGH).ok_or_else(empty),
         "xlsx" | "xlsm" => sheets(p).filter(|s| !s.trim().is_empty()).ok_or_else(empty),
-        "pdf" => pdf_text(p).and_then(|s| if s.trim().is_empty() { Err(empty()) } else { Ok(s) }),
+        "pdf" => pdf_text(p, PAGES, crate::moon::cancelled).and_then(|s| if s.trim().is_empty() { Err(empty()) } else { Ok(s) }),
         "doc" | "xls" | "ppt" => Err(t("Bu eski bir Office dosyası; önce yeni biçime çevrilmeli.", "This is an old Office file; it has to be saved in the new format first.")),
         _ => return None,
     })
@@ -96,7 +96,12 @@ fn unescape(s: &str) -> String {
 }
 
 /// The words on a PDF's pages: drawn by Windows' own reader, read by Windows' own recognition. So a scanned page is read as well.
-fn pdf_text(p: &Path) -> Result<String, String> {
+/// The first pages of a PDF, read for FoolMoon itself and not for a task of MoonAgent's.
+pub(crate) fn pdf_pages(p: &Path, pages: u32) -> Result<String, String> {
+    pdf_text(p, pages, || false)
+}
+
+fn pdf_text(p: &Path, pages: u32, stop: fn() -> bool) -> Result<String, String> {
     use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
     use windows::Storage::{StorageFile, Streams::{DataReader, InMemoryRandomAccessStream}};
     let no = |_| t("Bu PDF açılamadı; bozuk ya da parolalı olabilir.", "That PDF could not be opened; it may be damaged or locked with a password.");
@@ -120,8 +125,8 @@ fn pdf_text(p: &Path) -> Result<String, String> {
         Ok(b)
     };
     let mut out = String::new();
-    for i in 0..n.min(PAGES) {
-        if crate::moon::cancelled() {
+    for i in 0..n.min(pages) {
+        if stop() {
             break;
         }
         let img = image::load_from_memory(&draw(i).map_err(no)?).map_err(|e| e.to_string())?.to_rgba8();
@@ -135,8 +140,8 @@ fn pdf_text(p: &Path) -> Result<String, String> {
             out.push('\n');
         }
     }
-    if n > PAGES {
-        out.push_str(&t(&format!("[İlk {PAGES} sayfa okundu; belge {n} sayfa.]"), &format!("[The first {PAGES} pages of {n} were read.]")));
+    if n > pages {
+        out.push_str(&t(&format!("[İlk {pages} sayfa okundu; belge {n} sayfa.]"), &format!("[The first {pages} pages of {n} were read.]")));
     }
     Ok(out)
 }

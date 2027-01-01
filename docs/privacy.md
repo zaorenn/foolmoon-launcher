@@ -22,6 +22,9 @@ something you ask for:
 - **MoonAgent** with a model on this PC sends nothing out. With a model on another computer, your
   requests go over your network to it. With an online service, they go to that service (see
   [Your own API key](models.md#your-own-api-key)).
+- **Live captions**, **searching inside a video**, **finding by description**, **showing where to press**, explained errors and due dates
+  work on this PC only, with models that run on it. Your browsers' history is read when you ask for something in it. What was heard in a
+  video, the jobs you showed and your sticky notes are kept sealed for your Windows account. A shown job never keeps a password.
 - **Currency** rates come from [Frankfurter](https://frankfurter.dev) (European Central Bank data),
   or from [open.er-api.com](https://open.er-api.com) when it is down, at most once a day.
 - **Weather**, and the sun's times for the day and night looks, come from

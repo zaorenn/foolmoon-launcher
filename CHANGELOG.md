@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.5-beta.4
+
+### New
+- Show me once: do a job by hand and FoolMoon keeps its steps, then does it again by its name, typed or said, or with a key of its own. Buttons are found by what they are called, so it works when the window stands elsewhere. Passwords are never kept: you type those yourself each time. Esc stops it.
+- Show me where to press: “where do I turn on dark mode” and the button is marked on the screen, one after the other through menus. You do the pressing. By name it needs no model; from a description the model on this PC tells which one it is.
+- Search inside a video: “the part where they talk about sleep” opens the video at that second. Subtitles lying beside it are read; without them the video is listened to once, on this PC. It looks at what is said, not at the picture.
+- Find by description: “the page with the green table I looked at last week” is looked for in your browsers' history, your files and your screenshots, on this PC and only when you ask.
+- Live captions for anything the PC plays, in your language. Whisper hears it and the model on this PC translates it; a low volume is heard as well as a high one.
+- Sticky notes on a page, a whole site, a file or a program: the note comes up when that is opened.
+- A desk brings back more than its windows: the browser's tab, the documents that were open, and a note of what was next.
+- Due dates in the PDFs you download are found, and the notch offers to remind you. Nothing is set unless you say so.
+- An error window is explained in the notch: what it means and what to do. Well-known ones are explained at once, others by the model on this PC when you press Explain.
+- Strata can run MoonAgent's model (Settings, MoonAgent, Add a server). It is optional, and its steps are told there.
+
+### Fixed
+- Some sentences in the list of voice commands went to the model instead of being done at once.
+
 ## 0.9.5-beta.3
 
 ### New

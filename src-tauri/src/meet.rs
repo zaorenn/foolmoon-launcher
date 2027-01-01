@@ -164,12 +164,12 @@ pub fn stop() -> bool {
 }
 
 /// Every third sample, after what a third of them cannot hold is taken out.
-struct Thin {
+pub(crate) struct Thin {
     fir: [f32; 33],
     last: Vec<f32>,
 }
 impl Thin {
-    fn new() -> Thin {
+    pub fn new() -> Thin {
         let mut fir: [f32; 33] = std::array::from_fn(|i| {
             let x = i as f32 - 16.;
             let sinc = if x == 0. { 1. } else { (std::f32::consts::PI * x * 0.30).sin() / (std::f32::consts::PI * x * 0.30) };
@@ -180,7 +180,7 @@ impl Thin {
         Thin { fir, last: vec![0.; 32] }
     }
     /// `x` has a multiple of three samples in it.
-    fn put(&mut self, x: &[[f32; 2]], out: &mut Vec<u8>) {
+    pub fn put(&mut self, x: &[[f32; 2]], out: &mut Vec<u8>) {
         self.last.extend(x.iter().map(|s| (s[0] + s[1]) / 2.));
         for w in self.last.windows(33).step_by(3) {
             let v: f32 = w.iter().zip(&self.fir).map(|(a, b)| a * b).sum();

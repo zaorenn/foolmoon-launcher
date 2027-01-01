@@ -32,6 +32,16 @@
 .dk-acts,.dk-more{display:flex;flex-wrap:wrap;gap:8px}
 :is(.dk-acts,.dk-more) .btn.ghost{margin:0}
 .dk-how{margin:0;font-size:var(--f2);line-height:1.55;color:var(--ink2)}
+.dk-note{margin:0;padding:8px 11px;border-radius:var(--r2);background:var(--sunk);font-size:var(--f2);line-height:1.5;color:var(--ink2);white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dk-memo{display:grid;gap:6px;font-size:var(--f3)}
+.dk-memo textarea{resize:vertical;min-height:52px;padding:8px 11px;border:0;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink);font:var(--f3)/1.5 var(--font);outline:0}
+.dk-memo textarea:focus{box-shadow:var(--sink-1),0 0 0 1.5px var(--acc2)}
+.dk-open{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto;scrollbar-width:thin}
+.dk-open>span{width:100%;font-size:var(--f3)}
+.dk-open em{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:26px;padding:0 3px 0 10px;border-radius:13px;background:var(--bump);box-shadow:var(--raise-1);font-style:normal;font-size:var(--f2)}
+.dk-open b{min-width:0;max-width:210px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dk-open button{display:grid;place-items:center;flex:none;width:20px;height:20px;border:0;border-radius:50%;background:none;color:var(--ink3)}
+.dk-open button:is(:hover,:focus-visible){background:var(--sunk);color:var(--ink);outline:0}
 .dk-sw{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:var(--f3)}
 .dk-feel{display:flex;flex-direction:column;gap:9px;padding-top:12px;border-top:1px solid var(--line);font-size:var(--f3)}
 .dk-feel>small{margin-top:-5px;font-size:var(--f2);line-height:1.4;color:var(--ink2)}

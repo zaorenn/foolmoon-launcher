@@ -14,6 +14,7 @@ use windows::core::{s, w};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 
 const SQLITE_OPEN_READONLY: c_int = 0x1;
+const SQLITE_OPEN_URI: c_int = 0x40;
 const SQLITE_ROW: c_int = 100;
 const SQLITE_DONE: c_int = 101;
 
@@ -104,13 +105,24 @@ pub struct Toast {
 }
 
 pub fn open(file: &Path) -> Result<Db, String> {
+    open_as(file, &file.to_string_lossy(), SQLITE_OPEN_READONLY)
+}
+
+/// A record another program holds for itself, as it lies on the disk: no lock is asked for and nothing is written beside it. What
+/// that program has not put into the file yet is not seen.
+pub fn open_still(file: &Path) -> Result<Db, String> {
+    let p = file.to_string_lossy().replace('\\', "/").replace('%', "%25").replace('?', "%3f").replace('#', "%23");
+    open_as(file, &format!("file:///{p}?immutable=1"), SQLITE_OPEN_READONLY | SQLITE_OPEN_URI)
+}
+
+fn open_as(file: &Path, name: &str, how: c_int) -> Result<Db, String> {
     let a = api().ok_or("winsqlite3.dll is not available")?;
     if !file.is_file() {
         return Err("no notification record".into());
     }
-    let name = CString::new(file.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    let name = CString::new(name).map_err(|e| e.to_string())?;
     let mut raw: Raw = null_mut();
-    let rc = unsafe { (a.open)(name.as_ptr(), &mut raw, SQLITE_OPEN_READONLY, null()) };
+    let rc = unsafe { (a.open)(name.as_ptr(), &mut raw, how, null()) };
     if rc != 0 {
         if !raw.is_null() {
             unsafe { (a.close)(raw) };

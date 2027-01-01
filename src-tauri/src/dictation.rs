@@ -703,6 +703,21 @@ pub fn caption(samples: &[f32]) -> Option<String> {
     (!t.is_empty()).then_some(t)
 }
 
+/// The same for what the PC plays, in whatever language that is: neither the dictation's own language nor its word book count.
+pub fn subtitle(samples: &[f32]) -> Option<String> {
+    crate::whisper::warm();
+    // (the first piece waits until the model is loaded)
+    let t = clean_whisper(&crate::whisper::transcribe_with(samples, "auto", true, Duration::from_secs(20), "")?.ok()?);
+    t.contains(char::is_alphabetic).then_some(t)
+}
+
+/// A piece of a video (inside.rs), in whatever language it is; "" when it was no speech. It may take its time.
+pub fn heard(samples: &[f32]) -> Result<String, String> {
+    crate::whisper::warm();
+    let t = clean_whisper(&crate::whisper::transcribe_with(samples, "auto", false, Duration::from_secs(60), "").ok_or("whisper")??);
+    Ok(if t.contains(char::is_alphabetic) { t } else { String::new() })
+}
+
 fn whisper_cli(samples: &[f32]) -> Result<String, String> {
     let (exe, model) = crate::components::whisper().ok_or("whisper not installed")?;
     let file = std::env::temp_dir().join(format!("foolmoon-dictation-{}.wav", std::process::id()));

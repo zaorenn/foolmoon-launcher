@@ -10,10 +10,14 @@ import { slotLook, slotNow, type Slot } from '../ui/daynight';
 import { framed, lines, moved, sized, zone, type Area, type At, type Seat } from './desksnap';
 import './desks.css';
 
-type Got = { name: string; icon: string | null; screen: number; at: At; stands: Seat['stands'] };
-export type Desk = { id: string; name: string; screens: number; areas: Area[]; start: boolean; others: boolean; mood?: Mood; seats: Got[] };
+type Got = { name: string; icon: string | null; screen: number; at: At; stands: Seat['stands']; /** Its tabs, folders or file. */ open?: string[] };
+export type Desk = { id: string; name: string; screens: number; areas: Area[]; start: boolean; others: boolean; mood?: Mood; note?: string; seats: Got[] };
 type Mood = { volume?: number; dark?: boolean; focus?: number; look?: Slot };
 const HD: Area = [0, 0, 1920, 1040];
+/** "4 sekme, 2 dosya": what comes back inside the windows. */
+const inside = (d: Desk) => d.seats.flatMap(s => s.open ?? []);
+const pages = (l: string[]) => l.filter(o => /^https?:/i.test(o)).length;
+const called = (o: string) => { if (!/^https?:/i.test(o)) return o.split('\\').filter(Boolean).pop() ?? o; try { const u = new URL(o); return u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? decodeURIComponent(u.pathname) : ''); } catch { return o; } };
 const own = (d: Desk): Seat[] => d.seats.map((s, from) => ({ ...s, from }));
 
 /** The screens and what stands on them. With `put`, the windows are moved, sized and taken off by hand. */
@@ -133,10 +137,10 @@ export function Desks({ L, flash, toKeys }: { L: 'tr' | 'en'; flash: (t: string,
   const run = (what: string, cmd: string, args: Record<string, unknown> = {}) => { setBusy(what); return invoke<string>(cmd, args).then(t => { if (t) flash(t); }, e => flash(String(e), true)).finally(() => { setBusy(''); load(); }); };
   const save = () => { if (name.trim() && !busy) run('save', 'desk_save', { name }).then(() => setName('')); };
   const twice = (k: string, go: () => void) => { if (sure === k) { setSure(''); go(); } else setSure(k); };
-  const change = (d: Desk, p: Partial<Pick<Desk, 'name' | 'start' | 'others' | 'mood'>>) => {
+  const change = (d: Desk, p: Partial<Pick<Desk, 'name' | 'start' | 'others' | 'mood' | 'note'>>) => {
     const n = { ...d, ...p };
     setList(l => l.map(x => (x.id === d.id ? n : p.start ? { ...x, start: false } : x)));
-    invoke('desk_change', { id: d.id, name: n.name, start: n.start, others: n.others, mood: n.mood ?? {} }).catch(e => flash(String(e), true));
+    invoke('desk_change', { id: d.id, name: n.name, start: n.start, others: n.others, mood: n.mood ?? {}, note: n.note ?? '' }).catch(e => flash(String(e), true));
   };
   const lay = (d: Desk, seats: Seat[]) => {
     if (!seats.length) return;
@@ -163,10 +167,13 @@ export function Desks({ L, flash, toKeys }: { L: 'tr' | 'en'; flash: (t: string,
               <Stage areas={d.areas} seats={own(d)} put={on ? s => lay(d, s) : undefined} name={T.seat} />
               <div className="dk-h">
                 {on ? <input key={d.name} defaultValue={d.name} maxLength={40} aria-label={T.name} spellCheck={false} onBlur={e => { const v = e.target.value.trim(); if (v && v !== d.name) change(d, { name: v }); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /> : <b>{d.name}</b>}
-                <small>{T.n(d.seats.length)}</small>
+                <small>{T.n(d.seats.length)}{inside(d).length > 0 && ' · ' + T.inside(pages(inside(d)), inside(d).length - pages(inside(d)))}</small>
               </div>
+              {!on && d.note && <p className="dk-note">{d.note}</p>}
               {on && <>
                 <p className="dk-how">{T.how}</p>
+                <label className="dk-memo">{T.note}<textarea key={d.note} defaultValue={d.note} maxLength={1200} rows={2} placeholder={T.notePh} onBlur={e => { const v = e.target.value.trim(); if (v !== (d.note ?? '')) change(d, { note: v }); }} /></label>
+                {inside(d).length > 0 && <div className="dk-open" role="group" aria-label={T.opens}><span>{T.opens}</span>{[...new Set(inside(d))].map(o => <em key={o} title={o}><b>{called(o)}</b><button type="button" aria-label={T.forget(called(o))} title={T.forget(called(o))} onClick={() => invoke('desk_forget', { id: d.id, what: o }).then(load, e => flash(String(e), true))}><Ic n="x" sw={2} size={10} /></button></em>)}</div>}
                 <label className="dk-sw"><span>{T.start}</span><Toggle on={d.start} label={T.start} onChange={v => change(d, { start: v })} /></label>
                 <label className="dk-sw"><span>{T.others}<small>{T.othersSub}</small></span><Toggle on={d.others} label={T.others} onChange={v => change(d, { others: v })} /></label>
                 <Feel T={T} m={d.mood ?? {}} put={mood => change(d, { mood })} />

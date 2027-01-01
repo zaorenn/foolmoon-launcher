@@ -27,6 +27,7 @@ mod browser;
 mod files;
 mod music;
 mod office;
+pub(crate) use office::pdf_pages;
 mod paper;
 mod schema;
 mod shell;

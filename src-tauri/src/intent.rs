@@ -131,7 +131,16 @@ pub enum Intent {
 /* ---------- local time ---------- */
 
 /// Days since 1970-01-01 for a civil date (proleptic Gregorian).
-fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+/// The days a sentence about the past means, counted from today.
+pub(crate) fn past_days(said: &str, today: i64) -> Option<(i64, i64)> {
+    days::past(said, today)
+}
+/// The name of a day or a month.
+pub(crate) fn day_name(w: &str) -> bool {
+    days::names(w)
+}
+
+pub(crate) fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
@@ -141,7 +150,7 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
+pub(crate) fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
@@ -1042,6 +1051,26 @@ const OWN_PAGES: &[(&str, &[&str])] = &[
         &["bir pencereyi kucuk ve canli tut", "1 pencereyi kucuk ve canli tut", "pencereyi kucuk ve canli tut", "bu pencereyi kucuk ve canli tut", "pencerenin kucugunu ustte tut", "kucuk canli pencere ac", "keep a window small and live", "keep a small live window", "keep a small copy of a window on top"],
     ),
     ("sheet", &["hesap sayfasini ac", "hesap sayfasi ac", "hesap sayfasi", "open the calculation page", "open calculation page", "calculation page"]),
+    (
+        "subs:on",
+        &[
+            "canli altyazi", "canli altyaziyi ac", "altyaziyi ac", "altyazi ac", "videoya altyazi", "bu videoya altyazi ekle", "videoya altyazi ekle", "bu videoya altyazi koy", "videoya altyazi koy", "sesi yaziya dok", "konusulani yaz", "konusulanlari altyazi yap",
+            "live captions", "turn on captions", "turn on live captions", "turn captions on", "captions on", "caption this video", "subtitle this video", "add subtitles to this video", "show subtitles",
+        ],
+    ),
+    ("subs:off", &["canli altyaziyi kapat", "altyaziyi kapat", "altyazi kapat", "turn off captions", "turn off live captions", "turn captions off", "captions off", "hide subtitles"]),
+    (
+        "teach:new",
+        &["goster ogrensin", "beni izle ve ogren", "izle ve ogren", "bunu benden ogren", "sana 1 is gostereyim", "sana bir is gostereyim", "yaptigimi kaydet", "yaptiklarimi kaydet", "watch me and learn", "watch and learn", "learn this from me", "let me show you something", "let me teach you something"],
+    ),
+    ("teach", &["ogrendiklerin", "ogrendigin isler", "ogrendigin isleri goster", "ogrettigim isler", "jobs you learned", "show jobs you learned", "show jobs learned", "jobs learned", "what did i teach"]),
+    (
+        "sticky",
+        &["buraya not yapistir", "buraya 1 not yapistir", "buraya bir not yapistir", "not yapistir", "bu sayfaya not birak", "bu sayfaya not yapistir", "bu programa not birak", "buraya not birak", "stick a note here", "leave a note here", "pin a note here", "stick a note on this page"],
+    ),
+    ("inside", &["videonun icinde ara", "videoda ara", "videolarin icinde ara", "search inside a video", "search in a video", "search my videos"]),
+    ("describe", &["tarif ederek bul", "tarif edeyim bul", "find by description", "find something i describe"]),
+    ("point", &["nereye basacagimi goster", "nereye basacagim", "show me where to press", "show me where to click"]),
     ("controls", &["bu uygulamada dugme ara", "uygulamada dugme ara", "dugme ara", "menulerde ara", "search the buttons of this app", "find a button in this app", "search the menus", "find a button"]),
     (
         "tidy",
@@ -1244,6 +1273,14 @@ fn keys_said(combo: &str, tr: bool) -> (String, String, String) {
         "snap:long" => (t("Uzun ekran görüntüsü", "Long screenshot"), t("Kayan yeri seç; sonuna kadar kaydırıp tek resim yaparım.", "Choose what scrolls; I scroll it to its end and make one picture of it."), t("Bir sayfayı kaydırıp tek resim yapar", "Scrolls a page and makes one picture of it")),
         "snap:mini" => (t("Küçük canlı pencere", "Small live window"), t("Küçük kalacak yeri seç.", "Choose what to keep in sight."), t("Bir pencereyi küçük ve canlı tutar", "Keeps a window small and live")),
         "sheet" => (t("Hesap sayfası", "Calculation page"), t("Hesap sayfası açık.", "The calculation page is open."), t("Hesap sayfasını açar", "Opens the calculation page")),
+        "subs:on" => (t("Canlı altyazı", "Live captions"), t("Çalan sesi ekrana yazıyorum.", "I write what plays on the screen."), t("Bilgisayarda çalan sesi altyazı yapar", "Captions whatever this PC plays")),
+        "subs:off" => (t("Canlı altyazı", "Live captions"), t("Altyazı kapandı.", "The captions are off."), t("Canlı altyazıyı kapatır", "Turns the live captions off")),
+        "teach:new" => (t("Göster, öğrensin", "Show me once"), t("İzliyorum. İşi bir kez yap, bitince ✓’e bas.", "I'm watching. Do it once, then press ✓."), t("Yaptığın işi izleyip öğrenir", "Watches a job you do and learns it")),
+        "teach" => (t("Öğrendiklerim", "What I learned"), t("Öğrendiğim işler ekranda.", "The jobs I learned are on the screen."), t("Öğrettiğin işleri gösterir", "Shows the jobs you taught")),
+        "sticky" => (t("Yapışık not", "Sticky note"), t("Notunu yaz, buraya yapıştırayım.", "Write your note and I stick it here."), t("Açık sayfaya, dosyaya ya da programa not yapıştırır", "Sticks a note on the open page, file or app")),
+        "inside" => (t("Videonun içinde ara", "Search inside a video"), t("Videoyu seç, neyden bahsedildiğini yaz.", "Choose the video and say what is talked about."), t("Bir videoda bir konunun geçtiği yeri bulur", "Finds where something is talked about in a video")),
+        "describe" => (t("Tarif ederek bul", "Find by description"), t("Aradığın şeyi tarif et.", "Describe what you are looking for."), t("Tarifinden sayfa ve dosya bulur", "Finds a page or file from how you describe it")),
+        "point" => (t("Nereye basacağım", "Where to press"), t("Neyi aradığını yaz, yerini göstereyim.", "Say what you are looking for and I show you where it is."), t("Öndeki uygulamada basacağın yeri işaretler", "Marks where to press in the app in front")),
         "controls" => (t("Düğmeler", "Buttons"), t("Aradığın düğmeyi yaz.", "Type the button you look for."), t("Öndeki uygulamanın düğmelerinde arar", "Searches the buttons of the app in front")),
         "tidy" => (t("İndirilenler", "Downloads"), t("Neyin nereye gideceği ekranda; onaylarsan yerleştiririm.", "What goes where is on the screen; I put it away when you say so."), t("İndirilenleri türüne göre yerleştirir, önce gösterir", "Puts Downloads in order by kind, shown first")),
         "win+d" => (t("Masaüstü", "Desktop"), t("Masaüstü gösterildi.", "Here's the desktop."), t("Masaüstünü gösterir (Win+D)", "Shows the desktop (Win+D)")),
@@ -2717,7 +2754,17 @@ fn desk_intent(t: &[String], orig: &[String]) -> Option<Intent> {
         "bu", "bunu", "sunu", "su", "duzeni", "duzen", "pencereleri", "pencerelerimi", "pencereler", "acik", "simdiki", "benim", "bana", "lutfen", "hadi", "moon", "my", "the", "a", "an", "this", "these", "as", "please",
         "windows", "up", "to", "back", "me", "for",
     ];
-    let at = t.iter().position(|w| DESK.contains(&w.as_str()))?;
+    let Some(at) = t.iter().position(|w| DESK.contains(&w.as_str())) else {
+        // "ödevime dön", "ödevimi burada bırak", "back to my homework": a desk of that name is meant, and only when there is one
+        let w: Vec<&str> = t.iter().map(String::as_str).collect();
+        let (what, name) = match w[..] {
+            [n, "don"] | [n, "devam"] | [n, "devam", "et" | "edelim"] | ["hadi", n, "don" | "donelim"] | [n, "donelim"] => ("open", n),
+            ["back", "to", "my", n] | ["back", "to", n] | ["go" | "get", "back", "to", "my", n] | ["continue" | "resume", "my", n] => ("open", n),
+            [n, "burada", "birak"] | [n, "burada", "birakiyorum"] | ["leave", "my", n, "here"] | ["save", "my", n, "here"] => ("save", n),
+            _ => return None,
+        };
+        return crate::desks::homeward(name).map(|name| Intent::Desk { what, name });
+    };
     let rest: Vec<&str> = t[at + 1..].iter().map(String::as_str).filter(|w| !FILL.contains(w)).collect();
     let save_tr = matches!(rest[..], ["olarak", "kaydet"] | ["diye", "kaydet"] | ["olarak", "sakla"] | ["diye", "sakla"] | ["olarak", "kaydeder", "misin"]);
     let open_tr = matches!(rest[..], ["ac"] | ["kur"] | ["getir"] | ["gec"] | ["don"] | ["acar", "misin"] | ["kurar", "misin"] | ["gecelim"] | ["acalim"]);
@@ -2936,6 +2983,25 @@ pub fn parse(text: &str) -> Option<Intent> {
     // the user's own commands first: one of theirs may be said like one of FoolMoon's
     if let Some(c) = own(text, &crate::settings::stored().voice_cmds) {
         return Some(Intent::Own(c));
+    }
+    // a job the user showed, by its name; something seen before, by how it is described
+    let run = |say: String, arg: String| Some(Intent::Own(VoiceCmd { say, kind: "cmd".into(), arg, off: false }));
+    if let Some((id, name)) = crate::teach::named(&spoken(text), spoken) {
+        return run(name, format!("teach:{id}"));
+    }
+    if crate::describe::asked(text) {
+        return run(crate::tools::t("Tarif ederek bul", "Find by description"), format!("describe:{}", text.trim()));
+    }
+    // said just as they are listed, before "search" or "let me" is taken for the beginning of something else
+    let low = norm(text);
+    if let Some((k, _)) = OWN_PAGES.iter().find(|(_, l)| l.contains(&low.trim().trim_end_matches(['.', '!', '?']))) {
+        return Some(Intent::Keys(k));
+    }
+    if crate::inside::asked(text) {
+        return run(crate::tools::t("Videonun içinde ara", "Search inside a video"), format!("inside:{}", text.trim()));
+    }
+    if crate::point::asked(text) {
+        return run(crate::tools::t("Nereye basacağını göster", "Show where to press"), format!("point:{}", text.trim()));
     }
     if let Some(a) = crate::waits::meant(text) {
         return Some(Intent::Wait(a));
@@ -3475,8 +3541,8 @@ fn own(text: &str, cmds: &[VoiceCmd]) -> Option<VoiceCmd> {
 /// FoolMoon's commands that one of the user's may run, as shortcuts run them.
 fn known_command(id: &str) -> bool {
     const SYS: &[&str] = &["lock", "sleep", "dark-mode", "volume-up", "volume-down", "mute", "play-pause", "next", "empty-trash", "wake", "awake", "restart", "shutdown", "sign-out", "desktop", "tasks", "screen-off"];
-    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "meet", "meets", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:last", "snap:last5", "snap:draw", "snap:watch", "snap:mini", "snap:long", "sheet", "controls", "tidy"];
-    id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || id.starts_with("desk:") || VIEWS.contains(&id)
+    const VIEWS: &[&str] = &["clip", "emoji", "files", "text", "desk-back", "notes", "todo", "snippet-new", "live", "lens", "notch", "shots", "meet", "meets", "snap", "snap:text", "snap:color", "snap:full", "snap:film", "snap:last", "snap:last5", "snap:draw", "snap:watch", "snap:mini", "snap:long", "sheet", "controls", "tidy", "sticky", "describe", "inside", "point", "subs", "subs:on", "subs:off", "teach"];
+    id.strip_prefix("sys:").is_some_and(|s| SYS.contains(&s)) || id.strip_prefix("wm:").is_some_and(|w| crate::wm::IDS.contains(&w)) || ["desk:", "teach:", "describe:", "point:", "inside:"].iter().any(|p| id.starts_with(p)) || VIEWS.contains(&id)
 }
 
 /// What one of the user's commands opens, as Windows opens it: an address without its https://
@@ -3622,6 +3688,10 @@ pub fn explain(text: &str) -> serde_json::Value {
     let what = match parse(text) {
         None if crate::undo::is_request(text) => t("Son yaptığını geri alır".into(), "Undoes what was done last".into()),
         None => return serde_json::Value::Null,
+        Some(Intent::Own(c)) if c.kind == "cmd" && c.arg.starts_with("describe:") => t("Gördüğün bir şeyi tarifinden bulur".into(), "Finds something you saw from how you describe it".into()),
+        Some(Intent::Own(c)) if c.kind == "cmd" && c.arg.starts_with("inside:") => t("Bir videoda o konunun geçtiği yeri bulur".into(), "Finds the place in a video where that is talked about".into()),
+        Some(Intent::Own(c)) if c.kind == "cmd" && c.arg.starts_with("point:") => t("Öndeki uygulamada basacağın yeri işaretler".into(), "Marks where to press in the app in front".into()),
+        Some(Intent::Own(c)) if c.kind == "cmd" && c.arg.starts_with("teach:") && !crate::settings::stored().voice_cmds.contains(&c) => t(format!("Gösterdiğin işi yapar: {}", c.say), format!("Does the job you showed: {}", c.say)),
         Some(Intent::Own(c)) => return json!({ "own": crate::settings::stored().voice_cmds.iter().position(|x| *x == c) }),
         Some(Intent::Timer { secs, label }) => {
             let l = if label.is_empty() { String::new() } else { format!(" ({label})") };
@@ -3848,6 +3918,12 @@ const CATALOG: &[(&str, &str, &[Said])] = &[
             ("Üstte tutmak, uyanık tutmak", "Keeping on top, keeping awake", &["bu pencereyi üstte tut", "bilgisayarı iki saat uyanık tut", "artık uyuyabilirsin"], &["keep this window on top", "keep the PC awake for 2 hours", "you can sleep now"]),
             ("Yeniden başlatma, kapatma, uyku (önce sorar)", "Restart, shut down, sleep (asks first)", &["bilgisayarı yeniden başlat", "bilgisayarı kapat", "bilgisayarı uyku moduna al"], &["restart the computer", "shut down the computer", "put the computer to sleep"]),
             ("Windows ayarları", "Windows settings", &["bluetooth'u aç", "wifi'yi kapat", "rahatsız etme modunu aç", "parlaklığı artır", "gece ışığını aç"], &["turn on bluetooth", "turn off wifi", "turn on do not disturb", "brightness up", "turn on night light"]),
+            ("Canlı altyazı", "Live captions", &["canlı altyazıyı aç", "bu videoya altyazı ekle", "altyazıyı kapat"], &["turn on live captions", "caption this video", "turn off captions"]),
+            ("Nereye basacağını göstermek", "Being shown where to press", &["karanlık modu nereden açıyorum", "kaydet düğmesi nerede"], &["where do I turn on dark mode", "where is the save button"]),
+            ("Bir videonun içinde aramak", "Searching inside a video", &["uykudan bahsettikleri yer", "videonun içinde ara"], &["the part where they talk about sleep", "search inside a video"]),
+            ("Göstererek öğretmek", "Teaching by showing", &["izle ve öğren", "öğrettiğim işler"], &["watch and learn", "show the jobs you learned"]),
+            ("Yapışık not", "Sticky notes", &["buraya not yapıştır", "bu sayfaya not bırak"], &["stick a note here", "leave a note here"]),
+            ("Tarif ederek bulmak", "Finding by description", &["geçen hafta baktığım yeşil tablolu sayfayı bul", "dün okuduğum makale hangisiydi"], &["find the page about rent I looked at yesterday"]),
             ("Uzun görüntü, küçük pencere, düğmeler", "Long screenshots, small windows, buttons", &["uzun ekran görüntüsü al", "bir pencereyi küçük ve canlı tut", "bu uygulamada düğme ara"], &["take a long screenshot", "keep a window small and live", "find a button in this app"]),
             ("Hesap sayfası, İndirilenler", "Calculation page, Downloads", &["hesap sayfasını aç", "indirilenleri düzenle"], &["open the calculation page", "tidy my downloads"]),
             ("Ekranın bir yerini gözlemek", "Watching a part of the screen", &["burası değişince haber ver", "ekranda tamamlandı yazınca haber ver"], &["tell me when this changes", "tell me when the screen says finished"]),
@@ -4318,10 +4394,12 @@ mod tests {
             // each says what it does itself, and only the capture speaks of the snipping tool
             assert_eq!(keys_said(k, false).0 == "Screenshot", k == "win+shift+s", "{s}");
         }
-        for (s, k) in [("uzun ekran görüntüsü al", "snap:long"), ("take a long screenshot", "snap:long"), ("Bu uygulamada düğme ara", "controls"), ("indirilenleri düzenler misin", "tidy"), ("tidy up my downloads", "tidy"), ("hesap sayfasını aç", "sheet"), ("keep a window small and live", "snap:mini")] {
+        for (s, k) in [("uzun ekran görüntüsü al", "snap:long"), ("take a long screenshot", "snap:long"), ("Bu uygulamada düğme ara", "controls"), ("indirilenleri düzenler misin", "tidy"), ("tidy up my downloads", "tidy"), ("hesap sayfasını aç", "sheet"), ("Bu videoya altyazı ekle", "subs:on"), ("altyazıyı kapat", "subs:off"), ("izle ve öğren", "teach:new"), ("buraya bir not yapıştır", "sticky"), ("stick a note here", "sticky"), ("keep a window small and live", "snap:mini")] {
             assert_eq!(parse(s), Some(Intent::Keys(k)), "{s}");
         }
-        assert!(OWN_PAGES.iter().all(|(k, _)| known_command(k) && keys_said(k, false).0 != "Screenshot"));
+        assert!(OWN_PAGES.iter().all(|(k, _)| known_command(k) && keys_said(k, false).0 != "Screenshot"));
+        let lost: Vec<&str> = OWN_PAGES.iter().flat_map(|(_, l)| l.iter().copied()).filter(|s| parse(s).is_none()).collect();
+        assert!(lost.is_empty(), "never heard as they are written: {lost:?}");
         for (s, a) in [
             ("bilgisayarı yeniden başlat", "restart"), ("restart the computer", "restart"), ("bilgisayarı kapat", "shutdown"), ("shut down the computer", "shutdown"),
             ("bilgisayarı uyku moduna al", "sleep"), ("put the computer to sleep", "sleep"), ("oturumu kapat", "sign-out"),

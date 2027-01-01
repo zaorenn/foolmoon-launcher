@@ -19,12 +19,12 @@ const KINDS: [(i32, &str); 8] = [(50000, "button"), (50002, "check"), (50003, "c
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Control {
     /// How it is found again: "m:57603", or "u:button:0:Save".
-    id: String,
-    name: String,
+    pub(crate) id: String,
+    pub(crate) name: String,
     /// The menu it lies in, and its keys.
-    path: String,
+    pub(crate) path: String,
     keys: String,
-    kind: &'static str,
+    pub(crate) kind: &'static str,
 }
 #[derive(Serialize)]
 pub struct Controls {
@@ -41,7 +41,7 @@ fn split(text: &str) -> (String, String) {
 }
 
 /// The menus of an older program, with everything in them, opened or not.
-unsafe fn menus(m: HMENU, path: &str, deep: u8, out: &mut Vec<Control>) {
+pub(crate) unsafe fn menus(m: HMENU, path: &str, deep: u8, out: &mut Vec<Control>) {
     for i in 0..GetMenuItemCount(Some(m)).max(0) {
         if out.len() >= MOST {
             return;
@@ -67,7 +67,7 @@ unsafe fn menus(m: HMENU, path: &str, deep: u8, out: &mut Vec<Control>) {
 }
 
 /// The controls one can press, with what finds each of them again.
-unsafe fn pressable(h: HWND) -> windows::core::Result<Vec<(Control, IUIAutomationElement)>> {
+pub(crate) unsafe fn pressable(h: HWND) -> windows::core::Result<Vec<(Control, IUIAutomationElement)>> {
     let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
     let is = |p: UIA_PROPERTY_ID, v: VARIANT| ua.CreatePropertyCondition(p, &v);
     let mut kinds = is(UIA_ControlTypePropertyId, KINDS[0].0.into())?;
@@ -77,7 +77,7 @@ unsafe fn pressable(h: HWND) -> windows::core::Result<Vec<(Control, IUIAutomatio
     let here = ua.CreateAndCondition(&is(UIA_IsOffscreenPropertyId, false.into())?, &is(UIA_IsEnabledPropertyId, true.into())?)?;
     // (everything that is read comes along in one answer; asked one by one a browser takes seconds)
     let with = ua.CreateCacheRequest()?;
-    for p in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_AcceleratorKeyPropertyId] {
+    for p in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_AcceleratorKeyPropertyId, UIA_BoundingRectanglePropertyId] {
         with.AddProperty(p)?;
     }
     let all = ua.ElementFromHandle(h)?.FindAllBuildCache(TreeScope_Descendants, &ua.CreateAndCondition(&kinds, &here)?, &with)?;
@@ -148,6 +148,12 @@ unsafe fn press(el: &IUIAutomationElement) -> windows::core::Result<()> {
         return p.Expand();
     }
     el.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId)?.DoDefaultAction()
+}
+
+/// Goes to the tab of a window that is called this. False when it has none of that name.
+pub fn to_tab(h: isize, name: &str) -> bool {
+    let _com = crate::com::Com::mta();
+    !name.is_empty() && unsafe { pressable(HWND(h as _)).is_ok_and(|l| l.iter().any(|(c, el)| c.kind == "tab" && c.name == name && press(el).is_ok())) }
 }
 
 #[tauri::command]

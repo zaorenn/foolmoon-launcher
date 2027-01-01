@@ -154,7 +154,8 @@ says where it leads before anything is opened.
 
 Place your windows as you like them and say "save this as my work desk". "Open my work desk" brings
 them back: what is open goes to its place, what is closed is started. Settings ▸ Windows shows each
-desk as a small picture of your screens, and the windows in it are moved by hand.
+desk as a small picture of your screens, and the windows in it are moved by hand. A desk also keeps the page each browser window
+showed (only the tab in front), the documents that were open, and a note to yourself that is shown when it is set up again.
 
 <p align="center">
   <img src="desks.webp" width="760" alt="Settings ▸ Windows: a desk for two screens, its windows moved about on a small picture">
@@ -206,6 +207,15 @@ it unused for 20 minutes, and it stops.
   with Enter. Only you press there; MoonAgent has no way to it.
 - **Tidy the Downloads Folder**: pictures, documents, films, music, archives and programs each go to a folder of their own inside
   Downloads. You see what goes where first, nothing is written over, and one press brings it all back.
+- **Show Me Where to Press**: `where do I turn on dark mode` marks the button on the screen, and the next one after it when it lies in
+  a menu. What is asked by a button's name needs no model; a description is read by the model on this PC.
+- **Show Me Once**: do a job by hand, press ✓, and it is done again by its name. Passwords are never kept, and Esc stops it.
+- **Search Inside a Video**: `the part where they talk about sleep` opens the video at that second, in VLC, mpv, MPC or PotPlayer if one
+  of them is your player, otherwise in Edge. It needs subtitles beside the video, or Whisper (Settings ▸ Components).
+- **Find by Description**: `the page with the green table I looked at last week`, in the history of your browsers, your files and your
+  screenshots. The color is looked for in pictures and PDFs; history does not keep a page's color.
+- **Stick a Note Here**: on a page, a whole site, a file or a program. It comes up when that is opened.
+- **Live Captions** write what the PC plays at the foot of the screen, in your language. They need Whisper, and a model on this PC to translate.
 - Text jobs on the text selected in any app: `düzelt` (fix), `kısalt` (shorten), `resmi`
   (formal), `türkçe`, `ingilizce`, `özetle` (summarise), `açıkla` (explain). Enter writes the
   result over the selection. `yanıtla` (reply) writes an answer to a message you selected, ready

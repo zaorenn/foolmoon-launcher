@@ -448,6 +448,24 @@ fn from_entries(idx: &Index, q: &str, limit: usize) -> Vec<Hit> {
         .collect()
 }
 
+/// The files of some kinds (`kind` is asked of the extension) changed in a span of time (seconds), the newest first; none of a
+/// program's own.
+pub fn between(from: u64, to: u64, kind: &dyn Fn(&str) -> bool, limit: usize) -> Vec<(String, u64)> {
+    if crate::everything::ready() {
+        // (it is asked for whole days; the hours are looked at here)
+        let day = |s: u64| {
+            let (y, m, d) = crate::intent::civil_from_days(crate::intent::local_in(None, s as i64 * 1000).div_euclid(86_400_000));
+            format!("{y}-{m:02}-{d:02}")
+        };
+        let ask = format!("file: dm:{}..{} {NOISE} {MORE_NOISE} !\\AppData\\", day(from), day(to));
+        let all = crate::everything::search(&ask, 4000, crate::everything::SORT_MODIFIED_NEWEST).unwrap_or_default();
+        return all.into_iter().filter(|i| !i.dir && i.mtime >= from && i.mtime < to && i.name.rsplit_once('.').is_some_and(|x| kind(&x.1.to_lowercase()))).take(limit).map(|i| (i.path(), i.mtime)).collect();
+    }
+    let idx = INDEX.read().unwrap_or_else(|e| e.into_inner());
+    let l = idx.items.iter().filter(|e| e.flags == 0 && e.mtime >= from && e.mtime < to && idx.lower_of(e).rsplit_once('.').is_some_and(|x| kind(x.1))).map(|e| (e.mtime as f64, e)).collect();
+    best(l, limit).into_iter().map(|(_, e)| (idx.path_of(e).to_string(), e.mtime)).collect()
+}
+
 /// The `limit` best by score, best first. One letter can match most of the index, so only the
 /// ones shown are put in order.
 fn best<T>(mut scored: Vec<(f64, T)>, limit: usize) -> Vec<(f64, T)> {

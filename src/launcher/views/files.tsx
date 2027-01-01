@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, files, store, lang, type FileHit, type FileStatus, type InsideHit } from '../../ui/bridge';
 import { Ic } from '../../ui/icons';
+import { isFilm } from '../../ui/film';
 import { Split, type Item } from './split';
 import type { Act } from '../menu';
 import { Preview, facts, fmtSize, usePreview } from '../preview';
@@ -16,7 +17,7 @@ const ICONS = 240;
 const fmtDate = (s: number) => new Date(s * 1000).toLocaleString(L === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' });
 const parent = (p: string) => p.slice(0, p.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~');
 
-export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; hide: () => void; initial?: string }) {
+export function FilesView({ onBack, hide, onSticky, onInside, initial = '' }: { onBack: () => void; hide: () => void; initial?: string; onSticky: (path: string) => void; onInside: (path: string) => void }) {
   const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<FileHit[]>([]);
   // files that say the words, beside those named so (MoonFind; empty without it)
@@ -63,6 +64,8 @@ export function FilesView({ onBack, hide, initial = '' }: { onBack: () => void; 
     { id: 'copyFile', title: T.copyFile, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], sep: true, run: () => { files.copy([h.path]); hide(); } },
     { id: 'copyPath', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => { store.copy(h.path); hide(); } },
     { id: 'copyName', title: T.copyName, icon: 'copy', keys: ['Alt', 'Shift', 'C'], run: () => { store.copy(h.name); hide(); } },
+    ...(h.dir ? [] : [{ id: 'sticky', title: T.sticky, icon: 'pin', run: () => onSticky(h.path) }]),
+    ...(!h.dir && isFilm(h.name) ? [{ id: 'inside', title: T.inVideo, icon: 'play', run: () => onInside(h.path) }] : []),
     { id: 'trash', title: armed === h.path ? T.again : T.trash, icon: 'trash', keys: ['Ctrl', 'X'], sep: true, run: () => {
       if (armed === h.path) {
         // the row stays when the file did not go: in use, no rights, or a delete for good said no to

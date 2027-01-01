@@ -80,6 +80,7 @@ import { TEXT as NOTICES_T } from '../i18n/settings/notices';
 import { Corners } from './corners';
 import { Keymap } from './keymap';
 import { Desks, type Desk } from './desks';
+import { lessons, type Lesson } from '../ui/lessons';
 import { TEXT as DESKS_T } from '../i18n/settings/desks';
 import { Home } from './home';
 import { TEXT as HOME_T } from '../i18n/settings/home';
@@ -229,7 +230,7 @@ const asTab = (id: string) => TABS.find(t => t.id === id)?.id;
 type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Partial<Record<Tab, Key[]>> = {
-  general: ['language', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'hogQuiet'],
+  general: ['language', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'dues', 'errs', 'hogQuiet'],
   market: [], dock: [], widgets: [], notices: [], call: [], devices: [], notch: ['notchColor', 'taskbar', 'taskbarSub', 'hoverOpen', 'fling', 'reach', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
   look: ['theme', 'accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
@@ -363,7 +364,8 @@ function App() {
     invoke<string[]>('hog_quiet_list').then(v => { if (Array.isArray(v)) setHogQuiet(v); }, () => {});
   }, [tab]);
   const [desks, setDesks] = useState<Desk[]>([]);
-  useEffect(() => { if (tab === 'keys') invoke<Desk[]>('desks_list').then(l => { if (Array.isArray(l)) setDesks(l); }, () => {}); }, [tab]);
+  const [taught, setTaught] = useState<Lesson[]>([]);
+  useEffect(() => { if (tab === 'keys') invoke<Desk[]>('desks_list').then(l => { if (Array.isArray(l)) setDesks(l); }, () => {}); if (tab === 'keys') lessons().then(setTaught); }, [tab]);
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [comps, setComps] = useState<Component[]>([]);
@@ -580,11 +582,12 @@ function App() {
   };
 
   const dropped = useCards(p => { setQ(''); setTab(p); }, flash);
-  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'snap:film', title: T.filmCmd, icon: 'cam' }, { id: 'snap:draw', title: T.drawCmd, icon: 'pen' }, { id: 'snap:long', title: T.longCmd, icon: 'below' }, { id: 'snap:watch', title: T.watchCmd, icon: 'eye' }, { id: 'snap:mini', title: T.miniCmd, icon: 'tiny' }, { id: 'controls', title: T.controlsCmd, icon: 'square' }, { id: 'sheet', title: T.sheetCmd, icon: 'calc' }, { id: 'tidy', title: T.tidyCmd, icon: 'down' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'meet', title: T.meetCmd, icon: 'mic' }, { id: 'meets', title: T.meetsCmd, icon: 'mic' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'call', title: 'MoonCall', icon: 'phone' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
+  const launcherCmds = [{ id: 'clip', title: T.clip, icon: 'clip' }, { id: 'emoji', title: T.emoji, icon: 'smile' }, { id: 'files', title: T.filesCmd, icon: 'folder' }, { id: 'snap', title: T.snapCmd, icon: 'crop' }, { id: 'snap:text', title: T.wordsCmd, icon: 'type' }, { id: 'snap:color', title: T.colorCmd, icon: 'drop' }, { id: 'snap:full', title: T.fullCmd, icon: 'full' }, { id: 'snap:film', title: T.filmCmd, icon: 'cam' }, { id: 'snap:draw', title: T.drawCmd, icon: 'pen' }, { id: 'snap:long', title: T.longCmd, icon: 'below' }, { id: 'snap:watch', title: T.watchCmd, icon: 'eye' }, { id: 'snap:mini', title: T.miniCmd, icon: 'tiny' }, { id: 'controls', title: T.controlsCmd, icon: 'square' }, { id: 'sheet', title: T.sheetCmd, icon: 'calc' }, { id: 'tidy', title: T.tidyCmd, icon: 'down' }, { id: 'sticky', title: T.stickyCmd, icon: 'pin' }, { id: 'subs', title: T.subsCmd, icon: 'chats' }, { id: 'teach:new', title: T.teachCmd, icon: 'bulb' }, { id: 'teach', title: T.taughtCmd, icon: 'bulb' }, { id: 'describe', title: T.describeCmd, icon: 'search' }, { id: 'point', title: T.pointCmd, icon: 'eye' }, { id: 'inside', title: T.insideCmd, icon: 'play' }, { id: 'shots', title: T.shotsCmd, icon: 'image' }, { id: 'meet', title: T.meetCmd, icon: 'mic' }, { id: 'meets', title: T.meetsCmd, icon: 'mic' }, { id: 'apps', title: T.familyCmd, icon: 'moon' }, { id: 'call', title: 'MoonCall', icon: 'phone' }, { id: 'text', title: T.textKey, icon: 'sparkle' }, { id: 'notes', title: T.notesCmd, icon: 'pen' }, { id: 'todo', title: T.todoCmd, icon: 'check' }, { id: 'snippet-new', title: T.snippet, icon: 'pen' }];
   const sysCmds = [['desktop', T.deskShow, 'desk'], ['tasks', T.tasksCmd, 'win'], ['lock', T.lock, 'lock'], ['screen-off', T.screenOff, 'screen'], ['sleep', T.sleep, 'moon'], ['dark-mode', T.dark, 'sun'], ['volume-up', T.volUp, 'vol'], ['volume-down', T.volDown, 'vol'], ['mute', T.mute, 'mute'], ['play-pause', T.playPause, 'vol'], ['next', T.nextTrack, 'vol'], ['empty-trash', T.trash, 'trash'], ['wake', T.wakeCmd, 'ear'], ['awake', T.awakeCmd, 'cup'], ['restart', T.restart, 'refresh'], ['shutdown', T.shutdown, 'power'], ['sign-out', T.signout, 'ext']].map(([id, title, icon]) => ({ id: 'sys:' + id, title, icon }));
   /** All a corner of the screen or an idle key can be given. */
-  const jobs = [{ id: 'launcher', title: T.openLauncher, icon: 'search' }, ...launcherCmds, { id: 'notch', title: T.notchKeys, icon: 'keyb' }, { id: 'lens', title: T.lensKey, icon: 'search' }, { id: 'live', title: T.liveKey, icon: 'eye' }, ...sysCmds, ...desks.map(d => ({ id: 'desk:' + d.id, title: T.deskCmd(d.name), icon: 'desk' })), ...(desks.length ? [{ id: 'desk-back', title: T.deskBack, icon: 'undo' }] : [])];
+  const jobs = [{ id: 'launcher', title: T.openLauncher, icon: 'search' }, ...launcherCmds, { id: 'notch', title: T.notchKeys, icon: 'keyb' }, { id: 'lens', title: T.lensKey, icon: 'search' }, { id: 'live', title: T.liveKey, icon: 'eye' }, ...sysCmds, ...taught.map(l => ({ id: 'teach:' + l.id, title: T.taughtOne(l.name), icon: 'bulb' })), ...desks.map(d => ({ id: 'desk:' + d.id, title: T.deskCmd(d.name), icon: 'desk' })), ...(desks.length ? [{ id: 'desk-back', title: T.deskBack, icon: 'undo' }] : [])];
   const cmdTitle = (id: string) => [...launcherCmds, ...sysCmds].find(c => c.id === id)?.title
+    ?? taught.filter(l => 'teach:' + l.id === id).map(l => T.taughtOne(l.name))[0]
     ?? (id === 'desk-back' ? T.deskBack : id.startsWith('desk:') ? T.deskCmd(desks.find(d => 'desk:' + d.id === id)?.name ?? '?') : undefined)
     ?? WM.find(w => 'wm:' + w.id === id)?.title ?? ({ notch: T.notchKeys, lens: T.lensKey, live: T.liveKey } as Record<string, string>)[id] ?? id;
   const setAlias = (cmd: string, v: string) => {
@@ -703,6 +706,8 @@ function App() {
                 {s.focus_sites != null && <button type="button" className="btn ghost sm" onClick={() => save({ ...s, focus_sites: null })}>{T.focusSitesReset}</button>}
               </div>
             </Field>
+            <Field title={T.dues} sub={T.duesSub}><Toggle on={!s.no_dues} label={T.dues} onChange={v => save({ ...s, no_dues: !v })} /></Field>
+            <Field title={T.errs} sub={T.errsSub}><Toggle on={!s.no_errors} label={T.errs} onChange={v => save({ ...s, no_errors: !v })} /></Field>
             <Field title={T.hogQuiet} sub={T.hogQuietSub}>
               {hogQuiet.length ? (
                 <div className="wb-words">
@@ -986,6 +991,7 @@ function App() {
             {launcherCmds.map(c => row(c.id, c.title, c.icon))}
             {desks.map(d => row('desk:' + d.id, T.deskCmd(d.name), 'desk'))}
             {desks.length > 0 && row('desk-back', T.deskBack, 'undo')}
+            {taught.map(l => row('teach:' + l.id, T.taughtOne(l.name), 'bulb'))}
             {row('notch', T.notchKeys, 'keyb')}
             {row('lens', T.lensKey, 'search')}
             {row('live', T.liveKey, 'eye')}

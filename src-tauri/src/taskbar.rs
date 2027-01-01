@@ -170,7 +170,7 @@ fn linked(dir: &Path) -> Vec<Pin> {
         .collect()
 }
 
-fn target(link: &Path) -> Option<String> {
+pub(crate) fn target(link: &Path) -> Option<String> {
     use windows::core::{Interface, HSTRING};
     use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};

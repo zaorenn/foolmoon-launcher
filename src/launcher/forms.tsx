@@ -57,10 +57,12 @@ export function SnippetForm({ item, onDone }: Props<Snippet>) {
 export function DeskForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
-  const save = () => { if (!name.trim()) return setErr(T.deskNeed); invoke('desk_save', { name: name.trim() }).then(onDone, e => setErr(String(e))); };
+  const [note, setNote] = useState('');
+  const save = () => { if (!name.trim()) return setErr(T.deskNeed); invoke('desk_save', { name: name.trim(), note: note.trim() || null }).then(onDone, e => setErr(String(e))); };
   return (
     <Shell title={T.newDesk} err={err} onSave={save} onBack={onDone}>
       <label>{T.name}<input value={name} maxLength={40} placeholder={T.deskPh} onChange={e => setName(e.target.value)} /><small>{T.deskHint}</small></label>
+      <label>{T.deskNote}<input value={note} maxLength={1200} placeholder={T.deskNotePh} onChange={e => setNote(e.target.value)} /></label>
     </Shell>
   );
 }

@@ -18,19 +18,20 @@
 //! | `mini.rs` | a window kept small and alive over the others |
 //! | `shots.rs` | the screenshots on this PC, found by what is written on them |
 
-mod card;
+pub(crate) mod card;
 mod dim;
 mod draw;
 pub(crate) mod film;
 mod hush;
-mod letters;
+pub(crate) mod letters;
 mod long;
 mod mini;
 pub mod marks;
-mod over;
+pub(crate) mod over;
+pub mod paper;
 pub mod read;
 pub mod replay;
-mod scene;
+pub(crate) mod scene;
 pub mod shots;
 mod signs;
 pub mod spot;

@@ -13,6 +13,7 @@ const TEXT = i18n.TEXT;
 const PRESETS: { id: string; name: string; base: string; key: boolean; keys?: string; prefer?: RegExp[] }[] = [
   { id: 'lms', name: 'LM Studio', base: 'http://192.168.1.', key: false },
   { id: 'ollama', name: 'Ollama', base: 'http://192.168.1.', key: false },
+  { id: 'strata', name: 'Strata', base: 'http://127.0.0.1:8080/v1', key: false },
   { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', key: true, keys: 'https://platform.openai.com/api-keys', prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/] },
   { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: true, keys: 'https://openrouter.ai/settings/keys', prefer: [/^glm-latest:free$/, /^gemma-\d+-31b-it:free$/, /^free$/, /^gemini-[\d.]+-flash$/] },
   { id: 'nvidia', name: 'NVIDIA', base: 'https://integrate.api.nvidia.com/v1', key: true, keys: 'https://build.nvidia.com/settings/api-keys', prefer: [/^glm-[\d.]+-flash$/, /^qwen[\d.]+-35b/, /^nemotron-[\d.]+-lightning/] },
@@ -175,7 +176,13 @@ export function ServersCard({ L, providers, active, onUse, onChange }: { L: 'tr'
               ? <select className="sel mono" value={draft.model} onChange={e => setDraft({ ...draft, model: e.target.value })}>{listed.map(m => <option key={m} value={m}>{m}{free(m) ? ' · ' + T.free : ''}</option>)}</select>
               : <input className="inp mono" spellCheck={false} value={draft.model} onChange={e => setDraft({ ...draft, model: e.target.value })} placeholder={probe?.ok ? T.modelType : T.modelAuto} />}
           </label>
-          <p className="muted note">{isCloud ? T.cloudHint : T.lanHint}</p>
+          {draft.preset === 'strata' ? (
+            <div className="muted note">
+              <p>{T.strata}</p>
+              <ol>{T.strataSteps.map(s => <li key={s}>{s}</li>)}</ol>
+              <p>{T.strataEnd} <button className="link" type="button" title="github.com/Niko1221/Strata" onClick={() => api.open('https://github.com/Niko1221/Strata')}>{T.strataGet}</button></p>
+            </div>
+          ) : <p className="muted note">{isCloud ? T.cloudHint : T.lanHint}</p>}
           {host(draft.base) === 'openrouter.ai' && <p className="muted note">{T.freeHint}</p>}
           {host(draft.base) === 'integrate.api.nvidia.com' && <p className="muted note">{T.nvidiaHint}</p>}
           {probe && <p className={'note ' + (probe.ok ? 'okt' : 'bad')}>{probe.ok ? T.ok(probe.models.length) : probe.error}{probe.ok && probe.error ? ' ' + probe.error : ''}</p>}

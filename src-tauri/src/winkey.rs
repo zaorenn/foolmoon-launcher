@@ -135,7 +135,7 @@ pub(crate) fn is_pure_win_tap(held_ms: u32, mouse_used: bool, fullscreen: bool, 
 /// Debug builds treat synthetic key events carrying this mark as typed, so the hook can be
 /// exercised from a script.
 #[cfg(any(debug_assertions, test))]
-const TEST_MARK: usize = 0x464D_4B59;
+pub(crate) const TEST_MARK: usize = 0x464D_4B59;
 /// Dictation key (virtual key, 0 = off), set from the settings.
 pub static DICT_VK: AtomicU16 = AtomicU16::new(0xA5);
 /// Voice command key: held like the dictation key, but the words go to MoonAgent (0 = off).
@@ -1379,6 +1379,9 @@ unsafe extern "system" fn front_changed(_: windows::Win32::UI::Accessibility::HW
     crate::settings::front_changed(front);
     crate::routine::front(front);
     start_came(front);
+    if let Some(a) = APP.get() {
+        crate::errors::front(a, front);
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! The page that is open in the browser, so it can go on on another device. The address is read from the browser's own address
-//! field, through what Windows offers to screen readers, at the moment the user asks for it and never otherwise.
+//! field, through what Windows offers to screen readers, at the moment the user asks for it, and while a note of theirs hangs on a
+//! page or a site (sticky.rs).
 
 use std::time::Duration;
 use windows::core::BSTR;
@@ -35,13 +36,27 @@ pub fn asked_about(text: &str) -> bool {
 pub fn open_now() -> Option<Page> {
     let own = std::process::id();
     // (the windows come from the front to the back)
-    let (w, kind) = crate::procs::windows().into_iter().filter(|w| w.pid != own).find_map(|w| browser(&w.exe).map(|k| (w, k)))?;
+    let w = crate::procs::windows().into_iter().find(|w| w.pid != own && is_one(&w.exe))?;
+    of(w.hwnd, &w.exe, &w.title)
+}
+
+/// Made from Firefox.
+pub fn fox(exe: &str) -> bool {
+    browser(exe).is_some_and(|k| (1..6).contains(&k))
+}
+
+pub fn is_one(exe: &str) -> bool {
+    browser(exe).is_some()
+}
+
+/// The page a browser's window shows; None for any other window.
+pub fn of(hwnd: isize, exe: &str, window: &str) -> Option<Page> {
+    let kind = browser(exe)?;
     let (say, hear) = std::sync::mpsc::channel();
-    let hwnd = w.hwnd;
     // a browser that hangs does not hold us up
     std::thread::spawn(move || say.send(field(hwnd, kind < 6)));
     let typed = hear.recv_timeout(Duration::from_millis(3000)).ok()??;
-    Some(Page { url: address(&typed)?, title: title(&w.title) })
+    Some(Page { url: address(&typed)?, title: title(window) })
 }
 
 /// The window the user was in last is a browser's.
@@ -100,7 +115,7 @@ pub fn address(shown: &str) -> Option<String> {
 }
 
 /// A window's title without the browser's name at its end. Pure.
-fn title(window: &str) -> String {
+pub fn title(window: &str) -> String {
     const NAMES: [&str; 11] = ["Google Chrome", "Microsoft Edge", "Microsoft\u{200b} Edge", "Mozilla Firefox", "MoonBrowser", "Brave", "Opera", "Vivaldi", "Zen Browser", "LibreWolf", "Chromium"];
     let mut t = window.trim();
     if let Some(n) = NAMES.iter().find(|n| t.ends_with(*n)) {

@@ -242,6 +242,10 @@ pub struct Settings {
     pub snap_no_file: bool,
     /// No card with the picture after something was taken.
     pub snap_no_card: bool,
+    /// A day something is due on, read in a downloaded PDF, is not offered (dues.rs).
+    pub no_dues: bool,
+    /// An error window is not explained in the notch (errors.rs).
+    pub no_errors: bool,
     /// The last five minutes of the main screen are held ready (snap/replay.rs).
     pub replay: bool,
     /// Pre-releases are offered too (the beta channel).

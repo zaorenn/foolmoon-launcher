@@ -46,7 +46,13 @@ import { qrText } from './devtools';
 import { curve, graphOf, plot, spanOf } from './sheet';
 import { Graph } from './graph';
 import { SheetView } from './views/sheet';
+import { DescribeView } from './views/describe';
+import { InsideView } from './views/inside';
+import { StickyView } from './views/sticky';
+import { TeachView } from './views/teach';
+import { lessons, type Lesson } from '../ui/lessons';
 import { ControlsView } from './views/controls';
+import { isFilm } from '../ui/film';
 import { TidyView } from './views/tidy';
 import { Qr } from '../ui/qr';
 import { T as PVT } from '../i18n/launcher/preview';
@@ -58,7 +64,7 @@ const L = lang();
 const T = i18n.T[L];
 const PV = PVT[L]; const VF = VFT[L];
 
-type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'meets' } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number } | { k: 'sheet' } | { k: 'controls' } | { k: 'tidy' };
+type View = { k: 'root' } | { k: 'snippet'; item?: Snippet } | { k: 'link'; item?: Quicklink } | { k: 'desk' } | { k: 'clip' } | { k: 'emoji'; q?: string } | { k: 'meets' } | { k: 'files'; q?: string } | { k: 'notes'; tab?: 'notes' | 'todo' } | { k: 'apps'; q?: string } | { k: 'shots' } | { k: 'help' } | { k: 'time'; back?: number } | { k: 'sheet' } | { k: 'controls'; point?: boolean } | { k: 'inside'; q?: string; file?: string } | { k: 'tidy' } | { k: 'sticky'; file?: string } | { k: 'teach' } | { k: 'describe'; q?: string };
 type Row = { key: string; cid?: string; sec: string; title: string; sub?: string; tag: string; icon: string; color: string; letter?: string; emo?: string; appId?: string; img?: string; pal?: Pal; thumb?: string; acts: Act[] };
 
 const norm = loose;
@@ -221,7 +227,7 @@ function Launcher() {
     const unWho = on('agents-changed', who);
     const retry = setInterval(() => { api.apps().then(a => { if (a.length) { setApps(a); clearInterval(retry); } }); }, 800);
     const unHide = on('launcher-hide', reset);
-    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'meets' || v === 'time' || v === 'sheet' || v === 'controls' || v === 'tidy') setView({ k: v }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
+    const unOpen = on<string>('launcher-open', v => { if (v === 'clip' || v === 'emoji' || v === 'files' || v === 'apps' || v === 'shots' || v === 'meets' || v === 'time' || v === 'sheet' || v === 'controls' || v === 'tidy' || v === 'sticky' || v === 'teach' || v === 'describe' || v === 'inside') setView({ k: v }); else if (v === 'point') setView({ k: 'controls', point: true }); else if (v.startsWith('inside:')) setView({ k: 'inside', q: v.slice(7) }); else if (v.startsWith('describe:')) setView({ k: 'describe', q: v.slice(9) }); else if (v === 'notes' || v === 'todo') setView({ k: 'notes', tab: v }); else if (v === 'snippet-new') setView({ k: 'snippet' }); else if (v === 'text') { setView({ k: 'root' }); setQ('ai'); } });
     const unPref = on<{ k: string; v: string }>('fm-pref', ({ k, v }) => { if (k === 'theme') { setTheme(v); applyTheme(v); } if (k === 'winkey') setWinkey(v === '1'); if (k === 'agent') setAgentId(v); });
     const unTm = on<Timer[]>('timers', setTmr);
     // the clear room around it (launcher.css) looks like the desktop: a click there is a click beside the launcher
@@ -258,6 +264,7 @@ function Launcher() {
   const hide = () => api.hideLauncher();
   const [devs, setDevs] = useState<Device[]>([]);
   const [desks, setDesks] = useState<{ id: string; name: string; seats: unknown[] }[]>([]);
+  const [taught, setTaught] = useState<Lesson[]>([]);
   const [awake, setAwake] = useState(false);
   const met = useMeet();
   const pals = usePals();
@@ -265,7 +272,9 @@ function Launcher() {
     const get = () => { invoke<typeof desks>('desks_list').then(l => { if (Array.isArray(l)) setDesks(l); }, () => {}); };
     get();
     invoke<{ on: boolean } | null>('awake_state').then(a => setAwake(!!a?.on), () => {});
-    const un = [on('desks', get), on<{ on: boolean }>('awake', a => setAwake(a.on))];
+    const learn = () => { lessons().then(setTaught); };
+    learn();
+    const un = [on('desks', get), on('teach', learn), on<{ on: boolean }>('awake', a => setAwake(a.on))];
     return () => { un.forEach(u => u.then(f => f())); };
   }, []);
   const quitAt = useRef(0);
@@ -509,6 +518,13 @@ function Launcher() {
       cmd('c-controls', T.controlsCmd, 'square', '#4b5563', () => setView({ k: 'controls' }), 'controls'),
       cmd('c-sheet', T.sheetCmd, 'calc', '#3f4650', () => setView({ k: 'sheet' }), 'sheet'),
       cmd('c-tidy', T.tidyCmd, 'down', '#2f7d5b', () => setView({ k: 'tidy' }), 'tidy'),
+      cmd('c-sticky', T.stickyCmd, 'pin', '#c98a1b', () => setView({ k: 'sticky' }), 'sticky'),
+      cmd('c-subs', T.subsCmd, 'chats', '#2f7d5b', () => { hide(); invoke('hotkey_try', { cmd: 'subs' }).catch(() => {}); }, 'subs', T.run),
+      cmd('c-teach', T.teachCmd, 'bulb', '#5b2b8a', () => { hide(); invoke('teach_watch').catch(e => say(String(e))); }, 'teach:new', T.start),
+      cmd('c-taught', T.taughtCmd, 'bulb', '#5b2b8a', () => setView({ k: 'teach' }), 'teach'),
+      cmd('c-describe', T.describeCmd, 'search', '#3b5bd8', () => setView({ k: 'describe' }), 'describe'),
+      cmd('c-point', T.pointCmd, 'eye', '#4b5563', () => setView({ k: 'controls', point: true }), 'point'),
+      cmd('c-inside', T.insideCmd, 'play', '#9c1d2a', () => setView({ k: 'inside' }), 'inside'),
       cmd('c-time', T.timeCmd, 'timer', '#3f4650', () => setView({ k: 'time' }), 'time'),
       cmd('c-notes', T.notesCmd, 'pen', '#9c1d2a', () => setView({ k: 'notes', tab: 'notes' }), 'notes'),
       cmd('c-todo', T.todoCmd, 'check', '#9c1d2a', () => setView({ k: 'notes', tab: 'todo' }), 'todo'),
@@ -523,6 +539,7 @@ function Launcher() {
       const key = 'desk-' + d.id, c = cmd(key, T.desk(d.name), 'desk', '#3b5bd8', () => { hide(); invoke('desk_open', { id: d.id }).catch(() => {}); }, 'desk:' + d.id, T.deskOpen);
       cmds.push({ ...c, sub: c.sub ?? T.deskSub(d.seats.length), tag: T.deskTag, acts: [...c.acts, { id: 'del', title: T.del, icon: 'trash', keys: ['Ctrl', 'X'], sep: true, run: () => confirmDel(key, () => { invoke('desk_delete', { id: d.id }).catch(() => {}); }) }] });
     }
+    for (const l of taught) cmds.push({ ...cmd('teach-' + l.id, l.name, 'bulb', '#5b2b8a', () => { hide(); invoke('teach_run', { id: l.id }).catch(e => say(String(e))); }, 'teach:' + l.id, T.run), tag: T.taughtTag });
     if (pals.length) cmds.push(cmd('c-pal', T.palCmd, 'chats', '#1f8f5a', () => setQ('@'), 'pal-write'));
     cmds.push(cmd('c-desk', T.deskNew, 'desk', '#3b5bd8', () => setView({ k: 'desk' })));
     if (desks.length) cmds.push(cmd('c-deskback', T.deskBack, 'undo', '#3b5bd8', () => { hide(); invoke('desk_back').catch(() => {}); }, 'desk-back', T.run));
@@ -645,8 +662,8 @@ function Launcher() {
       ] });
     }
     const nt = /^(?:note|not)\s+(.+)$/i.exec(raw);
-    // ("not defteri" is an app, not a note that says "defteri")
-    if (nt && !apps.some(a => loose(a.name).startsWith(loose(raw)))) {
+    // ("not defteri" is an app, not a note that says "defteri", and "not yapıştır" is the sticky note)
+    if (nt && !/^yap[ıi]şt[ıi]r$/i.test(nt[1].trim()) && !apps.some(a => loose(a.name).startsWith(loose(raw)))) {
       const text = nt[1].trim();
       const local = () => { Nt.save({ text }).then(() => setView({ k: 'notes', tab: 'notes' }), () => {}); };
       out.push({ key: 'note-new', sec: T.results, title: mnHere ? T.addNoteMn(text) : T.addNote(text), tag: mnHere ? 'MoonNotes' : T.notesCmd, icon: 'pen', color: '#9c1d2a', acts: [
@@ -845,6 +862,8 @@ function Launcher() {
         { id: 'peek', title: 'Peek', icon: 'search', keys: ['Ctrl', 'P'], run: () => { files.peek(f.path).catch(e => { setToast(String(e) === 'missing' ? PV.noPeek : String(e)); setTimeout(() => setToast(''), 4000); }); } },
         { id: 'reveal', title: T.reveal, icon: 'folder', keys: ['Ctrl', '↵'], run: () => { files.reveal(f.path); hide(); } },
         { id: 'path', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => copyAndClose(f.path) },
+        ...(f.dir ? [] : [{ id: 'sticky', title: T.stickyAct, icon: 'pin', run: () => setView({ k: 'sticky', file: f.path }) }]),
+        ...(isFilm(f.name) ? [{ id: 'inside', title: T.insideAct, icon: 'play', run: () => setView({ k: 'inside', file: f.path }) }] : []),
       ] });
       [...fileHits].sort((a, b) => often(b) - often(a)).forEach(f => row(f, T.filesSec, f.path.slice(0, f.path.lastIndexOf('\\')).replace(/^C:\\Users\\[^\\]+/i, '~')));
       said.forEach(f => row({ ...f, dir: false }, VF.inside, f.before + f.match + f.after));
@@ -1003,12 +1022,16 @@ function Launcher() {
   if (view.k === 'shots') return <><ShotsView onBack={back} hide={hide} /><FirstTour id="shots" /></>;
   if (view.k === 'meets') return <MeetView onBack={back} />;
   if (view.k === 'sheet') return <SheetView onBack={back} />;
-  if (view.k === 'controls') return <ControlsView onBack={back} />;
+  if (view.k === 'controls') return <ControlsView onBack={back} point={view.point} />;
+  if (view.k === 'inside') return <InsideView onBack={back} hide={hide} initial={view.q} file={view.file} key={view.q} />;
   if (view.k === 'tidy') return <TidyView onBack={back} />;
+  if (view.k === 'sticky') return <StickyView onBack={back} file={view.file} />;
+  if (view.k === 'teach') return <TeachView onBack={back} />;
+  if (view.k === 'describe') return <DescribeView onBack={back} hide={hide} initial={view.q} key={view.q} />;
   if (view.k === 'time') return <TimeView onBack={back} hide={hide} initial={view.back} />;
   if (view.k === 'emoji') return <EmojiView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'notes') return <NotesView onBack={back} initial={view.tab} key={view.tab} />;
-  if (view.k === 'files') return <><FilesView onBack={back} hide={hide} initial={view.q} /><FirstTour id="files" /></>;
+  if (view.k === 'files') return <><FilesView onBack={back} hide={hide} initial={view.q} onSticky={file => setView({ k: 'sticky', file })} onInside={file => setView({ k: 'inside', file })} /><FirstTour id="files" /></>;
   if (view.k === 'apps') return <AppsView onBack={back} hide={hide} initial={view.q} />;
   if (view.k === 'help') return <HelpView onBack={back} onTry={t => { setView({ k: 'root' }); setQ(t); requestAnimationFrame(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(t.length, t.length); } }); }} />;
   let lastSec = '';
