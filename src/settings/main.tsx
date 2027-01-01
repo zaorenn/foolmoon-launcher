@@ -1032,7 +1032,7 @@ function App() {
         {tab === 'privacy' && <PrivacyTab />}
         {tab === 'account' && <AccountTab onRestored={() => S.get().then(got)} />}
         {tab === 'luna' && <LunaTab L={L} go={setTab} />}
-        {tab === 'trophies' && <TrophiesTab goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
+        {tab === 'trophies' && <TrophiesTab flash={flash} goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
         {tab === 'guide' && <GuideTab account={account} goTab={p => { const t = asTab(p); if (t) setTab(t); }} />}
         {tab === 'about' && <>
           <div className="about"><Logo size={64} /><div><b>FoolMoon {__APP_VERSION__}</b><p>{T.aboutText}</p></div></div>

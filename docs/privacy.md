@@ -46,7 +46,7 @@ something you ask for:
   If you choose a username, the profile you made in MoonCall (name, about, colours, picture, cover) is kept on the account server, readable for
   signed-in people who type that name in full. A friend request and its answer pass through that server; calls and files never do.
   Turning the username off deletes the profile and the open requests there; the bare name stays reserved for you for 30 days.
-- **Achievements** are counted on this PC: how often you did a thing, never what it was. Friends see the tags you choose to wear and your
+- **Achievements** are counted on this PC: how often you did a thing, in all and month by month for a year, never what it was. Friends see the tags you choose to wear and your
   moon's phase, nothing else. The counts go along in your backup, and counting can be turned off. While a friend says to wear the maker's
   tag, the account server is asked for the short list of who really may, at most once a day and without saying who asks.
 - **The store** is asked for when you open it. What you put in is public, with your username beside it. The server counts likes and uses of

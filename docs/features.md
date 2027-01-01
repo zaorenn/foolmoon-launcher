@@ -328,7 +328,7 @@ it unused for 20 minutes, and it stops.
 - A profile, free down to the last frame: a picture or GIF of your own, another as the cover, two colours, frames, a few words, name
   styles and up to three tags. Some tags are for everybody, the others are earned.
 - Achievements (Settings ▸ Achievements): 47 small goals, each showing one thing FoolMoon can do, with up to three steps. They give tags,
-  grow your moon from new moon to eclipse, and open more frames, covers, effects and name styles. Nothing can be bought.
+  grow your moon from new moon to eclipse, and open more frames, covers, effects and name styles. Nothing can be bought. The month's card is a picture of what you did that month, to copy or keep.
 - Sharing a game does not slow it down: your own preview runs slowly, and stands still while the game is in front.
 - Whether friends see that you have read something is a switch; off, you do not see it from them either.
 - Whoever shares a screen decides whether others may draw on it; whoever watches decides how loud it is for them.

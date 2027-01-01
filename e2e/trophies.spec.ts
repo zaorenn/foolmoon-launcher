@@ -21,6 +21,24 @@ test('what is earned, what is next and what stays hidden', async ({ page }) => {
   await expect(page.locator('.tour-chip').first()).toBeVisible();
 });
 
+test('a month as a card: only numbers, the other months too, and it is copied as a picture without a code', async ({ page }) => {
+  const app = await open(page, 'settings', { size: [1100, 1000], answers: { trophies_get: { ...TROPHIES, new: [] }, postcard_make: 'x.png' } });
+  await page.locator('nav').getByText('Achievements', { exact: true }).click();
+  await page.getByRole('button', { name: 'The month’s card' }).click();
+  const box = page.getByRole('dialog', { name: 'The month’s card' });
+  await expect(box.locator('.tr-month')).toContainText('January 2027');
+  await expect(box.locator('.tr-month')).toContainText('1 day together');
+  await box.getByLabel('Which month').selectOption('2026-12');
+  await expect(box.locator('h4')).toHaveText('December 2026');
+  await expect(box.locator('li')).toHaveCount(6);
+  await expect(box.locator('ul')).toContainText('412apps opened');
+  await expect(box).not.toContainText('owl');
+  if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/month.png' });
+  await box.getByRole('button', { name: 'Copy the picture' }).click();
+  await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'postcard_make').map(c => c.args)).toMatchObject([{ code: '', name: 'FoolMoon 2026-12', keep: false }]);
+  await expect(box).toHaveCount(0);
+});
+
 test('starting over asks first', async ({ page }) => {
   const app = await open(page, 'settings', { size: [1100, 1000], answers: { trophies_get: { ...TROPHIES, new: [] }, trophies_set: { ...TROPHIES, new: [] } } });
   await page.locator('nav').getByText('Achievements', { exact: true }).click();

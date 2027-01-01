@@ -177,14 +177,15 @@ pub async fn postcard_make(window: tauri::WebviewWindow, at: [f64; 4], scale: f6
         return Err(t("Kart çizilemedi.", "The card couldn't be drawn."));
     }
     let png = drawn(&window, at, scale.clamp(0.5, 4.)).await?;
-    let out = with_note(&png, &code).ok_or_else(|| t("Kart çizilemedi.", "The card couldn't be drawn."))?;
+    // (a card without a code, a month's, is only a picture)
+    let out = if code.is_empty() { Some(png) } else { with_note(&png, &code) }.ok_or_else(|| t("Kart çizilemedi.", "The card couldn't be drawn."))?;
     tauri::async_runtime::spawn_blocking(move || {
         let dir = if keep { folder() } else { None }.unwrap_or_else(|| std::env::temp_dir().join("FoolMoon"));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = if keep { free(&dir, &name) } else { dir.join("kart.png") };
         std::fs::write(&file, &out).map_err(|e| e.to_string())?;
         // (without a QR code only the file itself carries it: the file goes on the clipboard then)
-        if !keep && rows(&code).is_none() {
+        if !keep && !code.is_empty() && rows(&code).is_none() {
             return crate::clipboard::set_files(&[file.to_string_lossy().into_owned()]).then(|| file.to_string_lossy().into_owned()).ok_or_else(|| t("Pano şu an meşgul.", "The clipboard is busy right now."));
         }
         if !keep {

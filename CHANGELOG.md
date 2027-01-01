@@ -10,6 +10,7 @@
 - With Luna, sound recordings: start one from the launcher, and when it ends who said what is written down person by person. Voices are told apart on this PC, nothing is sent, and the sound goes straight to the disk, so a long meeting needs no more memory than a short one.
 - Only my voice (Settings, Dictation): say four sentences, and what is said without a key is answered only when it is you. It works on this PC, keeps numbers and never the sound, and knows you better the more you talk. It keeps other people and the television out; it is not a lock.
 - The notch says which program uses your camera or your microphone: a green or amber sign, with its name when it begins. A press leads to Windows' switch for it. One that begins behind your back makes the notch show itself.
+- The month's card (Settings, Achievements): what you did in FoolMoon that month as a picture to copy or keep, with a moon as full as the days you were here. Only numbers are on it.
 - The launcher's page rests when it is not used for a while, which gives its memory back.
 - The notch's page rests too while the notch has stepped aside for an app, a game or a film. FoolMoon then needs about a sixth of its memory, and the notch is there again in a third of a second when the pointer comes to the edge, the desktop shows or something has to be told.
 - MoonCall in pieces: no window any more, only the list, the picture, the conversation and the buttons, each of real glass on your desktop. Small, a call is one bar. The whole window is still there, one press away (MoonCall, Customize).

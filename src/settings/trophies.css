@@ -1,6 +1,6 @@
 /* Settings ▸ Achievements (trophies.tsx) */
-.tr-top{display:flex;align-items:center;gap:20px;margin-bottom:18px;padding:20px 22px;border-radius:var(--r3);background:var(--bump);box-shadow:var(--raise-2)}
-.tr-top>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.tr-top{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;margin-bottom:18px;padding:20px 22px;border-radius:var(--r3);background:var(--bump);box-shadow:var(--raise-2)}
+.tr-top>span{flex:1;min-width:240px;display:flex;flex-direction:column;gap:6px}
 .tr-top b{font:600 var(--f5,18px)/1.2 var(--font)}
 .tr-top small,.tr-row small,.tr-won small{color:var(--ink2);font-size:var(--f2);line-height:1.45}
 .tr-top progress,.tr-bar progress{appearance:none;display:block;width:100%;height:6px;border:0;border-radius:3px;overflow:hidden;background:var(--sunk)}
@@ -26,3 +26,19 @@
 .tr-won li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-2)}
 .tr-won span{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .tr-won b{font:500 var(--f3) var(--font)}
+/* the month's card: its colours are its own, like the other cards' (sharecard.css) */
+.tr-month{grid-area:1/1/-1/-1;display:grid;grid-template-columns:290px 1fr;gap:38px}
+.tr-sky{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.tr-sky svg{filter:drop-shadow(0 0 46px color-mix(in srgb,var(--pc) 55%,transparent))}
+.tr-sky b{font:600 19px var(--font-display)}
+.tr-told{display:flex;flex-direction:column;min-width:0}
+.tr-told h4{margin:6px 0 20px;font:600 36px/1.1 var(--font-display);letter-spacing:-.015em}
+.tr-told ul{display:grid;grid-template-columns:repeat(3,1fr);gap:26px 18px;margin:0;padding:0;list-style:none}
+.tr-told ul.few{grid-template-columns:1fr}
+.tr-told li{display:grid;grid-template-columns:auto 1fr;align-items:center;align-content:start;gap:4px 9px;min-width:0}
+.tr-told li svg{color:var(--pc)}
+.tr-told li b{font:600 34px/1.1 var(--font-display);font-variant-numeric:tabular-nums}
+.tr-told li span,.tr-told p{grid-column:1/-1;font-size:14px;line-height:1.35;color:#b9afae}
+.tr-told p{margin:0;max-width:380px;font-size:17px}
+.tr-told .pc-foot{align-self:flex-start;margin-top:auto}
+.pc-box>footer .tr-pick{width:auto;margin-left:auto}

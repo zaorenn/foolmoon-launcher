@@ -11,7 +11,7 @@ import './tags.css';
 
 export const G = ALL[lang()];
 export type Goal = { id: string; group: string; icon: string; steps: number[]; n: number; at: number[]; name: string; how: string; go: string };
-export type Trophies = { off: boolean; silent: boolean; points: number; phase: number; phases: number[]; names: string[]; new: string[]; goals: Goal[]; earned: { kind: string; id: string; phase: number; open: boolean }[]; maker: boolean };
+export type Trophies = { off: boolean; silent: boolean; points: number; phase: number; phases: number[]; names: string[]; new: string[]; months?: Record<string, Record<string, number>>; goals: Goal[]; earned: { kind: string; id: string; phase: number; open: boolean }[]; maker: boolean };
 const FREE: Record<string, string> = { gamer: 'play', coder: 'term', artist: 'pen', music: 'note', film: 'cam', reader: 'doc', student: 'bulb', night: 'moon', early: 'sun', coffee: 'cup', chill: 'smile', photo: 'image', writer: 'scribble', sport: 'pulse', travel: 'globe', maths: 'calc', science: 'chip', chatty: 'chats', quiet: 'mute', lazy: 'pause', helper: 'hand', collect: 'box', dreamer: 'sparkle', streamer: 'screen' };
 export const FREE_TAGS = Object.keys(FREE).map(k => 'f-' + k);
 export const INKS = ['two', 'glow'];

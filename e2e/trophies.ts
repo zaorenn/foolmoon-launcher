@@ -3,6 +3,7 @@ const goal = (id: string, group: string, icon: string, n: number, steps: number[
 export const TROPHIES = {
   off: false, silent: false, points: 185, phase: 2, phases: [0, 40, 120, 260, 480, 800, 1300, 2000],
   names: ['New moon', 'Crescent', 'First quarter', 'Gibbous', 'Full moon', 'Supermoon', 'Blood moon', 'Eclipse'], new: ['clip.2'], maker: false,
+  months: { '2026-12': { days: 23, launch: 412, clip: 96, shot: 38, moon: 57, focus: 640, get: 21, say: 44, owl: 6 }, '2027-01': { days: 1, launch: 3 } },
   goals: [
     goal('days', 'start', 'moon', 41, [2, 30, 365], 'Fellow traveller', 'Use FoolMoon on different days', ''),
     goal('tour', 'start', 'bulb', 0, [1, 4, 8], 'Curious', 'Watch one of the short tours in the guide to its end', 'guide'),

@@ -86,6 +86,7 @@ pub const GOALS: &[Goal] = &[
 /// The phases of the moon one goes through with what the steps are worth.
 const PHASES: [u32; 8] = [0, 40, 120, 260, 480, 800, 1300, 2000];
 const WORTH: [u32; 3] = [10, 25, 50];
+const MONTHS: usize = 12;
 
 /// What is earned for the profile: where it is worn, its name there, and the phase it comes with.
 const EARNED: &[(&str, &str, u8)] = &[
@@ -101,6 +102,8 @@ struct Kept {
     got: BTreeMap<String, Vec<u64>>,
     /// The last day each of the counters that go by days went up.
     on: BTreeMap<String, String>,
+    /// The same counts month by month ("2027-01"), for the month's card; a year of them.
+    m: BTreeMap<String, BTreeMap<String, u32>>,
     /// Nothing is counted.
     off: bool,
     /// Reached, but not said.
@@ -122,6 +125,15 @@ impl Kept {
         }
         (have..is).collect()
     }
+    /// `by` more of `id` in the month of `date`.
+    fn in_month(&mut self, date: &str, id: &str, by: u32) {
+        let Some(month) = date.get(..7) else { return };
+        let n = self.m.entry(month.into()).or_default().entry(id.into()).or_default();
+        *n = n.saturating_add(by);
+        while self.m.len() > MONTHS {
+            self.m.pop_first();
+        }
+    }
     fn points(&self) -> u32 {
         GOALS.iter().map(|g| WORTH[..self.got.get(g.id).map_or(0, Vec::len).min(g.steps.len())].iter().sum::<u32>()).sum()
     }
@@ -130,6 +142,16 @@ impl Kept {
         for (k, v) in o.n {
             let n = self.n.entry(k).or_default();
             *n = (*n).max(v);
+        }
+        for (month, v) in o.m {
+            let mine = self.m.entry(month).or_default();
+            for (k, v) in v {
+                let n = mine.entry(k).or_default();
+                *n = (*n).max(v);
+            }
+        }
+        while self.m.len() > MONTHS {
+            self.m.pop_first();
         }
         for (k, v) in o.got {
             let mine = self.got.entry(k).or_default();
@@ -171,13 +193,13 @@ pub fn save() {
 
 /// Something was done, `by` times (or minutes).
 pub fn did(id: &'static str, by: u32) {
-    count(id, |n| n.saturating_add(by));
+    count(id, by, |n| n.saturating_add(by));
 }
 /// There are this many of them now.
 pub fn peak(id: &'static str, n: u32) {
-    count(id, |had| had.max(n));
+    count(id, 0, |had| had.max(n));
 }
-fn count(id: &'static str, f: impl FnOnce(u32) -> u32) {
+fn count(id: &'static str, by: u32, f: impl FnOnce(u32) -> u32) {
     if cfg!(test) {
         return;
     }
@@ -185,6 +207,9 @@ fn count(id: &'static str, f: impl FnOnce(u32) -> u32) {
     let (steps, before, after, say) = with(|k| {
         if k.off {
             return (vec![], 0, 0, false);
+        }
+        if by > 0 {
+            k.in_month(&crate::day::today(), id, by);
         }
         let had = k.n.get(id).copied().unwrap_or(0);
         let n = f(had);
@@ -322,15 +347,19 @@ fn call(what: &str) {
     }
 }
 
+fn is_month(k: &str) -> bool {
+    let b = k.as_bytes();
+    b.len() == 7 && b[4] == b'-' && k.get(..4).is_some_and(|y| y.parse::<u16>().is_ok()) && k.get(5..).and_then(|m| m.parse().ok()).is_some_and(|m: u8| (1..=12).contains(&m))
+}
 /// For a backup: what was reached, not whether it is counted here.
 pub fn carry() -> Value {
-    with(|k| json!({"n": k.n, "got": k.got, "on": k.on}))
+    with(|k| json!({"n": k.n, "got": k.got, "on": k.on, "m": k.m}))
 }
 pub fn take(v: &Value) {
     let Ok(o) = serde_json::from_value::<Kept>(v.clone()) else { return };
     // (only what is known, and no numbers from the moon)
     let known = |k: &String| GOALS.iter().any(|g| g.id == k);
-    let o = Kept { n: o.n.into_iter().filter(|(k, _)| known(k)).collect(), got: o.got.into_iter().filter(|(k, _)| known(k)).collect(), ..Kept::default() };
+    let o = Kept { n: o.n.into_iter().filter(|(k, _)| known(k)).collect(), got: o.got.into_iter().filter(|(k, _)| known(k)).collect(), m: o.m.into_iter().filter(|(k, _)| is_month(k)).map(|(k, v)| (k, v.into_iter().filter(|(k, _)| known(k)).collect())).collect(), ..Kept::default() };
     with(|k| *k = std::mem::take(k).with(o));
     save();
 }
@@ -346,7 +375,7 @@ pub fn trophies_get() -> Value {
             let w = if tr { g.tr } else { g.en };
             json!({"id": g.id, "group": g.group, "icon": g.icon, "steps": g.steps, "n": k.n.get(g.id).copied().unwrap_or(0), "at": at, "name": w[0], "how": if g.group == "secret" && at.is_empty() { "" } else { w[1] }, "go": g.go})
         }).collect();
-        json!({"off": k.off, "silent": k.silent, "points": points, "phase": phase, "phases": PHASES, "names": if tr { PHASE_TR } else { PHASE_EN }, "new": k.new, "goals": goals,
+        json!({"off": k.off, "silent": k.silent, "months": k.m, "points": points, "phase": phase, "phases": PHASES, "names": if tr { PHASE_TR } else { PHASE_EN }, "new": k.new, "goals": goals,
             "earned": EARNED.iter().map(|(kind, id, at)| json!({"kind": kind, "id": id, "phase": at, "open": phase >= *at})).collect::<Vec<_>>(), "maker": crate::cloud::people::am_maker()})
     })
 }
@@ -417,6 +446,24 @@ mod tests {
         let both = k(9, vec![50]).with(k(120, vec![70, 80]));
         assert_eq!((both.n["clip"], both.got["clip"].clone()), (120, vec![50, 80]));
         assert_eq!(both.clone().with(both.clone()), both, "the same twice changes nothing");
+    }
+
+    #[test]
+    fn a_month_has_its_own_counts_and_a_year_of_them_is_kept() {
+        let mut k = Kept::default();
+        k.in_month("2026-12-31", "clip", 2);
+        k.in_month("2027-01-01", "clip", 3);
+        k.in_month("2027-01-02", "clip", 1);
+        assert_eq!((k.m["2026-12"]["clip"], k.m["2027-01"]["clip"]), (2, 4));
+        let both = k.clone().with(k.clone());
+        assert_eq!(both, k, "the same twice changes nothing");
+        for m in 2..=12 {
+            k.in_month(&format!("2027-{m:02}-01"), "clip", 1);
+        }
+        assert_eq!((k.m.len(), k.m.contains_key("2026-12")), (MONTHS, false));
+        k.in_month("", "clip", 1);
+        assert_eq!(k.m.len(), MONTHS);
+        assert_eq!(["2027-01", "2027-13", "20270-1", "x027-01", "2027-1", "aaé-01"].map(is_month), [true, false, false, false, false, false]);
     }
 
     #[test]
