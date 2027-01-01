@@ -965,4 +965,9 @@ test('a page of FoolMoon\'s own settings is found from the search and opened', a
   await expect(page.locator('[role=option][aria-selected=true]')).toContainText('Achievements');
   await q.press('Enter');
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'settings_open').map(c => c.args)).toEqual([{ page: 'trophies' }]);
+  // and one of Windows' own, as its Start menu finds it
+  await q.fill('bluetooth');
+  await expect(page.locator('[role=option][aria-selected=true]')).toContainText('Bluetooth & devices');
+  await q.press('Enter');
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'open_target').map(c => c.args)).toEqual([{ target: 'ms-settings:bluetooth' }]);
 });

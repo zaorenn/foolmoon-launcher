@@ -1,8 +1,9 @@
 /**
  * The pages of FoolMoon's own Settings, found from the launcher by their name or by what one would look for there ("grain", "pet", "rozet").
- * Settings' own search looks through the same words (src/settings/main.tsx).
+ * Settings' own search looks through the same words (src/settings/main.tsx). Windows' own pages are found the same way, as its Start menu does.
  */
 import { S } from '../i18n/launcher/pages';
+import { WIN } from '../i18n/launcher/winpages';
 import { loose } from '../ui/text';
 
 export type Page = keyof typeof S.tr.page;
@@ -32,16 +33,24 @@ export const PAGE_WORDS: Record<Page, string> = {
   guide: 'tur tour yardım help öğren learn',
   about: 'sürüm version güncelle update lisans licence',
 };
-const ALL = (Object.keys(PAGE_WORDS) as Page[]).map(id => ({ id, hay: loose(`${S.tr.page[id]} ${S.en.page[id]} ${PAGE_WORDS[id]}`).split(/\s+/) }));
+type Own = { id: string; name: { tr: string; en: string }; hay: string[] };
+const own = (id: string, tr: string, en: string, words: string): Own => ({ id, name: { tr, en }, hay: loose(`${tr} ${en} ${words}`).split(/[\s&:-]+/) });
+const OURS = (Object.keys(PAGE_WORDS) as Page[]).map(id => own(id, S.tr.page[id], S.en.page[id], PAGE_WORDS[id]));
+const WINDOWS = WIN.map(p => own(...p));
 /** "settings" in a question says where to look, not what for: "notch ayarları". */
-const WHERE = /^(?:ayar(?:lar)?i?|settings?|foolmoon)$/;
+const WHERE = /^(?:ayar(?:lar)?i?|settings?|foolmoon|windows)$/;
+export type Found = { id: string; title: string; s: number };
 
-/** The pages meant by `q`, each with how surely: 3 by its name, 1.5 by another word for it. At most three: the rest is a search for Settings itself. */
-export function pagesFor(q: string, l: 'tr' | 'en'): { id: Page; title: string; s: number }[] {
-  const said = loose(q.trim()).split(/\s+/).filter(Boolean), words = said.filter(w => !WHERE.test(w));
-  if (!words.length) return said.length ? [{ id: 'general', title: S[l].page.general, s: 3 }] : [];
-  const where = words.length < said.length;
-  if (!where && words.join('').length < 3) return [];
-  return ALL.filter(p => p.id !== 'general' || where).map(p => ({ id: p.id, title: S[l].page[p.id], s: words.every(w => loose(S[l].page[p.id]).split(/\s+/).some(h => h.startsWith(w))) ? 3 : words.every(w => p.hay.some(h => h.startsWith(w))) ? 1.5 : 0 }))
-    .filter(p => p.s).map(p => (where ? { ...p, s: p.s + 2 } : p)).sort((a, b) => b.s - a.s).slice(0, 3);
+/** The pages meant by the words, each with how surely: 3 by its name (a little more for all that was typed), 2.6 by a word further on in it, 1.5 by another word for it. At most three. */
+function among(list: Own[], said: string[], words: string[], l: 'tr' | 'en'): Found[] {
+  const where = words.length < said.length;
+  const at = (p: Own) => { const n = loose(p.name[l]); return n.startsWith(said.join(' ')) ? 3.1 : n.startsWith(words.join(' ')) ? 3 : words.every(w => n.split(/[\s&:-]+/).some(h => h.startsWith(w))) ? 2.6 : words.every(w => p.hay.some(h => h.startsWith(w))) ? 1.5 : 0; };
+  return list.map(p => ({ id: p.id, title: p.name[l], s: at(p) })).filter(p => p.s).map(p => (where ? { ...p, s: p.s + 2 } : p)).sort((a, b) => b.s - a.s).slice(0, 3);
+}
+/** FoolMoon's own pages and Windows' for what is typed. "settings" alone is FoolMoon's first page: Windows' own Settings is an app and found as one. */
+export function pagesFor(q: string, l: 'tr' | 'en'): { ours: Found[]; windows: Found[] } {
+  const said = loose(q.trim()).split(/[\s&:-]+/).filter(Boolean), words = said.filter(w => !WHERE.test(w)), where = words.length < said.length;
+  if (!words.length) return { ours: said.some(w => w !== 'windows') ? [{ id: 'general', title: S[l].page.general, s: 3 }] : [], windows: [] };
+  if (!where && words.join('').length < 3) return { ours: [], windows: [] };
+  return { ours: among(OURS.filter(p => p.id !== 'general' || where), said, words, l), windows: among(WINDOWS, said, words, l) };
 }

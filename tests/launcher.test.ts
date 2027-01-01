@@ -9,7 +9,8 @@ import { UNIT_NAMES } from '../src/i18n/launcher/units';
 import { devTool, password } from '../src/launcher/devtools';
 import { textTask, customTask, replaces, TASKS } from '../src/launcher/textacts';
 import { pagesFor } from '../src/launcher/pages';
-import { S as PAGES } from '../src/i18n/launcher/pages';
+import { S as PAGES } from '../src/i18n/launcher/pages';
+import { WIN } from '../src/i18n/launcher/winpages';
 import { brief, deviceNames, fold, loose } from '../src/ui/text';
 
 test("an app's English or file name, from its Start menu id", () => {
@@ -241,9 +242,15 @@ test('a pasted page of numbers does not hold the window', () => {
   assert.ok(performance.now() - t < 1500);
 });
 test('FoolMoon\'s own settings are found by a page\'s name and by what is looked for there', async () => {
-  const ids = (q: string, l: 'tr' | 'en' = 'tr') => pagesFor(q, l).map(p => p.id);
+  const ids = (q: string, l: 'tr' | 'en' = 'tr') => pagesFor(q, l).ours.map(p => p.id);
   assert.deepEqual([ids('başarım')[0], ids('BAŞARIM')[0], ids('rozet')[0], ids('gren')[0], ids('tema')[0], ids('achievements', 'en')[0], ids('notch ayarları')[0], ids('ayarlar'), ids('settings', 'en')], ['trophies', 'trophies', 'trophies', 'look', 'market', 'trophies', 'notch', ['general'], ['general']]);
   for (const q of ['', 'ab', 'excel', 'rapor tema']) assert.deepEqual(ids(q), [], q);
+  // Windows' own, as its Start menu finds them
+  const win = (q: string, l: 'tr' | 'en' = 'tr') => pagesFor(q, l).windows.map(p => p.id);
+  for (const [q, id] of [['bluetooth', 'bluetooth'], ['parlaklık', 'display'], ['PARLAKLIK', 'display'], ['pil', 'powersleep'], ['yazıcı', 'printers'], ['duvar kağıdı', 'personalization-background'], ['güncelleme', 'windowsupdate'], ['wifi', 'network-wifi'], ['wi-fi', 'network-wifi'], ['program kaldır', 'appsfeatures'], ['ekran ayarları', 'display'], ['koyu mod', 'personalization-colors'], ['bitlocker', 'deviceencryption']]) assert.equal(win(q)[0], id, q);
+  for (const [q, id] of [['brightness', 'display'], ['dark mode', 'personalization-colors'], ['uninstall', 'appsfeatures'], ['default browser', 'defaultapps'], ['windows update', 'windowsupdate']]) assert.equal(win(q, 'en')[0], id, q);
+  for (const q of ['excel', 'chrome', 'rapor', 'windows']) assert.deepEqual(win(q), [], q);
+  assert.equal(new Set(WIN.map(w => w[0])).size, WIN.length);
   // the same pages under the same names as in Settings
   (globalThis as Record<string, unknown>).__APP_VERSION__ = '1.0.0';
   const { T: SETTINGS } = await import('../src/i18n/settings/main');
