@@ -345,6 +345,12 @@ impl<'a> Canvas<'a> {
             }
         }
     }
+    /// A picture of this canvas' own size, as it is.
+    pub fn put(&mut self, pic: &Pic) {
+        if pic.px.len() == self.px.len() {
+            self.px.copy_from_slice(&pic.px);
+        }
+    }
     pub fn clear(&mut self) {
         let [x0, y0, x1, y1] = self.clip;
         for y in y0..y1 {

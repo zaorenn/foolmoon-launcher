@@ -97,6 +97,7 @@ pub fn start(app: AppHandle) {
             // (its page is there again at once, an engine in seconds: it need not wait as long)
             crate::nap::rest(&app, d.min(Duration::from_secs(300)));
             crate::doze::rest(&app, d.min(Duration::from_secs(120)));
+            crate::nap::leave(&app, d.min(Duration::from_secs(300)));
         }
         close_settings_left_open(&app);
     });

@@ -88,6 +88,7 @@ mod memory;
 mod meet;
 mod doze;
 mod early;
+mod face;
 mod decide;
 mod nap;
 mod inbox;
@@ -301,18 +302,28 @@ pub fn toggle_launcher(app: &AppHandle) {
     }
 }
 
-pub(crate) fn show_launcher(app: &AppHandle, w: &tauri::WebviewWindow) {
-    // On the display the pointer is on, placed in that display's pixels: a logical position is
-    // worked out with the scale of the display the window is on now, which is wrong when the two
-    // displays differ.
+pub(crate) fn launcher_room() -> f64 {
+    LAUNCHER_ROOM.load(Ordering::Relaxed) as f64
+}
+/// Where the launcher comes up: on the display the pointer is on, placed in that display's pixels (a logical position is
+/// worked out with the scale of the display the window is on now, which is wrong when the two displays differ).
+/// `scale`: only on a display with this one.
+pub(crate) fn launcher_spot(app: &AppHandle, w: Option<&tauri::WebviewWindow>, scale: Option<f64>) -> Option<(i32, i32)> {
     let on_pointer = app.cursor_position().ok().and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten());
-    if let Some(m) = on_pointer.or_else(|| w.current_monitor().ok().flatten()).or_else(|| w.primary_monitor().ok().flatten()) {
-        let s = m.scale_factor();
-        let (mw, mh) = (m.size().width as f64, m.size().height as f64);
-        let (mx, my) = (m.position().x as f64, m.position().y as f64);
-        let room = LAUNCHER_ROOM.load(Ordering::Relaxed) as f64;
-        let lw = (LAUNCHER_W.load(Ordering::Relaxed) as f64 + 2.0 * room) * s;
-        let _ = w.set_position(tauri::PhysicalPosition::new((mx + (mw - lw) / 2.0).round() as i32, (my + mh * 0.2 - room * s).round() as i32));
+    let m = on_pointer.or_else(|| w.and_then(|w| w.current_monitor().ok().flatten())).or_else(|| app.primary_monitor().ok().flatten())?;
+    let s = m.scale_factor();
+    if scale.is_some_and(|k| k != s) {
+        return None;
+    }
+    let (mw, mh) = (m.size().width as f64, m.size().height as f64);
+    let (mx, my) = (m.position().x as f64, m.position().y as f64);
+    let lw = (LAUNCHER_W.load(Ordering::Relaxed) as f64 + 2.0 * launcher_room()) * s;
+    Some(((mx + (mw - lw) / 2.0).round() as i32, (my + mh * 0.2 - launcher_room() * s).round() as i32))
+}
+
+pub(crate) fn show_launcher(app: &AppHandle, w: &tauri::WebviewWindow) {
+    if let Some((x, y)) = launcher_spot(app, Some(w), None) {
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
     if let Ok(h) = w.hwnd() {
         fg::remember(h.0 as isize);
@@ -324,7 +335,15 @@ pub(crate) fn show_launcher(app: &AppHandle, w: &tauri::WebviewWindow) {
     let _ = w.show();
     liquid::shown(w);
     force_foreground(w);
-    let _ = app.emit_to("launcher", "launcher-show", ());
+    // (its picture was there already: the page takes its place without coming in)
+    let there = face::still_up();
+    let _ = app.emit_to("launcher", "launcher-show", there);
+    if there {
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(90));
+            face::still_gone();
+        });
+    }
 }
 
 /// Words dictated while the launcher is open go into its search box. They are handed over
@@ -451,7 +470,8 @@ pub(crate) fn dress_launcher(l: &tauri::WebviewWindow) {
                 }
                 let w2 = w.clone();
                 let _ = w.run_on_main_thread(move || {
-                    if !launcher_in_front(&w2) {
+                    // (a hidden page that goes to sleep loses the focus too: put away again, it counted as just used)
+                    if w2.is_visible().unwrap_or(false) && !launcher_in_front(&w2) {
                         hide_launcher(&w2);
                     }
                 });
@@ -627,6 +647,7 @@ fn stage(app: &AppHandle, what: &str) {
             }
             "widgets" => widgets::open(app),
             "nap" => nap::time_it(app),
+            "cold" => nap::time_cold(app),
             "doze" => {
                 let _ = app.get_webview_window("launcher").map(|w| w.destroy());
                 notch::start(app.clone());
@@ -850,7 +871,7 @@ pub fn run() {
             sticky::sticky_look, sticky::sticky_file, sticky::sticky_save, describe::describe_find, describe::describe_think, describe::describe_open, point::point_show, inside::inside_list, inside::inside_start, inside::inside_stop, inside::inside_forget, inside::inside_find, inside::inside_think, inside::inside_open, teach::teach_list, teach::teach_watch, teach::teach_run, teach::teach_keep, teach::teach_change, teach::teach_delete,
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
             chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_try, luna::luna_refund, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
-            cmd::launcher::launcher_typed, nap::launcher_ready, doze::notch_rest, doze::notch_ready, myvoice::myvoice_state, myvoice::myvoice_hear, myvoice::myvoice_stop, myvoice::myvoice_on, myvoice::myvoice_forget, meet::meet_state, meet::meet_said, meet::meet_find, meet::meet_ask, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
+            cmd::launcher::launcher_typed, nap::launcher_ready, doze::notch_rest, doze::notch_ready, doze::notch_face, doze::notch_sheet, doze::notch_drawn, myvoice::myvoice_state, myvoice::myvoice_hear, myvoice::myvoice_stop, myvoice::myvoice_on, myvoice::myvoice_forget, meet::meet_state, meet::meet_said, meet::meet_find, meet::meet_ask, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
             cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::win_read, cmd::launcher::win_run, cmd::launcher::open_link, cmd::launcher::launcher_hide,
@@ -1086,6 +1107,7 @@ pub(crate) fn open_settings(app: &AppHandle, page: Option<String>) -> Result<(),
     if let Some(l) = app.get_webview_window("launcher") {
         hide_launcher(&l);
     }
+    nap::forget_still();
     let page = page.filter(|p| p.chars().all(|c| c.is_ascii_alphanumeric()));
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.unminimize();

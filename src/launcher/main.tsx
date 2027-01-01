@@ -252,7 +252,7 @@ function Launcher() {
     });
     const unDictState = on<{ state: string; agent: boolean }>('dict-state', p => setDict(d => (!p.agent && (p.state === 'listening' || p.state === 'transcribing') ? { state: p.state, heard: d?.heard ?? '' } : null)));
     const unDictText = on<{ text: string }>('dict-text', p => setDict(d => (d ? { ...d, heard: p.text } : d)));
-    const un = on('launcher-show', () => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { stir(document.querySelector<HTMLElement>('.lch'), 'open'); input.current?.focus(); take(Date.now() + 600); }); });
+    const un = on<boolean>('launcher-show', there => { shownAt.current = Date.now(); prevK.current = 'root'; document.documentElement.dataset.nav = ''; reset(); setRev(r => r + 1); load(); requestAnimationFrame(() => { if (!there) stir(document.querySelector<HTMLElement>('.lch'), 'open'); input.current?.focus(); take(Date.now() + 600); }); });
     // the keys flow to Windows' focus from the moment the held ones are taken, so they are taken only when that is here: a page just made is shown a moment before
     const take = (until: number) => { if (!document.hasFocus() && Date.now() < until) return void setTimeout(take, 8, until); invoke<string>('launcher_typed').then(t => { if (t) setQ(q => t + q); }, () => {}); };
     // only now can it be told to show: a page made by the press of its key waits for this (nap.rs)

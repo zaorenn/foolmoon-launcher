@@ -51,6 +51,7 @@ import { RecapCard, useRecap } from './recap';
 import { DueCard, useDue, useWaits, WAIT_T, type Making } from './waits';
 import { useDayNight } from './daynight';
 import { kept, useDoze } from './doze';
+import { settled } from './face';
 import { Grow } from './grow';
 import { DRESS_KEYS, SPRING as NSPRING, decoClass, dressVars, paleNotch, springOf } from '../ui/ndress';
 import * as i18n from '../i18n/notch/main';
@@ -728,7 +729,7 @@ function Notch() {
       }),
     ];
     // (a turn later: what the hooks below listen to is on its way then too)
-    Promise.all(un).then(() => setTimeout(() => invoke('notch_ready').catch(() => {})), () => {});
+    Promise.all(un).then(() => setTimeout(() => { invoke('notch_ready').catch(() => {}); settled(() => pill.current, !!notchGlass(getLook())).then(() => invoke('notch_drawn')).catch(() => {}); }), () => {});
     return () => { clearInterval(t); unkeep(); un.forEach(u => u.then(f => f())); s.dispose(); };
   }, []);
 
@@ -980,7 +981,11 @@ function Notch() {
   const fsHidden = look.fsHide && fs;
   const away = !fling.pulling && (fling.away || (mode === 'idle' && !live && (fsHidden || (!peekOn && !copied.shot && look.hideApps && !look.taskbar && look.place !== 'taskbar' && front !== 'desk'))));
   const nothing = ph === 'idle' && !talk && !draft.trim() && !muted && !waitN && !focusOn && !rang && !calls.call && filmed == null && met.since == null && !met.work && !upd && !dl?.active && !copied.shot && !kb && !hover;
-  useDoze(away && !fling.pulling && nothing && !look.taskbar && look.place !== 'taskbar', fling.flung ? [] : look.hideApps ? ['desk'] : ['desk', 'app'], () => ({ later: updLater.current, hogs: hogHidden, flows: flowHidden, got: dlSeen.current, panel }));
+  useDoze(away && !fling.pulling && nothing && !look.taskbar && look.place !== 'taskbar', fling.flung ? [] : look.hideApps ? ['desk'] : ['desk', 'app'], () => ({ later: updLater.current, hogs: hogHidden, flows: flowHidden, got: dlSeen.current, panel }),
+    // seen and closed, with nothing in it that moves by itself: its picture can stand for it (the pet blinks, a song and a timer go on)
+    !away && nothing && mode === 'idle' && !live && !docked && !petNear && !tmr.length && !(look.music && music.track?.playing) && !fling.pulling && !look.taskbar && look.place !== 'taskbar'
+      ? { row, say: look.notch === 'minimal' || look.idleShow === 'moon' ? null : d => d.toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' }), most: look.weather ? 30 : 24 * 60, back: look.hideApps ? ['desk'] : look.fsHide === false ? ['desk', 'app', 'fs'] : ['desk', 'app'], low: atBottom(look.place) }
+      : null);
   // changing how it looks calls it back, or the change could not be seen
   const wears = DRESS_KEYS.map(k => look[k]).join('|');
   const wore = useRef(wears);

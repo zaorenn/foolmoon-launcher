@@ -18,6 +18,7 @@ struct On {
     hwnd: isize,
     dark: bool,
     lie: Lie,
+    mat: Material,
 }
 /// Where the glass is in its window.
 #[derive(Clone, Copy, PartialEq)]
@@ -63,7 +64,9 @@ fn options(w: &WebviewWindow, dark: bool, lie: Lie) -> GlassOptions {
         Lie::Panes([x, y, w, h]) => ([x * s, y * s, w * s, h * s], 0.),
     };
     // a glass that moves throws its own shadow: one drawn by the page would be a frame ahead of it
-    let shadow = matches!(lie, Lie::Rect(_)).then_some(Shadow { opacity: 0.3, dy: 6., blur: 26. });
+    // (one that waits under its own picture throws none yet: there would be two)
+    let waits = w.label() == "notch" && crate::face::BEHIND.load(std::sync::atomic::Ordering::Relaxed);
+    let shadow = (matches!(lie, Lie::Rect(_)) && !waits).then_some(Shadow { opacity: 0.3, dy: 6., blur: 26. });
     GlassOptions { dark, radius_px: Some(radius as f32), cut_corners: true, shape: Some(shape.map(|v| v as f32)), shadow }
 }
 
@@ -75,9 +78,10 @@ pub(crate) fn put(w: &WebviewWindow, glass: &Glass, dark: bool, lie: Lie) -> boo
     }
     let Ok(h) = w.hwnd() else { return false };
     let hwnd = h.0 as isize;
-    rf_glass::set_material(Some(hwnd), Some(made_of(glass, lie)));
+    let mat = made_of(glass, lie);
+    rf_glass::set_material(Some(hwnd), Some(mat));
     let opts = options(w, dark, lie);
-    let new = WINDOWS.guard().insert(w.label().to_string(), On { hwnd, dark, lie }).is_none_or(|o| o.hwnd != hwnd);
+    let new = WINDOWS.guard().insert(w.label().to_string(), On { hwnd, dark, lie, mat }).is_none_or(|o| o.hwnd != hwnd);
     if new || !matches!(rf_glass::state(hwnd), GlassState::Running | GlassState::Starting) {
         if !rf_glass::attach_with(hwnd, opts) {
             take(w);
@@ -139,6 +143,34 @@ pub(crate) fn around(panes: &[[f64; 5]]) -> Option<[f64; 4]> {
     let edge = |f: fn(&[f64; 5]) -> f64, pick: fn(f64, f64) -> f64| panes.iter().map(f).reduce(pick);
     let (l, t) = (edge(|p| p[0], f64::min)?, edge(|p| p[1], f64::min)?);
     Some([l, t, edge(|p| p[0] + p[2], f64::max)? - l, edge(|p| p[1] + p[3], f64::max)? - t])
+}
+
+/// How round the glass of this window is, when it lies inside a clear room (page pixels).
+pub(crate) fn round(label: &str) -> Option<f64> {
+    WINDOWS.guard().get(label).and_then(|o| if let Lie::Inside(_, r) = o.lie { Some(r) } else { None })
+}
+/// Whether the window of this name has glass now.
+pub(crate) fn under(label: &str) -> bool {
+    WINDOWS.guard().contains_key(label)
+}
+/// The same glass in the same place of another window of the same size (face.rs). True when it is there, or there is none to lend.
+pub(crate) fn lend(w: &WebviewWindow, to: isize) -> bool {
+    let Some((dark, lie, mat)) = WINDOWS.guard().get(w.label()).map(|o| (o.dark, o.lie, o.mat)) else { return to == 0 };
+    if to == 0 {
+        return false;
+    }
+    rf_glass::set_material(Some(to), Some(mat));
+    if !rf_glass::attach_with(to, options(w, dark, lie)) {
+        return false;
+    }
+    for _ in 0..100 {
+        match rf_glass::state(to) {
+            GlassState::Running => return true,
+            GlassState::Starting => std::thread::sleep(Duration::from_millis(20)),
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Takes the glass off the window again.

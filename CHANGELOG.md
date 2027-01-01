@@ -31,10 +31,12 @@
 - Dock layouts: ready arrangements of the dock, each with a small picture of itself, beside the ready looks.
 
 ### Lighter
+- At rest FoolMoon no longer keeps a browser engine running. When the closed notch has stood still and the launcher has not been opened for a few minutes, a small picture drawn by Windows takes the notch's place, its clock going on, and WebView2 leaves memory altogether: 0 MB instead of 190 to 290 MB in our trial. The launcher is on the screen a few milliseconds after its key and can be used about 0.3 seconds later. WebView2 still runs while something is open or moving: a panel, music in the notch, a timer, a docked pet, widgets.
 - While a game or a film fills the screen, also when you switch to another window for a moment, Whisper, the voice and the model on this PC leave the graphics card when nobody uses them. They come back by themselves when the game is gone.
 - “Hey Moon” no longer keeps Whisper on the graphics card: a small listener (32 MB) on the processor waits for the name, and Whisper wakes only when it hears it. That gives back about 1 GB of the card all day. Who has “Hey Moon” on already finds the button for it in Settings, Dictation.
 
 ### Fixed
+- The sleeping launcher counted itself as just used again and again.
 - FoolMoon's engine could not be downloaded any more, because its makers changed where they keep it.
 - Some sentences in the list of voice commands went to the model instead of being done at once.
 

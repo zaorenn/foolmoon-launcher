@@ -19,6 +19,7 @@
 .pill.agent.working,.pill.agent.thinking{box-shadow:var(--n-glow,0 0 #0000),0 1px 3px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .36),inset 0 0 0 1px var(--line),inset 0 1px 0 var(--rim-hi),0 0 0 1px color-mix(in srgb,var(--acc) 40%,transparent)}
 .bar{height:100%;display:flex;align-items:center;gap:10px;padding:0 14px;white-space:nowrap}
 .clock{margin-left:auto;font:500 var(--f3) var(--font);color:var(--ink2);font-variant-numeric:tabular-nums}
+.clock::highlight(fm-digits){color:transparent;text-shadow:none}
 .clock em{font-style:normal;color:var(--ink3);margin-right:8px}
 .pill.idle.bare{min-width:var(--n-w,0)}
 .pill.bare .bar{justify-content:center;padding:0 12px}

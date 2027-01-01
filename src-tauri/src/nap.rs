@@ -17,6 +17,9 @@ static WANTED: AtomicBool = AtomicBool::new(false);
 static VIEW: Mutex<Option<String>> = Mutex::new(None);
 /// Since when nobody has used it.
 static AWAY: Mutex<Option<Instant>> = Mutex::new(None);
+/// Since when it sleeps, until it is let go altogether; and what it looked like then.
+static SLEPT: Mutex<Option<Instant>> = Mutex::new(None);
+static STILL: Mutex<Option<crate::face::Still>> = Mutex::new(None);
 /// A page that has not said anything by then is shown as it is.
 const PATIENCE: Duration = Duration::from_millis(2500);
 
@@ -40,6 +43,14 @@ fn window(app: &AppHandle) -> Option<WebviewWindow> {
 
 /// The window, when it can show now. Otherwise it is on its way and shows by itself.
 pub fn wake(app: &AppHandle) -> Option<WebviewWindow> {
+    // its picture is there at once, and its page a third of a second later (making that keeps this thread busy)
+    if !READY.load(Ordering::Acquire) && !WANTED.load(Ordering::Acquire) {
+        if let Some(s) = STILL.guard().as_ref().filter(|s| !s.old()) {
+            if let Some(at) = crate::launcher_spot(app, None, Some(s.scale)) {
+                crate::face::still(s, at);
+            }
+        }
+    }
     let w = window(app)?;
     if READY.load(Ordering::Acquire) {
         return Some(w);
@@ -58,6 +69,7 @@ pub fn wake(app: &AppHandle) -> Option<WebviewWindow> {
 /// It was asked for and is not there yet; a second press takes that back.
 pub fn take_back() -> bool {
     VIEW.guard().take();
+    crate::face::still_gone();
     WANTED.swap(false, Ordering::AcqRel)
 }
 
@@ -116,8 +128,47 @@ pub fn up(w: &WebviewWindow) {
     sleep(w, false);
 }
 
+/// What it looks like may change now (the settings open): its picture is not shown again.
+pub fn forget_still() {
+    STILL.guard().take();
+}
+
+/// Lets the page go that has slept for `after` and is the last one: with it goes the whole browser behind it.
+pub fn leave(app: &AppHandle, after: Duration) {
+    let alone = |a: &AppHandle| a.webview_windows().keys().all(|k| k == "launcher") && crate::doze::lay().is_some();
+    if !due(*SLEPT.guard(), after) || !alone(app) {
+        return;
+    }
+    let Some(w) = app.get_webview_window("launcher") else { return };
+    // it is photographed first: woken, but not shown
+    let clear = crate::launcher_room() == 0.;
+    sleep(&w, false);
+    std::thread::sleep(Duration::from_millis(250));
+    let still = crate::face::still_of(&w, crate::launcher_room(), crate::liquid::round("launcher").unwrap_or(if clear { 8. } else { 18. }));
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(w) = a.get_webview_window("launcher").filter(|w| !w.is_visible().unwrap_or(true)) else { return };
+        if SLEPT.guard().is_none() || WANTED.load(Ordering::Acquire) {
+            return;
+        }
+        if still.is_none() || !alone(&a) {
+            crate::logs::write("foolmoon", "launcher: no picture of its page, it stays");
+            sleep(&w, true);
+            *SLEPT.guard() = Some(Instant::now());
+            return;
+        }
+        *STILL.guard() = still;
+        *SLEPT.guard() = None;
+        READY.store(false, Ordering::Release);
+        crate::liquid::take(&w);
+        let _ = w.destroy();
+        crate::logs::write("foolmoon", "launcher: its page is let go");
+    });
+}
+
 /// It was opened (true) or put away.
 pub fn used(open: bool) {
+    *SLEPT.guard() = None;
     *AWAY.guard() = (!open).then(Instant::now);
 }
 
@@ -139,6 +190,7 @@ pub fn rest(app: &AppHandle, after: Duration) {
         let Some(w) = a.get_webview_window("launcher").filter(|w| !w.is_visible().unwrap_or(true)) else { return };
         sleep(&w, true);
         *AWAY.guard() = None;
+        *SLEPT.guard() = Some(Instant::now());
     });
 }
 
@@ -171,6 +223,39 @@ pub fn time_it(app: &AppHandle) {
         std::thread::sleep(Duration::from_secs(25));
         let b = a.clone();
         let _ = a.run_on_main_thread(move || crate::toggle_launcher(&b));
+    });
+}
+
+/// `FOOLMOON_STAGE=cold`: lets both pages go, so that nothing of the browser is left, then opens the launcher and logs how long it took.
+#[cfg(debug_assertions)]
+pub fn time_cold(app: &AppHandle) {
+    let a = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..4 {
+            std::thread::sleep(Duration::from_secs(6));
+            *AWAY.guard() = Some(Instant::now());
+            rest(&a, Duration::ZERO);
+            crate::doze::rest(&a, Duration::ZERO);
+            std::thread::sleep(Duration::from_secs(4));
+            leave(&a, Duration::ZERO);
+            std::thread::sleep(Duration::from_secs(8));
+            let (b, t) = (a.clone(), Instant::now());
+            let _ = a.run_on_main_thread(move || crate::toggle_launcher(&b));
+            let (mut seen, mut there) = (None, None);
+            while there.is_none() && t.elapsed() < Duration::from_secs(5) {
+                seen = seen.or_else(|| crate::face::still_up().then(|| t.elapsed().as_millis()));
+                there = a.get_webview_window("launcher").is_some_and(|w| w.is_visible().unwrap_or(false)).then(|| t.elapsed().as_millis());
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            crate::logs::write("foolmoon", &format!("cold: its picture after {seen:?} ms, its page after {there:?} ms"));
+            std::thread::sleep(Duration::from_secs(1));
+            let b = a.clone();
+            let _ = a.run_on_main_thread(move || {
+                if b.get_webview_window("launcher").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+                    crate::toggle_launcher(&b);
+                }
+            });
+        }
     });
 }
 

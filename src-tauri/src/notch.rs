@@ -91,7 +91,10 @@ fn spot(win: &WebviewWindow) -> Option<(i32, i32)> {
 
 /// The pill's rectangle on the screen in physical pixels (left, top, right, bottom), while it shows.
 pub fn pill_on_screen(app: &AppHandle) -> Option<(f64, f64, f64, f64)> {
-    let win = app.get_webview_window("notch")?;
+    let Some(win) = app.get_webview_window("notch") else {
+        let ((at, k), (x, y, w, h)) = (crate::doze::lay().filter(|_| crate::face::seen())?, *HIT.guard());
+        return Some((at.left as f64 + x * k, at.top as f64 + y * k, at.left as f64 + (x + w) * k, at.top as f64 + (y + h) * k));
+    };
     if !win.is_visible().ok()? {
         return None;
     }
@@ -479,7 +482,7 @@ impl Carry {
 }
 
 /// Lets the mouse through the window, or not, at once.
-fn pass(h: HWND, on: bool) {
+pub(crate) fn pass(h: HWND, on: bool) {
     use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT};
     unsafe {
         let was = GetWindowLongPtrW(h, GWL_EXSTYLE);
@@ -607,7 +610,8 @@ pub fn start(app: AppHandle) {
                 (was_at, moved) = (p, Instant::now());
             }
             corners.look(&app, p, full == Some(true));
-            let (x, y, w, h) = *HIT.guard();
+            // (a picture of it that has stepped aside is not there for the pointer)
+            let (x, y, w, h) = if lay.is_some() && !crate::face::seen() { (-999.0, 0.0, 0.0, 0.0) } else { *HIT.guard() };
             let cx = (p.x - pos.left) as f64 / scale;
             let cy = (p.y - pos.top) as f64 / scale;
             let wide = (pos.right - pos.left) as f64 / scale;
@@ -680,7 +684,16 @@ pub fn start(app: AppHandle) {
                 crate::drops::arm(&app);
             }
             held = press;
-            let Some(win) = win else { continue };
+            let Some(win) = win else {
+                // its picture stands there: the page is on its way before the pointer has come
+                if !away {
+                    crate::face::takes(inside);
+                    if !is_fs && moved.elapsed() < Duration::from_millis(100) && cx >= x - 50.0 && cx <= x + w + 50.0 && cy >= y - 24.0 && cy <= y + h + 24.0 {
+                        crate::doze::come(&app);
+                    }
+                }
+                continue;
+            };
             if clicks != Some(inside || beside) {
                 clicks = Some(inside || beside);
                 // while something is dragged out of the notch its window's thread is busy with that and hears of this only

@@ -27,6 +27,8 @@ enum Is {
     Awake,
     /// The page was asked whether it can go.
     Asked,
+    /// Its picture lies over it and it is about to go (face.rs).
+    Going,
     Asleep,
     /// It is being made again.
     Waking,
@@ -68,9 +70,19 @@ fn worth(name: &str, payload: &str) -> bool {
     }
 }
 
+/// What else changes a closed notch that can be seen: its picture would be out of date.
+fn shown_worth(name: &str, payload: &str) -> bool {
+    match name {
+        "media" => serde_json::from_str::<serde_json::Value>(payload).is_ok_and(|v| v["playing"] == true),
+        "day" | "flow" | "focus-kind" | "friends" | "hog" | "inbox" | "liquid" | "loads" | "luna" | "notices" | "power" | "replay" | "space-changed" | "timers" | "tts-start" | "uses" | "wait-off" | "waits" => true,
+        _ => false,
+    }
+}
+
 /// The page is asked whether it has been away for `after` with nothing going on; if so it answers with `notch_rest`.
 pub fn rest(app: &AppHandle, after: Duration) {
     let Some(w) = app.get_webview_window("notch") else { return };
+    let _ = APP.set(app.clone());
     {
         let mut d = NOW.guard();
         if !matches!(d.is, Is::Awake | Is::Asked) {
@@ -95,7 +107,7 @@ pub fn rest(app: &AppHandle, after: Duration) {
 fn heard(app: &AppHandle, name: &str, payload: &str) {
     let up = {
         let mut d = NOW.guard();
-        let worth = worth(name, payload);
+        let worth = worth(name, payload) || (crate::face::there() && shown_worth(name, payload));
         match d.is {
             Is::Awake => return,
             Is::Asleep if !worth => return,
@@ -110,6 +122,97 @@ fn heard(app: &AppHandle, name: &str, payload: &str) {
     if up {
         wake(app);
     }
+}
+
+/// The page says that it can go while the notch is seen: its picture is laid over it, and when this answers true the page hides its
+/// digits, draws all ten for each place and says so (`notch_sheet`).
+#[tauri::command(async)]
+pub fn notch_face(app: AppHandle, back: Vec<String>, until: f64, kept: serde_json::Value, clock: crate::face::Clock) -> bool {
+    let Some(w) = app.get_webview_window("notch").filter(|_| crate::face::can()) else { return false };
+    let (Ok(p), Ok(s), Ok(k)) = (w.outer_position(), w.outer_size(), w.scale_factor()) else { return false };
+    {
+        let mut d = NOW.guard();
+        if d.is != Is::Asked || !d.said.is_empty() {
+            return false;
+        }
+        d.is = Is::Going;
+        d.back = back;
+        d.until = Some(Instant::now() + Duration::from_secs_f64(until.clamp(20.0, 86_400.0)));
+        d.kept = kept.to_string();
+        d.lay = (RECT { left: p.x, top: p.y, right: p.x + s.width as i32, bottom: p.y + s.height as i32 }, k);
+    }
+    if !crate::face::cover(&w, clock) {
+        stay(&w);
+        return false;
+    }
+    // (a page that says nothing more shows itself again)
+    std::thread::spawn(move || {
+        std::thread::sleep(PATIENCE);
+        if NOW.guard().is == Is::Going {
+            stay(&w);
+        }
+    });
+    true
+}
+fn stay(w: &tauri::WebviewWindow) {
+    NOW.guard().is = Is::Awake;
+    crate::face::uncover(w);
+}
+
+#[tauri::command(async)]
+pub fn notch_sheet(app: AppHandle, slots: Vec<crate::face::Slot>) -> bool {
+    let Some(w) = app.get_webview_window("notch") else { return false };
+    if NOW.guard().is != Is::Going {
+        return false;
+    }
+    if !crate::face::learn(&w, &slots) {
+        stay(&w);
+        return false;
+    }
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        crate::liquid::take(&w);
+        let _ = w.destroy();
+        let again = {
+            let mut d = NOW.guard();
+            d.is = Is::Asleep;
+            d.said.iter().any(|(n, p)| worth(n, p) || shown_worth(n, p))
+        };
+        crate::logs::write("foolmoon", "notch: its page rests, its picture stands there");
+        if again {
+            wake(&a);
+        }
+    });
+    true
+}
+
+/// The page has drawn itself: its picture can go.
+#[tauri::command]
+pub fn notch_drawn(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("notch").filter(|_| NOW.guard().is == Is::Awake && crate::face::there()) {
+        crate::face::uncover(&w);
+    }
+}
+
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+/// Somebody pressed the picture: the page opens its input when it is there.
+pub fn pressed() {
+    if let Some(a) = APP.get() {
+        if matches!(NOW.guard().is, Is::Asleep | Is::Waking) {
+            NOW.guard().said.push(("notch-keys".into(), "null".into()));
+        }
+        come(a);
+    }
+}
+/// The screens are others now: the page finds its place again.
+pub fn moved() {
+    if let Some(a) = APP.get() {
+        come(a);
+    }
+}
+/// The page is wanted.
+pub fn come(app: &AppHandle) {
+    wake(app);
 }
 
 /// The page says that it can go: what has to be in front for it to be there again, after how many seconds it is wanted whatever
@@ -148,7 +251,16 @@ pub fn lay() -> Option<(RECT, f64)> {
 pub fn front(app: &AppHandle, kind: &str, again: bool) {
     let up = {
         let d = NOW.guard();
-        d.is == Is::Asleep && ((again && d.back.iter().any(|b| b == kind)) || d.until.is_some_and(|t| Instant::now() >= t))
+        // its picture steps aside and comes back without the page
+        if d.is == Is::Asleep && crate::face::there() {
+            let on = d.back.iter().any(|b| b == kind);
+            if !on || again {
+                crate::face::show(on);
+            }
+            d.until.is_some_and(|t| Instant::now() >= t)
+        } else {
+            d.is == Is::Asleep && ((again && d.back.iter().any(|b| b == kind)) || d.until.is_some_and(|t| Instant::now() >= t))
+        }
     };
     if up {
         wake(app);
@@ -186,7 +298,10 @@ fn make(app: &AppHandle) {
         tauri::WebviewWindowBuilder::from_config(app, c).and_then(|b| b.initialization_script(format!("window.__kept={kept};")).build()).map_err(|e| e.to_string())
     });
     match made {
-        Ok(w) => crate::dress_notch(&w),
+        Ok(w) => {
+            crate::dress_notch(&w);
+            crate::face::hide_behind(&w);
+        }
         Err(e) => {
             crate::logs::write("foolmoon", &format!("the notch's window could not be made: {e}"));
             // the next thing said tries again
@@ -209,6 +324,9 @@ fn tell(app: &AppHandle) {
             return;
         }
         d.is = Is::Awake;
+        if let Some(w) = app.get_webview_window("notch") {
+            crate::face::leave_after(w, Duration::from_millis(1500));
+        }
         (std::mem::take(&mut d.ears), std::mem::take(&mut d.said))
     };
     for id in ears {
@@ -231,6 +349,25 @@ fn tell(app: &AppHandle) {
 #[cfg(debug_assertions)]
 pub fn time_it(app: &AppHandle) {
     let a = app.clone();
+    // FM_LOOKS: a file with a look in each line; each is put on and its picture tried
+    if let Some(looks) = std::env::var_os("FM_LOOKS").and_then(|f| std::fs::read_to_string(f).ok()) {
+        std::thread::spawn(move || {
+            for (i, l) in looks.lines().enumerate() {
+                std::thread::sleep(Duration::from_secs(3));
+                if let Some(w) = a.get_webview_window("notch") {
+                    let _ = w.eval(format!("localStorage.setItem('fm.look',JSON.stringify({{...JSON.parse(localStorage.getItem('fm.look0')||(localStorage.setItem('fm.look0',localStorage.getItem('fm.look')||'{{}}'),localStorage.getItem('fm.look0'))),...{l}}}));location.reload()"));
+                }
+                std::thread::sleep(Duration::from_secs(4));
+                std::env::set_var("FM_FACE_N", i.to_string());
+                rest(&a, Duration::ZERO);
+                std::thread::sleep(Duration::from_millis(1500));
+                crate::logs::write("foolmoon", &format!("look {i}: {}", if crate::face::there() { "its picture stands there" } else { "its page stays" }));
+                crate::face::again();
+                come(&a);
+            }
+        });
+        return;
+    }
     std::thread::spawn(move || {
         for _ in 0..4 {
             std::thread::sleep(Duration::from_secs(8));
