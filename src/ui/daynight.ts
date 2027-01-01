@@ -50,6 +50,14 @@ export function phaseAt(now: Date, d: DayNight, s: Sun | null): Phase {
   return (a < b ? t >= a && t < b : t >= a || t < b) ? 'day' : 'night';
 }
 
+/** Seconds until the day's other look is due. */
+export function nextLook(now: Date, d = read(), s = sun()): number | null {
+  if (!d.on) return null;
+  const was = phaseAt(now, d, s), t = now.getHours() * 60 + now.getMinutes();
+  const at = hours(d, s).map(h => { const [a, b] = h.split(':').map(Number); return ((a * 60 + b - t + 1439) % 1440) + 1; }).filter(m => phaseAt(new Date(now.getTime() + m * 60_000), d, s) !== was);
+  return at.length ? Math.min(...at) * 60 - now.getSeconds() : null;
+}
+
 export const slotNow = (): Slot => {
   const l = getLook(), theme = pref.get('theme', 'blood');
   return { theme, pack: theme.startsWith('pack:') ? themePack() : null, look: Object.fromEntries(KEYS.map(k => [k, l[k]])) as Partial<Look> };

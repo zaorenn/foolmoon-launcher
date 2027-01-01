@@ -370,7 +370,7 @@ pub fn routine_list() -> Learned {
                 Habit { key: o.key, kind: o.kind, what: o.what, after: o.after, days: p.days.len(), state: if p.never { "never" } else if p.always { "always" } else { "ask" } }
             })
             .collect();
-        list.sort_by(|a, b| b.days.cmp(&a.days));
+        list.sort_by_key(|h| std::cmp::Reverse(h.days));
         (false, Learned { on: !d.off, list })
     })
 }

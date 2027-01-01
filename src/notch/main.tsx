@@ -49,6 +49,7 @@ import { useFling } from './fling';
 import { RecapCard, useRecap } from './recap';
 import { DueCard, useDue, useWaits, WAIT_T, type Making } from './waits';
 import { useDayNight } from './daynight';
+import { kept, useDoze } from './doze';
 import { Grow } from './grow';
 import { DRESS_KEYS, SPRING as NSPRING, decoClass, dressVars, paleNotch, springOf } from '../ui/ndress';
 import * as i18n from '../i18n/notch/main';
@@ -385,14 +386,14 @@ function Notch() {
   /** The download that just finished, said for a few seconds. */
   const [dlDone, setDlDone] = useState('');
   /** The last finish already said (or there before the notch looked). */
-  const dlSeen = useRef(0);
+  const dlSeen = useRef(kept.got ?? 0);
   const [, setDlTick] = useState(0);
   const [hogs, setHogs] = useState<Busy | null>(null);
   /** Programs closed or left alone from here: not shown again this time. */
-  const [hogHidden, setHogHidden] = useState<number[]>([]);
+  const [hogHidden, setHogHidden] = useState<number[]>(kept.hogs ?? []);
   const [flows, setFlows] = useState<Flow[]>([]);
   /** The ones put away ("Gizle"): by app and when, so the next thing that app does comes back. */
-  const [flowHidden, setFlowHidden] = useState<string[]>([]);
+  const [flowHidden, setFlowHidden] = useState<string[]>(kept.flows ?? []);
   const [spaceInfo, setSpaceInfo] = useState<{ id: string; name: string; stone: string } | null>(null);
   useEffect(() => {
     invoke<{ id: string; name: string; stone: string } | null>('active_space_now').then(v => v && setSpaceInfo(v), () => {});
@@ -424,7 +425,7 @@ function Notch() {
   const [updProg, setUpdProg] = useState<number | null>(null);
   const [updErr, setUpdErr] = useState('');
   const updTimer = useRef<number>(0);
-  const updLater = useRef(''), bringing = useRef(false);
+  const updLater = useRef(kept.later ?? ''), bringing = useRef(false);
   const replyRef = useRef<HTMLInputElement>(null);
   const dtextRef = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
@@ -572,7 +573,7 @@ function Notch() {
     invoke<string>('focus_kind_get').then(k => k && setKind(k), () => {});
     // the Sounds switch, told to the family once FoolMoon is up (MoonFiles' copy chime follows it)
     invoke('set_sounds', { on: !!getLook().sounds }).catch(() => {});
-    invoke<Downloads | null>('notch_downloads').then(d => { if (d) { dlSeen.current = d.finished?.at ?? 0; setDl(d); } }, () => {});
+    invoke<Downloads | null>('notch_downloads').then(d => { if (d) { dlSeen.current ||= d.finished?.at ?? 0; setDl(d); } }, () => {});
     const t = setInterval(() => setNow(new Date()), 15000), unkeep = keepPrefs();
     invoke<boolean>('live_get').then(setLiveState, () => {});
     const un = [
@@ -719,6 +720,8 @@ function Notch() {
         }
       }),
     ];
+    // (a turn later: what the hooks below listen to is on its way then too)
+    Promise.all(un).then(() => setTimeout(() => invoke('notch_ready').catch(() => {})), () => {});
     return () => { clearInterval(t); unkeep(); un.forEach(u => u.then(f => f())); s.dispose(); };
   }, []);
 
@@ -893,7 +896,7 @@ function Notch() {
   // The open notch has panels for MoonAgent, the shelf and the weather, reached with the wheel; it
   // opens on the clock or the player again after a moment closed (on MoonAgent while it works).
   // Files dragged over it open the shelf.
-  const [panel, setPanel] = useState<Panel>('now');
+  const [panel, setPanel] = useState<Panel>((kept.panel as Panel) ?? 'now');
   const pals = usePals();
   const hearing = useHearing();
   const list = panelsOf(look, pals.length > 0);
@@ -965,6 +968,8 @@ function Notch() {
   // While MoonAgent sees the screen the notch stays, so that it always shows so.
   const fsHidden = look.fsHide && fs;
   const away = !fling.pulling && (fling.away || (mode === 'idle' && !live && (fsHidden || (!peekOn && !copied.shot && look.hideApps && !look.taskbar && look.place !== 'taskbar' && front !== 'desk'))));
+  const nothing = ph === 'idle' && !talk && !draft.trim() && !muted && !waitN && !focusOn && !rang && !calls.call && filmed == null && met.since == null && !met.work && !upd && !dl?.active && !copied.shot && !kb && !hover;
+  useDoze(away && !fling.pulling && nothing && !look.taskbar && look.place !== 'taskbar', fling.flung ? [] : look.hideApps ? ['desk'] : ['desk', 'app'], () => ({ later: updLater.current, hogs: hogHidden, flows: flowHidden, got: dlSeen.current, panel }));
   // changing how it looks calls it back, or the change could not be seen
   const wears = DRESS_KEYS.map(k => look[k]).join('|');
   const wore = useRef(wears);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, phaseAt } from '../src/ui/daynight.ts';
+import { nextLook, parse, phaseAt } from '../src/ui/daynight.ts';
 
 const at = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
 
@@ -18,4 +18,11 @@ test('a day may go past midnight, and hours that say nothing count as seven to s
   const none = parse('{"by":"hours","from":"08:00","to":"08:00"}');
   assert.deepEqual([at(3), at(12)].map(t => phaseAt(t, none, null)), ['night', 'day']);
   assert.equal(parse('not json').on, false);
+});
+
+test('a notch that rests is back when the other look is due', () => {
+  const h = parse('{"on":true,"by":"hours","from":"10:00","to":"22:30"}');
+  assert.deepEqual([at(9, 59), at(10), at(22, 30)].map(t => nextLook(t, h, null)), [60, 12.5 * 3600, 11.5 * 3600]);
+  assert.equal(nextLook(at(9), parse('{}'), null), null);
+  assert.equal(nextLook(at(9), parse('{"on":true,"by":"hours","from":"08:00","to":"08:00"}'), null), null, 'hours that are never due');
 });

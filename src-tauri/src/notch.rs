@@ -501,26 +501,34 @@ pub fn start(app: AppHandle) {
         let mut wait = Duration::from_millis(33);
         loop {
             std::thread::sleep(wait);
-            let Some(win) = app.get_webview_window("notch") else {
+            // (its page may rest, doze.rs: then only what brings it back is looked for, where its window was)
+            let win = app.get_webview_window("notch");
+            let lay = if win.is_none() { crate::doze::lay() } else { None };
+            if win.is_none() {
                 hwnd = HWND::default();
-                wait = Duration::from_millis(100);
-                continue;
-            };
-            if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+                (through, clicks) = (None, None);
+                if lay.is_none() {
+                    wait = Duration::from_millis(100);
+                    continue;
+                }
+            }
+            if let Some(win) = win.as_ref().filter(|_| !unsafe { IsWindow(Some(hwnd)) }.as_bool()) {
                 let Ok(h) = win.hwnd() else { continue };
                 hwnd = HWND(h.0);
             }
             // Show Desktop (Win+D) and fullscreen apps can minimize the notch; bring it back.
             if last_check.elapsed() > Duration::from_millis(500) {
                 last_check = Instant::now();
-                if checks.is_multiple_of(4) {
-                    tell_shown(unsafe { IsWindowVisible(hwnd) }.as_bool());
-                }
-                if unsafe { IsIconic(hwnd) }.as_bool() {
-                    let _ = win.unminimize();
-                    place(&win);
-                    let _ = win.set_always_on_top(true);
-                    through = None;
+                if let Some(win) = &win {
+                    if checks.is_multiple_of(4) {
+                        tell_shown(unsafe { IsWindowVisible(hwnd) }.as_bool());
+                    }
+                    if unsafe { IsIconic(hwnd) }.as_bool() {
+                        let _ = win.unminimize();
+                        place(win);
+                        let _ = win.set_always_on_top(true);
+                        through = None;
+                    }
                 }
                 // The notch decides from its settings whether to step aside for a fullscreen app,
                 // and whether to while any app is in front. Said again every few seconds too: a
@@ -530,10 +538,10 @@ pub fn start(app: AppHandle) {
                 // A laptop docked or undocked, another main screen, a new resolution or scale: the
                 // notch goes back to the middle of the main screen. It stayed where it was, off
                 // centre or on a screen no longer there.
-                if checks.is_multiple_of(4) {
-                    if let (Some(t), Ok(p)) = (spot(&win), win.outer_position()) {
+                if let Some(win) = win.as_ref().filter(|_| checks.is_multiple_of(4)) {
+                    if let (Some(t), Ok(p)) = (spot(win), win.outer_position()) {
                         if (p.x, p.y) != t {
-                            place(&win);
+                            place(win);
                         }
                     }
                 }
@@ -549,6 +557,9 @@ pub fn start(app: AppHandle) {
                     let _ = app.emit_to("notch", "notch-fs", fs);
                 }
                 if let Some(k) = front_kind() {
+                    if lay.is_some() {
+                        crate::doze::front(&app, k, k == front);
+                    }
                     if k != front || again {
                         front = k;
                         let _ = app.emit_to("notch", "notch-front", k);
@@ -556,10 +567,18 @@ pub fn start(app: AppHandle) {
                 }
             }
             let (mut p, mut pos) = (POINT::default(), RECT::default());
-            if unsafe { GetCursorPos(&mut p).is_err() || GetWindowRect(hwnd, &mut pos).is_err() } {
+            if unsafe { GetCursorPos(&mut p) }.is_err() {
                 continue;
             }
-            let scale = unsafe { GetDpiForWindow(hwnd) }.max(96) as f64 / 96.0;
+            let scale = if let Some((was, scale)) = lay {
+                pos = was;
+                scale
+            } else {
+                if unsafe { GetWindowRect(hwnd, &mut pos) }.is_err() {
+                    continue;
+                }
+                unsafe { GetDpiForWindow(hwnd) }.max(96) as f64 / 96.0
+            };
             let step = (p.x - was_at.x).abs().max((p.y - was_at.y).abs()) as f64 / scale;
             if p != was_at {
                 (was_at, moved) = (p, Instant::now());
@@ -638,6 +657,7 @@ pub fn start(app: AppHandle) {
                 crate::drops::arm(&app);
             }
             held = press;
+            let Some(win) = win else { continue };
             if clicks != Some(inside || beside) {
                 clicks = Some(inside || beside);
                 // while something is dragged out of the notch its window's thread is busy with that and hears of this only

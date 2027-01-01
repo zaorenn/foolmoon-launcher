@@ -77,6 +77,7 @@ mod style;
 mod media;
 mod memory;
 mod meet;
+mod doze;
 mod nap;
 mod inbox;
 mod notices;
@@ -608,6 +609,16 @@ fn stage(app: &AppHandle, what: &str) {
             }
             "widgets" => widgets::open(app),
             "nap" => nap::time_it(app),
+            "doze" => {
+                let _ = app.get_webview_window("launcher").map(|w| w.destroy());
+                notch::start(app.clone());
+                doze::time_it(app);
+            }
+            // the same with no other page there: the browser itself starts anew each time
+            "cold" => {
+                let _ = app.get_webview_window("notch").map(|w| w.destroy());
+                nap::time_it(app);
+            }
             "setup" => open_onboarding(app),
             "moon" => moon::init(app.clone()),
             "call" => {
@@ -631,6 +642,14 @@ fn stage(app: &AppHandle, what: &str) {
             }
         }
     }
+}
+
+/// The notch's window, just made: it lies over the others and lets the mouse through until the pointer is on the notch.
+pub(crate) fn dress_notch(n: &tauri::WebviewWindow) {
+    glass::no_window_to_switch_to(n);
+    notch::place(n);
+    let _ = n.set_ignore_cursor_events(true);
+    let _ = n.show();
 }
 
 /// Mica on Windows 11. Windows 10 has no Mica and would leave the transparent window see-through,
@@ -737,10 +756,7 @@ pub fn run() {
             res::start(handle.clone());
 
             if let Some(n) = app.get_webview_window("notch") {
-                glass::no_window_to_switch_to(&n);
-                notch::place(&n);
-                let _ = n.set_ignore_cursor_events(true);
-                let _ = n.show();
+                dress_notch(&n);
             }
             if let Some(l) = app.get_webview_window("launcher") {
                 dress_launcher(&l);
@@ -810,7 +826,7 @@ pub fn run() {
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
             chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_try, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
-            cmd::launcher::launcher_typed, nap::launcher_ready, myvoice::myvoice_state, myvoice::myvoice_hear, myvoice::myvoice_stop, myvoice::myvoice_on, myvoice::myvoice_forget, meet::meet_state, meet::meet_said, meet::meet_find, meet::meet_ask, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
+            cmd::launcher::launcher_typed, nap::launcher_ready, doze::notch_rest, doze::notch_ready, myvoice::myvoice_state, myvoice::myvoice_hear, myvoice::myvoice_stop, myvoice::myvoice_on, myvoice::myvoice_forget, meet::meet_state, meet::meet_said, meet::meet_find, meet::meet_ask, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
             cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::open_link, cmd::launcher::launcher_hide,
@@ -882,6 +898,10 @@ pub fn run() {
         .build(context())
         .expect("error while running FoolMoon")
         .run(|app, event| {
+            // no page is left when all of them rest (nap.rs); only what is told to end it does
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &event {
+                api.prevent_exit();
+            }
             if let tauri::RunEvent::Exit = event {
                 // saying goodbye takes a few seconds: nothing of it stands on the screen meanwhile, not answering
                 app.webview_windows().values().for_each(|w| drop(w.hide()));
