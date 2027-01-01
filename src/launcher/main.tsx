@@ -29,6 +29,8 @@ import { MeetView } from './views/meet';
 import { useMeet } from '../ui/meet';
 import { withLuna } from '../ui/luna';
 import { WM } from './wmcmds';
+import { pagesFor, type Page } from './pages';
+import { S as PG } from '../i18n/launcher/pages';
 import { Logo } from '../ui/logo';
 import { FirstTour, Tour, useTour } from '../ui/tour';
 import { LiquidSelect } from '../ui/liquid';
@@ -523,7 +525,9 @@ function Launcher() {
     const wmRow = (w: (typeof WM)[number]): Row => ({ key: 'w-' + w.id, cid: 'wm:' + w.id, sec: T.results, title: w.title, tag: T.win, icon: 'win', color: '#4b5563', acts: [
       { id: 'run', title: T.run, icon: 'enter', keys: ['↵'], run: () => { hide(); wm(w.id).catch(() => {}); } }, favAct('w-' + w.id),
     ] });
+    const pageRow = (id: Page): Row => ({ ...cmd('pg-' + id, PG[L].page[id], 'moon', '#4b5563', () => { hide(); settings.open(id).catch(() => {}); }), tag: PG[L].tag });
     const byKey = (k: string) => {
+      if (k.startsWith('pg-')) { const id = k.slice(3) as Page; return id in PG[L].page ? { ...pageRow(id), sec: T.favs } : undefined; }
       if (k.startsWith('a')) { const a = apps.find(x => 'a' + x.id === k); return a && appRow(a, T.favs); }
       // "sys-lock" starts with an s too: system commands are looked up with the commands below
       if (k.startsWith('s') && !k.startsWith('sys-')) { const s = snips.find(x => 's' + x.id === k); return s && snipRow(s, T.favs); }
@@ -723,6 +727,8 @@ function Launcher() {
     cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : c.key.includes('desk') && qq.length >= 3 ? score(T.deskWords, qq) - 0.5 : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key) - shy(c.key), sure: true }); });
     sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key) - shy(c.key), sure: true }); });
     WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id), sure: true }); });
+    // FoolMoon's own settings, by a page's name or by what is looked for on it
+    pagesFor(raw, L).forEach(p => ranked.push({ r: { ...pageRow(p.id), sec: T.results }, s: p.s - 0.2 + hb('pg-' + p.id), sure: true }));
     if (outs.length > 1) outs.forEach(o => {
       const s = Math.max(match(keyed(o.name), qq)?.s ?? 0, aka(keyed(T.outWords), qq));
       if (s >= 2) ranked.push({ r: { key: 'out-' + o.id, sec: T.results, title: T.outTo(o.name), sub: o.on ? T.outOn : '', tag: T.outTag, icon: o.on ? 'check' : 'vol', color: '#4b5563', acts: [{ id: 'run', title: T.outAct, icon: 'enter', keys: ['↵'], run: () => { invoke<Output[]>('output_choose', { id: o.id }).then(l => { setOuts(l); say(T.outDone(o.name)); setTimeout(hide, 500); }, () => say(T.outBad)); } }] }, s: s - (o.on ? 0.3 : 0), sure: true });

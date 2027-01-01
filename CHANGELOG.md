@@ -11,6 +11,7 @@
 - Only my voice (Settings, Dictation): say four sentences, and what is said without a key is answered only when it is you. It works on this PC, keeps numbers and never the sound, and knows you better the more you talk. It keeps other people and the television out; it is not a lock.
 - The notch says which program uses your camera or your microphone: a green or amber sign, with its name when it begins. A press leads to Windows' switch for it. One that begins behind your back makes the notch show itself.
 - The launcher works out days and times: days until christmas, 100 days from now, 3 hours from now, an age, the days between two dates, 3pm in London told in your own time. Numbers in other bases, heights such as 5'11" and sums like 2 million / 12 too.
+- The launcher finds the pages of FoolMoon's own settings, by name or by what you would look for there: badge, theme, dictation, grain.
 - The month's card (Settings, Achievements): what you did in FoolMoon that month as a picture to copy or keep, with a moon as full as the days you were here. Only numbers are on it.
 - The launcher's page rests when it is not used for a while, which gives its memory back.
 - The notch's page rests too while the notch has stepped aside for an app, a game or a film. FoolMoon then needs about a sixth of its memory, and the notch is there again in a third of a second when the pointer comes to the edge, the desktop shows or something has to be told.

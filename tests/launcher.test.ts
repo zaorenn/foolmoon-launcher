@@ -8,6 +8,8 @@ import { convert, unitSymbols } from '../src/launcher/convert';
 import { UNIT_NAMES } from '../src/i18n/launcher/units';
 import { devTool, password } from '../src/launcher/devtools';
 import { textTask, customTask, replaces, TASKS } from '../src/launcher/textacts';
+import { pagesFor } from '../src/launcher/pages';
+import { S as PAGES } from '../src/i18n/launcher/pages';
 import { brief, deviceNames, fold, loose } from '../src/ui/text';
 
 test("an app's English or file name, from its Start menu id", () => {
@@ -237,4 +239,13 @@ test('a pasted page of numbers does not hold the window', () => {
   const t = performance.now();
   for (const s of ['9'.repeat(80_000), '1 '.repeat(20_000)]) for (const l of ['tr', 'en'] as const) assert.deepEqual([calc(s, l), convert(s, l), devTool(s, l)], [null, null, null]);
   assert.ok(performance.now() - t < 1500);
+});
+test('FoolMoon\'s own settings are found by a page\'s name and by what is looked for there', async () => {
+  const ids = (q: string, l: 'tr' | 'en' = 'tr') => pagesFor(q, l).map(p => p.id);
+  assert.deepEqual([ids('başarım')[0], ids('BAŞARIM')[0], ids('rozet')[0], ids('gren')[0], ids('tema')[0], ids('achievements', 'en')[0], ids('notch ayarları')[0], ids('ayarlar'), ids('settings', 'en')], ['trophies', 'trophies', 'trophies', 'look', 'market', 'trophies', 'notch', ['general'], ['general']]);
+  for (const q of ['', 'ab', 'excel', 'rapor tema']) assert.deepEqual(ids(q), [], q);
+  // the same pages under the same names as in Settings
+  (globalThis as Record<string, unknown>).__APP_VERSION__ = '1.0.0';
+  const { T: SETTINGS } = await import('../src/i18n/settings/main');
+  for (const l of ['tr', 'en'] as const) for (const [id, name] of Object.entries(PAGES[l].page)) if (id !== 'general') assert.equal(name, (SETTINGS[l] as Record<string, unknown>)[id], id);
 });

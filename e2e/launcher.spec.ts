@@ -957,3 +957,12 @@ test('what is typed into the search goes to YouTube only when it is asked for', 
   await q.fill('yt uzun ince bir yoldayım');
   await expect.poll(sent).toEqual(['uzun ince bir yoldayım']);
 });
+
+test('a page of FoolMoon\'s own settings is found from the search and opened', async ({ page }) => {
+  const w = await open(page, 'launcher', { size: SIZE });
+  const q = page.locator('.sbar input');
+  await q.fill('rozet');
+  await expect(page.locator('[role=option][aria-selected=true]')).toContainText('Achievements');
+  await q.press('Enter');
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'settings_open').map(c => c.args)).toEqual([{ page: 'trophies' }]);
+});

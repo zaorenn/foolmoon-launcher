@@ -13,6 +13,7 @@ import { ServersCard } from './servers';
 import { ModelAdvice } from './models';
 import { Ic } from '../ui/icons';
 import { WM } from '../launcher/wmcmds';
+import { PAGE_WORDS } from '../launcher/pages';
 import { invoke } from '@tauri-apps/api/core';
 import { SpeechTab } from './speech';
 import { DictHistory, DictStatusCard, MyVoice, WakeCard, WordBook } from './dictation';
@@ -245,13 +246,11 @@ const CARDS: [Tab, Record<string, unknown>, string[]][] = [
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
+  ...PAGE_WORDS,
   petMind: 'personality kişilik sohbet konuş talk memory hafıza local ai yerel yapay zeka', myvoice: 'speaker voice recognition ses tanıma sesimi tanı enrol voiceprint', petMake: 'studio stüdyo draw çiz avatar chibi anime karakter character create oluştur', petOwn: 'fbx vrm glb vroid model mmd companion yoldaş avatar karakter', petHabits: 'routine rutin alışkanlık offer öneri learn öğren',
   replay: 'instant replay last 30 seconds shadowplay record kayıt son 30 saniye video anlık tekrar', fling: 'hide gizle sapan click through tıklama', reach: 'drag drop file shelf sürükle dosya raf aç', recap: 'away yokken özet summary missed kaçırdıklarım', dockTint: 'colour color renk', startLogo: 'start button icon moon squares başlat düğmesi simge ay kare', looksTitle: 'preset hazır', looks: 'preset hazır', keepLogos: 'icons simge logo start başlat keep koru',
-  devices: 'phone telefon android bridge köprü pair eşleştir qr karekod kumanda touchpad pc bilgisayar bağla connect ferry', call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
-  notices: 'notification mesaj message whatsapp telegram discord sustur mute snooze ertele remind', closeTitle: 'vip focus odak öncelikli priority favori', laterTitle: 'snooze ertele hatırlat remind',
-  trophies: 'etiket tag rozet badge başarım achievement ödül reward trophy kupa seviye level puan points kozmetik cosmetic', privacy: 'gizli hidden offline çevrimdışı görünmez invisible local yerel güvenlik security private', group: 'gizlilik privacy security güvenlik',
-  widgets: 'desktop gadget masaüstü saat hava takvim araç clock calendar',
-  dock: 'taskbar görev çubuğu alt bar bottom bar', market: 'mağaza tema preset önayar store theme skin rice', look: 'theme tema renk colour color dark mode koyu', notch: 'dynamic island ada çentik',
+  closeTitle: 'vip focus odak öncelikli priority favori', laterTitle: 'snooze ertele hatırlat remind',
+  group: 'gizlilik privacy security güvenlik',
   accent: 'theme colour tema rengi', anim: 'motion hareket akıcı performance', font: 'yazı tipi zoom scale ölçek', sounds: 'ses efekti', start: 'startup başlangıç açılış autostart oturum', win: 'start menu başlat launcher key', weight: 'hafif dengeli tam light full ram bellek memory performans performance hız speed',
   title: 'workspace çalışma alanı düzen layout pencere restore', awake: 'caffeine uyku sleep',
   quiet: 'ram cpu memory bellek performance performans explorer uyku sleep background arka plan', shellGuard: 'explorer shell kabuk', taskReplace: 'task manager görev yöneticisi', noAds: 'ads reklam öneri', dockAutohide: 'gizle hide', gatherTitle: 'capsules kapsül ada island centre ortala', dockGap: 'gap boşluk space', dockFloat: 'yüzen floating margin', iconTitle: 'icons line mono çizgi simge', markTitle: 'running indicator nokta çubuk', dockOpacity: 'saydam transparent',

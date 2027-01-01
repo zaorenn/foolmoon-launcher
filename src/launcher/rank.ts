@@ -270,7 +270,7 @@ export function settle<T extends { s: number; sure: boolean }>(list: T[]): T[] {
  * empties the Recycle Bin are left out, so those are never suggested by themselves.
  */
 export const learnable = (key: string) =>
-  /^(?:a.|l.|w-.|c-.|s.|f(?:[a-z]:[\\/]|\\\\))/i.test(key) && !/^sys-(?:restart|shutdown|sign-out|empty-trash)$/.test(key);
+  /^(?:a.|l.|w-.|c-.|pg-.|s.|f(?:[a-z]:[\\/]|\\\\))/i.test(key) && !/^sys-(?:restart|shutdown|sign-out|empty-trash)$/.test(key);
 
 /** The actions that count as using a row; renaming, deleting or marking one does not. */
 export const USES = new Set(['open', 'admin', 'paste', 'copy', 'run', 'peek', 'reveal']);
