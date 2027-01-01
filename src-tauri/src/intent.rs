@@ -1243,6 +1243,12 @@ fn date_said(today: i64, ahead: i64, tr: bool) -> String {
     }
 }
 
+/// A city of Turkey, or one the clock knows, as `norm` writes it.
+fn known_city(s: &str) -> bool {
+    const TR: &str = " adana adiyaman afyon afyonkarahisar agri aksaray amasya ankara antalya ardahan artvin aydin balikesir bartin batman bayburt bilecik bingol bitlis bolu burdur bursa canakkale cankiri corum denizli diyarbakir duzce edirne elazig erzincan erzurum eskisehir gaziantep giresun gumushane hakkari hatay igdir isparta istanbul izmir kahramanmaras karabuk karaman kars kastamonu kayseri kilis kirikkale kirklareli kirsehir kocaeli izmit konya kutahya malatya manisa mardin mersin mugla bodrum mus nevsehir nigde ordu osmaniye rize sakarya samsun sanliurfa siirt sinop sivas sirnak tekirdag tokat trabzon tunceli usak van yalova yozgat zonguldak ";
+    (!s.is_empty() && !s.contains(' ') && TR.contains(&format!(" {s} "))) || crate::convert::zone(s).is_some()
+}
+
 /// "hava nasıl", "yarın İzmir'de hava nasıl olacak", "what's the weather in London tomorrow".
 /// A city is taken only as Turkish writes a name, with its ending after an apostrophe
 /// ("İzmir'de"), or after "in" in English; "evde hava nasıl" says no city and is left alone.
@@ -1291,6 +1297,10 @@ fn weather_intent(text: &str, t: &[String], orig: &[String]) -> Option<Intent> {
         }
         place = p.join(" ");
         w.truncate(k);
+    } else if let Some((a, b)) = (1..=3.min(w.len().saturating_sub(1))).rev().flat_map(|k| [(0, k), (w.len() - k, w.len())]).find(|&(a, b)| known_city(&w[a..b].iter().map(|(_, x)| *x).collect::<Vec<_>>().join(" "))) {
+        // "istanbul hava", "weather tokyo", as one types it: only a city known by name
+        place = city_case(&w[a..b].iter().map(|(j, _)| as_written(text, &orig[*j])).collect::<Vec<_>>().join(" "));
+        w.drain(a..b);
     }
     const ASKS: &[&str] = &[
         "hava nasil", "hava nasil olacak", "hava nasil olcak", "hava nasildir", "havalar nasil", "hava durumu", "hava durumu nasil", "hava durumu ne", "hava durumu ne diyor",
@@ -1646,6 +1656,10 @@ fn span_said(secs: u64, tr: bool) -> String {
 
 /// "son indirdiğim dosyayı aç" (true), "son indirileni göster" (false).
 fn last_download_asked(s: &str) -> Option<bool> {
+    // named and no more, as one types it: shown, not run
+    if ["son indirilen", "en son indirilen", "son indirilen dosya", "son indirdigim", "son indirdigim dosya", "son indirme", "last download", "latest download"].contains(&s) {
+        return Some(false);
+    }
     const WHAT: &[&str] = &[
         "son indirdigim dosyayi", "en son indirdigim dosyayi", "son indirdigimi", "en son indirdigimi", "son indirileni", "en son indirileni", "son indirilen dosyayi", "son indirmeyi",
     ];
@@ -3966,7 +3980,7 @@ mod tests {
         assert_eq!(date_said(20_798, -1, true), "Dün 10 Aralık 2026, Perşembe idi.");
         assert_eq!(date_said(20_798, 1, false), "Tomorrow is Saturday, 12 December 2026.");
         assert_eq!(date_said(20_798, 0, false), "Today is Friday, 11 December 2026.");
-        for (s, open) in [("son indirdiğim dosyayı aç", true), ("en son indirdiğimi aç", true), ("son indirileni göster", false), ("open my last download", true), ("show the latest download", false)] {
+        for (s, open) in [("son indirdiğim dosyayı aç", true), ("en son indirdiğimi aç", true), ("son indirileni göster", false), ("open my last download", true), ("show the latest download", false), ("son indirilen", false), ("last download", false)] {
             assert_eq!(parse(s), Some(Intent::LastDownload(open)), "{s}");
         }
         assert_eq!(parse("what can I say"), Some(Intent::Settings("cmds")));
@@ -4083,6 +4097,13 @@ mod tests {
         assert_eq!(parse("bu akşam Ankara'da yağmur yağacak mı"), wx("Ankara", false));
         assert_eq!(parse("what's the weather like in New York tomorrow"), wx("New York", true));
         assert_eq!(parse("will it rain today"), wx("", false));
+        // as one types it, without a case ending
+        for (s, p, tomorrow) in [("istanbul hava", "İstanbul", false), ("izmir hava durumu", "İzmir", false), ("hava durumu ankara", "Ankara", false), ("yarın bursa hava", "Bursa", true), ("weather tokyo", "Tokyo", false), ("new york weather", "New York", false)] {
+            assert_eq!(parse(s), wx(p, tomorrow), "{s}");
+        }
+        for s in ["istanbul hava limanı", "bluetooth hava", "weather app", "ordu hava kuvvetleri", "van"] {
+            assert!(!matches!(parse(s), Some(Intent::Weather { .. })), "{s}: {:?}", parse(s));
+        }
         // no city written as one, or more than the weather, goes to the model
         for s in ["evde hava nasıl", "hafta sonu Antalya'ya gidiyorum, hava nasıl olacak", "hava durumunu İzmir ile karşılaştır", "what's the weather in the city where I was born"] {
             assert!(!matches!(parse(s), Some(Intent::Weather { .. })), "{s}: {:?}", parse(s));
