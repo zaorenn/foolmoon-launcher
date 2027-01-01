@@ -27,6 +27,7 @@ const CODE = new Map<string, string>(FUNCS.flatMap(([names], n) => names.map(w =
 const PI = '';
 const E = '';
 
+const BIG: Record<'tr' | 'en', Record<string, number>> = { tr: { bin: 1e3, milyon: 1e6, milyar: 1e9 }, en: { thousand: 1e3, million: 1e6, billion: 1e9 } };
 const fact = (n: number) => { let v = 1; for (let k = 2; k <= n; k++) v *= k; return v; };
 
 /**
@@ -43,7 +44,9 @@ export function calc(src: string, lang: 'tr' | 'en' = 'tr'): number | null {
   if (/^\d+(?:-\d+)+$/.test(s) && (s.split('-').length > 2 || /-0\d/.test(s))) return null;
   if (/^\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})$/.test(s)) return null;
   const of = /^\s*(.+?)\s*%\s*of\s+(.+?)\s*$/i.exec(src) ?? /^\s*%\s*(.+?)\s+of\s+(.+?)\s*$/i.exec(src)
-    ?? (([, b, a]) => (a ? [src, a, b] : null))(/^\s*(.+?)\s*['’]?\s*n?[iıuü]n\s+(?:%|yüzde\s+)\s*(.+?)\s*(?:['’]\s*)?(?:s?[iıuü])?\s*$/i.exec(src) ?? []);
+    ?? (([, b, a]) => (a ? [src, a, b] : null))(/^\s*(.+?)\s*['’]?\s*n?[iıuü]n\s+(?:%|yüzde\s+)\s*(.+?)\s*(?:['’]\s*)?(?:s?[iıuü])?\s*$/i.exec(src) ?? [])
+  // "%18 250", "18% 250": the two next to each other; the space is no mark for thousands here
+    ?? /^\s*(?:%|yüzde\s)\s*(\d[\d.,]*)\s+(\d[\d.,]*)\s*$/i.exec(src) ?? /^\s*(\d[\d.,]*)\s*%\s+(\d[\d.,]*)\s*$/.exec(src);
   if (of) {
     const part = evaluate(of[1], lang, true), whole = evaluate(of[2], lang, true);
     return part === null || whole === null ? null : tidy((part / 100) * whole);
@@ -63,12 +66,14 @@ function evaluate(src: string, lang: 'tr' | 'en', bare: boolean): number | null 
   // thousands grouped with spaces, as Turkish and French write them: 1 000 000
   const grouped = sci.replace(/(?<![\d.,])\d{1,3}(?:[   ]\d{3})+(?![\d])/g, t => t.replace(/\s/g, ''));
   const read = grouped.replace(/\d[\d.,]*\d|[.,]?\d/g, t => { const n = amount(t, lang); return Number.isFinite(n) ? String(n) : t; });
+  // 2 milyon / 12, 3 bin: a big number said in words
+  const big = read.replace(/(\d+(?:\.\d+)?)\s*([a-z]+)(?![a-zçğıöşü])/gi, (t, v: string, w: string) => (BIG[lang][w.toLowerCase()] ? `(${v}*${BIG[lang][w.toLowerCase()]})` : t));
   // Two numbers with only a space between them are not one: "4 4+1" read as 44+1 before, and
   // "1 000" (the 000 read as 0) as 10
-  if (/[\d.%)]\s+[\d.(]/.test(read)) return null;
+  if (/[\d.%)]\s+[\d.(]/.test(big)) return null;
   // the words: functions, π and e, "x" for times and "yüzde" for %; any other word is no sum
   let unknown = false;
-  const worded = read.toLowerCase().replace(/[a-zçğıöşü]+/g, w => {
+  const worded = big.toLowerCase().replace(/[a-zçğıöşü]+/g, w => {
     if (w === 'x') return '*';
     if (w === 'yüzde') return '%';
     if (w === 'pi') return PI;

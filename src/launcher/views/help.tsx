@@ -52,6 +52,7 @@ function sections(s: Settings | null): Sec[] {
         { type: '5 km to mi', what: T.units },
         { type: '100 usd to try', what: T.money },
         { type: 'time in tokyo', what: T.clock },
+        { type: T.daysEx, what: T.days },
         { type: '150+20%', what: T.calc },
         { type: T.shareEx, what: T.share },
         { type: 'sqrt(16)', what: T.fn },

@@ -1,4 +1,5 @@
 import * as i18n from '../i18n/launcher/devtools';
+import { dateSum } from './dates';
 // Small tools typed straight into the launcher: a UUID, a password, colour conversions, Unix
 // times, Base64 / URL / JSON, and percentages put the way people say them. Each answer shows in
 // the same card as the calculator, ready to copy.
@@ -31,7 +32,7 @@ export function devTool(q: string, lang: Lang, now = Date.now()): Dev | null {
   if (s.length < 2) return null;
   const t = S[lang];
   try {
-    return uuid(s, t) ?? pass(s, t) ?? color(s, t) ?? epoch(s, t, lang, now) ?? codec(s, t) ?? percent(s, t, lang);
+    return uuid(s, t) ?? pass(s, t) ?? color(s, t) ?? base(s, t) ?? epoch(s, t, lang, now) ?? codec(s, t) ?? percent(s, t, lang) ?? dateSum(s, lang, now);
   } catch {
     return null;
   }
@@ -96,6 +97,16 @@ function color(s: string, t: T): Dev | null {
   const right = from === 'hex' ? rgbS : hex;
   const rest = [hex, rgbS, hslS].filter(x => x !== right && x.toLowerCase() !== s.toLowerCase());
   return { left: s, right, copy: right, l1: t.color, l2: rest.join(' · ') };
+}
+
+/** A number in another base: "0xff", "255 in hex", "1010 binary", "0b1010". */
+function base(s: string, t: T): Dev | null {
+  const m = /^0x([0-9a-f]{1,13})$/i.exec(s), b = /^(?:0b([01]{1,53})|([01]{1,53}) (?:binary|ikilik))$/i.exec(s), d = /^(\d{1,15}) (?:in |to )?(hex|binary|bin|onaltılık|ikilik)$/i.exec(s);
+  const v = m ? parseInt(m[1], 16) : b ? parseInt(b[1] ?? b[2], 2) : d ? parseInt(d[1], 10) : NaN;
+  if (!Number.isSafeInteger(v)) return null;
+  const hex = '0x' + v.toString(16).toUpperCase(), bin = '0b' + v.toString(2), dec = String(v);
+  const right = m || b ? dec : /^(?:hex|onalt)/i.test(d![2]) ? hex : bin;
+  return { left: s, right, copy: right, l1: t.base, l2: [dec, hex, bin].filter(x => x !== right && x.toLowerCase() !== s.toLowerCase()).join(' · ') };
 }
 
 function epoch(s: string, t: T, lang: Lang, now: number): Dev | null {

@@ -195,13 +195,15 @@ it unused for 20 minutes, and it stops.
 - Files by what they say: type a few words from inside a document, or words seen in a photo or a screenshot, and the file is in the
   first list with the line that says them. Pictures are read by Windows' own text recogniser, on this PC.
 - A calculator and conversions: `5 km to mi`, `72 f in c`, `100 usd to try`, `time in tokyo`,
-  `3pm london in tokyo`, `150+20%`.
+  `3pm london in tokyo`, `3pm london`, `150+20%`, `5'11"`, `2h 30m in minutes`.
+- Days: `days until christmas`, `100 days from now`, `today + 6 weeks`, `days between 1 march and 5 june`, `3 hours from now`,
+  `age 15 march 1995`. In Turkish as people say it: `29 ekime kaç gün`, `1 marttan 5 hazirana kaç gün`.
 - Text jobs on the text selected in any app: `düzelt` (fix), `kısalt` (shorten), `resmi`
   (formal), `türkçe`, `ingilizce`, `özetle` (summarise), `açıkla` (explain). Enter writes the
   result over the selection. `yanıtla` (reply) writes an answer to a message you selected, ready
   to send. **AI on Selected Text** (give it a key in Settings ▸ Shortcuts) offers them all for
   whatever is selected. Add your own in Settings ▸ MoonAgent: `mail meeting moved`.
-- Developer tools: `uuid`, `pass 24`, `#e5383b`, `epoch`, `b64`, `url`, pasted JSON,
+- Developer tools: `uuid`, `pass 24`, `#e5383b`, `0xff`, `255 in hex`, `epoch`, `b64`, `url`, pasted JSON,
   `20% of 150`, and `port 3000` to see (and end) the program holding a port.
 - Screen recording (Win+Shift+R) of a window, a part or the whole screen, with sound and the
   microphone, on the graphics card; the film can go into a chat as a GIF right away.

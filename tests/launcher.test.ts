@@ -214,3 +214,22 @@ test('a microphone is called what tells it apart', () => {
   assert.deepEqual(deviceNames(['Line In (Realtek)', 'Microphone (Realtek)', 'Camera (2)']), ['Line In (Realtek)', 'Microphone (Realtek)', 'Camera (2)']);
   assert.equal(brief('0123456789', 6), '01234…');
 });
+
+test('days are worked out the way people ask for them', () => {
+  // (the PC's own zone: noon on Friday 1 January 2027)
+  const now = new Date(2027, 0, 1, 12).getTime(), tr = (q: string) => devTool(q, 'tr', now), en = (q: string) => devTool(q, 'en', now);
+  for (const [q, v] of [['29 ekime kaç gün', '301'], ["29 Ekim'e kaç gün kaldı", '301'], ['yılbaşına kaç gün', '0'], ['cumaya kaç gün', '7'], ['15 ağustosa kaç gün', '226'], ['5 aralığa kaç gün', '338'], ['1.1.2026 beri kaç gün', '365'],
+    ['1 marttan 5 hazirana kaç gün', '96'], ['1 mart ile 5 haziran arası', '96'], ['100 gün sonra', '11 Nisan 2027'], ['2 hafta önce', '18 Aralık 2026'], ['yarın + 1 ay', '2 Şubat 2027'], ['31.01.2027 + 1 ay', '28 Şubat 2027'], ['15.03.1995 yaş', '31'], ['1 Ocak 1990 kaç yaşında', '37'], ['3 saat sonra', '15:00'], ['29 ekim hangi gün', '29 Ekim 2027']]) assert.equal(tr(q)?.copy, v, q);
+  for (const [q, v] of [['days until christmas', '358'], ['how many days until friday', '7'], ['days since july 4', '181'], ['days between 1/2/2027 and 2/1/2027', '30'], ['today + 6 weeks', 'February 12, 2027'], ['2028-02-29 + 1 year', 'February 28, 2029'], ['1 year ago', 'January 1, 2026'], ['days until 29 february', '424'], ['from december 30 to january 2', '3'], ['age march 15 1995', '31']]) assert.equal(en(q)?.copy, v, q);
+  // what is no day stays a search
+  for (const q of ['mart', 'cuma', '29 ekim', '31.02.2027 + 1 gün', 'rapor 5 mart', '1 elma kaç gün', 'bugün', 'may', 'day to day', 'ay + 3 gün']) assert.equal(tr(q) ?? en(q), null, q);
+});
+test('another base, heights, two units at once, a city by itself and big numbers in words', () => {
+  assert.deepEqual(['0xff', '255 in hex', '0b1010', '10 binary'].map(q => devTool(q, 'en')?.copy), ['255', '0xFF', '10', '2']);
+  const v = (q: string, l: 'tr' | 'en') => { const c = convert(q, l); return c && c.value !== null ? `${Number(c.value.toPrecision(6))} ${c.unit}` : c?.unit ?? null; };
+  assert.deepEqual([v('5\'11"', 'en'), v('6ft 2in in m', 'en'), v('2 saat 30 dakika kaç dakika', 'tr'), v('2h 30m in minutes', 'en'), v('5 km 3 kg in m', 'en')], ['180.34 cm', '1.8796 m', '150 min', '150 min', null]);
+  assert.equal(convert('new yorkta saat kaç', 'tr')?.from, 'New York');
+  assert.equal(convert('3pm in london', 'en')?.to, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  assert.equal(convert('5 roma', 'tr'), null);
+  assert.deepEqual([calc('%18 250'), calc('18% 250', 'en'), calc('3 bin * 2'), calc('12 milyon / 2 milyon'), calc('2 million / 4', 'en'), calc('3 bin + 1', 'en')], [45, 45, 6000, 6, 500000, null]);
+});

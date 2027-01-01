@@ -51,6 +51,18 @@ export function num(s: string, lang: 'tr' | 'en' = LANG) {
 }
 
 function units(q: string): Conv | null {
+  // 5'11", 6ft 2in: a height as it is said, in centimetres unless metres are asked for
+  const ft = /^(\d)\s*(?:['’]|ft|feet|foot)\s*(\d{1,2})\s*(?:["”]|''|in(?:ch(?:es)?)?)?(?:\s+(?:to|in|kaç)\s+(cm|m))?$/i.exec(q);
+  if (ft && +ft[2] < 12) {
+    const to = UNITS[ft[3]?.toLowerCase() ?? 'cm'];
+    return { from: `${ft[1]}′${ft[2]}″`, to: to.n, value: ((+ft[1] * 12 + +ft[2]) * UNITS.inch.f) / to.f, unit: to.n, kind: 'unit', fromUnit: 'ft' };
+  }
+  // 2 saat 30 dakika kaç dakika, 2h 30m in minutes: both are counted, the bigger one first
+  const two = /^([\d.,]+)\s*([^\d\s]+)\s+([\d.,]+)\s*([^\d\s]+)\s+(?:to\s+|in\s+|kaç\s+|kac\s+)(\S+?)\s*\??$/i.exec(q);
+  if (two) {
+    const x = UNITS[fold(two[2])], y = x?.d === 'time' && two[4] === 'm' ? UNITS.min : UNITS[fold(two[4])], to = UNITS[fold(two[5])], a = num(two[1]), b = num(two[3]);
+    if (x && y && to && x.d === y.d && y.d === to.d && x.f > y.f && Number.isFinite(a + b)) return { from: `${two[1]} ${x.n} ${two[3]} ${y.n}`, to: to.n, value: (a * x.f + b * y.f) / to.f, unit: to.n, kind: 'unit', fromUnit: y.n };
+  }
   const m = /^(-?[\d.,]+)\s*([^\d\s][^\s]*)\s*(?:to|in|into|=|->|→|kaç|kac|olarak)?\s+([^\d\s].*?)\s*\??$/i.exec(q);
   if (!m) return null;
   const v = num(m[1]);
@@ -154,7 +166,10 @@ function known(tz: string) {
   }
 }
 
-const zone = (s: string) => ZONES[fold(s).trim()] ?? (/^[A-Za-z]+\/[A-Za-z_]+$/.test(s.trim()) && known(s.trim()) ? s.trim() : undefined);
+const named = (s: string) => ZONES[fold(s).trim()] ?? (/^[A-Za-z]+\/[A-Za-z_]+$/.test(s.trim()) && known(s.trim()) ? s.trim() : undefined);
+/** A city, also as Turkish bends it without an apostrophe: tokyoda, londradan. */
+const bare = (s: string) => (named(s) ? s : s.trim().replace(/(?:[dt][ae]n?|y?[ae])$/i, ''));
+const zone = (s: string) => named(bare(s));
 
 function fmt(d: Date, tz: string, lang: string) {
   return new Intl.DateTimeFormat(lang, { timeZone: tz, hour: lang.startsWith('tr') ? '2-digit' : 'numeric', minute: '2-digit', weekday: 'short' }).format(d);
@@ -182,12 +197,12 @@ function times(q: string, lang: string): Conv | null {
   let m: string[] | null = /^(?:time\s+in|time|saat)\s+(.+)$/.exec(s) || /^(.+?)\s+(?:time|saati?)$/.exec(s) || (asked && zone(s) ? [s, s] : null);
   if (m && zone(m[1])) {
     const tz = zone(m[1])!;
-    return { from: m[1].replace(/\b\w/g, c => c.toUpperCase()), to: tz, value: null, unit: fmt(new Date(), tz, lang), kind: 'time' };
+    return { from: bare(m[1]).replace(/\b\w/g, c => c.toUpperCase()), to: tz, value: null, unit: fmt(new Date(), tz, lang), kind: 'time' };
   }
   // "15:00 istanbul to new york", "3pm london in tokyo"
   m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+(.+?)$/.exec(s);
   if (!m) return null;
-  let parts = m[4].split(CONNECT);
+  let parts = m[4].replace(/^in\s+/, '').replace(/\s+(?:time|saati?)$/, '').split(CONNECT);
   // "15:00 londra tokyo": two cities with nothing between them
   if (parts.length === 1) {
     const w = m[4].split(/\s+/);
@@ -196,8 +211,10 @@ function times(q: string, lang: string): Conv | null {
       if (zone(a) && zone(b)) parts = [a, b];
     }
   }
-  if (parts.length !== 2) return null;
-  const za = zone(parts[0]), zb = zone(parts[1]);
+  // "3pm in new york", "15:00 londra": one city, told in the time here
+  const here = parts.length === 1 && (m[2] || m[3]) ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+  if (parts.length !== 2 && !here) return null;
+  const za = zone(parts[0]), zb = here || zone(parts[1]);
   if (!za || !zb) return null;
   // "99:99" is no time of day (it used to wrap round to 04:39)
   let h = +m[1];
@@ -211,7 +228,7 @@ function times(q: string, lang: string): Conv | null {
   const guess = Date.UTC(today.y, today.mo - 1, today.d, h, min);
   let at = new Date(guess - offset(new Date(guess), za) * 6e4);
   at = new Date(guess - offset(at, za) * 6e4);
-  return { from: `${m[1]}${m[2] ? ':' + m[2] : ''}${m[3] ?? ''} ${parts[0].replace(/\b\w/g, c => c.toUpperCase())}`, to: zb, value: null, unit: fmt(at, zb, lang), kind: 'time' };
+  return { from: `${m[1]}${m[2] ? ':' + m[2] : ''}${m[3] ?? ''} ${bare(parts[0]).replace(/\b\w/g, c => c.toUpperCase())}`, to: zb, value: null, unit: fmt(at, zb, lang), kind: 'time' };
 }
 
 export function convert(q: string, lang: 'tr' | 'en'): Conv | null {
