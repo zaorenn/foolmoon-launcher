@@ -114,6 +114,7 @@ const tuned = () => { const ws = structuredClone(ANSWERS.winshell_status) as { d
 const sentLast = async (w: Awaited<ReturnType<typeof page0>>) => ((await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> }).patch;
 
 test('every look is applied as the preview shows it: nothing set before draws over it', async ({ page }) => {
+  test.slow(); // every look there is, one after another
   const status = tuned(), w = await page0(page, { winshell_status: status, winshell_set_dock: status });
   const cards = page.locator('.ws-stcard'), n = await cards.count(), seen = new Set<string>();
   expect(n).toBeGreaterThan(25);

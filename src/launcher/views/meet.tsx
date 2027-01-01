@@ -1,7 +1,7 @@
 // Kayıtlar: a meeting, a lesson, an interview, written down person by person (src-tauri/src/meet.rs). The list, and one of them
 // opened: who the people are, what each said, a summary on request.
 import { useEffect, useRef, useState } from 'react';
-import { lang, meet, store, type Meet, type MeetBrief } from '../../ui/bridge';
+import { lang, meet, store, type Meet, type MeetBrief, type MeetHit } from '../../ui/bridge';
 import { useMeet, useNow } from '../../ui/meet';
 import { useLuna, withLuna } from '../../ui/luna';
 import { loose } from '../../ui/text';
@@ -32,6 +32,7 @@ export function MeetView({ onBack }: { onBack: () => void }) {
   const [open, setOpen] = useState<Meet | null>(null);
   const [naming, setNaming] = useState<number | null>(null);
   const [q, setQ] = useState('');
+  const [found, setFound] = useState<{ near: boolean; hits: MeetHit[] } | null>(null), [told, setTold] = useState('');
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
@@ -42,7 +43,10 @@ export function MeetView({ onBack }: { onBack: () => void }) {
   useEffect(() => { if (!work) load(); }, [!work]); // eslint-disable-line react-hooks/exhaustive-deps
   const tell = (s: string) => { setSay(s); setTimeout(() => setSay(''), 3000); };
   const wrong = (e: unknown) => tell(String(e));
-  const toList = () => { setOpen(null); setNaming(null); setSure(false); setQ(''); load(); requestAnimationFrame(() => input.current?.focus()); };
+  // a question: who said what, on which day, at what hour
+  const ask = () => { const s = q.trim(); if (s) withLuna('meet', () => { setTold(''); return meet.find(s).then(setFound, wrong); }); };
+  const tellIt = () => { if (busy) return; setBusy(true); meet.ask(q.trim()).then(setTold, wrong).finally(() => setBusy(false)); };
+  const toList = () => { setFound(null); setOpen(null); setNaming(null); setSure(false); setQ(''); load(); requestAnimationFrame(() => input.current?.focus()); };
   const key = (e: React.KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     e.preventDefault(); e.stopPropagation();
@@ -60,7 +64,7 @@ export function MeetView({ onBack }: { onBack: () => void }) {
         <span className="chip"><Ic n="mic" sw={1.8} />{T.title}</span>
         {open
           ? <input key={open.id} aria-label={T.untitled} defaultValue={open.title} placeholder={day(open.at)} spellCheck={false} onBlur={e => { if (e.target.value.trim() !== open.title) meet.title(open.id, e.target.value).then(setOpen, wrong); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          : <input ref={input} autoFocus value={q} placeholder={T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} />}
+          : <input ref={input} autoFocus value={q} placeholder={T.ph} spellCheck={false} onChange={e => { setQ(e.target.value); setFound(null); setTold(''); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ask(); } }} />}
         {!open && <button type="button" className={'mtgo' + (since != null ? ' on' : '')} disabled={since == null && !!work} onClick={() => { const go = () => meet.toggle().catch(wrong); since != null ? go() : withLuna('meet', go); }}><i />{since != null ? <Going since={since} /> : work ? T.writing(Math.round(work[1] * 100)) : T.start}{since == null && !work && !luna && <em className="mtluna">Luna</em>}</button>}
       </div>
       {open ? (
@@ -71,7 +75,7 @@ export function MeetView({ onBack }: { onBack: () => void }) {
               : <button key={i} type="button" className="tlday" title={`${T.nameIt}. ${T.sameName}`} onClick={() => setNaming(i)}><i className="mtdot" style={{ background: HUES[i % HUES.length] }} />{n || T.who(i + 1)}</button>)}
             <span className="sp" />
             <button type="button" className="tlkeep" disabled={busy || !open.turns.length || open.no_words} onClick={sum}>{busy ? T.summing : T.sum}</button>
-            <button type="button" className="tlkeep" onClick={() => meet.play(open.id).catch(wrong)}>{T.play}</button>
+            {!open.call && <button type="button" className="tlkeep" onClick={() => meet.play(open.id).catch(wrong)}>{T.play}</button>}
             <button type="button" className="tlkeep" onClick={() => meet.text(open.id).then(t => { store.copy(t); tell(T.copied); }, wrong)}>{T.copy}</button>
             <button type="button" className="tlkeep" onClick={() => meet.note(open.id).then(() => tell(T.noted), wrong)}>{T.note}</button>
             <button type="button" className={'tlkeep' + (sure ? ' on' : '')} onClick={del}>{sure ? T.delAgain : T.del}</button>
@@ -86,16 +90,25 @@ export function MeetView({ onBack }: { onBack: () => void }) {
       ) : (
         <div className="list tlbody">
           {since != null && <p className="hnone">{T.ask}</p>}
-          {shown.map(b => (
+          {found && !!found.hits.length && (told ? <p className="mtsum">{told}</p> : <p className="mtask"><button type="button" className="tlkeep" disabled={busy} onClick={tellIt}>{busy ? T.telling : T.tell}</button>{found.near && T.near}</p>)}
+          {found?.hits.map(h => (
+            <button type="button" className="tlrow" key={`${h.id} ${h.turn}`} onClick={() => meet.get(h.id).then(setOpen, wrong)}>
+              <span className="tlic"><Ic n={h.call ? 'phone' : 'mic'} sw={1.8} size={14} /></span>
+              <span className="tlt">{h.text}</span>
+              <span className="tls">{`${h.who} · ${day(h.at)}`}</span>
+            </button>
+          ))}
+          {found && !found.hits.length && <p className="hnone">{T.noHit}</p>}
+          {!found && shown.map(b => (
             <button type="button" className="tlrow" key={b.id} onClick={() => meet.get(b.id).then(setOpen, wrong)}>
-              <span className="tlic"><Ic n="mic" sw={1.8} size={14} /></span>
+              <span className="tlic"><Ic n={b.call ? 'phone' : 'mic'} sw={1.8} size={14} /></span>
               <span className="tlt">{b.title || b.first || T.untitled}</span>
               <span className="tls">{`${day(b.at)} · ${T.people(b.people)}`}</span>
               <span className="tlc">{clock(b.secs)}</span>
             </button>
           ))}
           {list && !list.length && since == null && <p className="hnone">{T.none}<br />{T.noneSub}</p>}
-          {!!list?.length && !shown.length && <p className="hnone">{T.noHit}</p>}
+          {!found && !!list?.length && !shown.length && <p className="hnone">{T.askHow}</p>}
         </div>
       )}
       {(say || failed) && <div className="tlsay" role="status">{say || failed}</div>}

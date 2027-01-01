@@ -1,5 +1,6 @@
 // The left of the window: whoever this PC belongs to, everybody and every group to write to.
 import { Ic } from '../ui/icons';
+import { useLuna } from '../ui/luna';
 import { useState } from 'react';
 import { ask, Avatar, brief, type CallNow, clock, type Conv, doing, doingIcon, M, type Msg, type People, RoomIcon, shortDay, type Snap, T } from './parts';
 import { Mark, useHits } from './extra';
@@ -9,17 +10,17 @@ const badge = (n: number) => (n > 99 ? '99+' : n);
 type Kind = 'all' | 'one' | 'room';
 
 /** Everybody and every group to write to, whoever wrote last on top; and at the foot, how somebody new gets in. */
-export function List({ convs, name, onGo, open, c, q, setQ, onFriends, onOpen, line, waits, find, menu, setMenu, canRoom, onInvite, onJoin, onRoom }: { convs: Conv[]; /** Where a message was said, and by whom. */ name: (conv: string, m: Msg) => string; onGo: (conv: string, id: string) => void; open: string; c?: CallNow | null; q: string; setQ: (q: string) => void; onFriends: () => void; onOpen: (id: string) => void; line: (x: Conv) => string; waits: number; find: React.RefObject<HTMLInputElement | null>; menu: boolean; setMenu: (f: (m: boolean) => boolean) => void; canRoom: boolean; onInvite: () => void; onJoin: () => void; onRoom: () => void }) {
+export function List({ convs, name, onGo, open, c, q, setQ, onFriends, memo, onMemo, onOpen, line, waits, find, menu, setMenu, canRoom, onInvite, onJoin, onRoom }: { convs: Conv[]; /** Where a message was said, and by whom. */ name: (conv: string, m: Msg) => string; onGo: (conv: string, id: string) => void; open: string; c?: CallNow | null; q: string; setQ: (q: string) => void; onFriends: () => void; memo: boolean; onMemo: () => void; onOpen: (id: string) => void; line: (x: Conv) => string; waits: number; find: React.RefObject<HTMLInputElement | null>; menu: boolean; setMenu: (f: (m: boolean) => boolean) => void; canRoom: boolean; onInvite: () => void; onJoin: () => void; onRoom: () => void }) {
   const [kind, setKind] = useState<Kind>('all');
   const rooms = convs.some(x => x.group), k = rooms ? kind : 'all', shown = convs.filter(x => k === 'all' || (k === 'room') === !!x.group);
-  const hits = useHits(q, null);
+  const hits = useHits(q, null), luna = useLuna('meet');
   const shut = (then: () => void) => () => { setMenu(() => false); then(); };
   return (
     <div className="lists isl">
       <label className="find"><Ic n="search" size={14} /><input ref={find} value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQ(''); if (e.key === 'Enter' && shown[0]) { onOpen(shown[0].id); setQ(''); } }} placeholder={T.search} aria-label={T.search} spellCheck={false} /></label>
       {(rooms || q) && <div className="kinds" role="group" aria-label={T.lKinds}>{([['all', T.lAll], ['one', T.lPeople], ['room', T.lRooms]] as [Kind, string][]).map(([v, name]) => <button key={v} aria-pressed={k === v} onClick={() => setKind(v)}>{name}</button>)}</div>}
       <div className="list">
-        <button className={'row' + (open ? '' : ' on')} aria-current={!open} onClick={onFriends}><Ic n="people" size={18} /><span>{T.friends}</span>{waits > 0 && <em>{waits}</em>}</button>
+        <button className={'row' + (open || memo ? '' : ' on')} aria-current={!open && !memo} onClick={onFriends}><Ic n="people" size={18} /><span>{T.friends}</span>{waits > 0 && <em>{waits}</em>}</button>
         {shown.map(x => {
           const chs = x.group?.joined ? x.group.channels ?? [] : [], inside = open.startsWith(x.id), more = chs.filter(c => c.unread).length;
           return [<button key={x.id} data-conv={x.id} data-talk={x.friend?.id} className={'who' + (x.id === open && !chs.length ? ' on' : '') + (x.unread && !x.muted ? ' new' : '') + (x.live || x.group ? '' : ' away')} aria-current={x.id === open} onClick={() => onOpen(x.id)}>
@@ -34,6 +35,7 @@ export function List({ convs, name, onGo, open, c, q, setQ, onFriends, onOpen, l
         {hits && hits.length > 0 && <><h2>{M.inMsgs}</h2>{hits.slice(0, 40).map(h => <button key={h.conv + h.msg.id} className="skr" onClick={() => { onGo(h.conv, h.msg.id); setQ(''); }}><span><b>{name(h.conv, h.msg)}</b><time>{shortDay(h.msg.at)} {clock(h.msg.at)}</time></span><span className="skt"><Mark text={brief(h.msg)} words={q} /></span></button>)}</>}
         {!shown.length && !hits?.length && <p className="none">{q.trim() ? T.noMatch : T.noFriends}</p>}
       </div>
+      <button className={'row memr' + (memo ? ' on' : '')} aria-current={memo} onClick={onMemo}><Ic n="past" size={18} /><span>{M.memo}</span>{!luna && <small>Luna</small>}</button>
       <span className="addw" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(() => false); }}>
         <button className="row plus" title={T.add} aria-expanded={menu} onClick={() => setMenu(m => !m)}><Ic n="plus" sw={2} size={18} /><span>{T.add}</span></button>
         {menu && <span className="menu" role="menu">

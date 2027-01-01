@@ -296,9 +296,15 @@ export const notes = {
 export type SeenHit = { app: string; kind: string; title: string; sub: string; at: number; opens: boolean };
 /** Recordings written down person by person (src-tauri/src/meet.rs). */
 export type MeetState = { since: number | null; work: [string, number] | null };
-export type MeetBrief = { id: string; at: number; secs: number; title: string; people: number; first: string };
-export type Meet = { id: string; at: number; secs: number; title: string; names: string[]; turns: { who: number; from: number; to: number; text: string }[]; sum: string; no_words: boolean };
+export type MeetBrief = { id: string; at: number; secs: number; title: string; people: number; first: string; /** Said in a call: no sound is kept. */ call?: boolean };
+/** A line that answers a question: which turn of which conversation. */
+export type MeetHit = { id: string; turn: number; at: number; title: string; call: boolean; who: string; text: string };
+export type Meet = { id: string; at: number; secs: number; title: string; names: string[]; turns: { who: number; from: number; to: number; text: string }[]; sum: string; no_words: boolean; call?: boolean };
 export const meet = {
+  said: (x: { at: number; title: string; who: string; text: string; from: number; to: number }) => invoke<void>('meet_said', x),
+  /** `near`: nothing was said at that hour, these are of the rest of that day. */
+  find: (q: string) => invoke<{ near: boolean; hits: MeetHit[] }>('meet_find', { q }),
+  ask: (q: string) => invoke<string>('meet_ask', { q }),
   state: () => invoke<MeetState>('meet_state'),
   toggle: () => invoke<void>('meet_toggle'),
   list: () => invoke<MeetBrief[]>('meet_list'),

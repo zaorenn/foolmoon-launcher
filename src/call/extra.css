@@ -85,7 +85,7 @@ mark{padding:0 1px;border-radius:3px;background:color-mix(in srgb,var(--acc2) 34
 .acl .srow{min-height:42px;padding:4px 0}
 /* captions */
 .caps{position:absolute;z-index:4;left:50%;bottom:92px;max-width:min(720px,86%);transform:translateX(-50%);display:flex;flex-direction:column;gap:3px;padding:10px 16px;border-radius:var(--r2);background:rgb(0 0 0 / .74);color:#fff;font-size:var(--f4);line-height:1.45;pointer-events:none}
-.caps p{margin:0;overflow-wrap:anywhere;text-align:left}
+.caps p{display:flex;gap:10px;margin:0;overflow-wrap:anywhere;text-align:left}
 .caps b{margin-right:8px;font-weight:600;color:hsl(var(--hue) 72% 76%)}
 .caps small{color:#ffffffc0}
 .mini .caps{display:none}

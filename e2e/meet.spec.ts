@@ -13,7 +13,13 @@ test('a recording is read person by person, and two voices given one name are on
   await expect(async () => { await w.emit('launcher-open', 'meets'); await expect(page.locator('.meets'), { timeout: 300 }).toBeVisible(); }).toPass();
   await expect(page.locator('.tlrow')).toContainText('3 people');
   await page.locator('.meets .sbar input').fill('nothing like it');
-  await expect(page.locator('.meets')).toContainText('No recording says that');
+  await expect(page.locator('.meets')).toContainText('Press Enter to look inside');
+  await w.answer('meet_find', { near: false, hits: [{ id: one.id, turn: 1, at: one.at + 5000, title: 'Release', call: false, who: 'Ada', text: 'Two tests still fail.' }] });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tlrow')).toContainText('Two tests still fail.');
+  await w.answer('meet_ask', 'Ada said that two tests fail.');
+  await page.getByRole('button', { name: 'Tell me briefly' }).click();
+  await expect(page.locator('.mtsum')).toHaveText('Ada said that two tests fail.');
   await page.locator('.meets .sbar input').fill('');
   await page.locator('.tlrow').click();
   await expect(page.locator('.mtturn b')).toHaveText(['Speaker 1', 'Speaker 2', 'Speaker 3']);

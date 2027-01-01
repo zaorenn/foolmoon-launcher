@@ -9,6 +9,7 @@ pub(crate) mod aim;
 mod days;
 mod free;
 mod jobs;
+pub(crate) mod said;
 
 use crate::settings::VoiceCmd;
 use crate::system::Timer;

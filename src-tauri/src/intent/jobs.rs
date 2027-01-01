@@ -988,7 +988,7 @@ fn english_clock(s: &str) -> String {
 }
 
 /// The time on the clock that was said, and the day.
-fn clock_of(at: &str, day: Option<&str>, whole: &str, one: bool) -> Option<At> {
+pub(super) fn clock_of(at: &str, day: Option<&str>, whole: &str, one: bool) -> Option<At> {
     // "akşam" may stand elsewhere in the sentence than the hour does
     let low = norm(&format!("{} {at}", day.unwrap_or_default()));
     let mut hint = String::new();

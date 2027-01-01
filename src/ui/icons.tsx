@@ -81,6 +81,7 @@ const P: Record<string, string> = {
   ear: '<path d="M6 9a6 6 0 1 1 12 0c0 4.5-4.5 5.5-4.5 9a3 3 0 0 1-6 0"/><g class="i2"><path d="M14.5 9a2.5 2.5 0 0 0-5 0v.8a1.7 1.7 0 0 1 0 3.4"/></g>',
   earoff: '<path d="M6 9a6 6 0 1 1 12 0c0 4.5-4.5 5.5-4.5 9a3 3 0 0 1-6 0"/><g class="i2"><path d="M4 4l16 16"/></g>',
   box: '<path d="M4.5 7.5h15V18a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"/><path d="M4.5 7.5L7 4h10l2.5 3.5"/><g class="i2"><path d="M12 4v8"/></g>',
+  past: '<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5v4h4"/><path d="M12 8v4.3l3 1.9"/>',
   wait: '<path d="M6.5 3.5h11M6.5 20.5h11M8 3.5v3.2c0 2 4 3.6 4 5.3s-4 3.3-4 5.3v3.2M16 3.5v3.2c0 2-4 3.6-4 5.3s4 3.3 4 5.3v3.2"/><g class="i2"><path d="M10.2 18.2h3.6" stroke-width="2.4"/></g>',
   batt: '<rect x="2.5" y="7.5" width="16" height="9" rx="2.5"/><path d="M21.5 10.8v2.4"/><g class="i2"><path d="M6 10.5v3M9.5 10.5v3" stroke-width="2.2"/></g>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M9.5 2h5"/><g class="i2"><path d="M12 8.5V13l3 2.5"/></g>',

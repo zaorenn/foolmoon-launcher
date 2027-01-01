@@ -13,7 +13,7 @@ import type { Model } from './model';
 
 const read = new Map<string, Promise<Model>>();
 /** One figure at a time stays in memory. */
-function model(f: Figure): Promise<Model> {
+export function figureModel(f: Figure): Promise<Model> {
   const key = f.file ? 'file:' + f.file : soundHero(f).build;
   let m = read.get(key);
   if (!m) {
@@ -26,7 +26,7 @@ function model(f: Figure): Promise<Model> {
 
 /** Pictures of it for the places that show it small: the notch and the other apps. */
 export async function figurePictures(f: Figure, moods: readonly Mood[], w = 200, h = 300): Promise<Partial<Record<Mood, string>>> {
-  const m = await model(f), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const m = await figureModel(f), c = document.createElement('canvas'); c.width = w; c.height = h;
   const p = new Painter(c, m), out: Partial<Record<Mood, string>> = {};
   for (const mood of moods) { const b = new Body(m); b.big = 1.6; b.still({ mood, trick: '', look: [0, 0], blink: false, dir: 0 }, 1.2); p.draw({ bones: b.bones, turn: 0.3 + b.turn, face: b.face, morphs: b.morphs }); out[mood] = c.toDataURL('image/webp', 0.9); }
   p.end(); return out;
@@ -40,7 +40,7 @@ export function LiveFigure({ figure: f, still = false, tall, foot, width, height
   const at = useRef<HTMLDivElement>(null), said = useRef(now), wake = useRef(() => {}), anim = useAnim(), [m, setM] = useState<Model | null>(null), key = JSON.stringify(f);
   said.current = now;
   const fail = useRef(onFail); fail.current = onFail;
-  useEffect(() => { let on = true; model(f).then(x => { if (on) setM(x); }, () => { if (on) fail.current?.(); }); return () => { on = false; }; }, [key]);
+  useEffect(() => { let on = true; figureModel(f).then(x => { if (on) setM(x); }, () => { if (on) fail.current?.(); }); return () => { on = false; }; }, [key]);
   useEffect(() => {
     if (!m || !at.current) return;
     // a canvas of its own for each painter: one whose surface was given back cannot be drawn on again

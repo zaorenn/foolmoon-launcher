@@ -5,7 +5,7 @@ export const T = {
     figure: {
       sub: 'Üç boyutlu, canlı bir yoldaş.', build: 'Kim olsun', him: 'Erkek', her: 'Kız', halo: 'Halka', ears: 'Kedi kulağı', name: 'Luno',
       inks: { main: 'Ceket', suit: 'Pantolon ve iç giysi', cloth: 'Zırh ve yelek', trim: 'Metal', lining: 'Astar', locks: 'Saç', light: 'Işık' },
-      own: 'Kendi 3B karakterin', ownSub: 'VRoid Studio’dan dışa aktardığın VRM ya da iskeletli bir GLB veya FBX dosyası. FBX’in resimleri (PNG, JPG, TGA) ayrı duruyorsa onları da birlikte seç. Yalnız bu bilgisayarda kalır, paketle paylaşılmaz.', back: 'Bizim karaktere dön', bad: 'Bu dosyada insan iskeleti bulunamadı ya da dosya okunamadı.', big: 'Dosya çok büyük (en çok 80 MB).', none: 'Bu bilgisayar 3B karakteri çizemedi.',
+      own: 'Kendi 3B karakterin', bring: 'FBX, VRM ya da GLB ekle', ownSub: 'Dosyayı seç ya da pencereye bırak. İskeletli bir FBX yeter; yanındaki resimlerini kendisi bulur. Yalnız bu bilgisayarda kalır, paketle paylaşılmaz.', back: 'Bizim karaktere dön', bad: 'Bu dosyada insan iskeleti bulunamadı ya da dosya okunamadı.', big: 'Dosya çok büyük (en çok 80 MB).', none: 'Bu bilgisayar 3B karakteri çizemedi.',
       cost: 'Çizim petlerden daha çok bellek ve ekran kartı kullanır. Dururken yavaş çizilir; sen uzaktayken ve tam ekran uygulamada durur.',
     },
     luna: 'Kendi yoldaşın Luna’da. Burada istediğin gibi dene; Luna açılınca yanına taşınır.',
@@ -26,7 +26,7 @@ export const T = {
     figure: {
       sub: 'A living companion in three dimensions.', build: 'Who', him: 'Boy', her: 'Girl', halo: 'Halo', ears: 'Cat ears', name: 'Luno',
       inks: { main: 'Coat', suit: 'Trousers and suit', cloth: 'Armour and vest', trim: 'Metal', lining: 'Lining', locks: 'Hair', light: 'Light' },
-      own: 'A 3D character of your own', ownSub: 'The VRM you export from VRoid Studio, or a GLB or FBX with a skeleton. If the FBX keeps its pictures (PNG, JPG, TGA) beside it, pick them together with it. It stays on this PC and is not shared with the pack.', back: 'Back to our character', bad: 'This file has no human skeleton, or it could not be read.', big: 'The file is too large (80 MB at most).', none: 'This PC could not draw the 3D character.',
+      own: 'A 3D character of your own', bring: 'Add an FBX, VRM or GLB', ownSub: 'Choose the file or drop it on the window. An FBX with a skeleton is enough; the pictures beside it are found. It stays on this PC and is not shared with the pack.', back: 'Back to our character', bad: 'This file has no human skeleton, or it could not be read.', big: 'The file is too large (80 MB at most).', none: 'This PC could not draw the 3D character.',
       cost: 'It uses more memory and graphics power than a drawn pet. It is drawn slowly while it stands, and stops while you are away or an app fills the screen.',
     },
     luna: 'A companion of your own is part of Luna. Try everything here; it moves in when Luna is open.',

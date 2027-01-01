@@ -241,6 +241,7 @@ const BUCKETS: &[Bucket] = &[
         tools: &[],
     },
     Bucket { words: PAPER_WORDS, groups: &["files", "read_files"], tools: &["open_path"] },
+    Bucket { words: TALK_WORDS, groups: &["messages"], tools: &[] },
     Bucket { words: SITE_WORDS, groups: &["web"], tools: &["site_make", "site_change", "find_files", "open_path"] },
     Bucket { words: &["ajan", "agent", "claude", "codex", "gemini", "opencode", "hermes", "beceri", "skill"], groups: &["services"], tools: &[] },
 ];
@@ -251,6 +252,10 @@ const PAPER: &[&str] = &["word_write", "word_add"];
 const PAPER_WORDS: &[&str] = &[
     "word", "docx", "belge", "document", "odev", "homework", "assignment", "essay", "kompozisyon", "makale", "article", "dilekce", "petition", "rapor", "report", "mektup", "letter", "tutanak", "sozlesme", "contract", "ozgecmis", "cv", "resume",
 ];
+
+/// What was said in kept calls and recordings, kept back the same way.
+const TALK: &[&str] = &["talks_find"];
+const TALK_WORDS: &[&str] = &["konus", "talk", "said", "dedi", "demis", "soyledi", "soyleni", "bahset", "toplanti", "meeting", "gorusme", "conversation", "aramada", "recording", "kayit", "oluyo", "olmustu"];
 
 /// Tools for websites, kept back the same way.
 const SITE: &[&str] = &["site_make", "site_change"];
@@ -272,7 +277,7 @@ pub fn schema_for_prompt(prompt: &str, model: &str, used: &[&str]) -> Value {
     let mut full = schema();
     let trimmed = prompt.trim();
     let words = words_of(trimmed);
-    for (set, call, at_hand) in [(PAPER, PAPER_WORDS, super::paper::at_hand()), (SITE, SITE_WORDS, super::site::at_hand())] {
+    for (set, call, at_hand) in [(PAPER, PAPER_WORDS, super::paper::at_hand()), (SITE, SITE_WORDS, super::site::at_hand()), (TALK, TALK_WORDS, false)] {
         let wanted = at_hand || words.iter().any(|w| call.iter().any(|x| begins(w, x))) || used.iter().any(|t| set.contains(t));
         if let (false, Some(l)) = (wanted, full.as_array_mut()) {
             l.retain(|t| !t["function"]["name"].as_str().is_some_and(|n| set.contains(&n)));
@@ -400,6 +405,7 @@ fn base_list() -> Value {
         f("timers_list", "List running timers and alarms with the time left.", json!({}), &[]),
         f("wait_for", "Do something once, later, when something happens: a program closes or finishes working (a render, an export), the downloads are done, what plays now is over, a friend comes online, somebody writes, the battery fills or runs low, the internet comes back, the phone is near.", json!({"sentence": str_("'when <that happens>, <what to do>' in the user's language, e.g. 'when Blender is done, shut down the PC', 'when Ada writes, tell me'")}), &["sentence"]),
         f("timer_cancel", "Cancel a timer or alarm.", json!({"which": str_("Its label or time, or 'all'")}), &["which"]),
+        f("talks_find", "Find what was said in the user's kept calls and recordings: who said it, on which day, at what time.", json!({"question": str_("The user's question with its day, hour, person and words, e.g. 'salı günü saat 3'te Elif ne dedi'")}), &["question"]),
         f("messages_recent", "Read the messages and notifications that arrived, newest first: chat apps' (WhatsApp, Discord, Telegram, Signal, Slack, Teams...), and every app's when the user allowed all notifications.", json!({"app": str_("Optional app name to filter by")}), &[]),
         f("send_message", "Send a message in WhatsApp or Discord, e.g. to answer a message that just arrived (asks the user, showing the exact text). Write the text exactly as the user wants it sent, in their language.", json!({"app": json!({"type":"string","enum":["WhatsApp","Discord"]}), "chat": str_("Contact, group or channel name as it appears in the app"), "text": str_("The message to send")}), &["app", "chat", "text"]),
         f("run_powershell", "Run a PowerShell script: your main way to check and do things on this PC (processes, files, settings, services, installed apps). Read-only scripts (Get-*, Test-Path, Select-String…) run at once; scripts that change something ask the user first. Returns its output.", json!({"script": str_("PowerShell code")}), &["script"]),
@@ -512,6 +518,7 @@ pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
         "timers_list" => ("Zamanlayıcılara bakılıyor".into(), "Checking timers".into(), "read"),
         "wait_for" => (format!("Bekliyor: {}", s(a, "sentence")), format!("Waiting: {}", s(a, "sentence")), "other"),
         "timer_cancel" => (format!("İptal: {}", s(a, "which")), format!("Cancelling {}", s(a, "which")), "other"),
+        "talks_find" => ("Konuşmalara bakılıyor".into(), "Looking through conversations".into(), "read"),
         "messages_recent" => ("Bildirimlere bakılıyor".into(), "Checking notifications".into(), "read"),
         "send_message" => (format!("{} → {}: “{}”", s(a, "app"), s(a, "chat"), s(a, "text")), format!("{} → {}: “{}”", s(a, "app"), s(a, "chat"), s(a, "text")), "execute"),
         "read_page" => (format!("Sayfa okunuyor: {}", host_of(s(a, "url"))), format!("Reading {}", host_of(s(a, "url"))), "fetch"),
@@ -562,13 +569,14 @@ mod router_tests {
         assert!(win.as_array().unwrap().len() < full_len);
 
         // Large models receive everything but the tools for papers and websites, and those when one is spoken of
-        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len());
+        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len() - TALK.len());
         assert_eq!(schema_for_prompt("…", "qwen3.5-32b", &[]), schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]), "what is read ahead stays read");
         for say in ["bana bir ödev hazırla", "write me a report on tides", "CV'mi yaz", "dilekçemi Word olarak kaydet"] {
-            assert_eq!(schema_for_prompt(say, "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - SITE.len(), "{say}");
+            assert_eq!(schema_for_prompt(say, "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - SITE.len() - TALK.len(), "{say}");
             assert!(offered(say, &[]).iter().any(|t| t == "word_write"), "{say}");
         }
-        assert_eq!(schema_for_prompt("devam et", "qwen3.5-32b", &["word_write"]).as_array().unwrap().len(), full_len - SITE.len());
+        assert_eq!(schema_for_prompt("devam et", "qwen3.5-32b", &["word_write"]).as_array().unwrap().len(), full_len - SITE.len() - TALK.len());
+        assert_eq!(schema_for_prompt("salı günü Elif'le ne konuştuk", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len());
         for say in ["bana bir site yap", "kafem için websitesi hazırla", "make a landing page for my band"] {
             assert!(offered(say, &[]).iter().any(|t| t == "site_make"), "{say}");
         }

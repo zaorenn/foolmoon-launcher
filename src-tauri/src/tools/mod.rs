@@ -586,6 +586,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             crate::waits::make(s(a, "sentence"))
         }
         "timer_cancel" => crate::intent::cancel_text(s(a, "which")),
+        "talks_find" => crate::meet::lines(s(a, "question")),
         "messages_recent" => Ok(crate::messages::recent_text(s(a, "app"), tr())),
         "send_message" => {
             crate::veil::shut()?;

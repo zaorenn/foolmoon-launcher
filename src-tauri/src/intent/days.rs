@@ -203,6 +203,78 @@ pub(super) fn span(said: &str, today: i64) -> Option<Span> {
     ["aksam", "gece", "sabah", "ogle", "evening", "night", "morning", "afternoon", "noon"].iter().any(|s| starts(s)).then_some((0, 0))
 }
 
+/// Which days `said` means when it asks about what is over, counted from `today`: "dün", "salı günü", "geçen hafta", "two days ago", "3 Aralık".
+/// Neither end is after today. None when it names no day.
+pub(super) fn past(said: &str, today: i64) -> Option<Span> {
+    let low = norm(said).replace(['’', '‘', '`'], "'").replace(['-', '–', ',', '!', '?', '"'], " ");
+    let w: Vec<String> = low.split_whitespace().map(|w| w.trim_end_matches("'s").trim_matches(['.', '\'']).to_string()).filter(|w| !w.is_empty()).collect();
+    let has = |l: &[&str]| w.iter().any(|x| l.contains(&x.as_str()));
+    let all = w.join(" ");
+    let wd = weekday_of(today);
+    let last = has(&["gecen", "gectigimiz", "last", "onceki"]);
+    let months = |back: i64, d: i64| -> Span {
+        let (y, m, _) = civil_from_days(today);
+        let n = y * 12 + i64::from(m) - 1 - back;
+        let first = |n: i64| days_from_civil(n.div_euclid(12), n.rem_euclid(12) as u32 + 1, 1);
+        (first(n) - today, (first(n + 1) - 1 - today).min(d))
+    };
+    if all.contains("evvelsi") || all.contains("evvelki gun") || all.contains("onceki gun") || all.contains("day before yesterday") {
+        return Some((-2, -2));
+    }
+    // "three days ago", "iki hafta önce", "son 3 gün", "the last two weeks"
+    for i in 0..w.len() {
+        let Some((n, j)) = count(&w, i).or_else(|| (w[i] == "a" || w[i] == "bir").then_some((1, i + 1))) else { continue };
+        let ago = w.get(j + 1).is_some_and(|x| x == "once" || x == "ago" || x == "onceki" || x == "evvel");
+        let before = i > 0 && ["son", "last", "past", "gecen"].contains(&w[i - 1].as_str());
+        if !(ago || before) || !(1..3660).contains(&n) {
+            continue;
+        }
+        match (w.get(j).map_or("", String::as_str), ago) {
+            ("gun" | "day" | "days", true) => return Some((-n, -n)),
+            ("gun" | "gunde" | "day" | "days", false) => return Some((1 - n, 0)),
+            ("hafta" | "week" | "weeks", true) => return Some((-wd - 7 * n, 6 - wd - 7 * n)),
+            ("hafta" | "haftada" | "week" | "weeks", false) => return Some((-7 * n, 0)),
+            ("ay" | "month" | "months", true) => return Some(months(n, 0)),
+            ("ay" | "ayda" | "month" | "months", false) => return Some((-30 * n, 0)),
+            _ => {}
+        }
+    }
+    if let Some((at, m)) = w.iter().enumerate().find_map(|(i, x)| month(x).filter(|_| x != "may" || i > 0).map(|m| (i, m))) {
+        let day = (0..w.len()).find_map(|i| count(&w, i).filter(|(_, j)| *j == at || i == at + 1 || (i == at + 2 && w[at + 1] == "the") || (*j + 1 == at && w[*j] == "of")).map(|(n, _)| n)).filter(|n| (1..=31).contains(n));
+        let (y, now, _) = civil_from_days(today);
+        return match day {
+            Some(d) => (0..2).filter_map(|k| on(y - k, m, d)).find(|d| *d <= today).map(|d| (d - today, d - today)),
+            None => Some(months((i64::from(now) - i64::from(m)).rem_euclid(12), 0)),
+        };
+    }
+    let week = has(&["hafta", "haftaki", "week"]);
+    if let Some(d) = w.iter().find_map(|x| weekday(x)) {
+        let n = (wd - d).rem_euclid(7);
+        // "geçen hafta salı" is the one of last week, "geçen salı" the one that was last
+        let n = if week && last { wd + 7 - d } else if n == 0 && last { 7 } else { n };
+        return Some((-n, -n));
+    }
+    if all.contains("hafta sonu") || has(&["haftasonu", "weekend"]) {
+        let sat = if wd >= 5 && !last { wd - 5 } else { wd + 2 };
+        return Some((-sat, (1 - sat).min(0)));
+    }
+    if week {
+        return Some(if last { (-wd - 7, -wd - 1) } else { (-wd, 0) });
+    }
+    if has(&["ay", "ayki", "month"]) && (last || has(&["bu", "this"])) {
+        return Some(months(i64::from(last), 0));
+    }
+    if has(&["dun", "dunku", "yesterday"]) || all.contains("last night") || all.contains("gecen gece") {
+        return Some((-1, -1));
+    }
+    (has(&["bugun", "bugunku", "today", "tonight", "demin", "deminki"]) || all.contains("this morning") || all.contains("bu sabah") || all.contains("bu aksam")).then_some((0, 0))
+}
+
+/// Is `w` the name of a day or a month?
+pub(super) fn names(w: &str) -> bool {
+    weekday(w).is_some() || month(w).is_some()
+}
+
 /// The day, when there is one of that number in the month.
 fn on(y: i64, m: u32, d: i64) -> Option<i64> {
     let day = days_from_civil(y, m, d as u32);
@@ -238,6 +310,27 @@ mod tests {
         }
         for said in ["", "bir ara", "sometime", "Kadıköy", "30 Şubat"] {
             assert_eq!(span(said, sat), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn days_that_are_over() {
+        // a Wednesday
+        let wed = days_from_civil(2026, 12, 30);
+        for (said, want) in [
+            ("bugün", (0, 0)), ("dün", (-1, -1)), ("dünkü arama", (-1, -1)), ("evvelsi gün", (-2, -2)), ("salı günü", (-1, -1)), ("Salı'daki", (-1, -1)), ("çarşamba", (0, 0)), ("geçen çarşamba", (-7, -7)), ("perşembe", (-6, -6)), //
+            ("geçen hafta salı", (-8, -8)), ("geçen hafta", (-9, -3)), ("bu hafta", (-2, 0)), ("üç gün önce", (-3, -3)), ("iki hafta önce", (-16, -10)), ("son 3 gün", (-2, 0)), ("hafta sonu", (-4, -3)), ("geçen ay", (-59, -30)), ("bu ay", (-29, 0)), //
+            ("15 Aralık'ta", (-15, -15)), ("3 Ocak", (-361, -361)), ("kasımda", (-59, -30)), ("aralık ayında", (-29, 0)), //
+            ("yesterday", (-1, -1)), ("last night", (-1, -1)), ("the day before yesterday", (-2, -2)), ("on Tuesday", (-1, -1)), ("last Wednesday", (-7, -7)), ("two days ago", (-2, -2)), ("a week ago", (-9, -3)), ("last week", (-9, -3)), //
+            ("December 15th", (-15, -15)), ("last month", (-59, -30)), ("the last two weeks", (-14, 0)), ("this weekend", (-4, -3)),
+        ] {
+            assert_eq!(past(said, wed), Some(want), "{said}");
+        }
+        // a Sunday, in the middle of a weekend
+        let sun = days_from_civil(2026, 12, 27);
+        assert_eq!((past("hafta sonu", sun), past("last weekend", sun)), (Some((-1, 0)), Some((-8, -7))));
+        for said in ["", "Elif ne dedi", "taslak"] {
+            assert_eq!(past(said, wed), None, "{said}");
         }
     }
 

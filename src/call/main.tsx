@@ -14,7 +14,7 @@ import { learn } from './looks';
 import { titleBar } from '../ui/titlebar';
 import { api, emit, on, settings } from '../ui/bridge';
 import { Ic } from '../ui/icons';
-import { watchLook } from '../ui/look';
+import { lunaOpen, watchLook } from '../ui/look';
 import { FirstTour } from '../ui/tour';
 import { composing, loose } from '../ui/text';
 import { daysAgo } from '../ui/time';
@@ -38,6 +38,7 @@ import { Dress, useArrange } from './dress';
 import { usePieces } from './pieces';
 import { Grip, styleOf, useSizes } from './size';
 import { Stage } from './stage';
+import { Memory, Spoken } from './spoken';
 import { useTalks } from './talks';
 import { Speak } from './voice';
 import { Who } from './who';
@@ -140,6 +141,8 @@ function Window() {
   const [quietKey, setQuietKey] = useState(() => !!sessionStorage.getItem('call.keylater'));
   const [nudged, setNudged] = useState<{ n: number; name: string; hue: number; kind: string } | null>(null);
   // the people on the right: there when there is room, and as it was left
+  /** What was said stands where the messages do; and the page that remembers all of it. */
+  const [spoken, setSpoken] = useState(false), [memo, setMemo] = useState(false);
   const [side, setSide] = useState(() => kept('call.people', true) && innerWidth >= 1000);
   // the microphone and what is heard, as they were left; they hold for the next call as well
   const [mic, setMic] = useState(() => kept('call.micon', true));
@@ -215,7 +218,7 @@ function Window() {
     if (!c) { call.current?.end(); if (call.current) { call.current = null; fullTo(false); tinyTo(false); redraw(); } return; }
     if (!early.current || !snap?.me) return;
     if (!now.current.open) setOpen(c.conv);
-    if (!call.current) { call.current = new Call(snap.me.id, redraw); if (!mic || deaf) call.current.mute(true); if (want.current) { want.current = false; call.current.cam(true); } }
+    if (!call.current) { call.current = new Call(snap.me.id, redraw); if (!mic || deaf) call.current.mute(true); if (kept('call.keep', false) && lunaOpen('meet')) call.current.keeping(true); if (want.current) { want.current = false; call.current.cam(true); } }
     // what friends point at on this PC's screen shows on the desktop itself, and in the picture of it here
     call.current.marked = (from, m) => {
       const w = people.get(from), t = call.current?.mine[LINE.SCREEN];
@@ -311,7 +314,7 @@ function Window() {
     const el = scroll.current;
     if (!el) return;
     if (older.current) { el.scrollTop += el.scrollHeight - older.current.h; older.current = null; } else if (stick.current) el.scrollTop = el.scrollHeight;
-  }, [msgs, typing, !!c, bigNow, chat]);
+  }, [msgs, typing, !!c, bigNow, chat, spoken]);
   // the page got shorter or taller (a call opened above it, the window changed): its end stays in sight
   useEffect(() => {
     const el = scroll.current;
@@ -321,7 +324,7 @@ function Window() {
     // (and so when a picture in it is there at last)
     if (el.firstElementChild) o.observe(el.firstElementChild);
     return () => o.disconnect();
-  }, [open, !!here, joined, pool, bigNow, chat]);
+  }, [open, !!here, joined, pool, bigNow, chat, spoken]);
   useLayoutEffect(() => { const a = area.current; if (a) { a.style.height = 'auto'; a.style.height = Math.min(180, a.scrollHeight) + 'px'; } }, [text, open]);
 
   const told = useRef(0);
@@ -370,7 +373,7 @@ function Window() {
   const ring = (video: boolean, conv = here?.id) => { if (!conv) return; setBad(''); want.current = video; ask({ do: 'start', conv }).catch(e => { want.current = false; setBad(say(e)); }); };
   const answer = (yes: boolean) => { const r = snap?.ringing; if (r && yes) setOpen(r.conv); ask({ do: 'answer', yes }).catch(() => {}); };
 
-  const go = (id: string) => { setOpen(id); setEmo(false); setPool(false); };
+  const go = (id: string) => { setOpen(id); setEmo(false); setPool(false); setMemo(false); };
   const hung = useCues(c, [...(call.current?.peers.values() ?? [])].filter(p => p.shows.screen).map(p => p.id), snap?.cues !== false, deaf);
   const micTo = (yes: boolean) => { cue(yes ? 'micon' : 'micoff'); setMic(yes); localStorage.setItem('call.micon', yes ? '1' : '0'); if (yes) setDeaf(false); call.current?.mute(!yes); };
   const deafTo = (yes: boolean) => { cue(yes ? 'deaf' : 'hear'); setDeaf(yes); call.current?.mute(yes || !mic); };
@@ -447,7 +450,7 @@ function Window() {
     <div className={'cw slab' + (full && bigNow ? ' wide' : '') + (tiny ? ' tiny' : '') + (arr.list === 'right' ? ' flip' : '') + (arr.talk === 'line' ? ' lines' : ' bubbles') + (arr.room === 'tight' ? ' tight' : '')} style={{ ...styleOf(sizes), ['--words' as string]: words / 100 }} onKeyDown={key}>
       <div className="side">
         <Me me={me} online={snap.online !== false} mic={micOn} deaf={deaf} onMic={() => micTo(!micOn)} onDeaf={() => deafTo(!deaf)} onMood={() => setSheet({ k: 'mood' })} onSetup={() => setSheet({ k: 'setup' })} />
-        <List name={(id, m) => { const x = every.find(y => y.id === id); return x ? (x.group ? `${titled(x)} · ${say1(m)}` : m.from ? x.name : `${T.you} › ${x.name}`) : say1(m); }} onGo={(conv, id) => { if (conv === open) { setPool(false); jump(id); } else { goal.current = id; go(conv); } }} convs={found} open={here ? open : ''} c={c} q={q} setQ={setQ} find={find} waits={waits} line={line} onOpen={go} onFriends={() => go('')} menu={menu} setMenu={setMenu} canRoom={friends.length > 0} onInvite={() => setSheet({ k: 'invite' })} onJoin={() => setSheet({ k: 'join' })} onRoom={() => setSheet({ k: 'room' })} />
+        <List name={(id, m) => { const x = every.find(y => y.id === id); return x ? (x.group ? `${titled(x)} · ${say1(m)}` : m.from ? x.name : `${T.you} › ${x.name}`) : say1(m); }} onGo={(conv, id) => { if (conv === open) { setPool(false); jump(id); } else { goal.current = id; go(conv); } }} convs={found} open={here ? open : ''} c={c} q={q} setQ={setQ} find={find} waits={waits} line={line} onOpen={go} memo={memo} onMemo={() => { go(''); setMemo(true); }} onFriends={() => go('')} menu={menu} setMenu={setMenu} canRoom={friends.length > 0} onInvite={() => setSheet({ k: 'invite' })} onJoin={() => setSheet({ k: 'join' })} onRoom={() => setSheet({ k: 'room' })} />
         <Moves list={snap.moving ?? []} live={moving} people={people} onOpen={go} />
         <HearBar h={hearing} hue={me.hue} />
       </div>
@@ -467,7 +470,7 @@ function Window() {
             <span><button className="cbtn leave" title={T.decline} aria-label={T.decline} onClick={() => answer(false)}><Ic n="hang" size={22} /></button><button className="cbtn yes" title={T.answer} aria-label={T.answer} onClick={() => answer(true)}><Ic n="phone" size={20} /></button></span>
           </div>
         )}
-        {!here ? (
+        {memo ? <Memory hue={name => { const x = name === me.name ? me : friends.find(w => w.name === name); return x && { id: x.id, hue: x.hue }; }} /> : !here ? (
           <Friends snap={snap} convs={convs} tab={at} setTab={setTab} when={when} onOpen={go} onCall={id => { go(id); ring(false, id); }} onInfo={id => setSheet({ k: 'info', id })} />
         ) : !joined ? (
           <div className="asked">
@@ -483,6 +486,7 @@ function Window() {
             </button>
             {!c && !ringing && (here.group?.going ? <button className="act ok" onClick={() => ring(false)}><Ic n="phone" size={15} />{T.comeIn}</button> : <><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.call : T.e.offline} aria-label={T.call} onClick={() => ring(false)}><Ic n="phone" size={20} /></button><button className="hb" disabled={!here.live || here.friend?.blocked} title={here.live ? T.video : T.e.offline} aria-label={T.video} onClick={() => ring(true)}><Ic n="cam" size={20} /></button></>)}
             {here.friend && here.live && !here.friend.blocked && <Push to={here.id} name={here.name} className="hb" onBad={setBad} />}
+            {atCall && call.current && <button className={'hb' + (spoken ? ' on' : '')} aria-pressed={spoken} title={spoken ? M.spokenHide : M.spoken} aria-label={M.spoken} onClick={() => { setPool(false); setSeek(false); setSpoken(s => !s); }}><Ic n="type" size={19} /></button>}
             <button className={'hb' + (seek ? ' on' : '')} aria-pressed={seek} title={M.find + ' (Ctrl+F)'} aria-label={M.find} onClick={() => { setPool(false); setSeek(s => !s); }}><Ic n="search" size={19} /></button>
             <button className={'hb' + (pool ? ' on' : '')} aria-pressed={pool} title={T.poolOf} aria-label={T.poolOf} onClick={() => setPool(p => !p)}><Ic n="box" size={20} />{!pool && !!(here.friend ?? here.group)?.pool?.new && <em>{(here.friend ?? here.group)!.pool!.new}</em>}</button>
             <button className={'hb' + (side ? ' on' : '')} aria-pressed={side} title={T.people} aria-label={T.people} onClick={() => sideTo(!side)}><Ic n="people" size={20} /></button>
@@ -491,7 +495,7 @@ function Window() {
             {pool ? <PoolPage x={here} ago={when} moving={moving} onBad={setBad} bad={bad} /> : <div className="convo">
               {seek && <Seek conv={here.id} name={say1} onGo={jump} onClose={() => { setSeek(false); area.current?.focus(); }} />}
               <Pins list={pins} conv={here.id} name={say1} onGo={jump} />
-              <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; if (stick.current && el.scrollHeight !== tall.current) { tall.current = el.scrollHeight; el.scrollTop = el.scrollHeight; return; } tall.current = el.scrollHeight; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
+              {spoken && atCall && call.current ? <Spoken call={call.current} me={me} people={people} /> : <div className="msgs" ref={scroll} onScroll={e => { const el = e.currentTarget; if (stick.current && el.scrollHeight !== tall.current) { tall.current = el.scrollHeight; el.scrollTop = el.scrollHeight; return; } tall.current = el.scrollHeight; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 40; setLow(!stick.current); if (el.scrollTop < 80) more(); }}>
                 <div className="col" role="log" aria-live="polite">
                   {(top || !msgs.length) && <div className="began">{here.group ? <Faces list={here.group.members.filter(m => m.id !== me.id)} size={72} /> : <Face who={here.id} hue={here.friend!.hue} on={here.live} size={72} />}<h1>{here.name}</h1><p>{msgs.length ? T.begin(here.name) : T.empty(here.name)}</p></div>}
                   {msgs.map((m, i) => {
@@ -508,7 +512,7 @@ function Window() {
                     );
                   })}
                 </div>
-              </div>
+              </div>}
               <div className="dock">
                 <button className={'down' + (low ? ' on' : '')} tabIndex={low ? 0 : -1} aria-hidden={!low} title={T.down} aria-label={T.down} onClick={() => { stick.current = true; scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' }); }}><Ic n="chevd" sw={2} size={16} /></button>
                 <Laters list={(snap.later ?? []).filter(l => l.conv === here.id)} onBack={(l: Later) => { if (edit) done(); setText(t => (t.trim() ? t + '\n' + l.text : l.text)); area.current?.focus(); }} />

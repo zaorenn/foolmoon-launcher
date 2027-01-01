@@ -145,6 +145,7 @@ pub fn outside(name: &str) -> Option<&'static str> {
         "project_run" => "a build's output",
         "clipboard_get" | "selected_text" => "the clipboard or a selection",
         "messages_recent" => "chat messages",
+        "talks_find" => "what people said in kept conversations",
         "look_at_screen" => SCREEN,
         "read_page" | "search_web" | "web_search" | "find_products" | "find_images" | "look_up" => "a web page",
         "ask_agent" => "another agent",

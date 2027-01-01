@@ -13,7 +13,9 @@ import { type Mark, mark, Marks } from './marks';
 import { codecRank, plan, sharing, startsAt } from './share';
 
 /** `marks`: friends may point at something on the screen that is shared. `watch`: whether the one it is told to has their shared screen on. */
-export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean; marks: boolean; watch: boolean };
+export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean; marks: boolean; watch: boolean; /** What everybody says is written down there; not told by a MoonCall that does not know of it. */ keep?: boolean };
+/** Something said in the call, written down. */
+export type Said = { n: number; who: string; text: string; from: number; to: number };
 type Word = { n: string; hi?: boolean; again?: boolean; st?: Shows; type?: RTCSdpType; sdp?: string; pt?: Mark };
 const VOICE = 0, CAM = 1, SCREEN = 2, SOUND = 3;
 const KINDS = ['audio', 'video', 'video', 'audio'] as const;
@@ -80,7 +82,7 @@ class Peer {
 
   private async take(w: Word) {
     if (typeof w?.n !== 'string') return;
-    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false, marks: w.st.marks === true, watch: w.st.watch !== false }; if (!this.shows.screen) this.call.left.delete(this.id); this.tune(); this.call.changed(); }
+    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false, marks: w.st.marks === true, watch: w.st.watch !== false, keep: typeof w.st.keep === 'boolean' ? w.st.keep : undefined }; if (!this.shows.screen) this.call.left.delete(this.id); this.tune(); this.call.changed(); }
     if (w.hi && w.n !== this.theirs) {
       this.theirs = w.n;
       // a new page of theirs knows nothing of what was agreed on
@@ -269,6 +271,13 @@ export class Call {
   marks = new Marks();
   /** Whether friends may point on this PC's screen. */
   pointing = localStorage.getItem('call.marks') !== '0';
+  /** What was said so far, as far as it was listened to (captions.tsx). */
+  said: Said[] = [];
+  /** Whether Whisper is there to write it down; null while nobody asked. */
+  reads: boolean | null = null;
+  /** It is kept (src-tauri/src/meet.rs), and everybody here is told so. */
+  keep = false;
+  keeping(on: boolean) { if (on === this.keep) return; this.keep = on; this.tell(); }
   /** A friend's mark came: the window knows their name and colour. */
   marked: (from: string, m: Mark) => void = () => {};
   private over = false;
@@ -283,7 +292,7 @@ export class Call {
     this.mic();
   }
 
-  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen, marks: this.pointing, watch: true }; }
+  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen, marks: this.pointing, watch: true, keep: this.keep }; }
   private tell() { this.peers.forEach(p => p.tellShows()); this.changed(); }
   private put(i: number, t: MediaStreamTrack | null) { this.mine[i] = t; this.peers.forEach(p => p.put(i, t)); }
 
@@ -353,8 +362,24 @@ export class Call {
     this.tell();
   }
 
-  async cam(on: boolean) {
+  /** The companion stands where the camera's picture would (figure.ts). */
+  figure = false;
+  async character(on: boolean, hue: number) {
     this.mine[CAM]?.stop();
+    this.figure = on;
+    this.put(CAM, null); this.tell();
+    if (!on) return;
+    try {
+      const t = await import('./figure').then(f => f.figureTrack(hue, () => (this.talks() ? Math.min(1, Math.max(0, (this.line!.db + 50) / 35)) : 0)));
+      if (this.over || !this.figure || this.mine[CAM]) { t.stop(); return; }
+      this.put(CAM, t);
+      if (this.trouble === 'cam') this.trouble = '';
+    } catch { this.figure = false; this.trouble = 'cam'; }
+    this.tell();
+  }
+
+  async cam(on: boolean) {
+    this.mine[CAM]?.stop(); this.figure = false;
     if (!on) { this.put(CAM, null); this.tell(); return; }
     const size = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } }, id = devices().cam;
     const get = (d?: string) => navigator.mediaDevices.getUserMedia({ video: d ? { ...size, deviceId: { exact: d } } : size });

@@ -408,6 +408,8 @@ const HINTS: &[(&str, &str)] = &[
     ("system_info", "disk|memory|ram|storage how|much free|have|left"),
     ("pc_slow", "neden|niye yavas*"),
     ("pc_slow", "why slow"),
+    ("talks_find", "ne|neler konus*|konustuk|konusmustuk"),
+    ("talks_find", "what did we|they talk|say about|on"),
     ("messages_recent", "mesaj* son|gelen|yeni oku|goster|ne|var"),
     ("messages_recent", "messages latest|last|new|recent|my read|show|what"),
     ("send_message", "whatsapp*|discord* yaz|gonder|soyle"),

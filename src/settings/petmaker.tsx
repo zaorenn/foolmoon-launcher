@@ -5,6 +5,7 @@ import { lang, packs, type PackInfo, type PetPack, type Settings } from '../ui/b
 import { Field, Toggle } from './field';
 import { COUNT, STARTS, petPicture, started } from '../pet/made';
 import { toLuna, useLuna } from '../ui/luna';
+import { useFigureDrop, type Bring } from '../pet/body/bring';
 import { T as TEXT } from '../i18n/pet/studio';
 
 const PetStudio = lazy(() => import('../pet/studio').then(m => ({ default: m.PetStudio })));
@@ -31,14 +32,18 @@ export function PetHabits() {
 export function PetMaker({ s, list, flash, changed }: { s: Settings; list: PackInfo[]; flash: (t: string) => void; changed: () => void }) {
   const T = TEXT[lang()], luna = useLuna('companion'), [open, setOpen] = useState(false), [pet, setPet] = useState<PetPack | null>(null), id = s.pet_pack || '';
   useEffect(() => { let on = true; setPet(null); if (id) packs.get(id).then(p => { if (on) setPet(p?.pet ?? null); }, () => {}); return () => { on = false; }; }, [id, list]);
+  // a character of one's own, chosen here or dropped anywhere on the window, opens the studio with it
+  const [bring, setBring] = useState<Bring | null>(null), take = (b: Bring) => { setBring(b); setOpen(true); };
+  useFigureDrop(!open, take);
   const own = !!pet?.recipe && !pet.layers;
   return (
     <div className="petmaker">
       <Field title={T.open} sub={T.openSub(COUNT.toLocaleString(lang() === 'tr' ? 'tr-TR' : 'en-US'))}>
-        <span className="petrow" aria-hidden="true">{Object.keys(STARTS).slice(0, 6).map(k => <img key={k} src={petPicture(started(k), {}, true)} alt="" />)}</span><button type="button" className="btn main sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? T.close : own ? T.edit : T.title}</button>
+        <span className="petrow" aria-hidden="true">{Object.keys(STARTS).slice(0, 6).map(k => <img key={k} src={petPicture(started(k), {}, true)} alt="" />)}</span><button type="button" className="btn main sm" aria-expanded={open} onClick={() => { setBring(null); setOpen(!open); }}>{open ? T.close : own ? T.edit : T.title}</button>
       </Field>
+      <Field title={T.figure.own} sub={T.figure.ownSub}><button type="button" className="btn ghost sm" onClick={() => take({})}>{T.figure.bring}</button></Field>
       {!luna && <p className="muted">{T.luna}</p>}
-      {open && <Suspense fallback={null}><PetStudio key={id} from={own ? pet!.recipe : undefined} name={own ? pet!.name : ''} done={n => { flash(T.saved(n)); changed(); }} /></Suspense>}
+      {open && <Suspense fallback={null}><PetStudio key={id} bring={bring} from={own ? pet!.recipe : undefined} name={own ? pet!.name : ''} done={n => { setBring(null); flash(T.saved(n)); changed(); }} /></Suspense>}
     </div>
   );
 }

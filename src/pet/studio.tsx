@@ -7,6 +7,7 @@ import { useBlink, type Mood } from './face';
 import { COUNT, INKS, PARTS, PLAIN, SIZES, STARTS, TEMPERS, TRICKS, drawPet, petPicture, sound, started, surprise, trickMs, type Part, type Recipe, type Trick } from './made';
 import { bondOf } from './bond';
 import { PetSketch } from './sketchpad';
+import { useFigureDrop, type Bring } from './body/bring';
 import { figureOf } from './body/figure';
 import { askLuna, lunaOpen } from '../ui/look';
 import { toLuna } from '../ui/luna';
@@ -50,7 +51,7 @@ async function ownPicture(f: File): Promise<string> {
   return c.toDataURL('image/webp', 0.92);
 }
 
-export function PetStudio({ from, name: named = '', done, small = false }: { from?: unknown; name?: string; done?: (name: string) => void; small?: boolean }) {
+export function PetStudio({ from, name: named = '', done, small = false, bring: first = null }: { bring?: Bring | null; from?: unknown; name?: string; done?: (name: string) => void; small?: boolean }) {
   const T = i18n.T[lang()], file = useRef<HTMLInputElement>(null), blink = useBlink();
   const [r, setR] = useState<Recipe>(() => (from && !figureOf(from) ? sound(from) : PLAIN));
   const [name, setName] = useState(named), [group, setGroup] = useState<Group>('body'), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
@@ -64,9 +65,10 @@ export function PetStudio({ from, name: named = '', done, small = false }: { fro
     try { const [recipe, pic] = await make(), n = name.trim() || T.unnamed; await adopt(n, recipe, pic); if (recipe) play('cheer'); done?.(n); } catch (e) { setErr(String(e)); }
     setBusy(false);
   };
-  const bond = bondOf(), [way, setWay] = useState<'figure' | 'made' | 'drawn'>(figureOf(from) ? 'figure' : 'made');
+  const bond = bondOf(), [way, setWay] = useState<'figure' | 'made' | 'drawn'>(figureOf(from) || first ? 'figure' : 'made'), [bring, setBring] = useState(first);
+  useFigureDrop(true, b => { setWay('figure'); setBring(b); });
   const ways = <div className="seg psways" role="tablist">{(['figure', 'made', 'drawn'] as const).map(k => <button type="button" role="tab" key={k} aria-selected={way === k} className={way === k ? 'on' : ''} onClick={() => setWay(k)}>{T.ways[k]}</button>)}</div>;
-  if (way === 'figure') return <>{ways}<Suspense fallback={null}><FigureStudio from={figureOf(from)} name={named} done={done} small={small} /></Suspense></>;
+  if (way === 'figure') return <>{ways}<Suspense fallback={null}><FigureStudio from={figureOf(from)} name={named} done={done} small={small} bring={bring} /></Suspense></>;
   if (way === 'drawn') return <>{ways}<PetSketch busy={busy} keep={(n, recipe, layers, bare) => { setErr(''); setBusy(true); adopt(n, recipe, '', layers, bare).then(() => done?.(n), e => setErr(String(e))).finally(() => setBusy(false)); }} />{err && <p className="err" role="alert">{err}</p>}</>;
   return (<>{ways}
     <section className={'petstudio' + (small ? ' small' : '')} aria-label={T.title}

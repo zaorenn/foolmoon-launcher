@@ -335,11 +335,39 @@ test('two windows in a call hear and see each other, and find each other again',
   expect(((await o[1].calls()).find(c => c.cmd === 'call_caption')!.args as { sound: string }).sound.length).toBeGreaterThan(16_000);
   await cap.click();
   await expect(b.locator('.caps')).toHaveCount(0);
+  // with Luna it is kept, person by person; the other side is told for as long as that goes on
+  await expect(a.locator('.wrt')).toHaveCount(0);
+  await b.getByRole('button', { name: 'What was said' }).click();
+  await expect(b.locator('.spoken .sp')).toHaveText(/^Serra.*Merhaba, geliyor musun\?$/);
+  await b.getByRole('button', { name: 'Start writing' }).click();
+  await expect(a.locator('.wrt')).toHaveText('Writing it down · Elif');
+  await expect(b.locator('.wrt')).toHaveText('Writing it down · You');
+  await b.waitForTimeout(500);
+  await a.getByRole('button', { name: 'Horn' }).click();
+  const put = async () => (await o[1].calls()).filter(c => c.cmd === 'meet_said').map(c => c.args as { at: number; title: string; who: string; text: string; from: number; to: number });
+  await expect.poll(async () => (await put()).filter(x => x.who === 'Serra').length, { timeout: 8000 }).toBe(1);
+  const kept = (await put()).find(x => x.who === 'Serra')!;
+  expect([kept.title, kept.text, kept.to - kept.from > 250, kept.at <= kept.from]).toEqual(['Serra', 'Merhaba, geliyor musun?', true, true]);
+  await b.screenshot({ path: test.info().outputPath('spoken.png') });
+  await b.getByRole('button', { name: 'Stop writing' }).click();
+  await expect(a.locator('.wrt')).toHaveCount(0);
+  await b.getByRole('button', { name: 'What was said' }).click();
   await b.waitForTimeout(600);
   expect(await silent(2500)).toBe(0);
   await a.getByRole('button', { name: 'Ding' }).click();
   await a.keyboard.press('Escape');
   await expect(a.locator('.board')).toHaveCount(0);
+  // the companion in the place of the camera goes out as a picture does, and the camera takes its place again
+  await a.locator('.stage').getByRole('button', { name: 'Show your character instead of the camera' }).click();
+  const pal = b.locator('.tile').first().locator('video');
+  await expect.poll(() => pal.evaluate((v: HTMLVideoElement) => v.videoWidth).catch(() => 0), { timeout: 15_000 }).toBeGreaterThan(0);
+  const shot = () => pal.evaluate((v: HTMLVideoElement) => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d')!; x.drawImage(v, 0, 0, 64, 48); return [...x.getImageData(0, 0, 64, 48).data]; });
+  const first = await shot();
+  // something stands there, and it moves
+  expect(Math.max(...first) - Math.min(...first.filter((_, i) => i % 4 < 3))).toBeGreaterThan(80);
+  await expect.poll(async () => { const now = await shot(); return now.reduce((n, v, i) => n + Math.abs(v - first[i]), 0); }).toBeGreaterThan(300);
+  await b.screenshot({ path: test.info().outputPath('figure.png') });
+  await expect(a.locator('.stage').getByRole('button', { name: 'Put the character away' })).toHaveAttribute('aria-pressed', 'true');
   // a camera switched on shows on the other side, moving
   await a.locator('.stage').getByRole('button', { name: 'Turn the camera on' }).click();
   const v = b.locator('.tile').first().locator('video');
@@ -854,6 +882,36 @@ test('the window is arranged while one looks at it, and stays so', async ({ page
   const edge = page.getByRole('separator', { name: 'Width of the list' }), at = (await edge.boundingBox())!;
   await page.mouse.move(at.x + 5, 300); await page.mouse.down(); await page.mouse.move(at.x - 35, 300, { steps: 4 }); await page.mouse.up();
   expect(await page.locator('.side').evaluate(e => Math.round(e.getBoundingClientRect().width))).toBe(308);
+});
+
+test('the memory answers a question with who said what and when, and opens the whole conversation there', async ({ page }) => {
+  const at = new Date(2026, 11, 29, 15, 2).getTime(), hit = (turn: number, who: string, text: string) => ({ id: '1', turn, at: at + turn * 60_000, title: 'Film gecesi', call: true, who, text });
+  const all = { id: '1', at, secs: 1500, title: 'Film gecesi', names: ['Elif', 'Can'], sum: '', no_words: false, call: true, turns: [{ who: 0, from: 0, to: 900, text: 'Salı uyar mı?' }, { who: 1, from: 60_000, to: 61_000, text: 'Cumaya bitiririm.' }] };
+  const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO, meet_list: [{ id: '1', at, secs: 1500, title: 'Film gecesi', people: 2, first: 'Salı uyar mı?', call: true }], meet_find: { near: true, hits: [hit(0, 'Elif', 'Salı uyar mı?'), hit(1, 'Can', 'Cumaya bitiririm.')] }, meet_get: all, meet_ask: 'Can said on Tuesday at 15:03 that it is done by Friday.' }, size: [1180, 760] });
+  await page.getByRole('button', { name: 'Memory' }).first().click();
+  await expect(page.locator('.memc')).toContainText('Film gecesi');
+  await expect(page.locator('.memc')).toContainText('25 min · 2 people');
+  await page.locator('.memq input').fill('what did we say on Tuesday at 4');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.memos')).toContainText('Nothing was said at that hour');
+  await expect(page.locator('.memos h2')).toHaveText('Tuesday, December 29Film gecesi');
+  await expect(page.locator('.memos .sp')).toHaveText([/^Elif.*3:02 PM.*Salı uyar mı\?$/, /^Can.*3:03 PM.*Cumaya bitiririm\.$/]);
+  await page.getByRole('button', { name: 'Tell me briefly' }).click();
+  await expect(page.locator('.memtell')).toHaveText('Can said on Tuesday at 15:03 that it is done by Friday.');
+  await page.screenshot({ path: test.info().outputPath('memory.png') });
+  await page.locator('.memos .sp').nth(1).click();
+  await expect(page.locator('.memos .sp.on')).toContainText('Cumaya bitiririm.');
+  expect((await o.calls()).filter(c => c.cmd === 'meet_ask').map(c => c.args)).toEqual([{ q: 'what did we say on Tuesday at 4' }]);
+  expect(await clear(page)).toEqual([]);
+});
+
+test('without Luna a question to the memory leads there, and what was kept stays to be read', async ({ page }) => {
+  const o = await open(page, 'call', { answers: { call_state: SNAP, call_do: DO, settings_open: null, luna_state: { has: false, maker: false, forever: false, left: 0, tried: false, account: true }, meet_list: [{ id: '1', at: 1767190000000, secs: 60, title: 'Elif', people: 2, first: 'Merhaba', call: true }] }, size: [1180, 760] });
+  await page.getByRole('button', { name: 'Memory' }).first().click();
+  await expect(page.locator('.memc')).toHaveCount(1);
+  await page.locator('.memq input').fill('Elif');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await o.calls()).filter(c => c.cmd === 'settings_open').map(c => c.args)).toEqual([{ page: 'luna' }]);
 });
 
 test('in pieces the window is no window: each part is told to Windows as glass of its own, and it is one whole again when that is chosen', async ({ page }) => {

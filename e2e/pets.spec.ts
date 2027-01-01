@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
 // The pet's studio in Settings, and what the pet asks on the taskbar.
 import { test, expect, open, toPage, SETTINGS } from './tauri';
 
 const HABIT = { key: 'app:MoonNotes|song:A – B', kind: 'song', what: 'A – B', after: 'app:MoonNotes'.slice(4), days: 4, state: 'ask' };
+
+/** As pet_bring answers (src-tauri/src/pet.rs). */
+const filed = (name: string, b: Buffer) => { const head = Buffer.from(JSON.stringify([[name.split(/[\\/]/).pop(), b.length]])), n = Buffer.alloc(4); n.writeUInt32LE(head.length); return { __file: Buffer.concat([n, head, b]).toString('base64') }; };
 
 test('a pet is put together, named and lives on', async ({ page }) => {
   const app = await open(page, 'settings', { size: [1100, 1000], answers: { pack_save_local: { id: 'mochi-pet', name: 'Mochi (pet)' }, routine_list: { on: true, list: [HABIT] } } });
@@ -65,7 +69,8 @@ test('the 3D character is dressed in the studio and stands on the taskbar', asyn
   await st.getByRole('radio', { name: 'Girl' }).click(); await st.getByLabel('Lining #7fb069').click();
   if (process.env.SHOTS) { await page.waitForTimeout(2800); await st.screenshot({ path: 'test-results/look/figstudio.png' }); }
   // a file that is no figure is refused in words
-  await st.locator('input[type=file]').setInputFiles({ name: 'x.vrm', mimeType: 'model/gltf-binary', buffer: Buffer.from('not a figure at all') });
+  await app.answer('pet_bring', filed('x.vrm', Buffer.from('not a figure at all')));
+  await st.getByRole('button', { name: 'Add an FBX, VRM or GLB' }).click();
   await expect(st.getByRole('alert')).toContainText('no human skeleton');
   await st.getByRole('button', { name: 'This one is mine' }).click();
   type Kept = { pack: { pet: { recipe: Record<string, unknown>; moods: Record<string, { frames: string[] }> } } };
@@ -117,6 +122,15 @@ test('the setup says that a companion comes with Luna', async ({ page }) => {
   if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/ob-pet-luna.png' });
 });
 
+test('a 3D character dropped on the settings opens the studio with it', async ({ page }) => {
+  const app = await open(page, 'settings', { size: [1100, 1000], answers: { pet_bring: { __err: 'big' } } });
+  await toPage(page, 'Appearance');
+  await expect(page.getByRole('button', { name: 'Pet studio' })).toBeVisible();
+  await app.emit('tauri://drag-drop', { paths: ['C:\\rin.fbx'], position: { x: 1, y: 1 } });
+  await expect(page.locator('.figstudio').getByRole('alert')).toContainText('too large');
+  expect((await app.calls()).filter(c => c.cmd === 'pet_bring').map(c => c.args)).toEqual([{ path: 'C:\\rin.fbx' }]);
+});
+
 // FIGURE=<a VRM of one's own> npx playwright test pets -g "own VRM"
 test('a figure of one’s own VRM moves in', async ({ page }) => {
   const file = process.env.FIGURE; test.skip(!file, 'needs a VRM file');
@@ -125,7 +139,8 @@ test('a figure of one’s own VRM moves in', async ({ page }) => {
   await page.getByRole('button', { name: 'Pet studio' }).click();
   await page.getByRole('tab', { name: '3D character' }).click();
   const st = page.locator('.figstudio');
-  await st.locator('input[type=file]').setInputFiles(file!);
+  await app.answer('pet_bring', filed(file!, readFileSync(file!)));
+  await st.getByRole('button', { name: 'Add an FBX, VRM or GLB' }).click();
   await expect(st.getByRole('button', { name: 'Back to our character' })).toBeVisible({ timeout: 15000 });
   await expect(st.locator('canvas')).toBeVisible(); await expect(st.getByRole('alert')).toHaveCount(0);
   await page.waitForTimeout(3000); await st.screenshot({ path: `test-results/look/${file!.split(/[\\/]/).pop()}.png` });

@@ -1,3 +1,4 @@
+import { isFigure } from '../pet/body/bring';
 import { useEffect, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { on, packs, type Pack, type PackInfo, type Settings } from '../ui/bridge';
@@ -67,8 +68,8 @@ export function PacksCard({ L, s, list, theme, look, pickTheme, pickPet, flash }
       else if (p.type === 'leave') setDrag(false);
       else if (p.type === 'drop') {
         setDrag(false);
-        // (a picture may be a card: sharecard.tsx looks into it)
-        if (p.paths.every(x => /\.(png|jpe?g|webp|bmp)$/i.test(x))) return;
+        // (a picture may be a card: sharecard.tsx looks into it; a 3D character is the studio's: petmaker.tsx)
+        if (p.paths.every(x => /\.(png|jpe?g|webp|bmp)$/i.test(x)) || p.paths.some(isFigure)) return;
         const files = p.paths.filter(x => x.toLowerCase().endsWith('.moonpack'));
         if (!files.length) { setErr(T.notPack); return; }
         files.reduce((all, f) => all.then(() => add(f)), Promise.resolve());

@@ -7,6 +7,8 @@
 
 use crate::Lock;
 use serde::Serialize;
+use serde_json::json;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
@@ -14,6 +16,64 @@ use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+
+/// A 3D character and the pictures that lie beside it, for the studio: how long the list is (four bytes), the list ([[name, bytes], …]), and
+/// the files one after another. `path` was dropped on the window; without it the user chooses. Nothing when they chose nothing.
+#[tauri::command]
+pub async fn pet_bring(window: WebviewWindow, path: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let owner = window.hwnd().ok().map(|h| h.0 as isize).unwrap_or(0);
+    let go = move || {
+        let chosen = match path {
+            Some(p) => vec![p],
+            None => crate::dialog::pick_files(owner, &crate::tools::t("3B karakterin: FBX, VRM ya da GLB", "Your 3D character: FBX, VRM or GLB")),
+        };
+        if chosen.is_empty() { Ok(vec![]) } else { brought(&chosen) }
+    };
+    tauri::async_runtime::spawn_blocking(go).await.map_err(|e| e.to_string())?.map(tauri::ipc::Response::new)
+}
+
+const FIGURE: &[&str] = &["fbx", "vrm", "glb"];
+const PICTURE: &[&str] = &["png", "jpg", "jpeg", "webp", "tga"];
+
+fn brought(chosen: &[String]) -> Result<Vec<u8>, String> {
+    let is = |p: &Path, l: &[&str]| p.extension().is_some_and(|e| l.iter().any(|x| e.eq_ignore_ascii_case(x)));
+    let paths: Vec<PathBuf> = chosen.iter().map(PathBuf::from).collect();
+    let main = paths.iter().find(|p| is(p, FIGURE)).ok_or("kind")?;
+    if std::fs::metadata(main).map_err(|e| e.to_string())?.len() > 80 << 20 {
+        return Err("big".into());
+    }
+    let body = std::fs::read(main).map_err(|e| e.to_string())?;
+    let mut beside: Vec<PathBuf> = paths.iter().filter(|p| is(p, PICTURE)).cloned().collect();
+    // an FBX often only names its pictures: they lie beside it or in a folder of their own there
+    if is(main, &["fbx"]) {
+        let here = main.parent().unwrap_or(Path::new(""));
+        let low = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        let all = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().take(2000).map(|e| e.path()).collect::<Vec<_>>();
+        let named = |p: &Path| ["tex", "map", "material", "image"].iter().any(|w| low(p).contains(w)) || low(p).ends_with(".fbm");
+        let mut places = vec![here.to_path_buf()];
+        places.extend(all(here).into_iter().chain(here.parent().map(&all).unwrap_or_default()).filter(|p| named(p) && p.is_dir()));
+        let mut more: Vec<PathBuf> = places.iter().flat_map(|d| all(d)).filter(|p| is(p, PICTURE) && !beside.contains(p)).collect();
+        // those it names come first
+        let text = String::from_utf8_lossy(&body).to_lowercase();
+        more.sort_by_key(|p| !text.contains(&p.file_stem().unwrap_or_default().to_string_lossy().to_lowercase()));
+        beside.extend(more.into_iter().take(60));
+    }
+    let mut list = vec![json!([main.file_name().unwrap_or_default().to_string_lossy(), body.len()])];
+    let (mut files, mut room) = (body, 200usize << 20);
+    for p in beside {
+        let long = std::fs::metadata(&p).map(|m| m.len() as usize).unwrap_or(usize::MAX);
+        if long > room {
+            continue;
+        }
+        if let Ok(b) = std::fs::read(&p) {
+            room = room.saturating_sub(b.len());
+            list.push(json!([p.file_name().unwrap_or_default().to_string_lossy(), b.len()]));
+            files.extend(b);
+        }
+    }
+    let head = serde_json::to_vec(&list).map_err(|e| e.to_string())?;
+    Ok([&(head.len() as u32).to_le_bytes()[..], &head, &files].concat())
+}
 
 pub const LABEL: &str = "pet";
 /// Window size in CSS pixels; the moon itself is smaller, the rest is room for hops,
@@ -392,4 +452,24 @@ pub fn start(app: AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_character_brings_the_pictures_beside_it() {
+        let d = std::env::temp_dir().join(format!("fm-bring-{}", std::process::id()));
+        for (p, b) in [("model/rin.fbx", "..T_Face_D.."), ("model/T_Face_D.png", "face"), ("model/notes.txt", "no"), ("Textures/T_Hair.tga", "hair"), ("other/x.png", "no")] {
+            std::fs::create_dir_all(d.join(p).parent().unwrap()).unwrap();
+            std::fs::write(d.join(p), b).unwrap();
+        }
+        let b = brought(&[d.join("model/rin.fbx").to_string_lossy().into_owned()]).unwrap();
+        let n = u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&b[4..4 + n]).unwrap(), json!([["rin.fbx", 12], ["T_Face_D.png", 4], ["T_Hair.tga", 4]]));
+        assert_eq!(&b[4 + n..], b"..T_Face_D..facehair");
+        assert_eq!(brought(&["C:/x.exe".into()]), Err("kind".into()));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

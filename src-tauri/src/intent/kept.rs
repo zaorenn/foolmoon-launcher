@@ -19,7 +19,7 @@ fn words_of(s: &str) -> Vec<String> {
     norm(s).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && !EMPTY.contains(w)).map(Into::into).collect()
 }
 /// One word in two of its forms: "şifresi" and "şifre", "kitabı" and "kitap".
-fn like(a: &str, b: &str) -> bool {
+pub(in crate::intent) fn like(a: &str, b: &str) -> bool {
     let (n, m) = (a.chars().count(), b.chars().count());
     let same = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
     // (a number is that number and no other)
@@ -50,7 +50,7 @@ fn day_month(m: u32, d: u32, tr: bool) -> String {
     format!("{d} {}", if tr { MONTHS_TR[i] } else { MONTHS_EN[i] })
 }
 /// "bugün 14:05", "3 Aralık 14:05".
-fn when_said(at: u64, today: i64, tr: bool) -> String {
+pub(in crate::intent) fn when_said(at: u64, today: i64, tr: bool) -> String {
     let ms = local_in(None, at as i64);
     let (day, mins) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000) / 60_000);
     let (_, m, d) = civil_from_days(day);

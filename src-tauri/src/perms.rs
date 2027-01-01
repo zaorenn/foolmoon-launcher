@@ -18,7 +18,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ("media", &["media"]),
     ("clipboard", &["clipboard_get", "clipboard_set", "type_text", "selected_text"]),
     ("system", &["system_power", "dark_mode"]),
-    ("messages", &["messages_recent", "send_message"]),
+    ("messages", &["messages_recent", "talks_find", "send_message"]),
     ("commands", &["run_powershell"]),
     ("memory", &["remember", "forget", "learn", "set_persona"]),
     ("code", &["code_search", "read_lines", "patch_file", "project_run", "git_inspect", "git_commit"]),
