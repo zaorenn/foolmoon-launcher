@@ -304,7 +304,7 @@ mod tests {
         files.sort();
         for f in files {
             let b = std::fs::read(&f).unwrap();
-            let x: Vec<f32> = b[44..].chunks_exact(2).map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.).collect();
+            let x: Vec<f32> = b[44..].as_chunks::<2>().0.iter().map(|c| f32::from(i16::from_le_bytes(*c)) / 32768.).collect();
             let name = f.file_stem().unwrap().to_string_lossy().into_owned();
             let (who, what) = name.rsplit_once('-').unwrap();
             let rate = u32::from_le_bytes(b[24..28].try_into().unwrap());

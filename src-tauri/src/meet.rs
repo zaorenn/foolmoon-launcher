@@ -257,7 +257,7 @@ fn read_at(f: &mut std::fs::File, from: usize, to: &mut [i16]) -> usize {
             Ok(k) => n += k,
         }
     }
-    to.iter_mut().zip(b[..n].chunks_exact(2)).for_each(|(t, c)| *t = i16::from_le_bytes([c[0], c[1]]));
+    to.iter_mut().zip(b[..n].as_chunks::<2>().0).for_each(|(t, c)| *t = i16::from_le_bytes(*c));
     n / 2
 }
 
@@ -818,7 +818,7 @@ mod tests {
             let mut b = Vec::new();
             x.chunks(4800).for_each(|c| thin.put(c, &mut b));
             assert_eq!(b.len(), 3200 * 2);
-            b.chunks_exact(2).skip(100).map(|c| (i16::from_le_bytes([c[0], c[1]]) as f32 / 32767.).abs()).fold(0., f32::max)
+            b.as_chunks::<2>().0.iter().skip(100).map(|c| (i16::from_le_bytes(*c) as f32 / 32767.).abs()).fold(0., f32::max)
         };
         assert!(loud(1000.) > 0.95 && loud(3000.) > 0.9, "{} {}", loud(1000.), loud(3000.));
         assert!(loud(12_000.) < 0.05, "{}", loud(12_000.));

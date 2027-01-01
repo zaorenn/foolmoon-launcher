@@ -220,7 +220,8 @@ void main(){
   vec4 f=texture(pic,uv);if(f.a>.01){float y=dot(f.rgb/max(f.a,.01),vec3(.3,.59,.11)),y2=dot(texture(pic,uv+t*1.4).rgb,vec3(.3,.59,.11));vec3 q=f.rgb/max(f.a,.01);col=mix(col,q*(.82+.3*s.x)+(y*f.a-y2)*.5,f.a);a=mix(a,1.,f.a);}
   // its outline, a corner that begins as softly as it ends; off: how far from it, in the card's own pixels. The light runs along it all the way round
   vec2 q0=abs(v)*vec2(${W / 2},${H / 2})-vec2(${W / 2 - 1.5 - 27},${H / 2 - 1.5 - 27}),q1=max(q0,0.);float len=pow(pow(q1.x,2.5)+pow(q1.y,2.5),.4),off=max(q0.x,q0.y)-27.;vec2 out1=vec2(0.,1.);
-  if(len>0.){vec2 slope=pow(q1/len,vec2(1.5));out1=normalize(slope);off=(len-27.)/length(slope);}
+  // (asked of q1: where both are 0, a machine that draws without a graphics card finds len a hair above it, and the card would be black)
+  if(max(q1.x,q1.y)>0.){vec2 slope=pow(q1/len,vec2(1.5));out1=normalize(slope);off=(len-27.)/length(slope);}
   float rim=smoothstep(-2.3,-.5,off)*(.62+.62*dot(out1*sign(v),normalize(L.xy)));col+=rim*mix(.20,.34,is(metal,3.)?1.:0.);a=max(a,smoothstep(-2.3,-.5,off)*.8);
   float line=rnd(vec3(floor(gl_FragCoord.xy*vec2(.045,1.)),1.))-.5;col+=line*(is(metal,1.)?.045:is(metal,2.)?.026:0.)+(rnd(vec3(gl_FragCoord.xy,2.))-.5)*.02;
   // its time is over: the light has gone out of it, what it says can still be read

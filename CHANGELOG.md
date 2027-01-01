@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.5-beta.1
+## 0.9.5-beta.2
 
 ### New
 - A pet of your own (Settings, Appearance, Pet studio): put it together from parts, draw it by hand, or bring a 3D character. A VRM from VRoid Studio works, and so does a GLB or FBX with a skeleton; an FBX may keep its pictures beside it, TGA ones too. The file stays on your PC. Keeping a companion of your own is part of Luna; trying the studio, the Moon Pet and picture packs stay free.

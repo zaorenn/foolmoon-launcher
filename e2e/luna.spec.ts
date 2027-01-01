@@ -242,13 +242,17 @@ test('Luna that was given with a code makes a card like any other, for as long a
 });
 
 test('a card is designed before it is paid for; what opens later can be tried, and only what one may wear is on the profile', async ({ page }) => {
+  test.slow(!!process.env.CI, 'a build machine draws without a graphics card');
   await open(page, 'settings', { size: [1000, 1060], answers: { luna_state: { ...NO, has: true, paid: true, left: 9e6, days: 95, card: '7f3a22c1', first: true }, luna_plans: [], cloud_status: ST } });
   await toPage(page, 'Luna');
   const buy = page.locator('.luna-buy'), shop = page.getByRole('region', { name: 'Design your card' });
   await expect(buy.getByRole('img', { name: 'Luna card, Ada, First supporter, Luna for 3 months' })).toBeVisible();
   await buy.getByRole('button', { name: 'Design your card' }).click();
   const field = shop.getByRole('group', { name: /^On the card/ }), tray = shop.locator('.lc-tray'), tool = async (name: string) => { await shop.getByRole('tab', { name }).click(); b = (await field.boundingBox())!; };
-  await field.scrollIntoViewIfNeeded();
+  // its middle is drawn, also where there is no graphics card
+  await expect.poll(() => field.locator('canvas').evaluate((c: HTMLCanvasElement) => { const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')!; g.drawImage(c, c.width * 0.3, c.height * 0.2, c.width * 0.4, c.height * 0.5, 0, 0, 1, 1); return Math.max(...g.getImageData(0, 0, 1, 1).data.slice(0, 3)); })).toBeGreaterThan(8);
+  // (this brings the tray, which may lie below the window's edge, into view)
+  await tray.getByRole('button', { name: 'Liquid metal', exact: true }).hover();
   let b = (await field.boundingBox())!; const pull = async (from: [number, number], ...to: [number, number][]) => { await page.mouse.move(...from); await page.mouse.down(); for (const p of to) await page.mouse.move(...p, { steps: 5 }); await page.mouse.up(); };
   const on = (x: number, y: number): [number, number] => [b.x + b.width * x, b.y + b.height * y];
   const drop = async (name: string, x: number, y: number) => { const c = (await tray.getByRole('button', { name, exact: true }).boundingBox())!; await pull([c.x + c.width / 2, c.y + 18], on(x, y)); };

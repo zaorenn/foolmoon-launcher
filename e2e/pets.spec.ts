@@ -60,6 +60,7 @@ test('the pet asks, and only a yes does it', async ({ page }) => {
 });
 
 test('the 3D character is dressed in the studio and stands on the taskbar', async ({ page }) => {
+  test.slow(!!process.env.CI, 'a build machine draws without a graphics card');
   const app = await open(page, 'settings', { size: [1100, 1000], answers: { pack_save_local: { id: 'luno-pet', name: 'Luno (pet)' } } });
   await toPage(page, 'Appearance');
   await page.getByRole('button', { name: 'Pet studio' }).click();
@@ -90,6 +91,7 @@ test('the 3D character is dressed in the studio and stands on the taskbar', asyn
 
 const NO = { has: false, maker: false, forever: false, left: 0, tried: false, account: true };
 test('without Luna a companion can be tried, not kept, and what was made waits', async ({ page }) => {
+  test.slow(!!process.env.CI, 'a build machine draws without a graphics card');
   await page.setViewportSize({ width: 1100, height: 1000 });
   const RECIPE = { body: 'chibi' }, SVG = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
   const pack = (recipe?: object) => ({ id: 'p', name: 'P', pet: { name: 'P', faces: 'right', moods: { idle: { frames: [SVG], fps: 1 } }, ...(recipe ? { recipe } : {}) } });

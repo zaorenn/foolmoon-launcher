@@ -263,7 +263,7 @@ test('codes, details and a group that asks', async ({ page }) => {
 const lan = () => Object.values(networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
 
 test('two windows in a call hear and see each other, and find each other again', async () => {
-  test.setTimeout(100_000);
+  test.setTimeout(process.env.CI ? 240_000 : 100_000);
   const ip = lan();
   test.skip(!ip, 'no network here');
   const browser = await chromium.launch({ channel: 'msedge', args: [QUIET, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen'] });
@@ -369,7 +369,7 @@ test('two windows in a call hear and see each other, and find each other again',
   // the companion in the place of the camera goes out as a picture does, and the camera takes its place again
   await a.locator('.stage').getByRole('button', { name: 'Show your character instead of the camera' }).click();
   const pal = b.locator('.tile').first().locator('video');
-  await expect.poll(() => pal.evaluate((v: HTMLVideoElement) => v.videoWidth).catch(() => 0), { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect.poll(() => pal.evaluate((v: HTMLVideoElement) => v.videoWidth).catch(() => 0), { timeout: process.env.CI ? 90_000 : 15_000 }).toBeGreaterThan(0);
   const shot = () => pal.evaluate((v: HTMLVideoElement) => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d')!; x.drawImage(v, 0, 0, 64, 48); return [...x.getImageData(0, 0, 64, 48).data]; });
   const first = await shot();
   // something stands there, and it moves

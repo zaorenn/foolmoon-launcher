@@ -51,7 +51,7 @@ fn brought(chosen: &[String]) -> Result<Vec<u8>, String> {
         let all = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().take(2000).map(|e| e.path()).collect::<Vec<_>>();
         let named = |p: &Path| ["tex", "map", "material", "image"].iter().any(|w| low(p).contains(w)) || low(p).ends_with(".fbm");
         let mut places = vec![here.to_path_buf()];
-        places.extend(all(here).into_iter().chain(here.parent().map(&all).unwrap_or_default()).filter(|p| named(p) && p.is_dir()));
+        places.extend(all(here).into_iter().chain(here.parent().map(all).unwrap_or_default()).filter(|p| named(p) && p.is_dir()));
         let mut more: Vec<PathBuf> = places.iter().flat_map(|d| all(d)).filter(|p| is(p, PICTURE) && !beside.contains(p)).collect();
         // those it names come first
         let text = String::from_utf8_lossy(&body).to_lowercase();

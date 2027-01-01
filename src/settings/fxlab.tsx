@@ -33,7 +33,7 @@ export function Pic({ draw, sound, fx, wide }: { draw: Draw; sound: (t: number) 
       if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
       const a = fx.ink || own('--acc2') || '#e5383b', b = fx.ink2 || fx.ink || own('--acc') || a;
       g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-      of.current(g, w, h, t, ear, { a, b, words: own('--fxink'), ground: own('--fxpill'), font: s.fontFamily });
+      of.current(g, w, h, t, ear, { a, b, words: own('--fxink') || '#efe8da', ground: own('--fxpill') || '#0b0809', font: s.fontFamily });
     };
     paint();
     if (!full) return;

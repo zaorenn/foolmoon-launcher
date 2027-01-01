@@ -92,11 +92,19 @@ export function Card({ card, who, seed, days, first, over, says, moon, back = fa
   useEffect(() => {
     const room = box.current?.closest<HTMLElement>('.lc-light');
     if (!room || !moves) return;
-    const step = () => { n.lean = [0, 1].map(i => n.lean[i] + (n.to[i] - n.lean[i]) * 0.11) as [number, number]; n.show(); n.id = Math.abs(n.to[0] - n.lean[0]) + Math.abs(n.to[1] - n.lean[1]) > 0.003 ? requestAnimationFrame(step) : 0; };
+    // where drawing takes long (no graphics card), the card lies still: the lean is only an ornament
+    let was = 0, took = 0, drawn = 0;
+    const step = (t: number) => {
+      if (was) { took += Math.min(150, t - was); drawn++; } was = t;
+      if (drawn === 10) { if (took > 450) { n.id = 0; stop(); return; } took = drawn = 0; }
+      n.lean = [0, 1].map(i => n.lean[i] + (n.to[i] - n.lean[i]) * 0.11) as [number, number]; n.show(); n.id = Math.abs(n.to[0] - n.lean[0]) + Math.abs(n.to[1] - n.lean[1]) > 0.003 ? requestAnimationFrame(step) : 0;
+      if (!n.id) was = 0;
+    };
     const go = (x: number, y: number) => { n.to = [x, y]; if (!n.id) n.id = requestAnimationFrame(step); };
     const over = (e: globalThis.PointerEvent) => { const r = room.getBoundingClientRect(); go(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); }, out = () => go(-0.22, 0.18);
     room.addEventListener('pointermove', over); room.addEventListener('pointerleave', out);
-    return () => { room.removeEventListener('pointermove', over); room.removeEventListener('pointerleave', out); cancelAnimationFrame(n.id); n.id = 0; };
+    const stop = () => { room.removeEventListener('pointermove', over); room.removeEventListener('pointerleave', out); cancelAnimationFrame(n.id); n.id = 0; };
+    return stop;
   }, [moves, n]);
   const told = [T.card, name, first && T.first, says ?? T.for(days), card.line].filter(Boolean).join(', ');
   return <div className={'lnc' + (over ? ' over' : '')}><div ref={box} className="lc-body" role="img" aria-label={told}><canvas ref={at} />{bad && <p className="lc-plain"><b>{name || 'Luna'}</b><span>{says ?? T.for(days)}</span></p>}</div></div>;
@@ -193,7 +201,7 @@ export function Bench({ held, set, has, back }: { held: Held; set: (p: Partial<L
       // (a cloth is rubbed with while it is held)
       if (tool === 'rub' && w.over === 'card') { setRub(chip.id as keyof typeof RUBS); rubbed(chip.id as keyof typeof RUBS, Math.hypot(e.movementX, e.movementY)); }
     },
-    onPointerUp: (e: PointerEvent) => { const el = e.currentTarget as HTMLElement; delete el.dataset.from; if (!hold) return; const w = where(e); setHold(null); last.current[tool] = chip; if (tool === 'rub') return settle(); if (w.over === 'card') chip.put(w.spot); else if (w.over === 'light' && chip.beside) chip.put(null); },
+    onPointerUp: (e: PointerEvent) => { const el = e.currentTarget as HTMLElement, held = el.dataset.from; delete el.dataset.from; if (!held || !pulled.current) return; const w = where(e); setHold(null); last.current[tool] = chip; if (tool === 'rub') return settle(); if (w.over === 'card') chip.put(w.spot); else if (w.over === 'light' && chip.beside) chip.put(null); },
     onPointerCancel: (e: PointerEvent) => { delete (e.currentTarget as HTMLElement).dataset.from; setHold(null); setDraft(null); },
     onClick: () => { if (pulled.current) { pulled.current = false; return; } if (back) return; last.current[tool] = chip; chip.put(tool === 'things' ? [round(0.3 + Math.random() * 0.4), round(0.35 + Math.random() * 0.3)] : [0.5, 0.5]); },
   });
