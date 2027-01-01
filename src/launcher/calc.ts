@@ -41,6 +41,8 @@ export function calc(src: string, lang: 'tr' | 'en' = 'tr'): number | null {
   // a date, a phone number or a code is looked for, not worked out: 2024-01-01 is not 2022,
   // 555-123-4567 no sum and 12/05/2026 a day
   const s = src.trim();
+  // a page of numbers that was pasted is no sum; reading it held the window for seconds
+  if (s.length > 400) return null;
   if (/^\d+(?:-\d+)+$/.test(s) && (s.split('-').length > 2 || /-0\d/.test(s))) return null;
   if (/^\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})$/.test(s)) return null;
   const of = /^\s*(.+?)\s*%\s*of\s+(.+?)\s*$/i.exec(src) ?? /^\s*%\s*(.+?)\s+of\s+(.+?)\s*$/i.exec(src)

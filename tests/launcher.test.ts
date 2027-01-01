@@ -233,3 +233,8 @@ test('another base, heights, two units at once, a city by itself and big numbers
   assert.equal(convert('5 roma', 'tr'), null);
   assert.deepEqual([calc('%18 250'), calc('18% 250', 'en'), calc('3 bin * 2'), calc('12 milyon / 2 milyon'), calc('2 million / 4', 'en'), calc('3 bin + 1', 'en')], [45, 45, 6000, 6, 500000, null]);
 });
+test('a pasted page of numbers does not hold the window', () => {
+  const t = performance.now();
+  for (const s of ['9'.repeat(80_000), '1 '.repeat(20_000)]) for (const l of ['tr', 'en'] as const) assert.deepEqual([calc(s, l), convert(s, l), devTool(s, l)], [null, null, null]);
+  assert.ok(performance.now() - t < 1500);
+});

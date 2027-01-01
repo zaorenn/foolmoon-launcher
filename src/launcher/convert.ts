@@ -233,7 +233,7 @@ function times(q: string, lang: string): Conv | null {
 
 export function convert(q: string, lang: 'tr' | 'en'): Conv | null {
   const s = q.trim();
-  if (s.length < 3) return null;
+  if (s.length < 3 || s.length > 400) return null;
   LANG = lang;
   // whatever is typed, the launcher must not fall over on a conversion
   try {
