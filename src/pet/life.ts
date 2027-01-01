@@ -21,3 +21,5 @@ export function whatNext(temper: Temper, may: { walk: boolean; music: boolean },
   const all: Trick[] = may.music ? ['dance', 'sing', 'wiggle'] : TRICKS[temper];
   return { doing, trick: all[Math.floor(rnd() * all.length)] };
 }
+/** The first day of the year, which it says something about. */
+export const newYear = (d = new Date()) => d.getMonth() === 0 && d.getDate() === 1;

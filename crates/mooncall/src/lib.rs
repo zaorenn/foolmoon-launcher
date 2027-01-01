@@ -249,7 +249,8 @@ fn endpoint(key: SecretKey, alpns: Vec<Vec<u8>>, mode: RelayMode, hide: bool) ->
         b.clear_ip_transports()
     } else {
         // PCs in the same network find each other without any server
-        b.address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder().service_name("mooncall"))
+        // (left alone it calls into the network every 0.7 s, all day, for friends who are found within seconds all the same)
+        b.address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder().service_name("mooncall").discovery_cadence(Duration::from_secs(5)))
     }
 }
 

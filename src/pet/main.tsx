@@ -13,7 +13,7 @@ import { useAnim } from '../ui/anim';
 import { watchLook } from '../ui/look';
 import { figureOf } from './body/figure';
 import { TRICKS, sound, trickMs, type Trick } from './made';
-import { whatNext } from './life';
+import { newYear, whatNext } from './life';
 import { bondOf, meet } from './bond';
 import * as i18n from '../i18n/pet/main';
 
@@ -232,8 +232,8 @@ function Pet() {
   useEffect(() => {
     const h = new Date().getHours();
     const was = bondOf(), b = meet();
-    const word = b.days !== was.days && [7, 30, 100, 365].includes(b.days) ? T.days(b.days) : h >= 5 && h < 11 ? T.morning : pick(T.hello);
-    setTimeout(() => { say(word, 3200); play(b.days !== was.days ? 'cheer' : 'wave'); }, 900);
+    const word = b.days !== was.days && [7, 30, 100, 365].includes(b.days) ? T.days(b.days) : newYear() ? T.newYear : h >= 5 && h < 11 ? T.morning : pick(T.hello);
+    setTimeout(() => { say(word, 3200); play(b.days !== was.days || newYear() ? 'cheer' : 'wave'); }, 900);
   }, [say, play]);
   // Blinking, while someone is there to see it.
   useEffect(() => {
@@ -349,6 +349,7 @@ function Pet() {
           if (Math.random() < 0.15) say(T.lines[4](phaseName(L), clock()));
         } else if (doing === 'hop' || (doing === 'trick' && !packPet?.recipe)) { setMood('hop'); setTimeout(settle, 700); }
         else if (doing === 'trick') play(k!);
+        else if (doing === 'chat' && newYear() && Math.random() < 0.5) { say(T.newYear, 4200); play('cheer'); }
         else if (doing === 'chat') say(pick(own.current.length ? own.current : T.tempers[temper]), own.current.length ? 4200 : 2600);
         else if (doing === 'look') { setMood('look'); setTimeout(settle, 2200); }
         else if (doing === 'sit') { setMood('sit'); setTimeout(settle, rand(4000, 9000)); }
