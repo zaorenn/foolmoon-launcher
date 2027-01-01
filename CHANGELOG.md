@@ -25,6 +25,7 @@
 ### Fixed
 - Answering from a notification never types into another app.
 - The dock is found in every Windows session, and the tray's icons come back after an update.
+- Windows' own taskbar comes back by itself when MoonFiles' taskbar and the small program that watches over it are both gone.
 - A click above the pet closes its menu.
 - The parts and tricks in the pet studio have their names in Turkish too.
 

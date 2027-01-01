@@ -615,6 +615,7 @@ fn stage(app: &AppHandle, what: &str) {
                 doze::time_it(app);
             }
             // the same with no other page there: the browser itself starts anew each time
+            "taskbar" => winshell::mind_taskbar(),
             "cold" => {
                 let _ = app.get_webview_window("notch").map(|w| w.destroy());
                 nap::time_it(app);
@@ -779,6 +780,7 @@ pub fn run() {
             quiet::refresh();
             shelf::watch(handle.clone());
             winshell::watch(handle.clone());
+            winshell::mind_taskbar();
             notch::watch_downloads(handle.clone());
             notch::watch_spaces(handle.clone());
             media::start(handle.clone());

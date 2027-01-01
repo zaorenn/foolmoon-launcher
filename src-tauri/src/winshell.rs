@@ -987,6 +987,40 @@ pub fn watch(app: tauri::AppHandle) {
     }
 }
 
+/// The dock that wrote down that it hid Windows' taskbar (MoonFiles' `shell-state.json`), when that still stands.
+fn hid_taskbar(state: &str) -> Option<u32> {
+    serde_json::from_str::<serde_json::Value>(state).ok()?["hidden_taskbar"]["host_pid"].as_u64().and_then(|p| u32::try_from(p).ok()).filter(|p| *p != 0)
+}
+
+/// Windows' taskbar is hidden while MoonFiles' stands in for it. When the dock dies its guard shows Windows' again, and when the guard
+/// dies the dock starts another; with both gone at once nobody did, and the screen stayed without a taskbar. So FoolMoon looks now and
+/// then (one window, unless it is hidden) and starts a guard for the dock that is gone: it puts back everything that dock changed.
+pub fn mind_taskbar() {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsWindowVisible};
+    let _ = std::thread::Builder::new().name("foolmoon-taskbar".into()).spawn(|| {
+        let mut gone = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            let hidden = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.is_ok_and(|h| !unsafe { IsWindowVisible(h) }.as_bool());
+            let Some(dir) = hidden.then(moonfiles_settings_path).flatten().and_then(|p| p.parent().map(Path::to_path_buf)) else {
+                gone = None;
+                continue;
+            };
+            let host = std::fs::read_to_string(dir.join("shell-state.json")).ok().and_then(|s| hid_taskbar(&s));
+            let lost = host.filter(|pid| !crate::procs::exe_path(*pid).is_some_and(|e| e.to_ascii_lowercase().ends_with("moonfiles.exe")) && !crate::procs::processes().iter().any(|p| p.exe.eq_ignore_ascii_case(GUARD_FILE)));
+            // seen twice: one that is being updated or started again is there by then
+            if lost.is_some() && lost == gone {
+                if let (Some(guard), Some(pid)) = (guard_path(), lost) {
+                    crate::logs::write("foolmoon", "MoonFiles' taskbar and its guard are both gone: Windows' is shown again");
+                    let _ = std::process::Command::new(guard).args(["--beside-guard", &pid.to_string(), "--state-dir"]).arg(&dir).spawn();
+                }
+            }
+            gone = lost;
+        }
+    });
+}
+
 /// Whether the dock stands in for the taskbar.
 pub fn dock_on() -> bool {
     read_dock().enabled
@@ -1241,6 +1275,14 @@ pub async fn winshell_restore_windows() -> Result<WinShellStatus, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hidden_taskbar_is_known_by_who_hid_it() {
+        assert_eq!(hid_taskbar(r#"{"pending_restore":true,"hidden_taskbar":{"host_pid":26416,"windows":[]}}"#), Some(26416));
+        for none in ["", "{}", r#"{"hidden_taskbar":null}"#, r#"{"hidden_taskbar":{"host_pid":0}}"#] {
+            assert_eq!(hid_taskbar(none), None, "{none}");
+        }
+    }
 
     #[test]
     fn upserts_toml_values_without_breaking_comments_or_sections() {
