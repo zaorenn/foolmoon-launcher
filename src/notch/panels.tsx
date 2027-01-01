@@ -187,6 +187,17 @@ export function useAwake(): [Awake, (on: boolean) => void] {
   }, []);
   return [a, v => { invoke<Awake>('awake_set', { minutes: v ? 0 : null }).then(setA, () => {}); }];
 }
+/** Which programs use the microphone or the camera right now (src-tauri/src/uses.rs). */
+export type Uses = { name: string; mic: boolean; cam: boolean }[];
+export function useUses() {
+  const [u, setU] = useKept<Uses>('uses', []);
+  useEffect(() => {
+    invoke<Uses | null>('uses_now').then(l => setU(l ?? []), () => {});
+    const un = onEvent<Uses>('uses', setU);
+    return () => { un.then(f => f()); };
+  }, []);
+  return u;
+}
 export type Awake = { on: boolean; until: number };
 
 type QuickState = { volume: number; muted: boolean; darkMode: boolean };

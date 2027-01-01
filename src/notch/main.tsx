@@ -41,7 +41,7 @@ import { useDragOut } from './dragout';
 import { LoadsPanel } from './loads';
 import { T as PALS } from '../i18n/notch/friends';
 import { InboxPanel, MsgCard, useAnswer, useInbox, usePhone } from './inbox';
-import { ClipPanel, FocusPanel, type DaySum, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useAwake, useStats, useWeather, type Panel } from './panels';
+import { ClipPanel, FocusPanel, type DaySum, panelsOf, Shelf, SysPanel, Weather, WeatherChip, warmTabs, useShelf, useAwake, useStats, useUses, useWeather, type Panel } from './panels';
 import { PetFace, useBlink, type Mood } from '../pet/face';
 import { PackPet, sharePet, usePetPack } from '../pet/pack';
 import { useAnim } from '../ui/anim';
@@ -1367,7 +1367,7 @@ function Notch() {
   const [board, setBoard] = useState<{ at?: Panel } | null>(null);
   useEffect(() => { if (mode === 'idle') setBoard(null); }, [mode]);
   const pagerOn = !petNear && (mode === 'peek' || mode === 'music' || (mode === 'shelf' && shelf.over === null) || mode === 'weather' || mode === 'sys' || mode === 'clip' || mode === 'focus' || mode === 'inbox' || mode === 'friends' || mode === 'loads' || (mode === 'agent' && opens));
-  const [awake, setAwake] = useAwake();
+  const [awake, setAwake] = useAwake(), uses = useUses();
   const boardOn = pagerOn && board && <TabBoard key={board.at ?? ''} look={look} at={board.at} close={() => setBoard(null)} />;
   const pager = pagerOn && <Pager look={look} arrange={at => setBoard(b => (b && !at ? null : { at }))} panel={pan ?? 'now'} list={list} music={!!card} count={shelf.items.length} fresh={news.fresh} waves={pals.reduce((n, p) => n + p.unread + p.fresh, 0)} busy={ph !== 'idle' && ph !== 'done' && ph !== 'failed'} keys={kb} side={sideTabs ? sideShape : false} top={topTabs} pick={goTo} />;
   const toggleEars = (e: React.MouseEvent) => { e.stopPropagation(); setEars(!ears); invoke<boolean>('wake_toggle').then(setEars, () => setEars(ears)); };
@@ -1515,6 +1515,7 @@ function Notch() {
             {live && !petNear && (mode === 'peek'
               ? <button className="liveb" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i />{T.liveSees}</button>
               : <button className="livedot" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveSees + ' · ' + T.liveOff} aria-label={T.liveOff}><i /></button>)}
+            {!petNear && uses.map(u => { const say = (u.cam && u.mic ? T.usesBoth : u.cam ? T.usesCam : T.usesMic)(u.name); return <button key={u.name} className={'usesb' + (u.cam ? ' cam' : '')} onClick={e => { e.stopPropagation(); api.open(`ms-settings:privacy-${u.cam ? 'webcam' : 'microphone'}`); }} title={say} aria-label={say}><Ic n={u.cam ? 'cam' : 'mic'} sw={2} size={12} /><span className={mode === 'peek' ? '' : 'soon'}>{u.name}</span></button>; }).slice(0, 2)}
             {awake.on && !petNear && <button className="cupm" onClick={e => { e.stopPropagation(); setAwake(false); }} title={T.awakeTip} aria-label={T.awakeTip}><Ic n="cup" sw={2} size={12} /></button>}
             <AnimatePresence initial={false}>
               {mode === 'peek' && !petNear && (

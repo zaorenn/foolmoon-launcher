@@ -114,6 +114,7 @@ mod updater;
 mod tts;
 mod vcrt;
 mod undo;
+mod uses;
 mod vault;
 mod veil;
 mod res;
@@ -769,6 +770,7 @@ pub fn run() {
             });
             notch::start(handle.clone());
             awake::init(handle.clone());
+            uses::start(handle.clone());
             desks::init(handle.clone());
             waits::init(handle.clone());
             day::init(handle.clone());
@@ -870,7 +872,7 @@ pub fn run() {
             cmd::playback::player_sign_in, cmd::playback::player_captions, cmd::playback::player_close,
             cmd::playback::youtube_search, cmd::playback::youtube_thumb, cmd::playback::youtube_play_now,
             cmd::notch_pet::pet_undock, cmd::notch_pet::notch_place, cmd::notch_pet::pet_hit, cmd::notch_pet::pet_walk, cmd::notch_pet::pet_stop,
-            pet::pet_bring, cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::pet_share, petmind::petmind_get, petmind::petmind_set, petmind::petmind_forget, petmind::petmind_lines, petmind::petmind_talk, petmind::petmind_write, routine::routine_do, routine::routine_list, routine::routine_set, cmd::notch_pet::packs_list,
+            pet::pet_bring, cmd::notch_pet::pet_spot, cmd::notch_pet::pet_show, cmd::notch_pet::pet_home, cmd::notch_pet::pet_action, cmd::notch_pet::pet_share, uses::uses_now, petmind::petmind_get, petmind::petmind_set, petmind::petmind_forget, petmind::petmind_lines, petmind::petmind_talk, petmind::petmind_write, routine::routine_do, routine::routine_list, routine::routine_set, cmd::notch_pet::packs_list,
             cmd::notch_pet::pack_get, cmd::notch_pet::pack_import, cmd::notch_pet::pack_remove, cmd::notch_pet::pack_export,
             cmd::notch_pet::pack_save_local, cmd::notch_pet::pack_share_encode, cmd::notch_pet::pack_share_import, cmd::notch_pet::theme_sync_write, cmd::notch_pet::theme_app_write, cmd::notch_pet::theme_app_list,
             taskbar::taskbar_set, taskbar::taskbar_click, taskbar::taskbar_focus, taskbar::taskbar_close, taskbar::taskbar_start, taskbar::taskbar_tray, taskbar::taskbar_panel, taskbar::taskbar_more, taskbar::taskbar_icon, cmd::notch_pet::notch_isles, cmd::notch_pet::notch_hit, cmd::notch_pet::notch_beside, cmd::notch_pet::notch_glass, cmd::notch_pet::notch_glass_at, cmd::notch_pet::notch_opened, cmd::notch_pet::notch_focus, cmd::notch_pet::notch_leave,

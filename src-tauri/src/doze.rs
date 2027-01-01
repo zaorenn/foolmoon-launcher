@@ -18,7 +18,7 @@ const WAKES: &[&str] = &[
 const WAITS: &[&str] = &[
     "agents-changed", "barge-in", "call-talks", "chats-changed", "day", "dict-level", "dict-text", "flow", "fm-tour", "focus-kind", "friends", "game", "hog", "inbox", "liquid", "loads", "luna",
     "luna-model", "lyricbox", "media", "media-caption", "media-cover", "message-gone", "notch-front", "notch-fs", "notch-hover", "notices", "phone", "power", "replay", "sound-level", "space-changed",
-    "talk-ask", "talk-end", "tasks", "timers", "tray-icons", "tts-end", "tts-start", "update-status", "wait-off", "waits",
+    "talk-ask", "talk-end", "tasks", "timers", "tray-icons", "tts-end", "tts-start", "update-status", "uses", "wait-off", "waits",
 ];
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]

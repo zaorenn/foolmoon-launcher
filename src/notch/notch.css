@@ -448,6 +448,14 @@
 .liveb:hover{box-shadow:var(--raise-2)}
 .liveb i,.livedot i{width:6px;height:6px;border-radius:50%;background:var(--ok);animation:talkp 1.4s var(--beat) infinite;will-change:transform,opacity}
 .livedot{display:grid;place-items:center;width:16px;height:16px;margin:0 -4px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;flex:none}
+/* who listens or looks: a colour of its own in every theme, as on a phone */
+.usesb{display:flex;align-items:center;gap:4px;height:18px;margin:0 -2px;padding:0 3px;border:0;border-radius:9px;background:none;color:color-mix(in srgb,#ff9f0a 72%,var(--ink));cursor:pointer;flex:none;font:600 11px var(--font)}
+.usesb.cam{color:color-mix(in srgb,#30c46c 72%,var(--ink))}
+.usesb span{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the name is said when it begins, then the sign alone stays */
+.usesb .soon{animation:uses-soon 6s var(--out) both}
+@keyframes uses-soon{0%,92%{max-width:90px;opacity:1}100%{max-width:0;margin-left:-4px;opacity:0}}
+.usesb:hover{background:color-mix(in srgb,currentColor 20%,transparent)}
 .cupm{display:grid;place-items:center;width:18px;height:18px;margin:0 -3px;padding:0;border:0;border-radius:50%;background:none;color:var(--acc2);cursor:pointer;flex:none}
 .cupm:hover{background:color-mix(in srgb,var(--acc) 20%,transparent)}
 .livedot:hover{background:color-mix(in srgb,var(--ok) 20%,transparent)}
