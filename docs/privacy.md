@@ -73,7 +73,8 @@ something you ask for:
   them. Speech is generated on your PC.
 - **Messages** are read from Windows' own record of its notifications, without changing it, only
   when you turn that on: chat apps' messages, and every app's notifications once you allow all of
-  them. The newest 100 are kept in memory, never written to disk, and go only to the model you use
+  them. While that is on, other apps' notifications are also looked through on this PC for a one-time code,
+  and only one that has a code is kept; **One-time codes** in the same place turns it off. The newest 100 are kept in memory, never written to disk, and go only to the model you use
   when you ask MoonAgent about them.
 - **"Hey Moon"** listens on your PC only. Nothing is recorded to disk or sent anywhere.
 - **Only my voice** (Settings ▸ Dictation) learns your voice from four sentences. They stay in memory until it is learned; 385 numbers

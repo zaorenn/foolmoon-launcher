@@ -70,3 +70,19 @@
   .pwrap .pbar{background:Canvas !important;outline:1px solid CanvasText}
   .pwrap .pbar i{background:Highlight !important}
 }
+.lmown,.fastw{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.lmhead{display:flex;align-items:center;gap:12px}
+.lmhead .sp{flex:1}
+.lmhead b{font-size:var(--f3);font-weight:600}
+.lmhead p{margin:3px 0 0}
+.lmown .mrow2 b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lmwhy{min-width:0;font-size:var(--f2);color:var(--ink3);text-align:right}
+.fastw>.btn{align-self:flex-start}
+.fastask{padding:14px 16px}
+.fastask b{display:flex;align-items:center;gap:8px;font-size:var(--f3)}
+.fastask b svg{color:var(--warn)}
+.fastask ul{margin:10px 0 12px;padding-left:18px;font-size:var(--f2);line-height:1.6;color:var(--ink2)}
+.fastbtn{display:flex;gap:8px}
+.lmhead .sw{flex:none}
+.lmown .mrow2 .sp{flex:1}
+.lmown>.note{margin:0}

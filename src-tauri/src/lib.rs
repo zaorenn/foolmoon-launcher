@@ -59,6 +59,7 @@ mod family;
 mod glass;
 mod combos;
 mod keeper;
+mod lmfiles;
 mod keeps;
 mod lens;
 mod liquid;
@@ -66,6 +67,7 @@ mod remake;
 mod slow;
 mod snap;
 mod live;
+mod winrun;
 mod wm;
 mod shell;
 mod winshell;
@@ -848,7 +850,7 @@ pub fn run() {
             cmd::launcher::launcher_typed, nap::launcher_ready, doze::notch_rest, doze::notch_ready, myvoice::myvoice_state, myvoice::myvoice_hear, myvoice::myvoice_stop, myvoice::myvoice_on, myvoice::myvoice_forget, meet::meet_state, meet::meet_said, meet::meet_find, meet::meet_ask, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
             cmd::launcher::apps_list, cmd::launcher::app_icons, cmd::launcher::app_launch, cmd::launcher::apps_refresh, cmd::launcher::type_text,
             cmd::launcher::habits_record, cmd::launcher::habits_snapshot,
-            cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::open_link, cmd::launcher::launcher_hide,
+            cmd::launcher::app_quit, cmd::launcher::app_find, cmd::launcher::open_target, cmd::launcher::win_read, cmd::launcher::win_run, cmd::launcher::open_link, cmd::launcher::launcher_hide,
             cmd::launcher::launcher_look, cmd::launcher::launcher_fit, cmd::launcher::frame_look, cmd::launcher::battery_saver, cmd::launcher::port_owner, cmd::launcher::port_kill, cmd::launcher::focus_noise,
             cmd::launcher::focus_playing, cmd::launcher::play_cue,
             cmd::launcher::cue_file, cmd::launcher::system_run, cmd::launcher::system_state, cmd::launcher::volume_step,
@@ -875,7 +877,7 @@ pub fn run() {
             cmd::agent::notes_list, cmd::agent::note_save, cmd::agent::note_delete, cmd::agent::todos_list, cmd::agent::todo_save,
             cmd::agent::todo_delete, cmd::agent::memory_list, cmd::agent::memory_delete, cmd::agent::memory_clear, cmd::agent::moon_intro,
             cmd::agent::moon_preview,
-            cmd::engines::models_advice, cmd::engines::model_pull, cmd::engines::model_cancel, cmd::engines::resources, cmd::engines::engine_unload, cmd::engines::engines_unload_idle,
+            cmd::engines::models_advice, cmd::engines::model_pull, cmd::engines::engine_get, cmd::engines::engine_fast, cmd::engines::model_cancel, cmd::engines::resources, cmd::engines::engine_unload, cmd::engines::engines_unload_idle,
             cmd::engines::model_remove, cmd::engines::models_move, cmd::engines::model_use, cmd::engines::sys_stats, cmd::engines::model_unload,
             cmd::engines::components_list, cmd::engines::component_install, cmd::engines::component_cancel, cmd::engines::component_remove, cmd::engines::components_leftovers, cmd::engines::components_clear,
             cmd::speech::dictation_status, cmd::speech::mic_test, cmd::speech::dictated, cmd::speech::dictated_forget, cmd::speech::tts_speak, cmd::speech::tts_stop, cmd::speech::tts_voices,

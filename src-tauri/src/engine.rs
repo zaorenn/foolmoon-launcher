@@ -21,12 +21,17 @@ pub const KIND: &str = "foolmoon";
 const PORT: u16 = 11480;
 pub const BASE: &str = "http://127.0.0.1:11480/v1";
 const NO_WINDOW: u32 = 0x0800_0000;
-const RELEASES: &str = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10";
+const RELEASES: &str = "https://api.github.com/repos/ggml-org/llama.cpp/releases";
 
 struct Server {
     child: Child,
     model: String,
     ctx: u32,
+    /// It reads 4096 tokens at a time.
+    big: bool,
+    /// It was started for writing fast, whether or not its model can.
+    fast: bool,
+    guesses: bool,
 }
 
 static KEY: OnceLock<String> = OnceLock::new();
@@ -150,29 +155,81 @@ fn stem(m: &Model) -> String {
 fn gguf_in(dir: &Path, m: &Model) -> PathBuf {
     dir.join(format!("{}.gguf", stem(m)))
 }
+/// The same model with the layers that guess ahead: its repo and its size in GB. Only those whose files were looked at.
+pub fn fast_kind(m: &Model) -> Option<(String, f64)> {
+    let gb = match m.id {
+        "qwen3.5:2b" => 1.3,
+        "qwen3.5:4b" => 2.8,
+        "qwen3.5:9b" => 5.9,
+        "qwen3.5:27b" => 17.1,
+        _ => return None,
+    };
+    Some((m.hf.replace("-GGUF", "-MTP-GGUF"), gb))
+}
+/// Kept beside the usual file, so turning fast writing off needs no download.
+fn fast_in(dir: &Path, m: &Model) -> PathBuf {
+    dir.join(format!("{}.fast.gguf", stem(m)))
+}
+/// The file of a model that is used: the fast one while that is wanted, and whichever is here when only one is.
+fn model_in(dir: &Path, m: &Model, fast: bool) -> Option<PathBuf> {
+    let mut l = [gguf_in(dir, m), fast_in(dir, m)];
+    if fast {
+        l.reverse();
+    }
+    l.into_iter().find(|p| p.is_file())
+}
+fn fast_wanted() -> bool {
+    crate::settings::stored().engine_fast
+}
+/// What fast writing needs for a model: "ready", "get" (another file of it has to be downloaded) or "none".
+pub fn fast_state(id: &str) -> &'static str {
+    let m = find(id);
+    let here = match m {
+        Some(m) => model_in(&models_dir(), m, true),
+        None => crate::lmfiles::find(id).filter(|f| f.why.is_empty()).map(|f| f.path),
+    };
+    if here.and_then(|p| crate::lmfiles::head_of(&p)).is_some_and(|h| h.guesses) {
+        "ready"
+    } else if m.is_some_and(|m| fast_kind(m).is_some()) {
+        "get"
+    } else {
+        "none"
+    }
+}
 fn projector_in(dir: &Path, m: &Model) -> PathBuf {
     dir.join(format!("{}.mmproj.gguf", stem(m)))
 }
 
 /// The model file is here (the projector is optional: without it the model only reads text).
 pub fn has(m: &Model) -> bool {
-    gguf_in(&models_dir(), m).is_file()
+    model_in(&models_dir(), m, false).is_some()
 }
 
 /// How much of a stopped download of this model is on disk, waiting to be continued (or deleted).
 pub fn partial(m: &Model) -> u64 {
     let dir = models_dir();
-    part_len(&gguf_in(&dir, m)) + part_len(&projector_in(&dir, m))
+    part_len(&gguf_in(&dir, m)) + part_len(&fast_in(&dir, m)) + part_len(&projector_in(&dir, m))
 }
 
 /// The model takes images: its vision projector was downloaded too.
 pub fn sees(id: &str) -> bool {
-    find(id).is_some_and(|m| projector_in(&models_dir(), m).is_file())
+    files(id).is_some_and(|(_, eyes)| eyes.is_some())
+}
+
+/// The file of a model the engine can run, and the one that lets it see: one of FoolMoon's own, or of LM Studio's where it lies.
+pub fn files(id: &str) -> Option<(PathBuf, Option<PathBuf>)> {
+    match find(id) {
+        Some(m) => {
+            let dir = models_dir();
+            model_in(&dir, m, fast_wanted()).map(|f| (f, Some(projector_in(&dir, m)).filter(|p| p.is_file())))
+        }
+        None => crate::lmfiles::find(id).map(|f| (f.path, f.eyes)),
+    }
 }
 
 pub fn downloaded() -> Vec<&'static Model> {
     let dir = models_dir();
-    CATALOG.iter().filter(|m| gguf_in(&dir, m).is_file()).collect()
+    CATALOG.iter().filter(|m| model_in(&dir, m, false).is_some()).collect()
 }
 
 /// The models being downloaded now.
@@ -180,18 +237,19 @@ pub fn pulling() -> Vec<String> {
     crate::jobs::ids("model:")
 }
 
-/// FoolMoon as a model provider, once a model has been downloaded. It counts as running: the
+/// FoolMoon as a model provider, once a model has been downloaded with it or with LM Studio. It counts as running: the
 /// server is started on demand by [`ensure`].
 pub fn provider() -> Option<crate::moon::Provider> {
-    let list = downloaded();
-    if list.is_empty() {
+    let mut models: Vec<String> = downloaded().iter().map(|m| m.id.to_string()).collect();
+    models.extend(crate::lmfiles::list().into_iter().filter(|f| f.why.is_empty()).map(|f| f.id));
+    if models.is_empty() {
         return None;
     }
     Some(crate::moon::Provider {
         kind: KIND.into(),
         name: "FoolMoon".into(),
         base: BASE.into(),
-        models: list.iter().map(|m| m.id.to_string()).collect(),
+        models,
         running: engine_exe().is_some(),
         installed: true,
     })
@@ -221,29 +279,44 @@ fn hf_sizes(repo: &str) -> Result<Vec<(String, u64)>, String> {
     Ok(v.as_array().map(|a| a.iter().filter_map(|f| Some((f["path"].as_str()?.to_string(), f["size"].as_u64()?))).collect()).unwrap_or_default())
 }
 
-/// The newest llama.cpp build for this PC: Vulkan runs on NVIDIA, AMD and Intel graphics alike.
+const DOWNLOADS: &str = "https://github.com/ggml-org/llama.cpp/releases/download/";
+
+/// The file of a release whose name ends so: its address, its size and its sum.
+fn asset_in(rel: &Value, want: &str) -> Option<(String, u64, Option<String>)> {
+    let a = rel["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.starts_with("llama-") && n.ends_with(want)))?;
+    let url = a["browser_download_url"].as_str().filter(|u| u.starts_with(DOWNLOADS))?;
+    Some((url.to_string(), a["size"].as_u64().unwrap_or(0), a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string)))
+}
+
+/// The stable llama.cpp build for this PC: Vulkan runs on NVIDIA, AMD and Intel graphics alike.
 fn engine_asset() -> Result<(String, u64, Option<String>), String> {
     let gpu = crate::models::pc().vram_mb > 0;
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
     let want = format!("-bin-win-{}-{arch}.zip", if gpu { "vulkan" } else { "cpu" });
-    let mut r = http().get(RELEASES).header("User-Agent", "FoolMoon").header("Accept", "application/vnd.github+json").call().map_err(crate::tools::unreached)?;
-    if r.status().as_u16() != 200 {
+    let ask = |at: &str| -> Result<Value, String> {
+        let mut r = http().get(&format!("{RELEASES}{at}")).header("User-Agent", "FoolMoon").header("Accept", "application/vnd.github+json").call().map_err(crate::tools::unreached)?;
         let code = r.status().as_u16();
-        return Err(crate::tools::t(&format!("GitHub isteği geri çevirdi (HTTP {code})."), &format!("GitHub turned the request down (HTTP {code}).")));
+        if code != 200 {
+            return Err(crate::tools::t(&format!("GitHub isteği geri çevirdi (HTTP {code})."), &format!("GitHub turned the request down (HTTP {code}).")));
+        }
+        r.body_mut().read_json().map_err(|e| e.to_string())
+    };
+    // the stable release names the build it is in a small file of its own; the builds themselves are all marked as early ones
+    let latest = ask("/latest")?;
+    if let Some(a) = asset_in(&latest, &want) {
+        return Ok(a);
     }
-    let rels: Value = r.body_mut().read_json().map_err(|e| e.to_string())?;
-    for rel in rels.as_array().into_iter().flatten() {
-        if rel["draft"].as_bool() == Some(true) || rel["prerelease"].as_bool() == Some(true) {
-            continue;
+    let note = latest["assets"].as_array().into_iter().flatten().find(|a| a["name"] == "nightly-tag.txt").and_then(|a| a["browser_download_url"].as_str()).filter(|u| u.starts_with(DOWNLOADS));
+    let tag = note.and_then(|u| http().get(u).header("User-Agent", "FoolMoon").call().ok()?.body_mut().read_to_string().ok()).unwrap_or_default();
+    let tag = tag.trim();
+    if tag.strip_prefix('b').is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) {
+        if let Some(a) = ask(&format!("/tags/{tag}")).ok().and_then(|r| asset_in(&r, &want)) {
+            return Ok(a);
         }
-        for a in rel["assets"].as_array().into_iter().flatten() {
-            let name = a["name"].as_str().unwrap_or("");
-            let url = a["browser_download_url"].as_str().unwrap_or("");
-            if name.starts_with("llama-") && name.ends_with(&want) && url.starts_with("https://github.com/ggml-org/llama.cpp/releases/download/") {
-                let sum = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string);
-                return Ok((url.to_string(), a["size"].as_u64().unwrap_or(0), sum));
-            }
-        }
+    }
+    let rels = ask("?per_page=10")?;
+    if let Some(a) = rels.as_array().into_iter().flatten().find_map(|r| asset_in(r, &want)) {
+        return Ok(a);
     }
     Err("llama.cpp build not found".into())
 }
@@ -274,6 +347,28 @@ pub fn pull(id: &str) -> Result<(), String> {
     r
 }
 
+/// The engine alone, for models that are here already; told as the download of a model called "engine". Takes its place when it is newer.
+pub fn pull_engine() -> Result<(), String> {
+    let Some(job) = crate::jobs::start("model:engine", "llama.cpp") else { return Err(crate::tools::t("Motor zaten iniyor.", "The engine is already downloading.")) };
+    let get = || -> Result<(), String> {
+        emit("engine", "engine", 0, 0);
+        let (url, size, sum) = engine_asset()?;
+        std::fs::create_dir_all(crate::tools::bin_dir()).map_err(|e| e.to_string())?;
+        let _engine = ENGINE_DL.guard();
+        let zip = bin().with_extension("zip");
+        crate::components::fetch_verified(&url, &zip, sum.as_deref(), job.flag(), &mut |done, _| emit("engine", "engine", done.min(size), size))?;
+        unpack_engine(&zip)
+    };
+    let r = get();
+    drop(job);
+    match &r {
+        Ok(()) => emit("engine", "success", 1, 1),
+        Err(e) if e == "cancelled" => emit("engine", "cancelled", 0, 0),
+        Err(e) => crate::moon::emit("model-pull", json!({"id": "engine", "status": "error", "error": e, "pct": 0, "done": 0, "total": 0})),
+    }
+    r
+}
+
 fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), String> {
     // Settle the folder now, so the model does not seem to vanish if the drives fill up later.
     let mut s = crate::settings::get();
@@ -283,7 +378,10 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
     }
     let dir = models_dir();
     emit(m.id, "starting", 0, 0);
-    let sizes = hf_sizes(m.hf)?;
+    // with fast writing on, the file that can do it; the projector is the same in both
+    let fast = if fast_wanted() { fast_kind(m).map(|f| f.0) } else { None };
+    let hf = fast.as_deref().unwrap_or(m.hf);
+    let sizes = hf_sizes(hf)?;
     let size_of = |f: &str| sizes.iter().find(|(p, _)| p == f).map(|(_, s)| *s);
     let main = size_of(m.file).ok_or("the model file is missing on Hugging Face")?;
     let proj = if m.sees { size_of(m.mmproj) } else { None };
@@ -296,14 +394,14 @@ fn pull_inner(m: &'static Model, tr: bool, cancel: &AtomicBool) -> Result<(), St
     if let Some((url, size, sum)) = &engine {
         parts.push(("engine", url.clone(), bin().with_extension("zip"), *size, sum.clone()));
     }
-    let gguf = gguf_in(&dir, m);
+    let gguf = if fast.is_some() { fast_in(&dir, m) } else { gguf_in(&dir, m) };
     if !gguf.is_file() {
-        parts.push(("model", format!("https://huggingface.co/{}/resolve/main/{}", m.hf, m.file), gguf.clone(), main, None));
+        parts.push(("model", format!("https://huggingface.co/{hf}/resolve/main/{}", m.file), gguf.clone(), main, None));
     }
     if let Some(size) = proj {
         let p = projector_in(&dir, m);
         if !p.is_file() {
-            parts.push(("vision", format!("https://huggingface.co/{}/resolve/main/{}", m.hf, m.mmproj), p, size, None));
+            parts.push(("vision", format!("https://huggingface.co/{hf}/resolve/main/{}", m.mmproj), p, size, None));
         }
     }
 
@@ -390,7 +488,7 @@ pub fn remove(id: &str) -> Result<(), String> {
         stop();
     }
     let dir = models_dir();
-    for p in [gguf_in(&dir, m), projector_in(&dir, m)] {
+    for p in [gguf_in(&dir, m), fast_in(&dir, m), projector_in(&dir, m)] {
         let _ = std::fs::remove_file(p.with_extension("gguf.part"));
         if p.is_file() {
             std::fs::remove_file(&p).map_err(|e| e.to_string())?;
@@ -414,7 +512,7 @@ pub fn move_to(to: &Path) -> Result<(), String> {
             let p = e.path();
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             // only FoolMoon's own: another program may keep its models in the same folder
-            if !CATALOG.iter().any(|m| gguf_in(&from, m) == p || projector_in(&from, m) == p) {
+            if !CATALOG.iter().any(|m| gguf_in(&from, m) == p || fast_in(&from, m) == p || projector_in(&from, m) == p) {
                 continue;
             }
             let dest = to.join(&name);
@@ -516,6 +614,25 @@ pub fn stop() {
 /// takes, so a 9B model gets 32K on an 8 GB card. A GPU or model it doesn't work with makes the
 /// server stop at start; it is then started without, for the rest of the session.
 static PLAIN_KV: AtomicBool = AtomicBool::new(false);
+/// The big batch did not find room here: the usual one for the rest of the session.
+static SMALL_BATCH: AtomicBool = AtomicBool::new(false);
+
+/// Guessing ahead made the engine stop: not again in this session.
+static NO_GUESS: AtomicBool = AtomicBool::new(false);
+
+/// Whether to write with the model's own guesses. Measured with Qwen3.5 9B wholly on an RTX 4070 Ti SUPER, two words ahead: a talk is
+/// written at 116 tokens a second and not 98, a text given back changed at 179 and not 99, the tools at 171 and not 98; a long text is
+/// read 15% slower. Only for a model that fits the card: nothing else was measured.
+fn guesses(wanted: bool, head: &crate::lmfiles::Head, need_mb: u64, free_mb: u64) -> bool {
+    wanted && head.guesses && free_mb >= need_mb
+}
+
+/// Whether to read a prompt 4096 tokens at a time. Measured with 16 000 tokens on an RTX 4070 Ti SUPER with 9 GB of it left free: a
+/// mixture of experts that does not fit the card (35B-A3B) is read in 6 to 8 s and not in 27 to 35, and writes as fast. One that fits
+/// gains nothing from it, and one without experts got slower (9B: 4.0 s and not 3.1).
+fn big_batch(moe: bool, need_mb: u64, free_mb: u64) -> bool {
+    moe && free_mb > 0 && need_mb > free_mb
+}
 /// The server stopped by itself while loading (rather than timing out or being stopped).
 static DIED: AtomicBool = AtomicBool::new(false);
 
@@ -531,13 +648,17 @@ fn last_log_line() -> String {
 pub fn ensure(id: &str) -> Result<(), String> {
     touch();
     let tr = crate::tools::tr();
-    let dir = models_dir();
-    let m = find(id).filter(|m| gguf_in(&dir, m).is_file()).ok_or_else(|| if tr { format!("{id} indirilmemiş.") } else { format!("{id} is not downloaded.") })?;
+    let (gguf, eyes) = files(id).ok_or_else(|| if tr { format!("{id} indirilmemiş.") } else { format!("{id} is not downloaded.") })?;
     let exe = engine_exe().ok_or_else(|| if tr { "FoolMoon motoru eksik; modeli Ayarlar ▸ MoonAgent’tan yeniden indir.".to_string() } else { "FoolMoon’s engine is missing; download the model again in Settings ▸ MoonAgent.".to_string() })?;
     {
         let mut g = SERVER.guard();
         let ctx = context();
-        let alive = g.as_mut().is_some_and(|s| s.model == id && s.ctx == ctx && matches!(s.child.try_wait(), Ok(None)));
+        let fast = fast_wanted();
+        // it stopped by itself while guessing ahead
+        if g.as_mut().is_some_and(|s| s.guesses && matches!(s.child.try_wait(), Ok(Some(_)))) && !NO_GUESS.swap(true, Ordering::Relaxed) {
+            crate::logs::write("foolmoon", &format!("engine: stopped while guessing ahead ({}); going on without", last_log_line()));
+        }
+        let alive = g.as_mut().is_some_and(|s| s.model == id && s.ctx == ctx && s.fast == fast && matches!(s.child.try_wait(), Ok(None)));
         if !alive {
             if let Some(mut old) = g.take() {
                 let _ = old.child.kill();
@@ -547,17 +668,27 @@ pub fn ensure(id: &str) -> Result<(), String> {
                 return Err(if tr { format!("{PORT} numaralı portu başka bir program kullanıyor; o kapanınca model başlayabilir.") } else { format!("Another program is using port {PORT}; the model can start once it is closed.") });
             }
             let size = |p: PathBuf| std::fs::metadata(p).map(|m| m.len() >> 20).unwrap_or(0);
-            crate::res::room_for_model(size(gguf_in(&dir, m)) + size(projector_in(&dir, m)) + crate::moon::overhead_mb(ctx as u64));
+            let head = crate::lmfiles::head_of(&gguf).unwrap_or_default();
+            let need = size(gguf.clone()) + eyes.clone().map_or(0, size) + crate::moon::overhead_mb(ctx as u64);
+            crate::res::room_for_model(need);
             let log = std::fs::File::create(bin().join("server.log")).map_err(|e| e.to_string())?;
             let mut cmd = Command::new(&exe);
-            cmd.arg("-m").arg(gguf_in(&dir, m)).args(["--host", "127.0.0.1", "--port", &PORT.to_string(), "--api-key", key(), "--alias", id, "-c", &ctx.to_string(), "-np", "1", "--jinja", "--no-webui"]);
+            cmd.arg("-m").arg(&gguf).args(["--host", "127.0.0.1", "--port", &PORT.to_string(), "--api-key", key(), "--alias", id, "-c", &(if head.ctx > 0 { ctx.min(head.ctx) } else { ctx }).to_string(), "-np", "1", "--jinja", "--no-webui"]);
             // a prompt that differs in the middle still reuses what it shares with the last one
             cmd.args(["--cache-reuse", "256"]);
             if !PLAIN_KV.load(Ordering::Relaxed) {
                 cmd.args(["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"]);
             }
-            let proj = projector_in(&dir, m);
-            if proj.is_file() {
+            let free = crate::stats::vram_free_mb().unwrap_or_else(|| crate::models::pc().vram_mb);
+            let big = !SMALL_BATCH.load(Ordering::Relaxed) && big_batch(head.moe(), need, free);
+            let guess = !NO_GUESS.load(Ordering::Relaxed) && guesses(fast, &head, need, free);
+            if guess {
+                cmd.args(["--spec-type", "draft-mtp", "--spec-draft-n-max", "2"]);
+            }
+            if big {
+                cmd.args(["-b", "4096", "-ub", "4096"]);
+            }
+            if let Some(proj) = eyes {
                 cmd.arg("--mmproj").arg(proj);
             }
             if let Some(d) = exe.parent() {
@@ -567,7 +698,7 @@ pub fn ensure(id: &str) -> Result<(), String> {
             cmd.stdin(Stdio::null()).stdout(log).stderr(err).creation_flags(NO_WINDOW);
             let child = cmd.spawn().map_err(|e| e.to_string())?;
             tie_to_app(&child);
-            *g = Some(Server { child, model: id.to_string(), ctx });
+            *g = Some(Server { child, model: id.to_string(), ctx, big, fast, guesses: guess });
         }
     }
     WATCH.call_once(|| {
@@ -580,7 +711,16 @@ pub fn ensure(id: &str) -> Result<(), String> {
         });
     });
     DIED.store(false, Ordering::Relaxed);
+    let (big, guess) = SERVER.guard().as_ref().map_or((false, false), |s| (s.big, s.guesses));
     let r = wait_ready(tr);
+    if r.is_err() && guess && DIED.load(Ordering::Relaxed) && !NO_GUESS.swap(true, Ordering::Relaxed) {
+        crate::logs::write("foolmoon", &format!("engine: {id} did not start guessing ahead ({}); starting it without", last_log_line()));
+        return ensure(id);
+    }
+    if r.is_err() && big && DIED.load(Ordering::Relaxed) && !SMALL_BATCH.swap(true, Ordering::Relaxed) {
+        crate::logs::write("foolmoon", &format!("engine: {id} did not start with the big batch ({}); starting it with the usual one", last_log_line()));
+        return ensure(id);
+    }
     if r.is_err() && DIED.load(Ordering::Relaxed) && !PLAIN_KV.swap(true, Ordering::Relaxed) {
         crate::logs::write("foolmoon", &format!("engine: {id} did not start with the 8-bit KV cache ({}); starting it without", last_log_line()));
         return ensure(id);
@@ -620,6 +760,76 @@ fn wait_ready(tr: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_big_batch_only_for_experts_that_do_not_fit() {
+        assert!(big_batch(true, 16_000, 7_000));
+        assert!(!big_batch(true, 6_000, 7_000), "fits");
+        assert!(!big_batch(false, 16_000, 7_000), "no experts");
+        assert!(!big_batch(true, 16_000, 0), "no graphics card");
+    }
+
+    #[test]
+    fn it_guesses_ahead_only_when_asked_able_and_fitting() {
+        let can = crate::lmfiles::Head { guesses: true, ..Default::default() };
+        assert!(guesses(true, &can, 7_000, 9_000));
+        assert!(!guesses(false, &can, 7_000, 9_000), "not asked for");
+        assert!(!guesses(true, &Default::default(), 7_000, 9_000), "its file cannot");
+        assert!(!guesses(true, &can, 7_000, 6_000), "does not fit");
+    }
+
+    #[test]
+    fn the_fast_file_lies_beside_the_usual_one() {
+        let d = std::env::temp_dir().join(format!("fm-fast-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let m = find("qwen3.5:4b").unwrap();
+        assert_eq!(model_in(&d, m, true), None);
+        std::fs::write(gguf_in(&d, m), b"").unwrap();
+        assert_eq!(model_in(&d, m, true), Some(gguf_in(&d, m)), "until it is downloaded");
+        std::fs::write(fast_in(&d, m), b"").unwrap();
+        assert_eq!((model_in(&d, m, true), model_in(&d, m, false)), (Some(fast_in(&d, m)), Some(gguf_in(&d, m))));
+        assert_eq!(fast_kind(m).unwrap().0, "unsloth/Qwen3.5-4B-MTP-GGUF");
+        assert!(fast_kind(find("qwen3-vl:4b").unwrap()).is_none());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_builds_file_is_found_by_its_end() {
+        let f = |n: &str| json!({"name": n, "size": 5, "digest": "sha256:ab", "browser_download_url": format!("{DOWNLOADS}b1/{n}")});
+        let r = json!({"assets": [f("cudart-llama-bin-win-vulkan-x64.zip"), f("llama-b1-bin-win-cpu-x64.zip"), f("llama-b1-bin-win-vulkan-x64.zip")]});
+        assert_eq!(asset_in(&r, "-bin-win-vulkan-x64.zip"), Some((format!("{DOWNLOADS}b1/llama-b1-bin-win-vulkan-x64.zip"), 5, Some("ab".into()))));
+        assert_eq!(asset_in(&json!({"assets": [{"name": "nightly-tag.txt"}]}), "-bin-win-vulkan-x64.zip"), None);
+    }
+
+    /// Asks GitHub for the build; nothing is downloaded.
+    #[test]
+    #[ignore]
+    fn the_engine_can_be_had_today() {
+        let (url, size, sum) = engine_asset().unwrap();
+        println!("{url} {} MB", size >> 20);
+        assert!(size > 1 << 20 && sum.is_some());
+    }
+
+    /// FM_MODEL: one of LM Studio's, by its name here; the engine has to be in the trial's own folder.
+    #[test]
+    #[ignore]
+    fn a_model_of_lm_studios_answers() {
+        let id = std::env::var("FM_MODEL").unwrap();
+        // FM_FAST: with fast writing, where the model's file can
+        let mut s = crate::settings::stored();
+        s.engine_fast = std::env::var_os("FM_FAST").is_some();
+        s.models_dir = std::env::var("FM_MODELS").unwrap_or_default();
+        crate::settings::put(s);
+        let t = Instant::now();
+        ensure(&id).unwrap();
+        let (big, guess) = SERVER.guard().as_ref().map(|s| (s.big, s.guesses)).unwrap();
+        println!("up in {:?}, big batch {big}, guesses {guess}", t.elapsed());
+        let ask = json!({"model": id, "max_tokens": 30, "messages": [{"role": "user", "content": "Say only: ready"}], "chat_template_kwargs": {"enable_thinking": false}});
+        let v: Value = http().post(&format!("{BASE}/chat/completions")).header("Authorization", &format!("Bearer {}", key())).send_json(ask).unwrap().body_mut().read_json().unwrap();
+        stop();
+        println!("{}", v["choices"][0]["message"]["content"]);
+        assert!(v["choices"][0]["message"]["content"].as_str().is_some_and(|s| s.to_lowercase().contains("ready")));
+    }
 
     #[test]
     fn names_files_per_model() {

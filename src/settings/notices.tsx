@@ -32,6 +32,7 @@ export function NoticesTab({ L, s, save, go }: { L: L10n; s: Settings; save: (s:
       <Field title={T.chats} sub={T.chatsSub}><Toggle on={!!s.msg_watch} onChange={v => save({ ...s, msg_watch: v })} /></Field>
       {/* allowing every app's notifications turns reading on; with reading off it shows as off */}
       <Field title={T.all} sub={T.allSub}><Toggle on={!!s.msg_watch && !!s.msg_all} onChange={v => save({ ...s, msg_all: v, msg_watch: v || !!s.msg_watch })} /></Field>
+      <Field title={T.codes} sub={T.codesSub}><Toggle on={!!s.msg_watch && !s.no_codes} onChange={v => save({ ...s, no_codes: !v, msg_watch: v || !!s.msg_watch })} /></Field>
       <Field title={T.phone} sub={T.phoneSub}><button type="button" className="btn ghost sm" onClick={() => go('devices')}><Ic n="mobile" sw={1.8} size={13} />{T.phoneGo}</button></Field>
       <div className="grp">{T.closeTitle}</div>
       <p className="muted note">{T.closeTitleSub}</p>

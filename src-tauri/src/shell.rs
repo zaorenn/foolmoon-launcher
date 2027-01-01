@@ -23,12 +23,17 @@ fn aside(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), 
 /// `verb` is "open" or "runas". Returns an error text when Windows refuses (ShellExecute
 /// returns a value of 32 or less on failure).
 pub fn open(target: &str, verb: &str) -> Result<(), String> {
+    open_with(target, "", verb)
+}
+
+/// The same with words for the program.
+pub fn open_with(target: &str, args: &str, verb: &str) -> Result<(), String> {
     if crate::veil::outward(target) {
         crate::veil::shut()?;
     }
-    let (target, t, v) = (target.to_string(), HSTRING::from(target), HSTRING::from(verb));
+    let (target, t, a, v) = (target.to_string(), HSTRING::from(target), HSTRING::from(args), HSTRING::from(verb));
     aside(move || {
-        let r = unsafe { ShellExecuteW(None, &v, &t, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+        let r = unsafe { ShellExecuteW(None, &v, &t, &a, PCWSTR::null(), SW_SHOWNORMAL) };
         let code = r.0 as isize;
         if code > 32 { Ok(()) } else { Err(format!("open failed ({code}): {target}")) }
     })

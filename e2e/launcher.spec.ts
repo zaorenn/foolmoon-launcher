@@ -1022,3 +1022,25 @@ test('clipboard history: two copied texts are held against each other', async ({
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.cmp')).toHaveCount(0);
 });
+
+test('what Windows’ Run box takes is taken here: a folder by its name, Tab to go on, a program as administrator', async ({ page }) => {
+  const entry = (name: string, dir: boolean) => ({ name, path: 'C:\\Data\\' + name, dir });
+  const w = await open(page, 'launcher', { size: SIZE, answers: { win_run: null, win_read: { kind: 'folder', target: 'C:\\Data', args: '', sure: true, inside: [entry('Moon', true), entry('a.txt', false)] } } });
+  const box = page.getByRole('combobox');
+  await box.fill('%appdata%');
+  await expect(page.locator('.row').first()).toContainText('C:\\Data');
+  await expect(page.locator('.row').nth(1)).toContainText('Moon');
+  await page.screenshot({ path: test.info().outputPath('run.png') });
+  await box.press('Tab');
+  await expect(box).toHaveValue('C:\\Data\\');
+  await expect(page.locator('.row').nth(1)).toContainText('Moon');
+  await box.press('ArrowDown');
+  await box.press('Tab');
+  await expect(box).toHaveValue('C:\\Data\\Moon\\');
+
+  await w.answer('win_read', { kind: 'program', target: 'C:\\Windows\\regedit.exe', args: '', sure: true, inside: [] });
+  await box.fill('regedit');
+  await expect(page.locator('.row').first()).toContainText('C:\\Windows\\regedit.exe');
+  await box.press('Control+Shift+Enter');
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'win_run').map(c => c.args)).toMatchObject([{ text: 'regedit', admin: true }]);
+});

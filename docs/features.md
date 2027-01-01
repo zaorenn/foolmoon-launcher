@@ -12,6 +12,8 @@ Windows' own Start and search stay shut while FoolMoon runs, and are back at onc
 
 Apps, files, settings and commands come up as you type, ranked by what you use. Sums, units and
 time zones are answered in the list itself, and `timer 10m tea` starts a countdown in the notch.
+What you used to type into Windows' Run box works too: `%appdata%`, `shell:startup`, `services.msc`,
+a path with Tab to go on.
 
 <p align="center">
   <img src="launcher.webp" width="760" alt="5 km to mi, answered in the launcher itself">
@@ -278,7 +280,7 @@ it unused for 20 minutes, and it stops.
   files themselves stay where they are.
 - A weather tab with the weather now and the days ahead, and the temperature next to the clock
   when nothing is playing.
-- Notifications of this PC and of a paired phone in one list, answered in place; a one-time code is one click from the clipboard.
+- Notifications of this PC and of a paired phone in one list, answered in place. A one-time code, from mail or any other app, comes up by itself and is one click from the clipboard.
   Any of them can come back later; an app or a person can be silenced, and the people close to you get through a focus session.
 - A green or amber sign with the name of the program that begins to use your camera or your microphone. A press opens Windows' switch for it.
 - MoonCall's friends as a row of moons: what they are up to, a push, a word, a call; a dragged file let go on one goes to them.

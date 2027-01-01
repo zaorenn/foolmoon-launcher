@@ -23,6 +23,10 @@ struct Server {
 }
 
 static SRV: Mutex<Option<Server>> = Mutex::new(None);
+/// The smallest model on the processor, which only listens for the name (wake.rs): about 145 MB of memory and nothing of the graphics
+/// card, where the big one holds a gigabyte. With the name as its prompt it found it in 32 of 32 clips and took 6 of 48 others for
+/// it, all of them nearly the name; the big one reads what it lets through.
+static EAR: Mutex<Option<Server>> = Mutex::new(None);
 
 /// It is back in about a second, and starts as soon as a recording does: it does not wait for long, whatever Settings says of the
 /// engines that load slowly. (It holds up to a gigabyte of the graphics card.)
@@ -71,8 +75,30 @@ fn http(timeout: Duration) -> ureq::Agent {
 /// loads in the background (about a second for the small one).
 pub fn warm() {
     let Some((cli, model)) = crate::components::whisper() else { return };
-    let Some(exe) = server_exe(&cli) else { return };
-    let mut g = SRV.guard();
+    let threads = std::thread::available_parallelism().map(|n| n.get().clamp(2, 8)).unwrap_or(4);
+    start(&SRV, &cli, model, threads, true);
+}
+
+/// The small listener is here, so the big model can rest while the wake word listens.
+pub fn ear_there() -> bool {
+    crate::components::ear_file().is_file() && server_installed()
+}
+
+/// Starts the small listener unless it runs.
+pub fn ear_warm() {
+    let Some((cli, _)) = crate::components::whisper() else { return };
+    start(&EAR, &cli, crate::components::ear_file(), 2, false);
+}
+
+/// What the small listener makes of it.
+pub fn ear(samples: &[f32], lang: &str, prompt: &str) -> Option<Result<String, String>> {
+    let port = port(&EAR, Duration::from_secs(4))?;
+    Some(ask(port, samples, lang, true, prompt))
+}
+
+fn start(at: &Mutex<Option<Server>>, cli: &Path, model: PathBuf, threads: usize, gpu: bool) {
+    let Some(exe) = server_exe(cli) else { return };
+    let mut g = at.guard();
     if let Some(s) = g.as_mut() {
         if s.model == model && matches!(s.child.try_wait(), Ok(None)) {
             s.used = Instant::now();
@@ -82,9 +108,13 @@ pub fn warm() {
         *g = None;
     }
     let Some(port) = free_port() else { return };
-    let threads = std::thread::available_parallelism().map(|n| n.get().clamp(2, 8)).unwrap_or(4).to_string();
-    let child = Command::new(&exe)
-        .args(["-t", &threads, "-nt", "--host", "127.0.0.1", "--port", &port.to_string(), "-m"])
+    let mut cmd = Command::new(&exe);
+    if !gpu {
+        // (-ng alone still takes 350 MB of the card)
+        cmd.arg("-ng").env("CUDA_VISIBLE_DEVICES", "-1");
+    }
+    let child = cmd
+        .args(["-t", &threads.to_string(), "-nt", "--host", "127.0.0.1", "--port", &port.to_string(), "-m"])
         .arg(&model)
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
         .stdin(Stdio::null())
@@ -122,11 +152,11 @@ pub fn ready() -> bool {
 }
 
 /// The port of a running server, waiting up to `wait` while its model loads.
-fn port(wait: Duration) -> Option<u16> {
+fn port(at: &Mutex<Option<Server>>, wait: Duration) -> Option<u16> {
     let t0 = Instant::now();
     loop {
         {
-            let mut g = SRV.guard();
+            let mut g = at.guard();
             let s = g.as_mut()?;
             if !matches!(s.child.try_wait(), Ok(None)) {
                 *g = None;
@@ -158,7 +188,11 @@ fn quick_window(secs: f32) -> u32 {
 /// `lang` "auto" lets Whisper find out which language is spoken.
 pub fn transcribe_with(samples: &[f32], lang: &str, quick: bool, wait: Duration, prompt: &str) -> Option<Result<String, String>> {
     let _reading = Reading::new();
-    let port = port(wait)?;
+    let port = port(&SRV, wait)?;
+    Some(ask(port, samples, lang, quick, prompt))
+}
+
+fn ask(port: u16, samples: &[f32], lang: &str, quick: bool, prompt: &str) -> Result<String, String> {
     let secs = samples.len() as f32 / 16_000.0;
     let ctx = if quick { quick_window(secs) } else { 0 };
     let b = "foolmoonFormBoundary7d1f";
@@ -185,25 +219,28 @@ pub fn transcribe_with(samples: &[f32], lang: &str, quick: bool, wait: Duration,
         .send(&body[..]);
     let mut r = match res {
         Ok(r) => r,
-        Err(e) => return Some(Err(format!("whisper: {e}"))),
+        Err(e) => return Err(format!("whisper: {e}")),
     };
     if r.status().as_u16() != 200 {
-        return Some(Err(format!("whisper: HTTP {}", r.status().as_u16())));
+        return Err(format!("whisper: HTTP {}", r.status().as_u16()));
     }
     let v: serde_json::Value = match r.body_mut().read_json() {
         Ok(v) => v,
-        Err(e) => return Some(Err(format!("whisper: {e}"))),
+        Err(e) => return Err(format!("whisper: {e}")),
     };
-    Some(Ok(v.get("text").and_then(|t| t.as_str()).unwrap_or_default().to_string()))
+    Ok(v.get("text").and_then(|t| t.as_str()).unwrap_or_default().to_string())
 }
 
 /// Somebody is listening through it, or about to ask it.
 fn needed() -> bool {
-    crate::wake::listening() || crate::dictation::recording() || crate::barge::running() || READING.load(Ordering::SeqCst) > 0
+    (crate::wake::listening() && !ear_there()) || crate::dictation::recording() || crate::barge::running() || READING.load(Ordering::SeqCst) > 0
 }
 
 /// Stops a server that has not been used for a while.
 pub fn reap() {
+    if !crate::wake::listening() {
+        end(&EAR);
+    }
     if needed() {
         return;
     }
@@ -234,7 +271,12 @@ pub fn stop_idle() -> bool {
 
 /// Stops the server now (its files are about to be replaced).
 pub fn stop() {
-    if let Some(mut s) = SRV.guard().take() {
+    end(&SRV);
+    end(&EAR);
+}
+
+fn end(at: &Mutex<Option<Server>>) {
+    if let Some(mut s) = at.guard().take() {
         let _ = s.child.kill();
         let _ = s.child.wait();
     }

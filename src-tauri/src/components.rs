@@ -106,6 +106,11 @@ fn model(id: &str) -> PathBuf {
     })
 }
 
+/// The smallest Whisper model. It only listens for the name, on the processor, so that the big one need not wait on the graphics card.
+pub fn ear_file() -> PathBuf {
+    bin().join("ggml-tiny-q5_1.bin")
+}
+
 /// whisper-cli and the model to listen with: the one picked in Settings ▸ Dictation when it is
 /// installed, otherwise the best installed one. large-v3-turbo wants the graphics card: on the
 /// processor alone it takes seconds for a short sentence, so a smaller model that is there wins.
@@ -573,6 +578,19 @@ fn install_model(app: &AppHandle, id: &str) -> Result<(), String> {
         let _ = std::fs::remove_file(&dest);
         return Err("the downloaded model looks broken".into());
     }
+    // the small listener comes along; without it the big one listens, as before
+    if !ear_file().is_file() && !cancelled() {
+        let _ = install_ear(app);
+    }
+    Ok(())
+}
+
+fn install_ear(app: &AppHandle) -> Result<(), String> {
+    std::fs::create_dir_all(bin()).map_err(|e| e.to_string())?;
+    if download(app, "ear", &format!("{MODELS}/resolve/main/ggml-tiny-q5_1.bin"), &ear_file())? < 30_000_000 {
+        let _ = std::fs::remove_file(ear_file());
+        return Err("the downloaded model looks broken".into());
+    }
     Ok(())
 }
 
@@ -581,6 +599,7 @@ fn needs(id: &str) -> u64 {
     match id {
         "whisper" => 60_000_000,
         "ytdlp" => 60_000_000,
+        "ear" => 40_000_000,
         "model-base" => 250_000_000,
         "model-small" => 700_000_000,
         "model-turbo" => 800_000_000,
@@ -634,6 +653,7 @@ pub fn install(app: &AppHandle, id: &str) -> Result<(), String> {
         match id {
             "whisper" => install_whisper(app),
             "ytdlp" => install_ytdlp(app),
+            "ear" => install_ear(app),
             "model-base" | "model-small" | "model-turbo" => install_model(app, id),
             _ => match id.strip_prefix("piper:") {
                 Some(v) if v.starts_with("https://") => crate::voice::piper_link(app, v).map_err(crate::piper_own::words),
@@ -645,7 +665,7 @@ pub fn install(app: &AppHandle, id: &str) -> Result<(), String> {
     MINE.with(|m| *m.borrow_mut() = None);
     drop(job);
     // the wake word moves to Whisper, or to the better model, right away
-    if r.is_ok() && (id == "whisper" || id.starts_with("model-")) {
+    if r.is_ok() && (id == "whisper" || id == "ear" || id.starts_with("model-")) {
         std::thread::spawn(crate::wake::restart);
     }
     r

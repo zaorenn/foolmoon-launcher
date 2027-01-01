@@ -28,6 +28,29 @@ for thinking. **Think before answering** in Settings ▸ MoonAgent ▸ Advanced 
 FoolMoon's engine, LM Studio and Ollama, for quicker answers that are less reliable; hosted
 services keep their own setting.
 
+## Models you have in LM Studio
+
+Settings ▸ MoonAgent lists them under **Your models in LM Studio**. Press **Use** and FoolMoon's own engine
+opens the file where it lies: it is not copied, moved or deleted, and LM Studio need not be open. The engine
+is about 30 MB and is downloaded once. It reads GGUF files; a model in another format, or of a kind the engine
+does not know yet, is listed with the reason.
+
+## Fast writing
+
+A switch in Settings ▸ MoonAgent, off until you turn it on. Some models carry layers that guess the next words
+(multi-token prediction), and the engine checks the guesses together. Measured with Qwen3.5 9B (Q4_K_M) wholly
+on an RTX 4070 Ti SUPER:
+
+| | Usual | Fast |
+|---|---|---|
+| Talking | 98 tokens/s | 116 |
+| Giving a text back changed | 99 | 179 |
+| Using tools | 98 | 171 |
+| Reading 6,500 tokens | 1.18 s | 1.35 s |
+
+It needs another file of the model (1.3 GB for 2B, 2.8 for 4B, 5.9 for 9B, 17.1 for 27B); the usual one stays.
+It is used only when the whole model fits the graphics card. Answers may not be the same word for word.
+
 ## Strata
 
 [Strata](https://github.com/Niko1221/Strata) is a separate open-source program (MIT) that runs models on NVIDIA and recent AMD graphics

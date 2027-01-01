@@ -41,13 +41,15 @@ export const W = {
     words: 'Uyandırma sözü', wordsSub: (n: string) => `${n} zaten çalışır. İstersen başka bir söz ekle (örn. Jarvis); virgülle birden fazla yazabilirsin.`, ph: 'Kendi uyandırma sözün',
     test: 'Uyandırmayı dene', testSub: 'Teste bas, sonra uyandırma sözünü söyle. Duyduklarını burada görürsün; test sırasında hiçbir şey yapılmaz.',
     start: 'Test et', stop: 'Bitir', listening: 'Dinliyor… şimdi söyle', woke: 'Uyandı', no: 'Uyandırma sözü yok', then: (r: string) => `ardından: “${r}”`,
-    whisper: 'Whisper dinliyor, ses bu bilgisayardan çıkmaz.', windows: 'Windows konuşma tanıma dinliyor.', and: ' ve ',
+    whisper: 'Whisper dinliyor, ses bu bilgisayardan çıkmaz.', small: 'Küçük dinleyici adını bekliyor; Whisper yalnız adı duyulunca uyanır. Ses bu bilgisayardan çıkmaz.',
+    ear: 'Hafif dinleme', earSub: 'Şimdi Whisper adını duymak için hep yüklü bekliyor ve ekran kartında 1 GB kadar yer tutuyor. Küçük dinleyici işlemcide çalışır, kartta hiç yer tutmaz; Whisper yalnız adı duyulunca uyanır.', earGet: 'İndir (32 MB)', windows: 'Windows konuşma tanıma dinliyor.', and: ' ve ',
   },
   en: {
     words: 'Wake word', wordsSub: (n: string) => `${n} already work. Add another word if you like (e.g. Jarvis); separate several with commas.`, ph: 'Your own wake word',
     test: 'Try the wake word', testSub: 'Press Test, then say the wake word. What it hears shows up here; nothing is acted on during the test.',
     start: 'Test', stop: 'Finish', listening: 'Listening… say it now', woke: 'Woke up', no: 'No wake word', then: (r: string) => `then: “${r}”`,
-    whisper: 'Whisper listens; no audio leaves this PC.', windows: 'Windows speech recognition listens.', and: ' and ',
+    whisper: 'Whisper listens; no audio leaves this PC.', small: 'The small listener waits for the name; Whisper wakes only when it hears it. No audio leaves this PC.',
+    ear: 'Light listening', earSub: 'Now Whisper stays loaded to hear its name and holds about 1 GB of the graphics card. The small listener works on the processor and holds none of it; Whisper wakes only when the name is heard.', earGet: 'Download (32 MB)', windows: 'Windows speech recognition listens.', and: ' and ',
   },
 };
 

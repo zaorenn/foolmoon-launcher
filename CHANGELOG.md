@@ -7,14 +7,24 @@
 - Show me where to press: “where do I turn on dark mode” and the button is marked on the screen, one after the other through menus. You do the pressing. By name it needs no model; from a description the model on this PC tells which one it is.
 - Search inside a video: “the part where they talk about sleep” opens the video at that second. Subtitles lying beside it are read; without them the video is listened to once, on this PC. It looks at what is said, not at the picture.
 - Find by description: “the page with the green table I looked at last week” is looked for in your browsers' history, your files and your screenshots, on this PC and only when you ask.
+- The search takes what Windows' own Run box takes: `%appdata%`, `~\Downloads`, a path with Tab to go on, `\\server\share`, `shell:startup`, `ms-settings:display`, `regedit`, `services.msc`, `ping example.com`; Ctrl+Shift+Enter runs as administrator.
 - Live captions for anything the PC plays, in your language. Whisper hears it and the model on this PC translates it; a low volume is heard as well as a high one.
 - Sticky notes on a page, a whole site, a file or a program: the note comes up when that is opened.
 - A desk brings back more than its windows: the browser's tab, the documents that were open, and a note of what was next.
 - Due dates in the PDFs you download are found, and the notch offers to remind you. Nothing is set unless you say so.
 - An error window is explained in the notch: what it means and what to do. Well-known ones are explained at once, others by the model on this PC when you press Explain.
 - Strata can run MoonAgent's model (Settings, MoonAgent, Add a server). It is optional, and its steps are told there.
+- A one-time code comes up in the notch, large, and one press copies it, from whichever app notified it: mail, a browser, a message on your phone. It can be turned off in Settings, Notifications.
+- The models you have in LM Studio can be run by FoolMoon's own engine from where they lie. Nothing is copied, moved or deleted, LM Studio need not be open, and one that cannot be opened says why.
+- Fast writing (Settings, MoonAgent): the model guesses the next words ahead. With Qwen3.5 9B on an RTX 4070 Ti SUPER a talk was 18% faster, and editing text and using tools 1.7 times as fast. It is off until you turn it on, and says first what it costs.
+- A large mixture-of-experts model that does not fit the graphics card reads long text much sooner: 16,000 tokens in 6 to 8 seconds instead of 27 to 35 on the same card.
+
+### Lighter
+- While a game or a film fills the screen, also when you switch to another window for a moment, Whisper, the voice and the model on this PC leave the graphics card when nobody uses them. They come back by themselves when the game is gone.
+- “Hey Moon” no longer keeps Whisper on the graphics card: a small listener (32 MB) on the processor waits for the name, and Whisper wakes only when it hears it. That gives back about 1 GB of the card all day. Who has “Hey Moon” on already finds the button for it in Settings, Dictation.
 
 ### Fixed
+- FoolMoon's engine could not be downloaded any more, because its makers changed where they keep it.
 - Some sentences in the list of voice commands went to the model instead of being done at once.
 
 ## 0.9.5-beta.3

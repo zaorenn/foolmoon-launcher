@@ -97,7 +97,7 @@ export type Answer = ReturnType<typeof useAnswer>;
 
 export function AnswerRow({ m, a, box, onFocus, chips = true, thing = false }: { m: Message; a: Answer; /** A file with its own buttons: a short "OK" would look like taking it. */ thing?: boolean; box?: React.Ref<HTMLInputElement>; onFocus?: () => void; chips?: boolean }) {
   const [copied, setCopied] = useState(false);
-  const code = useMemo(() => codeIn(m.from + ' ' + m.text), [m.id]);
+  const code = useMemo(() => (m.kind ? null : m.code ?? codeIn(m.from + ' ' + m.text)), [m.id]);
   const link = useMemo(() => linkIn(m.text), [m.id]);
   const short = useMemo(() => (m.reply && !thing ? quick(m.text, L) : []), [m.id, thing]);
   const off = a.state === 'sending' || a.state === 'sent';
@@ -240,7 +240,7 @@ function Line({ g, now, sel, pick, hold, rules }: { g: Group; now: number; sel: 
   useEffect(() => { if (!sel) setMore(false); }, [sel]);
   const a = useAnswer(m, how => { if (how === 'reply') setTimeout(() => pick(false), 900); });
   const box = useRef<HTMLInputElement>(null);
-  const can = m.reply || !!m.buttons?.length || !!codeIn(m.from + ' ' + m.text) || !!linkIn(m.text);
+  const can = m.reply || !!m.buttons?.length || !!m.code || !!codeIn(m.from + ' ' + m.text) || !!linkIn(m.text);
   useEffect(() => { if (sel && m.reply) { hold(); const t = setTimeout(() => box.current?.focus(), 90); return () => clearTimeout(t); } }, [sel]);
   const away = () => { for (const x of g.list) inbox.dismiss(x.id); };
   const later = () => { for (const x of g.list.slice(1)) inbox.dismiss(x.id); notices.putOff(m.id, Date.now() + 3_600_000).catch(() => {}); };

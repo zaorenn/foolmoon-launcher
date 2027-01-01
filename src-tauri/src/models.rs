@@ -135,7 +135,7 @@ pub fn advice() -> Value {
             // a download stopped part way is shown, to go on with or to delete: it was left on disk
             // unseen, several GB of it, once Settings had been closed
             let partial = if local { 0 } else { crate::engine::partial(m) };
-            json!({"model": m, "fit": fit(m, &pc), "installed": local || in_ollama(m.id), "source": if local { crate::engine::KIND } else if in_ollama(m.id) { "ollama" } else { "" }, "partial": partial})
+            json!({"model": m, "fit": fit(m, &pc), "installed": local || in_ollama(m.id), "source": if local { crate::engine::KIND } else if in_ollama(m.id) { "ollama" } else { "" }, "partial": partial, "fast": crate::engine::fast_state(m.id), "fast_gb": crate::engine::fast_kind(m).map(|f| f.1)})
         })
         .collect();
     let dir = crate::engine::models_dir();
@@ -148,6 +148,8 @@ pub fn advice() -> Value {
         "free": crate::engine::free_bytes(&dir),
         "pulling": crate::engine::pulling(),
         "loaded": crate::engine::loaded(),
+        "engine": crate::engine::engine_exe().is_some(),
+        "lm": crate::lmfiles::list(),
     })
 }
 
@@ -155,6 +157,7 @@ pub fn advice() -> Value {
 pub fn source(id: &str) -> &'static str {
     match CATALOG.iter().find(|m| m.id == id) {
         Some(m) if crate::engine::has(m) => crate::engine::KIND,
+        None if crate::lmfiles::find(id).is_some() => crate::engine::KIND,
         _ => "ollama",
     }
 }

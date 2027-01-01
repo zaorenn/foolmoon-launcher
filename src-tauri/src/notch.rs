@@ -133,6 +133,13 @@ pub(crate) fn fills_a_screen(primary: bool) -> bool {
         if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
             return false;
         }
+        covers_its_screen(h, primary)
+    }
+}
+
+/// A window lies over the whole of its screen, `primary`: and that is the main one.
+fn covers_its_screen(h: HWND, primary: bool) -> bool {
+    unsafe {
         let mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
         if !GetMonitorInfoW(mon, &mut mi).as_bool() || (primary && mi.dwFlags & 1 == 0) {
@@ -145,6 +152,22 @@ pub(crate) fn fills_a_screen(primary: bool) -> bool {
         let m = mi.rcMonitor;
         r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
     }
+}
+
+/// A game or a film fills a screen, in front or behind what one went to for a moment: it still draws, and needs the graphics card.
+pub(crate) fn game_open() -> bool {
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    static LAST: AtomicIsize = AtomicIsize::new(0);
+    if fills_a_screen(false) {
+        LAST.store(unsafe { GetForegroundWindow() }.0 as isize, Ordering::Relaxed);
+        return true;
+    }
+    let h = HWND(LAST.load(Ordering::Relaxed) as *mut _);
+    let there = unsafe { !h.is_invalid() && IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() } && covers_its_screen(h, false);
+    if !there {
+        LAST.store(0, Ordering::Relaxed);
+    }
+    there
 }
 
 /// What is in front: "fs" (a game or a video filling the screen), "app" (any other window) or
@@ -679,6 +702,21 @@ pub fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (a window that is never shown)
+    #[test]
+    fn a_game_covers_its_whole_screen_and_a_window_does_not() {
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, WINDOW_EX_STYLE, WS_POPUP};
+        unsafe {
+            let (x, y) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WS_POPUP, 0, 0, x, y, None, None, None, None).unwrap();
+            assert!(covers_its_screen(h, true));
+            SetWindowPos(h, None, 0, 0, x - 200, y - 200, SWP_NOACTIVATE | SWP_NOMOVE).unwrap();
+            assert!(!covers_its_screen(h, true));
+            DestroyWindow(h).unwrap();
+        }
+    }
 
     #[test]
     fn what_is_picked_up_anywhere_is_told_once_and_so_is_letting_go() {

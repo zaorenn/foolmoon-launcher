@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { dec, models as M, on, pct, type Advice, type ModelFit, type ModelInfo, type ModelPull } from '../ui/bridge';
+import { dec, models as M, on, pct, type Advice, type FastWay, type ModelFit, type ModelInfo, type ModelPull } from '../ui/bridge';
 import { Ic } from '../ui/icons';
+import { Toggle } from './field';
 import './models.css';
 import * as i18n from '../i18n/settings/models';
 
@@ -10,12 +11,13 @@ type Pull = { status: string; pct: number; done: number; total: number; err?: st
 const gb = (b: number) => dec(b / 1e9, b >= 1e10 ? 0 : 1);
 
 /** Hardware-aware model suggestions with one-click downloads through FoolMoon's own engine. */
-export function ModelAdvice({ L, current, vision, onUse, compact }: { L: 'tr' | 'en'; current: string; vision: string; onUse: (id: string, role: 'agent' | 'vision', source: string) => void; compact?: boolean }) {
+export function ModelAdvice({ L, current, provider, fast, onFast, vision, onUse, compact }: { L: 'tr' | 'en'; current: string; /** Who runs the chosen model. */ provider?: string; /** Fast writing is on; called once it was changed. */ fast?: boolean; onFast?: () => void; vision: string; onUse: (id: string, role: 'agent' | 'vision', source: string) => void; compact?: boolean }) {
   const T = TEXT[L];
   const [a, setA] = useState<Advice | null>(null);
   const [pulls, setPulls] = useState<Record<string, Pull>>({});
   const [all, setAll] = useState(false);
   const [sure, setSure] = useState('');
+  const [ask, setAsk] = useState(false);
   const [moving, setMoving] = useState(false);
   const onUseRef = useRef(onUse);
   onUseRef.current = onUse;
@@ -30,8 +32,10 @@ export function ModelAdvice({ L, current, vision, onUse, compact }: { L: 'tr' | 
     const u = on<ModelPull & { error?: string }>('model-pull', p => {
       if (p.status === 'success') {
         setPulls(o => { const n = { ...o }; delete n[p.id]; return n; });
-        const role = aRef.current?.models.find(x => x.model.id === p.id)?.model.role ?? 'agent';
-        onUseRef.current(p.id, role, 'foolmoon');
+        if (p.id !== 'engine') {
+          const role = aRef.current?.models.find(x => x.model.id === p.id)?.model.role ?? 'agent';
+          onUseRef.current(p.id, role, 'foolmoon');
+        }
         load();
       } else if (p.status === 'cancelled') settle(p.id, 'paused');
       else if (p.status === 'error') settle(p.id, 'error', p.error);
@@ -47,13 +51,13 @@ export function ModelAdvice({ L, current, vision, onUse, compact }: { L: 'tr' | 
   const running = (a?.pulling ?? []).join(',');
   useEffect(() => { const ids = (a?.pulling ?? []).filter(id => !pulls[id]); if (ids.length) setPulls(o => ({ ...o, ...Object.fromEntries(ids.map(id => [id, { status: 'starting', pct: 0, done: 0, total: 0 }])) })); }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pull = (m: ModelInfo) => {
+  const pull = (m: { id: string }) => {
     setPulls(o => ({ ...o, [m.id]: { status: 'starting', pct: 0, done: 0, total: 0 } }));
     // Errors before the download starts ("already downloading", no room) come only from the call.
-    M.pull(m.id).catch(e => { const msg = String(e); settle(m.id, msg === 'cancelled' ? 'paused' : 'error', msg); });
+    (m.id === 'engine' ? M.getEngine() : M.pull(m.id)).catch(e => { const msg = String(e); settle(m.id, msg === 'cancelled' ? 'paused' : 'error', msg); });
   };
   /** What went wrong deleting or moving models, shown with the download errors until the next try. */
-  const note = (k: '_remove' | '_move', err?: string) => setPulls(o => { const n = { ...o }; if (err) n[k] = { status: 'error', pct: 0, done: 0, total: 0, err }; else delete n[k]; return n; });
+  const note = (k: '_remove' | '_move' | '_fast', err?: string) => setPulls(o => { const n = { ...o }; if (err) n[k] = { status: 'error', pct: 0, done: 0, total: 0, err }; else delete n[k]; return n; });
   const remove = (id: string) => {
     if (sure !== id) { setSure(id); setTimeout(() => setSure(s => (s === id ? '' : s)), 2500); return; }
     setSure('');
@@ -63,15 +67,36 @@ export function ModelAdvice({ L, current, vision, onUse, compact }: { L: 'tr' | 
   };
   const move = () => { setMoving(true); note('_move'); M.move().then(() => { setMoving(false); load(); }, e => { setMoving(false); note('_move', String(e)); }); };
 
+  const setFast = (id: string, want: boolean, way: FastWay) => {
+    setAsk(false);
+    note('_fast');
+    if (want && way === 'get') setPulls(o => ({ ...o, [id]: { status: 'starting', pct: 0, done: 0, total: 0 } }));
+    // how a download ends is told by its events; the setting itself is kept at once
+    M.fast(id, want).then(() => { if (want && way === 'ready' && provider !== 'foolmoon') onUse(id, 'agent', 'foolmoon'); }, e => { const msg = String(e); if (way === 'get' && want) settle(id, msg === 'cancelled' ? 'paused' : 'error', msg); else note('_fast', msg); }).then(load);
+    setTimeout(() => onFast?.(), 300);
+  };
+
   if (!a) return <div className="adv skel" aria-busy="true"><span className="spin" /></div>;
   const mb = (n: number) => Math.round(n / 1024);
   const byId = (id: string) => a.models.find(x => x.model.id === id);
+  // the model fast writing is about: the chosen one, or the first that is here
+  const run = current || a.models.find(x => x.source === 'foolmoon' && x.model.role === 'agent')?.model.id || '';
+  const way: FastWay = byId(run)?.fast ?? (a.lm?.find(x => x.id === run)?.fast ? 'ready' : 'none');
+  const fastGb = byId(run)?.fast_gb ?? 0;
   const agentSees = !!a.models.find(x => x.model.id === current)?.model.sees || /qwen3\.5|vl|vision|gemma3|llava/i.test(current);
   const busy = Object.values(pulls).some(p => !['error', 'paused'].includes(p.status));
   const errors = Object.entries(pulls).filter(([, p]) => p.status === 'error' && p.err).map(([, p]) => p.err!);
 
   // Plain functions, not components made inside this one: those would be a new kind of
   // component on every progress tick, so their buttons were rebuilt (and lost hover and focus).
+  const going = (id: string, p: Pull, small?: boolean) => (
+    <span className={'pwrap' + (small ? ' sm' : '')}>
+      {!small && <span className="plabel2">{T.phase[p.status] ?? T.phase.model}</span>}
+      <span className="pbar"><i style={{ width: `${Math.max(2, Math.round(p.pct * 100))}%` }} /></span>
+      {!small && <small>{p.total ? `${gb(p.done)} / ${gb(p.total)} GB` : pct(Math.round(p.pct * 100))}</small>}
+      <button className="x" title={T.cancel} aria-label={T.cancel} onClick={e => { if (e.detail < 2) M.cancel(id); }}><Ic n="x" sw={2.2} size={11} /></button>
+    </span>
+  );
   /** The right end of a card or row: progress, the action, or what went wrong. */
   const action = (x: Advice['models'][number], small?: boolean) => {
     const m = x.model, p = pulls[m.id];
@@ -85,17 +110,7 @@ export function ModelAdvice({ L, current, vision, onUse, compact }: { L: 'tr' | 
     if (!p && left) {
       return <><button className={'btn sm' + (small ? ' ghost' : '')} onClick={() => pull(m)} title={T.partial(gb(x.partial!))}><Ic n="down" sw={2} size={13} />{T.resume}</button>{discard}</>;
     }
-    if (p) {
-      const label = T.phase[p.status] ?? T.phase.model;
-      return (
-        <span className={'pwrap' + (small ? ' sm' : '')}>
-          {!small && <span className="plabel2">{label}</span>}
-          <span className="pbar"><i style={{ width: `${Math.max(2, Math.round(p.pct * 100))}%` }} /></span>
-          {!small && <small>{p.total ? `${gb(p.done)} / ${gb(p.total)} GB` : pct(Math.round(p.pct * 100))}</small>}
-          <button className="x" title={T.cancel} aria-label={T.cancel} onClick={e => { if (e.detail < 2) M.cancel(m.id); }}><Ic n="x" sw={2.2} size={11} /></button>
-        </span>
-      );
-    }
+    if (p) return going(m.id, p, small);
     if (x.installed) {
       return <>
         {used ? <span className="inuse"><Ic n="check" sw={2.2} size={12} />{T.inUse}</span> : <button className={'btn sm' + (small ? ' ghost' : '')} onClick={() => onUse(m.id, m.role, x.source || 'foolmoon')}>{T.use}</button>}
@@ -146,6 +161,41 @@ export function ModelAdvice({ L, current, vision, onUse, compact }: { L: 'tr' | 
           <span className="muted">· {gb(a.free)} GB {T.free}</span>
           <span className="sp" />
           <button className="link" disabled={busy || moving} onClick={move}>{moving ? T.moving : T.move}</button>
+        </div>
+      )}
+      {!compact && onFast && (
+        <div className="fastw">
+          <div className="lmhead">
+            <div><b>{T.fast}</b><p className="muted note">{way === 'none' && !fast ? T.fastNone : T.fastSub}</p></div><span className="sp" />
+            {pulls[run] && !['error', 'paused'].includes(pulls[run].status) ? going(run, pulls[run], true) : (way !== 'none' || fast) && <Toggle label={T.fast} on={!!fast} onChange={v => (v ? setAsk(true) : setFast(run, false, way))} />}
+          </div>
+          {fast && way === 'get' && !pulls[run] && <button className="btn sm ghost" onClick={() => setFast(run, true, way)}><Ic n="down" sw={2} size={13} />{T.fastGet(dec(fastGb, 1))}</button>}
+          {ask && <div className="card fastask" role="alertdialog" aria-label={T.fastAsk}>
+            <b><Ic n="alert" sw={2} size={14} />{T.fastAsk}</b>
+            <ul>{[...(way === 'get' ? [T.fastSize(dec(fastGb, 1))] : []), ...T.fastWarn].map(x => <li key={x}>{x}</li>)}</ul>
+            <div className="fastbtn"><button className="btn sm" onClick={() => setFast(run, true, way)}>{way === 'get' ? T.fastGet(dec(fastGb, 1)) : T.fastOn}</button><button className="btn sm ghost" onClick={() => setAsk(false)}>{T.fastNo}</button></div>
+          </div>}
+        </div>
+      )}
+      {!compact && !!a.lm?.length && (
+        <div className="lmown">
+          <div className="lmhead"><b>{T.lm}</b><span className="sp" />
+            {!a.engine && (pulls.engine && !['error', 'paused'].includes(pulls.engine.status) ? going('engine', pulls.engine, true) : <button className="btn sm" onClick={() => pull({ id: 'engine' })}><Ic n="down" sw={2} size={13} />{T.getEngine}</button>)}
+          </div>
+          <p className="muted note">{a.engine ? T.lmSub : T.lmNeeds}</p>
+          <div className="card mlist">
+            {a.lm.map(x => (
+              <div className="mrow2" key={x.id}>
+                <Ic n={x.sees ? 'eye' : 'sparkle'} size={14} />
+                <b title={x.id}>{x.id.split('/').pop()}</b>
+                <span className="mmeta">{gb(x.size)} GB</span>
+                <span className="sp" />
+                {x.why ? <span className="lmwhy">{x.why}</span>
+                  : current === x.id && provider === 'foolmoon' ? <span className="inuse"><Ic n="check" sw={2.2} size={12} />{T.inUse}</span>
+                    : <button className="btn sm ghost" disabled={!a.engine} onClick={() => onUse(x.id, 'agent', 'foolmoon')}>{T.use}</button>}
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {!compact && <p className="muted note">{T.local}{agentSees ? ' ' + T.seesNote : ''}</p>}

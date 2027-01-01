@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import '../ui/native';
 import '../ui/tokens.css';
 import './launcher.css';
-import { api, oneLanguage, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, meet, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type InsideHit, type HabitSnapshot } from '../ui/bridge';
+import { api, type Ran, oneLanguage, voice as Voice, browser as Mb, emit, on, lang, store, files, lens, snap, live, meet, wm, settings, system, focus, youtube as Yt, timers as Tm, notes as Nt, moonnotes as Mn, seen as Sn, type BrowserSearch, type Output, type YtVideo, type SeenHit, type NoteHit, type Timer, type App, type Device, type PhoneState, type AgentInfo, type Snippet, type Quicklink, type FileHit, type InsideHit, type HabitSnapshot } from '../ui/bridge';
 import { SnippetForm, LinkForm, DeskForm } from './forms';
 import { ClipboardView } from './views/clipboard';
 import { EmojiView, findEmoji, toned, nameOf, rememberEmoji, warmEmoji } from './views/emoji';
@@ -319,6 +319,15 @@ function Launcher() {
       const want = top.map(x => x.path).filter(p => !fileIcons[p]);
       if (want.length) files.icons(want).then(m => live && setFileIcons(o => ({ ...o, ...m })));
     }), 90);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, ai, onlySnips]);
+  // What Windows' own Run box would make of it: %appdata%, a path, shell:startup, regedit (src-tauri/src/winrun.rs)
+  const [ran, setRan] = useState<(Ran & { q: string }) | null>(null);
+  useEffect(() => {
+    const raw = q.trim();
+    if (ai || onlySnips || !raw) { setRan(null); return; }
+    let live = true;
+    const t = setTimeout(() => api.winRead(raw).then(r => live && setRan(r && { ...r, q: raw }), () => {}), 40);
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, onlySnips]);
   // Files and pictures that say the words, for somebody who remembers what was in one and not its name.
@@ -674,6 +683,22 @@ function Launcher() {
       { id: 'open', title: T.openLink, icon: 'ext', keys: ['↵'], run: () => { api.open(/^https?:/i.test(raw) ? raw : 'https://' + raw); hide(); } },
       { id: 'copy', title: T.copyUrl, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(raw) },
     ] });
+    const run = ran?.q === raw ? ran : null;
+    const runRows = () => {
+      if (!run) return;
+      const prog = run.kind === 'program' || run.kind === 'file', go = (admin: boolean) => { api.winRun(raw, admin).then(hide, e => say(String(e))); };
+      if (run.kind !== 'part') out.push({ key: 'run', sec: T.results, title: run.kind === 'program' ? raw : run.target, sub: run.kind === 'program' ? run.target : '', tag: T.runKind[run.kind], icon: prog ? 'win' : 'folder', color: '#4b5563', acts: [
+        { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => go(false) },
+        ...(prog ? [{ id: 'admin', title: T.admin, icon: 'shield', keys: ['Ctrl', 'Shift', '↵'], run: () => go(true) }] : []),
+        { id: 'path', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => copyAndClose(run.target) },
+      ] });
+      run.inside.forEach(f => out.push({ key: 'run' + f.path, sec: T.results, title: f.name, sub: '', tag: f.dir ? T.folder : T.file, icon: f.dir ? 'folder' : 'doc', color: '#3f4650', acts: [
+        { id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { api.open(f.path); hide(); } },
+        { id: 'reveal', title: T.reveal, icon: 'folder', keys: ['Ctrl', '↵'], run: () => { files.reveal(f.path); hide(); } },
+        { id: 'path', title: T.copyPath, icon: 'copy', keys: ['Ctrl', 'Alt', 'C'], run: () => copyAndClose(f.path) },
+      ] }));
+    };
+    if (run && run.kind !== 'program') runRows();
     // "yardım", "help", "kısayollar": the cheat sheet ("?" alone opens it straight away)
     if (/^(?:help|yard[ıi]m|k[ıi]sayol(?:lar)?|shortcuts?|ipu[çc]lar[ıi]|tips?)$/i.test(cue)) out.push({ ...cmds.find(c => c.key === 'c-help')!, key: 'help-q', sec: T.results });
     // "timer 5m tea" / "zamanlayıcı 5 dk çay"
@@ -804,7 +829,11 @@ function Launcher() {
       links.forEach(x => { const g = guess(keyed(x.name), qq); if (g) ranked.push({ r: linkRow(x, ''), s: g.s + hb('l' + x.id), sure: false }); });
       snips.forEach(x => { const g = guess(keyed(x.name), qq); if (g) ranked.push({ r: snipRow(x, T.results), s: g.s + hb('s' + x.id), sure: false }); });
     }
+    // a program stands first only where no app of that name is found: "notepad" is Notepad
+    const late = run?.kind === 'program' && (!run.sure || ranked.some(x => x.sure && x.r.key.startsWith('a')));
+    if (run?.kind === 'program' && !late) runRows();
     settle(ranked).slice(0, 9).forEach(({ r }) => out.push(r));
+    if (late) runRows();
 
     noteHits.forEach(h => out.push({ key: 'mn' + h.doc + h.at, sec: T.notesSec, title: h.text || h.title, sub: h.text ? h.title : '', tag: 'MoonNotes', icon: 'pen', color: '#9c1d2a', acts: [
       { id: 'open', title: T.openInNotes, icon: 'ext', keys: ['↵'], run: () => { Mn.open(h.doc, h.at); hide(); } },
@@ -878,7 +907,7 @@ function Launcher() {
     if (snips.length) out.push({ ...cmds[1], key: 'fb-snips', sec, sub: T.snips, acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => { setOnlySnips(true); } }] });
     links.filter(x => x.url.includes('{query}') && x.id !== engine?.id && ['youtube', 'wikipedia', 'maps'].includes(x.id)).forEach(x => out.push({ ...linkRow(x, raw, sec), key: 'fb-' + x.id, title: T.searchIn(x.name), sub: T.web, icon: 'globe' }));
     return out;
-  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, insideHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake, pals, deed]);
+  }, [q, apps, index, snips, links, onlySnips, favs, ai, fileHits, insideHits, fileIcons, aliases, hasAnswer, agent?.id, habits, noteHits, famHits, mnHere, mbHits, ytSpec, ytHits, ytThumbs, musicPlayerBg, outs, devs, desks, awake, pals, deed, ran]);
   const rows = useMemo(() => (timerRows.length ? [...timerRows, ...found] : found), [timerRows, found]);
 
   useEffect(() => {
@@ -966,6 +995,7 @@ function Launcher() {
   /** The Alt+number chip for row `i`, in keyboard mode, while it is one of the first nine in view. */
   const chip = (i: number) => (keysOn && i >= top && i < top + 9 ? <span className="kb kn">Alt+{i - top + 1}</span> : null);
 
+  const onPath = ran?.q === q.trim() && (ran.kind === 'folder' || ran.kind === 'part');
   const onKey = (e: React.KeyboardEvent | KeyboardEvent) => {
     if (menu || composing(e)) return;
     // Alt from Alt+Space is often still down when the first letter is typed; that letter is
@@ -987,6 +1017,12 @@ function Launcher() {
     if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else if (ai) setAi(false); else if (onlySnips) setOnlySnips(false); else if (opened) setOpened(false); else hide(); return; }
     if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
+      // a path goes on with Tab, as in Explorer's address bar
+      if (!ai && onPath && ran) {
+        const f = ran.inside.find(x => 'run' + x.path === current?.key) ?? (ran.kind === 'part' ? ran.inside[0] : null);
+        setQ(f ? f.path + (f.dir ? '\\' : '') : ran.target.replace(/\\?$/, '\\'));
+        return;
+      }
       if (!agent) { say(T.noAgent); return; }
       if (ai || !q.trim()) setAi(a => !a); else askAgent(q);
       return;
@@ -1044,7 +1080,7 @@ function Launcher() {
         <input ref={input} autoFocus value={q} placeholder={dict ? dict.heard || (dict.state === 'listening' ? T.listening : T.writing) : ai ? T.aiPh(agent?.name ?? '') : T.ph} spellCheck={false} onChange={e => setQ(e.target.value)} onKeyDown={onKey}
           role="combobox" aria-autocomplete="list" aria-controls="lres" aria-expanded={!ai && !bare && total > 0} aria-activedescendant={!ai && !bare && total > 0 ? 'lr' + sel : undefined} />
         {bare && total > 0 && <button className="qa show" onClick={() => { setOpened(true); input.current?.focus(); }}>{T.sugg} <span className="kb">↓</span></button>}
-        {agent && !ai && <span className="qa">{T.ask(agent.name)} <span className="kb">Tab</span></span>}
+        {(agent || onPath) && !ai && <span className="qa">{onPath ? T.runTab : T.ask(agent!.name)} <span className="kb">Tab</span></span>}
       </div>
       {/* how many were found, read out by a screen reader as the words are typed */}
       <span className="vh" role="status">{ai || !q.trim() ? '' : total ? T.found(total) : T.none}</span>

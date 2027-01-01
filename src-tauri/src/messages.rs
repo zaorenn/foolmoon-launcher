@@ -174,10 +174,71 @@ fn keep(app: &str, texts: &[String], all: bool) -> Option<(String, String, Strin
     }
 }
 
+/// The one-time code a notification brings ("Doğrulama kodunuz: 482 913"), from any app: an e-mail, a browser, a text on the phone.
+/// Stricter than what the notch finds in a chat, since a card comes up for it: an order's number or a discount is not one.
+pub fn code_in(text: &str) -> Option<String> {
+    use crate::text::loose;
+    let low = loose(text);
+    let has = |l: &[&str]| l.iter().any(|w| low.contains(w));
+    let words: Vec<&str> = low.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let word = |w: &str| ["kod", "code", "passcode", "sifre", "parola", "password"].iter().any(|k| w.starts_with(k)) || matches!(w, "otp" | "pin" | "2fa");
+    if !words.iter().any(|w| word(w)) || has(&["indirim", "kupon", "promo", "discount", "coupon", "voucher", "takip kod", "tracking", "posta kod", "postal code", "zip code", "hata kod", "error code", "siparis", "order", "fatura", "invoice"]) {
+        return None;
+    }
+    if !has(&["dogrula", "onay", "giris", "guvenlik", "tek kullan", "verif", "secur", "login", "log in", "sign", "confirm", "one-time", "one time", "authent", "otp", "2fa", "passcode", "aktivasyon", "activat", "kodun", "kodu:", "your", "code:", "code is"]) {
+        return None;
+    }
+    let c: Vec<char> = text.chars().collect();
+    let digit = |i: usize| c.get(i).is_some_and(|x| x.is_ascii_digit());
+    // where the words for it stand, to take the number nearest to one
+    let mut at = Vec::new();
+    let mut i = 0;
+    while i < c.len() {
+        let n = c[i..].iter().take_while(|x| x.is_alphanumeric()).count();
+        if n > 0 && word(loose(&c[i..i + n].iter().collect::<String>()).as_str()) {
+            at.push(i);
+        }
+        i += n.max(1);
+    }
+    let mut best: Option<(usize, String)> = None;
+    let mut i = 0;
+    while i < c.len() {
+        let n = c[i..].iter().take_while(|x| x.is_ascii_digit()).count();
+        if n == 0 {
+            i += 1;
+            continue;
+        }
+        let (from, mut to) = (i, i + n);
+        // "482 913", "482-913"
+        if n == 3 && matches!(c.get(to), Some(' ' | '-' | '\u{a0}')) && (1..=3).all(|k| digit(to + k)) && !digit(to + 4) {
+            to += 4;
+        }
+        i = to;
+        let code: String = c[from..to].iter().filter(|x| x.is_ascii_digit()).collect();
+        let before = from.checked_sub(1).map(|b| c[b]);
+        // a part of an amount, a time, a date, a telephone number or an address
+        let part = matches!(before, Some('.' | ',' | '/' | '+' | '$' | '€' | '₺' | '*' | '#')) || before == Some(':') && from >= 2 && digit(from - 2) || matches!(before, Some('-' | ' ')) && from >= 2 && digit(from - 2);
+        let after = c.get(to).copied();
+        let goes_on = code.starts_with('0') && after == Some(' ') && digit(to + 1) || matches!(after, Some('.' | ',' | ':' | '/' | '-')) && digit(to + 1) || after.is_some_and(|x| x.is_alphanumeric());
+        let rest = loose(c[to..].iter().take(9).collect::<String>().trim_start());
+        let amount = ["tl", "₺", "$", "€", "usd", "eur", "gb", "mb", "dk", "dakika", "min", "saniye", "sec"].iter().any(|u| rest.starts_with(u));
+        let year = code.len() == 4 && (code.starts_with("19") || code.starts_with("20"));
+        if !(4..=8).contains(&code.len()) || part || goes_on || amount || year {
+            continue;
+        }
+        let near = at.iter().map(|a| a.abs_diff(from)).min().unwrap_or(usize::MAX);
+        if best.as_ref().is_none_or(|b| near < b.0) {
+            best = Some((near, code));
+        }
+    }
+    best.map(|b| b.1)
+}
+
 /// A notification read: kept if it should be, and a chat message that just came is shown in the
 /// notch. One that was already there when reading began is kept quietly.
 fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh: bool, all: bool, from_app: Option<(&str, &crate::toast::Toast)>) {
-    let Some((a, from, text)) = keep(app, texts, all) else { return };
+    let code = if crate::settings::stored().no_codes { None } else { code_in(&texts.join("\n")) };
+    let Some((a, from, text)) = keep(app, texts, all || code.is_some()) else { return };
     if let Some(mut m) = file_at(&a, &from, &text, time) {
         let mut way = crate::inbox::Way::None;
         if let Some((id, t)) = from_app {
@@ -190,9 +251,10 @@ fn take(handle: &tauri::AppHandle, app: &str, texts: &[String], time: u64, fresh
                 way = crate::inbox::Way::App(w, t.clone());
             }
         }
-        // a chat's message that just came is a card in the notch; the rest wait in its list
-        let show = fresh && chat_app(&a).is_some() && crate::notes::now().saturating_sub(time) < 120_000;
+        // a chat's message that just came is a card in the notch, and so is a code; the rest wait in its list
+        let show = fresh && (chat_app(&a).is_some() || code.is_some()) && crate::notes::now().saturating_sub(time) < 120_000;
         crate::notices::mark(&mut m);
+        m.code = code;
         if show {
             crate::waits::wrote(&m.from);
         }
@@ -689,6 +751,21 @@ mod tests {
         assert_eq!(parse_toast(&l(&["New notification", "WhatsApp", "Ayşe", "Dismiss"])), Some(("WhatsApp".into(), String::new(), "Ayşe".into())));
         // the toast reader gets a message of several lines as several lines
         assert_eq!(parse_toast(&l(&["New notification", "WhatsApp", "Ayşe", "Selam!", "Akşam geliyor musun?", "Dismiss"])), Some(("WhatsApp".into(), "Ayşe".into(), "Selam!\nAkşam geliyor musun?".into())));
+    }
+
+    #[test]
+    fn a_one_time_code_is_told_from_other_numbers() {
+        for (t, want) in [
+            ("Doğrulama kodunuz: 482913. Kimseyle paylaşmayın.", "482913"), ("DOĞRULAMA KODU\n482 913", "482913"), ("G-120784 is your Google verification code.", "120784"), ("Your login code:55102", "55102"),
+            ("Steam\nGiriş kodu 7741, 10 dakika geçerli", "7741"), ("Sign in to GitHub\nYour one-time code is 104-552.", "104552"), ("1250 TL işleminiz için tek kullanımlık şifreniz 7741", "7741"), ("Login'iniz için verification code'unuz 884201", "884201"),
+        ] {
+            assert_eq!(code_in(t).as_deref(), Some(want), "{t}");
+        }
+        for t in [
+            "Siparişiniz onaylandı\nSipariş no 48213377", "%20 indirim kodu: 2045678", "Toplantı 10:00, oda 3045", "Şifreniz 12.03.2027'de değişti", "Your parking code of conduct", "Kod incelemesi: 4821 satır", "Güvenlik: şifren değişti, 0850 222 1234", "",
+        ] {
+            assert_eq!(code_in(t), None, "{t}");
+        }
     }
 
     #[test]

@@ -14,6 +14,24 @@ pub async fn model_pull(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || models::pull(&id)).await.map_err(|e| e.to_string())?
 }
 
+/// Downloads the engine alone, for the models LM Studio has on this PC.
+#[tauri::command]
+pub async fn engine_get() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(engine::pull_engine).await.map_err(|e| e.to_string())?
+}
+
+/// Turns fast writing on or off for FoolMoon's engine; turned on, the file of the model that can do it is downloaded if it is not here.
+#[tauri::command]
+pub async fn engine_fast(id: String, on: bool) -> Result<(), String> {
+    let mut s = crate::settings::get();
+    s.engine_fast = on;
+    crate::settings::set(s);
+    if on && engine::fast_state(&id) == "get" {
+        return tauri::async_runtime::spawn_blocking(move || engine::pull(&id)).await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Cancels one model's download, or all of them.
 #[tauri::command]
 pub fn model_cancel(id: Option<String>) {

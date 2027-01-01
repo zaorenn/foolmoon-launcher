@@ -167,7 +167,7 @@ export function DictStatusCard({ L, comps, prog, errors, install, s, save }: { L
   );
 }
 
-type WakeStatus = { on: boolean; listening: boolean; engine: string; names: string[]; problem: string };
+type WakeStatus = { on: boolean; listening: boolean; engine: string; small?: boolean; names: string[]; problem: string };
 type Heard = { text: string; woke: boolean; rest: string; mine?: boolean };
 
 const W = i18n.W;
@@ -178,6 +178,8 @@ export function WakeCard({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save: (n
   const [st, setSt] = useState<WakeStatus | null>(null);
   const [testing, setTesting] = useState(false);
   const [heard, setHeard] = useState<Heard[]>([]);
+  const [ear, setEar] = useState<'' | 'busy' | string>('');
+  const getEar = () => { setEar('busy'); C.install('ear').then(() => { setEar(''); load(); }, e => setEar(String(e))); };
   const load = () => invoke<WakeStatus>('wake_status').then(setSt, () => {});
   useEffect(() => { load(); }, [s.wake_word, s.wake_phrase, s.agent_name]);
   useEffect(() => {
@@ -196,9 +198,13 @@ export function WakeCard({ L, s, save }: { L: 'tr' | 'en'; s: Settings; save: (n
       <div className="fc"><input key={s.wake_phrase} aria-label={t.words} className="inp" style={{ width: 200 }} defaultValue={s.wake_phrase} placeholder={t.ph} maxLength={60} spellCheck={false}
         onBlur={e => { if (e.target.value.trim() !== (s.wake_phrase ?? '')) save({ ...s, wake_phrase: e.target.value.trim() }); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></div>
     </div>
+    {s.wake_word && st?.engine === 'whisper' && st.small === false && <div className="field">
+      <div className="ft"><b>{t.ear}</b><small>{t.earSub}</small>{ear && ear !== 'busy' && <small className="bad">{ear}</small>}</div>
+      <div className="fc"><button className="btn sm" disabled={ear === 'busy'} onClick={getEar}>{ear === 'busy' ? <span className="spin" /> : <Ic n="down" sw={2} size={13} />}{t.earGet}</button></div>
+    </div>}
     <div className="field wake">
       <div className="ft"><b>{t.test}</b><small>{t.testSub}</small>
-        {st?.problem ? <small className="bad">{st.problem}</small> : st?.engine && <small>{st.engine === 'whisper' ? t.whisper : t.windows}</small>}
+        {st?.problem ? <small className="bad">{st.problem}</small> : st?.engine && <small>{st.engine === 'whisper' ? (st.small ? t.small : t.whisper) : t.windows}</small>}
         {testing && <div className="heard">
           {!heard.length && <span className="muted"><span className="spin" />{t.listening}</span>}
           {heard.map((h, i) => <span key={i + h.text} className={h.woke ? 'ok' : 'no'}>

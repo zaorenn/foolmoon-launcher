@@ -141,6 +141,21 @@ pub fn open_target(target: String) -> Result<(), String> {
     shell::open_web(&target)
 }
 
+/// What the words typed mean to Windows' own Run box (winrun.rs).
+#[tauri::command(async)]
+pub fn win_read(text: String) -> Option<crate::winrun::Ran> {
+    crate::winrun::read(&text)
+}
+
+/// Opens it. Only the launcher's own page may ask: programs are run with it.
+#[tauri::command(async)]
+pub fn win_run(window: tauri::WebviewWindow, text: String, admin: bool) -> Result<(), String> {
+    if window.label() != "launcher" {
+        return Err("only the launcher runs this".into());
+    }
+    crate::winrun::run(&text, admin)
+}
+
 /// What the windows may hand to Windows to open: web and mail addresses, a Settings page, or a
 /// file on this PC. Other protocols (ms-msdt:, search-ms:, file://) and network shares are not
 /// opened: a handler for one of them can run code.

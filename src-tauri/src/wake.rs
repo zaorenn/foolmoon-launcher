@@ -2,7 +2,8 @@
 //!
 //! Whisper listens. A light voice detector on the chosen microphone cuts out each thing said, and
 //! only those short pieces go to the warm Whisper server; the wake word is then looked for at the
-//! start of the text, loosely, since Whisper writes "Hey Moon" as "Hey Mun" or "Heymun" too. This
+//! start of the text, loosely, since Whisper writes "Hey Moon" as "Hey Mun" or "Heymun" too.
+//! With the small listener (32 MB) the pieces go to that first, on the processor, and the big model wakes only for the name. This
 //! needs no Windows speech language (Windows has none for Turkish) and works with any name.
 //!
 //! When the wake word comes with a request in the same breath ("Hey Moon, open Spotify"), the
@@ -31,6 +32,8 @@ static ON: AtomicBool = AtomicBool::new(false);
 /// Bumped to stop the running listener; each listener runs while the number is still its own.
 static GEN: AtomicU64 = AtomicU64::new(0);
 static RUNNING: AtomicBool = AtomicBool::new(false);
+/// It rests while a game is open.
+static GAME: AtomicBool = AtomicBool::new(false);
 /// Settings ▸ Dictation is testing the wake word: say what was heard instead of acting on it.
 static TEST: AtomicBool = AtomicBool::new(false);
 /// Why the listener is not listening, for Settings ("" while it listens).
@@ -288,7 +291,7 @@ fn check(samples: &[f32], began: Instant) -> Option<String> {
     // a prompt with the names helps Whisper spell them
     let prompt = format!("Hey {}.", names.join(", "));
     let lang = crate::dictation::lang_now();
-    let read = |s: &[f32]| match crate::whisper::transcribe_with(s, lang, true, Duration::from_secs(4), &prompt) {
+    let read = |s: &[f32]| match crate::whisper::transcribe_with(s, lang, true, Duration::from_secs(8), &prompt) {
         Some(Ok(t)) => Some(t.trim().to_string()).filter(|t| !t.is_empty()),
         _ => None,
     };
@@ -296,6 +299,14 @@ fn check(samples: &[f32], began: Instant) -> Option<String> {
     // that is not for FoolMoon (a call, people in the room) costs a third as much that way. The
     // test in Settings shows everything that was heard.
     let head = &samples[..samples.len().min(HEAD)];
+    // The small listener hears everything first; the big model wakes for what may be the name. A waiting card's yes or no, and the
+    // test, are for the big one.
+    if !test && crate::whisper::ear_there() && !crate::yesno::asking() {
+        if let Some(Ok(t)) = crate::whisper::ear(head, lang, &prompt) {
+            find(&t, &names)?;
+        }
+        crate::whisper::warm();
+    }
     let mut text = read(if test { samples } else { head })?;
     let mut found = find(&text, &names);
     if found.is_some() && !test && head.len() < samples.len() {
@@ -414,11 +425,22 @@ fn listen(gen: u64) {
     // whoever stopped this listener has already cleared RUNNING, or started the next one
 }
 
+/// Loads what listens now: the small model when it is here, and the big one for a card that waits, for the test, or when there is no small one.
+fn ready() {
+    let small = crate::whisper::ear_there();
+    if small {
+        crate::whisper::ear_warm();
+    }
+    if !small || TEST.load(Ordering::Relaxed) || crate::yesno::asking() {
+        crate::whisper::warm();
+    }
+}
+
 /// One opening of the microphone: a voice detector cuts what is said into pieces and checks each
 /// one. Ends when the listener is stopped, or when the microphone has sent nothing for five
 /// seconds (a working one sends its silence too).
 fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
-    crate::whisper::warm();
+    ready();
     let mut fed = Instant::now();
     let mut pending: Vec<f32> = Vec::new();
     let mut pre: VecDeque<f32> = VecDeque::with_capacity(RATE / 3);
@@ -449,8 +471,15 @@ fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
             }
             let st = crate::settings::stored();
             end = end_frames(st.vad_ms);
-            if crate::notch::fullscreen_in_front() && !st.wake_in_games {
+            let game = !st.wake_in_games && crate::notch::game_open();
+            if game {
                 quiet_until = Instant::now() + Duration::from_millis(1200);
+            }
+            // Whisper need not stay on the graphics card for it meanwhile, and is there again when the game is gone
+            if GAME.swap(game, Ordering::SeqCst) && !game {
+                std::thread::spawn(ready);
+            } else if crate::yesno::asking() || TEST.load(Ordering::Relaxed) {
+                crate::whisper::warm();
             }
         }
         // the assistant's own voice from the speakers is not a request
@@ -660,7 +689,7 @@ pub fn resume() {
 /// The Whisper server stays loaded while the wake word listens, so the first words are not lost
 /// to a model loading. Not while the microphone is missing.
 pub fn listening() -> bool {
-    RUNNING.load(Ordering::SeqCst) && crate::components::whisper().is_some() && PROBLEM.guard().is_empty()
+    RUNNING.load(Ordering::SeqCst) && !GAME.load(Ordering::SeqCst) && crate::components::whisper().is_some() && PROBLEM.guard().is_empty()
 }
 
 #[derive(Serialize)]
@@ -669,6 +698,8 @@ pub struct Status {
     pub listening: bool,
     /// "whisper", "windows" or "" when nothing can listen.
     pub engine: &'static str,
+    /// The small listener is here, so Whisper waits off the graphics card.
+    pub small: bool,
     pub names: Vec<String>,
     pub problem: String,
 }
@@ -676,7 +707,7 @@ pub struct Status {
 pub fn status() -> Status {
     let engine = if crate::components::whisper().is_some() { "whisper" } else if PROBLEM.guard().is_empty() { "windows" } else { "" };
     let problem = PROBLEM.guard().clone();
-    Status { on: ON.load(Ordering::Relaxed), listening: RUNNING.load(Ordering::SeqCst) && problem.is_empty(), engine, names: names(), problem }
+    Status { on: ON.load(Ordering::Relaxed), listening: RUNNING.load(Ordering::SeqCst) && problem.is_empty(), engine, small: crate::whisper::ear_there(), names: names(), problem }
 }
 
 /// Settings tests the wake word: while on, everything heard is reported ("wake-heard") instead
@@ -701,6 +732,32 @@ pub fn start() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FM_EAR: a folder of 16 kHz mono WAV files; those whose name ends in 00 to 07 greet it by name (06 only names it, which does not count). Needs Whisper in the trial's own folder.
+    #[test]
+    #[ignore]
+    fn the_small_listener_lets_the_name_through() {
+        assert!(crate::whisper::ear_there());
+        crate::whisper::ear_warm();
+        let (names, mut n) = (vec!["Moon".to_string()], [[0u32; 2]; 2]);
+        for p in std::fs::read_dir(std::env::var_os("FM_EAR").unwrap()).unwrap().flatten().map(|e| e.path()) {
+            let b = std::fs::read(&p).unwrap();
+            let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+            let s: Vec<f32> = b[at..].as_chunks::<2>().0.iter().map(|x| f32::from(i16::from_le_bytes(*x)) / 32768.0).collect();
+            let stem = p.file_stem().unwrap().to_string_lossy().into_owned();
+            let nr = stem[stem.len() - 2..].parse::<u32>().unwrap();
+            let named = nr < 8 && nr != 6;
+            let t = crate::whisper::ear(&s[..s.len().min(HEAD)], "tr", "Hey Moon.").unwrap().unwrap();
+            let found = find(&t, &names).is_some();
+            n[usize::from(named)][usize::from(found)] += 1;
+            if named != found {
+                println!("{stem}: {t}");
+            }
+        }
+        crate::whisper::stop();
+        println!("the name: {} of {}; others let through: {} of {}", n[1][1], n[1][0] + n[1][1], n[0][1], n[0][0] + n[0][1]);
+        assert_eq!(n[1][0], 0);
+    }
 
     /// With the names in its prompt Whisper reads one of them into music and silence; read again without them, it does not.
     #[test]

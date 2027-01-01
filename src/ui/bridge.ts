@@ -48,6 +48,8 @@ export const api = {
   peek: (path: string) => invoke<void>('file_peek', { path }),
   findApp: (name: string) => invoke<App | null>('app_find', { name }),
   open: (target: string) => invoke<void>('open_target', { target }),
+  winRead: (text: string) => invoke<Ran | null>('win_read', { text }),
+  winRun: (text: string, admin: boolean) => invoke<void>('win_run', { text, admin }),
   hideLauncher: () => invoke<void>('launcher_hide'),
   launcherLook: (width: number) => invoke<void>('launcher_look', { width }),
   /** The launcher as the search bar alone (false) or with its results below (true). */
@@ -242,7 +244,7 @@ export type Message = {
   icon?: string | null;
   /** "call" while somebody rings, "pair" for a device that wants to be paired, "offer" for files. */
   kind?: string;
-  /** The pairing's six digits. */
+  /** The pairing's six digits, or the one-time code it brings. */
   code?: string | null;
   /** What the user wrote back. */
   answered?: string | null;
@@ -421,7 +423,7 @@ export type VoiceMeaning = { own: number | null } | { what: string; /** Somethin
 export type VoiceGroup = { title: string; items: { title: string; say: string[] }[] };
 /** What a key with another job does (src-tauri/src/keymap.rs). */
 export type KeyJob = { tap: string; hold: string };
-export type Settings = { keymap?: Record<string, KeyJob>; corners?: Record<string, string>; corner_ms?: number; widgets?: boolean; call?: boolean; hotkeys: Record<string, string>; win_keys?: Record<string, boolean>; snap_no_file?: boolean; snap_no_card?: boolean; replay?: boolean; no_dues?: boolean; no_errors?: boolean; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_order?: string[]; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_style?: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; dict_words?: string[]; dict_fillers_keep?: boolean; dict_history_off?: boolean; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; focus_sites?: string[] | null; plain_files?: boolean; engines_idle?: number; update_beta?: boolean; update_leave_beta?: boolean; quiet_shell?: boolean };
+export type Settings = { keymap?: Record<string, KeyJob>; corners?: Record<string, string>; corner_ms?: number; widgets?: boolean; call?: boolean; hotkeys: Record<string, string>; win_keys?: Record<string, boolean>; snap_no_file?: boolean; snap_no_card?: boolean; replay?: boolean; no_dues?: boolean; no_codes?: boolean; engine_fast?: boolean; no_errors?: boolean; voice_cmds?: VoiceCmd[]; gap: number; roots: string[]; autostart: boolean; moon_provider: string; moon_model: string; moon_order?: string[]; moon_ctx?: number; agent_quick?: boolean; dict_key: string; agent_key: string; dict_mic: string; dict_engine: string; dict_style?: string; dict_lang: string; mic_gain: number; vad_ms: number; dict_model: string; dict_words?: string[]; dict_fillers_keep?: boolean; dict_history_off?: boolean; lang: string; onboarded: boolean; aliases: Record<string, string>; tts_engine: string; tts_voice: Record<string, string>; tts_speed: number; pet_off: boolean; pet_home: string; pet_replies: string; pet_pack: string; wake_word: boolean; wake_in_games: boolean; msg_watch: boolean; msg_all?: boolean; computer_off: boolean; game_input?: boolean; music_player?: boolean; tool_modes?: Record<string, string>; agent_steps?: number; agent_minutes?: number; hook_off?: boolean; hook_in_games?: boolean; update_off?: boolean; vision_model: string; many_models: boolean; agent_name: string; agent_tone: string; agent_length: string; agent_formal: boolean; user_name: string; agent_notes: string; intro_done: boolean; intro_offers: number; reply_lang: string; wake_phrase: string; talk_auto: boolean; barge_off: boolean; clip_skip?: string[]; clip_days?: number; focus_sites?: string[] | null; plain_files?: boolean; engines_idle?: number; update_beta?: boolean; update_leave_beta?: boolean; quiet_shell?: boolean };
 /** A shortcut's state: registered (and, after a test, delivered), owned by another app, not a valid combination, or pressed but not delivered. */
 export type KeyCheck = { cmd: string; combo: string; state: 'ok' | 'taken' | 'invalid' | 'silent' };
 /** Voice commands done with no model (intent.rs). */
@@ -513,6 +515,8 @@ export const packs = {
 
 /** What dictation can use on this PC: Windows dictation languages, Whisper, the microphone. */
 export type Mic = { id: string; name: string; default: boolean };
+/** What was typed, as Windows' Run box takes it (src-tauri/src/winrun.rs). */
+export type Ran = { kind: 'folder' | 'file' | 'place' | 'share' | 'program' | 'part'; target: string; args: string; sure: boolean; inside: { name: string; path: string; dir: boolean }[] };
 export type DictStatus = { windows: string[]; whisper: boolean; mic: string | null; mics: Mic[]; engine: '' | 'windows' | 'whisper'; lang: 'tr' | 'en'; problem: string | null };
 export const dictation = {
   status: () => invoke<DictStatus | null>('dictation_status'),
@@ -525,11 +529,18 @@ export const openFix = (action: string) => (action.startsWith('settings:') ? set
 
 export type ModelInfo = { id: string; name: string; role: 'agent' | 'vision'; size_gb: number; need_gb: number; sees: boolean; en: string; tr: string };
 export type ModelFit = 'gpu' | 'mixed' | 'cpu' | 'no';
-export type Advice = { pc: { gpu: string; vram_mb: number; ram_mb: number; cores: number }; agent: string; vision: string; dir: string; free: number; pulling: string[]; loaded: string | null; models: { model: ModelInfo; fit: ModelFit; installed: boolean; source: '' | 'foolmoon' | 'ollama'; partial?: number }[] };
+export type Advice = { pc: { gpu: string; vram_mb: number; ram_mb: number; cores: number }; agent: string; vision: string; dir: string; free: number; pulling: string[]; loaded: string | null; models: { model: ModelInfo; fit: ModelFit; installed: boolean; source: '' | 'foolmoon' | 'ollama'; partial?: number; /** Writing fast: its file can, another file of it can, or neither. */ fast?: FastWay; fast_gb?: number | null }[];
+  /** FoolMoon's own engine is here; LM Studio's models, opened where they lie (src-tauri/src/lmfiles.rs). `why`: what keeps the engine from opening one. */
+  engine?: boolean; lm?: { id: string; size: number; sees: boolean; why: string; fast?: boolean }[] };
+export type FastWay = 'ready' | 'get' | 'none';
 /** A download in progress: status is starting, engine, model, vision, success, cancelled or error. */
 export type ModelPull = { id: string; status: string; pct: number; done: number; total: number };
 export const models = {
   advice: () => invoke<Advice | null>('models_advice'),
+  /** Downloads the engine alone; told through 'model-pull' under the id "engine". */
+  getEngine: () => invoke<void>('engine_get'),
+  /** Fast writing with FoolMoon's engine; downloads the model's other file when it is needed. */
+  fast: (id: string, on: boolean) => invoke<void>('engine_fast', { id, on }),
   pull: (id: string) => invoke<void>('model_pull', { id }),
   cancel: (id?: string) => invoke<void>('model_cancel', { id: id ?? null }),
   remove: (id: string) => invoke<void>('model_remove', { id }),

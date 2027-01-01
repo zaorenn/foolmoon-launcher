@@ -76,6 +76,8 @@ pub struct Settings {
     /// The context MoonAgent's model is loaded with, in tokens (8192–131072); 0 = automatic, sized
     /// to the conversation and to the graphics card's memory.
     pub moon_ctx: u32,
+    /// FoolMoon's engine guesses ahead while it writes, with a model whose file can (engine.rs, `guesses`).
+    pub engine_fast: bool,
     /// Hold-to-talk key ("RightAlt", "RightCtrl", "CapsLock", "F13"…, "Off"); empty = RightAlt.
     pub dict_key: String,
     /// Hold-to-talk key whose words go to MoonAgent as a command; empty or "Off" = none.
@@ -244,6 +246,8 @@ pub struct Settings {
     pub snap_no_card: bool,
     /// A day something is due on, read in a downloaded PDF, is not offered (dues.rs).
     pub no_dues: bool,
+    /// One-time codes in notifications are not looked for.
+    pub no_codes: bool,
     /// An error window is not explained in the notch (errors.rs).
     pub no_errors: bool,
     /// The last five minutes of the main screen are held ready (snap/replay.rs).

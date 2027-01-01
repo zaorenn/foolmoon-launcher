@@ -37,10 +37,15 @@ pub fn model_keep() -> Option<Duration> {
 fn keep_for(minutes: u32) -> Option<Duration> {
     idle_for(minutes).map(|d| if d.as_secs() < u64::from(DEFAULT_IDLE) * 60 { d } else { d.max(Duration::from_secs(3600)) })
 }
+/// How long the model may sit unused while a game needs the graphics card.
+const GAME_IDLE: Duration = Duration::from_secs(120);
 /// The model has done nothing for `idle`: whether its memory goes back now. Before its hour is over it does when something else
 /// needs the graphics card, or when nobody can say how full the card is.
 pub fn model_rests(idle: Duration) -> bool {
     let s = crate::settings::stored().engines_idle;
+    if s < NEVER && idle > GAME_IDLE && crate::notch::game_open() {
+        return true;
+    }
     rests(idle, idle_for(s), keep_for(s), crate::stats::vram_free_mb)
 }
 fn rests(idle: Duration, short: Option<Duration>, long: Option<Duration>, free: impl Fn() -> Option<u64>) -> bool {
@@ -79,7 +84,13 @@ fn close_settings_left_open(app: &AppHandle) {
 /// clock, in engine.rs.)
 pub fn start(app: AppHandle) {
     let _ = std::thread::Builder::new().name("foolmoon-idle".into()).spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(60));
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_secs(20));
+            // a game gets the graphics card at once, not after minutes
+            if idle().is_some() && crate::notch::game_open() && unload_idle() > 0 {
+                crate::logs::write("foolmoon", "a game is open: the engines nobody uses gave the graphics card back");
+            }
+        }
         if let Some(d) = idle() {
             crate::voice::reap_worker(d);
             crate::whisper::reap();
