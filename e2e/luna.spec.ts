@@ -230,26 +230,55 @@ const ST = { configured: true, signedIn: true, step: false, email: 'ada@example.
 const cardOf = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.lunacard') ?? 'null'));
 
 test('a card is designed before it is paid for; what opens later can be tried, and only what one may wear is on the profile', async ({ page }) => {
-  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, has: true, paid: true, left: 9e6, days: 95, card: '7f3a22c1', first: true }, luna_plans: [], cloud_status: ST } });
+  await open(page, 'settings', { size: [1000, 1060], answers: { luna_state: { ...NO, has: true, paid: true, left: 9e6, days: 95, card: '7f3a22c1', first: true }, luna_plans: [], cloud_status: ST } });
   await toPage(page, 'Luna');
   const buy = page.locator('.luna-buy'), shop = page.getByRole('region', { name: 'Design your card' });
   await expect(buy.getByRole('img', { name: 'Luna card, Ada, First supporter, Luna for 3 months' })).toBeVisible();
   await buy.getByRole('button', { name: 'Design your card' }).click();
+  const field = shop.getByRole('group', { name: /^On the card/ }), tray = shop.locator('.lc-tray'), tool = async (name: string) => { await shop.getByRole('tab', { name }).click(); b = (await field.boundingBox())!; };
+  await field.scrollIntoViewIfNeeded();
+  let b = (await field.boundingBox())!; const pull = async (from: [number, number], ...to: [number, number][]) => { await page.mouse.move(...from); await page.mouse.down(); for (const p of to) await page.mouse.move(...p, { steps: 5 }); await page.mouse.up(); };
+  const on = (x: number, y: number): [number, number] => [b.x + b.width * x, b.y + b.height * y];
+  const drop = async (name: string, x: number, y: number) => { const c = (await tray.getByRole('button', { name, exact: true }).boundingBox())!; await pull([c.x + c.width / 2, c.y + 18], on(x, y)); };
   // (three months are full: liquid metal is open, the eclipse is not)
-  await expect(shop.getByRole('radio', { name: 'Liquid metal' })).toHaveText('Liquid metal');
-  await shop.getByRole('radio', { name: /Eclipse after 1 year/ }).click();
+  await expect(tray.getByRole('button', { name: 'Liquid metal', exact: true })).toBeVisible();
+  await drop('Eclipse, after 1 year', 0.4, 0.5);
   await expect(shop).toContainText('until then your profile shows Dark metal');
+  // a colour: on the card the card's, beside it the light's, on a stone the stone's
+  await tool('Dye'); await drop('Blue', 0.2, 0.5); await drop('Green', 0.8, 0.7); await drop('Purple', 1.08, 0.3);
+  expect(await cardOf(page)).toMatchObject({ metal: 'eclipse', ink: '#4F7FC2', drops: [[expect.closeTo(0.8, 1), expect.closeTo(0.7, 1), '#4F9D69']], glow: '#7E6BB8' });
+  await tool('Engrave'); await drop('Craters', 0.5, 0.5);
+  await pull(on(0.3, 0.4), on(0.7, 0.4));
+  const cut = await cardOf(page);
+  expect(cut.marking).toBe('craters'); expect(cut.spot[0]).toBeCloseTo(0.3, 1); expect(cut.scale).toBeGreaterThan(0.6);
+  await tool('Rub'); await pull(on(0.2, 0.9), on(0.8, 0.9), on(0.2, 0.9));
+  expect((await cardOf(page)).gloss).toBeGreaterThan(cut.gloss);
+  // things are put where one likes, made larger, coloured, and thrown off again
+  await tool('Adorn'); await drop('Round stone', 0.5, 0.3); await drop('Comet', 0.3, 0.7); await drop('Beaded edge', 0.5, 0.5);
+  expect((await cardOf(page)).things.map((t: { kind: string }) => t.kind)).toEqual(['moon', 'gem', 'comet']);
+  await pull(on(0.3, 0.7), on(0.3, 1.25));
+  expect((await cardOf(page)).things.map((t: { kind: string }) => t.kind)).toEqual(['moon', 'gem']);
+  await page.mouse.click(...on(0.5, 0.3)); await field.focus(); await page.keyboard.press('+'); await page.keyboard.press('ArrowRight');
+  await tool('Dye'); await drop('Yellow', 0.52, 0.3);
+  expect((await cardOf(page)).things[1]).toMatchObject({ kind: 'gem', size: 23, ink: '#C99A3C' });
+  await tool('Letter'); await drop('Book', 0.5, 0.5);
   await shop.getByRole('textbox', { name: 'Name' }).fill('Moonwalker');
   await shop.getByRole('textbox', { name: 'A few words' }).fill('Works best at night');
-  await shop.getByRole('radio', { name: 'Craters' }).click();
-  const pad = shop.getByRole('img', { name: 'Signature' });
-  await pad.scrollIntoViewIfNeeded();
-  const b = (await pad.boundingBox())!;
-  await page.mouse.move(b.x + 20, b.y + 40); await page.mouse.down(); await page.mouse.move(b.x + 120, b.y + 20, { steps: 5 }); await page.mouse.move(b.x + 200, b.y + 60, { steps: 5 }); await page.mouse.up();
-  await expect.poll(async () => (await cardOf(page))?.sign).toMatch(/^\d+,\d+( \d+,\d+)+$/);
-  expect(await cardOf(page)).toMatchObject({ metal: 'eclipse', marking: 'craters', name: 'Moonwalker', line: 'Works best at night' });
-  await shop.getByRole('button', { name: 'Clear' }).click();
+  await pull(on(0.2, 0.25), on(0.3, 0.45));
+  expect(await cardOf(page)).toMatchObject({ marking: 'craters', edge: 'beads', hand: 'serif', name: 'Moonwalker', line: 'Works best at night', nameAt: [expect.closeTo(0.165, 1), expect.closeTo(0.48, 1)] });
+  await tool('Sign'); await pull(on(0.5, 0.8), on(0.6, 0.7), on(0.7, 0.9));
+  expect((await cardOf(page)).sign).toMatch(/^\d+,\d+( \d+,\d+)+$/);
+  await tray.getByRole('button', { name: 'Undo the last stroke' }).click();
   expect((await cardOf(page)).sign).toBe('');
+  await shop.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect((await cardOf(page)).sign).not.toBe('');
+  // every tool was in hand but the lantern
+  await expect(shop.getByRole('img', { name: '7 of 8 tried' })).toBeVisible();
+  await tool('Light'); await drop('Nebula', 0.5, 0.5);
+  await expect(shop).toContainText('the card is yours');
+  // (what was typed has an undoing of its own, in its field)
+  for (let i = 0; i < 4; i++) await shop.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(await cardOf(page)).toMatchObject({ hand: 'round', name: 'Moonwalker', line: 'Works best at night' });
   await toPage(page, 'Account');
   const mine = page.getByRole('region', { name: 'Your card' });
   await expect(mine.getByRole('img', { name: 'Luna card, Moonwalker, First supporter, Luna for 3 months, Works best at night' })).toBeVisible();

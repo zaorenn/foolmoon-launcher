@@ -6,7 +6,7 @@ import type { LunaState } from '../ui/luna';
 import { wornCard } from '../ui/lunacard';
 import { TEXT } from '../i18n/settings/luna';
 import { TEXT as CARD_T } from '../i18n/settings/lunacard';
-import { Card, CardActs, Light, useCard, useMine, Workshop } from './lunacard';
+import { Card, CardActs, Light, useCard, useMine, Bench } from './lunacard';
 import './lunaplans.css';
 
 export type Plan = { plan: 'year' | 'month' | 'tr-year'; amount: number; currency: string; /** What it will cost once the launch is over. */ later?: number; /** Whoever buys now was there first. */ first?: boolean };
@@ -37,9 +37,9 @@ export function LunaPlans({ L, s, plans, paying, opened, pay, account }: { L: 't
           {sold.length > 1 && <div className="lpn-sw" role="radiogroup" aria-label={T.howLong} ref={row} onKeyDown={keys} style={{ '--n': sold.length, '--i': sold.indexOf(on!) } as CSSProperties}>
             {sold.map(p => <button key={p.plan} type="button" role="radio" aria-checked={p === on} tabIndex={p === on ? 0 : -1} onClick={() => setChosen(p.plan)}>{T.plans[p.plan]}</button>)}</div>}
         </header>
-        <Card {...held} back={back} />
+        {shop ? <Bench held={held} set={set} has={s.has} back={back} /> : <Card {...held} back={back} />}
         <CardActs held={held} back={back} setBack={setBack} shop={shop} setShop={setShop} />
-        {on && <div className="lpn-pair">
+        {on && !shop && <div className="lpn-pair">
           <div className="lpn-free"><h4>FoolMoon</h4><b>{money(L, on, 0)}</b><p>{T.stays}</p></div>
           <div className="lpn-luna"><div key={on.plan} className="lpn-sum"><h4>Luna{on.later && <i>{T.launch}</i>}</h4><b>{money(L, on)}</b><span>{on.plan === 'month' ? T.perMonth : T.perYear}</span>
             <p>{[saved(on) > 0 && T.saves(money(L, on, saved(on))), on.plan === 'tr-year' && T.lira, on.plan === 'month' && T.days30, on.later && T.later(money(L, on, on.later))].filter(Boolean).join('. ')}.</p></div>
@@ -51,7 +51,6 @@ export function LunaPlans({ L, s, plans, paying, opened, pay, account }: { L: 't
       </Light>
       {on?.first && !s.first && <p className="lpn-note"><Ic n="star" sw={1.9} size={15} />{T.firstSub}</p>}
       {!s.has && <p className="lpn-note">{over ? C.ended : C.tryIt}</p>}
-      {shop && <Workshop card={card} set={set} days={days} has={s.has} who={who} />}
       {on && <ul className="lpn-sure">{([['refresh', T.sureOnce], ['undo', T.sureBack], ['lock', T.sureCard]] as const).map(([i, t]) => <li key={i}><Ic n={i} sw={1.9} size={15} />{t}</li>)}</ul>}
     </section>
   );
