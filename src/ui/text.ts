@@ -10,6 +10,13 @@ export const fold = (s: string) => s.replace(/[İIı]/g, 'i').toLowerCase().repl
 export const loose = (s: string) => fold(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /**
+ * What was typed, for the patterns that know words by their letters: "ŞİFRE 20" and "100 DOLAR KAÇ LİRA" with Caps Lock on, or a first
+ * word with a capital ("İngilizce merhaba"); a pattern's own "i" takes İ for no letter of it. As long as what was typed, so that a text
+ * in it is taken from there as it was. Turkish capitals are known by the letters only Turkish has.
+ */
+export const uncap = (s: string) => (/\p{Ll}/u.test(s) ? s.replace(/^\P{L}*\p{L}+/u, w => w.replace(/İ/g, 'i')) : /[İÇŞĞÜÖ]/.test(s) ? s.replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase() : s.toLowerCase());
+
+/**
  * A key pressed while an input method (Japanese, Chinese, Korean…) is still putting a word together:
  * its Enter picks the word and its arrows move through the choices, so it is not a command.
  */

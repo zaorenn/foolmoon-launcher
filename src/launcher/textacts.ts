@@ -2,7 +2,7 @@
 // typed after the word or, with nothing after it, the text selected in the app that was in front.
 
 import type { AiCmd } from '../ui/look';
-import { fold } from '../ui/text';
+import { fold, uncap } from '../ui/text';
 
 export type TextTask = 'fix' | 'short' | 'formal' | 'tr' | 'en' | 'sum' | 'explain' | 'reply';
 export const TASKS: TextTask[] = ['fix', 'short', 'formal', 'tr', 'en', 'reply', 'sum', 'explain'];
@@ -29,11 +29,11 @@ const WORDS: [RegExp, TextTask[]][] = [
  */
 export function textTask(raw: string): { tasks: TextTask[]; text: string } | null {
   const s = raw.trim();
-  if (/^(?:ai|yz|seçili|secili|seçim|secim|selection)$/i.test(s)) return { tasks: TASKS, text: '' };
+  if (/^(?:ai|yz|seçili|secili|seçim|secim|selection)$/i.test(uncap(s))) return { tasks: TASKS, text: '' };
   const m = /^(\S+)(?:\s+([\s\S]+))?$/.exec(s);
   if (!m) return null;
-  const [, word, rest = ''] = m;
-  const text = rest.trim();
+  // (the word by itself: in "AÇIKLA Bu ne demek" only it is in capitals)
+  const word = uncap(m[1]), text = (m[2] ?? '').trim();
   if (text && /^(?:tr)$/i.test(word)) return { tasks: ['tr'], text };
   if (text && /^(?:en)$/i.test(word)) return { tasks: ['en'], text };
   const hit = WORDS.find(([re]) => re.test(word));

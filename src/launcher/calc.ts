@@ -1,4 +1,5 @@
 import { num as amount } from './convert';
+import { uncap } from '../ui/text';
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 /** sin 180 is 0, not 1.2e-16 */
@@ -40,6 +41,7 @@ const fact = (n: number) => { let v = 1; for (let k = 2; k <= n; k++) v *= k; re
 export function calc(src: string, lang: 'tr' | 'en' = 'tr'): number | null {
   // a date, a phone number or a code is looked for, not worked out: 2024-01-01 is not 2022,
   // 555-123-4567 no sum and 12/05/2026 a day
+  src = uncap(src);
   const s = src.trim();
   // a page of numbers that was pasted is no sum; reading it held the window for seconds
   if (s.length > 400) return null;

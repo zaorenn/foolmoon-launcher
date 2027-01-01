@@ -1,5 +1,6 @@
 import * as i18n from '../i18n/launcher/devtools';
 import { dateSum } from './dates';
+import { uncap } from '../ui/text';
 // Small tools typed straight into the launcher: a UUID, a password, colour conversions, Unix
 // times, Base64 / URL / JSON, and percentages put the way people say them. Each answer shows in
 // the same card as the calculator, ready to copy.
@@ -22,17 +23,24 @@ function keep(key: string, make: () => string) {
   return v;
 }
 /** Forget the random answers, so opening the launcher again gives a new UUID or password. */
+/** "qr google.com", "qr kod …", "karekod …": what is to become a QR code; an address gets its https, so that a phone opens it. "qr kodunu oku" reads the one on the screen. */
+export function qrText(raw: string): string | null {
+  const m = /^(?:qr(?:\s+(?:kodu?|code))?|karekod)\s+(\S[\s\S]*)$/i.exec(uncap(raw));
+  if (!m || /^(?:kodu?n[uı]|code|aç|ac|oku|okut|tara|open|read|scan|nedir|ne|yap|oluştur|olustur|make|create|generator)$/i.test(m[1].split(/\s/)[0])) return null;
+  const s = raw.slice(raw.length - m[1].length).trim();
+  return /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s) ? 'https://' + s : s;
+}
 export function freshDev() { kept.clear(); }
 
 const num = (s: string) => parseFloat(s.replace(',', '.'));
 const fmt = (v: number, lang: Lang) => parseFloat(v.toPrecision(12)).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 10 });
 
 export function devTool(q: string, lang: Lang, now = Date.now()): Dev | null {
-  const s = q.trim();
+  const s = q.trim(), u = uncap(s);
   if (s.length < 2) return null;
   const t = S[lang];
   try {
-    return uuid(s, t) ?? pass(s, t) ?? color(s, t) ?? base(s, t) ?? epoch(s, t, lang, now) ?? codec(s, t) ?? percent(s, t, lang) ?? dateSum(s, lang, now);
+    return uuid(u, t) ?? pass(u, t) ?? color(u, t) ?? base(u, t) ?? epoch(u, t, lang, now) ?? codec(s, t) ?? percent(u, t, lang) ?? dateSum(u, lang, now);
   } catch {
     return null;
   }

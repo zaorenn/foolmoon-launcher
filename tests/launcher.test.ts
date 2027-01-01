@@ -7,7 +7,7 @@ import { calc } from '../src/launcher/calc';
 import { appAlias } from '../src/launcher/apps';
 import { convert, unitSymbols } from '../src/launcher/convert';
 import { UNIT_NAMES } from '../src/i18n/launcher/units';
-import { devTool, password } from '../src/launcher/devtools';
+import { devTool, password, qrText } from '../src/launcher/devtools';
 import { textTask, customTask, replaces, TASKS } from '../src/launcher/textacts';
 import { pagesFor } from '../src/launcher/pages';
 import { S as PAGES } from '../src/i18n/launcher/pages';
@@ -261,4 +261,22 @@ test('FoolMoon\'s own settings are found by a page\'s name and by what is looked
   (globalThis as Record<string, unknown>).__APP_VERSION__ = '1.0.0';
   const { T: SETTINGS } = await import('../src/i18n/settings/main');
   for (const l of ['tr', 'en'] as const) for (const [id, name] of Object.entries(PAGES[l].page)) if (id !== 'general') assert.equal(name, (SETTINGS[l] as Record<string, unknown>)[id], id);
+});
+
+test('what is typed with Caps Lock on, or with a capital first, is understood like the small letters', () => {
+  const all = (q: string) => JSON.stringify([calc(q), convert(q, 'tr')?.to, convert(q, 'tr')?.kind, devTool(q, 'tr', 1.8e12)?.l1, textTask(q)?.tasks]);
+  for (const q of ["250'nin %18'i", '2 milyon / 12', '100 dolar kaç lira', 'şifre 20', 'ingilizce merhaba', 'resmi yaz', 'açıkla', 'özetle', 'uuid', '1010 ikilik', '5 mil kaç km', '3 iş günü sonra', 'ai', 'seçili']) {
+    assert.equal(all(q.toLocaleUpperCase('tr')), all(q), q);
+    assert.equal(all(q[0].toLocaleUpperCase('tr') + q.slice(1)), all(q), q);
+  }
+  // the text itself stays as it was written
+  assert.equal(textTask('İNGİLİZCE Merhaba Işıl')?.text, 'Merhaba Işıl');
+  assert.equal(devTool('BASE64 ABC', 'en')?.right, 'QUJD');
+});
+
+test('a QR code of what is typed', () => {
+  assert.equal(qrText('qr google.com'), 'https://google.com');
+  assert.equal(qrText('QR KOD Merhaba İzmir'), 'Merhaba İzmir');
+  assert.equal(qrText('karekod http://a.example/b'), 'http://a.example/b');
+  for (const q of ['qr', 'qr kodunu oku', 'qr kodu aç', 'QR code open', 'qr kod nedir', 'qrcode']) assert.equal(qrText(q), null, q);
 });

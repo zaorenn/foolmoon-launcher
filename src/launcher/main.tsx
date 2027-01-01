@@ -1,5 +1,5 @@
 import { mount, readJSON } from '../ui/safe';
-import { composing, fold, loose } from '../ui/text';
+import { composing, fold, loose, uncap } from '../ui/text';
 import { ringsAt } from '../ui/time';
 import { appAlias } from './apps';
 import { aka, guess, hits, keyed, learnable, match, score, settle, USES } from './rank';
@@ -42,6 +42,8 @@ import { convert, loadRates, ratesDown, ratesStale } from './convert';
 import { Menu, Keys, comboOf, matches, altDigit, firstInView, type Act } from './menu';
 import { pref, applyTheme, watchLook, getLook, setKeyboardMode } from '../ui/look';
 import { Preview, facts, usePreview } from './preview';
+import { qrText } from './devtools';
+import { Qr } from '../ui/qr';
 import { T as PVT } from '../i18n/launcher/preview';
 import { T as VFT } from '../i18n/launcher/views/files';
 import * as i18n from '../i18n/launcher/main';
@@ -102,12 +104,12 @@ const FILLER = new Set(['sonra', 'bana', 'hatırlat', 'hatirlat', 'hatırla', 'r
 // "1h", "2h30m", "4m30s tea": the short way of writing it. A lone "25m" or "90s" stays out (metres, the nineties).
 const COMPACT = /^((?:\d+h)(?:\d+m)?(?:\d+s)?|\d+m\d+s)(?:\s+(.*))?$/i;
 function spokenTimer(raw: string) {
-  const c = COMPACT.exec(raw.trim());
+  const s = uncap(raw.trim()), c = COMPACT.exec(s);
   if (c) { const d = secs(c[1]); return d ? { d, label: c[2] ?? '' } : null; }
-  const m = SPOKEN.exec(raw.trim());
+  const m = SPOKEN.exec(s);
   if (!m) return null;
   const d = secs(m[1]);
-  const label = m[2].split(/\s+/).filter(w => w && !FILLER.has(w.toLocaleLowerCase('tr')) && !FILLER.has(fold(w))).join(' ');
+  const label = raw.trim().slice(s.length - m[2].length).split(/\s+/).filter(w => w && !FILLER.has(w.toLocaleLowerCase('tr')) && !FILLER.has(fold(w))).join(' ');
   return d ? { d, label } : null;
 }
 /** An app with its names made ready for searching, once per list rather than per letter. */
@@ -119,7 +121,7 @@ const YT_MUSIC_KW = /^(?:çal|cal|oynat|dinle|şarkı|sarki|şarkısı|sarkisi|m
 const YT_SKIP = /^(?:todo|to-do|yapılacak|yapilacak|yapılacaklar|yapilacaklar|note|not|timer|zamanlayıcı|zamanlayici|sayaç|sayac|focus|odak|odaklan|pomodoro|emoji|:|vol|volume|ses|port|help|yardım|yardim|kısayol|kisayol|shortcuts?)\b/i;
 /** What to look for on YouTube, only when the words ask for it ("yt …", "… çal"): what is typed is otherwise nobody's business. */
 function parseYt(raw: string): { query: string; music: boolean } | null {
-  const s = raw.trim();
+  const s = uncap(raw.trim());
   if (!s || isUrl(s)) return null;
   const lead = YT_LEAD.exec(s);
   if (lead && lead[2].trim().length >= 2) {
@@ -620,6 +622,7 @@ function Launcher() {
       const skipYtQuick = ytRows.length > 0 && (kw === 'yt' || kw === 'youtube');
       if (hit && rest && !skipYtQuick) out.push(linkRow(hit, rest));
     }
+    const cue = uncap(raw);
     // "todo buy milk" / "yapılacak süt al" goes straight onto the list, "note …" / "not …" into a note
     const td = /^(?:todo|to-do|yapılacak|yapilacak|yapılacaklar|yapilacaklar)\s+(.+)$/i.exec(raw);
     if (td) {
@@ -642,18 +645,18 @@ function Launcher() {
       { id: 'copy', title: T.copyUrl, icon: 'copy', keys: ['Ctrl', 'Shift', 'C'], run: () => copyAndClose(raw) },
     ] });
     // "yardım", "help", "kısayollar": the cheat sheet ("?" alone opens it straight away)
-    if (/^(?:help|yard[ıi]m|k[ıi]sayol(?:lar)?|shortcuts?|ipu[çc]lar[ıi]|tips?)$/i.test(raw)) out.push({ ...cmds.find(c => c.key === 'c-help')!, key: 'help-q', sec: T.results });
+    if (/^(?:help|yard[ıi]m|k[ıi]sayol(?:lar)?|shortcuts?|ipu[çc]lar[ıi]|tips?)$/i.test(cue)) out.push({ ...cmds.find(c => c.key === 'c-help')!, key: 'help-q', sec: T.results });
     // "timer 5m tea" / "zamanlayıcı 5 dk çay"
-    const tm = /^(?:timer|zamanlayıcı|zamanlayici|sayaç|sayac)\s+((?:\d+(?:[.,]\d+|(?::\d{2}){1,2})?\s*(?:saniye|saat|dakika|dak|dk|sn|sa|seconds?|secs?|minutes?|mins?|hours?|hrs?|h|m|s)?(?:l[ıiuü]k)?(?!\p{L})\s*)+)(.*)$/iu.exec(raw);
+    const tm = /^(?:timer|zamanlayıcı|zamanlayici|sayaç|sayac)\s+((?:\d+(?:[.,]\d+|(?::\d{2}){1,2})?\s*(?:saniye|saat|dakika|dak|dk|sn|sa|seconds?|secs?|minutes?|mins?|hours?|hrs?|h|m|s)?(?:l[ıiuü]k)?(?!\p{L})\s*)+)(.*)$/iu.exec(cue);
     const st = tm || hasAnswer ? null : spokenTimer(raw);
     if ((tm && secs(tm[1])) || st) {
-      const d = tm ? secs(tm[1]) : st!.d, label = tm ? tm[2].trim() : st!.label;
+      const d = tm ? secs(tm[1]) : st!.d, label = tm ? raw.slice(raw.length - tm[2].length).trim() : st!.label;
       out.push({ key: 'timer-new', sec: T.results, title: T.timer(span(d), label), tag: T.timers, icon: 'timer', color: '#b8452f', acts: [
         { id: 'start', title: T.start, icon: 'timer', keys: ['↵'], run: () => { Tm.start(d + 's', label); hide(); } },
       ] });
     }
     // "focus 25", "odak", "pomodoro 50": a timer, with brown noise under it if wanted
-    const fc = /^(?:focus|odak|odaklan|pomodoro)(?:\s+(\d{1,3}))?\s*(?:dk|dakika|m|min|minutes?)?$/i.exec(raw);
+    const fc = /^(?:focus|odak|odaklan|pomodoro)(?:\s+(\d{1,3}))?\s*(?:dk|dakika|m|min|minutes?)?$/i.exec(cue);
     if (fc) {
       const m = Math.min(240, Math.max(1, Number(fc[1] ?? 25)));
       const go = (noise: boolean) => Tm.start(m + 'm', T.focusLabel).then(t => { if (noise) focus.noise(true, t.id).catch(() => {}); }, () => {});
@@ -677,7 +680,7 @@ function Launcher() {
       ] });
     }
     // "emoji kalp" / ":ateş": the best few emoji right here, the rest one step away.
-    const em = /^(?:emoji|:)\s*(\S.*)$/i.exec(raw);
+    const em = /^(?:emoji|:)\s*(\S.*)$/i.exec(cue);
     if (em) {
       findEmoji(em[1]).slice(0, 6).forEach(e => {
         const u = toned(e);
@@ -688,6 +691,11 @@ function Launcher() {
       });
       out.push({ ...cmds.find(c => c.key === 'c-emoji')!, key: 'e-more', sec: T.results, title: T.emojiAll(em[1]), acts: [{ id: 'open', title: T.open, icon: 'ext', keys: ['↵'], run: () => setView({ k: 'emoji', q: em[1] }) }] });
     }
+    const code = qrText(raw);
+    if (code) out.push({ key: 'qr', sec: T.results, title: T.qrOf(code), tag: 'QR', icon: 'image', color: '#4b5563', acts: [
+      { id: 'pic', title: T.qrCopy, icon: 'image', keys: ['↵'], run: () => { invoke<boolean>('qr_copy', { text: code }).then(ok => { say(ok ? T.copied : T.qrLong); if (ok) setTimeout(hide, 650); }, () => {}); } },
+      { id: 'copy', title: T.copy, icon: 'copy', keys: ['Ctrl', '↵'], run: () => copyAndClose(code) },
+    ] });
     // "vol 40" / "ses 40"
     const vm = /^(?:vol|volume|ses)\s+(\d{1,3})%?$/i.exec(raw);
     if (vm) {
@@ -695,7 +703,7 @@ function Launcher() {
       out.push({ key: 'vol-set', sec: T.results, title: T.setVol(n), tag: T.sys, icon: 'vol', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => system.run('volume:' + n) }] });
     }
     // "uyanık 2 saat", "awake 90m": kept awake for that long
-    const aw = /^(?:awake|uyan[ıi]k|caffeine)\s+(\d.*)$/i.exec(raw), awFor = aw ? secs(aw[1]) : 0;
+    const aw = /^(?:awake|uyan[ıi]k|caffeine)\s+(\d.*)$/i.exec(cue), awFor = aw ? secs(aw[1]) : 0;
     if (awFor) out.push({ key: 'awake-for', sec: T.results, title: T.awakeFor(span(awFor)), sub: T.awakeSub, tag: T.sys, icon: 'cup', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => { hide(); invoke('awake_set', { minutes: Math.max(1, Math.round(awFor / 60)) }).catch(() => {}); } }] });
     /** `sure`: found as typed; the others are guesses at a slip of the fingers (see rank.ts). */
     if (deed && deed.q === raw && !out.length) out.push({ key: 'deed', sec: T.results, title: deed.what, tag: 'MoonAgent', icon: 'sparkle', color: '#9c1d2a', acts: [{ id: 'do', title: T.run, icon: 'enter', keys: ['↵'], run: () => { emit('agent-ask', { agent: 'moon', text: raw }); hide(); } }] });
@@ -730,7 +738,7 @@ function Launcher() {
     const shy = (k: string) => (qq.length < 3 && !hb(k) ? 1.5 : 0);
     // (a command the alias already put on top is not listed twice; one with no id never is the alias's)
     const byAlias = (c: Row) => !!aliasHit && c.cid === aliasHit;
-    cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : c.key.includes('desk') && qq.length >= 3 ? score(T.deskWords, qq) - 0.5 : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key) - shy(c.key), sure: true }); });
+    cmds.forEach(c => { const s = Math.max(score(c.title, qq), c.key === 'c-apps' && qq.length >= 2 ? score(T.familyWords, qq) : T.cmdWords[c.key] && qq.length >= 2 ? score(T.cmdWords[c.key], qq) - 0.5 : c.key.includes('desk') && qq.length >= 3 ? score(T.deskWords, qq) - 0.5 : 0); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s + hb(c.key) - shy(c.key), sure: true }); });
     sys.forEach(c => { const s = score(c.title, qq); if (s >= 2 && !byAlias(c)) ranked.push({ r: { ...c, sec: T.results }, s: s - 0.1 + hb(c.key) - shy(c.key), sure: true }); });
     WM.forEach(w => { const s = Math.max(score(w.title, qq), qq.length >= 3 && norm(w.words).includes(qq) ? 1.5 : 0); if (s >= 1.5) ranked.push({ r: wmRow(w), s: s - 0.2 + hb('w-' + w.id), sure: true }); });
     // FoolMoon's own settings, by a page's name or by what is looked for on it
@@ -882,6 +890,14 @@ function Launcher() {
   // with an f as well. This sits above the other views' early returns, where a hook has to be.
   const activeFile = !ai && view.k === 'root' && current ? [...fileHits, ...insideHits.map(f => ({ ...f, dir: false }))].find(x => 'f' + x.path === current.key) ?? null : null;
   const activePath = activeFile?.path;
+  // the QR code of what was typed, beside its row: read off the screen with a phone
+  const qr = !ai && view.k === 'root' && current?.key === 'qr' ? qrText(q.trim()) : null, [qrRows, setQrRows] = useState<string[] | null>(null);
+  useEffect(() => {
+    setQrRows(null);
+    let live = true;
+    if (qr) invoke<string[] | null>('qr_rows', { text: qr }).then(r => { if (live) setQrRows(r ?? []); }, () => {});
+    return () => { live = false; };
+  }, [qr]);
   const activePv = usePreview(activePath);
   const actTitle = value !== null && sel === 0 ? T.result : current?.title ?? '';
 
@@ -982,7 +998,7 @@ function Launcher() {
       </div>
       {/* how many were found, read out by a screen reader as the words are typed */}
       <span className="vh" role="status">{ai || !q.trim() ? '' : total ? T.found(total) : T.none}</span>
-      <div className={activeFile ? 'fm-pv-split' : 'fm-pv-single'}>
+      <div className={activeFile || qr ? 'fm-pv-split' : 'fm-pv-single'}>
       <div className="list" id="lres" role={ai ? undefined : 'listbox'} aria-label={T.results} ref={list} onScroll={findTop}>
         <LiquidSelect host={list} dep={`${sel}|${rev}|${q}`} find={() => list.current?.querySelector<HTMLElement>(`.row[data-n="${sel}"]`) ?? null} still={getLook().anim !== 'full'} />
         {ai && <div className="aihint"><Ic n="sparkle" sw={1.6} /><p>{agent ? T.aiHint(agent.name) : T.noAgent}</p></div>}
@@ -1017,6 +1033,7 @@ function Launcher() {
         })}
         {!ai && !total && <div className="empty">{apps.length ? T.none : T.indexing}</div>}
       </div>
+      {qr && <aside className="fm-pv-pane" aria-label={T.qrOf(qr)}><div className="fm-pv-body">{qrRows && (qrRows.length ? <Qr className="fm-qr" rows={qrRows} label={T.qrOf(qr)} /> : <span className="pvno">{T.qrLong}</span>)}</div></aside>}
       {activeFile && (
         <aside className="fm-pv-pane" aria-label={PV.pane}>
           <div className="fm-pv-body"><Preview path={activeFile.path} name={activeFile.name} p={activePv} icon={fileIcons[activeFile.path]} /></div>

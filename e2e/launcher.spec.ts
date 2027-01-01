@@ -971,3 +971,24 @@ test('a page of FoolMoon\'s own settings is found from the search and opened', a
   await q.press('Enter');
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'open_target').map(c => c.args)).toEqual([{ target: 'ms-settings:bluetooth' }]);
 });
+
+test('a QR code of what was typed stands beside its row, and Enter copies its picture', async ({ page }) => {
+  const app = await open(page, 'launcher', { size: SIZE, answers: { qr_rows: ['00000', '01010', '00100', '01110', '00000'], qr_copy: true } });
+  await page.locator('input').first().fill('qr google.com');
+  await expect(page.getByRole('option', { name: 'QR code: https://google.com' })).toBeVisible();
+  await expect(page.locator('.fm-qr')).toBeVisible();
+  if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/qr.png' });
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'qr_copy').map(c => c.args)).toEqual([{ text: 'https://google.com' }]);
+});
+
+test('words typed in capitals on a Turkish keyboard, and the names people use for a thing', async ({ page }) => {
+  await open(page, 'launcher', { size: SIZE });
+  const input = page.locator('input').first();
+  await input.fill('EMOJİ KALP');
+  await expect(page.locator('.row .emo').first()).toBeVisible();
+  await input.fill('TİMER 5 DAKİKA Çay');
+  await expect(page.getByRole('option').first()).toContainText('Çay');
+  await input.fill('color picker');
+  await expect(page.getByRole('option').first()).toContainText('Pick a Color from the Screen');
+});

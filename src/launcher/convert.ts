@@ -6,7 +6,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
-import { fold } from '../ui/text';
+import { fold, uncap } from '../ui/text';
 import tables from './convert.json' with { type: 'json' };
 
 /** `fromUnit`: the unit converted from, for a unit conversion. */
@@ -232,7 +232,7 @@ function times(q: string, lang: string): Conv | null {
 }
 
 export function convert(q: string, lang: 'tr' | 'en'): Conv | null {
-  const s = q.trim();
+  const s = uncap(q.trim());
   if (s.length < 3 || s.length > 400) return null;
   LANG = lang;
   // whatever is typed, the launcher must not fall over on a conversion

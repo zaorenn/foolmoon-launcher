@@ -50,11 +50,14 @@ fn meant(text: &str) -> Option<String> {
     unsqueeze(&t[t.find("#fm=")? + 4..])
 }
 
-/// The code as the rows of a QR code, 0s and 1s with the quiet zone; `None` when it is too much for one that is still read easily.
 fn rows(code: &str) -> Option<Vec<String>> {
+    squares(&format!("{LINK}{}", squeeze(code)?))
+}
+
+/// A text as the rows of a QR code, 0s and 1s with the quiet zone; `None` when it is too much for one that is still read easily. Pure.
+fn squares(text: &str) -> Option<Vec<String>> {
     use qrcode::{Color, EcLevel, QrCode};
-    let link = format!("{LINK}{}", squeeze(code)?);
-    let q = QrCode::with_error_correction_level(link, EcLevel::L).ok()?;
+    let q = QrCode::with_error_correction_level(text, EcLevel::L).ok()?;
     let w = q.width();
     if w > MAX_QR {
         return None;
@@ -168,6 +171,27 @@ async fn drawn(w: &tauri::WebviewWindow, at: [f64; 4], scale: f64) -> Result<Vec
 #[tauri::command]
 pub fn postcard_qr(code: String) -> Option<Vec<String>> {
     rows(&code)
+}
+
+/// What was typed after "qr" in the launcher, to be read off the screen with a phone.
+#[tauri::command]
+pub fn qr_rows(text: String) -> Option<Vec<String>> {
+    squares(&text)
+}
+
+/// The same as a picture on the clipboard, twelve pixels to a square.
+#[tauri::command]
+pub fn qr_copy(text: String) -> bool {
+    squares(&text).is_some_and(|r| crate::clipboard::set_pic(&drawn_big(&r, 12)))
+}
+
+fn drawn_big(rows: &[String], px: usize) -> foolmoon_core::paint::Pic {
+    let w = rows.len() * px;
+    let mut p = foolmoon_core::paint::Pic::new(w as i32, w as i32);
+    for (i, c) in p.px.iter_mut().enumerate() {
+        *c = if rows[i / w / px].as_bytes()[i % w / px] == b'1' { 0xff00_0000 } else { 0xffff_ffff };
+    }
+    p
 }
 
 /// Draws the card at `at` (x, y, width, height on the page) and copies it, or keeps it in Pictures ▸ FoolMoon; gives the file.
@@ -286,6 +310,16 @@ mod tests {
         // a picture that is none, and a note that is cut off
         assert_eq!(code_in(b"not a picture"), None);
         assert_eq!(note_in(&noted[..60]), None);
+    }
+
+    #[test]
+    fn what_was_typed_is_read_back_off_its_picture() {
+        for s in ["https://google.com", "WIFI:T:WPA;S:Ev ağı;P:çok gizli 12;;", "ışıl ışıl 🌙"] {
+            let p = drawn_big(&squares(s).unwrap(), 12);
+            let gray = image::GrayImage::from_fn(p.w as u32, p.h as u32, |x, y| image::Luma([p.px[(y * p.w as u32 + x) as usize] as u8]));
+            assert_eq!(codes(&gray), [s]);
+        }
+        assert!(squares(&"a".repeat(5000)).is_none());
     }
 
     #[test]

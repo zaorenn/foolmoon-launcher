@@ -9,6 +9,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { lang, settings, store } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { Moon } from '../ui/moon';
+import { Qr } from '../ui/qr';
 import { GiveTo } from '../call/give';
 import { TEXT } from '../i18n/settings/sharecard';
 import { TEXT as MARKET } from '../i18n/settings/market';
@@ -94,7 +95,7 @@ export function ShareCard({ card, art, wall, onClose, flash }: { card: Card; art
     pic={<>
       <div className="pc-art">{art(own ? wall : '')}</div>
       <div className="pc-name"><b>{card.name}</b><small>{card.author ? T.by(card.author) : card.kind === 'look' ? T.look : T.widget}</small></div>
-      <div className="pc-qr">{qr ? <Qr rows={qr} /> : <span>{qr === null ? T.long : ''}</span>}</div>
+      <div className="pc-qr">{qr ? <Qr rows={qr} label={T.qr} /> : <span>{qr === null ? T.long : ''}</span>}</div>
       <div className="pc-foot"><Moon p={0.3} size={30} light="var(--pc)" dark="rgb(255 255 255 / .14)" /><span><b>FoolMoon</b><small>{T.how}</small></span></div>
     </>}
     more={<>
@@ -110,11 +111,6 @@ export function ShareCard({ card, art, wall, onClose, flash }: { card: Card; art
       <small role="status">{no ? S.put[no] : T.shelfSub}</small>
       {(no === 'account' || no === 'profile') && <button type="button" className="btn ghost sm" onClick={() => { onClose(); settings.open('account').catch(() => {}); }}>{S.toAccount}</button>}
     </div>} />;
-}
-
-function Qr({ rows }: { rows: string[] }) {
-  const d = rows.flatMap((r, y) => [...r.matchAll(/1+/g)].map(m => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('');
-  return <svg viewBox={`0 0 ${rows.length} ${rows.length}`} role="img" aria-label={T.qr} shapeRendering="crispEdges"><path d={d} /></svg>;
 }
 
 const PICTURE = /\.(png|jpe?g|webp|bmp)$/i;

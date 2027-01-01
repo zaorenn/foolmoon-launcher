@@ -1,11 +1,12 @@
 // Settings ▸ Devices: Ay Köprüsü (Moon Bridge), which joins this PC to the user's phone and other PCs. MoonFiles'
 // Ferry does the talking (src-tauri/src/phone.rs); this page turns it on, pairs, and sends things.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, clip as clips, family, inbox, lang, on, type Device, type PhoneState } from '../ui/bridge';
 import { Ic } from '../ui/icons';
+import { Qr } from '../ui/qr';
 import * as i18n from '../i18n/settings/devices';
 import { Field, Toggle } from './field';
 import { Beside } from './beside';
@@ -14,12 +15,6 @@ import './devices.css';
 const T = i18n.T[lang()];
 const APP_PAGE = 'https://github.com/zaorenn/moonfiles/releases';
 const isPhone = (d: { os?: string }) => d.os === 'android' || d.os === 'ios';
-
-/** The pairing link as a QR code: dark squares on white, whatever the theme (cameras read that best). */
-function Qr({ rows }: { rows: string[] }) {
-  const d = useMemo(() => rows.flatMap((r, y) => [...r.matchAll(/1+/g)].map(m => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join(''), [rows]);
-  return <svg className="dv-qr" viewBox={`0 0 ${rows.length} ${rows.length}`} role="img" aria-label={T.qr} shapeRendering="crispEdges"><path d={d} /></svg>;
-}
 
 /** A phone, a PC and the moon that goes between them. */
 function Bridge({ on: lit }: { on: boolean }) {
@@ -113,7 +108,7 @@ export function DevicesTab({ flash }: { flash: (t: string, bad?: boolean) => voi
     </section>
   ) : (
     <section className="dv-add" key="add">
-      {st.qr?.length ? <Qr rows={st.qr} /> : <div className="dv-qr none">{T.noAddress}</div>}
+      {st.qr?.length ? <Qr className="dv-qr" rows={st.qr} label={T.qr} /> : <div className="dv-qr none">{T.noAddress}</div>}
       <div>
         <div className="dv-head"><h3>{T.addTitle}</h3>{which}</div>
         <ol><li>{T.s1}</li><li>{T.s2}</li><li>{T.s3}</li></ol>
