@@ -66,6 +66,7 @@ pub(super) fn context_note(text: &str) -> String {
         }
     }
     parts.extend(crate::meant::note(text));
+    parts.extend(crate::early::note());
     if let Some(p) = Some(()).filter(|()| !cfg!(test)).and_then(|()| crate::tools::site::pointed()).or_else(|| crate::tools::site::named(text).map(|n| format!("“{n}” is a website you made, on this PC and not on the web: it is opened and changed with site_change, site = its name"))).or_else(crate::tools::site::open_now) {
         parts.push(plain(p));
     }

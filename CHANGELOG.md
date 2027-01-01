@@ -18,6 +18,17 @@
 - The models you have in LM Studio can be run by FoolMoon's own engine from where they lie. Nothing is copied, moved or deleted, LM Studio need not be open, and one that cannot be opened says why.
 - Fast writing (Settings, MoonAgent): the model guesses the next words ahead. With Qwen3.5 9B on an RTX 4070 Ti SUPER a talk was 18% faster, and editing text and using tools 1.7 times as fast. It is off until you turn it on, and says first what it costs.
 - A large mixture-of-experts model that does not fit the graphics card reads long text much sooner: 16,000 tokens in 6 to 8 seconds instead of 27 to 35 on the same card.
+- Turkish, English and both in one sentence: “Chrome'da settings'i aç”, “volume'u 30 yap”, “müziği pause et” are done at once, without a model.
+- MoonAgent begins while you are still talking: an app, a folder, a page, the volume or the music is done as soon as it is said, and the notch ticks it off. “Set it to 50, no, 30” puts it right. Only harmless things are begun this way, and it can be turned off (Settings, Dictation).
+- What is asked in other words (“that is way too loud, bring it down”) is chosen from a list by the model that is loaded anyway, in about a tenth of a second instead of a whole answer. It acts only when it is sure and only on small things; the rest goes the usual way, and what needs your yes still asks.
+- Serçe, a new voice: Turkish, English and sentences of both in one voice. 15 MB, one processor core, and no memory while it does not speak. The other voices stay.
+- A job MoonAgent did in a few steps can be kept as a recipe with one press, or by saying “keep this as a recipe”. The same words do it again without a model. It stands among the jobs you showed it.
+- When a model on this PC is stuck, a bigger one you have downloaded takes the job over, if it fits the graphics card.
+- What MoonAgent changed is listed in the notch, and the last step alone can be taken back.
+- A risky step is confirmed by sliding, or by holding as before.
+- Two things at once split the notch: a timer or a download stands in a drop of its own beside it. It can be turned off.
+- Lens buttons (Settings, Appearance; off at first): the glass buttons bend what lies under them, and the chosen tab glides like a drop.
+- Dock layouts: ready arrangements of the dock, each with a small picture of itself, beside the ready looks.
 
 ### Lighter
 - While a game or a film fills the screen, also when you switch to another window for a moment, Whisper, the voice and the model on this PC leave the graphics card when nobody uses them. They come back by themselves when the game is gone.

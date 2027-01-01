@@ -1,5 +1,6 @@
 import type { Fx } from './fx';
 import { invoke } from '@tauri-apps/api/core';
+import { lensOn } from './lens';
 import { emit, on, settings } from './bridge';
 import type { Edge, Face, Pattern, SpringId } from './ndress';
 import { setPane } from './glass';
@@ -124,6 +125,10 @@ export type Look = {
   fx?: Partial<Fx>;
   /** Pulled away from its edge and let go, the notch flies off the screen until it is pulled back. */
   fling?: boolean;
+  /** A second thing at rest (a timer beside a song) has a drop of its own beside the notch. */
+  split?: boolean;
+  /** What is chosen in a row of buttons lies under a lens of clear glass that bends what it passes over. */
+  lens?: boolean;
   /** The shelf opens as soon as something is picked up anywhere on the screen. */
   reach?: boolean;
   /** Somebody back at the PC is told what happened meanwhile (notch/recap.tsx). */
@@ -208,7 +213,7 @@ function surface(o: Old): Pick<Look, 'material' | 'stone' | 'finish'> {
   return { material, stone: pale ? (paper && paper !== '#efe8da' ? paper : '') : tint, finish };
 }
 
-const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'taskbar', 'notchColor', 'notchRadius', 'notchScale', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'fx', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth', 'notchSay'] as const;
+const KEPT = ['accent', 'font', 'compact', 'width', 'notch', 'taskbar', 'notchColor', 'notchRadius', 'notchScale', 'split', 'lens', 'anim', 'music', 'lyrics', 'musicTint', 'idleShow', 'hoverOpen', 'wheel', 'fsHide', 'hideApps', 'reach', 'shelf', 'weather', 'sys', 'sounds', 'aiCmds', 'place', 'keys', 'inbox', 'friends', 'loads', 'tabs', 'tabsPlace', 'tabNames', 'tabSize', 'tabTint', 'fx', 'tabOpen', 'fling', 'recap', 'notchEdge', 'notchGlow', 'notchPattern', 'notchSpring', 'notchFace', 'notchWidth', 'notchSay'] as const;
 /** What a stored look or a pack's look says, in today's terms; only what it speaks of. */
 export function upgrade(raw: unknown): Partial<Look> {
   if (!raw || typeof raw !== 'object') return {};
@@ -332,8 +337,9 @@ function paint() {
   // only what changed: setting a variable on the root makes the whole page look its styles up again
   for (const [k, v] of Object.entries(vars)) if (painted[k] !== v) r.style.setProperty(k, v);
   painted = vars;
-  const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', notch: l.notch, place: l.place === 'taskbar' ? 'bottom' : l.place, anim: (calm || game) && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
+  const data: Record<string, string> = { fm: theme.base, mat: x.material, tex: x.texture, light: x.tokens.light ? '1' : '', compact: l.compact ? '1' : '', lens: l.lens && !calm ? '1' : '', notch: l.notch, place: l.place === 'taskbar' ? 'bottom' : l.place, anim: (calm || game) && l.anim === 'full' ? 'reduced' : l.anim, keys: l.keys ? '1' : '' };
   for (const [k, v] of Object.entries(data)) if (r.dataset[k] !== v) r.dataset[k] = v;
+  if (data.lens) lensOn();
   r.style.colorScheme = x.tokens.light ? 'light' : 'dark';
   setPane(LIQUID.includes(x.material) && x.finish.clear > 0.01 ? x.glass : null);
   frameLook(x);

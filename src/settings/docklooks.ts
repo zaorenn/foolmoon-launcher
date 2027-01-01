@@ -59,6 +59,12 @@ export const DOCK_LOOKS = [
   of('status_line', 'Status Line', { ...bar, maximizedBackdrop: 'solid', sizePct: 60, cornerRadius: 0, opaque: true, opacity: 100, tint: '#0b0a0c', iconStyle: 'mono', runningMark: 'none', clockLine: true, clockPlate: true, search: 'hidden', magnify: 'off' }),
   of('tower', 'Tower', { position: 'right', sideTall: true, tint: '#16151d', opacity: 84, cornerRadius: 22, magnify: 'full', search: 'hidden' }),
 ];
+/** Where its parts stand, whatever it looks like: laid over the look that is worn. */
+const SPREAD = { position: 'bottom', backdropAlways: false, leftCentre: false, rightCentre: false };
+export const DOCK_LAYOUTS = [
+  ['spread', SPREAD], ['both', { ...SPREAD, leftCentre: true, rightCentre: true }], ['start', { ...SPREAD, leftCentre: true }], ['tray', { ...SPREAD, rightCentre: true }],
+  ['bar', { ...SPREAD, backdropAlways: true }], ['right', { ...SPREAD, position: 'right' }],
+] as const;
 export type DockLookId = (typeof DOCK_LOOKS)[number]['id'];
 export const DOCK_LOOK_KEYS = Object.keys(BASE) as (keyof DockLooksOf)[];
 /** What a look says of the pictures: the user may keep the ones there are. */

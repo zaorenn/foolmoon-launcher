@@ -231,11 +231,11 @@ type Key = keyof typeof T;
 /** Which settings each page holds, by the label they show; what the search looks through. */
 const INDEX: Partial<Record<Tab, Key[]>> = {
   general: ['language', 'setup', 'agent', 'clipSkip', 'clipDays', 'focusSites', 'dues', 'errs', 'hogQuiet'],
-  market: [], dock: [], widgets: [], notices: [], call: [], devices: [], notch: ['notchColor', 'taskbar', 'taskbarSub', 'hoverOpen', 'fling', 'reach', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
-  look: ['theme', 'accent', 'tint', 'font', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
+  market: [], dock: [], widgets: [], notices: [], call: [], devices: [], notch: ['notchColor', 'taskbar', 'taskbarSub', 'hoverOpen', 'fling', 'split', 'reach', 'recap', 'wheel', 'fsHide', 'hideApps', 'sounds', 'music', 'lyrics', 'musicTint'],
+  look: ['theme', 'accent', 'tint', 'font', 'lens', 'compact', 'width', 'anim', 'pet', 'petWhich', 'petHome', 'petReplies', 'petSize', 'petWander', 'petNight'],
   moon: ['computerUse', 'gameInput', 'permsFind', 'musicPlayer', 'ytSignIn', 'manyModels', 'visionModel', 'provider', 'model', 'think', 'ctx', 'aiCmds', 'reset'],
   links: [], speech: [],
-  voice: ['dictKey', 'agentKey', 'dictStyle', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'barge', 'vad'],
+  voice: ['dictKey', 'agentKey', 'dictStyle', 'engine', 'dictModel', 'dictLang', 'wake', 'wakeGames', 'talk', 'early', 'barge', 'vad'],
   cmds: [], comps: [], keys: ['hookFind', 'keysMode', 'notchKeys', 'lensKey', 'textKey', 'liveKey'], windows: ['gap', 'layouts'], search: ['evTitle', 'roots', 'clear'], privacy: [], account: [], trophies: [], guide: [], about: ['betaFind', 'licence', 'resFind', 'data', 'sealFiles', 'logs', 'backup'],
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
@@ -745,6 +745,7 @@ function App() {
           </More>
           <div className="grp">{T.windowGrp}</div>
           <Field title={T.font}><Range min={85} max={125} step={5} value={look.font} show={pct} onChange={v => upd({ font: v })} /></Field>
+          <Field title={T.lens} sub={T.lensSub}><Toggle on={!!look.lens} onChange={v => upd({ lens: v })} /></Field>
           <Field title={T.compact} sub={T.compactSub}><Toggle on={look.compact} onChange={v => upd({ compact: v })} /></Field>
           <Field title={T.width}><Range min={640} max={960} step={10} value={look.width} show={v => v + ' px'} onChange={v => upd({ width: v })} /></Field>
           <Field title={T.anim}>
@@ -802,6 +803,7 @@ function App() {
             {look.music && <Field title={T.lyrics} sub={T.lyricsSub}><Toggle on={look.lyrics} onChange={v => upd({ lyrics: v })} /></Field>}
             <More id="notch">
               <Field title={T.fling} sub={T.flingSub}><Toggle on={look.fling !== false} onChange={v => upd({ fling: v })} /></Field>
+              <Field title={T.split} sub={T.splitSub}><Toggle on={look.split !== false} onChange={v => upd({ split: v })} /></Field>
               <Field title={T.reach} sub={T.reachSub}><Toggle on={look.reach !== false} onChange={v => upd({ reach: v })} /></Field>
               <Field title={T.recap} sub={T.recapSub}><Toggle on={look.recap !== false} onChange={v => upd({ recap: v })} /></Field>
               <Field title={T.wheel} sub={T.wheelSub}><Toggle on={look.wheel} onChange={v => upd({ wheel: v })} /></Field>
@@ -933,6 +935,7 @@ function App() {
           <Field title={T.talk} sub={T.talkSub}><Toggle on={!!s.talk_auto} onChange={v => save({ ...s, talk_auto: v })} /></Field>
           <More id="voice">
             {s.wake_word && <Field title={T.wakeGames} sub={T.wakeGamesSub}><Toggle on={!!s.wake_in_games} onChange={v => save({ ...s, wake_in_games: v })} /></Field>}
+            <Field title={T.early} sub={T.earlySub}><Toggle on={!s.early_off} onChange={v => save({ ...s, early_off: !v })} /></Field>
             <Field title={T.barge} sub={T.bargeSub}><Toggle on={!s.barge_off} onChange={v => save({ ...s, barge_off: !v })} /></Field>
             <Field title={T.vad} sub={T.vadSub}>
               <div className="range"><input type="range" style={{ '--v': ((s.vad_ms || 1200) / 1000 - 0.4) / 3.60 } as React.CSSProperties} min={0.4} max={4} step={0.1} value={(s.vad_ms || 1200) / 1000} onChange={e => setS({ ...s, vad_ms: Math.round(Number(e.target.value) * 1000) })} onPointerUp={() => save(s)} onKeyUp={() => save(s)} /><span>{dec((s.vad_ms || 1200) / 1000, 1)} {T.sec}</span></div>

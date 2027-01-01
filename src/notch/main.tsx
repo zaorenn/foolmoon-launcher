@@ -27,6 +27,7 @@ import { useMeet } from '../ui/meet';
 import { BesideChip, FilmChip, MeetChip, ReplayChip, useReplay, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
 import { CallIsle, useDesk } from './callisle';
+import { SplitIsle } from './split';
 import { useMusic, useLyricBox, useLine, useCoverTint, MusicBar, MusicCard, MiniPlayer, VolRow, control as mediaControl } from './music';
 import { LiveWords } from './words';
 import { SayLine, useWord } from './say';
@@ -403,6 +404,8 @@ function Notch() {
   const [hogState, setHogState] = useState<'' | 'closing' | 'still'>('');
   const [rang, setRang] = useState('');
   const [dictText, setDictText] = useState('');
+  /** What MoonAgent did already while the rest is being said (early.rs). */
+  const [dictDid, setDictDid] = useState<string[]>([]);
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0));
   const [dictT0, setDictT0] = useState(0);
   const [msg, setMsg] = useState<Message | null>(null);
@@ -514,6 +517,8 @@ function Notch() {
   const [undoable, setUndoable] = useState<{ task: number; what: string[] } | null>(null);
   const undoRef = useRef(false);
   const [undoNote, setUndoNote] = useState('');
+  /** How many steps the job just done has, while it can be kept as a recipe. */
+  const [recipe, setRecipe] = useState<number | null>(null);
   /** The assistant's card shows the whole conversation, scrolled with the wheel. */
   const [wide, setWideState] = useState(false);
   const wideRef = useRef(false);
@@ -609,7 +614,7 @@ function Notch() {
         clearTimeout(dictTimer.current);
         if (d.state === 'listening') cue('start');
         if (d.state === 'done' || d.state === 'error') cue('stop');
-        if (d.state === 'listening') { setDictText(''); setLevels(Array(BARS).fill(0)); setDictT0(Date.now()); deliver.current = false; }
+        if (d.state === 'listening') { setDictText(''); setDictDid([]); setLevels(Array(BARS).fill(0)); setDictT0(Date.now()); deliver.current = false; }
         // a request to Moon is being spoken: its model loads meanwhile instead of after
         if (d.state === 'listening' && d.agent) invoke(pref.get('agent', 'moon') === 'moon' || liveRef.current ? 'moon_warm' : 'voice_warm').catch(() => {});
         if (d.state === 'done') deliver.current = !!d.text && !d.agent;
@@ -644,6 +649,7 @@ function Notch() {
       // answered or put away on the phone, or its app took it back
       on<number>('message-gone', id => { setMsg(x => (x?.id === id ? null : x)); waitMsgs.current = waitMsgs.current.filter(m => m.id !== id); setWaitN(waitMsgs.current.length); }),
       on<{ text: string }>('dict-text', p => setDictText(p.text)),
+      on<string[]>('dict-did', setDictDid),
       on<{ version: string }>('update-available', u => {
         if (updLater.current === u.version) return;
         setUpd(u); setUpdErr('');
@@ -699,6 +705,7 @@ function Notch() {
         if (permKeys.current) { permKeys.current = false; if (document.hasFocus()) leaveKeysRef.current(); }
       }),
       on<{ task: number; what: string[] } | null>('moon-undo', u => { undoRef.current = !!u; setUndoable(u); }),
+      on<number | null>('moon-recipe', setRecipe),
       on<{ agent: string; state: string; detail?: string }>('acp-status', p => {
         if (p.state === 'starting' && finished.current) {
           // A turn begun somewhere else: start from a clean card instead of adding to the last one.
@@ -872,6 +879,10 @@ function Notch() {
     setUndoable(null); undoRef.current = false;
     invoke<string>('moon_undo').then(setUndoNote, e => setUndoNote(String(e))).finally(scheduleCollapse);
   };
+  /** Only the last of the changes; the rest stays and can be taken back after it. */
+  const undoStep = () => { clearTimeout(collapse.current); invoke<string>('moon_undo', { step: true }).then(setUndoNote, e => setUndoNote(String(e))).finally(scheduleCollapse); };
+  const [undoList, setUndoList] = useState(false);
+  useEffect(() => { if (!undoable) setUndoList(false); }, [undoable]);
   const toggleMute = () => { const m = !muted; setMuted(m); sp.current!.muted = m; if (m) { api.stopSpeak(); barge(false); } };
 
   const active = ph !== 'idle' || typing;
@@ -1104,7 +1115,7 @@ function Notch() {
   useLayoutEffect(() => {
     const el = chatRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [wide, hist, answer, cards, steps, plan, perm, err, undoable, undoNote]);
+  }, [wide, hist, answer, cards, steps, plan, perm, err, undoable, recipe, undoNote]);
   // The turn on screen is drawn live below the history, so the history leaves it out.
   const idle = ph === 'idle';
   const tasks = useTasks(look.taskbar === true);
@@ -1199,7 +1210,7 @@ function Notch() {
     const report = () => {
       // held by the slingshot the whole window is its own; thrown away only the grip at the edge is
       if (fling.pulling || fling.grip || away) api.notchBeside(0, 0, 0, 0);
-      const isles = [...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside > .tisle') ?? [])];
+      const isles = [...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > .tside > .tisle, :scope > .split') ?? [])];
       if (fling.pulling || fling.grip || away) { api.notchIsles([]); lay(el, isles, notchGlass(look), null); }
       if (fling.pulling) return api.notchHit(0, 0, innerWidth, innerHeight);
       if (fling.grip) return api.notchHit(innerWidth / 2 - 56, atBottom(look.place) ? innerHeight - 20 : 0, 112, 20);
@@ -1422,7 +1433,12 @@ function Notch() {
   ) : null;
   const toLoads = () => { if (look.loads !== false) setPanel('loads'); else invoke('family_open', { id: 'moonget' }).catch(() => {}); };
   const dlOut = useDragOut(dlDone ? dl?.finished?.path : null);
-  const dlChip = !rang && !next && (dlDone || dlLive) ? (
+  // with a song in the resting notch the timer stands beside it, and with either of them the download does
+  const canSplit = look.split !== false && mode === 'idle' && !petNear && !away && !calls.call && !look.taskbar && look.notch !== 'minimal';
+  const split = !canSplit ? null : playing && (rang || next) ? 'timer' : (playing || rang || next) && (dlDone || dlLive) ? 'dl' : null;
+  // where it stands takes clicks, also once it has come to rest or is gone
+  useLayoutEffect(() => { reportHit.current(); }, [split]);
+  const dlChip = ((!rang && !next) || split === 'dl') && (dlDone || dlLive) ? (
     <span
       className={'tmr dl' + (dlDone ? ' got' : '') + (dlOut.on ? ' drags' : '')}
       {...dlOut.does}
@@ -1438,6 +1454,7 @@ function Notch() {
       {!dlDone && dlLive && dlLive.active > 1 && <em>×{dlLive.active}</em>}
     </span>
   ) : null;
+  const tmrChip = (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>;
   /** Resting with nothing to show but the moon. */
   const bare = mode === 'idle' && !playing && !rang && !next && filmed == null && !meets && !replay && !over && look.idleShow === 'moon';
 
@@ -1484,6 +1501,7 @@ function Notch() {
                 </motion.p>
               )}
             </AnimatePresence>
+            {dictDid.length > 0 && <ul className="ddid" role="status">{dictDid.map((x, i) => <li key={i + x}><Ic n="check" sw={2.6} size={11} />{x}</li>)}</ul>}
           </motion.div>
         )}
         {mode === 'callin' && calls.ring && <RingCard key={'ring' + calls.ring.id} r={calls.ring} pet={petAt(22)} />}
@@ -1537,10 +1555,10 @@ function Notch() {
             {mode === 'idle' && !petNear && meets && <MeetChip m={met} />}
             {mode === 'idle' && !petNear && replay && filmed == null && <ReplayChip />}
             {mode === 'idle' && !petNear && over && <BesideChip b={over} />}
-            {mode === 'idle' && !petNear && (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>}
+            {mode === 'idle' && !petNear && split !== 'timer' && tmrChip}
             {mode === 'idle' && !petNear && waits.length > 0 && <span className="wt-chip" title={WAIT_T.idle(waits.length)} aria-label={WAIT_T.idle(waits.length)}><Ic n="wait" sw={2} size={12} /></span>}
             {mode === 'idle' && !petNear && news.fresh > 0 && <span className="newn" title={T.freshTip(news.fresh)}><i />{news.fresh > 9 ? '9+' : news.fresh}</span>}
-            {mode === 'idle' && !petNear && dlChip}
+            {mode === 'idle' && !petNear && split !== 'dl' && dlChip}
             {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
             {mode === 'peek' && !petNear && (hogCard || flowCard)}
             {playing && !petNear && <MusicBar track={music.track!} cover={music.cover} line={sung} />}
@@ -1672,11 +1690,16 @@ function Notch() {
             <AnimatePresence>
             {undoable && (ph === 'done' || ph === 'failed' || ph === 'idle') && (
       <motion.div className="undo" key="undo" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -30, transition: { duration: 0.34, ease: [0.5, 0, 0.75, 0] } }}>
-                <span title={undoable.what.join(', ')}>{undoable.what.slice(-2).join(' · ')}{undoable.what.length > 2 ? ` +${undoable.what.length - 2}` : ''}</span>
-                <button onClick={undo} title={T.undoTip}><Ic n="back" sw={2} size={12} />{T.undo}</button>
+                {undoable.what.length > 1
+                  ? <button className="ulab" aria-expanded={undoList} onClick={() => setUndoList(v => !v)}>{undoable.what.slice(-2).join(' · ')}{undoable.what.length > 2 ? ` +${undoable.what.length - 2}` : ''}</button>
+                  : <span title={undoable.what[0]}>{undoable.what[0]}</span>}
+                {undoable.what.length > 1 && <button onClick={undoStep} title={T.undoStepTip}>{T.undoStep}</button>}
+                <button onClick={undo} title={T.undoTip}><Ic n="back" sw={2} size={12} />{undoable.what.length > 1 ? T.undoAll : T.undo}</button>
+                {undoList && <ol>{undoable.what.map((x, i) => <li key={i + x}>{x}</li>)}</ol>}
               </motion.div>
             )}
             </AnimatePresence>
+            {recipe != null && (ph === 'done' || ph === 'idle') && <button className="keepit" title={T.keepTip} onClick={() => { clearTimeout(collapse.current); setRecipe(null); invoke<string>('teach_keep').then(setUndoNote, e => setUndoNote(String(e))).finally(scheduleCollapse); }}><Ic n="bulb" sw={1.8} size={12} />{T.keep(recipe)}</button>}
             {undoNote && <motion.p className="note" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2, ...SPRING }}>{undoNote}</motion.p>}
             </div>
 
@@ -1711,6 +1734,14 @@ function Notch() {
         <TaskIsles tasks={tasks} text={T.tray} call={calls.call && desk ? isleRef : null} deco={decoClass(look)} zoom={zoom} style={{ ...dress, borderRadius: look.place === 'top' ? undefined : cornerOf('idle', look.notchRadius) }} />
       )}
       {calls.call && desk && <CallIsle c={calls.call} d={desk} box={isleRef} radius={look.place === 'top' ? 0 : Math.min(16, cornerOf('idle', look.notchRadius))} />}
+      <AnimatePresence onExitComplete={() => reportHit.current()}>
+        {split && (
+          <SplitIsle key={split} box={isleRef} radius={look.place === 'top' ? 0 : Math.min(16, cornerOf('idle', look.notchRadius))} spring={spring} still={() => reportHit.current()} label={split === 'dl' ? T.downloading : rang || T.timerNow}
+            open={() => { if (split === 'dl') { toLoads(); if (look.loads === false) return; } else setPanel('now'); setKb(true); }}>
+            {split === 'dl' ? dlChip : tmrChip}
+          </SplitIsle>
+        )}
+      </AnimatePresence>
       {sideTabs && pagerOn && (
         <motion.div
           className={'side-pager s-' + sideShape}

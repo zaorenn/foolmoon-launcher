@@ -7,7 +7,7 @@ import { usePinned } from './pinned';
 import { MENU_KEYS, MENU_STYLES, MenuStyles, START_SHAPE, StartStage } from './startlab';
 import { T as ALL_T } from '../i18n/settings/winshell';
 import { past } from './undo';
-import { DOCK_LOOKS, DOCK_LOOK_KEYS, TINTS, dockFill, dockWearing, inFull, isOneBar, panelFill, settled, withoutLogos, type DockGlass, type DockLooksOf } from './docklooks';
+import { DOCK_LAYOUTS, DOCK_LOOKS, DOCK_LOOK_KEYS, TINTS, dockFill, dockWearing, inFull, isOneBar, panelFill, settled, withoutLogos, type DockGlass, type DockLooksOf } from './docklooks';
 import { Lamp, Toybox, follow, mixed, sparks, useKept, type Shelf, type Toy } from './toybox';
 
 const L = lang();
@@ -611,6 +611,20 @@ export function WinShellHub({ page, quiet, setQuiet, look: _look, updLook, flash
             )}
           </div>
           <LiveDockStage d={view} glass={glass} old={old} set={patchDraft} dirty={dirty} apply={applyDraft} />
+          <div className="ws-card">
+            <div className="ws-head"><div><h3>{T.layouts}</h3><p>{T.layoutsSub}</p></div></div>
+            <div className="ws-styles">
+              {DOCK_LAYOUTS.filter(([id]) => !old || (id !== 'tray' && id !== 'both')).map(([id, lay]) => {
+                const on = Object.entries(lay).every(([k, v]) => (k === 'backdropAlways' ? isOneBar(view) : view[k as keyof DockSettings] ?? (k === 'position' ? 'bottom' : false)) === v);
+                return (
+                  <button key={id} type="button" className={'ws-lay' + (on ? ' on' : '')} aria-pressed={on} disabled={busy} onClick={() => patchDraft(lay)}>
+                    <DockPreview d={small({ ...view, ...settled(view, lay) } as DockLooksOf)} glass={glass} />
+                    <b>{T.layout[id]}</b>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="ws-card">
             <div className="ws-head"><div><h3>{T.looks}</h3><p>{T.looksSub(DOCK_LOOKS.length)}</p></div></div>
             {toggleRow(T.keepLogos, T.keepLogosSub, keepLogos, false, v => { setKeepLogos(v); localStorage.setItem('fm.dockKeepLogos', v ? '1' : '0'); })}

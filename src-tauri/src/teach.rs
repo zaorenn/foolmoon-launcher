@@ -5,6 +5,8 @@
 //! - A password is never taken: in a field for one, only "the user types here" is kept, and the job waits there for their hand.
 //! - A click is kept by what was clicked (its name and kind) and only then by its place. Done again, the program in front has to be the
 //!   one that was shown, and a button that is not there ends the job with a word; nothing is pressed or typed on a guess.
+//! - A job MoonAgent did with its tools can be kept in the same list, when the user says so. Done again, the same tools run with the same
+//!   words and no model is needed; what needs the user's yes asks for it each time.
 //! - Only the user starts one. Esc or a pull at the mouse stops it. Kept sealed on this PC.
 
 use crate::desks::Seat;
@@ -56,6 +58,8 @@ pub enum Step {
     Text { text: String },
     /// Something only the user types.
     Secret,
+    /// What MoonAgent did with one of its tools.
+    Tool { tool: String, args: serde_json::Value, title: String },
 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Did {
@@ -94,6 +98,57 @@ pub fn resave() {
 }
 fn told() {
     crate::moon::emit("teach", serde_json::Value::Null);
+}
+
+/* ---------- a job MoonAgent did ---------- */
+
+/// What the last task asked for and did, while it can be kept.
+static JUST: Mutex<Option<(String, Vec<Did>)>> = Mutex::new(None);
+
+/// A model begins to think: what it did last is no longer offered. (What is done without one, "keep that" among it, leaves it.)
+pub fn begins() {
+    if JUST.guard().take().is_some() {
+        crate::moon::emit("moon-recipe", serde_json::Value::Null);
+    }
+}
+/// A task went well: `did` are its tools, each with what it was given, in order. Offered only when the same would do the same again: two
+/// or more things done, none of them by the picture of the screen, and nothing that was read on the way went into them.
+pub fn went_well(asked: &str, did: &[(String, serde_json::Value)]) {
+    let mut read = false;
+    let mut steps = vec![];
+    for (tool, args) in did {
+        let (title, kind) = crate::tools::describe(tool, args);
+        if crate::computer::describe(tool, args).is_some() {
+            return;
+        }
+        if matches!(kind, "read" | "search" | "think") {
+            read = true;
+            continue;
+        }
+        let own = |v: &serde_json::Value| v.as_str().is_none_or(|s| s.is_empty() || crate::decide::theirs(s, asked));
+        if read && !args.as_object().is_none_or(|o| o.values().all(own)) || args.to_string().len() > 4000 {
+            return;
+        }
+        steps.push(Did { step: Step::Tool { tool: tool.clone(), args: args.clone(), title }, wait: 0 });
+    }
+    if (2..=12).contains(&steps.len()) {
+        let n = steps.len();
+        *JUST.guard() = Some((asked.trim().chars().take(60).collect(), steps));
+        crate::moon::emit("moon-recipe", serde_json::json!(n));
+    }
+}
+/// Keeps what MoonAgent just did, under the words it was asked with: the same words do it again.
+#[tauri::command]
+pub fn teach_keep() -> Result<String, String> {
+    let (name, steps) = JUST.guard().take().ok_or_else(|| t("Saklanacak bir iş yok. Birkaç adımlı bir iş bitince söyle.", "There is no job to keep. Say it when a job of a few steps is done."))?;
+    let id = format!("{:x}", crate::notes::now());
+    with(|l| {
+        l.retain(|l| l.name != name);
+        l.push(Lesson { id, name: name.clone(), steps });
+    });
+    keep();
+    crate::moon::emit("moon-recipe", serde_json::Value::Null);
+    Ok(t(&format!("Sakladım. “{name}” deyince aynısını yaparım."), &format!("Kept. Say “{name}” and I do the same again.")))
 }
 
 /* ---------- watching ---------- */
@@ -679,7 +734,7 @@ impl Hand {
     fn step(&mut self, s: &Step) -> Result<(), String> {
         self.front()?;
         match s {
-            Step::App { .. } => {}
+            Step::App { .. } | Step::Tool { .. } => {}
             Step::Click { name, kind, at, inside, button, twice } => {
                 let p = self.aim(name, *kind, *at, *inside)?;
                 // (it may have been covered or changed while it was looked for)
@@ -753,16 +808,28 @@ pub fn run(app: &AppHandle, id: &str) -> Result<(), String> {
         let h = root(crate::fg::front_now());
         let mut hand = Hand { told: told.clone(), stop, left: Some(pointer()), at: (h, crate::procs::exe_of_window(h).unwrap_or_default()) };
         let n = l.steps.len();
+        let tools = l.steps.iter().any(|d| matches!(d.step, Step::Tool { .. }));
+        if tools {
+            crate::undo::begin(&l.name);
+        }
         let mut r = Ok(());
         for (i, d) in l.steps.iter().enumerate() {
             told.say(|s| s.text = format!("{}/{n} · {}", i + 1, words(&d.step)));
             r = hand.rest(d.wait.min(1200) as u64).and_then(|()| match &d.step {
                 Step::App { seat, same } => hand.app(&app, seat, *same),
+                Step::Tool { tool, args, .. } => {
+                    // (the mouse is the user's meanwhile: a yes may have to be pressed)
+                    hand.left = None;
+                    crate::intent::call(tool, args.clone()).1.map(drop)
+                }
                 s => hand.step(s),
             }).map_err(|e| t(&format!("{}. adımda durdu: {e}", i + 1), &format!("Stopped at step {}: {e}", i + 1)));
             if r.is_err() {
                 break;
             }
+        }
+        if tools {
+            crate::undo::finish();
         }
         told.away();
         RUNS.store(false, SeqCst);
@@ -791,6 +858,7 @@ fn words(s: &Step) -> String {
         Step::Keys { keys } => t(&format!("{} bas", keys_named(keys)), &format!("Press {}", keys_named(keys))),
         Step::Text { text } => t(&format!("“{}” yaz", short(text)), &format!("Type “{}”", short(text))),
         Step::Secret => t("Parolayı sen yazarsın", "You type the password"),
+        Step::Tool { title, .. } => short(title),
     }
 }
 fn keys_named(k: &str) -> String {
@@ -854,6 +922,30 @@ pub fn teach_delete(id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What MoonAgent did is kept when the same calls would do the same again, and only then.
+    #[test]
+    fn a_job_of_moonagents_is_kept() {
+        use serde_json::json;
+        let asked = "süt al diye listeye ekle, bir de kapı şifresi 4 diye not al";
+        let (a, b) = (("todo_add".to_string(), json!({"text": "süt al"})), ("note_add".to_string(), json!({"text": "kapı şifresi 4"})));
+        let look = ("todos_list".to_string(), json!({}));
+        let kept = |d: &[(String, serde_json::Value)]| {
+            begins();
+            went_well(asked, d);
+            JUST.guard().as_ref().map_or(0, |j| j.1.len())
+        };
+        assert_eq!(kept(&[a.clone(), b.clone()]), 2);
+        assert_eq!(kept(std::slice::from_ref(&a)), 0);
+        // looked at something first: kept while the words are still the user's own
+        assert_eq!(kept(&[look.clone(), a.clone(), b.clone()]), 2);
+        assert_eq!(kept(&[look, a.clone(), ("note_add".into(), json!({"text": "listede ekmek vardı"}))]), 0);
+        // by the picture of the screen it is never the same again
+        assert_eq!(kept(&[a.clone(), b.clone(), ("click".into(), json!({"x": 1, "y": 2}))]), 0);
+        // it is written down and read again with the jobs that were shown
+        let d = vec![Did { step: Step::Tool { tool: a.0, args: a.1, title: "x".into() }, wait: 0 }, Did { step: Step::Secret, wait: 5 }];
+        assert_eq!(serde_json::from_str::<Vec<Did>>(&serde_json::to_string(&d).unwrap()).unwrap(), d);
+    }
 
     #[test]
     fn keys_are_told_from_writing() {

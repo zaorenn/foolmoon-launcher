@@ -87,6 +87,8 @@ mod media;
 mod memory;
 mod meet;
 mod doze;
+mod early;
+mod decide;
 mod nap;
 mod inbox;
 mod notices;
@@ -159,6 +161,7 @@ mod tray;
 mod voice;
 mod piper_own;
 mod pocket;
+mod serce;
 mod tr_words;
 mod waits;
 mod wake;
@@ -844,7 +847,7 @@ pub fn run() {
         })
         .invoke_handler({
             let all: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
-            sticky::sticky_look, sticky::sticky_file, sticky::sticky_save, describe::describe_find, describe::describe_think, describe::describe_open, point::point_show, inside::inside_list, inside::inside_start, inside::inside_stop, inside::inside_forget, inside::inside_find, inside::inside_think, inside::inside_open, teach::teach_list, teach::teach_watch, teach::teach_run, teach::teach_change, teach::teach_delete,
+            sticky::sticky_look, sticky::sticky_file, sticky::sticky_save, describe::describe_find, describe::describe_think, describe::describe_open, point::point_show, inside::inside_list, inside::inside_start, inside::inside_stop, inside::inside_forget, inside::inside_find, inside::inside_think, inside::inside_open, teach::teach_list, teach::teach_watch, teach::teach_run, teach::teach_keep, teach::teach_change, teach::teach_delete,
             pulse::sound_watch, router::router_connect, router::router_state, router::account_stop, chatgpt::chatgpt_state, chatgpt::chatgpt_connect, chatgpt::chatgpt_leave,
             chatgpt::chatgpt_models, chatgpt::chatgpt_model, luna::luna_state, luna::luna_code, luna::luna_use, luna::luna_try, luna::luna_refund, luna::luna_plans, luna::luna_pay, mind::mind_state, mind::mind_look, mind::mind_back, mind::mind_delete, mind::mind_bring, mind::mind_share, trophies::trophies_get, trophies::trophies_set, trophies::trophies_did,
             cmd::launcher::launcher_typed, nap::launcher_ready, doze::notch_rest, doze::notch_ready, myvoice::myvoice_state, myvoice::myvoice_hear, myvoice::myvoice_stop, myvoice::myvoice_on, myvoice::myvoice_forget, meet::meet_state, meet::meet_said, meet::meet_find, meet::meet_ask, meet::meet_toggle, meet::meet_list, meet::meet_get, meet::meet_name, meet::meet_title, meet::meet_delete, meet::meet_play, meet::meet_text, meet::meet_note, meet::meet_sum, cmd::launcher::wm_run, cmd::launcher::sel_grab, cmd::launcher::sel_put, cmd::launcher::text_task,
@@ -999,6 +1002,7 @@ pub fn run_command(app: &AppHandle, cmd: &str) {
                 "subs" => subs::toggle(),
                 "subs:on" | "subs:off" => subs::set(c == "subs:on"),
                 "teach:new" => teach::toggle(&a),
+                "teach:keep" => teach::teach_keep().map(snap::tell),
                 c => teach::run(&a, &c[6..]),
             };
             if let Err(e) = r {

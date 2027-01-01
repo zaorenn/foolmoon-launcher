@@ -11,12 +11,12 @@ use windows::Win32::Foundation::RECT;
 /// What the page listens to and is brought back for, when it says something (`worth`).
 const WAKES: &[&str] = &[
     "acp-permission", "acp-permission-done", "acp-status", "acp-update", "afar-allow", "agent-ask", "away", "call", "call-desk", "cloud-prefs", "dict-state", "downloads", "film",
-    "fm-pref", "live-state", "luna-model-new", "meet", "meet-failed", "message", "moon-intro", "moon-undo", "notch-carry", "notch-grip", "notch-keys", "notch-peek", "perm-said", "pet-near", "remake",
+    "fm-pref", "live-state", "luna-model-new", "meet", "meet-failed", "message", "moon-intro", "moon-recipe", "moon-undo", "notch-carry", "notch-grip", "notch-keys", "notch-peek", "perm-said", "pet-near", "remake",
     "scene-look", "settings-changed", "shot", "talk-start", "timer-done", "update-available", "wait-due",
 ];
 /// What it listens to and asks for anew when it comes back, or what means nothing to a notch that does not show.
 const WAITS: &[&str] = &[
-    "agents-changed", "barge-in", "call-talks", "chats-changed", "day", "dict-level", "dict-text", "flow", "fm-tour", "focus-kind", "friends", "game", "hog", "inbox", "liquid", "loads", "luna",
+    "agents-changed", "barge-in", "call-talks", "chats-changed", "day", "dict-did", "dict-level", "dict-text", "flow", "fm-tour", "focus-kind", "friends", "game", "hog", "inbox", "liquid", "loads", "luna",
     "luna-model", "lyricbox", "media", "media-caption", "media-cover", "message-gone", "notch-front", "notch-fs", "notch-hover", "notices", "phone", "power", "replay", "sound-level", "space-changed",
     "talk-ask", "talk-end", "tasks", "timers", "tray-icons", "tts-end", "tts-start", "update-status", "uses", "wait-off", "waits",
 ];
@@ -61,7 +61,7 @@ fn worth(name: &str, payload: &str) -> bool {
     }
     match name {
         // (let go, switched off, over: nothing to show)
-        "notch-carry" | "live-state" | "film" | "pet-near" | "moon-intro" | "call-desk" | "moon-undo" => !matches!(payload, "false" | "null"),
+        "notch-carry" | "live-state" | "film" | "pet-near" | "moon-intro" | "call-desk" | "moon-recipe" | "moon-undo" => !matches!(payload, "false" | "null"),
         // a call's own news is many things; the notch has something to do with somebody ringing, the call itself and a nudge
         "call" => serde_json::from_str::<serde_json::Value>(payload).is_ok_and(|v| v["t"] == "nudge" || (v["t"] == "call" && !(v["ringing"].is_null() && v["call"].is_null()))),
         _ => true,

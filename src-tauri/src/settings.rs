@@ -115,7 +115,7 @@ pub struct Settings {
     pub aliases: BTreeMap<String, String>,
     /// The user's own voice commands (Settings ▸ Voice commands), done with no model.
     pub voice_cmds: Vec<VoiceCmd>,
-    /// Spoken replies: "windows", "piper", "kokoro", "pocket", "moss" or "chatterbox"; empty = windows.
+    /// Spoken replies: "windows", "piper", "kokoro", "serce", "pocket", "moss" or "chatterbox"; empty = windows.
     pub tts_engine: String,
     /// engine -> chosen voice (a Windows voice name, Piper/Kokoro/Pocket/MOSS voice id or a clip path)
     pub tts_voice: BTreeMap<String, String>,
@@ -218,6 +218,8 @@ pub struct Settings {
     pub talk_auto: bool,
     /// Talking over a spoken reply does not stop it (on by default: it stops and listens).
     pub barge_off: bool,
+    /// What is finished of a longer spoken request waits for its end too (by default it is done while the rest is being said).
+    pub early_off: bool,
     /// Programs whose copies are never kept in the clipboard history ("keepass", "chrome.exe"…),
     /// besides the password managers FoolMoon already knows.
     pub clip_skip: Vec<String>,

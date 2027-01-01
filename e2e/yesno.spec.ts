@@ -74,7 +74,7 @@ test('what cannot be taken back is pressed and held, with the mouse or with Ente
   await w.emit('acp-permission', { ...JOB, hold: true });
   const ok = page.locator('.perm .hold');
   await ok.click();
-  await expect(ok).toHaveText('Press and hold');
+  await expect(ok).toHaveText('Slide or hold');
   await ok.press('Enter');
   await page.waitForTimeout(1200);
   expect(await options()).toEqual([]);
@@ -89,8 +89,21 @@ test('what cannot be taken back is pressed and held, with the mouse or with Ente
   await page.keyboard.down('Enter');
   await expect.poll(options).toEqual(['allow', 'allow']);
   await page.keyboard.up('Enter');
+  // slid: half the way is no answer, the whole way is
+  await w.emit('acp-permission', { ...JOB, id: 'moon-10', hold: true });
+  await expect(ok).toHaveText('Allow');
+  const b = (await ok.boundingBox())!, y = b.y + b.height / 2;
+  for (const [to, n] of [[b.x + b.width / 2, 2], [b.x + b.width + 4, 3]]) {
+    await page.mouse.move(b.x + 14, y);
+    await page.mouse.down();
+    await page.mouse.move(to, y, { steps: 6 });
+    await page.waitForTimeout(n === 2 ? 1200 : 0);
+    if (n === 2) await page.screenshot({ path: test.info().outputPath('slide.png') });
+    expect((await options()).length).toBe(n);
+    await page.mouse.up();
+  }
   // no is always one press
   await w.emit('acp-permission', { ...JOB, id: 'moon-9', hold: true });
   await page.locator('.perm .no').click();
-  await expect.poll(options).toEqual(['allow', 'allow', 'reject']);
+  await expect.poll(options).toEqual(['allow', 'allow', 'allow', 'reject']);
 });

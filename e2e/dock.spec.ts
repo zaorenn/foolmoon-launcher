@@ -200,3 +200,17 @@ test('a ready menu changes the layout only, and the parts of the panels are pres
   // (the style puts the two parts pressed before it back, and says nothing of the bar)
   expect(await sentLast(w)).toEqual({ startLayout: 1, startBand: false });
 });
+
+test('a layout is picked from its picture, and the look that is worn stays', async ({ page }) => {
+  const w = await page0(page);
+  await page.locator('.ws-stcard', { hasText: 'Red Lacquer' }).click();
+  await page.locator('.ws-lay', { hasText: 'All in the middle' }).click();
+  await expect(page.locator('.ws-lay.on')).toHaveText('All in the middle');
+  await page.locator('.ws-lay', { hasText: 'One bar' }).click();
+  await expect(page.locator('.ws-lay.on')).toHaveText('One bar');
+  await page.locator('.ws-lay').first().scrollIntoViewIfNeeded();
+  await shot(page, 'dock-layouts');
+  await page.locator('.ws-applybar .btn:not(.ghost)').click();
+  const sent = (await w.calls()).filter(x => x.cmd === 'winshell_set_dock').at(-1)!.args as { patch: Record<string, unknown> };
+  expect(sent.patch).toMatchObject({ backdropAlways: true, tint: '#a81f2b', opaque: true });
+});

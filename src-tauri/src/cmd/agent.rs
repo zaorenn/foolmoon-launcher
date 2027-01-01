@@ -50,8 +50,8 @@ pub fn talk_send() {
 
 /// The notch's Undo: puts back what MoonAgent's last task changed.
 #[tauri::command]
-pub async fn moon_undo() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(|| undo::undo_last(false)).await.map_err(|e| e.to_string())?
+pub async fn moon_undo(step: Option<bool>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || if step == Some(true) { undo::undo_step() } else { undo::undo_last(false) }).await.map_err(|e| e.to_string())?
 }
 
 /// Settings ▸ Connections: the MCP servers and their state.
@@ -240,6 +240,7 @@ pub fn moon_reset() {
 /// The user started speaking or typing to MoonAgent: its model gets ready meanwhile.
 #[tauri::command]
 pub fn moon_warm() {
+    crate::early::for_moon();
     moon::warm();
     voice_warm();
 }

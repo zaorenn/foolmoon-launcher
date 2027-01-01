@@ -213,6 +213,28 @@ pub fn undo_this(request: &str) -> bool {
     (with(false, |log| log.last().is_some_and(|e| e.title == title && e.task == before)) && undo_last(true).is_ok()) || any
 }
 
+/// Takes back only the last change of the last task that changed something. The ones before it stay, and can be taken back after it:
+/// backwards, one by one, none is undone from under a later one.
+pub fn undo_step() -> Result<String, String> {
+    let last = with(true, |log| {
+        let e = log.last_mut()?;
+        let op = e.ops.pop()?;
+        let (task, left) = (e.task, e.ops.iter().map(|o| o.0.clone()).collect::<Vec<_>>());
+        if left.is_empty() {
+            log.pop();
+        }
+        Some((op, task, left))
+    });
+    let Some(((what, op), task, left)) = last else {
+        return Err(t("Geri alınacak bir şey yok.", "There is nothing to undo."));
+    };
+    crate::moon::emit("moon-undo", if left.is_empty() { Value::Null } else { json!({"task": task, "what": left}) });
+    match reverse(&op) {
+        Ok(()) => Ok(t(&format!("Tamam, geri aldım: {}.", undone(&op)), &format!("Done, undone: {}.", undone(&op)))),
+        Err(e) => Err(t(&format!("Geri alamadım: {what}: {e}"), &format!("Could not undo: {what}: {e}"))),
+    }
+}
+
 /// Undoes the last task that changed something, in reverse order. `earlier` skips the running
 /// task (the user is asking to undo the one before).
 pub fn undo_last(earlier: bool) -> Result<String, String> {
@@ -488,6 +510,17 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "one");
         assert!(!b.exists());
         assert!(undo_last(false).is_err());
+        // step by step: the later change first, the earlier one stays until its turn
+        begin("two notes");
+        for n in ["1.txt", "2.txt"] {
+            std::fs::write(root.join(n), "x").unwrap();
+            record(n, Op::Moved { from: root.join(format!("was-{n}")), to: root.join(n) });
+        }
+        assert!(undo_step().is_ok());
+        assert!(root.join("1.txt").exists() && root.join("was-2.txt").exists());
+        assert!(undo_step().is_ok());
+        assert!(root.join("was-1.txt").exists());
+        assert!(undo_step().is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -630,7 +630,7 @@ pub(crate) fn working() -> bool {
 }
 /// The tool these words are plainly about.
 pub(super) fn tool_for(text: &str) -> Option<String> {
-    if crate::tools::site::asked_there() || crate::tools::site::named(text).is_some() { Some("site_change".into()) } else { crate::fixes::tool_for(text) }
+    if crate::tools::site::asked_there() || crate::tools::site::named(text).is_some() { Some("site_change".into()) } else { crate::fixes::tool_for(text).or_else(|| crate::decide::chosen(text)) }
 }
 
 /// A mistake inside a turn ends that turn with a word, not MoonAgent (what happened is in the log).
@@ -711,6 +711,16 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
         reset();
     }
     let _chat = TurnChat::begin();
+    // some of it was done while it was being said
+    crate::early::forget_note();
+    let (full, rest) = (text, crate::early::rest(text));
+    if rest.as_deref() == Some("") {
+        let say = if crate::tools::tr() { "Tamam." } else { "Done." };
+        say_chunk(say);
+        remember(vec![json!({"role":"user","content": text}), json!({"role":"assistant","content": say})]);
+        return Ok("end_turn".into());
+    }
+    let text = rest.as_deref().unwrap_or(text);
     // Timers, alarms, notes, to-dos and undo are done on the spot, no model needed.
     // the user's own command of the same words comes first, as Settings ▸ Voice commands says
     use crate::meant::Step;
@@ -719,7 +729,7 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
     if let Some(q) = if own { None } else { crate::intent::think_over(text) } {
         let _deep = Deep::begin();
         crate::meant::done(text, text, false);
-        return think(&q);
+        return think(if rest.is_some() { full } else { &q });
     }
     let step = if own { Step::AsSaid } else { crate::meant::take(text, crate::intent::doable) };
     let mut learn: Option<(&str, &str)> = None;
@@ -750,7 +760,7 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
     } else if crate::undo::is_request(text) && !crate::intent::is_own(text) {
         Some((if crate::tools::tr() { "Geri al".to_string() } else { "Undo".to_string() }, crate::undo::undo_last(true)))
     } else {
-        crate::intent::handle(text)
+        crate::early::all(text).or_else(|| crate::intent::handle(text)).or_else(|| if learn.is_none() { crate::decide::quick(text) } else { None })
     };
     if let Some((title, r)) = quick {
         let id = format!("quick_{}", SEQ.fetch_add(1, Ordering::Relaxed));
@@ -764,7 +774,7 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
         }
         crate::meant::done(learn.map_or(text, |l| l.0), text, true);
         say_chunk(&said);
-        remember(vec![json!({"role":"user","content": text}), json!({"role":"assistant","content": said})]);
+        remember(vec![json!({"role":"user","content": full}), json!({"role":"assistant","content": said})]);
         return Ok("end_turn".into());
     }
     // what a model does is corrected in the conversation itself; it is told next time (persona.rs, context_note)
@@ -772,7 +782,7 @@ pub(super) fn turn_by(text: &str, think: impl Fn(&str) -> Result<String, String>
         crate::memory::learn_meant(was, meant);
     }
     crate::meant::done(text, text, false);
-    think(text)
+    think(full)
 }
 
 /// One job on a piece of text for the launcher (fix it, shorten it, translate it…): no
@@ -826,6 +836,21 @@ pub fn rework(system: &str, text: &str) -> Result<String, String> {
     if base == crate::engine::BASE {
         crate::engine::touch();
     }
+    r
+}
+
+/// The model MoonAgent uses, when it is one of FoolMoon's own engine and is loaded already: the one that answered last, or the one
+/// chosen in Settings. (Looking through every provider for it, as a whole turn does, takes half a second.)
+pub(crate) fn chosen_here() -> Option<(String, String)> {
+    let loaded = crate::engine::loaded()?;
+    let s = crate::settings::stored();
+    let here = (crate::engine::BASE.to_string(), loaded);
+    (*TURN_MODEL.guard() == here || s.moon_provider == crate::engine::KIND && s.moon_model == here.1).then_some(here)
+}
+/// A short request to a model as it is, and its whole reply; None when it takes longer than a moment.
+pub(crate) fn ask_plainly(base: &str, body: &Value) -> Option<Value> {
+    let r = post_chat(base, body, Duration::from_secs(4)).ok()?.body_mut().read_json().ok();
+    crate::engine::touch();
     r
 }
 
@@ -976,8 +1001,13 @@ pub(crate) fn run_on(base: &str, model: &str, text: &str) -> Result<String, Stri
 }
 
 pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &mut Vec<Value>, failed: &mut Option<(String, String, String)>) -> Result<String, String> {
-    let (base, model) = (base.to_string(), model.to_string());
+    let (base, mut model) = (base.to_string(), model.to_string());
     let mut rounds = 12;
+    // what went wrong so far, and whether a bigger model was brought for it already
+    let (mut trouble, mut brought) = (0, false);
+    // every tool that did its work, in order, with what it was given
+    let mut made: Vec<(String, Value)> = Vec::new();
+    crate::teach::begins();
     let mut round = 0;
     let mut checked = false;
     // something that can fetch a file did its work
@@ -1001,6 +1031,17 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
         round += 1;
         if cancelled() {
             return Ok("cancelled".into());
+        }
+        // stuck: a bigger model of FoolMoon's own that is on this PC already takes the job over, with all that was done so far
+        if trouble >= 3 && !brought && base == crate::engine::BASE {
+            brought = true;
+            if let Some(m) = crate::models::bigger(&model, &crate::engine::downloaded(), &crate::models::pc()) {
+                say_chunk(&format!("{}\n", crate::tools::t(&format!("Takıldım, {} devralıyor…", m.name), &format!("I'm stuck, {} takes over…", m.name))));
+                model = m.id.to_string();
+                SEES.store(APP.get().is_some() && can_see(&base, &model), Ordering::Relaxed);
+                *TURN_MODEL.guard() = (base.clone(), model.clone());
+                repeats.clear();
+            }
         }
         let (mut said, mut calls) = complete(&base, &model, msgs)?;
         if cancelled() && calls.is_empty() && said.trim().is_empty() {
@@ -1062,6 +1103,7 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             if let Some(why) = why {
                 checked = true;
                 stumbled = true;
+                trouble += 1;
                 emit_update(json!({"sessionUpdate":"agent_message_reset"}));
                 msgs.push(json!({"role":"assistant","content": said}));
                 msgs.push(json!({"role":"user","content": format!("(FoolMoon check: {why}. Never say something is done unless a tool result in this task says so. If the user asked for an action, do it now with your tools; if you cannot, say honestly in one or two sentences what you could not do and the next step: connecting a service, installing something, or letting you do it with the mouse and keyboard. If you meant something done earlier in this conversation, say so plainly.)")}));
@@ -1077,6 +1119,9 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             }
             turn.push(a);
             remember(std::mem::take(turn));
+            if failed.is_none() && !crate::guard::read_outside() {
+                crate::teach::went_well(&asked, &made);
+            }
             // one tool did it, after a false start: the next time these words name it
             if let ([(tool, title)], true, None) = (did.as_slice(), stumbled && !crate::guard::read_outside(), &failed) {
                 if crate::fixes::tool_for(&asked).as_deref() != Some(tool) {
@@ -1143,11 +1188,13 @@ pub(super) fn run_rounds(base: &str, model: &str, msgs: &mut Vec<Value>, turn: &
             fetched |= ok && fetches(&c.name);
             if ok {
                 crate::fixes::worked(&c.name, &args, &asked, crate::guard::read_outside());
+                made.push((c.name.clone(), args.clone()));
                 if !did.iter().any(|d| d.0 == c.name) {
                     did.push((c.name.clone(), title));
                 }
             } else {
                 stumbled = true;
+                trouble += 1;
                 crate::fixes::failed(&c.name, &args, &asked);
             }
             if !ok {

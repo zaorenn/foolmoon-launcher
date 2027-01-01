@@ -120,17 +120,24 @@
 .perm .sp{display:none}
 .perm button{border:0;border-radius:var(--r2);height:28px;padding:0 13px;font-size:var(--f2);font-weight:500;white-space:nowrap;box-shadow:var(--raise-1)}
 .perm .ok{background:var(--acc);color:var(--on-acc);font-weight:600}
-.perm .hold{display:inline-flex;align-items:center;gap:7px;padding-left:9px;touch-action:none;user-select:none}
-.perm .hold svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;transform:rotate(-90deg)}
-.perm .hold circle{opacity:.35}.perm .hold .fill{opacity:1;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .18s linear}
-.perm .held .fill{stroke-dashoffset:0;transition:stroke-dashoffset 1s linear}
+/* the knob's place is --at, 0 to 1; what it has passed is filled */
+.perm .hold{--at:0;position:relative;min-width:168px;padding:0 14px 0 34px;border-radius:14px;overflow:hidden;touch-action:none;user-select:none;background:color-mix(in srgb,var(--acc) 30%,var(--sunk));box-shadow:var(--sink-1);color:var(--ink);transition:--at .28s var(--out)}
+.perm .hold::before{content:"";position:absolute;inset:0;width:calc(28px + (100% - 28px)*var(--at));border-radius:inherit;background:var(--acc)}
+.perm .hold i{position:absolute;top:3px;left:calc(3px + (100% - 28px)*var(--at));width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--on-acc);color:var(--acc);box-shadow:0 1px 3px rgb(0 0 0 / .4)}
+.perm .hold svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.perm .hold span{position:relative;opacity:calc(1 - var(--at)*2.6)}
+.perm .hold.held{--at:1;transition:--at 1s linear}.perm .hold.drag{transition:none}
 .perm .pears.needs{color:var(--ink);font-weight:600;animation:needs .38s ease-out}
 @keyframes needs{25%{transform:translateX(-4px)}55%{transform:translateX(3px)}80%{transform:translateX(-1px)}}
 .perm .no{background:var(--raise);color:var(--ink)}
-.undo{display:flex;align-items:center;gap:8px;font-size:var(--f2);color:var(--ink3);min-width:0}
+.undo{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--f2);color:var(--ink3);min-width:0}
 .undo span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .undo button{display:flex;align-items:center;gap:6px;border:0;border-radius:var(--r2);height:26px;padding:0 11px;font-size:var(--f2);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink)}
 .undo button:hover{box-shadow:var(--raise-2)}
+.keepit{align-self:flex-start;display:flex;align-items:center;gap:6px;border:0;border-radius:var(--r2);height:26px;padding:0 11px;font-size:var(--f2);background:var(--bump);box-shadow:var(--raise-1);color:var(--ink)}
+.keepit:hover{box-shadow:var(--raise-2)}
+.undo .ulab{flex:1;min-width:0;display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;background:none;box-shadow:none;color:inherit;text-decoration:underline dotted;text-underline-offset:3px}
+.undo ol{flex-basis:100%;max-height:120px;overflow:auto;margin:0;padding:8px 10px 8px 28px;border-radius:var(--r2);background:var(--sunk);box-shadow:var(--sink-1);color:var(--ink2);line-height:1.6}
 .agent .note{font-size:var(--f2);color:var(--ink2);margin:0}
 
 .lyrics{position:relative;display:flex;flex-direction:column;gap:2px;min-height:52px;max-height:120px;overflow:hidden;scroll-behavior:smooth;mask-image:linear-gradient(180deg,transparent,#000 22%)}
@@ -669,7 +676,7 @@
 .fruns b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 
 /* ---- Card: the notch as a sheet of warm paper, set like a note in MoonNotes ---- */
-:root[data-notch=card] :is(.pill,.side-pager.tisle){--ink:#2a2326;--ink2:#6f6368;--ink3:#a0949a;--line:rgb(60 40 45 / .1);--bump:rgb(60 40 45 / .06);--sunk:rgb(60 40 45 / .08);--raise-1:none;--raise-2:none;
+:root[data-notch=card] :is(.pill,.side-pager.tisle,.side-pager.split){--ink:#2a2326;--ink2:#6f6368;--ink3:#a0949a;--line:rgb(60 40 45 / .1);--bump:rgb(60 40 45 / .06);--sunk:rgb(60 40 45 / .08);--raise-1:none;--raise-2:none;
   color:var(--ink);background:linear-gradient(#fbf9f7f2,#f3efecf2);
   box-shadow:var(--n-glow,0 0 #0000),0 30px 60px -28px rgb(0 0 0 / .75),0 2px 6px -2px rgb(0 0 0 / .25),0 0 0 1px rgb(255 255 255 / .25),inset 0 1px 0 #fff}
 :root[data-notch=card] .pill.tinted{background:linear-gradient(color-mix(in srgb,var(--mc) 7%,#fbf9f7),#f3efec)}
@@ -690,10 +697,10 @@
 :root[data-notch=grain] body.notch{--pane:var(--stone);
   --bump:linear-gradient(135deg,rgb(255 255 255 / .2),rgb(255 255 255 / .11));--sunk:color-mix(in srgb,var(--canvas) 48%,transparent);
   --raise-1:inset 0 0 0 1px rgb(255 255 255 / .07),inset 0 1px 0 rgb(255 255 255 / .1)}
-:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) :is(.pill.pill,.side-pager.tisle)[data-live]{background:none;backdrop-filter:none;box-shadow:var(--n-glow,0 0 #0000)}
-:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) :is(.pill.pill,.side-pager.tisle)[data-live]::before{display:none}
+:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) :is(.pill.pill,.side-pager.tisle,.side-pager.split)[data-live]{background:none;backdrop-filter:none;box-shadow:var(--n-glow,0 0 #0000)}
+:root:is([data-notch=glass],[data-notch=perch],[data-notch=grain]) :is(.pill.pill,.side-pager.tisle,.side-pager.split)[data-live]::before{display:none}
 /* (one glass in several panes throws no shadow of its own) */
-:root .stage :is(.pill.pill,.side-pager.tisle)[data-live=panes]{box-shadow:var(--n-glow,0 0 #0000),0 4px 14px rgb(0 0 0 / .26)}
+:root .stage :is(.pill.pill,.side-pager.tisle,.side-pager.split)[data-live=panes]{box-shadow:var(--n-glow,0 0 #0000),0 4px 14px rgb(0 0 0 / .26)}
 
 /* ---- Perch: a dark liquid-glass island ---- */
 :root[data-notch=perch] .pill,:root[data-notch=perch] .side-pager{--ink:#f4f6fb;--ink2:#b4bcd0;--ink3:#7e879d;--line:rgb(255 255 255 / .11);--bump:rgb(255 255 255 / .1);--sunk:rgb(0 0 0 / .28);--raise-1:inset 0 1px 0 rgb(255 255 255 / .12);--raise-2:0 8px 20px -10px rgb(0 0 0 / .6);

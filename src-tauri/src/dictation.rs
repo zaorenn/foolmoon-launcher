@@ -964,6 +964,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
         let (ptx, prx) = channel::<String>();
         let in_flight = Arc::new(AtomicBool::new(false));
         let mut fed = 0usize;
+        crate::early::begin();
         emit_state(&app, "listening", hands || to_agent, eng, "");
         if hands {
             crate::myvoice::soon();
@@ -1011,6 +1012,10 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                                 if peak_rms(&s) >= 0.008 {
                                     if let Some(Ok(t)) = transcribe(&s, true, Duration::ZERO) {
                                         let t = clean_whisper(&t);
+                                        // (what is said without a key may be anybody's)
+                                        if from == 0 && (to_agent || hands && crate::myvoice::mine(&s)) {
+                                            crate::early::hear(&t);
+                                        }
                                         if !t.is_empty() {
                                             let _ = tx.send(if from > 0 { format!("… {t}") } else { t });
                                         }
@@ -1042,6 +1047,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
         });
         let windows = eng == "windows";
         let Some(agent) = stop.filter(|_| started.elapsed() > Duration::from_millis(350)) else {
+            crate::early::begin();
             if let (true, Some((w, _))) = (windows, &win) {
                 w.abort();
             }

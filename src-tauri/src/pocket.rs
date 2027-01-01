@@ -79,9 +79,9 @@ fn whole(file: &Path, sha: &str) -> bool {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>() == sha
 }
 
-type Get<'a> = &'a dyn Fn(&str, &Path) -> Result<u64, String>;
+pub type Get<'a> = &'a dyn Fn(&str, &Path) -> Result<u64, String>;
 
-fn fetch(get: Get, url: &str, to: &Path, sha: &str) -> Result<(), String> {
+pub fn fetch(get: Get, url: &str, to: &Path, sha: &str) -> Result<(), String> {
     if whole(to, sha) {
         return Ok(());
     }

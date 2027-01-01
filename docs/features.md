@@ -212,6 +212,8 @@ it unused for 20 minutes, and it stops.
 - **Show Me Where to Press**: `where do I turn on dark mode` marks the button on the screen, and the next one after it when it lies in
   a menu. What is asked by a button's name needs no model; a description is read by the model on this PC.
 - **Show Me Once**: do a job by hand, press ✓, and it is done again by its name. Passwords are never kept, and Esc stops it.
+  A job MoonAgent did in two steps or more can be kept there too: press **Keep as a recipe** in the notch, or say so. Its tools run
+  again with the same words, without a model, and what needs your yes asks for it each time.
 - **Search Inside a Video**: `the part where they talk about sleep` opens the video at that second, in VLC, mpv, MPC or PotPlayer if one
   of them is your player, otherwise in Edge. It needs subtitles beside the video, or Whisper (Settings ▸ Components).
 - **Find by Description**: `the page with the green table I looked at last week`, in the history of your browsers, your files and your
@@ -460,6 +462,12 @@ It is careful by default:
 
 - Deleting, overwriting, closing apps, shutting down, sending messages and PowerShell that changes
   something ask first, in a few words in the notch. PowerShell that only reads just runs.
+- It begins while you are still talking: harmless things (an app, a folder, a page, the volume, the music) are done as soon as they
+  are said and ticked off in the notch. "Sesi 50 yap, yok 30 yap" is put right. Settings ▸ Dictation turns it off.
+- What the quick commands do not know is first chosen from a list by the model that is loaded anyway, with one letter and how sure
+  it is of it (about 0.07 s with Qwen3.5 4B on an RTX 4070 Ti SUPER). Sure of a small thing, it does it; otherwise the request is
+  thought over as before. On 114 sentences in Turkish, English and both, a third was done this way and none of it wrong.
+- Stuck three times in one task, FoolMoon's own engine hands it to a bigger model that is on the PC and fits the graphics card.
 - "Geri al" or Undo puts the last task back: moved files return, deleted ones come back out of the
   Recycle Bin, overwritten ones are restored from a copy.
 - It says something is done only when a tool did it, and treats what it reads (pages, files, mail,
@@ -502,13 +510,17 @@ It is careful by default:
   or press Esc, and there you can talk over an answer to change course. Outside a conversation
   only "stop" or "Hey Moon, …" cuts in on an answer.
 - Answers and timers are spoken in the voice you pick in Settings ▸ Speech, with captions in the
-  notch. Six engines, all offline once installed:
+  notch. Seven engines, all offline once installed:
   - **Windows**: built in, nothing to download.
   - **[Piper](https://github.com/rhasspy/piper)**: light and natural. The list holds only
     voices free for any use; any other Piper voice (Turkish ones too) is added by dragging its files
     in or pasting its link.
   - **[Kokoro](https://github.com/thewh1teagle/kokoro-onnx)**: very natural English and eight more
     languages, 54 voices, on any CPU.
+  - **[Serçe](https://github.com/AliEmreSenel/serce)** by Ali Emre Senel: Turkish, English and sentences
+    that mix them, all in one voice. 15 MB, one processor core, and no memory while it does not speak. The
+    program comes with FoolMoon ([native/serce](../native/serce/README.md), MIT); its
+    [model](https://huggingface.co/aliemresenel/serce) (CC BY 4.0) is downloaded when you choose it.
   - **[Pocket TTS](https://github.com/kyutai-labs/pocket-tts)** by Kyutai: natural Turkish with
     voice cloning from a short recording, and English, French, German, Spanish, Italian, Portuguese
     and Dutch. No Python and no graphics card: about 230 MB of memory, ten times faster than speech

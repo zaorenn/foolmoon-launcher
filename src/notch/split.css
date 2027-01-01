@@ -1,0 +1,7 @@
+/* what was done while the rest is still being said */
+.dict .ddid{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;padding:2px 2px 8px 29px;list-style:none;font-size:var(--f2);color:var(--ink2)}
+.dict .ddid li{display:flex;align-items:center;gap:5px;animation:ddid .24s var(--out)}@keyframes ddid{from{opacity:0;translate:0 4px}}.dict .ddid svg{color:var(--acc2)}
+/* beside the notch on its right; it comes out from under the notch and goes back under it */
+.side-pager.isle.split{left:calc(100% + 6px);right:auto;padding:0 11px;gap:6px;cursor:pointer;z-index:-1;transform-origin:left center;font:500 var(--f2) var(--font)}
+.side-pager.isle.split .tmr{margin:0;padding:0;background:none;box-shadow:none}
+.side-pager.isle.split .dlt{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

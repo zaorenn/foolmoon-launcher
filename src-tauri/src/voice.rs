@@ -81,7 +81,7 @@ const MOSS_MODELS: [(&str, &str, &[&str]); 2] = [
     ),
 ];
 
-pub const ENGINES: [&str; 6] = ["windows", "piper", "kokoro", "pocket", "moss", "chatterbox"];
+pub const ENGINES: [&str; 7] = ["windows", "piper", "kokoro", "serce", "pocket", "moss", "chatterbox"];
 /// The engines that run in the Python worker.
 const WORKER_ENGINES: [&str; 3] = ["kokoro", "moss", "chatterbox"];
 
@@ -124,6 +124,7 @@ pub fn installed(engine: &str) -> bool {
         "piper" => piper_exe().is_some(),
         "kokoro" => python("kokoro").is_file() && models("kokoro").join("kokoro-v1.0.int8.onnx").is_file() && models("kokoro").join("voices-v1.0.bin").is_file(),
         "pocket" => crate::pocket::installed(),
+        "serce" => crate::serce::installed(),
         "chatterbox" | "moss" => python(engine).is_file() && models(engine).join("ready").is_file(),
         _ => false,
     }
@@ -186,6 +187,7 @@ fn known_voice(engine: &str, voice: &str) -> String {
     let ok = match engine {
         "pocket" => POCKET_VOICES.iter().any(|v| v.0 == voice) || clip(),
         "moss" => MOSS_VOICES.iter().any(|v| v.0 == voice) || clip(),
+        "serce" => crate::serce::VOICES.iter().any(|v| v.0 == voice),
         _ => true,
     };
     if ok { voice.into() } else { String::new() }
@@ -329,7 +331,7 @@ pub fn fit_quiet(engine: &str, voice: &str, lang: &str) -> String {
     match engine {
         "piper" => piper_fit(voice, lang).or_else(|| piper_fit(voice, "")).unwrap_or_else(|| voice.into()),
         "kokoro" => kokoro_fit(voice, if KOKORO_LANGS.contains(&lang) { lang } else { "" }),
-        "pocket" | "moss" => known_voice(engine, voice),
+        "pocket" | "moss" | "serce" => known_voice(engine, voice),
         _ => voice.into(),
     }
 }
@@ -579,6 +581,7 @@ pub fn install(app: &AppHandle, id: &str) -> Result<(), String> {
             }
         }
         "moss" => install_moss(app),
+        "serce" => crate::serce::install(app),
         "chatterbox" => install_chatterbox(app),
         "piper" => install_piper(app),
         _ => Err(format!("unknown component {id}")),
@@ -889,6 +892,13 @@ pub fn voices(engine: &str) -> Result<Vec<VoiceInfo>, String> {
             v
         }
         "pocket" => POCKET_VOICES.iter().map(fixed_voice).chain(clips().into_iter().map(clip_voice)).collect(),
+        "serce" => crate::serce::VOICES
+            .iter()
+            .map(|(id, gender)| {
+                let (n, woman) = (id.rsplit('-').next().unwrap_or_default(), *gender == "female");
+                VoiceInfo { id: id.to_string(), name: crate::tools::t(&format!("{} {n}", if woman { "Kadın" } else { "Erkek" }), &format!("{} {n}", if woman { "Woman" } else { "Man" })), lang: String::new(), gender: gender.to_string(), note: String::new(), ready: true }
+            })
+            .collect(),
         "moss" => MOSS_VOICES.iter().map(fixed_voice).chain(clips().into_iter().map(clip_voice)).collect(),
         _ => vec![],
     })
@@ -1290,6 +1300,7 @@ fn synth_now(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) -> R
             }
         }
         "pocket" => crate::pocket::say(text, voice, pocket_lang(lang), &out)?,
+        "serce" => crate::serce::say(&if lang == "tr" { crate::tr_words::read(text) } else { text.to_string() }, voice, speed, &out)?,
         e if WORKER_ENGINES.contains(&e) => {
             // (given "14:30" it says something else altogether in Turkish)
             let text = if lang == "tr" { crate::tr_words::read(text) } else { text.to_string() };
@@ -1472,6 +1483,7 @@ mod tests {
     fn fixed_voices_are_checked() {
         assert_eq!(known_voice("pocket", "alba"), "alba");
         assert_eq!(known_voice("pocket", "af_heart"), "");
+        assert_eq!((known_voice("serce", "man-1"), known_voice("serce", "alba")), ("man-1".into(), String::new()));
         assert_eq!(known_voice("pocket", "cosette"), "");
         assert_eq!(known_voice("pocket", "C:/Windows/win.ini"), "");
         assert_eq!(known_voice("moss", "Ava"), "Ava");

@@ -110,6 +110,12 @@ pub fn fit(m: &Model, pc: &Pc) -> &'static str {
     }
 }
 
+/// A model on this PC that knows more than `id` and still fits the graphics card: the smallest such one of `here`.
+pub fn bigger<'a>(id: &str, here: &[&'a Model], pc: &Pc) -> Option<&'a Model> {
+    let now = CATALOG.iter().find(|m| m.id == id)?;
+    here.iter().filter(|m| m.role == now.role && m.size_gb > now.size_gb && fit(m, pc) == "gpu").min_by(|a, b| a.size_gb.total_cmp(&b.size_gb)).copied()
+}
+
 /// The best model of a role that runs well here: the largest that fits on the card, otherwise
 /// the largest usable one partly in RAM, otherwise the smallest.
 pub fn best(role: &str, pc: &Pc) -> &'static Model {
@@ -173,6 +179,17 @@ mod tests {
 
     fn pc(vram: u64, ram: u64) -> Pc {
         Pc { gpu: String::new(), vram_mb: vram * 1024, ram_mb: ram * 1024, cores: 8 }
+    }
+
+    #[test]
+    fn a_bigger_one_takes_over_when_it_fits() {
+        let of = |ids: &[&str]| CATALOG.iter().filter(|m| ids.contains(&m.id)).collect::<Vec<_>>();
+        let all = of(&["qwen3.5:2b", "qwen3.5:4b", "qwen3.5:9b", "qwen3.5:27b", "qwen3-vl:8b"]);
+        assert_eq!(bigger("qwen3.5:2b", &all, &pc(16, 32)).map(|m| m.id), Some("qwen3.5:4b"));
+        assert_eq!(bigger("qwen3.5:4b", &all, &pc(16, 32)).map(|m| m.id), Some("qwen3.5:9b"));
+        assert!(bigger("qwen3.5:9b", &all, &pc(16, 32)).is_none(), "27B does not fit 16 GB");
+        assert!(bigger("qwen3.5:4b", &of(&["qwen3.5:4b"]), &pc(24, 32)).is_none(), "nothing bigger here");
+        assert!(bigger("a model of LM Studio", &all, &pc(24, 64)).is_none());
     }
 
     #[test]

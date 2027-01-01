@@ -196,3 +196,22 @@ button{font:inherit;color:inherit}
 .fm-crash{position:fixed;inset:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;border-radius:var(--r4);background:var(--float);box-shadow:var(--lift);color:var(--ink)}
 .fm-crash small{color:var(--ink3);font:var(--f2)/1.4 var(--mono);max-width:90%;overflow-wrap:anywhere}
 .fm-crash button{height:32px;padding:0 16px;border:0;border-radius:var(--r2);background:var(--bump);box-shadow:var(--raise-2)}
+/* how far a yes was slid (notch/hold.tsx) */
+@property --at{syntax:'<number>';inherits:true;initial-value:0}
+
+/* Lens buttons (Look.lens): in a row of buttons one drop of clear glass lies over the chosen one. It slides from one to the next, and its
+   rim bends and enlarges what it passes over (the filter is in lens.ts). Where the chosen button stands is CSS anchoring alone. */
+:root[data-lens="1"] .seg{anchor-scope:--lens-on;position:relative;isolation:isolate;border-radius:99px}
+:root[data-lens="1"] .seg>button.on{anchor-name:--lens-on;background:none;box-shadow:none;color:var(--ink)}
+:root[data-lens="1"] .seg>button{transition:color var(--d2) var(--out)}
+:root[data-lens="1"] .seg:has(>button.on)::after{content:"";position:absolute;position-anchor:--lens-on;top:calc(anchor(top) - 2px);bottom:calc(anchor(bottom) - 2px);left:calc(anchor(left) - 2px);right:calc(anchor(right) - 2px);
+  border-radius:99px;pointer-events:none;z-index:1;backdrop-filter:url(#fm-lens);
+  background:linear-gradient(180deg,rgb(255 255 255 / .13),rgb(255 255 255 / .03) 45%,rgb(255 255 255 / .07));
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .42),inset 0 -1px 0 rgb(255 255 255 / .16),inset 0 0 0 1px rgb(255 255 255 / .1),0 3px 9px rgb(0 0 0 / .3);
+  transition:left .42s cubic-bezier(.3,1.35,.5,1),right .42s cubic-bezier(.3,1.35,.5,1),top .3s var(--out),bottom .3s var(--out)}
+:root[data-lens="1"][data-light="1"] .seg:has(>button.on)::after{background:linear-gradient(180deg,rgb(255 255 255 / .6),rgb(255 255 255 / .2));box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px rgb(0 0 0 / .1),0 2px 7px rgb(0 0 0 / .18)}
+:root[data-lens="1"] .seg:active::after{scale:1.06}
+:root[data-lens="1"] .btn:not(.ghost){border-radius:99px;background:linear-gradient(180deg,rgb(255 255 255 / .26),transparent 46%,rgb(255 255 255 / .1)),var(--acc);box-shadow:inset 0 1px 0 rgb(255 255 255 / .5),inset 0 -6px 9px -5px rgb(255 255 255 / .3),inset 0 0 0 1px rgb(255 255 255 / .1),0 3px 10px color-mix(in srgb,var(--acc) 30%,transparent)}
+:root[data-lens="1"] .btn:not(.ghost):active{scale:.97}
+:root[data-lens="1"][data-anim="off"] .seg::after{transition:none!important}
+@media (forced-colors:active){:root[data-lens="1"] .seg::after{display:none}}

@@ -1002,6 +1002,19 @@ mod tests {
         assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
+    /// A job of two steps can be kept and its steps are its tools; what is thought over next takes the offer away.
+    #[test]
+    fn a_job_done_can_be_kept() {
+        let _l = FAIL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let offers = || EVENTS.guard().iter().filter(|e| e["event"] == "moon-recipe").map(|e| e["payload"].clone()).collect::<Vec<_>>();
+        let was = offers().len();
+        let (base, _) = mock_server(vec![json!({"calls": [["todo_add", {"text": "süt al"}], ["note_add", {"text": "kapı kodu 4"}]]}), json!({"text": "İkisi de yazıldı."}), json!({"text": "Selam!"})]);
+        run_on(&base, "mock-model", "süt al ve kapı kodu 4 yaz").unwrap();
+        assert_eq!(offers()[was..], [json!(2)]);
+        run_on(&base, "mock-model", "selam").unwrap();
+        assert_eq!(offers()[was..], [json!(2), Value::Null]);
+    }
+
     /// Orders hidden in a file reach the model as marked data, and a write that follows needs the
     /// user's yes (which the test does not give).
     #[test]

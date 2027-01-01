@@ -349,7 +349,14 @@ fn rest_of(rec: &crate::dictation::Recording, mut audio: Vec<f32>, mut more: Vec
     let state = |state: &str, text: &str| {
         let _ = app.emit("dict-state", json!({"state": state, "agent": true, "engine": "whisper", "text": text, "action": ""}));
     };
+    crate::early::begin();
     state("listening", "");
+    let names = names();
+    let prompt = format!("Hey {}.", names.join(", "));
+    let lang = crate::dictation::lang_now();
+    // the words so far, while the rest is being said
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let (mut reading, mut fed) = (false, audio.len() + more.len());
     let pause = Duration::from_millis(crate::dictation::pause_ms(crate::settings::stored().vad_ms));
     let t0 = Instant::now();
     let loud = |s: &[f32]| s.chunks(FRAME).map(rms).fold(0f32, f32::max);
@@ -363,6 +370,19 @@ fn rest_of(rec: &crate::dictation::Recording, mut audio: Vec<f32>, mut more: Vec
             (heard, spoke) = (Instant::now(), true);
         }
         more.extend(s);
+        reading &= rx.try_recv().is_err();
+        let n = audio.len() + more.len();
+        if spoke && !reading && n >= fed + RATE / 2 && n < RATE * 28 {
+            (reading, fed) = (true, n);
+            let (so_far, tx, app, names, prompt) = ([&audio[..], &more[..]].concat(), tx.clone(), app.clone(), names.clone(), prompt.clone());
+            std::thread::spawn(move || {
+                if let Some(rest) = crate::whisper::transcribe_with(&so_far, lang, true, Duration::from_secs(4), &prompt).and_then(Result::ok).and_then(|t| find(&crate::dictation::clean_whisper(&t), &names)) {
+                    let _ = app.emit("dict-text", json!({"text": rest, "final": false}));
+                    crate::early::hear(&rest);
+                }
+                let _ = tx.send(());
+            });
+        }
         if heard.elapsed() >= pause || t0.elapsed() >= Duration::from_secs(20) {
             break;
         }
@@ -378,9 +398,6 @@ fn rest_of(rec: &crate::dictation::Recording, mut audio: Vec<f32>, mut more: Vec
         return rest;
     }
     state("transcribing", "");
-    let names = names();
-    let prompt = format!("Hey {}.", names.join(", "));
-    let lang = crate::dictation::lang_now();
     let read = |s: &[f32]| crate::whisper::transcribe_with(s, lang, false, Duration::from_secs(8), &prompt).and_then(Result::ok).map(|t| crate::dictation::clean_whisper(&t)).unwrap_or_default();
     audio.extend_from_slice(&more);
     let whole = read(&audio);

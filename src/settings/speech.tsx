@@ -6,7 +6,7 @@ import { fold } from '../ui/text';
 import { Ic } from '../ui/icons';
 import * as i18n from '../i18n/settings/speech';
 
-export type Engine = 'windows' | 'piper' | 'kokoro' | 'pocket' | 'moss' | 'chatterbox';
+export type Engine = 'windows' | 'piper' | 'kokoro' | 'serce' | 'pocket' | 'moss' | 'chatterbox';
 type Prog = Record<string, [number, number, string]>;
 
 const TX = i18n.TX;
@@ -15,6 +15,7 @@ const ENGINES: { id: Engine; icon: string; tags: (keyof typeof TX.en.tags)[] }[]
   { id: 'windows', icon: 'win', tags: ['offline', 'tr', 'light'] },
   { id: 'piper', icon: 'vol', tags: ['offline', 'own', 'light'] },
   { id: 'kokoro', icon: 'sparkle', tags: ['offline'] },
+  { id: 'serce', icon: 'sparkle', tags: ['offline', 'tr', 'mix', 'light'] },
   { id: 'pocket', icon: 'note', tags: ['offline', 'tr', 'clone', 'light'] },
   { id: 'moss', icon: 'globe', tags: ['offline', 'tr', 'clone'] },
   { id: 'chatterbox', icon: 'mic', tags: ['offline', 'tr', 'clone', 'gpu'] },
@@ -39,6 +40,7 @@ const lang2 = (l: string) => (l || '').slice(0, 2).toLowerCase();
 // Engines that speak only some languages; the others read everything.
 const SPEAKS: Partial<Record<Engine, string[]>> = {
   kokoro: ['en', 'es', 'fr', 'hi', 'it', 'ja', 'pt', 'zh'],
+  serce: ['tr', 'en'],
   pocket: ['tr', 'en', 'fr', 'de', 'pt', 'it', 'es', 'nl'],
 };
 // Engines that clone a voice from a dropped clip.

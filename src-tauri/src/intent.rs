@@ -1063,6 +1063,10 @@ const OWN_PAGES: &[(&str, &[&str])] = &[
         "teach:new",
         &["goster ogrensin", "beni izle ve ogren", "izle ve ogren", "bunu benden ogren", "sana 1 is gostereyim", "sana bir is gostereyim", "yaptigimi kaydet", "yaptiklarimi kaydet", "watch me and learn", "watch and learn", "learn this from me", "let me show you something", "let me teach you something"],
     ),
+    (
+        "teach:keep",
+        &["bunu tarif olarak sakla", "tarif olarak sakla", "bu isi sakla", "bunu tarif olarak kaydet", "bunu boyle yapmayi ogren", "bunu recipe olarak sakla", "bunu recipe olarak save et", "keep this as a recipe", "save this as a recipe", "remember how you did this", "remember how you did that"],
+    ),
     ("teach", &["ogrendiklerin", "ogrendigin isler", "ogrendigin isleri goster", "ogrettigim isler", "jobs you learned", "show jobs you learned", "show jobs learned", "jobs learned", "what did i teach"]),
     (
         "sticky",
@@ -1276,6 +1280,7 @@ fn keys_said(combo: &str, tr: bool) -> (String, String, String) {
         "subs:on" => (t("Canlı altyazı", "Live captions"), t("Çalan sesi ekrana yazıyorum.", "I write what plays on the screen."), t("Bilgisayarda çalan sesi altyazı yapar", "Captions whatever this PC plays")),
         "subs:off" => (t("Canlı altyazı", "Live captions"), t("Altyazı kapandı.", "The captions are off."), t("Canlı altyazıyı kapatır", "Turns the live captions off")),
         "teach:new" => (t("Göster, öğrensin", "Show me once"), t("İzliyorum. İşi bir kez yap, bitince ✓’e bas.", "I'm watching. Do it once, then press ✓."), t("Yaptığın işi izleyip öğrenir", "Watches a job you do and learns it")),
+        "teach:keep" => (t("Tarif olarak sakla", "Keep as a recipe"), String::new(), t("Son yaptığı işi tarif olarak saklar", "Keeps the job it did last as a recipe")),
         "teach" => (t("Öğrendiklerim", "What I learned"), t("Öğrendiğim işler ekranda.", "The jobs I learned are on the screen."), t("Öğrettiğin işleri gösterir", "Shows the jobs you taught")),
         "sticky" => (t("Yapışık not", "Sticky note"), t("Notunu yaz, buraya yapıştırayım.", "Write your note and I stick it here."), t("Açık sayfaya, dosyaya ya da programa not yapıştırır", "Sticks a note on the open page, file or app")),
         "inside" => (t("Videonun içinde ara", "Search inside a video"), t("Videoyu seç, neyden bahsedildiğini yaz.", "Choose the video and say what is talked about."), t("Bir videoda bir konunun geçtiği yeri bulur", "Finds where something is talked about in a video")),
@@ -2972,6 +2977,57 @@ fn before(text: &str, ends: &[&str]) -> Option<String> {
 }
 
 pub fn parse(text: &str) -> Option<Intent> {
+    match parse_said(text) {
+        // ("downloads'ı aç" is a folder before it is an app of that name)
+        None | Some(Intent::OpenApp(_)) => unmixed(text).and_then(|t| parse_said(&t)).or_else(|| parse_said(text)),
+        i => i,
+    }
+}
+
+/// The two languages in one sentence ("volume'u 30 yap", "müziği pause et"), with its English words turned into the Turkish ones a
+/// Turkish sentence would have. None when there is nothing to turn.
+fn unmixed(text: &str) -> Option<String> {
+    const THINGS: &[(&str, &str, &str)] = &[
+        // the word, what it is alone, what it is with an ending ("volume'u", "timer'ı")
+        ("volume", "ses", "sesi"), ("sound", "ses", "sesi"), ("music", "müzik", "müziği"), ("song", "şarkı", "şarkıyı"), ("track", "şarkı", "şarkıyı"), ("video", "video", "videoyu"), ("timer", "zamanlayıcı", "zamanlayıcıyı"),
+        ("screenshot", "ekran görüntüsü", "ekran görüntüsünü"), ("downloads", "indirilenler", "indirilenleri"), ("desktop", "masaüstü", "masaüstünü"), ("documents", "belgeler", "belgeleri"), ("pictures", "resimler", "resimleri"),
+        ("settings", "ayarlar", "ayarları"), ("computer", "bilgisayar", "bilgisayarı"), ("clipboard", "pano", "panoyu"), ("weather", "hava", "havayı"), ("screen", "ekran", "ekranı"), ("recycle bin", "çöp kutusu", "çöp kutusunu"),
+        ("minute", "dakika", "dakikayı"), ("minutes", "dakika", "dakikayı"), ("hour", "saat", "saati"), ("hours", "saat", "saati"), ("seconds", "saniye", "saniyeyi"), ("second", "saniye", "saniyeyi"), ("next", "sonraki", "sonrakini"),
+    ];
+    // a deed said with "et" or "yap": "pause et", "play yap", "close eder misin"
+    const DEEDS: &[(&str, &str)] = &[
+        ("open", "aç"), ("launch", "aç"), ("start", "başlat"), ("close", "kapat"), ("play", "çal"), ("pause", "durdur"), ("stop", "durdur"), ("resume", "devam ettir"), ("mute", "sessize al"), ("unmute", "sesini aç"), ("skip", "geç"),
+        ("lock", "kilitle"), ("restart", "yeniden başlat"), ("shutdown", "kapat"), ("cancel", "iptal et"),
+    ];
+    let words: Vec<&str> = text.split_whitespace().collect();
+    // only a sentence that is Turkish otherwise
+    let turkish = |w: &str| matches!(norm(w).trim_matches(|c: char| !c.is_alphanumeric()), "ac" | "kapat" | "yap" | "et" | "eder" | "yapar" | "al" | "kur" | "durdur" | "baslat" | "kis" | "artir" | "azalt" | "cal" | "gec" | "nasil" | "kac" | "ne" | "goster" | "temizle" | "bosalt" | "kilitle" | "iptal" | "getir" | "devam" | "ettir" | "yukselt" | "dusur");
+    if !words.iter().any(|w| turkish(w)) {
+        return None;
+    }
+    let (mut out, mut changed, mut k): (Vec<String>, bool, usize) = (Vec::new(), false, 0);
+    while k < words.len() {
+        let end: String = words[k].chars().rev().take_while(|c| !c.is_alphanumeric()).collect::<Vec<_>>().into_iter().rev().collect();
+        let w = norm(words[k].trim_end_matches(|c: char| !c.is_alphanumeric())).replace('’', "'");
+        let next = words.get(k + 1).map(|n| norm(n).trim_matches(|c: char| !c.is_alphanumeric()).to_string());
+        let (stem, ending) = w.split_once('\'').map_or((w.as_str(), ""), |(s, e)| (s, e));
+        let helper = next.as_deref().is_some_and(|n| matches!(n, "et" | "yap" | "eder" | "yapar" | "etsene" | "yapsana" | "edersin" | "edebilir" | "ediver"));
+        if let (Some((_, tr)), true, true) = (DEEDS.iter().find(|(e, _)| *e == stem), ending.is_empty(), helper) {
+            out.push(tr.to_string());
+            k += 1;
+            changed = true;
+        } else if let Some((_, bare, with)) = THINGS.iter().find(|(e, _, _)| *e == stem) {
+            out.push(format!("{}{end}", if matches!(ending, "u" | "i" | "yu" | "yi" | "" ) && (!ending.is_empty() || stem == "volume") { with } else { bare }));
+            changed = true;
+        } else {
+            out.push(words[k].to_string());
+        }
+        k += 1;
+    }
+    changed.then(|| out.join(" "))
+}
+
+fn parse_said(text: &str) -> Option<Intent> {
     // "Hey Moon, Spotify'ı aç", "Moon, sesi kıs": the name MoonAgent is called by is not part of
     // the ask. When what follows the name asks nothing here, the whole is read as it came: a name
     // the user chose may be a word of the sentence too.
@@ -3197,7 +3253,7 @@ fn grab(g: &crate::grab::Grab, tr: bool) -> (String, Result<String, String>) {
     (title, r)
 }
 
-fn call(name: &str, args: serde_json::Value) -> (String, Result<String, String>) {
+pub(crate) fn call(name: &str, args: serde_json::Value) -> (String, Result<String, String>) {
     let (title, kind) = crate::tools::describe(name, &args);
     // switched off in Settings: said to the user, not the note meant for a model
     if crate::perms::refused(name).is_some() {
@@ -3214,6 +3270,11 @@ fn call(name: &str, args: serde_json::Value) -> (String, Result<String, String>)
 
 pub fn handle(text: &str) -> Option<(String, Result<String, String>)> {
     handle_at(text, 0)
+}
+
+/// What was read from `text` already, done.
+pub(crate) fn act_on(i: Intent, text: &str) -> Option<(String, Result<String, String>)> {
+    act(i, text, 0)
 }
 
 pub(crate) use jobs::kept::{forget_screens, watch as birthdays};
@@ -3495,6 +3556,10 @@ fn act(intent: Intent, text: &str, depth: u8) -> Option<(String, Result<String, 
         }
         Intent::Keys(combo) => {
             let (title, said, _) = keys_said(combo, tr);
+            // (whether there is a job to keep is known only there)
+            if combo == "teach:keep" {
+                return Some((title, crate::teach::teach_keep()));
+            }
             // after a spoken request the notch or the launcher may be in front: out of the way first
             if crate::fg::ours_in_front() {
                 crate::fg::restore();
@@ -4842,6 +4907,33 @@ mod tests {
         assert_eq!(parse("5'in karesini bana söyle"), None);
         assert_eq!(parse("17 ile 23’ün çarpımını hatırlat"), None);
         assert_eq!(alarm("akşam 7’de haber ver"), Some((None, 19, 0)));
+    }
+
+    #[test]
+    fn two_languages_in_one_sentence() {
+        for (mixed, plain) in [
+            ("volume'u 30 yap", "sesi 30 yap"),
+            ("volume'u biraz kıs", "sesi biraz kıs"),
+            ("müziği pause et", "müziği durdur"),
+            ("music'i durdur", "müziği durdur"),
+            ("sesi mute et", "sesi sessize al"),
+            ("bu şarkıyı skip et", "bu şarkıyı geç"),
+            ("Spotify'ı open et", "Spotify'ı aç"),
+            ("Spotify'ı close et", "Spotify'ı kapat"),
+            ("10 dakikalık timer kur", "10 dakikalık zamanlayıcı kur"),
+            ("10 minute timer kur", "10 dakika zamanlayıcı kur"),
+            ("screenshot al", "ekran görüntüsü al"),
+            ("downloads'ı aç", "indirilenleri aç"),
+            ("computer'ı kilitle", "bilgisayarı kilitle"),
+            ("İzmir'de weather nasıl", "İzmir'de hava nasıl"),
+        ] {
+            let want = parse(plain);
+            assert!(want.is_some(), "{plain}");
+            assert_eq!(parse(mixed), want, "{mixed}");
+        }
+        for t in ["let's talk about music", "music hakkında konuşalım", "play store nedir"] {
+            assert_eq!(unmixed(t).and_then(|t| parse_said(&t)), None, "{t}");
+        }
     }
 
     #[test]
