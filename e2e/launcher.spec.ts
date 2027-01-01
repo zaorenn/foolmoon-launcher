@@ -982,6 +982,20 @@ test('a QR code of what was typed stands beside its row, and Enter copies its pi
   await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'qr_copy').map(c => c.args)).toEqual([{ text: 'https://google.com' }]);
 });
 
+test('what is left to luck and a price with its tax stand in the card, and stay while the list draws again', async ({ page }) => {
+  await open(page, 'launcher', { size: SIZE });
+  const q = page.locator('input').first(), card = page.getByRole('option').first();
+  await q.fill('1000 %10 kdv');
+  await expect(card).toContainText(/1[.,]100/);
+  await q.fill('1 ile 900000 arasında rastgele sayı');
+  await expect(card).toContainText('900000');
+  await page.waitForTimeout(300);
+  const was = await card.textContent();
+  await page.waitForTimeout(1500);
+  expect(await card.textContent()).toBe(was);
+  if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/luck.png' });
+});
+
 test('words typed in capitals on a Turkish keyboard, and the names people use for a thing', async ({ page }) => {
   await open(page, 'launcher', { size: SIZE });
   const input = page.locator('input').first();

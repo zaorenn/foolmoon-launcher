@@ -7,7 +7,7 @@ import { calc } from '../src/launcher/calc';
 import { appAlias } from '../src/launcher/apps';
 import { convert, unitSymbols } from '../src/launcher/convert';
 import { UNIT_NAMES } from '../src/i18n/launcher/units';
-import { devTool, password, qrText } from '../src/launcher/devtools';
+import { devTool, freshDev, password, qrText } from '../src/launcher/devtools';
 import { textTask, customTask, replaces, TASKS } from '../src/launcher/textacts';
 import { pagesFor } from '../src/launcher/pages';
 import { S as PAGES } from '../src/i18n/launcher/pages';
@@ -139,6 +139,23 @@ test('every unit has a name to show under the number, in both languages', () => 
     assert.deepEqual(unitSymbols().filter(u => !names[u]), [], lang);
     assert.deepEqual(Object.keys(names).filter(u => !unitSymbols().includes(u)), [], `${lang} names a unit there is no way to convert to`);
   }
+});
+
+test('what is left to luck, and a price with its tax', () => {
+  for (const [q, l, is] of [['yazı tura', 'tr', /^(Yazı|Tura)$/], ['YAZI TURA', 'tr', /^(Yazı|Tura)$/], ['flip a coin', 'en', /^(Heads|Tails)$/], ['zar at', 'tr', /^[1-6]$/], ['ZAR AT', 'tr', /^[1-6]$/], ['roll a dice', 'en', /^[1-6]$/],
+    ['2d6', 'en', /^[1-6] \+ [1-6] = \d+$/], ['rastgele 5-7', 'tr', /^[5-7]$/], ['5 ile 7 arasında rastgele sayı', 'tr', /^[5-7]$/], ['random number', 'en', /^\d{1,3}$/], ['random 9 9', 'en', /^9$/], ['seç pizza, döner', 'tr', /^(pizza|döner)$/]] as const) {
+    freshDev();
+    const v = devTool(q, l)?.copy ?? 'nothing';
+    assert.match(v, is, q);
+    assert.equal(devTool(q, l)!.copy, v, 'the same while it stands there');
+  }
+  const seen = new Set<string>();
+  for (let i = 0; i < 400; i++) { freshDev(); seen.add(devTool('zar', 'tr')!.copy); }
+  assert.equal(seen.size, 6);
+  for (const q of ['zara', 'random', 'rastgele', 'seç pizza', '0 zar', 'pick', 'kdv']) assert.equal(devTool(q, 'tr'), null, q);
+  for (const [q, l, v, s] of [['1000 kdv', 'tr', '1200', '1.200'], ['1.250,50 tl + kdv', 'tr', '1500.6', '1.500,6'], ['1000 kdv 10', 'tr', '1100', '1.100'], ['1000 %10 kdv', 'tr', '1100', '1.100'], ['1200 kdv dahil', 'tr', '1000', '1.000'],
+    ['1200 KDV DAHİL', 'tr', '1000', '1.000'], ['1100 kdv dahil %10', 'tr', '1000', '1.000'], ['100 vat 21', 'en', '121', '121']] as const) assert.deepEqual([devTool(q, l)?.copy, devTool(q, l)?.right], [v, s], q);
+  assert.equal(devTool('100 vat', 'en'), null);
 });
 
 test('uuid and passwords', () => {

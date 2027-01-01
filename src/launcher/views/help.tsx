@@ -56,6 +56,7 @@ function sections(s: Settings | null): Sec[] {
         { type: '150+20%', what: T.calc },
         { type: T.shareEx, what: T.share },
         { type: 'sqrt(16)', what: T.fn },
+        { type: T.luckEx, what: T.luck },
         { type: 'timer 10m tea', what: T.timer },
         { type: 'focus 25', what: T.focus },
         { type: 'todo buy milk', what: T.todo },

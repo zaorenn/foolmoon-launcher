@@ -1,4 +1,5 @@
 import * as i18n from '../i18n/launcher/devtools';
+import { num as amount } from './convert';
 import { dateSum } from './dates';
 import { uncap } from '../ui/text';
 // Small tools typed straight into the launcher: a UUID, a password, colour conversions, Unix
@@ -40,7 +41,7 @@ export function devTool(q: string, lang: Lang, now = Date.now()): Dev | null {
   if (s.length < 2) return null;
   const t = S[lang];
   try {
-    return uuid(u, t) ?? pass(u, t) ?? color(u, t) ?? base(u, t) ?? epoch(u, t, lang, now) ?? codec(s, t) ?? percent(u, t, lang) ?? dateSum(u, lang, now);
+    return uuid(u, t) ?? luck(u, t) ?? vat(u, t, lang) ?? pass(u, t) ?? color(u, t) ?? base(u, t) ?? epoch(u, t, lang, now) ?? codec(s, t) ?? percent(u, t, lang) ?? dateSum(u, lang, now);
   } catch {
     return null;
   }
@@ -68,6 +69,37 @@ function pass(s: string, t: T): Dev | null {
   const n = Math.min(128, Math.max(8, m[2] ? parseInt(m[2], 10) : 20));
   const v = keep('pass' + n, () => password(n));
   return { left: s, right: v, copy: v, l1: t.pass(n), l2: t.fresh };
+}
+
+/** One of `n`, each as likely as the next. */
+function chance(n: number) {
+  const lim = 2 ** 32 - (2 ** 32 % n);
+  for (;;) { const v = crypto.getRandomValues(new Uint32Array(1))[0]; if (v < lim) return v % n; }
+}
+/** "yazı tura", "zar at", "2d6", "random 1-100", "seç pizza, döner": what one would leave to luck. */
+function luck(s: string, t: T): Dev | null {
+  const said = (l1: string, make: () => string): Dev => { const v = keep('luck ' + s, make); return { left: s, right: v, copy: v, l1, l2: t.fresh }; };
+  if (/^(?:yaz[ıi] m[ıi] tura m[ıi]|yaz[ıi][\s-]*tura(?: at)?|(?:flip|toss) a coin|coin (?:flip|toss)|heads or tails)$/i.test(s)) return said(t.coin, () => (chance(2) ? t.heads : t.tails));
+  const d = /^(?:(?:(\d) )?zar(?: at)?|(?:roll )?(?:an? |(\d) )?(?:dice|die)|(\d)d6)$/i.exec(s), dice = d && +(d[1] ?? d[2] ?? d[3] ?? 1);
+  if (dice) return said(t.dice, () => { const v = Array.from({ length: dice }, () => 1 + chance(6)); return v.length > 1 ? `${v.join(' + ')} = ${v.reduce((a, b) => a + b)}` : String(v[0]); });
+  const r = /^(?:rastgele|random)(?: (?:say[ıi]|number))?(?: (\d{1,9})(?:\s*(?:-|ile|to|\s)\s*(\d{1,9}))?)?$/i.exec(s) ?? /^(\d{1,9}) ile (\d{1,9}) aras[ıi](?:nda)?(?: rastgele)?(?: (?:bir )?say[ıi])?$/i.exec(s);
+  if (r && (r[1] || / /.test(s))) {
+    const a = r[2] ? +r[1] : 1, b = +(r[2] ?? r[1] ?? 100), low = Math.min(a, b), high = Math.max(a, b);
+    return said(t.between(low, high), () => String(low + chance(high - low + 1)));
+  }
+  const of = /^(?:seç|sec|pick|choose) (.+)$/i.exec(s)?.[1].split(',').map(x => x.trim()).filter(Boolean);
+  return of && of.length > 1 ? said(t.oneOf(of.length), () => of[chance(of.length)]) : null;
+}
+
+/** "1000 kdv", "1000 kdv 10", "1200 kdv dahil" (what it is without), "100 vat 21". Only the Turkish word has a rate of its own. */
+function vat(s: string, t: T, lang: Lang): Dev | null {
+  const A = String.raw`(\d[\d.,]*)(?:\s*(?:tl|₺|lira))?`, R = String.raw`(?:%\s*)?(\d{1,2}(?:[.,]\d)?)(?:\s*%)?`;
+  const m = new RegExp(`^${A}\\s*\\+?\\s*(?:%(\\d{1,2})\\s+)?(kdv|vat)(?:\\s+(dahil|included))?(?:\\s+${R})?(?:\\s+(dahil|included))?$`, 'i').exec(s);
+  if (!m) return null;
+  const sum = amount(m[1], lang), rate = m[2] ?? m[5], in_ = !!(m[4] ?? m[6]), r = rate ? num(rate) : /kdv/i.test(m[3]) ? 20 : NaN;
+  if (!Number.isFinite(sum) || !(r >= 0)) return null;
+  const cents = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100, out = cents(in_ ? sum / (1 + r / 100) : sum * (1 + r / 100)), tax = cents(Math.abs(out - sum));
+  return { left: s, right: fmt(out, lang), copy: String(out), l1: in_ ? t.vatOut : t.vatIn, l2: t.vat(fmt(r, lang), fmt(tax, lang)) };
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
