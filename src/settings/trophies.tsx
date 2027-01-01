@@ -44,7 +44,7 @@ export function told(m: Record<string, number>, goals: Goal[]) {
 }
 function MonthCard({ months, goals, onClose, flash }: { months: Record<string, Record<string, number>>; goals: Goal[]; onClose: () => void; flash: (t: string, bad?: boolean) => void }) {
   const all = Object.keys(months).sort().reverse(), [at, setAt] = useState(all[0]);
-  const m = months[at], [y, mo] = at.split('-').map(Number), days = m.days ?? 0, things = told(m, goals);
+  const m = months[at], [y, mo] = at.split('-').map(Number), days = Math.max(1, m.days ?? 0), things = told(m, goals);
   const name = (k: string) => { const [y, mo] = k.split('-').map(Number); return new Date(y, mo - 1).toLocaleDateString(lang(), { month: 'long', year: 'numeric' }); };
   return <CardBox title={T.month} sub={T.monthSub} code="" name={`FoolMoon ${at}`} onClose={onClose} flash={flash}
     pic={<div className="tr-month">
