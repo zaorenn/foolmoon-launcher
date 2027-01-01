@@ -90,6 +90,29 @@ test('the launcher says what a sentence does before it is done', async ({ page }
   await expect.poll(async () => (await w.calls()).filter(c => /emit/.test(c.cmd)).map(c => JSON.stringify(c.args)).join()).toContain('shut down the pc when the downloads are done');
 });
 
+test('a sentence that has something done later is no timer, in the launcher and in the notch', async ({ page }) => {
+  const text = 'in 30 minutes shut down the computer', what = 'At 11:20: shut the PC down', later = { voice_explain: { what, wait: true } };
+  let w = await open(page, 'launcher', { size: [750, 474], answers: later });
+  const count = async (c: string) => (await w.calls()).filter(x => x.cmd === c).length;
+  await page.locator('.sbar input').fill(text);
+  await page.keyboard.press('Enter'); // before it was explained
+  await expect.poll(async () => (await w.calls()).filter(c => /emit/.test(c.cmd)).map(c => JSON.stringify(c.args)).join()).toContain(text);
+  await page.locator('.sbar input').fill(text + ' ');
+  await expect(page.locator('.row.s')).toContainText(what);
+  expect(await count('timer_start')).toBe(0);
+  // a timer stays one
+  w = await open(page, 'launcher', { size: [750, 474], answers: { voice_explain: { what: 'x' } } });
+  await page.locator('.sbar input').fill('10 minutes tea');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => count('timer_start')).toBe(1);
+  w = await open(page, 'notch', { size: SIZE, answers: { ...later, waits_list: [], wait_choices: CHOICES } });
+  await focusTab(page, w);
+  await page.locator('.qrem input').fill(text);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => count('wait_make')).toBe(1);
+  expect(await count('timer_start')).toBe(0);
+});
+
 test('with the language left to Windows the focus tab opens too', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('fm.lang', 'system'));
   const w = await open(page, 'notch', { size: SIZE, answers: { waits_list: WAITS, wait_choices: CHOICES } });

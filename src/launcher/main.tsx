@@ -284,12 +284,12 @@ function Launcher() {
 
   // A sentence that is done without a model says what it does while it is typed: "WhatsApp'ı bir saat sustur", "indirme bitince
   // bilgisayarı kapat". Enter has it done by MoonAgent, and the notch answers.
-  const [deed, setDeed] = useState<{ q: string; what: string } | null>(null);
+  const [deed, setDeed] = useState<{ q: string; what: string; wait: boolean } | null>(null);
   useEffect(() => {
     const raw = q.trim();
     if (ai || onlySnips || !/\s/.test(raw) || raw.length > 160) { setDeed(null); return; }
     let live = true;
-    const t = setTimeout(() => Voice.explain(raw).then(r => { if (live) setDeed(r ? { q: raw, what: 'what' in r ? r.what : T.deedOwn } : null); }, () => {}), 90);
+    const t = setTimeout(() => Voice.explain(raw).then(r => { if (live) setDeed(r ? { q: raw, what: 'what' in r ? r.what : T.deedOwn, wait: 'wait' in r } : null); }, () => {}), 90);
     return () => { live = false; clearTimeout(t); };
   }, [q, ai, onlySnips]);
 
@@ -650,11 +650,13 @@ function Launcher() {
     if (/^(?:help|yard[ıi]m|k[ıi]sayol(?:lar)?|shortcuts?|ipu[çc]lar[ıi]|tips?)$/i.test(cue)) out.push({ ...cmds.find(c => c.key === 'c-help')!, key: 'help-q', sec: T.results });
     // "timer 5m tea" / "zamanlayıcı 5 dk çay"
     const tm = /^(?:timer|zamanlayıcı|zamanlayici|sayaç|sayac)\s+((?:\d+(?:[.,]\d+|(?::\d{2}){1,2})?\s*(?:saniye|saat|dakika|dak|dk|sn|sa|seconds?|secs?|minutes?|mins?|hours?|hrs?|h|m|s)?(?:l[ıiuü]k)?(?!\p{L})\s*)+)(.*)$/iu.exec(cue);
-    const st = tm || hasAnswer ? null : spokenTimer(raw);
+    // ("30 dakika sonra bilgisayarı kapat" is no timer: what it says is done then)
+    const st = tm || hasAnswer || (deed?.wait && deed.q === raw) ? null : spokenTimer(raw);
+    const ask = () => { emit('agent-ask', { agent: 'moon', text: raw }); hide(); };
     if ((tm && secs(tm[1])) || st) {
       const d = tm ? secs(tm[1]) : st!.d, label = tm ? raw.slice(raw.length - tm[2].length).trim() : st!.label;
       out.push({ key: 'timer-new', sec: T.results, title: T.timer(span(d), label), tag: T.timers, icon: 'timer', color: '#b8452f', acts: [
-        { id: 'start', title: T.start, icon: 'timer', keys: ['↵'], run: () => { Tm.start(d + 's', label); hide(); } },
+        { id: 'start', title: T.start, icon: 'timer', keys: ['↵'], run: () => { const go = () => { Tm.start(d + 's', label); hide(); }; if (st) Voice.explain(raw).then(r => (r && 'wait' in r ? ask() : go()), go); else go(); } },
       ] });
     }
     // "focus 25", "odak", "pomodoro 50": a timer, with brown noise under it if wanted
@@ -708,7 +710,7 @@ function Launcher() {
     const aw = /^(?:awake|uyan[ıi]k|caffeine)\s+(\d.*)$/i.exec(cue), awFor = aw ? secs(aw[1]) : 0;
     if (awFor) out.push({ key: 'awake-for', sec: T.results, title: T.awakeFor(span(awFor)), sub: T.awakeSub, tag: T.sys, icon: 'cup', color: '#4b5563', acts: [{ id: 'set', title: T.run, icon: 'enter', keys: ['↵'], run: () => { hide(); invoke('awake_set', { minutes: Math.max(1, Math.round(awFor / 60)) }).catch(() => {}); } }] });
     /** `sure`: found as typed; the others are guesses at a slip of the fingers (see rank.ts). */
-    if (deed && deed.q === raw && !out.length) out.push({ key: 'deed', sec: T.results, title: deed.what, tag: 'MoonAgent', icon: 'sparkle', color: '#9c1d2a', acts: [{ id: 'do', title: T.run, icon: 'enter', keys: ['↵'], run: () => { emit('agent-ask', { agent: 'moon', text: raw }); hide(); } }] });
+    if (deed && deed.q === raw && !out.length) out.push({ key: 'deed', sec: T.results, title: deed.what, tag: 'MoonAgent', icon: 'sparkle', color: '#9c1d2a', acts: [{ id: 'do', title: T.run, icon: 'enter', keys: ['↵'], run: ask }] });
     const ranked: { r: Row; s: number; sure: boolean }[] = [];
     // An exact alias puts its command on top.
     const aliasHit = Object.entries(aliases).find(([, a]) => a && norm(a) === qq)?.[0];

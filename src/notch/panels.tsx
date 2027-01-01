@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, type Clip, type Output, type Timer, type PhoneState } from '../ui/bridge';
+import { api, clip as clips, focus as focusNoise, lang, on as onEvent, timers, voice, type Clip, type Output, type Timer, type PhoneState } from '../ui/bridge';
 import { Ic } from '../ui/icons';
 import { pref, type TabId, withFriends, withInbox, withLoads } from '../ui/look';
 import { PalDrop, palAt, PalGive } from './friends';
@@ -153,9 +153,11 @@ const KINDS = ['work', 'game', 'present'] as const;
 function QuickReminder({ onAdded, onWait }: { onAdded: () => void; onWait: () => void }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseReminder(text);
+    // ("30 dakika sonra bilgisayarı kapat" is no reminder: what it says is done then)
+    const means = await voice.explain(text).catch(() => null);
+    const parsed = means && 'wait' in means ? null : parseReminder(text);
     setErr('');
     // "Blender kapanınca haber ver": not a time, but something to wait for
     if (!parsed) { invoke('wait_make', { text }).then(() => { setText(''); cue('done'); }, ex => setErr(/\s/.test(text.trim()) ? String(ex) : T.remErr)); return; }

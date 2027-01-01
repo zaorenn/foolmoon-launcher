@@ -417,7 +417,7 @@ export const wm = (cmd: string) => invoke<void>('wm_run', { cmd });
 /** One of the user's own voice commands (settings.rs VoiceCmd): `say` holds its phrases, separated by commas. */
 export type VoiceCmd = { say: string; kind: 'app' | 'open' | 'type' | 'cmd' | 'do' | ''; arg: string; off: boolean };
 /** What saying something does with no model: one of the user's commands by its place, one of FoolMoon's in words, or null. */
-export type VoiceMeaning = { own: number | null } | { what: string } | null;
+export type VoiceMeaning = { own: number | null } | { what: string; /** Something is done later, not only told. */ wait?: boolean } | null;
 export type VoiceGroup = { title: string; items: { title: string; say: string[] }[] };
 /** What a key with another job does (src-tauri/src/keymap.rs). */
 export type KeyJob = { tap: string; hold: string };

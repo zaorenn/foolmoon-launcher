@@ -3671,7 +3671,7 @@ pub fn explain(text: &str) -> serde_json::Value {
         },
         Some(Intent::Code { open: false }) => t("Ekrandaki QR kodunu okur ve kopyalar".into(), "Reads the QR code on the screen and copies it".into()),
         Some(Intent::Code { open: true }) => t("Ekrandaki QR kodunun gösterdiği sayfayı açar".into(), "Opens where the QR code on the screen leads".into()),
-        Some(Intent::Wait(a)) => crate::waits::says(&a),
+        Some(Intent::Wait(a)) => return json!({ "what": crate::waits::says(&a), "wait": true }),
         Some(Intent::Waits) => t("Neleri beklediğini söyler".into(), "Tells what it is waiting for".into()),
         Some(Intent::Awake(m)) => match m {
             None => t("Bilgisayarın yine kendi zamanında uyumasına izin verir".into(), "Lets the PC sleep at its own time again".into()),
