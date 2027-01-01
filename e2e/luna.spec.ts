@@ -327,6 +327,15 @@ test('on one PC too many it says so, and how a place comes free', async ({ page 
   await expect(page.locator('.luna-full')).toContainText('5 PCs');
 });
 
+test('before it is sold one sees what it will cost, and cannot pay', async ({ page }) => {
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: NO, luna_plans: [{ plan: 'year', amount: 1000, currency: 'USD', later: 1500, soon: true }, { plan: 'month', amount: 100, currency: 'USD', later: 200, soon: true }] } });
+  await toPage(page, 'Luna');
+  await expect(page.locator('.luna-is')).toContainText('not on sale yet');
+  await expect(page.locator('.lpn-sum')).toContainText('$10');
+  await expect(page.locator('.lpn-go')).toHaveText('Coming soon');
+  await expect(page.locator('.lpn-go')).toBeDisabled();
+});
+
 test('nothing is offered while nothing is sold, and a price needs an account to be paid', async ({ page }) => {
   await open(page, 'settings', { size: [1000, 900], answers: { luna_state: NO, luna_plans: [] } });
   await toPage(page, 'Luna');

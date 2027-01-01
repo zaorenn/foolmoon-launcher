@@ -201,7 +201,7 @@ const BUCKETS: &[Bucket] = &[
         tools: &["play_music", "youtube_play", "download_media", "open_url"],
     },
     Bucket {
-        words: &["ara", "web", "internet", "site", "link", "url", "http", "fiyat", "urun", "satin", "buy", "price", "resim", "foto", "image", "picture", "nedir", "kimdir", "kim", "what", "who", "ozet", "summar", "oku", "read", "hava", "weather", "google", "tarayici", "browser", "haber", "news", "sayfa", "page", "bul", "find"],
+        words: &["ara", "web", "internet", "site", "link", "url", "http", "fiyat", "urun", "satin", "buy", "price", "resim", "foto", "image", "picture", "nedir", "kimdir", "kim", "what", "who", "ozet", "summar", "oku", "read", "hava", "weather", "google", "tarayici", "browser", "sekme", "tab", "haber", "news", "sayfa", "page", "bul", "find"],
         groups: &["web"],
         tools: &["list_browsers"],
     },
@@ -257,6 +257,9 @@ const PAPER_WORDS: &[&str] = &[
 const TALK: &[&str] = &["talks_find"];
 const TALK_WORDS: &[&str] = &["konus", "talk", "said", "dedi", "demis", "soyledi", "soyleni", "bahset", "toplanti", "meeting", "gorusme", "conversation", "aramada", "recording", "kayit", "oluyo", "olmustu"];
 
+/// What is done in the user's own browser window, kept back the same way.
+const TABS: &[&str] = &["browser_do"];
+const TABS_WORDS: &[&str] = &["sekme", "tab", "tabs", "tarayici", "browser", "moonbrowser", "kaydir", "scroll"];
 /// Tools for websites, kept back the same way.
 const SITE: &[&str] = &["site_make", "site_change"];
 const SITE_WORDS: &[&str] = &["site", "websi", "websayfa", "web", "website", "webpage", "landing", "portfol", "homepage", "tanitim", "blog"];
@@ -277,7 +280,7 @@ pub fn schema_for_prompt(prompt: &str, model: &str, used: &[&str]) -> Value {
     let mut full = schema();
     let trimmed = prompt.trim();
     let words = words_of(trimmed);
-    for (set, call, at_hand) in [(PAPER, PAPER_WORDS, super::paper::at_hand()), (SITE, SITE_WORDS, super::site::at_hand()), (TALK, TALK_WORDS, false)] {
+    for (set, call, at_hand) in [(PAPER, PAPER_WORDS, super::paper::at_hand()), (SITE, SITE_WORDS, super::site::at_hand()), (TALK, TALK_WORDS, false), (TABS, TABS_WORDS, false)] {
         let wanted = at_hand || words.iter().any(|w| call.iter().any(|x| begins(w, x))) || used.iter().any(|t| set.contains(t));
         if let (false, Some(l)) = (wanted, full.as_array_mut()) {
             l.retain(|t| !t["function"]["name"].as_str().is_some_and(|n| set.contains(&n)));
@@ -349,6 +352,7 @@ fn base_list() -> Value {
         f("find_images", "Find pictures of something (a place, an idea, how something looks, an animal, a person) and show them to the user as a gallery in the notch.", json!({"query": str_("What the pictures should show"), "count": {"type":"integer","description":"How many (default 10)"}}), &["query"]),
         f("look_up", "Who or what something is (a person, film, game, book, place, thing, idea): a short encyclopedia summary with a picture, shown to the user as a card.", json!({"topic": str_("The name or topic")}), &["topic"]),
         f("open_search_page", "Open a search results page in the user's browser. Only when the user asks to see the results there themselves (\"open it in Chrome\", \"show me the Google results\"); to find something out, use search_web and read_page instead.", json!({"query": str_("Search text"), "engine": str_("google (default), bing, duckduckgo, youtube, wikipedia, maps, or a quicklink keyword"), "browser": browser, "private": private}), &["query"]),
+        f("browser_do", "Do something in the browser window the user has open: its tabs, the page in front, its video. Only when they ask for it. what: for tab, close and beside the number, 'last' or words of the tab's name; for find the words; for space its name; for skip seconds (-10 is back); for speed 0.25 to 4; for zoom 1, -1 or 0; for mute, pin and star on or off; for later tomorrow, in3 or monday; for ask what the browser's own agent should do on the page (click, fill in, compare, read), in the user's words.", json!({"do": {"type":"string","enum": crate::intent::tabs::ACTS}, "what": str_("What it is done with, when it needs something")}), &["do"]),
         f("list_browsers", "List the web browsers installed on this PC.", json!({}), &[]),
         f("open_app", "Start an installed application by name.", json!({"name": str_("App name, e.g. Spotify, Notepad, VS Code")}), &["name"]),
         f("start_game", "Start an installed game (Epic, Steam, GOG or any other) through its own launcher and wait until it reaches its main menu or lobby, getting past splash screens, 'press any key' and news pop-ups. Use it whenever the user wants a game opened or made ready, for example while they step away. Afterwards go through the game's menus (shop, modes) with click_text and look_at_screen.", json!({"name": str_("The game's name, e.g. Fortnite, Counter-Strike 2"), "wait": {"type":"boolean","description":"Wait until its menu is ready (default true)"}, "minutes": {"type":"integer","description":"Longest wait in minutes (default 6)"}}), &["name"]),
@@ -451,6 +455,7 @@ pub fn describe(name: &str, a: &Value) -> (String, &'static str) {
         "find_products" => (format!("Ürünlere bakılıyor: {}", s(a, "query")), format!("Looking up products: {}", s(a, "query")), "search"),
         "find_images" => (format!("Görsellere bakılıyor: {}", s(a, "query")), format!("Finding pictures: {}", s(a, "query")), "search"),
         "look_up" => (format!("Bilgiye bakılıyor: {}", s(a, "topic")), format!("Looking up {}", s(a, "topic")), "search"),
+        "browser_do" => (format!("Tarayıcıda: {} {}", s(a, "do"), s(a, "what")).trim_end().into(), format!("In the browser: {} {}", s(a, "do"), s(a, "what")).trim_end().into(), "execute"),
         "list_browsers" => ("Tarayıcılar listeleniyor".into(), "Listing browsers".into(), "read"),
         "open_app" => (format!("{} açılıyor", s(a, "name")), format!("Opening {}", s(a, "name")), "execute"),
         "start_game" => (format!("{} hazırlanıyor", s(a, "name")), format!("Getting {} ready", s(a, "name")), "execute"),
@@ -569,14 +574,17 @@ mod router_tests {
         assert!(win.as_array().unwrap().len() < full_len);
 
         // Large models receive everything but the tools for papers and websites, and those when one is spoken of
-        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len() - TALK.len());
+        assert_eq!(schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len() - TALK.len() - TABS.len());
         assert_eq!(schema_for_prompt("…", "qwen3.5-32b", &[]), schema_for_prompt("Tarkan çal", "qwen3.5-32b", &[]), "what is read ahead stays read");
         for say in ["bana bir ödev hazırla", "write me a report on tides", "CV'mi yaz", "dilekçemi Word olarak kaydet"] {
-            assert_eq!(schema_for_prompt(say, "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - SITE.len() - TALK.len(), "{say}");
+            assert_eq!(schema_for_prompt(say, "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - SITE.len() - TALK.len() - TABS.len(), "{say}");
             assert!(offered(say, &[]).iter().any(|t| t == "word_write"), "{say}");
         }
-        assert_eq!(schema_for_prompt("devam et", "qwen3.5-32b", &["word_write"]).as_array().unwrap().len(), full_len - SITE.len() - TALK.len());
-        assert_eq!(schema_for_prompt("salı günü Elif'le ne konuştuk", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len());
+        assert_eq!(schema_for_prompt("devam et", "qwen3.5-32b", &["word_write"]).as_array().unwrap().len(), full_len - SITE.len() - TALK.len() - TABS.len());
+        assert_eq!(schema_for_prompt("salı günü Elif'le ne konuştuk", "qwen3.5-32b", &[]).as_array().unwrap().len(), full_len - PAPER.len() - SITE.len() - TABS.len());
+        for say in ["YouTube sekmesine geç", "scroll the page down", "tarayıcıda bunu yap"] {
+            assert!(offered(say, &[]).iter().any(|t| t == "browser_do"), "{say}");
+        }
         for say in ["bana bir site yap", "kafem için websitesi hazırla", "make a landing page for my band"] {
             assert!(offered(say, &[]).iter().any(|t| t == "site_make"), "{say}");
         }

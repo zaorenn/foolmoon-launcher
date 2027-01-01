@@ -217,8 +217,22 @@ class MossEngine:
         rt = self.runtime()
         clip = voice if voice and os.path.isfile(voice) else None
         name = voice if voice in self.VOICES else self.VOICES[0]
-        r = rt.synthesize(text=text, voice=name, prompt_audio_path=clip, output_audio_path=out, enable_wetext=False)
-        return save_wav(out, np.asarray(r["waveform"], dtype=np.float32).mean(axis=1), r["sample_rate"])
+        # It now and then says a short text twice, adds a word or leaves the end out: made again when it is far longer or shorter
+        # than it takes to say, and the one nearest to that is kept.
+        n = len(text)
+        best = None
+        for _ in range(3):
+            r = rt.synthesize(text=text, voice=name, prompt_audio_path=clip, output_audio_path=out, enable_wetext=False)
+            wav = np.asarray(r["waveform"], dtype=np.float32).mean(axis=1)
+            secs = len(wav) / r["sample_rate"]
+            off = abs(secs - (0.4 + n / 14))
+            if best is None or off < best[0]:
+                best = (off, wav)
+            if n / 25 <= secs <= 0.9 + n / 9:
+                break
+        # a cloned voice comes out louder than a file can hold: turned down whole, where cutting its peaks off crackled
+        wav = best[1]
+        return save_wav(out, wav * min(1.0, 0.95 / max(float(np.abs(wav).max(initial=0.0)), 1e-6)), r["sample_rate"])
 
     def prefetch(self):
         self.runtime().warmup()

@@ -10,6 +10,7 @@ mod days;
 mod free;
 mod jobs;
 pub(crate) mod said;
+pub(crate) mod tabs;
 
 use crate::settings::VoiceCmd;
 use crate::system::Timer;
@@ -3133,7 +3134,7 @@ pub fn think_over(text: &str) -> Option<String> {
 
 /// Can this be done on the spot?
 pub fn doable(text: &str) -> bool {
-    think_over(text).is_none() && (parse(text).is_some() || (!about_the_page(text) && (jobs::doable(text) || free::understood(text).is_some())))
+    think_over(text).is_none() && (tabs::here(text) || parse(text).is_some() || (!about_the_page(text) && (jobs::doable(text) || free::understood(text).is_some())))
 }
 
 /// Whether Luna's model knows what `text` asks for, and all of it is there to be done without another word.
@@ -3163,6 +3164,10 @@ fn handle_at(text: &str, depth: u8) -> Option<(String, Result<String, String>)> 
         if let Some(r) = jobs::answered(text) {
             return Some(r);
         }
+    }
+    // (the user's own words come first)
+    if let Some(r) = if is_own(text) { None } else { tabs::done(text) } {
+        return Some(r);
     }
     if let Some(r) = jobs::plain(text) {
         return Some(r);

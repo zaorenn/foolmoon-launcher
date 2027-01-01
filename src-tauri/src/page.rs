@@ -50,6 +50,12 @@ pub fn at_browser() -> bool {
     crate::procs::windows().iter().any(|w| w.hwnd == h.0 as isize && browser(&w.exe).is_some())
 }
 
+/// The browser used last, and whether it is MoonBrowser. `front`: only if it is what the user is in.
+pub fn last_browser(front: bool) -> Option<(isize, bool)> {
+    let at = if crate::fg::ours_in_front() { crate::fg::prev()? } else { crate::fg::front_now() }.0 as isize;
+    crate::procs::windows().into_iter().filter(|w| !front || w.hwnd == at).find_map(|w| browser(&w.exe).map(|k| (w.hwnd, k == 0)))
+}
+
 /// Which of them it is.
 fn browser(exe: &str) -> Option<usize> {
     let s = std::path::Path::new(exe).file_stem()?.to_string_lossy().to_lowercase();

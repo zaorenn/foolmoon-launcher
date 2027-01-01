@@ -229,6 +229,7 @@ pub fn run(call_id: &str, name: &str, a: &Value) -> Result<String, String> {
             }
             open_in(&url, s(a, "browser"), b(a, "private"))
         }
+        "browser_do" => crate::intent::tabs::by_model(s(a, "do"), s(a, "what")),
         "open_search_page" => {
             let q = s(a, "query");
             let engine = s(a, "engine").fold();

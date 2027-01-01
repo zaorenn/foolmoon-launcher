@@ -391,10 +391,10 @@ fn play_live(app: &AppHandle, text: &str, voice: &str, lang: &str) -> Result<u64
             }
         });
     }
-    // it speaks, or it does not: a quarter of a second is enough to begin with
+    // it speaks, or it does not: half a second is enough to begin with, also while a game keeps the processor busy
     {
         let g = got.0.guard();
-        let (g, _) = got.1.wait_timeout_while(g, Duration::from_secs(60), |g| !g.over && g.pcm.len() < 12_000).unwrap_or_else(|e| e.into_inner());
+        let (g, _) = got.1.wait_timeout_while(g, Duration::from_secs(60), |g| !g.over && g.pcm.len() < 24_000).unwrap_or_else(|e| e.into_inner());
         if g.pcm.is_empty() {
             gone.store(true, Ordering::Relaxed);
             return Err(g.err.clone().unwrap_or_else(|| "no sound came".into()));

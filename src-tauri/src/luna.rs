@@ -324,12 +324,22 @@ fn gate(path: &str, body: Option<Value>) -> Result<(u16, Value), String> {
     Ok((r.status().as_u16(), r.body_mut().with_config().limit(1 << 16).read_json().unwrap_or(Value::Null)))
 }
 
-/// What Luna costs, or nothing while it is not sold. The price is the payment service's own.
+/// What is sold of what the gate offers. A gate that sells none of the plans there are now answers with what they will cost, to be
+/// looked at only: the day it sells them they can be bought, in this version too. Pure.
+fn on_sale(said: &Value) -> Value {
+    let known: Vec<&Value> = said.as_array().into_iter().flatten().filter(|p| matches!(p["plan"].as_str(), Some("year" | "month" | "tr-year"))).collect();
+    if !known.is_empty() {
+        return json!(known);
+    }
+    json!([{ "plan": "year", "amount": 1000, "currency": "USD", "later": 1500, "soon": true }, { "plan": "month", "amount": 100, "currency": "USD", "later": 200, "soon": true }])
+}
+
+/// What Luna costs, or nothing when nobody answers. The price is the payment service's own.
 #[tauri::command]
 pub async fn luna_plans() -> Value {
     let got = tauri::async_runtime::spawn_blocking(|| gate("/v1/price", None)).await;
     match got {
-        Ok(Ok((200, v))) if v["plans"].is_array() => v["plans"].clone(),
+        Ok(Ok((200, v))) if v["plans"].is_array() => on_sale(&v["plans"]),
         _ => json!([]),
     }
 }
@@ -522,6 +532,11 @@ mod tests {
 
     #[test]
     fn only_the_payment_service_is_opened() {
+        let year = json!([{ "plan": "year", "amount": 1200, "currency": "USD" }]);
+        assert_eq!(on_sale(&year), year);
+        for old in [json!([]), json!([{ "plan": "once", "amount": 1000, "currency": "USD" }])] {
+            assert!(on_sale(&old).as_array().is_some_and(|l| l.len() == 2 && l.iter().all(|p| p["soon"] == true)));
+        }
         for u in ["https://polar.sh/checkout/x", "https://buy.polar.sh/polar_c_abc?x=1", "https://sandbox.polar.sh/a"] {
             assert!(pay_page(u), "{u}");
         }

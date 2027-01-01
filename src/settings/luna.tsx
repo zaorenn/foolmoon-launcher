@@ -41,7 +41,7 @@ export function LunaTab({ L, go }: { L: 'tr' | 'en'; go: (page: Page) => void })
   return (
     <div className="lunap">
       <div className="luna-top"><Logo size={92} /><div><p className="luna-say">{T.sub} {T.first}</p>
-        {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : plans.length ? T.off : T.soon}</p>}</div></div>
+        {s && <p className={'luna-is' + (s.has ? ' on' : '')} role="status">{s.forever ? T.forever : left > 0 ? `${T.on} · ${time}` : s.has ? T.on : s.tried ? T.over : plans.length && !plans[0].soon ? T.off : T.soon}</p>}</div></div>
       <LunaStage L={L} go={go} opened={opened} />
       {s?.full && <p className="luna-full" role="status">{T.full}</p>}
       {s?.trial && <div className="luna-try"><div><b>{T.tryFirst}</b><p>{T.trySub}</p></div><button type="button" className="btn" disabled={busy} onClick={free}>{T.tryT}</button></div>}

@@ -156,8 +156,8 @@ and an assistant that understands at once.
 
 One sentence, three jobs, done.
 
-**Try it free for 7 days, with no card.** It ends by itself and nothing is charged. Settings ▸ Luna has the trial and the price; you pay
-in your browser, on the payment service's own page, and your card never comes near FoolMoon.
+**Try it free for 7 days, with no card.** It ends by itself and nothing is charged. Settings ▸ Luna has the trial.
+Luna is not on sale yet; what it will cost is shown there too.
 
 ## Install
 

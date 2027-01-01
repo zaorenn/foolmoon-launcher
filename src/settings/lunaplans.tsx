@@ -9,7 +9,7 @@ import { TEXT as CARD_T } from '../i18n/settings/lunacard';
 import { Card, CardActs, Light, useCard, useMine, Bench } from './lunacard';
 import './lunaplans.css';
 
-export type Plan = { plan: 'year' | 'month' | 'tr-year'; amount: number; currency: string; /** What it will cost once the launch is over. */ later?: number; /** Whoever buys now was there first. */ first?: boolean };
+export type Plan = { plan: 'year' | 'month' | 'tr-year'; amount: number; currency: string; /** What it will cost once the launch is over. */ later?: number; /** Whoever buys now was there first. */ first?: boolean; /** Shown, and not sold yet. */ soon?: boolean };
 const money = (L: 'tr' | 'en', p: Plan, amount = p.amount) => new Intl.NumberFormat(L === 'tr' ? 'tr-TR' : 'en-US', { style: 'currency', currency: p.currency, minimumFractionDigits: amount % 100 ? 2 : 0 }).format(amount / 100);
 
 export function LunaPlans({ L, s, plans, paying, opened, pay, account }: { L: 'tr' | 'en'; s: LunaState; plans: Plan[]; paying: boolean; /** It has opened just now. */ opened: boolean; pay: (plan: string) => void; account: () => void }) {
@@ -43,7 +43,7 @@ export function LunaPlans({ L, s, plans, paying, opened, pay, account }: { L: 't
           <div className="lpn-free"><h4>FoolMoon</h4><b>{money(L, on, 0)}</b><p>{T.stays}</p></div>
           <div className="lpn-luna"><div key={on.plan} className="lpn-sum"><h4>Luna{on.later && <i>{T.launch}</i>}</h4><b>{money(L, on)}</b><span>{on.plan === 'month' ? T.perMonth : T.perYear}</span>
             <p>{[saved(on) > 0 && T.saves(money(L, on, saved(on))), on.plan === 'tr-year' && T.lira, on.plan === 'month' && T.days30, on.later && T.later(money(L, on, on.later))].filter(Boolean).join('. ')}.</p></div>
-            {s.account && s.second
+            {on.soon ? <button type="button" className="lpn-go" disabled>{T.soonBuy}</button> : s.account && s.second
               ? <button type="button" className="lpn-go" disabled={paying} onClick={() => pay(on.plan)}>{renew ? T.goRenew : T.goBuy}</button>
               : <><p className="lpn-first">{s.account ? T.secondBuy : T.signInBuy}</p><button type="button" className="lpn-go" onClick={account}>{s.account ? T.toSecond : T.toAccount}</button></>}
           </div>

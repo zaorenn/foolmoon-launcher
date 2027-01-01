@@ -14,7 +14,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ("files", &["make_dir", "move_path", "copy_path", "delete_path", "write_text", "word_write", "word_add", "site_make", "site_change", "convert_file", "empty_recycle_bin"]),
     ("read_files", &["list_dir", "find_files", "read_text", "reveal_path"]),
     ("apps", &["open_app", "close_app", "focus_app", "start_game", "open_path", "window_layout"]),
-    ("web", &["open_url", "open_search_page", "web_search", "search_web", "find_products", "find_images", "look_up", "read_page", "youtube_play", "play_music", "download_media", "weather"]),
+    ("web", &["open_url", "browser_do", "open_search_page", "web_search", "search_web", "find_products", "find_images", "look_up", "read_page", "youtube_play", "play_music", "download_media", "weather"]),
     ("media", &["media"]),
     ("clipboard", &["clipboard_get", "clipboard_set", "type_text", "selected_text"]),
     ("system", &["system_power", "dark_mode"]),

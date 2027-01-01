@@ -147,7 +147,7 @@ pub fn outside(name: &str) -> Option<&'static str> {
         "messages_recent" => "chat messages",
         "talks_find" => "what people said in kept conversations",
         "look_at_screen" => SCREEN,
-        "read_page" | "search_web" | "web_search" | "find_products" | "find_images" | "look_up" => "a web page",
+        "read_page" | "browser_do" | "search_web" | "web_search" | "find_products" | "find_images" | "look_up" => "a web page",
         "ask_agent" => "another agent",
         "use_skill" => return None,
         n if n.starts_with("mcp__") => "a connected service",
@@ -292,6 +292,7 @@ fn acts(name: &str) -> bool {
             | "type_text"
             | "clipboard_set"
             | "open_url"
+            | "browser_do"
             | "open_path"
             | "open_app"
             | "start_game"

@@ -261,7 +261,8 @@ static FETCHING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The engine and voice that read a sentence in `lang`. The engine is always the one that was chosen: nobody wants to hear their
 /// assistant in another voice all of a sudden. Only within it a voice is looked for that speaks the language, where its voices
-/// speak one each (Piper, Kokoro); what is missing for that is brought in the background meanwhile.
+/// speak one each (Piper, Kokoro); what is missing for that is brought in the background meanwhile. One exception, where the voice stays
+/// the same: a voice made from a recording says Turkish wrong with MOSS ("klasöründe" came out as "klasöründü"), and right with Pocket.
 pub fn fit(app: &AppHandle, engine: &str, voice: &str, lang: &str) -> (String, String) {
     if engine == "piper" && installed("piper") && !have_lang(&piper_fit(voice, lang), lang) {
         fetch_piper_voice(app, lang);
@@ -269,7 +270,13 @@ pub fn fit(app: &AppHandle, engine: &str, voice: &str, lang: &str) -> (String, S
     if engine == "pocket" && installed("pocket") && crate::pocket::speaks(pocket_lang(lang)) && !crate::pocket::ready(pocket_lang(lang)) {
         fetch_pocket(app, pocket_lang(lang));
     }
+    let engine = if engine == "moss" && lang == "tr" && same_in_pocket(voice) && installed("pocket") && crate::pocket::ready("tr") { "pocket" } else { engine };
     (engine.into(), fit_quiet(engine, voice, lang))
+}
+
+/// A recording of the user's: Pocket makes the same voice from it.
+fn same_in_pocket(voice: &str) -> bool {
+    Path::new(voice).is_file() && known_voice("pocket", voice) == voice
 }
 
 fn have_lang(v: &Option<String>, lang: &str) -> bool {
@@ -1284,6 +1291,8 @@ fn synth_now(engine: &str, text: &str, voice: &str, lang: &str, speed: f64) -> R
         }
         "pocket" => crate::pocket::say(text, voice, pocket_lang(lang), &out)?,
         e if WORKER_ENGINES.contains(&e) => {
+            // (given "14:30" it says something else altogether in Turkish)
+            let text = if lang == "tr" { crate::tr_words::read(text) } else { text.to_string() };
             request(engine, &json!({"op": "say", "text": text, "voice": voice, "lang": lang, "speed": speed, "out": out}))?;
         }
         _ => return Err(format!("unknown engine {engine}")),
@@ -1466,6 +1475,7 @@ mod tests {
         assert_eq!(known_voice("pocket", "cosette"), "");
         assert_eq!(known_voice("pocket", "C:/Windows/win.ini"), "");
         assert_eq!(known_voice("moss", "Ava"), "Ava");
+        assert!(!same_in_pocket("Ava") && !same_in_pocket("") && !same_in_pocket("C:\\Windows\\win.ini"));
         assert_eq!(known_voice("moss", "Trump"), "");
         assert_eq!(fixed_voice(&POCKET_VOICES[3]).name, "Bill Boerst");
     }

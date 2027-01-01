@@ -2,6 +2,7 @@
 export const TEXT = {
   tr: {
     page: 'Luna', title: 'Luna', sub: 'FoolMoon’un en özenli görünümleri, hareketleri ve yeni özellikleri.',
+    soonBuy: 'Yakında',
     soon: 'Luna henüz satışta değil. Kodun varsa buradan açabilirsin.',
     tryT: '7 gün ücretsiz dene', trySub: 'Kart istemez, bitince kendiliğinden kapanır, para çekilmez. Bir kişi bir kez kullanabilir: bunu anlamak için sunucuya bilgisayarının numarası değil, ondan çıkarılan bir özet gider ve saklanır.',
     off: 'Luna kapalı.', buyT: 'Luna’yı aç', buySub: 'Bir kez ödersin, seçtiğin süre boyunca hepsi açık. Ödeme tarayıcında, ödeme kuruluşunun sayfasında yapılır.',
@@ -38,6 +39,7 @@ export const TEXT = {
   },
   en: {
     page: 'Luna', title: 'Luna', sub: 'FoolMoon’s most careful looks and movements, and what is new.',
+    soonBuy: 'Coming soon',
     soon: 'Luna is not on sale yet. If you have a code, open it here.',
     tryT: 'Try it free for 7 days', trySub: 'No card needed; it ends by itself and nothing is charged. Once for each person: to tell, a hash made from your PC’s number, not the number itself, is sent to the server and kept.',
     off: 'Luna is not open.', buyT: 'Open Luna', buySub: 'You pay once and all of it is open for as long as you choose. You pay in your browser, on the payment service’s own page.',

@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.9.5-beta.1
 
 ### New
 - A pet of your own (Settings, Appearance, Pet studio): put it together from parts, draw it by hand, or bring a 3D character. A VRM from VRoid Studio works, and so does a GLB or FBX with a skeleton; an FBX may keep its pictures beside it, TGA ones too. The file stays on your PC. Keeping a companion of your own is part of Luna; trying the studio, the Moon Pet and picture packs stay free.
@@ -30,9 +30,12 @@
 - The notch as a taskbar lists an app's windows under it, holds your pinned apps and has glass of its own; the tray folds behind an arrow.
 - A finished download is dragged straight out of the notch, and MoonBrowser's own downloads are listed there too.
 - An API key finds the service it belongs to by itself, and OpenRouter is free for everybody.
+- MoonAgent runs the browser by voice or in writing, in English and Turkish: “new tab”, “go to the YouTube tab”, “close the other tabs”, “scroll down”, “find refund on this page”, “skip 30 seconds”, “put this tab away until tomorrow”, “summarize this page”, “click sign in on this page”. It is taken only while a browser is in front or named. Most of it needs MoonBrowser; tabs, scrolling and zoom work in the other browsers too.
 - MoonBrowser may borrow the model MoonAgent thinks with. It gets words back, never a key.
 
 ### Fixed
+- No old Windows frame flashes round the pieces of MoonCall any more when another window comes to the front.
+- The MOSS voice no longer crackles when it is loud, and a sentence it garbled or cut short is spoken again before you hear it. Turkish goes to Pocket when that is installed, as MOSS mixes up Turkish words.
 - Letters typed at once after the launcher's key are kept also while its page is still being made, and also when a remote desktop or a program that moves keys about sends them.
 - What is typed with Caps Lock on a Turkish keyboard is understood: “100 DOLAR KAÇ LİRA”, “ŞİFRE 20”, “EMOJİ KALP”.
 - File results leave out the shortcuts Windows keeps to what was opened.

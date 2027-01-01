@@ -10,7 +10,7 @@ use windows62::Graphics::Effects::*;
 use windows62::Win32::System::WinRT::{Composition::ICompositorDesktopInterop, Graphics::Direct2D::*, *};
 use windows62::System::DispatcherQueueController;
 use windows62::UI::Composition::{CompositionBrush, CompositionEffectSourceParameter, Compositor, ContainerVisual, Desktop::DesktopWindowTarget, RectangleClip, SpriteVisual};
-use windows62::Win32::UI::WindowsAndMessaging::*;
+use windows62::Win32::UI::{Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass}, WindowsAndMessaging::*};
 use windows62::core::*;
 use windows62::UI::ViewManagement::UISettings;
 use windows_numerics::{Vector2, Vector3};
@@ -132,10 +132,49 @@ fn can(h: HWND) -> bool {
     unsafe { DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &yes as *const _ as _, 4) }.is_ok() && UISettings::new().and_then(|s| s.AdvancedEffectsEnabled()).unwrap_or(true) && !foolmoon_core::system::battery_saver()
 }
 
+/// Black in the window's own bitmap is where nothing is.
+fn clear_frame(h: HWND) {
+    unsafe {
+        let mut r = RECT::default();
+        let _ = GetWindowRect(h, &mut r);
+        let dc = GetWindowDC(Some(h));
+        let _ = PatBlt(dc, 0, 0, r.right - r.left, r.bottom - r.top, BLACKNESS);
+        ReleaseDC(Some(h), dc);
+    }
+}
+/// A window whose frame Windows no longer composes gets the old one drawn into it instead, each time it comes to the front, goes
+/// behind or is renamed: between the pieces one saw a light blue border with a second set of buttons. So nothing is drawn there.
+unsafe extern "system" fn frameless(h: HWND, m: u32, w: WPARAM, l: LPARAM, _id: usize, _data: usize) -> LRESULT {
+    match m {
+        // (0xAE and 0xAF: a themed caption and frame drawn outside of the usual message, when the title or the icon changes)
+        WM_NCPAINT | 0xAE | 0xAF => {
+            clear_frame(h);
+            LRESULT(0)
+        }
+        // (-1: told, and not drawn; Windows draws it all the same when the window goes behind)
+        WM_NCACTIVATE => {
+            let r = DefSubclassProc(h, m, w, LPARAM(-1));
+            clear_frame(h);
+            r
+        }
+        WM_NCDESTROY => {
+            let _ = RemoveWindowSubclass(h, Some(frameless), 0x464E);
+            DefSubclassProc(h, m, w, l)
+        }
+        _ => DefSubclassProc(h, m, w, l),
+    }
+}
 /// Whether Windows draws a frame and a shadow round the whole window.
 fn framed(h: HWND, on: bool) {
     let how = if on { DWMNCRP_USEWINDOWSTYLE } else { DWMNCRP_DISABLED };
     let _ = unsafe { DwmSetWindowAttribute(h, DWMWA_NCRENDERING_POLICY, &how as *const _ as _, 4) };
+    unsafe {
+        if on {
+            let _ = RemoveWindowSubclass(h, Some(frameless), 0x464E);
+        } else {
+            let _ = SetWindowSubclass(h, Some(frameless), 0x464E, 0);
+        }
+    }
     // (Windows throws a shadow round whatever it rounds; a whole window is rounded again by cmd::launcher::frame_look)
     if !on {
         let _ = unsafe { DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_DONOTROUND as *const _ as _, 4) };
