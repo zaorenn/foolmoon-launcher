@@ -25,6 +25,9 @@ const CAP: usize = 400_000;
 const PER_ROOT: usize = 150_000;
 /// Left out of Everything's answers: Windows itself, program caches and build output.
 const NOISE: &str = r"!C:\Windows\ !\AppData\Local\ !\$Recycle.Bin\ !\node_modules\ !\.git\ !\target\debug\ !\target\release\";
+/// And what Windows links to everything that was opened, and the tools' stores. Asked from the second letter on: at one letter, which most
+/// of the PC matches, these make the answer come later (measured: 115 -> 163 ms).
+const MORE_NOISE: &str = r"!\Windows\Recent\ !\.cargo\ !\.rustup\ !\.npm\ !\.cache\ !\__pycache__\ !\site-packages\";
 
 /// Compact index entry pointing into `Index::text`, avoiding two heap allocations per file.
 struct Entry {
@@ -463,10 +466,11 @@ fn best<T>(mut scored: Vec<(f64, T)>, limit: usize) -> Vec<(f64, T)> {
 /// Everything answers one query after the other, so it would hold the useful answer back.
 /// Everything's own operators (ext:pdf, size:>1mb) pass through to it.
 fn everything_queries(raw: &str) -> Vec<(String, u32, u32)> {
-    let mut v = vec![(format!("{raw} {NOISE}"), 200, crate::everything::SORT_MODIFIED_NEWEST)];
+    let noise = if raw.chars().count() > 1 { format!("{NOISE} {MORE_NOISE}") } else { NOISE.into() };
+    let mut v = vec![(format!("{raw} {noise}"), 200, crate::everything::SORT_MODIFIED_NEWEST)];
     let word = |w: &&str| w.chars().count() > 1 && w.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c));
     if let Some(first) = raw.split_whitespace().next().filter(word) {
-        v.push((format!("startwith:{first} {raw} {NOISE}"), 120, crate::everything::SORT_NAME));
+        v.push((format!("startwith:{first} {raw} {noise}"), 120, crate::everything::SORT_NAME));
     }
     v
 }
@@ -579,6 +583,7 @@ mod tests {
         assert_eq!(everything_queries("\"tam ad\"").len(), 1);
         // one letter: only the newest
         assert_eq!(everything_queries("e").len(), 1);
+        assert!(q.iter().all(|q| q.0.contains(r"!\Windows\Recent\")) && !everything_queries("e")[0].0.contains("Recent"));
         assert_eq!(everything_queries("ş").len(), 1);
         assert_eq!(everything_queries("ev").len(), 2);
     }
