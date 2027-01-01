@@ -46,6 +46,9 @@ html:root[data-pieces] main:has(>.stage:not(.mini)):not(.large)>.stage{order:0}
 html:root[data-pieces] main:has(>.stage:not(.mini)):not(.large)>.grip.flat{order:1}
 html:root[data-pieces] main.large{grid-template-rows:58px minmax(0,1fr)}
 html:root[data-pieces] main.large>header{grid-area:1/3}
+/* (the window's buttons have a row of their own over it: beside them its name had no room) */
+html:root[data-pieces] .cw:not(.flip):not(:has(>:is(.whos,.dress)))>main.large{grid-template-rows:92px minmax(0,1fr)}
+html:root[data-pieces] .cw:not(.flip):not(:has(>:is(.whos,.dress)))>main.large>header{height:92px;padding:42px 14px 4px}
 html:root[data-pieces] main.large>.stage:not(.mini){grid-area:1/1/3/2}
 html:root[data-pieces] main.large>.grip{grid-area:1/2/3/3}
 html:root[data-pieces] main.large.nochat>header{display:none}

@@ -117,7 +117,7 @@ from whoever has them, with no server that keeps a copy. Focus together, see wha
 wave from the notch, or drop a file on their moon.
 
 <p align="center">
-  <img src="mooncall.webp" width="760" alt="MoonCall: friends and groups in one list, a conversation in bubbles with a file and an answer, and cards about the friend on the right">
+  <img src="mooncall.webp" width="760" alt="MoonCall in pieces of glass on the desktop: the friends, a shared screen, the buttons of the call with a companion on top of them, and the conversation">
 </p>
 
 ### Your phone and your other PC beside this one
@@ -253,6 +253,7 @@ it unused for 20 minutes, and it stops.
   when nothing is playing.
 - Notifications of this PC and of a paired phone in one list, answered in place; a one-time code is one click from the clipboard.
   Any of them can come back later; an app or a person can be silenced, and the people close to you get through a focus session.
+- A green or amber sign with the name of the program that begins to use your camera or your microphone. A press opens Windows' switch for it.
 - MoonCall's friends as a row of moons: what they are up to, a push, a word, a call; a dragged file let go on one goes to them.
 - Back after ten minutes or more, one card says who called and wrote, what MoonAgent finished, which
   timers rang and what was downloaded meanwhile.
@@ -299,7 +300,13 @@ it unused for 20 minutes, and it stops.
 - Groups with up to 20 channels, some of them for announcements only, and helpers who look after the group with you.
 - Send a message later, at the time you choose. Or let new ones disappear by themselves after an hour, a day, a week or a month.
 - An address you send shows its title and picture. Only your PC opens the page, never your friend's; it can be turned off.
-- Live captions in a call: what the others say is written down by Whisper on this PC, and the sound goes nowhere.
+- Live captions in a call, with the name of whoever speaks: what the others say is written down by Whisper on this PC, and the sound goes nowhere.
+- With Luna the conversation is kept too, person by person, sealed on this PC, and everybody in the call sees that it is written down. Its memory
+  answers "what did we talk about on Tuesday evening?" by opening the conversation at that place; MoonAgent can be asked the same.
+- In pieces or whole: where Windows can blur the desktop, the list, the picture, the conversation and the buttons are pieces of glass with nothing
+  around them, and a small call is one bar. The whole window is one press away under Customize.
+- With Luna your companion can stand in for your camera, its mouth following your voice, and the companions of those who turned it on meet on top
+  of the call's buttons.
 - Go invisible and still write and be written to. Report somebody, with their last messages only if you tick that.
 - The chat stays beside the call, or below it. Open another conversation and the call shrinks to a picture you can drag and size; or
   make it a small window that stays over everything else.
@@ -513,7 +520,8 @@ It is careful by default:
 - Luna is a membership that is still being made; it is not on sale and nothing that is free today moves into it. Grain, and the notch's
   and the dictation's new animations, are the first things in it. All of them can be watched in Settings.
 - With Luna the pet can be one of your own: put together from parts, drawn by hand, or a 3D character: a VRM from VRoid Studio, a GLB or an FBX. It learns on this PC what
-  you do after what, and offers to do it; you can read, change and wipe what it learned. Anybody can try the studio. The Moon Pet, and pets
+  you do after what, and offers to do it; you can read, change and wipe what it learned. It can speak in words of its own and answer what you write to it,
+  from the model on this PC and no other; that is off until you turn it on. Anybody can try the studio. The Moon Pet, and pets
   of pictures from a `.moonpack`, stay free.
 - Luna can be tried for 7 days without a card, once for each account, mailbox and PC, and five times a week from one network. The server
   decides (`luna_try` in `cloud/schema.sql`); for it the PC sends hashes made from its numbers, which are kept after the account is gone.

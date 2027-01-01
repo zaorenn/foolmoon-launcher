@@ -44,11 +44,11 @@
 | | |
 | --- | --- |
 | **[Launcher](docs/features.md#launcher)** | Apps, files, settings and commands on the Windows key, with sums, conversions, time zones, clipboard history, snippets, emoji and window layouts |
-| **[Notch](docs/features.md#notch)** | The song with synced lyrics, a file shelf, notifications answered in place, timers, dictation and MoonAgent's work, step by step |
+| **[Notch](docs/features.md#notch)** | The song with synced lyrics, a file shelf, notifications answered in place, timers, dictation, MoonAgent's work step by step, and a sign when a program uses your camera or microphone |
 | **[Taskbar](docs/features.md#dock)** | One bar or islands, at any edge, with its own Start menu, tray, clock and quick settings |
 | **[MoonAgent](docs/features.md#moonagent)** | An assistant that does things, by typing or by voice, and asks before it deletes, closes or sends anything |
 | **[Voice](docs/features.md#voice)** | "Hey Moon", dictation into any app, and natural voices, all able to run offline |
-| **[MoonCall](docs/features.md#mooncall)** | Messages, files, calls and screen sharing straight from PC to PC, encrypted end to end |
+| **[MoonCall](docs/features.md#mooncall)** | Messages, files, calls and screen sharing straight from PC to PC, encrypted end to end, in pieces of real glass on your desktop |
 | **[Widgets](docs/features.md#widgets)** | 30 ready ones, 15 themes, 8 layouts and a workshop for your own |
 | **[Devices](docs/features.md#devices)** | An Android phone and your other PCs beside this one, over your own network |
 | **[MoonPlay](docs/features.md#moonplay)** | The games of every shop on one screen, copies of their saves, and the lowest prices |
@@ -85,7 +85,7 @@ is yours. Ready looks give each a start, and every part of it is there as an ord
   </tr>
   <tr>
     <td><img src="docs/widgets.webp" alt="Settings ▸ Widgets: a layout of widgets on a small copy of the desktop"></td>
-    <td><img src="docs/mooncall.webp" alt="MoonCall: friends and groups in one list, a conversation in bubbles with a file and an answer"></td>
+    <td><img src="docs/mooncall.webp" alt="MoonCall in pieces of glass on the desktop: the friends, a shared screen, the buttons of the call with a companion on top of them, and the conversation"></td>
   </tr>
 </table>
 
@@ -109,7 +109,7 @@ also works alone.
 <table>
   <tr>
     <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonfiles"><img src="docs/moonfiles.webp" alt="MoonFiles: a map of what fills a folder"></a><br><b><a href="https://github.com/zaorenn/moonfiles">MoonFiles</a></b><br>A file manager that never waits. Space shows any file, archives open like folders, and a map shows where the space went.</td>
-    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonbrowser"><img src="docs/moonbrowser.webp" alt="MoonBrowser: its start page, offering to bring what you had in another browser"></a><br><b><a href="https://github.com/zaorenn/moonbrowser">MoonBrowser</a></b><br>The Firefox engine with tabs at the side, spaces, ad blocking and Tor built in. Brings your bookmarks, history and passwords from Chrome, Edge, Brave, Opera and Vivaldi.</td>
+    <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonbrowser"><img src="docs/moonbrowser.webp" alt="MoonBrowser: the tabs and the page as two rounded pieces, the tabs of glass that shows the desktop"></a><br><b><a href="https://github.com/zaorenn/moonbrowser">MoonBrowser</a></b><br>The Firefox or the Chromium engine, as you choose, with tabs at the side in real glass, spaces, ad blocking and Tor built in. Brings your bookmarks, history and passwords from Chrome, Edge, Brave, Opera and Vivaldi.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><a href="https://github.com/zaorenn/moonnotes"><img src="docs/moonnotes.webp" alt="MoonNotes: a folder of notes shown as stacks of cards"></a><br><b><a href="https://github.com/zaorenn/moonnotes">MoonNotes</a></b><br>Quiet notes in your own folders, with a whiteboard and a drawing studio inside.</td>
@@ -145,9 +145,10 @@ and an assistant that understands at once.
 | "Hey Moon", dictation into any app and natural voices | ✓ | ✓ |
 | Eight materials in any colour, from moonstone to liquid glass | ✓ | ✓ |
 | **Film grain**: your colour burning inside black film, with eight backgrounds, on every window and the notch | | ✓ |
-| **A companion of your own**: put together from parts, drawn by you, or your own VRoid character. It lives on your taskbar, learns your habits on this PC and offers the next thing | | ✓ |
+| **A companion of your own**: put together from parts, drawn by you, or your own 3D character (VRM, FBX or GLB). It lives on your taskbar, learns your habits on this PC and offers the next thing, can speak in words of its own, and stands in for your camera in MoonCall | | ✓ |
 | **Notch and dictation in motion**: animations for music, beats, charging, opening and your voice | | ✓ |
 | **Luna's own model**: up to three jobs in one sentence, understood on this PC, with no graphics card and nothing sent anywhere | | ✓ |
+| **Calls and meetings that remember**: who said what, told apart and written down on this PC. Ask "what did we talk about on Tuesday evening?" and it opens there | | ✓ |
 | **The last 5 minutes, held ready**: say "save the last 30 seconds" and what just happened is a video | | ✓ |
 | New things | later | first |
 

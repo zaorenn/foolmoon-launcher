@@ -718,6 +718,11 @@ pub fn run() {
     #[cfg(not(debug_assertions))]
     leftover::clear();
     vcrt::provide();
+    // one worker for each core is the usual, 28 threads on a big PC for a program that mostly waits
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(4));
+    if let Ok(rt) = tokio::runtime::Builder::new_multi_thread().worker_threads(workers).enable_all().build() {
+        tauri::async_runtime::set(Box::leak(Box::new(rt)).handle().clone());
+    }
     tauri::Builder::default()
         // no raw keyboard input for its windows: Windows would not call our keyboard hook while one of them is in front (winkey.rs)
         .device_event_filter(tauri::DeviceEventFilter::Always)
