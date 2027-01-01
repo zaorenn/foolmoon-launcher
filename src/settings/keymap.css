@@ -6,6 +6,7 @@
 /* every row is 18.3 keys wide */
 .km-row>*{flex:none;width:calc(var(--w) * 100cqw / 18.3 - 4px);margin:0 2px;height:clamp(24px,5.1cqw,40px)}
 .km-row i,.km-row button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;overflow:hidden;border:0;border-radius:7px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink3);font:500 10px/1.1 var(--font);font-style:normal;transition:background 90ms,transform 90ms,box-shadow 90ms,color 90ms}
+@container (max-width:520px){.km-row i,.km-row button{font-size:8.5px;letter-spacing:-.03em}}
 .km-row i{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 5%,transparent)}
 .km-row button{background:var(--bump);box-shadow:var(--raise-1);color:var(--ink)}
 .km-row button:hover{box-shadow:var(--raise-2)}

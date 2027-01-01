@@ -555,6 +555,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .nl-corner{z-index:1;position:absolute;right:-5px;bottom:-5px;width:12px;height:12px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgb(0 0 0 / .35);cursor:ew-resize;opacity:0;transition:opacity .2s,transform .2s}
 .nl-pill:hover .nl-corner{opacity:1}
 .nl-corner:hover{transform:scale(1.25)}
+/* (what the keyboard goes to comes into view under it, not behind it) */
+main:has(.nl-desk){scroll-padding-top:200px}
 .nl-hint{position:absolute;left:50%;top:84px;translate:-50% 0;padding:5px 10px;border-radius:8px;background:rgb(0 0 0 / .55);color:#fff;font:600 11.5px/1 var(--font);backdrop-filter:blur(8px);pointer-events:none}
 .nl-bar{position:absolute;left:50%;bottom:10px;translate:-50% 0;display:flex;gap:6px;padding:5px 8px;border-radius:10px;background:rgb(0 0 0 / .3)}
 .nl-bar i{width:16px;height:16px;border-radius:5px;background:rgb(255 255 255 / .14)}
@@ -865,7 +867,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 
 /* the window at its narrowest (760 px): nothing hangs over an edge or lies on something else */
 @media (max-width:880px){
-  .nl-help{bottom:46px}
+  .nl-help{bottom:46px;gap:3px;font-size:10px}
   .ws-stcard b{white-space:normal}
   .ws-stage-hint{white-space:normal;border-radius:12px;line-height:1.35}
   .ws-stage:has(.ws-star) .ws-stage-hint{display:none}
