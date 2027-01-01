@@ -123,7 +123,16 @@ function Window() {
   /** The window is small and stands over all others, with nothing but the call in it. */
   const [tiny, setTiny] = useState(false);
   const [roomy, setRoomy] = useState(() => innerWidth >= 860);
-  useEffect(() => { const f = () => { if (!document.documentElement.hasAttribute('data-tiny')) setRoomy(innerWidth >= 860); }; addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
+  useEffect(() => {
+    // (the buttons of a call in pieces need more room beside a conversation; the people would lie over a window made narrow)
+    let wide = innerWidth >= 1000;
+    const f = () => {
+      if (document.documentElement.hasAttribute('data-tiny')) return;
+      setRoomy(innerWidth >= (pieces ? 1080 : 860));
+      if (wide !== innerWidth >= 1000) { wide = !wide; setSide(wide && kept('call.people', true)); }
+    };
+    f(); addEventListener('resize', f); return () => removeEventListener('resize', f);
+  }, [pieces]);
   // while the call is large, the conversation stands beside it, or is put away
   const [chat, setChat] = useState(() => kept('call.chat', true));
   /** The whole screen is the call's. */

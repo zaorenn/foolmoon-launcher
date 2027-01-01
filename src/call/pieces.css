@@ -29,12 +29,20 @@ html:root[data-pieces] .tbar{position:fixed;top:24px;right:24px;height:30px;over
 html:root[data-pieces] .tbar span{display:none}
 html:root[data-pieces] .tbar button{width:36px}
 html:root[data-pieces] .cw:not(.flip):not(:has(>:is(.whos,.dress)))>main>header,html:root[data-pieces] .cw:not(.flip):not(:has(>.dress))>main:is(.incall:not(.large),.nochat) .stage:not(.mini)>.sthead{padding-right:126px}
-html:root[data-pieces] .cw.incall:not(.flip)>main>header{padding-right:6px}
+html:root[data-pieces] .cw:not(.flip):not(:has(>:is(.whos,.dress)))>main.incall:not(.large)>header{padding-right:14px}
 html:root[data-pieces] .flip>.side{padding-top:44px}
 html:root[data-pieces] .dress{top:14px;right:14px;bottom:14px;padding-top:36px}
 html:root[data-pieces] .flip>.dress{left:14px}
 html:root[data-pieces] .whos:not(:has(>.card:first-child)){padding-top:34px}
 
+/* narrow, the window's buttons have a row of their own over the last piece, and the people lie over the conversation as a piece one cannot read through */
+@media (max-width:999px){
+  html:root[data-pieces] .whos{top:112px;--pc:var(--canvas)}
+  html:root[data-pieces] .whos:not(:has(>.card:first-child)){padding-top:0}
+  html:root[data-pieces] .flip>.whos{top:72px}
+  html:root[data-pieces] .cw:not(.flip,.incall,:has(>.dress))>main:not(:has(>.stage:not(.mini)))>header{height:92px;padding:40px 4px 8px 6px}
+  html:root[data-pieces] .cw:not(.flip,:has(>.dress))>main .stage:not(.mini)>.sthead{padding-right:126px}
+}
 /* ── in a call: the picture, who is there, the buttons, the conversation ── */
 html:root[data-pieces] .stage:not(.mini){background:none;padding:0;gap:var(--step);border-radius:0;overflow:visible;--ink:#fff;--ink2:#ffffffd1}
 html:root[data-pieces] .stage:not(.mini)>:is(.ctl,.sthead,.tiles){color:var(--pci);--ink:var(--pci);--ink2:var(--pci2)}
@@ -44,7 +52,9 @@ html:root[data-pieces] main:has(>.stage:not(.mini))>header{order:2;height:58px;p
 html:root[data-pieces] main:has(>.stage:not(.mini))>:is(.under,.fpage,.asked){order:3;margin:0;padding:0 12px 8px;border-radius:0 0 var(--isl-r) var(--isl-r)!important;background:var(--pc)!important;box-shadow:0 14px 22px -14px #0009!important}
 html:root[data-pieces] main:has(>.stage:not(.mini)):not(.large)>.stage{order:0}
 html:root[data-pieces] main:has(>.stage:not(.mini)):not(.large)>.grip.flat{order:1}
-html:root[data-pieces] main.large{grid-template-rows:58px minmax(0,1fr)}
+/* (the call keeps the room its buttons need) */
+html:root[data-pieces] main.large{grid-template:58px minmax(0,1fr)/minmax(0,1fr) auto min(var(--w-chat,380px),58%,max(240px,100% - 420px))}
+html:root[data-pieces] main.large.nochat{grid-template-columns:minmax(0,1fr)}
 html:root[data-pieces] main.large>header{grid-area:1/3}
 /* (the window's buttons have a row of their own over it: beside them its name had no room) */
 html:root[data-pieces] .cw:not(.flip):not(:has(>:is(.whos,.dress)))>main.large{grid-template-rows:92px minmax(0,1fr)}
