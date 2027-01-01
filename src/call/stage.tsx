@@ -1,6 +1,6 @@
 // The call: everybody in it as a tile, a shared screen in front of them, and the buttons.
 import { Board } from './board';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Ic } from '../ui/icons';
 import { withLuna } from '../ui/luna';
@@ -11,6 +11,7 @@ import { useCalm } from './calm';
 import { Shared } from './shared';
 import { useFloat } from './float';
 import { Captions, useEars } from './captions';
+const Gather = lazy(() => import('./gather').then(m => ({ default: m.Gather })));
 import { type CallNow, Face, M, type People, span, T } from './parts';
 
 /** A stream's picture; its sound is played on its own (`Sound`), so a tile that goes away takes nothing with it. */
@@ -169,6 +170,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
       {reads && peers.length > 0 && <Captions call={call} people={people} />}
       {trouble && <p className="bad" role="alert">{trouble}</p>}
       <div className="ctl">
+        {call.meets && <Suspense fallback={null}><Gather call={call} name={nameOf} shown={!mini && !tiny && !solo} /></Suspense>}
         <button data-n={T.sMic} className={'cbtn' + (mic ? '' : ' off')} aria-pressed={mic} title={mic ? T.micOff : T.micOn} aria-label={mic ? T.micOff : T.micOn} onClick={() => onMic(!mic)}><Ic n={mic ? 'mic' : 'micoff'} size={18} /></button>
         <button data-n={T.sCam} className={'cbtn' + (filmed ? ' on' : '')} aria-pressed={filmed} title={filmed ? T.camOff : T.camOn} aria-label={filmed ? T.camOff : T.camOn} onClick={() => call.cam(!filmed)}><Ic n="cam" size={18} /></button>
         <button data-n={T.sScr} className={'cbtn' + (scr ? ' on' : '')} aria-pressed={!!scr} title={scr ? T.scrOff : T.scrOn} aria-label={scr ? T.scrOff : T.scrOn} onClick={() => call.screen(!scr)}><Ic n="screen" size={18} /></button>
@@ -185,6 +187,7 @@ export function Stage({ mini, tiny, canSide, onTiny, onBack, call, c, me, people
             <DeviceRows call={call} focus />
             <ShareRows call={call} />
             <label className="devsw"><input type="checkbox" checked={call.pointing} onChange={e => call.allow(e.target.checked)} /><span>{T.pointMe}</span></label>
+            <label className="devsw"><input type="checkbox" checked={call.meets} onChange={e => (e.target.checked ? withLuna('companion', () => call.meeting(true)) : call.meeting(false))} /><span>{T.petsMeet}</span></label>
           </span>}
         </span>
         <button data-n={T.sLeave} className="cbtn leave" title={T.leave} aria-label={T.leave} onClick={onLeave}><Ic n="hang" size={20} /></button>

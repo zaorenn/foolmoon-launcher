@@ -3,7 +3,7 @@
 import { chromium, type Page } from '@playwright/test';
 import { createSocket, type RemoteInfo } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
-import { expect, open, test, toPage } from './tauri';
+import { expect, open, test, toPage, SETTINGS } from './tauri';
 import { clear } from './clear';
 import { CAN, DO, ELIF, friend, GOING, ME, ROOM, SNAP, t0 } from './callers';
 import { QUIET } from './edge';
@@ -308,6 +308,15 @@ test('two windows in a call hear and see each other, and find each other again',
   // and one's own voice lights up here, in the list as well
   await expect.poll(() => b.locator('.meb[data-talks]').count(), { timeout: 10_000, intervals: [60] }).toBeGreaterThan(0);
   await expect.poll(() => b.locator('.who[data-talks]').count(), { timeout: 10_000, intervals: [60] }).toBeGreaterThan(0);
+  // the companions meet for those who let theirs come: nobody sees one before both did
+  await expect(a.locator('.gather')).toHaveCount(0);
+  const meet = async (p: Page) => { const m = p.locator('.stage').getByRole('button', { name: 'Sound and picture' }); await m.click(); await p.getByLabel('Companions meet').check(); await m.click(); };
+  await meet(a); await expect(a.locator('.gpet')).toHaveCount(1); await expect(b.locator('.gather')).toHaveCount(0);
+  await o[1].answer('pack_get', { id: 'ember', name: 'Ember', pet: { name: 'Ember', faces: 'right', moods: {}, recipe: { body: 'pear', ears: 'horns', eyes: 'cat', tail: 'dragon', wings: 'bat', fur: '#d8493f' } } });
+  await o[1].answer('settings_get', { ...SETTINGS, pet_pack: 'ember' });
+  await meet(b); await expect(a.locator('.gpet')).toHaveCount(2); await expect(b.locator('.gpet')).toHaveCount(2); await expect(a.locator('.gpet .kin')).toHaveCount(1);
+  await expect.poll(() => b.locator('.gpet[data-talks]').count(), { timeout: 10_000, intervals: [60] }).toBeGreaterThan(0);
+  if (process.env.SHOTS) for (let i = 0; i < 4; i++) { await a.waitForTimeout(1500); await a.screenshot({ path: `test-results/look/gather${i}.png` }); }
   // muted, the other window says so
   await a.locator('.stage').getByRole('button', { name: 'Turn the microphone off' }).click();
   await expect(b.locator('.tile').first()).toContainText('microphone is off');

@@ -13,10 +13,12 @@ import { type Mark, mark, Marks } from './marks';
 import { codecRank, plan, sharing, startsAt } from './share';
 
 /** `marks`: friends may point at something on the screen that is shared. `watch`: whether the one it is told to has their shared screen on. */
-export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean; marks: boolean; watch: boolean; /** What everybody says is written down there; not told by a MoonCall that does not know of it. */ keep?: boolean };
+export type Shows = { mic: boolean; cam: boolean; screen: boolean; see: boolean; marks: boolean; watch: boolean; /** What everybody says is written down there; not told by a MoonCall that does not know of it. */ keep?: boolean; /** Their companion, where they let it come (gather.tsx): a recipe of parts and colours, empty for the moon. */ pet?: object };
 /** Something said in the call, written down. */
 export type Said = { n: number; who: string; text: string; from: number; to: number };
 type Word = { n: string; hi?: boolean; again?: boolean; st?: Shows; type?: RTCSdpType; sdp?: string; pt?: Mark };
+/** What came as a friend's companion, when it can be one; `sound` (pet/made.ts) reads only what it knows out of it. */
+export const petOf = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) && JSON.stringify(x).length < 2000 ? x : undefined);
 const VOICE = 0, CAM = 1, SCREEN = 2, SOUND = 3;
 const KINDS = ['audio', 'video', 'video', 'audio'] as const;
 
@@ -82,7 +84,7 @@ class Peer {
 
   private async take(w: Word) {
     if (typeof w?.n !== 'string') return;
-    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false, marks: w.st.marks === true, watch: w.st.watch !== false, keep: typeof w.st.keep === 'boolean' ? w.st.keep : undefined }; if (!this.shows.screen) this.call.left.delete(this.id); this.tune(); this.call.changed(); }
+    if (w.st) { this.shows = { mic: !!w.st.mic, cam: !!w.st.cam, screen: !!w.st.screen, see: w.st.see !== false, marks: w.st.marks === true, watch: w.st.watch !== false, keep: typeof w.st.keep === 'boolean' ? w.st.keep : undefined, pet: petOf(w.st.pet) }; if (!this.shows.screen) this.call.left.delete(this.id); this.tune(); this.call.changed(); }
     if (w.hi && w.n !== this.theirs) {
       this.theirs = w.n;
       // a new page of theirs knows nothing of what was agreed on
@@ -278,6 +280,12 @@ export class Call {
   /** It is kept (src-tauri/src/meet.rs), and everybody here is told so. */
   keep = false;
   keeping(on: boolean) { if (on === this.keep) return; this.keep = on; this.tell(); }
+  /** Whether the companions of the call may meet; off until it is turned on. */
+  meets = localStorage.getItem('call.pets') === '1';
+  meeting(on: boolean) { this.meets = on; localStorage.setItem('call.pets', on ? '1' : '0'); this.changed(); }
+  /** One's own, as the others get it. */
+  pet: object | undefined;
+  bring(pet: object | undefined) { if (JSON.stringify(pet) === JSON.stringify(this.pet)) return; this.pet = pet; this.tell(); }
   /** A friend's mark came: the window knows their name and colour. */
   marked: (from: string, m: Mark) => void = () => {};
   private over = false;
@@ -292,7 +300,7 @@ export class Call {
     this.mic();
   }
 
-  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen, marks: this.pointing, watch: true, keep: this.keep }; }
+  shows(): Shows { return { mic: !!this.mine[VOICE] && !this.muted, cam: !!this.mine[CAM], screen: !!this.mine[SCREEN], see: this.seen, marks: this.pointing, watch: true, keep: this.keep, pet: this.pet }; }
   private tell() { this.peers.forEach(p => p.tellShows()); this.changed(); }
   private put(i: number, t: MediaStreamTrack | null) { this.mine[i] = t; this.peers.forEach(p => p.put(i, t)); }
 

@@ -14,6 +14,7 @@
 - MoonCall in pieces: no window any more, only the list, the picture, the conversation and the buttons, each of real glass on your desktop. Small, a call is one bar. The whole window is still there, one press away (MoonCall, Customize).
 - With Luna, MoonCall keeps what is said, person by person, on this PC, and everybody in the call sees that it is written down. Ask its memory “what did we talk about on Tuesday evening?” and the conversation opens at that place; MoonAgent can be asked the same. Live captions stay free.
 - With Luna, your companion speaks in your camera's place in MoonCall, its mouth following your voice.
+- With Luna, companions meet in MoonCall: whoever turns it on sees theirs and the others' walk on top of the call's buttons, greet each other, and hop while their owner speaks. Off until you turn it on; only its parts and colours are sent.
 - An FBX, VRM or GLB becomes a companion with one press or by dropping it on the settings; the pictures beside it are found by themselves.
 - One piece, one more look beside the others (Settings, Taskbar): MoonFiles' own notch shows the time, the song and a moon that fills as a download goes on, and unfolds into the search panel, with what is inside a file shown beside it.
 - The setup asks who keeps you company, and the look is chosen in three questions.

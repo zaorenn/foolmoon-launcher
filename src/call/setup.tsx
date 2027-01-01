@@ -2,6 +2,7 @@
 // files, and how PCs find each other. The same things are in FoolMoon's Settings ▸ MoonCall, for when this window is not there.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../ui/bridge';
+import { withLuna } from '../ui/luna';
 import { Ic } from '../ui/icons';
 import { Ways } from '../settings/call';
 import { allTo, DeviceRows, ShareRows, useAll, useDevices } from './devices';
@@ -114,6 +115,8 @@ export function Setup({ onDress, first = 'me', snap, call, load, onClose, words,
   const share = (p: Partial<{ music: boolean; focus: boolean }>) => tell({ do: 'share', music: false, focus: false, ...snap.share, ...p });
   const sound = (k: keyof Voice, on: boolean) => { localStorage.setItem('call.' + k, on ? '1' : '0'); setV(voice()); call?.mic(); };
   const point = (on: boolean) => { setPoints(on); if (call) call.allow(on); else localStorage.setItem('call.marks', on ? '1' : '0'); };
+  const [pets, setPets] = useState(() => localStorage.getItem('call.pets') === '1');
+  const meet = (on: boolean) => { setPets(on); if (call) call.meeting(on); else localStorage.setItem('call.pets', on ? '1' : '0'); };
   const turn = (e: React.KeyboardEvent) => {
     const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (!d) return;
@@ -143,6 +146,7 @@ export function Setup({ onDress, first = 'me', snap, call, load, onClose, words,
             <Row title={T.dLevel} sub={T.dLevelSub}><Sw on={v.level} label={T.dLevel} onChange={on => sound('level', on)} /></Row>
             <Row title={T.dCues} sub={T.dCuesSub}><Sw on={snap.cues !== false} label={T.dCues} onChange={on => tell({ do: 'cues', on })} /></Row>
             <Row title={T.pointMe} sub={T.pointMeSub}><Sw on={points} label={T.pointMe} onChange={point} /></Row>
+            <Row title={T.petsMeet} sub={T.petsMeetSub}><Sw on={pets} label={T.petsMeet} onChange={on => (on ? withLuna('companion', () => meet(true)) : meet(false))} /></Row>
           </>}
           {page === 'chat' && <>
             <Row title={T.zWords}><span className="seg2" role="radiogroup" aria-label={T.zWords}>{WORDS.map(n => <button key={n} role="radio" aria-checked={words === n} className={words === n ? 'on' : ''} onClick={() => onWords(n)}>{pct(n)}</button>)}</span></Row>

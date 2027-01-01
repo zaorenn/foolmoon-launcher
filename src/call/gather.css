@@ -1,0 +1,10 @@
+/* the companions of a call, standing on its row of buttons */
+.gather{position:absolute;left:0;right:0;bottom:calc(100% - 3px);height:0;pointer-events:none;z-index:4}
+.gpet{position:absolute;bottom:0;width:54px;height:54px;margin-left:-27px;transition:left 1.6s linear;filter:drop-shadow(0 3px 5px rgb(0 0 0 / .4));animation:gcome .5s cubic-bezier(.3,1.5,.5,1)}
+.ghop,.ghop svg{display:block;width:100%;height:100%;overflow:visible}
+.gpet[data-talks] .ghop{animation:ghop .38s ease-in-out infinite alternate}
+.gpet.dear::after{content:"♥";position:absolute;left:50%;top:-10px;color:#ff5d73;font-size:14px;animation:gheart 1.4s var(--out) both}
+.solo .gather,.mini .gather{display:none}
+@keyframes gcome{from{transform:translateY(20px) scale(.5);opacity:0}}
+@keyframes ghop{to{transform:translateY(-7px) scale(.97,1.04)}}
+@keyframes gheart{from{transform:translate(-50%,8px) scale(.4);opacity:0}30%{opacity:1}to{transform:translate(-50%,-16px) scale(1.1);opacity:0}}
