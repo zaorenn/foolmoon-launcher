@@ -86,7 +86,7 @@ pub async fn skills_import(path: String) -> Result<skills::Skill, String> {
 }
 
 /// Opens the skills folder (made first, so there is something to open).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn skills_folder() -> Result<(), String> {
     let d = skills::dir();
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;

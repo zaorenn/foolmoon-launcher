@@ -5,21 +5,33 @@ use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+/// While Windows opens something for the main thread, that thread handles what else comes to it. A page's window made there, in the
+/// middle of another page's command, waits for an answer that cannot come: everything stood still, the launcher open on the screen
+/// (2027-01-01). So the main thread never waits for Windows; a command that wants to say what went wrong is `command(async)`.
+fn aside(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    if std::thread::current().name() != Some("main") {
+        return f();
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = f() {
+            crate::logs::write("foolmoon", &e);
+        }
+    });
+    Ok(())
+}
+
 /// `verb` is "open" or "runas". Returns an error text when Windows refuses (ShellExecute
 /// returns a value of 32 or less on failure).
 pub fn open(target: &str, verb: &str) -> Result<(), String> {
     if crate::veil::outward(target) {
         crate::veil::shut()?;
     }
-    let t = HSTRING::from(target);
-    let v = HSTRING::from(verb);
-    let r = unsafe { ShellExecuteW(None, &v, &t, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
-    let code = r.0 as isize;
-    if code > 32 {
-        Ok(())
-    } else {
-        Err(format!("open failed ({code}): {target}"))
-    }
+    let (target, t, v) = (target.to_string(), HSTRING::from(target), HSTRING::from(verb));
+    aside(move || {
+        let r = unsafe { ShellExecuteW(None, &v, &t, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+        let code = r.0 as isize;
+        if code > 32 { Ok(()) } else { Err(format!("open failed ({code}): {target}")) }
+    })
 }
 
 pub const BROWSER_PIPE: &str = r"\\.\pipe\FoolMoon.Browser";
@@ -48,6 +60,10 @@ pub fn open_web(target: &str) -> Result<(), String> {
 /// Starts an app from the Start menu. One from the Store is sometimes refused on the ordinary way ("access denied"): Windows has
 /// another door for those.
 pub fn app(id: &str, admin: bool) -> Result<(), String> {
+    let id = id.to_string();
+    aside(move || app_now(&id, admin))
+}
+fn app_now(id: &str, admin: bool) -> Result<(), String> {
     use windows::Win32::Foundation::{GetLastError, ERROR_CANCELLED};
     let r = open(&format!("shell:AppsFolder\\{id}"), if admin { "runas" } else { "open" });
     let Err(e) = r else { return Ok(()) };
@@ -77,6 +93,10 @@ fn store_app(id: &str) -> Result<(), String> {
 /// shows that folder. `explorer /select,<path>` split a name with a comma in it ("Invoice 1,2.pdf")
 /// at the comma and opened another folder, usually Documents.
 pub fn reveal(path: &std::path::Path) -> Result<(), String> {
+    let path = path.to_path_buf();
+    aside(move || reveal_now(&path))
+}
+fn reveal_now(path: &std::path::Path) -> Result<(), String> {
     use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
     use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
     let _com = crate::com::Com::sta();
@@ -95,6 +115,27 @@ pub fn reveal(path: &std::path::Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_main_thread_never_waits_for_windows() {
+        let on = |name: &str| {
+            std::thread::Builder::new()
+                .name(name.into())
+                .spawn(|| {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let said = super::aside(move || {
+                        tx.send(std::thread::current().id()).unwrap();
+                        Err("no".into())
+                    });
+                    (said, rx.recv().unwrap() == std::thread::current().id())
+                })
+                .unwrap()
+                .join()
+                .unwrap()
+        };
+        assert_eq!(on("main"), (Ok(()), false));
+        assert_eq!(on("other"), (Err("no".into()), true));
+    }
+
     #[test]
     fn a_file_that_is_not_there_is_said_so_and_opens_nothing() {
         let e = super::reveal(std::path::Path::new(r"C:\fm-no-such-folder-1f3a\Invoice 1,2.pdf")).unwrap_err();

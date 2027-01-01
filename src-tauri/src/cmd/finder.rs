@@ -77,7 +77,7 @@ pub async fn file_icons(paths: Vec<String>) -> std::collections::HashMap<String,
         .unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_reveal(path: String) -> Result<(), String> {
     crate::shell::reveal(std::path::Path::new(&path))
 }
@@ -143,7 +143,7 @@ pub fn shelf_copy(paths: Vec<String>) -> Result<(), String> {
 
 /// Drags files from the shelf into another app. The drag runs on the UI thread, which owns the
 /// mouse while the button is down.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shelf_drag(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
     let hwnd = app.get_webview_window("notch").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
     app.run_on_main_thread(move || {

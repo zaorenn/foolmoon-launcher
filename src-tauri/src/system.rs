@@ -168,7 +168,7 @@ pub fn system_dark(dark: bool) -> Result<(), String> {
     if dark_mode() == dark { Ok(()) } else { set_dark_mode(dark) }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn quick_open_uri(kind: String) -> Result<(), String> {
     let uri = match kind.as_str() {
         "wifi" => "ms-settings:network-wifi",

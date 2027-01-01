@@ -24,7 +24,7 @@ pub async fn app_icons(apps: tauri::State<'_, Arc<apps::Apps>>, ids: Vec<String>
     .unwrap_or_default())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn app_launch(apps: tauri::State<Arc<apps::Apps>>, id: String, admin: Option<bool>) -> Result<(), String> {
     apps.launch(&id, admin.unwrap_or(false))
 }
@@ -133,7 +133,7 @@ pub fn app_find(apps: tauri::State<Arc<apps::Apps>>, name: String) -> Option<app
     apps.find(&name)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_target(target: String) -> Result<(), String> {
     if !openable(&target) {
         return Err("not something FoolMoon opens".into());
@@ -156,7 +156,7 @@ fn openable(target: &str) -> bool {
 
 /// A link in one of MoonAgent's answers. What it writes can come from a page it read, so only web
 /// and mail addresses open, or a file on this PC that does not run anything when opened.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_link(target: String) -> Result<(), String> {
     let low = target.trim().to_ascii_lowercase();
     let web = ["http://", "https://", "mailto:"].iter().any(|p| low.starts_with(p));
@@ -482,7 +482,7 @@ fn link_address(url: &str, query: &str, clipboard: impl FnOnce() -> Option<Strin
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_open(app: AppHandle, id: String, query: String) -> Result<(), String> {
     let url = {
         let mut list = store().links.guard();

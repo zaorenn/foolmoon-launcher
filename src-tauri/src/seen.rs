@@ -41,7 +41,7 @@ pub fn seen_since(since: u64) -> Vec<Hit> {
 }
 
 /// Opens one again: its app on it, or a finished download with what Windows opens it with.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn seen_open(app: String, at: u64) -> Result<(), String> {
     let (_, item) = recent::all(at).into_iter().find(|(a, i)| *a == app && i.at == at).ok_or("gone")?;
     if item.kind == "download" {
