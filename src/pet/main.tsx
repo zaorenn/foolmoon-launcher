@@ -162,6 +162,25 @@ function Pet() {
   const [trick, setTrick] = useState<Trick | ''>(''), trickT = useRef(0);
   const [offer, setOffer] = useState<Offer | null>(null), offerT = useRef(0);
   const moodRef = useRef(mood); moodRef.current = mood;
+  // its own words (src-tauri/src/petmind.rs): today's lines, and a box to write to it
+  const [mind, setMind] = useState(false), [write, setWrite] = useState(false), own = useRef<string[]>([]);
+  const name = packPet?.name ?? '', days = bondOf().days, me = useMemo(() => ({ name, temper, days }), [name, temper, days]);
+  useEffect(() => {
+    let t = 0;
+    const ask = async () => {
+      own.current = await invoke<string[]>('petmind_lines', { pet: me }).catch(() => []) ?? [];
+      // a model is not loaded while the PC is starting, and a new day gets new lines
+      t = window.setTimeout(ask, 60 * 60_000);
+    };
+    t = window.setTimeout(ask, 120_000);
+    return () => clearTimeout(t);
+  }, [me]);
+  useEffect(() => { if (menu) invoke<{ on: boolean } | null>('petmind_get').then(m => setMind(!!m?.on), () => {}); }, [menu]);
+  useEffect(() => {
+    if (!write) return;
+    invoke('petmind_write', { on: true }).catch(() => {});
+    return () => { invoke('petmind_write', { on: false }).catch(() => {}); };
+  }, [write]);
   // woken: for a moment the air around it cracks open, as in a drawn film
   const [jolt, setJolt] = useState(false), slept = useRef(false);
   useEffect(() => {
@@ -204,10 +223,10 @@ function Pet() {
 
   // Report where the moon is, so clicks elsewhere fall through to the desktop.
   useEffect(() => {
-    if (menu || offer) { invoke('pet_hit', { x: 0, y: 0, w: W, h: window.innerHeight }).catch(() => {}); return; }
+    if (menu || offer || write) { invoke('pet_hit', { x: 0, y: 0, w: W, h: window.innerHeight }).catch(() => {}); return; }
     const top = window.innerHeight - size - 22;
     invoke('pet_hit', { x: (W - broad) / 2 - 4, y: top - (figure ? 0 : 18), w: broad + 8, h: size + (figure ? 16 : 34) }).catch(() => {});
-  }, [size, broad, figure, menu, offer]);
+  }, [size, broad, figure, menu, offer, write]);
 
   // Greeting.
   useEffect(() => {
@@ -250,7 +269,7 @@ function Pet() {
       }),
       on('pet-arrived', () => { if (moodRef.current === 'walk') settle(); }),
       // a click anywhere off the pet closes its menu, as it does any menu
-      on('pet-click-away', () => setMenu(false)),
+      on('pet-click-away', () => { setMenu(false); setWrite(false); }),
       // set straight on the page: it changes many times a second while the pet is carried
       on<number>('pet-swing', v => stage.current?.style.setProperty('--swing', String(v))),
       on<{ playing?: boolean } | null>('media', t => setMusic(!!t?.playing)),
@@ -318,7 +337,7 @@ function Pet() {
     let t = 0;
     const next = () => {
       t = window.setTimeout(async () => {
-        if (document.hidden || menu || offer || hover || !free() || moodRef.current === 'walk') return next();
+        if (document.hidden || menu || offer || write || hover || !free() || moodRef.current === 'walk') return next();
         const h = new Date().getHours();
         const night = pref.night && (h >= 0 && h < 6);
         const { doing, trick: k } = whatNext(temper, { walk: pref.wander, music });
@@ -330,7 +349,7 @@ function Pet() {
           if (Math.random() < 0.15) say(T.lines[4](phaseName(L), clock()));
         } else if (doing === 'hop' || (doing === 'trick' && !packPet?.recipe)) { setMood('hop'); setTimeout(settle, 700); }
         else if (doing === 'trick') play(k!);
-        else if (doing === 'chat') say(pick(T.tempers[temper]));
+        else if (doing === 'chat') say(pick(own.current.length ? own.current : T.tempers[temper]), own.current.length ? 4200 : 2600);
         else if (doing === 'look') { setMood('look'); setTimeout(settle, 2200); }
         else if (doing === 'sit') { setMood('sit'); setTimeout(settle, rand(4000, 9000)); }
         else { setMood('yawn'); setTimeout(settle, 1500); }
@@ -339,7 +358,7 @@ function Pet() {
     };
     next();
     return () => clearTimeout(t);
-  }, [pref, menu, offer, hover, settle, say, play, temper, music, packPet]);
+  }, [pref, menu, offer, write, hover, settle, say, play, temper, music, packPet]);
 
   // Pointer: click to play, drag to carry, double-click for the launcher, right-click for a menu.
   const down = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -378,6 +397,13 @@ function Pet() {
     if (said === 'yes' || said === 'always') { say(T.watch, 3000); invoke('routine_do', { key: o.key, said }).catch(e => { say(String(e).slice(0, 60), 4000); setMood('dizzy'); setTimeout(settle, 1500); }); }
     else { invoke('routine_do', { key: o.key, said }).catch(() => {}); say(said === 'never' ? T.neverOk : T.noOk); }
   };
+  const tell = async (text: string) => {
+    setWrite(false);
+    if (!text.trim()) return;
+    busy.current.asleep = false; busy.current.agent = -1; settle(); setBubble('');
+    try { const r = await invoke<string>('petmind_talk', { pet: me, text }); say(r, 3500 + r.length * 65); play('wave'); } catch (e) { say(String(e).slice(0, 160), 7000); }
+    busy.current.agent = 0; settle();
+  };
   // anywhere in the window: above the pet there is room that belongs to nothing
   useEffect(() => {
     if (!menu) return;
@@ -394,6 +420,9 @@ function Pet() {
   return (
     <div ref={stage} className={'stage m-' + mood + (pref.size === 'S' ? ' small' : '') + (packPet ? ' pack' : '') + (figure ? ' tall' : '') + (music && CALM.has(mood) && mood !== 'sleep' ? ' groove' : '')} style={{ ['--lean' as string]: dir }} onContextMenu={e => { e.preventDefault(); setMenu(m => !m); }}>
       {offer ? <div className="offer" role="dialog" aria-label={T.ask}><p>{T.offers[offer.kind](offer.what, offer.after.startsWith('hour:') ? '' : offer.after)}</p><div><button className="yes" onClick={() => answer('yes')}>{T.yes}</button><button onClick={() => answer('no')}>{T.no}</button>{offer.key.includes('|') && <button onClick={() => answer('always')}>{T.always}</button>}<button onClick={() => answer('never')}>{T.never}</button></div></div> : sub ? <Sub key={sub.t0} said={sub} /> : bubble && <div className="bubble" key={bubble}>{bubble}</div>}
+      {write && <form className="bubble petsay" onSubmit={e => { e.preventDefault(); tell(new FormData(e.currentTarget).get('t') as string); }}>
+        <input name="t" autoFocus maxLength={400} autoComplete="off" placeholder={T.talkTo(name)} aria-label={T.talkTo(name)} onKeyDown={e => { if (e.key === 'Escape') setWrite(false); }} />
+      </form>}
       <div className="petwrap" style={{ width: broad, height: size }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         <div className="ground" />
         <div className={'hopper'}>
@@ -412,6 +441,7 @@ function Pet() {
       {menu && <div className="menu">
         <button onClick={() => { setMenu(false); invoke('pet_action', { action: 'launcher' }).catch(() => {}); }}>{T.launcher}</button>
         <button onClick={() => { setMenu(false); if (mood === 'sleep') { busy.current.asleep = false; settle(); } else { busy.current.asleep = true; setMood('sleep'); } }}>{mood === 'sleep' ? T.wake : T.sleep}</button>
+        {mind && <button onClick={() => { setMenu(false); setWrite(true); }}>{T.talk}</button>}
         {packPet?.recipe != null && <button onClick={() => { setMenu(false); play(pick([...TRICKS])); }}>{T.trick}</button>}
         <button onClick={() => { setMenu(false); play('work', 4000); say(T.focusOn); invoke('timer_start', { duration: '25m', label: T.focusLabel }).catch(() => {}); }}>{T.focus}</button>
         <button onClick={() => { setPref({ wander: !pref.wander }); setMenu(false); }}>{pref.wander ? T.walkOff : T.walkOn}</button>

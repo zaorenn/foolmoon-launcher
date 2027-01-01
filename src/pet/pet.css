@@ -128,6 +128,9 @@ html[data-anim="reduced"] .jolt,html[data-anim="off"] .jolt{display:none}
 .bubble{position:absolute;left:50%;top:6px;transform:translateX(-50%);max-width:190px;width:max-content;padding:8px 13px;border-radius:var(--r3);background:var(--bump);color:var(--ink);font-size:var(--f2);font-weight:500;line-height:1.4;text-align:left;box-shadow:0 1px 3px rgb(0 0 0 / .3),0 8px 22px rgb(0 0 0 / .36),inset 0 1px 0 var(--rim-hi);animation:bubble var(--d3) var(--out);z-index:2}
 @keyframes bubble{from{opacity:0;transform:translate(-50%,5px) scale(.92)}}
 
+.petsay{width:190px;padding:5px 6px}
+.petsay input{width:100%;box-sizing:border-box;border:0;outline:0;border-radius:var(--r2);padding:6px 9px;background:var(--in1,rgb(0 0 0 / .18));color:inherit;font:500 var(--f2) var(--font)}
+.petsay input:focus-visible{box-shadow:inset 0 0 0 1.5px var(--acc)}
 .menu{position:absolute;left:50%;top:8px;transform:translateX(-50%);display:flex;flex-direction:column;min-width:156px;padding:5px;border-radius:var(--r3);background:var(--float);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .3),0 12px 30px rgb(0 0 0 / .42),inset 0 1px 0 var(--rim-hi);animation:bubble var(--d2) var(--out);z-index:2}
 .menu button{border:0;background:none;color:var(--ink);font:500 var(--f2) var(--font);text-align:left;padding:7px 11px;border-radius:var(--r1)}
 .menu button:hover{background:var(--bump);box-shadow:var(--raise-1)}

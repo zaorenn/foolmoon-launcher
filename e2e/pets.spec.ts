@@ -161,3 +161,30 @@ test('woken, the pet cracks the air around it for a moment', async ({ page }) =>
   if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/petjolt.png' });
   await expect(page.locator('.jolt')).toHaveCount(0);
 });
+
+test('the pet speaks its own words, and answers', async ({ page }) => {
+  const app = await open(page, 'pet', { size: [220, 340], answers: { petmind_get: { on: true, about: '', talks: 0 }, petmind_talk: 'Coffee first, Deniz. Then we save the world.' } });
+  const moon = page.locator('.petwrap'); await moon.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Talk to it' }).click();
+  const box = page.getByRole('textbox'); await expect(box).toBeFocused();
+  await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'petmind_write').map(c => c.args)).toEqual([{ on: true }]);
+  if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: 'test-results/look/petwrite.png' }); }
+  await box.fill('I am tired'); await box.press('Enter');
+  await expect(page.getByText('Coffee first, Deniz')).toBeVisible();
+  if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: 'test-results/look/petanswer.png' }); }
+  expect((await app.calls()).find(c => c.cmd === 'petmind_talk')?.args).toMatchObject({ text: 'I am tired', pet: { temper: 'curious' } });
+  await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'petmind_write').map(c => c.args)).toEqual([{ on: true }, { on: false }]);
+});
+
+test('its own words are off until they are turned on', async ({ page }) => {
+  const app = await open(page, 'settings', { size: [1100, 1000], answers: { petmind_get: { on: false, about: '', talks: 2 } } });
+  await toPage(page, 'Appearance');
+  const sw = page.getByRole('switch', { name: 'Speaks its own words' }); await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await sw.click();
+  await expect.poll(async () => (await app.calls()).find(c => c.cmd === 'petmind_set')?.args).toEqual({ on: true, about: '' });
+  await page.getByLabel('Who is it, and what should it know about you?').fill('Loves rain'); await sw.focus();
+  await expect.poll(async () => (await app.calls()).filter(c => c.cmd === 'petmind_set').at(-1)?.args).toEqual({ on: true, about: 'Loves rain' });
+  await page.getByRole('button', { name: 'Forget what we said' }).click();
+  await expect.poll(async () => (await app.calls()).some(c => c.cmd === 'petmind_forget')).toBe(true);
+  if (process.env.SHOTS) { await page.locator('.petmind').scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: 'test-results/look/petmind.png' }); }
+});

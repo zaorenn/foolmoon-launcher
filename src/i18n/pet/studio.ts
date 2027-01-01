@@ -12,6 +12,10 @@ export const T = {
     title: 'Pet stüdyosu', open: 'Kendi petini yap', openSub: (n: string) => `Yalnız parçalarıyla ${n} farklı pet çıkar; renkler ve ölçüler ayrıca.`, edit: 'Petini değiştir',
     name: 'Adı', unnamed: 'Mochi', surprise: 'Şaşırt beni', save: 'Benim petim bu', saved: (n: string) => `${n} artık seninle.`, starts: 'Birinden başla', tricks: 'Neler yapar', own: 'Kendi çizimini getir', ownSub: 'Saydam zeminli bir PNG, WebP ya da GIF en güzeli. Zıplar, uyur, dans eder.', ownBad: 'Bu resim açılamadı.', close: 'Kapat', ways: { figure: '3B karakter', made: 'Parçalardan yap', drawn: 'Kendin çiz' },
     together: (days: number, pats: number) => `${days} gündür birliktesiniz · ${pats} kez sevdin`,
+    mind: {
+      title: 'Kendi sözleriyle konuşsun', sub: 'Petin söylediklerini bu bilgisayardaki yapay zekâ yazar, sana göre. Sağ tıklayıp ona yazabilirsin; son konuştuklarınızı hatırlar. Hiçbiri bu bilgisayardan çıkmaz.',
+      about: 'Kim olsun, seni nasıl tanısın?', ph: 'Örnek: Biraz ukala ama sevecen. Adım Deniz, kahveyi ve yağmuru severim.', forget: 'Konuştuklarınızı unut',
+    },
     habits: {
       title: 'Alışkanlıklarımı öğrensin', sub: 'Sık yaptığın şeyi fark eder ve “ben yapayım mı?” diye sorar. Yalnız bu bilgisayarda, şifreli durur; yapay zekâ ve internet kullanmaz.', none: 'Henüz bir şey öğrenmedi. Bir şeyi üç ayrı günde art arda yapman yeter.', wipe: 'Öğrendiklerini unut', forget: 'Unut', state: 'Ne yapsın', ask: 'Sorsun', always: 'Hep yapsın', never: 'Sormasın',
       line: { app: (w: string, a: string) => `${a} → ${w}`, song: (w: string, a: string) => `${a} → “${w}”`, music: (_: string, a: string) => `${a} → müzik`, focus: (_: string, a: string) => `${a} → 25 dakika odak`, break: (_: string, __: string) => 'Uzun çalışınca mola', dark: (_: string, __: string) => 'Gece olunca koyu mod' },
@@ -33,6 +37,10 @@ export const T = {
     title: 'Pet studio', open: 'Make a pet of your own', openSub: (n: string) => `Its parts alone make ${n} different pets; colours and sizes come on top.`, edit: 'Change your pet',
     name: 'Name', unnamed: 'Mochi', surprise: 'Surprise me', save: 'This one is mine', saved: (n: string) => `${n} lives with you now.`, starts: 'Begin with one', tricks: 'What it does', own: 'Bring your own drawing', ownSub: 'A PNG, WebP or GIF with a clear background is best. It hops, sleeps and dances.', ownBad: 'This picture could not be opened.', close: 'Close', ways: { figure: '3D character', made: 'Put it together', drawn: 'Draw it yourself' },
     together: (days: number, pats: number) => `Together for ${days} days · petted ${pats} times`,
+    mind: {
+      title: 'Speaks its own words', sub: 'The AI on this PC writes what your pet says, for you. Right-click it to write to it; it remembers what you last talked about. None of it leaves this PC.',
+      about: 'Who is it, and what should it know about you?', ph: 'For example: A little smug but loving. My name is Deniz, I like coffee and rain.', forget: 'Forget what we said',
+    },
     habits: {
       title: 'Learns my habits', sub: 'It notices what you often do and asks “shall I?”. Kept sealed on this PC only; no AI and no internet.', none: 'Nothing learned yet. Doing one thing after another on three different days is enough.', wipe: 'Forget everything', forget: 'Forget', state: 'What it does', ask: 'Ask me', always: 'Always do it', never: 'Never ask',
       line: { app: (w: string, a: string) => `${a} → ${w}`, song: (w: string, a: string) => `${a} → “${w}”`, music: (_: string, a: string) => `${a} → music`, focus: (_: string, a: string) => `${a} → 25 minutes of focus`, break: (_: string, __: string) => 'A break after long work', dark: (_: string, __: string) => 'Dark mode at night' },

@@ -29,6 +29,22 @@ export function PetHabits() {
   </>;
 }
 
+/** The pet's own words, written by a model on this PC (petmind.rs): off until it is turned on here. */
+export function PetMind() {
+  const T = TEXT[lang()].mind, luna = useLuna('companion'), [m, setM] = useState<{ on: boolean; about: string; talks: number } | null>(null);
+  const load = () => invoke<typeof m>('petmind_get').then(setM, () => {});
+  useEffect(() => { load(); }, []);
+  if (!m) return null;
+  const on = m.on && luna, set = (n: Partial<typeof m>) => { const v = { ...m, ...n }; setM(v); invoke('petmind_set', { on: v.on, about: v.about }).catch(load); };
+  return <>
+    <Field title={T.title} sub={T.sub}><Toggle on={on} onChange={v => (luna ? set({ on: v }) : toLuna())} /></Field>
+    {on && <div className="petmind">
+      <label className="pnotes"><span className="plabel">{T.about}</span><textarea className="inp" rows={3} maxLength={600} defaultValue={m.about} placeholder={T.ph} data-ctx onBlur={e => { if (e.target.value.trim() !== m.about) set({ about: e.target.value.trim() }); }} /></label>
+      {m.talks > 0 && <button type="button" className="btn ghost sm" onClick={() => invoke('petmind_forget').then(() => setM({ ...m, talks: 0 }), () => {})}>{T.forget}</button>}
+    </div>}
+  </>;
+}
+
 export function PetMaker({ s, list, flash, changed }: { s: Settings; list: PackInfo[]; flash: (t: string) => void; changed: () => void }) {
   const T = TEXT[lang()], luna = useLuna('companion'), [open, setOpen] = useState(false), [pet, setPet] = useState<PetPack | null>(null), id = s.pet_pack || '';
   useEffect(() => { let on = true; setPet(null); if (id) packs.get(id).then(p => { if (on) setPet(p?.pet ?? null); }, () => {}); return () => { on = false; }; }, [id, list]);

@@ -459,6 +459,14 @@ mod tests {
         assert!(!waits("ollama", "x", &some, Some(s(2)), s(0)) && !waits("lmstudio", "x", &[prov("lmstudio", "", false)], Some(s(2)), s(0)));
     }
 
+    #[test]
+    fn only_what_runs_on_this_pc_is_here() {
+        let at = |base: &str, m: &[&str]| Provider { base: base.into(), models: m.iter().map(|m| m.to_string()).collect(), ..prov("ollama", "Ollama", true) };
+        let h = turns::here(vec![at("http://127.0.0.1:11434/v1", &["qwen3:8b", "gpt-oss:120b-cloud", "glm-5:cloud"]), at("https://api.example.com/v1", &["big"]), at("http://192.168.1.9:1234/v1", &["near"])]);
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].models, ["qwen3:8b"]);
+    }
+
     fn prov(kind: &str, name: &str, running: bool) -> Provider {
         Provider { kind: kind.into(), name: name.into(), base: String::new(), models: vec![], running, installed: true }
     }

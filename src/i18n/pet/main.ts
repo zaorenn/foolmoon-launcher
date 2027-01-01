@@ -6,7 +6,7 @@ export const T = {
     hello: ['Merhaba!', 'Selam! Buradayım.', 'Ay ışığı seninle olsun.'],
     lines: [(moon: string) => `Bugün gökyüzünde ${moon.toLocaleLowerCase('tr')} var.`, (_: string, time: string) => `Saat ${time}.`, () => 'Win tuşuna bas, ne istersen yaz.', () => 'Tab ile bana bir şey sor.', () => 'Biraz yürüyeceğim.', () => 'Hey, gıdıklanıyor!', () => 'Su içmeyi unutma.', () => 'Biraz esneyelim mi?'],
     sleep: 'Uyut', wake: 'Uyandır', walkOn: 'Gezinsin', walkOff: 'Yerinde dursun', hide: 'Gizle', dock: 'Notch’a yerleş', earsOn: '“Hey Moon” dinlensin', earsOff: '“Hey Moon” dinlemeyi kapat', settings: 'Ayarlar', launcher: 'Launcher’ı aç', morning: 'Günaydın!', back: 'Hoş geldin!',
-    trick: 'Bir numara yap', focus: '25 dakika odaklan', focusLabel: 'Odak', focusOn: 'Birlikte çalışalım!', days: (n: number) => `${n} gündür birlikteyiz!`, downloaded: (n: string) => `İndi: ${n}`,
+    trick: 'Bir numara yap', talk: 'Onunla konuş', talkTo: (n: string) => (n ? `${n} seni dinliyor…` : 'Seni dinliyorum…'), focus: '25 dakika odaklan', focusLabel: 'Odak', focusOn: 'Birlikte çalışalım!', days: (n: number) => `${n} gündür birlikteyiz!`, downloaded: (n: string) => `İndi: ${n}`,
     ask: 'Petin bir önerisi var', yes: 'Olur', no: 'Şimdi değil', always: 'Hep yap', never: 'Sorma', watch: 'Bak şimdi ne yapacağım!', asEver: 'Her zamanki gibi, hallediyorum!', noOk: 'Tamam, sonra.', neverOk: 'Tamam, bunu bir daha sormam.',
     offers: {
       app: (what: string, after: string) => (after ? `${after} açınca hep ${what} açıyorsun. Ben açayım mı?` : `Bu saatte hep ${what} açıyorsun. Ben açayım mı?`),
@@ -22,7 +22,7 @@ export const T = {
     hello: ['Hi there!', 'Hello! I live here now.', 'Moonlight be with you.'],
     lines: [(moon: string) => `Tonight’s sky: ${moon.toLowerCase()}.`, (_: string, time: string) => `It’s ${time}.`, () => 'Press Win and type anything.', () => 'Press Tab to ask me something.', () => 'Going for a little walk.', () => 'Hey, that tickles!', () => 'Remember to drink some water.', () => 'Time for a stretch?'],
     sleep: 'Sleep', wake: 'Wake up', walkOn: 'Let it wander', walkOff: 'Stay put', hide: 'Hide', dock: 'Live in the notch', earsOn: 'Listen for “Hey Moon”', earsOff: 'Stop listening for “Hey Moon”', settings: 'Settings', launcher: 'Open launcher', morning: 'Good morning!', back: 'Welcome back!',
-    trick: 'Do a trick', focus: 'Focus for 25 minutes', focusLabel: 'Focus', focusOn: 'Let’s work together!', days: (n: number) => `${n} days together!`, downloaded: (n: string) => `Downloaded: ${n}`,
+    trick: 'Do a trick', talk: 'Talk to it', talkTo: (n: string) => (n ? `${n} is listening…` : 'I am listening…'), focus: 'Focus for 25 minutes', focusLabel: 'Focus', focusOn: 'Let’s work together!', days: (n: number) => `${n} days together!`, downloaded: (n: string) => `Downloaded: ${n}`,
     ask: 'Your pet has an idea', yes: 'Yes', no: 'Not now', always: 'Always', never: 'Never', watch: 'Watch this!', asEver: 'As always. On my way!', noOk: 'All right, later.', neverOk: 'All right, I won’t ask that again.',
     offers: {
       app: (what: string, after: string) => (after ? `After ${after} you always open ${what}. Shall I?` : `You always open ${what} around now. Shall I?`),

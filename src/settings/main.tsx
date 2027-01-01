@@ -19,7 +19,7 @@ import { DictHistory, DictStatusCard, MyVoice, WakeCard, WordBook } from './dict
 import { B as DICT_B } from '../i18n/settings/dictation';
 import { PersonaCard } from './persona';
 import { PacksCard, usePacks } from './packs';
-import { PetHabits, PetMaker } from './petmaker';
+import { PetHabits, PetMaker, PetMind } from './petmaker';
 import { T as PET_T } from '../i18n/pet/studio';
 import { StudioCard } from './studio';
 import { GlassLab } from './glasslab';
@@ -237,7 +237,7 @@ const INDEX: Partial<Record<Tab, Key[]>> = {
 };
 /** Settings that a page's cards draw, with their words in the cards' own files. */
 const CARDS: [Tab, Record<string, unknown>, string[]][] = [
-  ['look', { petMake: PET_T[L].open, petHabits: PET_T[L].habits.title, petOwn: PET_T[L].figure.own, petOwnSub: PET_T[L].figure.ownSub }, ['petMake', 'petHabits', 'petOwn']],
+  ['look', { petMake: PET_T[L].open, petHabits: PET_T[L].habits.title, petMind: PET_T[L].mind.title, petOwn: PET_T[L].figure.own, petOwnSub: PET_T[L].figure.ownSub }, ['petMake', 'petHabits', 'petMind', 'petOwn']],
   ['windows', DESKS_T[L], ['title', 'start', 'others']], ['general', HOME_T[L], ['win', 'weight', 'start', 'sounds']],
   ['notices', NOTICES_T[L], ['chats', 'all', 'phone', 'closeTitle', 'quietTitle', 'laterTitle']],
   ['devices', DEVICES_T[L], ['on', 'addTitle', 'mine', 'remote', 'clips', 'everyone', 'files', 'pair']], ['call', CALL_T[L], ['sOn', 'sName', 'sColour', 'mMusic', 'mPlay', 'mFocus', 'sWays', 'sHide', 'sFolder']], ['look', DN_T[L], ['title', 'windows']], ['look', STUDIO_T[L], ['title', 'light', 'depth', 'gloss', 'grain', 'clear', 'looks', 'shareTitle', 'radius']], ['market', MARKET_T[L], ['ready', 'people', 'shareTitle', 'codeTitle']], ['widgets', WIDGETS_T[L], ['show', 'lock', 'sets', 'make', 'codeTitle']], ['notch', NOTCHLAB_T[L], ['matTitle', 'tabsTitle', 'tabsPlaceTitle', 'openTitle', 'placeTitle', 'idleTitle', 'sizeTitle', 'radiusTitle', 'looksTitle', 'patternTitle', 'edgeTitle', 'faceTitle', 'springTitle', 'glowTitle', 'widthTitle']], ['look', PACKS_T[L], ['add', 'exp']], ['look', APPLOOK_T[L], ['grp', 'give', 'colour']], ['moon', PERMS_T[L], ['steps', 'minutes']], ['speech', SPEECH_T[L], ['reply', 'speed']], ['voice', DICT_B[L], ['book', 'fillers', 'history']],
@@ -245,7 +245,7 @@ const CARDS: [Tab, Record<string, unknown>, string[]][] = [
 ];
 /** Other words people look for a setting with, in either language, by the setting's own name. */
 const AKA: Record<string, string> = {
-  myvoice: 'speaker voice recognition ses tanıma sesimi tanı enrol voiceprint', petMake: 'studio stüdyo draw çiz avatar chibi anime karakter character create oluştur', petOwn: 'fbx vrm glb vroid model mmd companion yoldaş avatar karakter', petHabits: 'routine rutin alışkanlık offer öneri learn öğren',
+  petMind: 'personality kişilik sohbet konuş talk memory hafıza local ai yerel yapay zeka', myvoice: 'speaker voice recognition ses tanıma sesimi tanı enrol voiceprint', petMake: 'studio stüdyo draw çiz avatar chibi anime karakter character create oluştur', petOwn: 'fbx vrm glb vroid model mmd companion yoldaş avatar karakter', petHabits: 'routine rutin alışkanlık offer öneri learn öğren',
   replay: 'instant replay last 30 seconds shadowplay record kayıt son 30 saniye video anlık tekrar', fling: 'hide gizle sapan click through tıklama', reach: 'drag drop file shelf sürükle dosya raf aç', recap: 'away yokken özet summary missed kaçırdıklarım', dockTint: 'colour color renk', startLogo: 'start button icon moon squares başlat düğmesi simge ay kare', looksTitle: 'preset hazır', looks: 'preset hazır', keepLogos: 'icons simge logo start başlat keep koru',
   devices: 'phone telefon android bridge köprü pair eşleştir qr karekod kumanda touchpad pc bilgisayar bağla connect ferry', call: 'friends arkadaş mesaj message chat sohbet görüntülü video voice sesli arama ekran paylaş screen share discord',
   notices: 'notification mesaj message whatsapp telegram discord sustur mute snooze ertele remind', closeTitle: 'vip focus odak öncelikli priority favori', laterTitle: 'snooze ertele hatırlat remind',
@@ -766,7 +766,7 @@ function App() {
               </Field>
               <Field title={T.petWander}><Toggle on={petPref.wander} onChange={v => updPet({ wander: v })} /></Field>
               <Field title={T.petNight} sub={T.petNightSub}><Toggle on={petPref.night} onChange={v => updPet({ night: v })} /></Field>
-              <PetHabits />
+              <PetMind /><PetHabits />
             </>}
           </>}
           {s && <PacksCard L={L} s={s} list={packList} theme={theme} look={look} pickTheme={pickTheme} pickPet={id => save({ ...s, pet_pack: id })} flash={flash} />}

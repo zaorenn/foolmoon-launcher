@@ -829,6 +829,29 @@ pub fn rework(system: &str, text: &str) -> Result<String, String> {
     r
 }
 
+/// The servers on this PC with the models that run on it: Ollama also lists some that run at its maker's.
+pub(super) fn here(mut providers: Vec<Provider>) -> Vec<Provider> {
+    providers.retain(|p| crate::servers::on_this_pc(&p.base));
+    for p in &mut providers {
+        p.models.retain(|m| !m.ends_with("cloud"));
+    }
+    providers
+}
+
+/// One reply to `messages` by a model that runs on this PC and by no other, whichever one MoonAgent uses.
+pub(crate) fn rework_here(messages: &[Value]) -> Result<String, String> {
+    let providers = here(whole_list(detect()));
+    let (base, model) = pick(&providers).ok_or_else(|| none_reason(&providers))?;
+    if base == crate::engine::BASE {
+        crate::engine::ensure(&model)?;
+    }
+    let r = complete_plain(&base, &model, messages, false);
+    if base == crate::engine::BASE {
+        crate::engine::touch();
+    }
+    r
+}
+
 /// One finished reply without tools and without streaming to the notch; `thinking` says whether
 /// the model may think first (see think).
 pub(super) fn complete_plain(base: &str, model: &str, messages: &[Value], thinking: bool) -> Result<String, String> {

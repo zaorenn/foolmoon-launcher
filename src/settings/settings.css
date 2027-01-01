@@ -968,6 +968,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:var(--raise-2),
 .petrow{display:inline-flex;margin-right:10px}
 .petrow img{width:38px;height:38px;margin-left:-6px}
 .psways{justify-self:start}
+.petmind{display:grid;gap:8px;justify-items:start;margin:12px 0}
+.petmind .pnotes{width:100%}
 .pethabits ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
 .pethabits li{display:flex;align-items:center;gap:8px}
 .pethabits li span{flex:1;min-width:0;overflow-wrap:anywhere}
