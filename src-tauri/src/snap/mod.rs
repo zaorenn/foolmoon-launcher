@@ -316,6 +316,7 @@ pub fn hold(on: bool) -> Result<(), String> {
         return Ok(());
     }
     if !crate::luna::has() {
+        replay::stop();
         return Err(t("Son dakikaları hazır tutmak Luna'da.", "Holding the last minutes ready comes with Luna."));
     }
     replay::start(|on| crate::moon::emit("replay", serde_json::json!(on)))

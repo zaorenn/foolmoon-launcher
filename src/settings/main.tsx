@@ -67,6 +67,7 @@ import { TEXT as LUNA_T } from '../i18n/settings/luna';
 import { TEXT as FX_T } from '../i18n/settings/fxlab';
 import { PrivacyTab } from './privacy';
 import { TrophiesTab } from './trophies';
+import { SUPPORT, writeUs } from '../ui/support';
 import { GuideTab } from './guide';
 import { FirstTour } from '../ui/tour';
 import { WinShellHub } from './winshell';
@@ -1037,6 +1038,7 @@ function App() {
           <div className="about"><Logo size={64} /><div><b>FoolMoon {__APP_VERSION__}</b><p>{T.aboutText}</p></div></div>
           {s && <UpdateCard s={s} save={save} Field={Field} Toggle={Toggle} />}
           <Field title={T.licence} sub={T.licenceSub}><button className="btn ghost sm" onClick={() => api.open('https://github.com/zaorenn/foolmoon-launcher')}><Ic n="globe" sw={1.8} size={14} />{T.sourceCode}</button></Field>
+          {SUPPORT && <Field title={T.help} sub={T.helpSub}><button className="btn ghost sm" onClick={() => writeUs('FoolMoon')}><Ic n="mail" sw={1.8} size={14} />{T.helpGo}</button></Field>}
           <ResCard Field={Field} />
           <Field title={T.backup} sub={T.backupSub}>
             <div className="row2">

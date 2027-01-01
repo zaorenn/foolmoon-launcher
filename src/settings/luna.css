@@ -33,5 +33,6 @@
 .luna-buy p{margin:0;font-size:var(--f2);line-height:1.5;color:var(--ink2)}
 .luna-full{margin:0 0 18px;color:var(--ink2);font-size:var(--f3);line-height:1.5}
 .luna-buy>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-.luna-buy .btn{height:auto;min-height:40px;padding:9px 18px}
+.luna-buy p.luna-launch{margin-top:4px;color:var(--ink)}
+.luna-buy .btn{margin:0;height:auto;min-height:40px;padding:9px 18px}
 .luna-buy .btn small{margin-left:8px;font-size:var(--f1,12px);opacity:.8}

@@ -282,6 +282,10 @@ pub fn luna_changed() {
     if !luna::has() {
         drop_held();
     }
+    // the last minutes are held with Luna alone: dropped when it ends, held again when it is back
+    if luna::has() != crate::snap::replay_on() {
+        crate::snap::hold_as_set();
+    }
     CHANGED.fetch_add(1, Relaxed);
     if let Some(t) = WATCH.get() {
         t.unpark();

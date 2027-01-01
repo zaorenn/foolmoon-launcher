@@ -93,6 +93,10 @@ pub(super) fn rpc(st: &mut State, name: &str, body: Value) -> Result<Value, Stri
 pub fn account() -> String {
     if base().is_empty() { String::new() } else { load().user_id }
 }
+/// Signing in to this account also takes the code of an authenticator app.
+pub fn second() -> bool {
+    !load().factor.is_empty()
+}
 /// Asks a function of the server as this account; also says as whom.
 pub fn as_me(name: &str, body: Value) -> Result<(String, Value), String> {
     let _turn = TURN.guard();

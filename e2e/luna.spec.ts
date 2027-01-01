@@ -2,7 +2,7 @@
 import { test, expect, open, toPage } from './tauri';
 
 const lookOf = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fm.look') || '{}'));
-const NO = { has: false, maker: false, forever: false, left: 0, tried: false, account: true };
+const NO = { has: false, maker: false, forever: false, left: 0, tried: false, account: true, second: true };
 
 test('without Luna grain and the animations can be watched, not worn, and lead to the Luna page', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('fm.look', JSON.stringify({ v: 2, material: 'grain', notch: 'grain', fx: { music: 'tide' } })));
@@ -149,24 +149,54 @@ test('a model that could not be brought says why in the notch, and can be asked 
   await expect(card.getByRole('button', { name: 'Update' })).toBeVisible();
 });
 
-test('where Luna is sold it is paid for once, the browser opens to pay, and whoever bought it finds the receipt', async ({ page }) => {
-  const plans = [{ plan: 'tr-once', amount: 149900, currency: 'TRY' }, { plan: 'once', amount: 3900, currency: 'USD' }, { plan: 'month', amount: 499, currency: 'USD' }];
+test('where Luna is sold it is paid for a year, the browser opens to pay, and whoever bought it finds the receipt', async ({ page }) => {
+  const plans = [{ plan: 'tr-year', amount: 149900, currency: 'TRY' }, { plan: 'year', amount: 1000, currency: 'USD', later: 1500 }, { plan: 'month', amount: 100, currency: 'USD', later: 200 }, { plan: 'week', amount: 50, currency: 'USD' }];
   const w = await open(page, 'settings', { size: [1000, 900], answers: { luna_state: NO, luna_plans: plans, luna_pay: null } });
   await toPage(page, 'Luna');
   const buy = page.locator('.luna-buy');
-  await expect(buy).toContainText('No subscription');
+  await expect(buy).toContainText('does not renew by itself');
   // nothing that is paid again and again is ever offered
-  await expect(buy.getByRole('button')).toHaveText([/^\$39\.00/, /^TRY\s?1,499\.00/]);
-  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/luna.png' });
-  await buy.getByRole('button', { name: /\$39\.00/ }).click();
+  await expect(buy.getByRole('button')).toHaveText([/^\$10\.00 a year\$2\.00 less than 12 months/, /^\$1\.00 a month/, /^TRY\s?1,499\.00 a year/]);
+  await expect(buy).toContainText('Later it will be $15.00 a year, $2.00 a month');
+  if (process.env.SHOTS) { await buy.scrollIntoViewIfNeeded(); await page.waitForTimeout(600); await page.screenshot({ path: 'test-results/look/luna.png' }); }
+  await buy.getByRole('button', { name: /\$10\.00/ }).click();
   const paid = async () => (await w.calls()).filter(c => c.cmd === 'luna_pay').map(c => c.args);
-  expect(await paid()).toEqual([{ plan: 'once' }]);
+  expect(await paid()).toEqual([{ plan: 'year' }]);
   await expect(page.locator('.luna-said')).toContainText('open in your browser');
-  await w.emit('luna', { ...NO, has: true, paid: true, forever: true });
-  await expect(page.locator('.luna-is')).toContainText('no end');
+  await w.emit('luna', { ...NO, has: true, paid: true, left: 365 * 86_400 });
+  await expect(page.locator('.luna-is')).toContainText('365 days left');
   await expect(buy.getByRole('button', { name: /\$/ })).toHaveCount(0);
   await buy.getByRole('button', { name: 'Show my receipt' }).click();
-  await expect.poll(paid).toEqual([{ plan: 'once' }, { plan: null }]);
+  await expect.poll(paid).toEqual([{ plan: 'year' }, { plan: null }]);
+  // in its last month it can be paid for again; before that nothing is asked
+  await w.emit('luna', { ...NO, has: true, paid: true, left: 31 * 86_400 });
+  await expect(page.locator('.luna-is')).toContainText('31 days left');
+  await expect(page.getByText('Keep Luna longer')).toHaveCount(0);
+  await w.emit('luna', { ...NO, has: true, paid: true, left: 12 * 86_400 });
+  const more = page.locator('.luna-buy', { hasText: 'Keep Luna longer' });
+  await expect(more.getByRole('button')).toHaveText([/^\$10/, /^TRY/]);
+  await more.getByRole('button', { name: /\$10\.00/ }).click();
+  expect((await paid()).at(-1)).toEqual({ plan: 'year' });
+});
+
+test('in its first month what was bought can be given back here: it is asked once more, and Luna stays until the month is over', async ({ page }) => {
+  const mine = { ...NO, has: true, paid: true, left: 355 * 86_400, back: 20 * 86_400 };
+  const w = await open(page, 'settings', { size: [1000, 900], answers: { luna_state: mine, luna_plans: [], luna_refund: { ...NO, has: true, left: 20 * 86_400 } } });
+  await toPage(page, 'Luna');
+  const card = page.locator('.luna-buy'), asked = async () => (await w.calls()).filter(c => c.cmd === 'luna_refund').length;
+  await card.getByRole('button', { name: 'Refund', exact: true }).click();
+  await expect(card).toContainText('20 more days');
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/look/luna-refund.png' });
+  await card.getByRole('button', { name: 'Keep Luna' }).click();
+  expect(await asked()).toBe(0);
+  await card.getByRole('button', { name: 'Refund', exact: true }).click();
+  await card.getByRole('button', { name: 'Yes, refund it' }).click();
+  await expect(page.locator('.luna-is')).toContainText('20 days left');
+  expect(await asked()).toBe(1);
+  await expect(page.locator('.luna-said')).toContainText('on its way');
+  // after the month there is nothing to press
+  await w.emit('luna', { ...mine, back: 0 });
+  await expect(card.getByRole('button')).toHaveText(['Show my receipt']);
 });
 
 test('on one PC too many it says so, and how a place comes free', async ({ page }) => {
@@ -180,9 +210,19 @@ test('nothing is offered while nothing is sold, and a price needs an account to 
   await toPage(page, 'Luna');
   await expect(page.locator('.luna-is')).toContainText('not on sale yet');
   await expect(page.locator('.luna-buy')).toHaveCount(0);
-  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, account: false }, luna_plans: [{ plan: 'once', amount: 3900, currency: 'USD' }] } });
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, account: false }, luna_plans: [{ plan: 'year', amount: 3900, currency: 'USD' }] } });
   await toPage(page, 'Luna');
   await expect(page.locator('.luna-buy').getByRole('button', { name: /\$39\.00/ })).toBeDisabled();
+});
+
+test('buying needs two-step sign-in, and the way to turn it on is right there', async ({ page }) => {
+  await open(page, 'settings', { size: [1000, 900], answers: { luna_state: { ...NO, second: false }, luna_plans: [{ plan: 'year', amount: 3900, currency: 'USD' }] } });
+  await toPage(page, 'Luna');
+  const buy = page.locator('.luna-buy');
+  await expect(buy).toContainText('two-step sign-in');
+  await expect(buy.getByRole('button', { name: /\$39\.00/ })).toBeDisabled();
+  await buy.locator('.link').click();
+  await expect(page.locator('.luna-buy')).toHaveCount(0);
 });
 
 test('the free week is offered once, says what is sent, and opens without a card', async ({ page }) => {
