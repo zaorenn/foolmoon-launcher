@@ -102,7 +102,7 @@ fn keep(pid: u32) {
     crate::logs::write("foolmoon", &format!("FoolMoon crashed: {} ({:#010x}) {}; {n} in ten minutes", name_of(code), code, c.place));
     if n >= MOST {
         crate::logs::write("foolmoon", "not started again: it keeps crashing");
-        for flag in ["launcherWinKey", "launcherNotch", "launcherTaskKey"] {
+        for flag in ["launcherWinKey", "launcherNotch", "launcherSite", "launcherTaskKey"] {
             let _ = foolmoon_core::shared::set_flag(flag, false);
         }
         return;

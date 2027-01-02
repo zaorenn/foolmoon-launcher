@@ -17,7 +17,7 @@ const WAKES: &[&str] = &[
 /// What it listens to and asks for anew when it comes back, or what means nothing to a notch that does not show.
 const WAITS: &[&str] = &[
     "agents-changed", "barge-in", "call-talks", "chats-changed", "day", "dict-did", "dict-level", "dict-text", "flow", "fm-tour", "focus-kind", "friends", "game", "hog", "inbox", "liquid", "loads", "luna",
-    "luna-model", "lyricbox", "media", "media-caption", "media-cover", "message-gone", "notch-front", "notch-fs", "notch-hover", "notices", "phone", "power", "replay", "sound-level", "space-changed",
+    "luna-model", "lyricbox", "media", "media-caption", "media-cover", "message-gone", "notch-front", "notch-fs", "notch-hover", "notices", "phone", "power", "replay", "site", "sound-level", "space-changed",
     "talk-ask", "talk-end", "tasks", "timers", "tray-icons", "tts-end", "tts-start", "update-status", "uses", "wait-off", "waits",
 ];
 
@@ -252,7 +252,7 @@ pub fn front(app: &AppHandle, kind: &str, again: bool) {
     let up = {
         let d = NOW.guard();
         // its picture steps aside and comes back without the page
-        if d.is == Is::Asleep && crate::face::there() {
+        if d.is == Is::Asleep && crate::face::there() && kind != "site" {
             let on = d.back.iter().any(|b| b == kind);
             if !on || again {
                 crate::face::show(on);
@@ -335,7 +335,8 @@ fn tell(app: &AppHandle) {
     let fs = crate::notch::fullscreen_in_front();
     let _ = app.emit_to("notch", "notch-fs", fs);
     let _ = app.emit_to("notch", "game", fs);
-    if let Some(k) = crate::notch::front_kind() {
+    let notch = app.get_webview_window("notch").and_then(|w| w.hwnd().ok()).map(|h| windows::Win32::Foundation::HWND(h.0)).unwrap_or_default();
+    if let Some(k) = crate::notch::front_seen(notch, None) {
         let _ = app.emit_to("notch", "notch-front", k);
     }
     for (name, payload) in said {

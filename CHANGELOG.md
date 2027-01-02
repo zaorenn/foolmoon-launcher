@@ -3,6 +3,7 @@
 ## 0.9.5-beta.4
 
 ### New
+- One notch with MoonBrowser: while the browser fills the screen, FoolMoon's notch says the site and has back, reload and the address, and the page goes up to the screen's edge. In a smaller window, or without FoolMoon's notch, both stay as they were. It needs MoonBrowser 0.3.0-beta.10.
 - Show me once: do a job by hand and FoolMoon keeps its steps, then does it again by its name, typed or said, or with a key of its own. Buttons are found by what they are called, so it works when the window stands elsewhere. Passwords are never kept: you type those yourself each time. Esc stops it.
 - Show me where to press: “where do I turn on dark mode” and the button is marked on the screen, one after the other through menus. You do the pressing. By name it needs no model; from a description the model on this PC tells which one it is.
 - Search inside a video: “the part where they talk about sleep” opens the video at that second. Subtitles lying beside it are read; without them the video is listened to once, on this PC. It looks at what is said, not at the picture.
@@ -36,6 +37,7 @@
 - “Hey Moon” no longer keeps Whisper on the graphics card: a small listener (32 MB) on the processor waits for the name, and Whisper wakes only when it hears it. That gives back about 1 GB of the card all day. Who has “Hey Moon” on already finds the button for it in Settings, Dictation.
 
 ### Fixed
+- FoolMoon is there as soon as you sign in. Windows starts its own list late, one after the other, and FoolMoon came 35 seconds after the desktop; a task for the sign-in starts it at once. It goes with the same switch (Launch at login), and turning FoolMoon off in Task Manager's list still counts.
 - The sleeping launcher counted itself as just used again and again.
 - FoolMoon's engine could not be downloaded any more, because its makers changed where they keep it.
 - Some sentences in the list of voice commands went to the model instead of being done at once.

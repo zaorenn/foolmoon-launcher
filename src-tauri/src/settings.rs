@@ -635,16 +635,98 @@ fn autostart_on() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(RUN_VALUE), RRF_RT_REG_SZ, None, None, Some(&mut size)) }.is_ok()
 }
 
+/// What Windows starts it with.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+pub const SIGN_IN: &str = "--sign-in";
+
+/// Windows starts its own list late on purpose, one after the other: FoolMoon, at the end of it, came 35 seconds after the desktop. A
+/// task for the sign-in starts it at once; the Run value stays as the switch, and for where no task can be made.
+fn schtasks(args: &[&str]) -> bool {
+    use std::os::windows::process::CommandExt;
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    std::process::Command::new(PathBuf::from(root).join(r"System32\schtasks.exe")).args(args).creation_flags(0x0800_0000).output().is_ok_and(|o| o.status.success())
+}
+fn task_name() -> String {
+    format!("FoolMoon start ({})", std::env::var("USERNAME").unwrap_or_default())
+}
+fn sign_in_task(on: bool) -> bool {
+    let (env, run, name) = (|n: &str| std::env::var(n).unwrap_or_default(), schtasks, task_name());
+    if !on {
+        return run(&["/Delete", "/TN", &name, "/F"]);
+    }
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let text = sign_in_xml(&exe.to_string_lossy(), &format!("{}\\{}", env("USERDOMAIN"), env("USERNAME")));
+    let file = std::env::temp_dir().join(format!("foolmoon-sign-in-{}.xml", std::process::id()));
+    let bytes: Vec<u8> = [0xFEFFu16].into_iter().chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect();
+    let made = std::fs::write(&file, bytes).is_ok() && run(&["/Create", "/TN", &name, "/XML", &file.to_string_lossy(), "/F"]);
+    let _ = std::fs::remove_file(&file);
+    made
+}
+fn sign_in_xml(exe: &str, user: &str) -> String {
+    let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let (exe, user) = (safe(exe), safe(user));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Starts FoolMoon when you sign in, without the wait of Windows' start-up list. Made and removed by Settings in FoolMoon (Launch at login).</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>false</AllowHardTerminate>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>"{exe}"</Command><Arguments>{SIGN_IN}</Arguments></Exec></Actions>
+</Task>
+"#
+    )
+}
+/// Turned off in Windows' own list (Task Manager, Settings ▸ Startup): what is there then is an odd first byte.
+fn refused() -> bool {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_BINARY};
+    let (mut b, mut n) = ([0u8; 12], 12u32);
+    let key = HSTRING::from(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run");
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, &key, &HSTRING::from(RUN_VALUE), RRF_RT_REG_BINARY, None, Some(b.as_mut_ptr() as *mut _), Some(&mut n)) }.is_ok() && b[0] & 1 == 1
+}
+fn run_value() -> String {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let mut b = [0u16; 1024];
+    let mut n = size_of_val(&b) as u32;
+    let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(RUN_VALUE), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as *mut _), Some(&mut n)) }.is_ok();
+    if ok { String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]) } else { String::new() }
+}
+/// Whoever had FoolMoon start with Windows before there was a task gets it too; whoever turned it off in Windows loses it. Only for the
+/// copy Windows starts: one run from elsewhere changes nothing.
+pub fn start_early() {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(20));
+        let run = run_value().to_lowercase();
+        let Some(exe) = std::env::current_exe().ok().map(|e| format!("\"{}\"", e.to_string_lossy().to_lowercase())).filter(|e| run.starts_with(e.as_str())) else { return };
+        if refused() {
+            sign_in_task(false);
+        } else if run != format!("{exe} {SIGN_IN}") || !schtasks(&["/Query", "/TN", &task_name()]) {
+            set_autostart(true);
+        }
+    });
+}
+
 fn set_autostart(on: bool) {
     use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
     unsafe {
         if on {
             let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-            let data: Vec<u16> = format!("\"{exe}\"").encode_utf16().chain([0]).collect();
+            let data: Vec<u16> = format!("\"{exe}\" {SIGN_IN}").encode_utf16().chain([0]).collect();
             let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(RUN_VALUE), REG_SZ.0, Some(data.as_ptr() as *const _), (data.len() * 2) as u32);
         } else {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(RUN_KEY), &HSTRING::from(RUN_VALUE));
         }
+    }
+    if !sign_in_task(on) && on {
+        crate::logs::write("foolmoon", "no task for the sign-in could be made: Windows' start-up list starts FoolMoon, later");
     }
 }
 
@@ -660,6 +742,13 @@ mod tests {
         // a file from before knows nothing of it, and keeps everything else
         let old: Settings = serde_json::from_str(r#"{"onboarded": true, "dict_key": "F13"}"#).unwrap();
         assert!(setup_due(&old) && old.onboarded && old.dict_key == "F13");
+    }
+
+    #[test]
+    fn the_sign_in_task_starts_this_program_for_this_account() {
+        let x = sign_in_xml(r"C:\a & b\foolmoon.exe", r"PC\Ada <x>");
+        assert!(x.contains(r#"<Command>"C:\a &amp; b\foolmoon.exe"</Command><Arguments>--sign-in</Arguments>"#), "{x}");
+        assert_eq!(x.matches(r"<UserId>PC\Ada &lt;x&gt;</UserId>").count(), 2);
     }
 
     #[test]

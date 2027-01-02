@@ -53,6 +53,9 @@
 
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro FOOLMOON_CLOSE
+  ; (the task for the sign-in, src-tauri/src/settings.rs; after an update FoolMoon makes it anew)
+  ReadEnvStr $0 USERNAME
+  nsExec::Exec 'schtasks /Delete /TN "FoolMoon start ($0)" /F'
 !macroend
 
 ; MoonCall and MoonPlay have entries of their own in the Start menu, with the ids of their windows (src-tauri/src/callapp.rs), so the

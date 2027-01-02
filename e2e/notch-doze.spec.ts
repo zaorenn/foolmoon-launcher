@@ -9,7 +9,7 @@ test('the notch lets its page go while it has stepped aside, and only then', asy
   expect(await rests(), 'it shows').toEqual([]);
   await w.emit('notch-front', 'app');
   await expect(page.locator('.stage')).toHaveClass(/away/);
-  await expect.poll(async () => (await rests()).at(-1)?.args).toMatchObject({ back: ['desk'], until: null, kept: { panel: 'now' } });
+  await expect.poll(async () => (await rests()).at(-1)?.args).toMatchObject({ back: ['desk', 'site'], until: null, kept: { panel: 'now' } });
   const n = (await rests()).length;
   await w.emit('notch-rest', 60);
   // somebody's download is on its way: its end is told here
