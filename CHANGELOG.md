@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.5-beta.5
+## 0.9.5-beta.6
 
 ### New
 - While MoonBrowser fills the screen, FoolMoon's notch steps aside for the browser's own and the page keeps its full height; it is back when the browser is smaller or another window is in front, and what has to be seen (a call, a question, a reminder) still comes. It needs MoonBrowser 0.3.0-beta.11.
@@ -37,6 +37,7 @@
 - “Hey Moon” no longer keeps Whisper on the graphics card: a small listener (32 MB) on the processor waits for the name, and Whisper wakes only when it hears it. That gives back about 1 GB of the card all day. Who has “Hey Moon” on already finds the button for it in Settings, Dictation.
 
 ### Fixed
+- On a PC without a graphics card, or with a weak one, a 3D character in the place of the camera no longer holds up the call in MoonCall.
 - FoolMoon is there as soon as you sign in. Windows starts its own list late, one after the other, and FoolMoon came 35 seconds after the desktop; a task for the sign-in starts it at once. It goes with the same switch (Launch at login), and turning FoolMoon off in Task Manager's list still counts.
 - The sleeping launcher counted itself as just used again and again.
 - FoolMoon's engine could not be downloaded any more, because its makers changed where they keep it.

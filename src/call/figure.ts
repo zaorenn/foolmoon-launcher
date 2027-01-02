@@ -31,8 +31,18 @@ export async function figureTrack(hue: number, loud: () => number): Promise<Medi
     x.fillStyle = back; x.fillRect(0, 0, W, H); x.drawImage(c, 0, 0);
     t.requestFrame();
   };
-  beat.onmessage = draw;
-  draw();
+  // a PC that is slow at it waits until the last picture is done and then rests for as long as that took: they would pile up and hold the call
+  let began = 0, next = 0, late = false;
+  beat.onmessage = () => {
+    const now = performance.now();
+    if (now < next) return;
+    if (!p.done()) { late = true; return; }
+    if (late) { late = false; next = now + Math.min(1000, now - began); return; }
+    began = now; draw();
+    const took = performance.now() - now;
+    if (took > 40) next = now + took + Math.min(1000, took);
+  };
+  draw(); began = performance.now();
   const stop = t.stop.bind(t);
   t.stop = () => { beat.terminate(); p.end(); stop(); };
   t.contentHint = 'motion';
