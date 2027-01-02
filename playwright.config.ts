@@ -17,7 +17,8 @@ export default defineConfig({
   timeout: process.env.CI ? 90_000 : 30_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   // more windows than this at once and the animations being looked at stutter
-  workers: process.env.CI ? undefined : 8,
+  // (on a build machine one alone: a 3D page drawn by the processor leaves nothing for a second)
+  workers: process.env.CI ? 1 : 8,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,

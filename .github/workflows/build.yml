@@ -26,8 +26,6 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -36,73 +34,8 @@ jobs:
       - name: Install packages
         run: npm ci
 
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Frontend tests
-        run: npm test
-
-      - name: Audit packages
-        run: npm audit --audit-level=high
-
       - name: Build frontend
         run: npx vite build
-
-      - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-
-      - name: Tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture
-
-      # What the other FoolMoon apps share with this one
-      - name: Core
-        run: |
-          cargo clippy --manifest-path crates/foolmoon-core/Cargo.toml --all-targets --features mesh -- -D warnings
-          cargo test --manifest-path crates/foolmoon-core/Cargo.toml --features mesh
-
-      # MoonCall's engine: friends, messages, groups, sealed letters. Its tests run several PCs in one
-      - name: MoonCall
-        run: |
-          cargo clippy --manifest-path crates/mooncall/Cargo.toml --all-targets -- -D warnings
-          cargo test --manifest-path crates/mooncall/Cargo.toml
-
-      # MoonFind, the search inside files: its own small program, tested on real documents and through its pipe
-      - name: MoonFind
-        run: |
-          cargo clippy --manifest-path crates/moonfind/Cargo.toml --all-targets -- -D warnings
-          cargo test --manifest-path crates/moonfind/Cargo.toml
-
-      # Local intent models (zero external runtime dependencies)
-      - name: MoonLuna and MoonMean
-        run: |
-          cargo test --manifest-path crates/moonluna/Cargo.toml
-          cargo test --manifest-path crates/moonmean/Cargo.toml
-
-      # Known advisories in the Rust crates. A vulnerability in a crate that Windows builds use stops
-      # the build (.cargo/audit.toml keeps it to Windows); unmaintained or yanked crates are only
-      # reported. cargo-audit is fetched at a fixed version and checked against its checksum;
-      # Windows unpacks it, so the runner needs no unzip. If it cannot be fetched, the audit is
-      # skipped rather than the build failed.
-      - name: Install cargo-audit
-        id: cargo-audit
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $v = '0.23.0'
-          $sha = 'aafeb61206730029601a72e669a12231f8674427e6248d02f6cb382cb36d56b4'
-          $zip = Join-Path $env:RUNNER_TEMP 'cargo-audit.zip'
-          Invoke-WebRequest "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$v/cargo-audit-x86_64-pc-windows-msvc-v$v.zip" -OutFile $zip
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw 'cargo-audit download does not match its checksum' }
-          $out = Join-Path $env:RUNNER_TEMP 'cargo-audit'
-          Expand-Archive $zip -DestinationPath $out -Force
-          $exe = Get-ChildItem $out -Recurse -Filter cargo-audit.exe | Select-Object -First 1
-          $bin = if ($env:CARGO_HOME) { Join-Path $env:CARGO_HOME 'bin' } else { Join-Path $HOME '.cargo\bin' }
-          Copy-Item $exe.FullName $bin
-          & (Join-Path $bin 'cargo-audit.exe') --version
-
-      - name: Audit crates
-        if: steps.cargo-audit.outcome == 'success'
-        run: cargo audit --file src-tauri/Cargo.lock
 
       # The engines FoolMoon downloads (llama.cpp, whisper.cpp) need the Visual C++ runtime, which
       # a fresh Windows does not have. Microsoft allows apps to bring these three DLLs along.
@@ -137,6 +70,114 @@ jobs:
           name: FoolMoon-unsigned
           path: src-tauri/target/release/bundle/nsis/*_x64-setup.exe
           if-no-files-found: error
+
+  # The checks run beside the build, not before it; a release waits for all of them
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Frontend tests
+        run: npm test
+
+      - name: Audit packages
+        run: npm audit --audit-level=high
+
+      - name: Build frontend
+        run: npx vite build
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture
+
+      # Known advisories in the Rust crates. A vulnerability in a crate that Windows builds use stops
+      # the build (.cargo/audit.toml keeps it to Windows); unmaintained or yanked crates are only
+      # reported. cargo-audit is fetched at a fixed version and checked against its checksum;
+      # Windows unpacks it, so the runner needs no unzip. If it cannot be fetched, the audit is
+      # skipped rather than the build failed.
+      - name: Install cargo-audit
+        id: cargo-audit
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $v = '0.23.0'
+          $sha = 'aafeb61206730029601a72e669a12231f8674427e6248d02f6cb382cb36d56b4'
+          $zip = Join-Path $env:RUNNER_TEMP 'cargo-audit.zip'
+          Invoke-WebRequest "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$v/cargo-audit-x86_64-pc-windows-msvc-v$v.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw 'cargo-audit download does not match its checksum' }
+          $out = Join-Path $env:RUNNER_TEMP 'cargo-audit'
+          Expand-Archive $zip -DestinationPath $out -Force
+          $exe = Get-ChildItem $out -Recurse -Filter cargo-audit.exe | Select-Object -First 1
+          $bin = if ($env:CARGO_HOME) { Join-Path $env:CARGO_HOME 'bin' } else { Join-Path $HOME '.cargo\bin' }
+          Copy-Item $exe.FullName $bin
+          & (Join-Path $bin 'cargo-audit.exe') --version
+
+      - name: Audit crates
+        if: steps.cargo-audit.outcome == 'success'
+        run: cargo audit --file src-tauri/Cargo.lock
+
+  crates:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            crates/foolmoon-core
+            crates/mooncall
+            crates/moonfind
+            crates/moonluna
+            crates/moonmean
+
+      # What the other FoolMoon apps share with this one
+      - name: Core
+        run: |
+          cargo clippy --manifest-path crates/foolmoon-core/Cargo.toml --all-targets --features mesh -- -D warnings
+          cargo test --manifest-path crates/foolmoon-core/Cargo.toml --features mesh
+
+      # MoonCall's engine: friends, messages, groups, sealed letters. Its tests run several PCs in one
+      - name: MoonCall
+        run: |
+          cargo clippy --manifest-path crates/mooncall/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/mooncall/Cargo.toml
+
+      # MoonFind, the search inside files: its own small program, tested on real documents and through its pipe
+      - name: MoonFind
+        run: |
+          cargo clippy --manifest-path crates/moonfind/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/moonfind/Cargo.toml
+
+      # Local intent models (zero external runtime dependencies)
+      - name: MoonLuna and MoonMean
+        run: |
+          cargo test --manifest-path crates/moonluna/Cargo.toml
+          cargo test --manifest-path crates/moonmean/Cargo.toml
 
   # Release tags must be signed for the in-app updater. This is the only job that gets the key, and nothing else runs in it: no
   # packages, no crates, no code of a build, only Node as the machine brings it and scripts/sign-update.mjs. Branch builds pass
@@ -223,7 +264,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -236,7 +277,7 @@ jobs:
         run: npm ci
 
       - name: Windows in the browser
-        run: npm run test:ui -- --shard=${{ matrix.part }}/3
+        run: npm run test:ui -- --shard=${{ matrix.part }}/8
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
@@ -439,7 +480,7 @@ jobs:
   # A version tag makes a draft release with the signed installer and its checksum. It stays a
   # draft until someone publishes it by hand.
   release:
-    needs: [windows, sign, keep, ui, install, update]
+    needs: [windows, checks, crates, sign, keep, ui, install, update]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     permissions:
