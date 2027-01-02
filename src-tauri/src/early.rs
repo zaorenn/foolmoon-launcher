@@ -141,6 +141,13 @@ fn list(text: &str) -> Option<Vec<String>> {
     (parts.len() > 1).then_some(out)
 }
 
+/// How long the quiet lasts after a request that is complete, instead of the whole pause from Settings.
+pub const SHORT: Duration = Duration::from_millis(600);
+/// Quick things and nothing else: nobody has to wait for more.
+pub fn complete(text: &str) -> bool {
+    quick(text).is_some() || list(text).is_some()
+}
+
 /// Somebody starts to speak to an assistant.
 pub fn begin() {
     *SAID.guard() = Some(Said::default());
@@ -262,6 +269,16 @@ mod tests {
         // one thing only, or something among it that a model or the user has a say in
         for t in ["sesi 30 yap", "Ahmet ve Ayşe'ye mesaj at", "rock ve metal çal", "sesi kıs ve bilgisayarı kapat", "not al: süt al, sesi kapat", "sesi kıs ve şu maili özetle", "open Chrome and delete my downloads"] {
             assert_eq!(list(t), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn only_a_request_that_is_all_there_ends_sooner() {
+        for t in ["sesi 30 yap", "open YouTube", "sesi 30 yap ve müziği durdur"] {
+            assert!(complete(t), "{t}");
+        }
+        for t in ["", "sesi 30 yap ve", "Ahmet'e geliyorum yaz", "bana şu maili özetle", "Chrome'u aç ve bana"] {
+            assert!(!complete(t), "{t}");
         }
     }
 

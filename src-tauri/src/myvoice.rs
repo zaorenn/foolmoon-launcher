@@ -147,8 +147,7 @@ fn state() -> Value {
 /// Listens for one sentence, up to the pause after it. How loud it is goes to the page ("myvoice-level").
 fn sentence(gen: u64) -> Result<Vec<i16>, String> {
     let rec = crate::dictation::listen_mic()?;
-    let (t0, mut all, mut heard) = (Instant::now(), Vec::<f32>::new(), None::<Instant>);
-    let mut floor = 0.004f32;
+    let (t0, mut all, mut heard, mut room) = (Instant::now(), Vec::<f32>::new(), None::<Instant>, crate::dictation::Room::default());
     loop {
         std::thread::sleep(Duration::from_millis(50));
         if GEN.load(SeqCst) != gen {
@@ -156,12 +155,11 @@ fn sentence(gen: u64) -> Result<Vec<i16>, String> {
         }
         let s = crate::dictation::to_16k(&rec.take(), rec.rate);
         let loud = (s.iter().map(|v| v * v).sum::<f32>() / s.len().max(1) as f32).sqrt();
-        crate::moon::emit("myvoice-level", json!((loud * 6.).min(1.)));
+        let level = (loud * 6.).min(1.);
+        crate::moon::emit("myvoice-level", json!(level));
         all.extend(s);
-        if loud > (floor * 3.2).max(0.009) {
+        if room.speech(level) {
             heard = Some(Instant::now());
-        } else {
-            floor = floor * 0.95 + loud * 0.05;
         }
         // a breath in the middle is no end
         if heard.is_some_and(|h| h.elapsed() > Duration::from_millis(1100)) || t0.elapsed() > Duration::from_secs(12) {
@@ -206,10 +204,17 @@ pub fn myvoice_state() -> Value {
 pub async fn myvoice_hear(step: usize) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let gen = GEN.fetch_add(1, SeqCst) + 1;
-        crate::wake::pause();
+        // not only while one is said: between two of them the next one, which begins with the name, would be taken for a request
+        crate::wake::teaching(true);
         let r = sentence(gen);
         if step + 1 < STEPS || r.is_err() {
-            crate::wake::resume();
+            // (the window may be closed without a word)
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(60));
+                if GEN.load(SeqCst) == gen {
+                    crate::wake::teaching(false);
+                }
+            });
         }
         let said = {
             let mut all = SAID.guard();
@@ -224,7 +229,9 @@ pub async fn myvoice_hear(step: usize) -> Result<Value, String> {
         // (nothing is listened to any more: it is being learned)
         crate::moon::emit("myvoice-level", json!(-1));
         let learned = learn(&said);
-        crate::wake::resume();
+        if GEN.load(SeqCst) == gen {
+            crate::wake::teaching(false);
+        }
         let known = learned?;
         // (left while it was learning)
         if GEN.load(SeqCst) == gen {
@@ -241,6 +248,7 @@ pub async fn myvoice_hear(step: usize) -> Result<Value, String> {
 pub fn myvoice_stop() {
     GEN.fetch_add(1, SeqCst);
     SAID.guard().clear();
+    std::thread::spawn(|| crate::wake::teaching(false));
 }
 
 #[tauri::command]

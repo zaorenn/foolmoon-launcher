@@ -377,6 +377,25 @@ test('the agent picked for Tab also gets what is spoken, and stopping reaches it
   await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'agent_cancel').map(c => c.args)).toContainEqual({ agent: 'hermes' });
 });
 
+test('speaking over the answer turns it into listening in the same picture, and what was said is asked at once', async ({ page }) => {
+  const w = await open(page, 'notch', { size: [680, 520], answers: { agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }], agent_prompt: { __wait: 'turn-end' }, tts_speak: 1 } });
+  await w.emit('agent-ask', { agent: 'moon', text: 'what shall I do today', voice: true });
+  await w.emit('acp-update', { agent: 'moon', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'It is a lovely day for a long walk. After that we could choose a film together. ' } } });
+  await w.emit('tts-start', { id: 1, text: 'It is a lovely day for a long walk.', words: [{ start_ms: 0, from: 0, to: 2 }] });
+  await expect(page.locator('.pill')).toContainText('lovely day');
+  // every picture from here on: the whole answer never shows in between
+  await page.evaluate(() => { const seen = (window as never as { seen: string[] }); seen.seen = []; const f = () => { seen.seen.push(document.querySelector('.pill')!.className + '|' + document.querySelector('.pill')!.textContent); requestAnimationFrame(f); }; f(); });
+  await w.emit('barge-in', { stop: false });
+  await expect(page.locator('.pill .dict.listening')).toBeVisible();
+  expect(await page.evaluate(() => (window as never as { seen: string[] }).seen.filter(s => s.includes('choose a film')))).toEqual([]);
+  await w.emit('dict-state', { state: 'listening', agent: true, engine: 'whisper', text: '' });
+  await w.emit('dict-text', { text: 'volume 30', final: false });
+  await expect(page.locator('.pill')).toContainText('volume 30');
+  await w.emit('agent-ask', { agent: 'moon', text: 'volume 30', voice: true });
+  await expect.poll(async () => (await w.calls()).filter(c => c.cmd === 'agent_prompt').length).toBe(2);
+  await expect(page.locator('.pill .dict')).toHaveCount(0);
+});
+
 test('Moon Live: the eye lets MoonAgent see the screen, a green mark says so, and one click or a goodbye stops it', async ({ page }) => {
   const w = await open(page, 'notch', { size: [680, 520], answers: { agents_list: [{ id: 'moon', name: 'MoonAgent', installed: true }], agent_prompt: { __wait: 'turn-end' }, live_get: false } });
   await w.emit('agent-ask', { agent: 'moon', text: 'hello' });

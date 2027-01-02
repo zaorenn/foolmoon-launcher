@@ -36,6 +36,8 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 static GAME: AtomicBool = AtomicBool::new(false);
 /// Settings ▸ Dictation is testing the wake word: say what was heard instead of acting on it.
 static TEST: AtomicBool = AtomicBool::new(false);
+/// The user is teaching FoolMoon their voice (myvoice.rs): the sentences begin with the name, and are no request.
+static TAUGHT: AtomicBool = AtomicBool::new(false);
 /// Why the listener is not listening, for Settings ("" while it listens).
 static PROBLEM: Mutex<String> = Mutex::new(String::new());
 
@@ -339,6 +341,20 @@ fn check(samples: &[f32], began: Instant) -> Option<String> {
     found.filter(|rest| ON.load(Ordering::Relaxed) || crate::yesno::answers(rest))
 }
 
+/// What was said so far is read while the rest is being said: the words go to the notch, and what is finished of them is done
+/// (early.rs). `own` is the request in the words, if there is one. `tx` hears when it is read, and whether it may be all of it.
+pub(crate) fn along(sound: Vec<f32>, prompt: String, tx: std::sync::mpsc::Sender<bool>, own: impl FnOnce(&str) -> Option<String> + Send + 'static) {
+    std::thread::spawn(move || {
+        let t = crate::whisper::transcribe_with(&sound, crate::dictation::lang_now(), true, Duration::from_secs(4), &prompt).and_then(Result::ok);
+        let said = t.and_then(|t| own(&crate::dictation::clean_whisper(&t))).filter(|t| !t.is_empty());
+        if let Some(t) = &said {
+            crate::moon::emit("dict-text", json!({"text": t, "final": false}));
+            crate::early::hear(t);
+        }
+        let _ = tx.send(said.is_some_and(|t| crate::early::complete(&t)));
+    });
+}
+
 /// The wake word was heard, but the short pause that ended the piece may only have been a breath
 /// after the name or in the middle of the request. Listening goes on on the same microphone, with
 /// nothing dropped (also not what came in while Whisper read the piece), until the user pauses as
@@ -355,8 +371,8 @@ fn rest_of(rec: &crate::dictation::Recording, mut audio: Vec<f32>, mut more: Vec
     let prompt = format!("Hey {}.", names.join(", "));
     let lang = crate::dictation::lang_now();
     // the words so far, while the rest is being said
-    let (tx, rx) = std::sync::mpsc::channel::<()>();
-    let (mut reading, mut fed) = (false, audio.len() + more.len());
+    let (tx, rx) = std::sync::mpsc::channel::<bool>();
+    let (mut reading, mut fed, mut whole, mut asked) = (false, audio.len() + more.len(), false, Instant::now());
     let pause = Duration::from_millis(crate::dictation::pause_ms(crate::settings::stored().vad_ms));
     let t0 = Instant::now();
     let loud = |s: &[f32]| s.chunks(FRAME).map(rms).fold(0f32, f32::max);
@@ -370,20 +386,17 @@ fn rest_of(rec: &crate::dictation::Recording, mut audio: Vec<f32>, mut more: Vec
             (heard, spoke) = (Instant::now(), true);
         }
         more.extend(s);
-        reading &= rx.try_recv().is_err();
+        if let Ok(w) = rx.try_recv() {
+            // (read after the last word, or there may be more to it)
+            (reading, whole) = (false, w && asked > heard);
+        }
         let n = audio.len() + more.len();
         if spoke && !reading && n >= fed + RATE / 2 && n < RATE * 28 {
-            (reading, fed) = (true, n);
-            let (so_far, tx, app, names, prompt) = ([&audio[..], &more[..]].concat(), tx.clone(), app.clone(), names.clone(), prompt.clone());
-            std::thread::spawn(move || {
-                if let Some(rest) = crate::whisper::transcribe_with(&so_far, lang, true, Duration::from_secs(4), &prompt).and_then(Result::ok).and_then(|t| find(&crate::dictation::clean_whisper(&t), &names)) {
-                    let _ = app.emit("dict-text", json!({"text": rest, "final": false}));
-                    crate::early::hear(&rest);
-                }
-                let _ = tx.send(());
-            });
+            (reading, fed, asked) = (true, n, Instant::now());
+            let names = names.clone();
+            along([&audio[..], &more[..]].concat(), prompt.clone(), tx.clone(), move |t| find(t, &names));
         }
-        if heard.elapsed() >= pause || t0.elapsed() >= Duration::from_secs(20) {
+        if heard.elapsed() >= if whole && asked > heard { pause.min(crate::early::SHORT) } else { pause } || t0.elapsed() >= Duration::from_secs(20) {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -539,7 +552,8 @@ fn listen_on(rec: &crate::dictation::Recording, gen: u64) {
                     let s = std::mem::take(&mut seg);
                     if s.len() >= RATE * 35 / 100 {
                         let quiet = Duration::from_millis(if below >= end { end as u64 * 30 } else { 0 });
-                        if let Some(rest) = check(&s, began) {
+                        // (stopped while this was being read: it is not for FoolMoon)
+                        if let Some(rest) = check(&s, began).filter(|_| GEN.load(Ordering::SeqCst) == gen) {
                             let after = std::mem::take(&mut pending);
                             woke(rest_of(rec, s, after, rest, thr, quiet));
                         }
@@ -676,10 +690,16 @@ pub fn pause() {
     }
 }
 
+/// The voice is being taught, or no more: until then nothing starts to listen for the name, whoever asks.
+pub fn teaching(on: bool) {
+    TAUGHT.store(on, Ordering::SeqCst);
+    if on { pause() } else { resume() }
+}
+
 /// Something is to be listened for: the wake word, its test in Settings, or the answer to a card asked for by voice (that only with
 /// Whisper: the Windows listener knows the name alone).
 fn wanted() -> bool {
-    ON.load(Ordering::Relaxed) || TEST.load(Ordering::Relaxed) || (crate::yesno::wants_ears() && crate::components::whisper().is_some())
+    !TAUGHT.load(Ordering::SeqCst) && (ON.load(Ordering::Relaxed) || TEST.load(Ordering::Relaxed) || (crate::yesno::wants_ears() && crate::components::whisper().is_some()))
 }
 
 /// Whether a "yes" said without the name reaches a card that waits. `aloud`: the card was asked for by voice.
@@ -751,6 +771,19 @@ mod tests {
     use super::*;
 
     /// FM_EAR: a folder of 16 kHz mono WAV files; those whose name ends in 00 to 07 greet it by name (06 only names it, which does not count). Needs Whisper in the trial's own folder.
+    #[test]
+    fn nothing_listens_for_the_name_while_the_voice_is_taught() {
+        let was = ON.swap(true, Ordering::SeqCst);
+        assert!(wanted());
+        TAUGHT.store(true, Ordering::SeqCst);
+        // whoever asks for it: dictation that ended, a card that waits, a changed setting
+        resume();
+        assert!(!wanted() && !RUNNING.load(Ordering::SeqCst));
+        TAUGHT.store(false, Ordering::SeqCst);
+        assert!(wanted());
+        ON.store(was, Ordering::SeqCst);
+    }
+
     #[test]
     #[ignore]
     fn the_small_listener_lets_the_name_through() {

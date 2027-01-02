@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.5-beta.7
+
+### Fixed
+- Teaching FoolMoon your voice no longer wakes Moon: the sentences begin with “Hey Moon”, and between two of them the name was listened for again, so Moon answered and the teaching broke off. The name is not listened for until the teaching is over.
+- In a room with a fan or other steady noise the end of a sentence was not noticed while teaching, and it looked stuck for twelve seconds.
+- Speaking over Moon: with headphones the voice turns low a tenth of a second after you begin, and what you say is read twice as soon as before. What you say then shows word by word in the notch, and small things in it are done while you are still speaking.
+- A quick request (“volume 30”, “open YouTube”) is taken 0.6 seconds after its last word instead of 1.2.
+- The notch no longer shows the whole answer for a moment when you cut in.
+
 ## 0.9.5-beta.6
 
 ### New

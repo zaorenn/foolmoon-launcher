@@ -158,7 +158,9 @@ fn listen() {
     while ARMED.load(Ordering::SeqCst) {
         if first || crate::tts::busy() {
             first = false;
-            if hear() {
+            let over = hear();
+            crate::tts::soften(false);
+            if over {
                 return;
             }
             // the microphone would not open, or it went quiet: not straight back in a tight loop
@@ -166,6 +168,37 @@ fn listen() {
         } else {
             std::thread::sleep(Duration::from_millis(100));
         }
+    }
+}
+
+/// Tells from the loudness alone that somebody besides the speakers may have begun to speak, a tenth of a second after they did; what
+/// they say is read after that. With headphones, or when nothing of the reply comes back, any voice is somebody; otherwise one
+/// clearly louder than the reply was.
+#[derive(Default)]
+struct Ear {
+    /// How loud the reply comes back, once its own words were heard.
+    back: f32,
+    /// Quiet frames while the reply was being read out.
+    quiet: u32,
+    loud: u32,
+}
+impl Ear {
+    fn echo(&mut self, level: f32) {
+        self.back = if self.back > 0. { self.back * 0.7 + level * 0.3 } else { level };
+        self.quiet = 0;
+    }
+    fn up(&mut self, level: f32, thr: f32, busy: bool) -> bool {
+        if !busy {
+            self.loud = 0;
+            return false;
+        }
+        let needs = if self.back > 0. { self.back * 2.2 } else { thr };
+        if level <= thr {
+            self.quiet = self.quiet.saturating_add(1);
+        }
+        self.loud = if level > needs.max(thr) { self.loud + 1 } else { 0 };
+        // (a second of the reply went by unheard: it does not come back here)
+        self.loud == 4 && (self.back > 0. || self.quiet > 33)
     }
 }
 
@@ -180,12 +213,15 @@ fn hear() -> bool {
     let mut pending: Vec<f32> = Vec::new();
     let mut pre: VecDeque<f32> = VecDeque::with_capacity(RATE / 3);
     let mut seg: Vec<f32> = Vec::new();
+    // the piece being heard was already read once, before it was whole
+    let mut peeked = false;
     // the piece before, while the voice ran on without a pause: the user may have begun in it
     let mut prev: Vec<f32> = Vec::new();
     let (mut speaking, mut above, mut below) = (false, 0u32, 0u32);
     let mut floor = 0.004f32;
     let mut looked = Instant::now().checked_sub(Duration::from_secs(2)).unwrap_or_else(Instant::now);
     let mut held = false;
+    let mut ear = Ear::default();
     while ARMED.load(Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(30));
         let raw = rec.take();
@@ -200,6 +236,7 @@ fn hear() -> bool {
             held = crate::notch::fullscreen_in_front() && !crate::settings::stored().wake_in_games;
         }
         if held {
+            crate::tts::soften(false);
             (speaking, above) = (false, 0);
             seg.clear();
             pending.clear();
@@ -209,6 +246,9 @@ fn hear() -> bool {
         while pending.len() >= FRAME {
             let f: Vec<f32> = pending.drain(..FRAME).collect();
             let level = rms(&f);
+            if ear.up(level, (floor * 3.2).max(0.012), crate::tts::busy()) {
+                crate::tts::soften(true);
+            }
             let thr = (floor * 3.2).max(0.012);
             if !speaking {
                 floor = if level < floor * 2.0 { floor * 0.97 + level * 0.03 } else { floor * 0.999 + level * 0.001 };
@@ -228,46 +268,74 @@ fn hear() -> bool {
             seg.extend_from_slice(&f);
             below = if level < thr * 0.7 { below + 1 } else { 0 };
             let ended = below >= 12;
-            if !ended && seg.len() < RATE * 6 / 5 {
+            // the first half second already tells, when there is enough in it; if not, it is read again with what follows
+            let early = !ended && prev.is_empty() && !peeked && seg.len() >= RATE * 6 / 10;
+            if !ended && !early && seg.len() < RATE * 6 / 5 {
                 continue;
             }
+            peeked = early;
             if ended {
                 (speaking, above) = (false, 0);
             }
-            let piece = std::mem::take(&mut seg);
+            let piece = if early { seg.clone() } else { std::mem::take(&mut seg) };
             if piece.len() < RATE * 3 / 10 {
+                crate::tts::soften(false);
                 continue;
             }
-            let Some(Ok(text)) = crate::whisper::transcribe_with(&piece, lang, true, Duration::from_secs(2), "") else { continue };
+            let Some(Ok(text)) = crate::whisper::transcribe_with(&piece, lang, true, Duration::from_secs(2), "") else {
+                crate::tts::soften(false);
+                continue;
+            };
             let text = crate::dictation::clean_whisper(&text);
             let strict = !TALK.load(Ordering::SeqCst) || crate::media::now().is_some_and(|m| m.playing);
             // ("stop" is for everybody: a short word says little about a voice, and nothing is lost by it)
-            if classify(&text, &said_lately(), strict, &names) == Heard::User && (just_stop(&text) || crate::myvoice::mine(&piece)) {
+            let heard = classify(&text, &said_lately(), strict, &names);
+            if heard == Heard::User && (!early || words(&text).len() > 1 || just_stop(&text)) && (just_stop(&text) || crate::myvoice::mine(&piece)) {
                 let mut start = std::mem::take(&mut prev);
                 start.extend(piece);
                 start.append(&mut pending);
                 take_over(&rec, start, thr);
                 return true;
             }
+            if early {
+                continue;
+            }
+            if heard == Heard::Echo {
+                ear.echo(rms(&piece));
+            }
+            crate::tts::soften(false);
             prev = if ended { Vec::new() } else { piece };
         }
     }
     false
 }
 
+fn along(sound: Vec<f32>, said: Vec<String>, tx: std::sync::mpsc::Sender<bool>) {
+    let voice = sound.clone();
+    crate::wake::along(sound, String::new(), tx, move |t| {
+        let t = without_echo(t, &said);
+        // (somebody else's words are neither shown nor done)
+        crate::myvoice::mine(&voice).then(|| crate::wake::find(&t, &crate::wake::names()).filter(|r| !r.is_empty()).unwrap_or(t))
+    });
+}
+
 /// The user is speaking: the voice stops, the rest of what they say is recorded up to their
 /// pause, and it goes to MoonAgent like any spoken request.
 fn take_over(rec: &crate::dictation::Recording, mut audio: Vec<f32>, thr: f32) {
     ARMED.store(false, Ordering::SeqCst);
-    let Some(app) = app() else { return };
     crate::tts::stop();
+    crate::tts::soften(false);
+    let Some(app) = app() else { return };
     crate::wake::pause();
     let _ = app.emit("barge-in", json!({"stop": false}));
+    crate::early::begin();
     dict_state(&app, "listening", "");
+    let (tx, rx) = std::sync::mpsc::channel::<bool>();
+    let (mut reading, mut fed, mut whole, mut asked) = (false, 0, false, Instant::now());
     let pause = Duration::from_millis(crate::dictation::pause_ms(crate::settings::stored().vad_ms));
     let t0 = Instant::now();
     let mut heard = Instant::now();
-    while heard.elapsed() < pause && t0.elapsed() < Duration::from_secs(20) && audio.len() < RATE * 28 {
+    while heard.elapsed() < (if whole && asked > heard { pause.min(crate::early::SHORT) } else { pause }) && t0.elapsed() < Duration::from_secs(20) && audio.len() < RATE * 28 {
         std::thread::sleep(Duration::from_millis(50));
         let s = crate::dictation::to_16k(&rec.take(), rec.rate);
         let loud = s.chunks(FRAME).map(rms).fold(0f32, f32::max);
@@ -276,6 +344,15 @@ fn take_over(rec: &crate::dictation::Recording, mut audio: Vec<f32>, thr: f32) {
             heard = Instant::now();
         }
         audio.extend(s);
+        // the words so far, and what is finished of them, as after the wake word
+        if let Ok(w) = rx.try_recv() {
+            (reading, whole) = (false, w);
+        }
+        if !reading && audio.len() >= fed + RATE / 2 {
+            (reading, fed, asked) = (true, audio.len(), Instant::now());
+            let (so_far, said) = (audio.clone(), said_lately());
+            along(so_far, said, tx.clone());
+        }
     }
     dict_state(&app, "transcribing", "");
     let text = crate::whisper::transcribe_with(&audio, crate::dictation::lang_now(), false, Duration::from_secs(8), "").and_then(Result::ok).map(|t| crate::dictation::clean_whisper(&t)).unwrap_or_default();
@@ -314,6 +391,23 @@ mod tests {
         assert_eq!(classify("hayır onu değil başka bir şey çal", &s, false, &names), Heard::User);
         assert_eq!(classify("dur", &s, false, &names), Heard::User);
         assert_eq!(classify("", &s, false, &names), Heard::Nothing);
+    }
+
+    #[test]
+    fn a_voice_over_the_reply_is_heard_at_once() {
+        let thr = 0.012;
+        // headphones: a second of the reply without a sound, then somebody speaks
+        let mut e = Ear::default();
+        assert!((0..40).all(|_| !e.up(0.003, thr, true)));
+        assert_eq!((0..6).map(|_| e.up(0.05, thr, true)).collect::<Vec<_>>(), [false, false, false, true, false, false]);
+        // speakers: the reply itself is nobody, somebody clearly louder is
+        let mut e = Ear::default();
+        assert!((0..60).all(|_| !e.up(0.04, thr, true)));
+        e.echo(0.04);
+        assert!((0..60).all(|_| !e.up(0.06, thr, true)));
+        assert!((0..4).any(|_| e.up(0.12, thr, true)));
+        // nothing is being read out
+        assert!((0..60).all(|_| !e.up(0.2, thr, false)));
     }
 
     #[test]

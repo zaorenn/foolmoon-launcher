@@ -963,7 +963,7 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
         }
         let (ptx, prx) = channel::<String>();
         let in_flight = Arc::new(AtomicBool::new(false));
-        let mut fed = 0usize;
+        let (mut fed, mut asked, mut whole) = (0usize, Instant::now(), None::<Instant>);
         crate::early::begin();
         emit_state(&app, "listening", hands || to_agent, eng, "");
         if hands {
@@ -989,12 +989,13 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                     }
                     if let (true, Some(r)) = (live, &rec) {
                         while let Ok(t) = prx.try_recv() {
+                            whole = crate::early::complete(&t).then_some(asked);
                             let _ = app.emit("dict-text", json!({"text": t, "final": false}));
                         }
                         let n = r.samples.lock().map(|s| s.len()).unwrap_or(0);
                         let rate = r.rate as usize;
                         if !in_flight.load(Ordering::Acquire) && n >= rate * 4 / 5 && n >= fed + rate / 2 && crate::whisper::ready() {
-                            fed = n;
+                            (fed, asked) = (n, Instant::now());
                             // Whisper hears 30 s at a time; a longer take shows its latest part.
                             let from = n.saturating_sub(rate * 28);
                             let snap = r.samples.lock().map(|s| s[from..n].to_vec()).unwrap_or_default();
@@ -1029,7 +1030,8 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
                             heard = Some(Instant::now());
                         }
                         let t = started.elapsed();
-                        let quiet = heard.map(|h| h.elapsed() > pause).unwrap_or(t > Duration::from_secs(6));
+                        // (a quick request read whole after its last word waits for nothing more)
+                        let quiet = heard.map(|h| h.elapsed() > if whole.is_some_and(|w| w > h) { pause.min(crate::early::SHORT) } else { pause }).unwrap_or(t > Duration::from_secs(6));
                         if (has_level && quiet) || t > Duration::from_secs(if has_level { 90 } else { 7 }) + pause.saturating_sub(Duration::from_millis(1200)) {
                             if follow && heard.is_none() && has_level {
                                 break None;
@@ -1105,10 +1107,10 @@ fn worker(app: AppHandle, rx: Receiver<Ev>) {
 /// How loud it is here without anybody speaking: speech has gaps, a fan or a sensitive microphone has none. With one fixed threshold
 /// such a room was "speech" all the time, and what was said without a key was only taken after 15 seconds.
 #[derive(Default)]
-struct Room(std::collections::VecDeque<f32>);
+pub(crate) struct Room(std::collections::VecDeque<f32>);
 impl Room {
     /// The level of the last 50 ms (0..1): is somebody speaking?
-    fn speech(&mut self, lv: f32) -> bool {
+    pub(crate) fn speech(&mut self, lv: f32) -> bool {
         self.0.push_back(lv);
         if self.0.len() > 60 {
             self.0.pop_front();

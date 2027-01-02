@@ -600,7 +600,8 @@ function Notch() {
         bargeOn.current = false;
         sp.current!.hush();
         setLines([]);
-        if (!p.stop) return;
+        // (listening in the same picture: the whole answer would show for a moment)
+        if (!p.stop) { setDictText(''); setDictDid([]); setDict({ state: 'listening', agent: true, engine: 'whisper', text: '', action: '' }); return; }
         api.cancel(runAgent.current || 'moon');
         setTalk(false);
         if (finished.current) { setPh(x => (x === 'speaking' ? 'done' : x)); scheduleCollapse(); }

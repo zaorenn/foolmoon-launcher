@@ -20,6 +20,16 @@ static SEQ: AtomicU64 = AtomicU64::new(1);
 static PLAYER: Mutex<Option<MediaPlayer>> = Mutex::new(None);
 /// The id of the sentence being played, 0 when nothing plays.
 static PLAYING: AtomicU64 = AtomicU64::new(0);
+/// Somebody may be speaking up: the voice goes on quietly until that is known (barge.rs).
+static SOFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn soften(on: bool) {
+    if SOFT.swap(on, Ordering::Relaxed) != on {
+        if let Some(p) = PLAYER.guard().as_ref() {
+            let _ = p.SetVolume(if on { 0.2 } else { 1. });
+        }
+    }
+}
 
 /// A reply is being read aloud right now (the wake word ignores the speakers meanwhile).
 pub fn busy() -> bool {
@@ -315,6 +325,9 @@ fn quiet_player() -> windows::core::Result<MediaPlayer> {
 /// start at once, and if no end ever comes, a while after the sentence should have finished.
 fn begin(player: MediaPlayer, id: u64, ms: u64) -> windows::core::Result<u64> {
     PLAYING.store(id, Ordering::Relaxed);
+    if SOFT.load(Ordering::Relaxed) {
+        let _ = player.SetVolume(0.2);
+    }
     if let Err(e) = player.Play() {
         let _ = PLAYING.compare_exchange(id, 0, Ordering::Relaxed, Ordering::Relaxed);
         return Err(e);
