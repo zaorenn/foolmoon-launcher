@@ -17,7 +17,7 @@ const WAKES: &[&str] = &[
 /// What it listens to and asks for anew when it comes back, or what means nothing to a notch that does not show.
 const WAITS: &[&str] = &[
     "agents-changed", "barge-in", "call-talks", "chats-changed", "day", "dict-did", "dict-level", "dict-text", "flow", "fm-tour", "focus-kind", "friends", "game", "hog", "inbox", "liquid", "loads", "luna",
-    "luna-model", "lyricbox", "media", "media-caption", "media-cover", "message-gone", "notch-front", "notch-fs", "notch-hover", "notices", "phone", "power", "replay", "site", "sound-level", "space-changed",
+    "luna-model", "lyricbox", "media", "media-caption", "media-cover", "message-gone", "notch-front", "notch-fs", "notch-hover", "notices", "phone", "power", "replay", "sound-level", "space-changed",
     "talk-ask", "talk-end", "tasks", "timers", "tray-icons", "tts-end", "tts-start", "update-status", "uses", "wait-off", "waits",
 ];
 
@@ -252,7 +252,7 @@ pub fn front(app: &AppHandle, kind: &str, again: bool) {
     let up = {
         let d = NOW.guard();
         // its picture steps aside and comes back without the page
-        if d.is == Is::Asleep && crate::face::there() && kind != "site" {
+        if d.is == Is::Asleep && crate::face::there() {
             let on = d.back.iter().any(|b| b == kind);
             if !on || again {
                 crate::face::show(on);

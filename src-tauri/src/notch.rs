@@ -173,7 +173,7 @@ pub(crate) fn game_open() -> bool {
     there
 }
 
-/// `front_kind`, or "site" where a MoonBrowser that fills the main screen lies under the notch.
+/// `front_kind`, or "site" where a MoonBrowser that fills the main screen has its own notch under this one.
 pub(crate) fn front_seen(notch: HWND, lay: Option<(RECT, f64)>) -> Option<&'static str> {
     let k = front_kind()?;
     let mut r = RECT::default();
@@ -387,13 +387,9 @@ fn over_said(d: &foolmoon_core::done::Done) -> String {
 }
 
 pub fn watch_downloads(app: AppHandle) {
-    match foolmoon_core::shared::watch(&["downloads.json", "loads.moonbrowser.json", "hog.json", crate::site::FILE, foolmoon_core::done::FILE], move |file| {
+    match foolmoon_core::shared::watch(&["downloads.json", "loads.moonbrowser.json", "hog.json", foolmoon_core::done::FILE], move |file| {
         if file == foolmoon_core::done::FILE {
             return over(&app);
-        }
-        if file == crate::site::FILE {
-            let _ = app.emit_to("notch", "site", crate::site::read());
-            return;
         }
         let (event, v) = if file == "hog.json" { ("hog", hog()) } else { ("downloads", downloads()) };
         if let Some(v) = &v {
@@ -546,7 +542,7 @@ pub fn start(app: AppHandle) {
                 hwnd = HWND::default();
                 (through, clicks) = (None, None);
                 if lay.is_none() {
-                    crate::site::mine(false);
+                    crate::site::site_mine(false);
                     wait = Duration::from_millis(100);
                     continue;
                 }

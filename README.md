@@ -43,11 +43,11 @@
 
 | | |
 | --- | --- |
-| **[Launcher](docs/features.md#launcher)** | Apps, files, settings and commands on the Windows key, with sums, conversions, time zones, clipboard history, snippets, emoji and window layouts |
-| **[Notch](docs/features.md#notch)** | The song with synced lyrics, a file shelf, notifications answered in place, timers, dictation, MoonAgent's work step by step, and a sign when a program uses your camera or microphone |
+| **[Launcher](docs/features.md#launcher)** | Apps, files, settings and commands on the Windows key, with sums, conversions, time zones, graphs, clipboard history, snippets, emoji, window layouts, and everything Windows' own Run box takes |
+| **[Notch](docs/features.md#notch)** | The song with synced lyrics, a file shelf, notifications answered in place, timers, one-time codes to copy, dictation, MoonAgent's work step by step, and a sign when a program uses your camera or microphone |
 | **[Taskbar](docs/features.md#dock)** | One bar or islands, at any edge, with its own Start menu, tray, clock and quick settings |
-| **[MoonAgent](docs/features.md#moonagent)** | An assistant that does things, by typing or by voice, and asks before it deletes, closes or sends anything |
-| **[Voice](docs/features.md#voice)** | "Hey Moon", dictation into any app, and natural voices, all able to run offline |
+| **[MoonAgent](docs/features.md#moonagent)** | An assistant that does things, by typing or by voice, begins while you still speak, and asks before it deletes, closes or sends anything |
+| **[Voice](docs/features.md#voice)** | "Hey Moon", dictation into any app, live captions for whatever the PC plays, and natural voices, one of them for Turkish and English in the same sentence. All able to run offline |
 | **[MoonCall](docs/features.md#mooncall)** | Messages, files, calls and screen sharing straight from PC to PC, encrypted end to end, in pieces of real glass on your desktop |
 | **[Widgets](docs/features.md#widgets)** | 30 ready ones, 15 themes, 8 layouts and a workshop for your own |
 | **[Devices](docs/features.md#devices)** | An Android phone and your other PCs beside this one, over your own network |
@@ -72,6 +72,21 @@ Closing apps, deleting files and sending messages always wait for your OK.
 <p align="center">
   <img src="docs/agent.webp" width="720" alt="MoonAgent in the notch: the steps of a task, and a question before a file is deleted">
 </p>
+
+### Show it once, or be shown
+
+- **Show a job once** and FoolMoon does it again by its name. Passwords are never kept.
+- **"Where do I turn on dark mode?"** marks the button on the screen, one after the other through the menus. You do the pressing.
+- **"The part where they talk about sleep"** opens the video at that second.
+- **"Tell me when the screen says finished"** watches a place on the screen for you, also behind other windows.
+
+All of it is worked out on this PC.
+
+### Light when you are not looking
+
+After a few minutes at rest FoolMoon keeps no browser engine running: a small picture drawn by Windows stands in for the closed notch, and the
+launcher is still there at its key. In our trial that was 0 MB of WebView2 instead of 190 to 290 MB. While a game or a film fills the
+screen, the voice and the model on this PC leave the graphics card, and come back when it is over.
 
 ### Shape the desktop by hand
 

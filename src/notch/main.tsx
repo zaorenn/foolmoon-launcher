@@ -24,7 +24,6 @@ import { keepPrefs } from '../ui/prefs';
 import { follow, lay, type Lain } from './pane';
 import { cue } from '../ui/sound';
 import { useMeet } from '../ui/meet';
-import { SiteChip, useSite } from './site';
 import { BesideChip, FilmChip, MeetChip, ReplayChip, useReplay, useBeside, useFilm } from './live';
 import { CallChip, RingCard, useCalls } from './call';
 import { CallIsle, useDesk } from './callisle';
@@ -979,14 +978,16 @@ function Notch() {
   const copied = useShot();
   // For ordinary apps (hideApps), the pointer at the screen edge calls it back for a moment.
   // While MoonAgent sees the screen the notch stays, so that it always shows so.
-  const fsHidden = look.fsHide && fs;
-  const site = useSite(!atBottom(look.place) && !look.taskbar && !fling.flung, front === 'site');
-  const away = !fling.pulling && (fling.away || (mode === 'idle' && !live && (fsHidden || (!peekOn && !copied.shot && look.hideApps && !look.taskbar && look.place !== 'taskbar' && front !== 'desk' && !site))));
-  const nothing = !site && ph === 'idle' && !talk && !draft.trim() && !muted && !waitN && !focusOn && !rang && !calls.call && filmed == null && met.since == null && !met.work && !upd && !dl?.active && !copied.shot && !kb && !hover;
-  useDoze(away && !fling.pulling && nothing && !look.taskbar && look.place !== 'taskbar', fling.flung ? [] : look.hideApps ? ['desk', 'site'] : ['desk', 'app', 'site'], () => ({ later: updLater.current, hogs: hogHidden, flows: flowHidden, got: dlSeen.current, panel }),
+  // (a MoonBrowser that fills the screen has its own notch there: this one steps aside for it as for a game, src-tauri/src/site.rs)
+  const mine = !atBottom(look.place) && !look.taskbar && !fling.flung;
+  useEffect(() => { invoke('site_mine', { on: mine }).catch(() => {}); }, [mine]);
+  const fsHidden = (look.fsHide && fs) || (mine && front === 'site');
+  const away = !fling.pulling && (fling.away || (mode === 'idle' && !live && (fsHidden || (!peekOn && !copied.shot && look.hideApps && !look.taskbar && look.place !== 'taskbar' && front !== 'desk'))));
+  const nothing = ph === 'idle' && !talk && !draft.trim() && !muted && !waitN && !focusOn && !rang && !calls.call && filmed == null && met.since == null && !met.work && !upd && !dl?.active && !copied.shot && !kb && !hover;
+  useDoze(away && !fling.pulling && nothing && !look.taskbar && look.place !== 'taskbar', fling.flung ? [] : look.hideApps ? ['desk'] : ['desk', 'app'], () => ({ later: updLater.current, hogs: hogHidden, flows: flowHidden, got: dlSeen.current, panel }),
     // seen and closed, with nothing in it that moves by itself: its picture can stand for it (the pet blinks, a song and a timer go on)
     !away && nothing && mode === 'idle' && !live && !docked && !petNear && !tmr.length && !(look.music && music.track?.playing) && !fling.pulling && !look.taskbar && look.place !== 'taskbar'
-      ? { row, say: look.notch === 'minimal' || look.idleShow === 'moon' ? null : d => d.toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' }), most: look.weather ? 30 : 24 * 60, back: look.hideApps ? ['desk', 'site'] : look.fsHide === false ? ['desk', 'app', 'site', 'fs'] : ['desk', 'app', 'site'], low: atBottom(look.place) }
+      ? { row, say: look.notch === 'minimal' || look.idleShow === 'moon' ? null : d => d.toLocaleTimeString(L === 'tr' ? 'tr-TR' : 'en-US', { hour: L === 'tr' ? '2-digit' : 'numeric', minute: '2-digit' }), most: look.weather ? 30 : 24 * 60, back: look.hideApps ? ['desk'] : look.fsHide === false ? ['desk', 'app', 'fs'] : ['desk', 'app'], low: atBottom(look.place) }
       : null);
   // changing how it looks calls it back, or the change could not be seen
   const wears = DRESS_KEYS.map(k => look[k]).join('|');
@@ -1463,7 +1464,7 @@ function Notch() {
   ) : null;
   const tmrChip = (rang || next) && <span className={'tmr' + (rang ? ' rang' : '')}>{rang || !next ? <Ic n="timer" sw={2} size={12} /> : <TimerRing t={next} now={nowMs} />}{rang || until(next!, nowMs)}{focusOn && waitN > 0 && <em className="held" title={T.heldTip(waitN)}>+{waitN}</em>}</span>;
   /** Resting with nothing to show but the moon. */
-  const bare = mode === 'idle' && !playing && !rang && !next && filmed == null && !meets && !replay && !over && !site && look.idleShow === 'moon';
+  const bare = mode === 'idle' && !playing && !rang && !next && filmed == null && !meets && !replay && !over && look.idleShow === 'moon';
 
   return (
     // Motion measures in the window's pixels and moves in the page's; unscaled, the notch jumped off its place while it opened
@@ -1531,13 +1532,11 @@ function Notch() {
           </motion.div>
         )}
         {/* over the panel on every tab, the clock's too: the row is always the same one */}
-        {site && opens && pagerOn && !boardOn && <SiteChip s={site} row />}
         {topTabs && !boardOn && mode !== 'idle' && mode !== 'vol' && mode !== 'msg' && mode !== 'recap' && mode !== 'due' && mode !== 'callin' && mode !== 'nudge' && mode !== 'upd' && pager}
         {(mode === 'idle' || mode === 'peek') && (
       <motion.div layout="position" className="bar" key="bar">
             {docked ? <Grab out={pullOut}><NotchPet mood={petMood} size={mode === 'peek' ? 24 : 20} pet={packPet} /></Grab> : <Moon p={p} size={mode === 'peek' ? 20 : 16} />}
             {petNear && <span className="dockhint">{T.dockHere}</span>}
-            {site && mode === 'idle' && !petNear && <SiteChip s={site} />}
             {copied.shot && !petNear && <ShotChip shot={copied.shot} hold={copied.hold} drop={copied.drop} tip={T.shotTip} ocrTip={T.shotOcr} />}
             {live && !petNear && (mode === 'peek'
               ? <button className="liveb" onClick={e => { e.stopPropagation(); setLive(false); }} title={T.liveOff} aria-label={T.liveOff}><i />{T.liveSees}</button>
@@ -1571,7 +1570,7 @@ function Notch() {
             {mode === 'idle' && !petNear && !rang && !next && !dlChip && hogChip}
             {mode === 'peek' && !petNear && (hogCard || flowCard)}
             {playing && !petNear && <MusicBar track={music.track!} cover={music.cover} line={sung} />}
-            {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && !calls.call && filmed == null && !meets && !over && !site && look.idleShow !== 'moon' && (
+            {mode === 'idle' && !petNear && !playing && !rang && !next && !dlChip && !hogChip && !calls.call && filmed == null && !meets && !over && look.idleShow !== 'moon' && (
               <span className="clock">
                 {look.weather && <WeatherChip w={weather} />}
                 {look.idleShow === 'date' && <em>{now.toLocaleDateString(L === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' })}</em>}

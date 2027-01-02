@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.9.5-beta.4
+## 0.9.5-beta.5
 
 ### New
-- One notch with MoonBrowser: while the browser fills the screen, FoolMoon's notch says the site and has back, reload and the address, and the page goes up to the screen's edge. In a smaller window, or without FoolMoon's notch, both stay as they were. It needs MoonBrowser 0.3.0-beta.10.
+- While MoonBrowser fills the screen, FoolMoon's notch steps aside for the browser's own and the page keeps its full height; it is back when the browser is smaller or another window is in front, and what has to be seen (a call, a question, a reminder) still comes. It needs MoonBrowser 0.3.0-beta.11.
 - Show me once: do a job by hand and FoolMoon keeps its steps, then does it again by its name, typed or said, or with a key of its own. Buttons are found by what they are called, so it works when the window stands elsewhere. Passwords are never kept: you type those yourself each time. Esc stops it.
 - Show me where to press: “where do I turn on dark mode” and the button is marked on the screen, one after the other through menus. You do the pressing. By name it needs no model; from a description the model on this PC tells which one it is.
 - Search inside a video: “the part where they talk about sleep” opens the video at that second. Subtitles lying beside it are read; without them the video is listened to once, on this PC. It looks at what is said, not at the picture.
